@@ -11,8 +11,12 @@ Future<void> main() async {
   if (Platform.isAndroid) {
     // Ask for the highest refresh rate; iOS uses CADisableMinimumFrameDurationOnPhone.
     try {
-      await const MethodChannel('dev.vbie.gallery/display').invokeMethod<void>('setHighRefresh');
-    } on PlatformException catch (_) {}
+      final applied = await const MethodChannel('dev.vbie.gallery/display')
+          .invokeMethod<bool>('setHighRefresh');
+      debugPrint('setHighRefresh applied: $applied');
+    } on PlatformException catch (e) {
+      debugPrint('setHighRefresh failed: $e');
+    }
   }
   runApp(const MaterialApp(debugShowCheckedModeBanner: false, home: GalleryPage()));
 }
