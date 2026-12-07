@@ -44,7 +44,9 @@ impl KeyedProperty {
         // b.time > time >= a.time, so the span is strictly positive.
         let t = (time - a.time) / (b.time - a.time);
         let p = a.interp.as_ref().map_or(t, |i| i.transform(t));
-        a.value + (b.value - a.value) * p
+        // f64 so a huge-but-finite span cannot overflow to inf (and inf * 0 = NaN).
+        let (a, b) = (f64::from(a.value), f64::from(b.value));
+        (a + (b - a) * f64::from(p)) as f32
     }
 }
 
@@ -94,6 +96,13 @@ mod tests {
     fn sample_unsorted_input() {
         let p = prop(vec![kf(1., 160.), kf(0., 40.)]);
         assert_eq!(p.sample(0.5), 100.0);
+    }
+
+    #[test]
+    fn sample_huge_span_stays_finite() {
+        let p = prop(vec![kf(0., -3e38), kf(1., 3e38)]);
+        assert!(p.sample(0.5).is_finite());
+        assert_eq!(p.sample(0.5), 0.0);
     }
 
     #[test]

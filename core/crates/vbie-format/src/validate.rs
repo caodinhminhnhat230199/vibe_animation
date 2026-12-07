@@ -118,7 +118,11 @@ fn check_numbers(o: &Object) -> Result<(), FormatError> {
         Object::CubicInterpolator(c) => &[("x1", c.x1), ("y1", c.y1), ("x2", c.x2), ("y2", c.y2)],
         Object::Fill(_) | Object::SolidColor(_) | Object::KeyedProperty(_) => &[],
     };
-    match fields.iter().find(|(_, v)| !v.is_finite()) {
+    // The runtime stores f32, so a value that overflows f32 would become inf.
+    match fields
+        .iter()
+        .find(|(_, v)| !v.is_finite() || !(*v as f32).is_finite())
+    {
         Some(&(field, _)) => Err(FormatError::InvalidNumber { id, field }),
         None => Ok(()),
     }

@@ -141,6 +141,18 @@ fn rejects_non_finite() {
 }
 
 #[test]
+fn rejects_values_that_overflow_f32() {
+    // Finite as f64, but the runtime stores f32: 1e39 would become inf.
+    let b = doc(&format!(
+        r#"{BOARD},{{"type":"Shape","id":2,"parentId":1,"name":"S","x":1e39,"y":0}}"#
+    ));
+    assert_eq!(
+        parse_json(&b),
+        Err(FormatError::InvalidNumber { id: 2, field: "x" })
+    );
+}
+
+#[test]
 fn rejects_too_large() {
     let b = vec![b' '; 16 * 1024 * 1024 + 1];
     assert!(matches!(parse_json(&b), Err(FormatError::TooLarge { .. })));

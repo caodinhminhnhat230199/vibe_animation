@@ -264,4 +264,60 @@ mod tests {
             }
         )));
     }
+
+    fn define_ids(json: &[u8]) -> Vec<u32> {
+        let mut i = Instance::new(Arc::new(File::from_json(json).unwrap()), None, None).unwrap();
+        draw(&mut i, VIEW)
+            .into_iter()
+            .filter_map(|c| match c {
+                Command::DefinePath { id, .. } => Some(id),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn path_ids_are_sequential_per_artboard() {
+        let json = br##"{"format":"vbie","version":{"major":0,"minor":1},"objects":[
+            {"type":"Artboard","id":1,"name":"A","width":10,"height":10},
+            {"type":"Shape","id":2,"parentId":1,"name":"S","x":0,"y":0},
+            {"type":"Shape","id":3,"parentId":1,"name":"T","x":0,"y":0},
+            {"type":"Rect","id":4,"parentId":2,"width":4,"height":4},
+            {"type":"Rect","id":5,"parentId":3,"width":4,"height":4},
+            {"type":"Rect","id":6,"parentId":2,"width":4,"height":4},
+            {"type":"Artboard","id":7,"name":"B","width":10,"height":10},
+            {"type":"Shape","id":8,"parentId":7,"name":"U","x":0,"y":0},
+            {"type":"Rect","id":9,"parentId":8,"width":4,"height":4}]}"##;
+        assert_eq!(define_ids(json), [1, 3, 2]);
+        let f = Arc::new(File::from_json(json).unwrap());
+        let mut b = Instance::new(f, Some("B"), None).unwrap();
+        assert!(matches!(
+            draw(&mut b, VIEW)[0],
+            Command::DefinePath { id: 1, .. }
+        ));
+    }
+
+    #[test]
+    fn keyframes_before_their_keyed_property_still_apply() {
+        let json = br##"{"format":"vbie","version":{"major":0,"minor":1},"objects":[
+            {"type":"Artboard","id":1,"name":"A","width":10,"height":10},
+            {"type":"Shape","id":2,"parentId":1,"name":"S","x":0,"y":0},
+            {"type":"Rect","id":3,"parentId":2,"width":4,"height":4},
+            {"type":"Fill","id":4,"parentId":2},
+            {"type":"Keyframe","id":9,"parentId":8,"time":0,"value":0},
+            {"type":"Keyframe","id":10,"parentId":8,"time":1,"value":100},
+            {"type":"KeyedProperty","id":8,"parentId":6,"objectId":2,"property":"x"},
+            {"type":"Animation","id":6,"name":"Move","duration":1.0,"loop":"oneShot"}]}"##;
+        let mut i = Instance::new(Arc::new(File::from_json(json).unwrap()), None, None).unwrap();
+        i.advance(0.5);
+        let m = draw(&mut i, VIEW)
+            .into_iter()
+            .filter_map(|c| match c {
+                Command::Transform(m) => Some(m),
+                _ => None,
+            })
+            .nth(1)
+            .unwrap();
+        assert!((m.0[4] - 50.0).abs() < 1e-3);
+    }
 }

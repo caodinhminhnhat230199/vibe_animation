@@ -66,18 +66,14 @@ impl File {
                 });
             }
         }
+        let mut next_path_id = vec![1u32; artboards.len()]; // per artboard
         for o in &objs {
             match o {
                 Object::Rect(r) => {
                     if let Some(&(b, s)) = shape_of.get(&r.parent_id) {
-                        let board = &mut artboards[b];
-                        let id = board
-                            .shapes
-                            .iter()
-                            .map(|s| s.paths.len() as u32)
-                            .sum::<u32>()
-                            + 1;
-                        board.shapes[s]
+                        let id = next_path_id[b];
+                        next_path_id[b] += 1;
+                        artboards[b].shapes[s]
                             .paths
                             .push((id, Path::rect(r.width as f32, r.height as f32)));
                     }
@@ -126,29 +122,28 @@ impl File {
         let mut keyed_of: HashMap<u32, (usize, usize, usize, vbie_format::PropertyKey)> =
             HashMap::new(); // keyed id -> (anim, board, shape, key)
         let mut keyed_frames: HashMap<u32, Vec<Keyframe>> = HashMap::new();
+        // Two passes: keyframes may precede their KeyedProperty in the file.
         for o in &objs {
-            match o {
-                Object::KeyedProperty(k) => {
-                    if let (Some(&a), Some(&(b, s))) =
-                        (anim_of.get(&k.parent_id), shape_of.get(&k.object_id))
-                    {
-                        let owner = anims[a].0.get_or_insert(b);
-                        if *owner == b {
-                            keyed_of.insert(k.id, (a, b, s, k.property));
-                            keyed_frames.insert(k.id, Vec::new());
-                        }
-                    }
+            if let Object::KeyedProperty(k) = o
+                && let (Some(&a), Some(&(b, s))) =
+                    (anim_of.get(&k.parent_id), shape_of.get(&k.object_id))
+            {
+                let owner = anims[a].0.get_or_insert(b);
+                if *owner == b {
+                    keyed_of.insert(k.id, (a, b, s, k.property));
+                    keyed_frames.insert(k.id, Vec::new());
                 }
-                Object::Keyframe(k) => {
-                    if let Some(frames) = keyed_frames.get_mut(&k.parent_id) {
-                        frames.push(Keyframe {
-                            time: k.time as f32,
-                            value: k.value as f32,
-                            interp: k.interp.and_then(|i| interps.get(&i).cloned()),
-                        });
-                    }
-                }
-                _ => {}
+            }
+        }
+        for o in &objs {
+            if let Object::Keyframe(k) = o
+                && let Some(frames) = keyed_frames.get_mut(&k.parent_id)
+            {
+                frames.push(Keyframe {
+                    time: k.time as f32,
+                    value: k.value as f32,
+                    interp: k.interp.and_then(|i| interps.get(&i).cloned()),
+                });
             }
         }
         // Rebuild in file order so property order is deterministic.
