@@ -53,3 +53,33 @@ jobs:
       - run: pnpm --filter web-gallery exec tsc --noEmit
       - run: pnpm --filter web-gallery lint
       - run: pnpm --filter web-gallery build
+
+  flutter:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show
+      - name: Build vbie-ffi for the host
+        run: cargo build -p vbie-ffi --release --manifest-path core/Cargo.toml
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.2
+          cache: true
+      - name: Plugin tests and analysis
+        working-directory: runtimes/flutter
+        run: |
+          flutter pub get
+          VBIE_FFI_LIB=$GITHUB_WORKSPACE/core/target/release/libvbie_ffi.dylib flutter test
+          dart analyze --fatal-infos
+      - name: Gallery tests and analysis
+        working-directory: examples/flutter-gallery
+        run: |
+          flutter pub get
+          flutter test
+          dart analyze --fatal-infos
+      - run: cargo install cargo-ndk --locked
+      - run: ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME scripts/build-android.sh
+      - name: Build debug APK
+        working-directory: examples/flutter-gallery
+        run: flutter build apk --debug
