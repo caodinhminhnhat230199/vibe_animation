@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vbie_flutter/vbie_flutter.dart';
@@ -55,5 +57,46 @@ void main() {
     await tester.pumpWidget(VbieView(source: VbieSource.bytes(Uint8List.fromList([123]))));
     await tester.pump();
     expect(tester.takeException().toString(), startsWith('VbieException(1)'));
+  }, skip: skip);
+
+  testWidgets('unmounting before the source loads does not throw', (tester) async {
+    tester.binding.defaultBinaryMessenger.setMockMessageHandler(
+      'flutter/assets',
+      (_) => Completer<ByteData?>().future, // never completes
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMessageHandler('flutter/assets', null),
+    );
+    await tester.pumpWidget(const VbieView(source: VbieSource.asset('pending.vbie.json')));
+    await tester.pumpWidget(const SizedBox());
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a parent rebuild with an equal source does not reload it', (tester) async {
+    final json = File('../../fixtures/bounce.vbie.json').readAsBytesSync();
+    var loads = 0;
+    tester.binding.defaultBinaryMessenger.setMockMessageHandler('flutter/assets', (_) async {
+      loads++;
+      return ByteData.sublistView(json);
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMessageHandler('flutter/assets', null),
+    );
+    late StateSetter rebuild;
+    await tester.pumpWidget(
+      StatefulBuilder(
+        builder: (context, setState) {
+          rebuild = setState;
+          // Not const: every build makes a new, equal VbieSource.
+          return VbieView(source: VbieSource.asset('bounce.vbie.json'));
+        },
+      ),
+    );
+    await tester.pump();
+    expect(loads, 1);
+    rebuild(() {});
+    await tester.pump();
+    await tester.pump();
+    expect(loads, 1);
   }, skip: skip);
 }

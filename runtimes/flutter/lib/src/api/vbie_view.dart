@@ -29,7 +29,7 @@ class VbieView extends StatefulWidget {
 }
 
 class _VbieViewState extends State<VbieView> with SingleTickerProviderStateMixin {
-  late final Ticker _ticker = createTicker(_onTick);
+  late final Ticker _ticker;
   final _frame = ValueNotifier<int>(0);
   NativeInstance? _instance;
   PathCache _cache = PathCache();
@@ -39,6 +39,8 @@ class _VbieViewState extends State<VbieView> with SingleTickerProviderStateMixin
   @override
   void initState() {
     super.initState();
+    // Eager: a lazy ticker would first be created in dispose() if the view unmounts mid-load.
+    _ticker = createTicker(_onTick);
     widget.controller?.addListener(_syncTicker);
     _load();
   }
