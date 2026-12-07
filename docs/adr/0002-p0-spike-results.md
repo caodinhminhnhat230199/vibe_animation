@@ -1,0 +1,88 @@
+# ADR-0002: P0 spike results
+
+Status: Proposed — awaiting device measurements
+
+## Context
+
+ADR-0001 chose a shared Rust core and a binary draw list replayed by Web and Flutter runtimes. The P0 spike checks two claims: the same file behaves the same on React and Flutter, and a single view reaches 120 fps on a ProMotion iPhone. Tasks 1–9 are done. Real-device measurement (Task 10) needs a person with the hardware, so every device row below is **pending**. Numbers that exist come from simulators, an emulator and a hidden in-app browser, and are **not representative** of device performance.
+
+## Results
+
+### Equivalence (met at draw-list level)
+
+- Golden draw lists `fixtures/golden/bounce/t0000, t0250, t0500, t1000` (`.bin` / `.txt`) are produced by Rust and decoded identically by the TS runtime (vitest) and the Dart runtime (flutter test).
+- The C ABI and WASM both reproduce `t0500.bin` byte-for-byte.
+- Not yet done: visual side-by-side of web vs Flutter rendering on a device (Task 10 step 4).
+
+### Performance
+
+| Target | Views | avg fps | build p90 | raster p90 | Notes |
+|---|---|---|---|---|---|
+| iPhone ProMotion (profile) | 1 / 10 / 50 | pending | pending | pending | device |
+| Android 90/120 Hz mid-range (profile) | 1 / 10 / 50 | pending | pending | pending | device |
+| Chrome desktop | 1 / 10 / 50 | pending | n/a | n/a | visible window |
+| Safari iOS | 1 / 10 / 50 | pending | n/a | n/a | device |
+| *iOS Simulator, iPhone 12 Pro, iOS 26.3* | 1 | 60 (overlay) | 1.2 ms | 0.9 ms | Not representative. Renders correctly, no symbol errors. 10/50 not run. |
+| *Android emulator, software GPU* | 1 | ~30 (overlay) | n/a | n/a | Not representative. Renders correctly, no symbol errors. 10/50 not run. |
+| *In-app browser (Claude desktop, Mac), pane hidden* | 1 | 120.5 avg, 107.5 min (8.30 ms/frame) | n/a | n/a | rAF may be throttled; unreliable. Re-measure in visible Chrome/Safari. |
+| *same, 50 players* | 50 | ~31 avg, ~29 min (~32 ms/frame) | n/a | n/a | Same caveat. Rendering correct, no console errors. |
+
+## How to measure
+
+Run each target with 1, 10 and 50 views, let it settle ~10 s, and record the values.
+
+**iPhone / Android (Flutter, profile mode, never debug):**
+
+```sh
+scripts/build-ios.sh                      # iPhone
+ANDROID_NDK_HOME=/path/to/ndk scripts/build-android.sh   # Android
+cd examples/flutter-gallery
+fvm flutter run --profile -d <device-id>
+```
+
+Read from the on-screen overlay and the Flutter performance overlay: average fps, **build p90** (UI thread) and **raster p90**. Note the device model, OS version and refresh rate. On Android also confirm the display actually runs at 90/120 Hz (see Problems).
+
+**Web:**
+
+```sh
+scripts/build-wasm.sh && pnpm --filter web-gallery build && pnpm --filter web-gallery preview
+```
+
+Open the preview URL in a **visible** Chrome desktop window and in Safari on an iPhone (same Wi-Fi). Read average fps, min fps and ms/frame from the on-page overlay.
+
+**Visual check:** at the same timestamp, compare box position and rotation on web and Flutter.
+
+## Problems found
+
+- iOS packaging needs `-force_load` on the vendored static xcframework (without it the symbols are dead-stripped; confirmed by a negative control) and `use_frameworks!`.
+- Flutter warns the plugin has no Swift Package Manager support.
+- WASM was built with wasm-opt disabled (binaryen download unavailable offline).
+- WASM `draw_list` copies a `Vec<u8>` per frame; Dart decode allocates objects per frame.
+- Web uses one rAF loop per player; suspect for the 50-player number.
+- Android `setHighRefresh` reads `window.decorView.display` before the view is attached and may silently no-op, so 90/120 Hz on Android is unverified.
+- Debug text rounding differs on exact ties (Rust half-to-even vs Dart/JS); the contract must pin a rounding mode.
+- The C header comment for `vbie_advance` says "still running" but it returns "frame changed".
+- CI jobs (rust, web, flutter) are written but have not run on GitHub.
+- The Mac had only ~3.7 GiB free disk during the spike.
+
+## Recommendations for P1
+
+1. Share one ticker across players on web.
+2. Zero-copy WASM view of the draw list (needs its own ADR for `unsafe`).
+3. Dart replay reading `ByteData` directly, no per-frame objects.
+4. Pin the debug-text rounding mode in the contract.
+5. Fix the Android display-mode call (use the attached view's display).
+6. Add Swift Package Manager support to the plugin.
+7. Run CI on GitHub and fix what breaks.
+8. Define a binary `.vbie` file format.
+
+## P0 done criteria
+
+- [x] Same file runs the same on React and Flutter — met at draw-list level (goldens); visual comparison pending.
+- [ ] 120 fps on iPhone with 1 view — pending device measurement.
+- [x] Repo skeleton, CI, `AGENTS.md`, ADR-0001/0002 — met, except CI has not yet run on GitHub.
+
+## Consequences
+
+- This ADR stays Proposed until the pending rows are filled; then set Status to accepted, or record the failed criterion and the follow-up.
+- Simulator, emulator and hidden-browser numbers must not be quoted as performance results.
