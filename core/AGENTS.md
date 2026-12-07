@@ -7,4 +7,4 @@ Rust workspace. Layers from lowest to highest; a crate may only depend on crates
 3. `vbie-runtime` - artboard instance, animation player, and the draw-list producer. Depends on `vbie-draw` and `vbie-format`.
 4. `vbie-ffi` / `vbie-wasm` - C ABI and WASM bindings over `vbie-runtime`. `vbie-ffi` is the only crate allowed `unsafe`.
 
-Lints are set at workspace level (`unsafe_code = "forbid"`, clippy `unwrap_used` / `expect_used` = deny; allowed in tests via `clippy.toml`). Crates use `[lints] workspace = true`, except `vbie-ffi`, which declares its own `[lints]` with `unsafe_code = "deny"` and a local `#[allow(unsafe_code)]`.
+Lints are set at workspace level (`unsafe_code = "forbid"`, clippy `unwrap_used` / `expect_used` = deny; allowed in tests via `clippy.toml`). Crates use `[lints] workspace = true`, except `vbie-ffi`, which declares its own `[lints]` with `unsafe_code = "deny"`; each item that contains `unsafe` carries its own `#[allow(unsafe_code)]` (no crate-wide allow).

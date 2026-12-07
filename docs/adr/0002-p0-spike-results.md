@@ -59,7 +59,7 @@ Open the preview URL in a **visible** Chrome desktop window and in Safari on an 
 - WASM was built with wasm-opt disabled (binaryen download unavailable offline).
 - WASM `draw_list` copies a `Vec<u8>` per frame; Dart decode allocates objects per frame.
 - Web uses one rAF loop per player; suspect for the 50-player number.
-- Android `setHighRefresh` reads `window.decorView.display` before the view is attached and may silently no-op, so 90/120 Hz on Android is unverified.
+- Android `setHighRefresh` reads `window.decorView.display` before the view is attached and may silently no-op, so 90/120 Hz on Android is unverified. (Fixed in code: the request now uses `Activity.display` and logs whether a mode was applied; still needs on-device confirmation.)
 - Debug text rounding differs on exact ties (Rust half-to-even vs Dart/JS); the contract must pin a rounding mode.
 - The C header comment for `vbie_advance` says "still running" but it returns "frame changed".
 - CI jobs (rust, web, flutter) are written but have not run on GitHub.
@@ -79,7 +79,7 @@ Open the preview URL in a **visible** Chrome desktop window and in Safari on an 
 ## P0 done criteria
 
 - [x] Same file runs the same on React and Flutter — met at draw-list level (goldens); visual comparison pending.
-- [ ] 120 fps on iPhone with 1 view — pending device measurement.
+- [ ] 120 fps on iPhone with 1 view — pending device measurement. Pass threshold: 1 view, `--profile`, avg ≥ 115 fps and raster p90 ≤ 8.3 ms over 10 s.
 - [x] Repo skeleton, CI, `AGENTS.md`, ADR-0001/0002 — met, except CI has not yet run on GitHub.
 
 ## Consequences

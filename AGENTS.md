@@ -33,7 +33,7 @@ cargo fmt --check
 cargo llvm-cov --package vbie-draw --package vbie-format --package vbie-runtime --fail-under-lines 90
 ```
 
-Web (Node 24, pnpm 10) and Flutter (3.47.2 via `.fvmrc`) commands are added with their packages.
+Web (Node 24, pnpm 11.5.1) and Flutter (3.47.2 via `.fvmrc`) commands are added with their packages.
 
 ## PR review checklist
 
