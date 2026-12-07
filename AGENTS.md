@@ -1,0 +1,46 @@
+# vbie
+
+Cross-platform animation system (in the spirit of Rive). One shared Rust core computes animation and emits a binary draw list; the Web and Flutter runtimes replay it on their canvas. Status: P0 spike. The file format is NOT frozen and may change in P1.
+
+Read the ADRs in `docs/adr/` before changing the design.
+
+## Repo map
+
+- `core/` - Rust workspace (`vbie-draw`, `vbie-format`, `vbie-runtime`, `vbie-ffi`, `vbie-wasm`). See `core/AGENTS.md`.
+- `fixtures/` - sample `.vbie.json` files and golden draw lists.
+- `runtimes/web` (`@vbie/web`), `runtimes/react` (`@vbie/react`), `runtimes/flutter` (`vbie_flutter`).
+- `examples/` - web and Flutter galleries.
+- `scripts/` - WASM / Android / iOS build scripts.
+- `docs/adr/` - architecture decision records.
+
+## Layer rules
+
+- Dependencies only point down: `vbie-runtime` -> `vbie-draw`, `vbie-format`; `vbie-ffi` / `vbie-wasm` -> `vbie-runtime`. `vbie-draw` and `vbie-format` do not depend on each other.
+- `#![forbid(unsafe_code)]` in every crate except `vbie-ffi`; each `unsafe` block there carries a `// SAFETY:` comment.
+- No panic across the FFI boundary: every `extern "C"` function wraps `std::panic::catch_unwind`.
+- Core errors are `thiserror` enums; no `unwrap()` / `expect()` outside tests.
+- Draw list: little-endian, no padding, one FFI/WASM call per frame.
+- One concept per module; split files beyond ~400 lines.
+- Core line coverage (`vbie-draw`, `vbie-format`, `vbie-runtime`) must stay at or above 90%.
+
+## Commands
+
+```bash
+# Rust (run in core/); toolchain is pinned in rust-toolchain.toml
+cargo test --workspace
+cargo clippy --all-targets -- -D warnings
+cargo fmt --check
+cargo llvm-cov --package vbie-draw --fail-under-lines 90
+```
+
+Web (Node 24, pnpm 10) and Flutter (3.47.2 via `.fvmrc`) commands are added with their packages.
+
+## PR review checklist
+
+- Layer rules above hold; no new upward or sideways dependency.
+- No `unwrap` / `expect` / panic path reachable from untrusted input (JSON, draw list bytes, `dt`).
+- Edge cases covered: abnormal `dt`, zero-size view/artboard, malformed JSON, odd keyframes, lost path cache.
+- Lints clean: clippy `-D warnings`, `cargo fmt --check`, `eslint`, `tsc --noEmit`, `dart analyze --fatal-infos`.
+- Coverage threshold met; golden files updated only on purpose.
+- PR is at most ~400 changed lines, excluding generated code and golden files.
+- Behavior or format change is recorded in an ADR.
