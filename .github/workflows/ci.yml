@@ -20,4 +20,4 @@ jobs:
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test --workspace
       # Later tasks add their packages to this command.
-      - run: cargo llvm-cov --package vbie-draw --package vbie-format --fail-under-lines 90
+      - run: cargo llvm-cov --package vbie-draw --package vbie-format --package vbie-runtime --fail-under-lines 90

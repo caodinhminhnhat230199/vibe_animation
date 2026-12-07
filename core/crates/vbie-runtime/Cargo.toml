@@ -1,0 +1,12 @@
+[package]
+name = "vbie-runtime"
+description = "Animation runtime for vbie: keyframe sampling, loop modes, scene playback"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+vbie-format = { path = "../vbie-format" }
+
+[lints]
+workspace = true

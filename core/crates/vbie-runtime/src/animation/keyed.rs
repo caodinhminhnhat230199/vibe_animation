@@ -1,0 +1,120 @@
+//! Keyframes and keyframe sampling.
+
+use std::sync::Arc;
+
+use vbie_format::PropertyKey;
+
+use super::Interpolator;
+
+pub struct Keyframe {
+    pub time: f32,
+    pub value: f32,
+    /// Applies to the segment starting at this keyframe; `None` means linear.
+    pub interp: Option<Arc<dyn Interpolator + Send + Sync>>,
+}
+
+pub struct KeyedProperty {
+    pub object_index: usize,
+    pub property: PropertyKey,
+    pub keyframes: Vec<Keyframe>,
+}
+
+impl KeyedProperty {
+    /// Builds a property; keyframes are stably sorted by time.
+    pub fn new(object_index: usize, property: PropertyKey, mut keyframes: Vec<Keyframe>) -> Self {
+        keyframes.sort_by(|a, b| a.time.total_cmp(&b.time));
+        KeyedProperty {
+            object_index,
+            property,
+            keyframes,
+        }
+    }
+
+    /// Value at `time`; holds the nearest keyframe outside the keyed range.
+    /// Returns 0 when there are no keyframes.
+    pub fn sample(&self, time: f32) -> f32 {
+        let k = &self.keyframes;
+        let idx = k.partition_point(|f| f.time <= time);
+        let (Some(a), Some(b)) = (idx.checked_sub(1).and_then(|i| k.get(i)), k.get(idx)) else {
+            return k
+                .get(idx.wrapping_sub(1))
+                .or(k.first())
+                .map_or(0.0, |f| f.value);
+        };
+        // b.time > time >= a.time, so the span is strictly positive.
+        let t = (time - a.time) / (b.time - a.time);
+        let p = a.interp.as_ref().map_or(t, |i| i.transform(t));
+        a.value + (b.value - a.value) * p
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::animation::{CubicBezier, Hold};
+
+    fn kf(time: f32, value: f32) -> Keyframe {
+        Keyframe {
+            time,
+            value,
+            interp: None,
+        }
+    }
+
+    fn prop(k: Vec<Keyframe>) -> KeyedProperty {
+        KeyedProperty::new(0, PropertyKey::X, k)
+    }
+
+    #[test]
+    fn sample_between() {
+        assert_eq!(prop(vec![kf(0., 40.), kf(1., 160.)]).sample(0.5), 100.0);
+    }
+
+    #[test]
+    fn sample_before_first_and_after_last() {
+        let p = prop(vec![kf(1., 10.), kf(2., 20.)]);
+        assert_eq!(p.sample(0.0), 10.0);
+        assert_eq!(p.sample(9.0), 20.0);
+    }
+
+    #[test]
+    fn sample_single_keyframe() {
+        let p = prop(vec![kf(1., 7.)]);
+        for t in [0., 1., 5.] {
+            assert_eq!(p.sample(t), 7.0);
+        }
+    }
+
+    #[test]
+    fn sample_empty_is_zero() {
+        assert_eq!(prop(vec![]).sample(1.0), 0.0);
+    }
+
+    #[test]
+    fn sample_unsorted_input() {
+        let p = prop(vec![kf(1., 160.), kf(0., 40.)]);
+        assert_eq!(p.sample(0.5), 100.0);
+    }
+
+    #[test]
+    fn sample_same_time() {
+        let p = prop(vec![kf(0., 0.), kf(1., 10.), kf(1., 20.), kf(2., 30.)]);
+        let v = p.sample(1.0);
+        assert!(!v.is_nan());
+        assert_eq!(v, 20.0);
+        let q = prop(vec![kf(1., 10.), kf(1., 20.)]);
+        assert_eq!(q.sample(1.0), 20.0);
+    }
+
+    #[test]
+    fn hold_and_cubic_segments() {
+        let mut a = kf(0., 0.);
+        a.interp = Some(Arc::new(Hold));
+        let p = prop(vec![a, kf(1., 10.)]);
+        assert_eq!(p.sample(0.5), 0.0);
+        let mut a = kf(0., 0.);
+        a.interp = Some(Arc::new(CubicBezier::new(0.42, 0., 0.58, 1.)));
+        let p = prop(vec![a, kf(1., 10.)]);
+        assert!((p.sample(0.5) - 5.0).abs() < 1e-3);
+    }
+}
