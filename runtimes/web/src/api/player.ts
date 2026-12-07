@@ -25,6 +25,7 @@ export class VbiePlayer {
   private dirty = true;
   private playing = false;
   private visible = true;
+  private destroyed = false;
   private ctx: CanvasRenderingContext2D;
 
   private constructor(
@@ -72,16 +73,20 @@ export class VbiePlayer {
   }
 
   play(): void {
+    if (this.destroyed) return;
     this.playing = true;
     this.sync();
   }
 
   pause(): void {
+    if (this.destroyed) return;
     this.playing = false;
     this.sync();
   }
 
   destroy(): void {
+    if (this.destroyed) return;
+    this.destroyed = true;
     this.loop.stop();
     this.resizeObs.disconnect();
     this.visibleObs.disconnect();
@@ -104,6 +109,7 @@ export class VbiePlayer {
     const dpr = window.devicePixelRatio || 1;
     const w = Math.round(this.canvas.clientWidth * dpr);
     const h = Math.round(this.canvas.clientHeight * dpr);
+    if (w === 0 || h === 0) return; // keep `dirty` so DEFINE_PATH is not lost
     const size = `${w}x${h}`;
     if (size !== this.lastSize) {
       this.lastSize = size;

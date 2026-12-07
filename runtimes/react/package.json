@@ -1,0 +1,25 @@
+{
+  "name": "@vbie/react",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "test": "vitest run",
+    "lint": "eslint src test"
+  },
+  "dependencies": {
+    "@vbie/web": "workspace:*",
+    "react": "18.3.1"
+  },
+  "devDependencies": {
+    "@testing-library/react": "16.3.3",
+    "@types/node": "^24.0.0",
+    "@types/react": "18.3.32",
+    "@types/react-dom": "18.3.7",
+    "jsdom": "31.0.1",
+    "react-dom": "18.3.1",
+    "vitest": "^3.2.0"
+  }
+}

@@ -47,3 +47,9 @@ jobs:
       - run: pnpm --filter @vbie/web test
       - run: pnpm --filter @vbie/web exec tsc --noEmit
       - run: pnpm --filter @vbie/web lint
+      - run: pnpm --filter @vbie/react test
+      - run: pnpm --filter @vbie/react exec tsc --noEmit
+      - run: pnpm --filter @vbie/react lint
+      - run: pnpm --filter web-gallery exec tsc --noEmit
+      - run: pnpm --filter web-gallery lint
+      - run: pnpm --filter web-gallery build
