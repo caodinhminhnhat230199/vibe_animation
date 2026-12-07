@@ -1,0 +1,1102 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vbie Architecture</title>
+<style>
+  :root {
+    --bg: #f7f7f5;
+    --surface: #ffffff;
+    --surface-2: #f0efeb;
+    --fg: #1d1d1b;
+    --muted: #63625d;
+    --line: #d9d7d0;
+    --accent: #3b5bdb;
+    --accent-soft: #e6ebfb;
+    --core: #0c7a5b;
+    --core-soft: #e1f3ec;
+    --warn: #a15c00;
+    --warn-soft: #fbf0dd;
+    --code-bg: #f3f2ee;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #141413;
+      --surface: #1d1d1b;
+      --surface-2: #262624;
+      --fg: #ecebe6;
+      --muted: #a3a19a;
+      --line: #3a3935;
+      --accent: #8da2fb;
+      --accent-soft: #232a45;
+      --core: #5fd3a8;
+      --core-soft: #17322a;
+      --warn: #f0b45a;
+      --warn-soft: #3a2c14;
+      --code-bg: #232321;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #141413;
+    --surface: #1d1d1b;
+    --surface-2: #262624;
+    --fg: #ecebe6;
+    --muted: #a3a19a;
+    --line: #3a3935;
+    --accent: #8da2fb;
+    --accent-soft: #232a45;
+    --core: #5fd3a8;
+    --core-soft: #17322a;
+    --warn: #f0b45a;
+    --warn-soft: #3a2c14;
+    --code-bg: #232321;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: 16px/1.65 var(--sans);
+  }
+  .layout {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    max-width: 1180px;
+    margin: 0 auto;
+    gap: 40px;
+    padding: 0 24px;
+  }
+  nav.toc {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    max-height: 100vh;
+    overflow-y: auto;
+    padding: 40px 0;
+    font-size: 14px;
+  }
+  nav.toc strong { display: block; margin-bottom: 8px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  nav.toc ol { list-style: none; margin: 0; padding: 0; }
+  nav.toc li { margin: 2px 0; }
+  nav.toc a { color: var(--muted); text-decoration: none; display: block; padding: 3px 8px; border-radius: 6px; }
+  nav.toc a:hover { color: var(--fg); background: var(--surface-2); }
+  main { padding: 40px 0 96px; min-width: 0; }
+
+  h1 { font-size: 34px; line-height: 1.2; margin: 0 0 8px; letter-spacing: -.01em; }
+  h2 { font-size: 24px; margin: 64px 0 12px; padding-top: 8px; border-top: 1px solid var(--line); letter-spacing: -.005em; }
+  h3 { font-size: 18px; margin: 32px 0 8px; }
+  h4 { font-size: 15px; margin: 20px 0 6px; }
+  p { margin: 10px 0; }
+  a { color: var(--accent); }
+  .lede { font-size: 18px; color: var(--muted); max-width: 760px; }
+  .meta { font-size: 13px; color: var(--muted); margin-bottom: 24px; }
+  .num { color: var(--muted); font-weight: 500; margin-right: 6px; }
+
+  code { font-family: var(--mono); font-size: .88em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+  pre {
+    background: var(--code-bg);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 14px 16px;
+    overflow-x: auto;
+    font: 13px/1.55 var(--mono);
+    margin: 12px 0;
+  }
+  pre code { background: none; padding: 0; font-size: inherit; }
+  .code-label { font-size: 12px; color: var(--muted); margin: 16px 0 -6px; font-family: var(--mono); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 12px 0; }
+  .table-wrap { overflow-x: auto; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 600; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  td code { white-space: nowrap; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 18px 20px;
+    margin: 16px 0;
+  }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .grid-2 .card, .grid-3 .card { margin: 0; }
+  .card h4 { margin-top: 0; }
+  .card ul { margin: 6px 0 0; padding-left: 18px; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+  .tag.core { background: var(--core-soft); color: var(--core); }
+  .tag.warn { background: var(--warn-soft); color: var(--warn); }
+
+  .callout { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: 12px 16px; border-radius: 0 10px 10px 0; margin: 16px 0; }
+  .callout.core { border-color: var(--core); background: var(--core-soft); }
+  .callout.warn { border-color: var(--warn); background: var(--warn-soft); }
+  .callout p { margin: 4px 0; }
+
+  figure { margin: 20px 0; }
+  figure svg { width: 100%; height: auto; display: block; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+  figcaption { font-size: 13px; color: var(--muted); margin-top: 8px; }
+  svg .box { fill: var(--surface-2); stroke: var(--line); }
+  svg .box-accent { fill: var(--accent-soft); stroke: var(--accent); }
+  svg .box-core { fill: var(--core-soft); stroke: var(--core); }
+  svg .box-warn { fill: var(--warn-soft); stroke: var(--warn); }
+  svg .t { fill: var(--fg); font: 600 13px var(--sans); }
+  svg .ts { fill: var(--muted); font: 12px var(--sans); }
+  svg .tm { fill: var(--muted); font: 11px var(--mono); }
+  svg .arrow { stroke: var(--muted); stroke-width: 1.5; fill: none; marker-end: url(#ah); }
+  svg .arrow-dash { stroke: var(--muted); stroke-width: 1.5; fill: none; stroke-dasharray: 5 4; marker-end: url(#ah); }
+  svg .ahead { fill: var(--muted); }
+
+  .pipeline { list-style: none; padding: 0; margin: 16px 0; counter-reset: step; }
+  .pipeline li {
+    position: relative;
+    padding: 12px 16px 12px 56px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    border-radius: 10px;
+    margin-bottom: 8px;
+    counter-increment: step;
+  }
+  .pipeline li::before {
+    content: counter(step);
+    position: absolute; left: 16px; top: 12px;
+    width: 26px; height: 26px; border-radius: 50%;
+    background: var(--core-soft); color: var(--core);
+    display: grid; place-items: center; font-weight: 700; font-size: 13px;
+  }
+  .pipeline li.boundary { border-style: dashed; background: var(--accent-soft); }
+  .pipeline li.boundary::before { background: var(--accent); color: var(--surface); }
+  .pipeline b { display: block; }
+  .pipeline span { color: var(--muted); font-size: 14px; }
+
+  .stack { display: flex; flex-direction: column; gap: 6px; margin: 16px 0; }
+  .stack div {
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; background: var(--surface);
+    display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  }
+  .stack div.l-core { background: var(--core-soft); border-color: var(--core); }
+  .stack div.l-bind { background: var(--accent-soft); border-color: var(--accent); }
+  .stack b { font-weight: 600; }
+  .stack span { color: var(--muted); font-size: 14px; }
+
+  .phases { display: grid; gap: 10px; margin: 16px 0; }
+  .phase { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 14px; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 14px 16px; }
+  .phase .p { font: 700 20px var(--mono); color: var(--accent); }
+  .phase h4 { margin: 0 0 4px; }
+  .phase p { margin: 2px 0; font-size: 14px; color: var(--muted); }
+  .phase .done { font-size: 13px; color: var(--fg); margin-top: 6px; }
+
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0 16px; }
+    nav.toc { position: static; max-height: none; padding: 24px 0 0; border-bottom: 1px solid var(--line); }
+    nav.toc ol { columns: 2; column-gap: 16px; }
+    .grid-2, .grid-3 { grid-template-columns: minmax(0, 1fr); }
+    h1 { font-size: 28px; }
+    .phase { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+<nav class="toc" aria-label="Mục lục">
+  <strong>Mục lục</strong>
+  <ol>
+    <li><a href="#tong-quan">1. Tổng quan</a></li>
+    <li><a href="#kien-truc">2. Kiến trúc tổng thể</a></li>
+    <li><a href="#format">3. File format</a></li>
+    <li><a href="#core">4. Core (Rust)</a></li>
+    <li><a href="#frame">5. Vòng đời một frame</a></li>
+    <li><a href="#drawlist">6. Draw list</a></li>
+    <li><a href="#editor">7. Editor</a></li>
+    <li><a href="#ai-agent">8. AI agent trong editor</a></li>
+    <li><a href="#api">9. Public API chung</a></li>
+    <li><a href="#platforms">10. Tích hợp platform</a></li>
+    <li><a href="#new-platform">11. Thêm platform mới</a></li>
+    <li><a href="#delivery">12. Phân phối asset</a></li>
+    <li><a href="#versioning">13. Versioning</a></li>
+    <li><a href="#testing">14. Test &amp; conformance</a></li>
+    <li><a href="#perf">15. Hiệu năng</a></li>
+    <li><a href="#code-arch">16. Kiến trúc code</a></li>
+    <li><a href="#repo">17. Cấu trúc repo</a></li>
+    <li><a href="#public">18. Mở cho bên ngoài</a></li>
+    <li><a href="#roadmap">19. Roadmap</a></li>
+    <li><a href="#risks">20. Rủi ro &amp; câu hỏi</a></li>
+  </ol>
+</nav>
+
+<main>
+  <h1>vbie — hệ thống animation tương tác đa nền tảng</h1>
+  <p class="meta">Tài liệu kiến trúc · bản nháp 3 · 30/11/2026</p>
+  <p class="lede">Một hệ thống giống Rive do team tự sở hữu hoàn toàn: designer tạo animation trong editor, xuất ra một file, và mọi platform (Web/React, Flutter, iOS, Android, React Native) phát lại file đó giống hệt nhau nhờ dùng chung một core viết bằng Rust.</p>
+
+  <h2 id="tong-quan"><span class="num">1.</span>Tổng quan</h2>
+  <h3>Vì sao tự xây</h3>
+  <p>Team muốn <b>làm chủ file format</b> và toàn bộ hệ thống, không phụ thuộc vào Rive hay Lottie, để sau này mở rộng tính năng và platform theo nhu cầu riêng.</p>
+
+  <div class="callout core">
+    <p><b>Quyết định đã chốt</b></p>
+    <ul>
+      <li><b>Tên dự án:</b> vbie. File <code>.vbie</code>, package <code>@vbie/*</code>, <code>vbie_flutter</code>, crate <code>vbie-*</code>.</li>
+      <li><b>Kiến trúc:</b> một core Rust dùng chung cho editor và mọi runtime. Mỗi platform chỉ có lớp binding và lớp vẽ riêng.</li>
+      <li><b>Repo:</b> riêng, độc lập với mọi sản phẩm đang dùng nó.</li>
+      <li><b>Phạm vi:</b> từ cơ bản đến nâng cao, nhiều chi tiết. Spec format được thiết kế đủ cho toàn bộ tính năng ngay từ đầu; runtime và editor hiện thực dần theo giai đoạn (mục 3, bảng phạm vi).</li>
+      <li><b>Người viết và bảo trì code:</b> AI agent. Vì vậy kiến trúc phải rõ ràng, chia layer đầy đủ, quy ước chặt, và test là hàng rào bảo vệ (mục 16).</li>
+      <li><b>Duyệt code:</b> chỉ AI review + CI, không có người duyệt từng PR. CI là cổng chặn duy nhất nên phải rất chặt (mục 16, quy trình PR).</li>
+      <li><b>Người dùng đầu tiên:</b> chưa có sản phẩm cụ thể; P1 phục vụ demo nội bộ trên Web/React và Flutter iOS/Android. Flutter Web làm sau.</li>
+      <li><b>Người dùng:</b> dev nội bộ trước, sau này mở cho bên ngoài. Format và API runtime được đối xử như public từ v1 (mục 18).</li>
+      <li><b>Editor có AI agent hỗ trợ designer</b> ở giai đoạn sau; nền tảng cho agent được thiết kế sẵn từ đầu (mục 8).</li>
+    </ul>
+  </div>
+
+  <div class="grid-3">
+    <div class="card">
+      <span class="tag">Mục tiêu</span>
+      <ul>
+        <li>Designer tự tạo animation, mobile/web dùng trực tiếp, không code lại.</li>
+        <li>Editor preview giống hệt kết quả trên app.</li>
+        <li>Mượt ở tần số quét của thiết bị (60/90/120Hz).</li>
+        <li>Thêm platform mới tốn ít công.</li>
+        <li>AI agent hỗ trợ designer ngay trong editor.</li>
+        <li>Codebase để AI agent bảo trì lâu dài mà không xuống cấp.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <span class="tag warn">Không làm (giai đoạn đầu)</span>
+      <ul>
+        <li>Đọc file <code>.riv</code> hoặc Lottie.</li>
+        <li>Collaboration thời gian thực trong editor.</li>
+        <li>Renderer GPU tự viết (để giai đoạn sau).</li>
+        <li>Text layout phức tạp (RTL, shaping).</li>
+      </ul>
+    </div>
+    <div class="card">
+      <span class="tag core">Thất bại nếu</span>
+      <ul>
+        <li>Animation chạy khác nhau giữa các platform.</li>
+        <li>File cũ không chạy được trên runtime mới.</li>
+        <li>Designer vẫn phải nhờ dev mới ra được animation.</li>
+        <li>Sau vài chục lần AI agent sửa code, kiến trúc bị trộn lẫn, không ai dám sửa tiếp.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3>Nguyên tắc thiết kế</h3>
+  <ol>
+    <li><b>Một nguồn logic duy nhất.</b> Toàn bộ việc đọc file, tính animation, state machine, bones/IK nằm trong core Rust. Platform không tự tính lại.</li>
+    <li><b>Core không tự vẽ.</b> Core xuất ra danh sách lệnh vẽ (draw list); mỗi platform chỉ phát lại lên canvas của mình. Lớp vẽ mỏng nên thêm platform rẻ.</li>
+    <li><b>Một lần gọi qua ranh giới mỗi frame.</b> FFI/WASM chỉ được gọi theo lô, không gọi lặt vặt từng shape.</li>
+    <li><b>Format tương thích tiến.</b> Runtime cũ bỏ qua được thuộc tính mới mà không lỗi.</li>
+    <li><b>Mọi thay đổi document đi qua command.</b> Designer, AI agent hay script đều dùng cùng một command API, nên đều undo được và đều được core kiểm tra.</li>
+  </ol>
+
+  <h2 id="kien-truc"><span class="num">2.</span>Kiến trúc tổng thể</h2>
+  <p>Hệ thống có ba vùng: <b>tạo</b> (editor), <b>sản phẩm</b> (file <code>.vbie</code> trên storage/CDN) và <b>phát lại</b> (runtime trên từng platform). Cả editor lẫn runtime đều chạy cùng một core.</p>
+
+  <figure>
+    <svg viewBox="0 0 980 540" role="img" aria-label="Sơ đồ kiến trúc tổng thể Vbie">
+      <defs>
+        <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" class="ahead"/>
+        </marker>
+      </defs>
+
+      <!-- Editor -->
+      <rect x="40" y="30" width="400" height="175" rx="12" class="box-accent"/>
+      <text x="58" y="56" class="t">Editor (web app)</text>
+      <text x="58" y="74" class="ts">TypeScript + React · chạy trên trình duyệt</text>
+      <rect x="58" y="90" width="170" height="44" rx="8" class="box"/>
+      <text x="70" y="110" class="t">UI shell</text>
+      <text x="70" y="126" class="ts">tools · timeline · panels</text>
+      <rect x="244" y="90" width="180" height="44" rx="8" class="box"/>
+      <text x="256" y="110" class="t">Viewport renderer</text>
+      <text x="256" y="126" class="ts">Canvas2D → WebGL</text>
+      <rect x="58" y="146" width="366" height="44" rx="8" class="box-core"/>
+      <text x="70" y="166" class="t">vbie-core (WASM)</text>
+      <text x="70" y="182" class="ts">cùng core với runtime → preview giống hệt app</text>
+
+      <!-- File -->
+      <rect x="480" y="78" width="190" height="74" rx="10" class="box"/>
+      <text x="496" y="104" class="t">File .vbie</text>
+      <text x="496" y="122" class="ts">binary (production)</text>
+      <text x="496" y="138" class="ts">.vbie.json (debug)</text>
+
+      <!-- CDN -->
+      <rect x="710" y="78" width="190" height="74" rx="10" class="box"/>
+      <text x="726" y="104" class="t">Storage / CDN</text>
+      <text x="726" y="122" class="ts">version + content hash</text>
+      <text x="726" y="138" class="ts">hoặc đóng gói vào app</text>
+
+      <path d="M440,115 H476" class="arrow"/>
+      <text x="460" y="68" class="tm" text-anchor="middle">export</text>
+      <path d="M670,115 H706" class="arrow"/>
+      <text x="690" y="68" class="tm" text-anchor="middle">publish</text>
+
+      <!-- Core -->
+      <rect x="40" y="250" width="860" height="92" rx="12" class="box-core"/>
+      <text x="58" y="276" class="t">vbie-core (Rust)</text>
+      <text x="58" y="294" class="ts">nguồn logic duy nhất, không phụ thuộc platform</text>
+      <g class="tm">
+        <text x="58" y="324">format · scene graph · keyframe/easing · state machine · bones/IK/mesh · draw list encoder</text>
+      </g>
+      <path d="M240,205 V246" class="arrow"/>
+
+      <!-- Bindings -->
+      <rect x="40" y="372" width="410" height="44" rx="10" class="box-accent"/>
+      <text x="58" y="398" class="t">WASM · wasm-bindgen</text>
+      <rect x="490" y="372" width="410" height="44" rx="10" class="box-accent"/>
+      <text x="508" y="398" class="t">C ABI (FFI) · UniFFI cho Swift/Kotlin</text>
+      <path d="M245,342 V368" class="arrow"/>
+      <path d="M695,342 V368" class="arrow"/>
+
+      <!-- Runtimes -->
+      <g>
+        <rect x="40" y="446" width="128" height="58" rx="10" class="box"/>
+        <text x="54" y="470" class="t">Web / JS</text>
+        <text x="54" y="488" class="ts">Canvas2D/WebGL</text>
+        <rect x="181" y="446" width="128" height="58" rx="10" class="box"/>
+        <text x="195" y="470" class="t">React</text>
+        <text x="195" y="488" class="ts">bọc Web/JS</text>
+        <rect x="322" y="446" width="128" height="58" rx="10" class="box"/>
+        <text x="336" y="470" class="t">Flutter Web</text>
+        <text x="336" y="488" class="ts">Canvas Flutter</text>
+
+        <rect x="490" y="446" width="95" height="58" rx="10" class="box"/>
+        <text x="502" y="470" class="t">Flutter</text>
+        <text x="502" y="488" class="ts">iOS/Android</text>
+        <rect x="595" y="446" width="95" height="58" rx="10" class="box"/>
+        <text x="607" y="470" class="t">iOS</text>
+        <text x="607" y="488" class="ts">Swift</text>
+        <rect x="700" y="446" width="95" height="58" rx="10" class="box"/>
+        <text x="712" y="470" class="t">Android</text>
+        <text x="712" y="488" class="ts">Kotlin</text>
+        <rect x="805" y="446" width="95" height="58" rx="10" class="box"/>
+        <text x="817" y="470" class="t">RN</text>
+        <text x="817" y="488" class="ts">JSI</text>
+      </g>
+      <path d="M245,416 V442" class="arrow"/>
+      <path d="M695,416 V442" class="arrow"/>
+
+      <!-- CDN to runtimes -->
+      <path d="M900,115 H945 V475 H904" class="arrow-dash"/>
+      <text x="912" y="300" class="tm" transform="rotate(90 912 300)">app tải file .vbie</text>
+    </svg>
+    <figcaption>Hình 1. Editor và mọi runtime dùng chung <code>vbie-core</code>. Khác biệt giữa các platform chỉ nằm ở lớp binding và lớp vẽ.</figcaption>
+  </figure>
+
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Thành phần</th><th>Ngôn ngữ</th><th>Trách nhiệm</th><th>Phát hành dưới dạng</th></tr></thead>
+    <tbody>
+      <tr><td><b>Spec</b></td><td>Markdown + JSON Schema</td><td>Định nghĩa format, ngữ nghĩa từng thuộc tính, luật version</td><td>Tài liệu trong repo</td></tr>
+      <tr><td><b>vbie-core</b></td><td>Rust</td><td>Đọc/ghi file, scene graph, animation, state machine, xuất draw list</td><td>Crate Rust</td></tr>
+      <tr><td><b>Bindings</b></td><td>Rust</td><td>Đưa core ra ngoài: C ABI, WASM, UniFFI</td><td><code>.so</code>, <code>.xcframework</code>, <code>.wasm</code></td></tr>
+      <tr><td><b>Runtimes</b></td><td>TS, Dart, Swift, Kotlin</td><td>Vòng lặp frame, phát lại draw list, load asset, API cho dev</td><td>npm, pub.dev, SPM, Maven</td></tr>
+      <tr><td><b>Editor</b></td><td>TypeScript + React</td><td>Công cụ cho designer, preview bằng core WASM, export file</td><td>Web app</td></tr>
+      <tr><td><b>CLI</b></td><td>Rust</td><td>Validate, chuyển JSON ⇄ binary, render ra PNG để test</td><td>Binary</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h2 id="format"><span class="num">3.</span>File format</h2>
+  <p>Có hai dạng chứa cùng một nội dung:</p>
+  <ul>
+    <li><b><code>.vbie</code></b> (binary): nhỏ, đọc nhanh, dùng trong production.</li>
+    <li><b><code>.vbie.json</code></b>: dễ đọc và diff, dùng khi phát triển, debug và review. CLI chuyển qua lại hai dạng mà không mất dữ liệu.</li>
+  </ul>
+
+  <h3>Mô hình dữ liệu</h3>
+  <p>File là một danh sách phẳng các <b>object</b>; mỗi object có <code>id</code>, <code>type</code> và các thuộc tính. Quan hệ cha–con được biểu diễn bằng <code>parentId</code>, không lồng nhau. Danh sách phẳng giúp đọc tuần tự nhanh và dễ bỏ qua object lạ.</p>
+
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Nhóm</th><th>Object</th><th>Ghi chú</th></tr></thead>
+    <tbody>
+      <tr><td>Khung</td><td><code>Artboard</code></td><td>Kích thước, màu nền, clip. Một file có thể chứa nhiều artboard.</td></tr>
+      <tr><td>Hình</td><td><code>Node</code>, <code>Shape</code>, <code>Path</code>, <code>Rect</code>, <code>Ellipse</code>, <code>Image</code></td><td>Transform (x, y, rotation, scale, origin), opacity</td></tr>
+      <tr><td>Paint</td><td><code>Fill</code>, <code>Stroke</code>, <code>SolidColor</code>, <code>LinearGradient</code>, <code>RadialGradient</code></td><td>Stroke có width, cap, join, trim path</td></tr>
+      <tr><td>Animation</td><td><code>Animation</code>, <code>Keyframe</code>, <code>Interpolator</code></td><td>Keyframe gắn với <code>(objectId, propertyKey)</code>. Easing: linear, hold, cubic-bezier, spring</td></tr>
+      <tr><td>Tương tác</td><td><code>StateMachine</code>, <code>Layer</code>, <code>State</code>, <code>Transition</code>, <code>Input</code> (bool, number, trigger), <code>Event</code>, <code>Listener</code></td><td>Listener: pointer down/up/enter/exit trên một shape</td></tr>
+      <tr><td>Rig (sau)</td><td><code>Bone</code>, <code>Skin</code>, <code>Mesh</code>, <code>IKConstraint</code></td><td>Giai đoạn 4</td></tr>
+      <tr><td>Data (sau)</td><td><code>ViewModel</code>, <code>Binding</code></td><td>Bind dữ liệu từ app vào thuộc tính (text, màu, số)</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <p class="code-label">ví dụ .vbie.json (rút gọn)</p>
+<pre><code>{
+  "format": "vbie",
+  "version": { "major": 1, "minor": 0 },
+  "minRuntime": "1.0",
+  "objects": [
+    { "id": 1, "type": "Artboard", "name": "Main", "width": 200, "height": 200 },
+    { "id": 2, "type": "Shape", "parentId": 1, "name": "Ball", "x": 100, "y": 40 },
+    { "id": 3, "type": "Ellipse", "parentId": 2, "width": 40, "height": 40 },
+    { "id": 4, "type": "Fill", "parentId": 2 },
+    { "id": 5, "type": "SolidColor", "parentId": 4, "color": "#3B5BDB" },
+
+    { "id": 10, "type": "Animation", "name": "Bounce", "duration": 1.0, "loop": "pingPong" },
+    { "id": 11, "type": "KeyedProperty", "parentId": 10, "objectId": 2, "property": "y" },
+    { "id": 12, "type": "Keyframe", "parentId": 11, "time": 0.0, "value": 40,  "interp": 20 },
+    { "id": 13, "type": "Keyframe", "parentId": 11, "time": 1.0, "value": 160 },
+    { "id": 20, "type": "CubicInterpolator", "x1": 0.42, "y1": 0, "x2": 0.58, "y2": 1 },
+
+    { "id": 30, "type": "StateMachine", "name": "Main" },
+    { "id": 31, "type": "BoolInput", "parentId": 30, "name": "isPlaying", "value": true }
+  ]
+}</code></pre>
+
+  <h3>Phạm vi tính năng</h3>
+  <p>Vì yêu cầu là "từ cơ bản đến nâng cao", format phải chứa được toàn bộ bảng dưới đây mà không đổi cấu trúc. Runtime và editor hiện thực dần. Editor chỉ cho designer dùng những tính năng mà runtime đã hiện thực, và ghi <code>minRuntime</code> tương ứng vào file.</p>
+  <div class="callout warn">
+    <p><span class="tag warn">quyết định tạm</span> <b>Spec v1 chỉ đặt trước tên và dải key</b> cho mọi nhóm trong bảng (ví dụ rig dùng dải 400–499). Ngữ nghĩa chi tiết của một nhóm được viết, test bằng runtime thật, rồi mới đóng băng ở bản phát hành hiện thực nhóm đó. Key đã đặt trước nhưng chưa phát hành thì không file nào được dùng. Cách này giữ P1 gọn mà cấu trúc format vẫn không phải đổi.</p>
+  </div>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Nhóm</th><th>Tính năng</th><th>Runtime</th></tr></thead>
+    <tbody>
+      <tr><td>Hình</td><td>Rect, ellipse, polygon, star, path bezier, image, nhóm, origin xoay</td><td>P1</td></tr>
+      <tr><td>Paint</td><td>Solid, linear/radial gradient, stroke (cap, join, dash), trim path, fill rule</td><td>P1</td></tr>
+      <tr><td>Animation</td><td>Keyframe mọi thuộc tính số/màu/path, linear, hold, cubic-bezier, elastic, spring; loop, ping-pong, tốc độ</td><td>P1</td></tr>
+      <tr><td>Kết hợp</td><td>Clip, mask, blend mode, opacity nhóm</td><td>P1–P2</td></tr>
+      <tr><td>Tương tác</td><td>State machine nhiều layer, blend 1D/2D, input, listener pointer, event, nested artboard (component dùng lại)</td><td>P3</td></tr>
+      <tr><td>Text</td><td>Font nhúng, text tĩnh và text động, căn lề, tự xuống dòng</td><td>P4</td></tr>
+      <tr><td>Rig</td><td>Bones, skin, mesh deform, IK, constraints (follow path, distance, rotation, scale, transform)</td><td>P4</td></tr>
+      <tr><td>Layout</td><td>Layout co giãn theo kích thước view (kiểu flexbox) cho UI responsive</td><td>P5</td></tr>
+      <tr><td>Dữ liệu</td><td>View model, data binding từ app vào thuộc tính</td><td>P5</td></tr>
+      <tr><td>Hiệu ứng</td><td>Blur, drop shadow, inner shadow, feather</td><td>P5 (cần renderer GPU để mượt)</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>Mã hoá binary</h3>
+  <p>Binary dùng cách mã hoá kiểu <b>key–length–value</b> cho từng thuộc tính. Runtime gặp <code>propertyKey</code> lạ sẽ đọc <code>length</code> rồi nhảy qua, nhờ đó runtime cũ đọc được file mới (chỉ mất phần tính năng mới).</p>
+<pre><code>File      = Header ObjectCount Object*
+Header    = magic "VBIE" | major u16 | minor u16 | minRuntime u16.u16 | flags u32
+Object    = typeKey varuint | propertyCount varuint | Property*
+Property  = propertyKey varuint | byteLength varuint | value bytes
+value     = varuint | f32 | color u32 | string (utf8) | bytes</code></pre>
+  <div class="callout">
+    <p><b>Quy tắc bất biến:</b> <code>typeKey</code> và <code>propertyKey</code> đã phát hành thì <b>không bao giờ đổi số hoặc đổi nghĩa</b>. Muốn đổi thì tạo key mới và đánh dấu key cũ là deprecated. Bảng key nằm trong <code>spec/registry.json</code>; code Rust/TS được sinh từ bảng này.</p>
+  </div>
+
+  <h2 id="core"><span class="num">4.</span>Core (Rust)</h2>
+  <p>Core là một Rust workspace, chia thành nhiều crate để mỗi phần test riêng được và platform chỉ kéo phần mình cần.</p>
+
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Crate</th><th>Vai trò</th><th>Phụ thuộc</th></tr></thead>
+    <tbody>
+      <tr><td><code>vbie-format</code></td><td>Đọc/ghi binary và JSON, validate, migrate file cũ lên model hiện tại</td><td>không</td></tr>
+      <tr><td><code>vbie-runtime</code></td><td>Scene graph, tính transform, nội suy keyframe, state machine, sự kiện pointer, constraints/IK</td><td>vbie-format</td></tr>
+      <tr><td><code>vbie-draw</code></td><td>Định nghĩa và encode draw list (xem mục 6)</td><td>không</td></tr>
+      <tr><td><code>vbie-ffi</code></td><td>C ABI ổn định: handle-based, không lộ struct Rust</td><td>runtime, draw</td></tr>
+      <tr><td><code>vbie-wasm</code></td><td>Binding cho JS qua <code>wasm-bindgen</code></td><td>runtime, draw</td></tr>
+      <tr><td><code>vbie-uniffi</code></td><td>Sinh binding Swift/Kotlin</td><td>vbie-ffi</td></tr>
+      <tr><td><code>vbie-editor-core</code></td><td>Chỉ editor dùng: command (sửa document), undo/redo, hit-test chi tiết, export</td><td>format, runtime</td></tr>
+      <tr><td><code>vbie-gpu</code> <span class="tag warn">sau</span></td><td>Renderer GPU (wgpu) cho platform cần hiệu năng cao nhất</td><td>draw</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>C ABI (bề mặt chung cho mọi binding)</h3>
+  <p>Mọi đối tượng đi qua ranh giới dưới dạng <b>handle</b> (con trỏ mờ). Không có callback từ Rust ngược lên platform: platform hỏi, core trả lời. Điều này giữ binding đơn giản và an toàn về thread.</p>
+<pre><code>// vbie.h (sinh bằng cbindgen)
+typedef struct VbieFile     VbieFile;
+typedef struct VbieInstance VbieInstance;
+
+VbieFile*     vbie_file_load(const uint8_t* bytes, size_t len, VbieError* err);
+void          vbie_file_free(VbieFile*);
+
+VbieInstance* vbie_instance_new(const VbieFile*, const char* artboard, const char* state_machine);
+void          vbie_instance_free(VbieInstance*);
+
+// Tiến thời gian; trả về true nếu cần vẽ lại
+bool          vbie_advance(VbieInstance*, float dt_seconds);
+
+// Draw list của frame hiện tại; buffer thuộc về instance, hợp lệ tới lần advance kế tiếp
+VbieBuffer    vbie_draw_list(VbieInstance*, float view_w, float view_h, VbieFit fit);
+
+void          vbie_set_bool(VbieInstance*, const char* name, bool value);
+void          vbie_set_number(VbieInstance*, const char* name, float value);
+void          vbie_fire_trigger(VbieInstance*, const char* name);
+void          vbie_pointer(VbieInstance*, VbiePointerKind, float x, float y);
+
+// Sự kiện phát ra trong lần advance gần nhất (platform tự poll)
+VbieBuffer    vbie_take_events(VbieInstance*);</code></pre>
+
+  <h2 id="frame"><span class="num">5.</span>Vòng đời một frame</h2>
+  <p>Mỗi vsync, platform gọi <code>advance(dt)</code> rồi <code>drawList()</code>. Các bước 1–6 chạy trong Rust, bước 7 trên platform.</p>
+  <ol class="pipeline">
+    <li><b>Nhận input</b><span>Áp dụng các thay đổi input, trigger, pointer đã xếp hàng từ frame trước.</span></li>
+    <li><b>Chạy state machine</b><span>Kiểm tra điều kiện transition, chọn state, tính tỉ lệ blend giữa các animation.</span></li>
+    <li><b>Nội suy animation</b><span>Với mỗi thuộc tính có keyframe: tìm cặp keyframe bao quanh thời điểm hiện tại, áp easing, ghi giá trị và bật cờ dirty.</span></li>
+    <li><b>Constraints / bones / IK</b><span>Giải ràng buộc, cập nhật mesh deform (giai đoạn 4).</span></li>
+    <li><b>Cập nhật transform</b><span>Chỉ tính lại world transform cho nhánh có cờ dirty.</span></li>
+    <li><b>Encode draw list</b><span>Duyệt cây theo thứ tự vẽ, bỏ shape ngoài khung, ghi lệnh vào buffer. Path không đổi chỉ được tham chiếu bằng id.</span></li>
+    <li class="boundary"><b>Platform phát lại</b><span>Một lần gọi qua FFI/WASM lấy buffer, đọc tuần tự và gọi API canvas của platform.</span></li>
+  </ol>
+  <div class="callout core">
+    <p><b>Ngân sách:</b> 16,6ms/frame ở 60Hz, 8,3ms ở 120Hz, chia cho cả bước 1–7 và phần raster của platform. Nếu không có gì thay đổi (<code>advance</code> trả về <code>false</code>), platform bỏ qua việc vẽ lại.</p>
+  </div>
+
+  <h2 id="drawlist"><span class="num">6.</span>Draw list — hợp đồng giữa core và platform</h2>
+  <p>Draw list là phần quan trọng nhất cho việc tích hợp platform: platform chỉ cần hiểu khoảng 15 opcode dưới đây là vẽ được mọi file.</p>
+
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Opcode</th><th>Tham số</th><th>Platform làm gì</th></tr></thead>
+    <tbody>
+      <tr><td><code>DEFINE_PATH</code></td><td>pathId, verbs[], points[]</td><td>Dựng <code>Path</code> và cache theo id</td></tr>
+      <tr><td><code>UPDATE_PATH</code></td><td>pathId, verbs[], points[]</td><td>Thay path trong cache (khi bị deform)</td></tr>
+      <tr><td><code>FREE_PATH</code></td><td>pathId</td><td>Xoá khỏi cache</td></tr>
+      <tr><td><code>SAVE</code> / <code>RESTORE</code></td><td>—</td><td><code>canvas.save()</code> / <code>restore()</code></td></tr>
+      <tr><td><code>TRANSFORM</code></td><td>a, b, c, d, tx, ty</td><td>Nhân ma trận 2D hiện tại</td></tr>
+      <tr><td><code>CLIP_PATH</code></td><td>pathId</td><td>Clip theo path</td></tr>
+      <tr><td><code>FILL_SOLID</code></td><td>pathId, color, fillRule</td><td>Tô màu</td></tr>
+      <tr><td><code>FILL_LINEAR</code> / <code>FILL_RADIAL</code></td><td>pathId, điểm, stops[]</td><td>Tô gradient</td></tr>
+      <tr><td><code>STROKE</code></td><td>pathId, paint, width, cap, join</td><td>Vẽ viền</td></tr>
+      <tr><td><code>LAYER_BEGIN</code> / <code>LAYER_END</code></td><td>opacity, blendMode</td><td><code>saveLayer</code>; tốn GPU, core chỉ phát khi thật cần</td></tr>
+      <tr><td><code>IMAGE</code></td><td>imageId, rect, opacity</td><td>Vẽ ảnh đã load</td></tr>
+      <tr><td><code>VERTICES</code></td><td>imageId, positions[], uvs[], indices[]</td><td>Mesh deform (<code>drawVertices</code>)</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <p>Buffer là một mảng byte little-endian liên tục. Ở Dart và JS, platform đọc trực tiếp bộ nhớ của core (<code>Float32List</code> / <code>DataView</code> trỏ vào vùng nhớ WASM/FFI), không copy.</p>
+
+  <p class="code-label">phát lại draw list trong Flutter (rút gọn)</p>
+<pre><code>void replay(Canvas canvas, ByteData buf, PathCache paths, PaintCache paints) {
+  var o = 0;
+  while (o &lt; buf.lengthInBytes) {
+    final op = buf.getUint8(o); o += 1;
+    switch (op) {
+      case Op.definePath:
+        o = paths.define(buf, o);           // dựng Path một lần, cache theo id
+      case Op.save:
+        canvas.save();
+      case Op.restore:
+        canvas.restore();
+      case Op.transform:
+        canvas.transform(readMatrix(buf, o)); o += 24;
+      case Op.fillSolid:
+        final id = buf.getUint32(o, Endian.little);
+        final color = buf.getUint32(o + 4, Endian.little);
+        canvas.drawPath(paths[id], paints.solid(color)); o += 9;
+      // ... các opcode còn lại
+    }
+  }
+}</code></pre>
+
+  <h2 id="editor"><span class="num">7.</span>Editor</h2>
+  <p>Editor là web app (TypeScript + React). Phần UI là React; phần document và tính toán nằm trong <code>vbie-core</code> + <code>vbie-editor-core</code> build ra WASM.</p>
+
+  <div class="grid-2">
+    <div class="card">
+      <h4>Luồng dữ liệu</h4>
+      <ul>
+        <li>Document (danh sách object) sống trong WASM, không nằm trong state React.</li>
+        <li>Mọi thao tác của designer là một <b>command</b> (<code>SetProperty</code>, <code>AddKeyframe</code>, <code>MoveNode</code>…) gửi vào core.</li>
+        <li>Undo/redo là đảo ngược command trong log.</li>
+        <li>Command bus này cũng chính là API mà AI agent dùng (mục 8).</li>
+        <li>React chỉ đọc snapshot cần hiển thị cho panel (layer tree, thuộc tính đang chọn).</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>Viewport</h4>
+      <ul>
+        <li>Vẽ bằng chính draw list của core, phát lại bằng Canvas2D (v1) rồi WebGL (khi cần).</li>
+        <li>Overlay riêng cho handle, khung chọn, đường pen tool, xương.</li>
+        <li>Chế độ <b>Play</b> chạy state machine thật: designer bấm và hover như trên app.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3>Lưu trữ document</h3>
+  <p><span class="tag warn">quyết định tạm</span> File nguồn của editor là <code>.vbie.json</code> cộng thêm một khối <code>"editor"</code> (guide, trạng thái giao diện, thư viện asset). Runtime bỏ qua khối này, và lúc export ra <code>.vbie</code> thì khối này bị loại bỏ, nên không phải duy trì format thứ hai. P2 lưu file ở máy (File System Access API, tải xuống/tải lên); chưa cần backend, đăng nhập hay workspace. Storage/CDN để publish làm ở P5.</p>
+
+  <h3>Tính năng theo giai đoạn</h3>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Giai đoạn</th><th>Tính năng editor</th></tr></thead>
+    <tbody>
+      <tr><td>P2 — lõi</td><td>Canvas zoom/pan, chọn và transform, rect/ellipse, pen tool (bezier), fill/stroke/gradient, layer tree, import SVG, timeline keyframe, graph editor cho easing, export <code>.vbie</code></td></tr>
+      <tr><td>P3 — tương tác</td><td>Graph state machine (kéo thả state, transition, điều kiện), khai báo input, listener pointer, event, preview tương tác</td></tr>
+      <tr><td>P4 — rig</td><td>Bones, bind skin, mesh deform, IK</td></tr>
+      <tr><td>P5 — mở rộng</td><td>Import từ Figma, thư viện asset, comment, share link, collaboration</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h2 id="ai-agent"><span class="num">8.</span>AI agent trong editor</h2>
+  <p>Agent hỗ trợ designer: tạo animation từ mô tả, sửa easing, dựng state machine cho một nút bấm, dọn và đặt tên layer, cảnh báo hiệu năng. Nguyên tắc: <b>agent không có đường tắt</b>. Nó dùng đúng command API như designer, nên mọi thay đổi đều được core kiểm tra và undo được.</p>
+
+  <div class="stack">
+    <div><b>Chat panel trong editor</b><span>designer mô tả yêu cầu, xem đề xuất, bấm Accept / Reject</span></div>
+    <div><b>Agent gateway (server)</b><span>gọi LLM, giữ API key, giới hạn quyền, ghi log</span></div>
+    <div class="l-bind"><b>Tool layer</b><span>tool có JSON schema, sinh từ registry + danh sách command</span></div>
+    <div class="l-core"><b>Command bus (vbie-editor-core)</b><span>validate, áp dụng, ghi vào undo log</span></div>
+  </div>
+
+  <h3>Tool cho agent</h3>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Nhóm</th><th>Tool</th></tr></thead>
+    <tbody>
+      <tr><td>Đọc</td><td><code>get_document_summary</code>, <code>get_selection</code>, <code>query_nodes(filter)</code>, <code>get_animation(name)</code></td></tr>
+      <tr><td>Nhìn</td><td><code>render_frame(time)</code> trả về PNG để agent tự kiểm tra kết quả; <code>render_strip(from, to, n)</code> cho chuỗi frame</td></tr>
+      <tr><td>Sửa</td><td><code>create_shape</code>, <code>set_property</code>, <code>add_keyframes</code>, <code>set_interpolation</code>, <code>create_state_machine</code>, <code>add_transition</code>…</td></tr>
+      <tr><td>Kiểm tra</td><td><code>validate</code> (lỗi format, tính năng vượt <code>minRuntime</code>), <code>perf_report</code> (số path, số layer, saveLayer)</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>Luồng làm việc</h3>
+  <ol>
+    <li>Designer gửi yêu cầu, ví dụ "làm nút like nảy lên khi bấm, có tim bay ra".</li>
+    <li>Agent đọc document, tạo các command trong một <b>transaction</b> nháp, chưa áp dụng thật.</li>
+    <li>Agent render vài frame để tự kiểm tra, sửa nếu cần.</li>
+    <li>Editor hiển thị preview và danh sách thay đổi. Designer Accept thì transaction thành <b>một bước undo</b>; Reject thì bỏ.</li>
+  </ol>
+
+  <h3>Chuẩn bị từ sớm (P2), dù agent làm ở P6</h3>
+  <ul>
+    <li>Command là dữ liệu thuần, serialize được, có schema sinh tự động.</li>
+    <li>Transaction (nhóm command, preview, commit/rollback) có sẵn trong core.</li>
+    <li>Render headless ra PNG bằng core (CLI và WASM).</li>
+    <li>Document xuất được bản tóm tắt gọn cho LLM đọc.</li>
+    <li>Cùng bộ tool này được expose qua <b>MCP server</b>, để agent bên ngoài (agent dev, Claude Code…) dùng để tạo file mẫu và test.</li>
+  </ul>
+
+  <h2 id="api"><span class="num">9.</span>Public API chung cho mọi platform</h2>
+  <p>Mọi runtime phải lộ ra <b>cùng một bộ khái niệm và tên gọi</b>, chỉ khác cú pháp theo ngôn ngữ. Dev chuyển từ React sang Flutter không cần học lại.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Khái niệm</th><th>Ý nghĩa</th><th>Bắt buộc</th></tr></thead>
+    <tbody>
+      <tr><td><code>source</code></td><td>Nguồn file: asset đóng gói, URL, hoặc bytes</td><td>Có</td></tr>
+      <tr><td><code>artboard</code></td><td>Tên artboard; mặc định artboard đầu tiên</td><td>Có</td></tr>
+      <tr><td><code>stateMachine</code></td><td>Tên state machine; nếu bỏ trống thì phát animation đầu tiên</td><td>Có</td></tr>
+      <tr><td><code>fit</code> / <code>alignment</code></td><td>contain, cover, fill, fitWidth, fitHeight, none · center, topLeft…</td><td>Có</td></tr>
+      <tr><td><code>setBool / setNumber / fireTrigger</code></td><td>Điều khiển input của state machine</td><td>Có</td></tr>
+      <tr><td><code>onEvent</code></td><td>Nhận event do animation phát ra (ví dụ <code>"confettiDone"</code>)</td><td>Có</td></tr>
+      <tr><td><code>play / pause / reset</code></td><td>Điều khiển phát</td><td>Có</td></tr>
+      <tr><td>Pointer</td><td>Runtime tự chuyển chạm/chuột vào core, đổi toạ độ theo fit</td><td>Có</td></tr>
+      <tr><td>Tự dừng khi ẩn</td><td>Không vẽ khi view ra khỏi màn hình hoặc app ở background</td><td>Có</td></tr>
+      <tr><td><code>viewModel</code></td><td>Bind dữ liệu (giai đoạn sau)</td><td>Sau</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h2 id="platforms"><span class="num">10.</span>Tích hợp từng platform</h2>
+  <p>Runtime nào cũng gồm đúng các lớp dưới đây. Chỉ hai lớp dưới cùng là dùng chung.</p>
+  <div class="stack">
+    <div><b>Code của app</b><span>dùng component/widget của runtime</span></div>
+    <div><b>Wrapper</b><span>React component · Flutter widget · UIView/SwiftUI · Android View · RN component</span></div>
+    <div><b>Runtime platform</b><span>ticker theo vsync · replay draw list · cache path/paint · load asset · đổi toạ độ pointer</span></div>
+    <div class="l-bind"><b>Binding</b><span>WASM · dart:ffi · UniFFI · JSI</span></div>
+    <div class="l-core"><b>vbie-core</b><span>dùng chung, không sửa theo platform</span></div>
+  </div>
+
+  <h3>9.1 Web / JavaScript</h3>
+  <ul>
+    <li>Package <code>@vbie/web</code>: gồm <code>vbie.wasm</code> và lớp JS. WASM được tải một lần và dùng chung cho mọi player trên trang.</li>
+    <li>Vòng lặp bằng <code>requestAnimationFrame</code>; vẽ lên <code>&lt;canvas&gt;</code> bằng Canvas2D, nhân theo <code>devicePixelRatio</code>.</li>
+    <li>Dùng <code>IntersectionObserver</code> để dừng khi canvas ra khỏi màn hình; <code>ResizeObserver</code> để vẽ lại khi đổi kích thước.</li>
+    <li>Path cache dùng <code>Path2D</code>.</li>
+  </ul>
+  <p class="code-label">vanilla JS</p>
+<pre><code>import { Vbie } from '@vbie/web';
+
+const player = await Vbie.create({
+  canvas: document.querySelector('#hero'),
+  src: '/animations/hero.vbie',
+  stateMachine: 'Main',
+  fit: 'contain',
+});
+
+player.setBool('isHover', true);
+player.on('event', (e) =&gt; console.log(e.name));</code></pre>
+
+  <h3>9.2 React</h3>
+  <p>Package <code>@vbie/react</code> chỉ bọc <code>@vbie/web</code>; không có logic riêng.</p>
+<pre><code>import { VbiePlayer, useVbie } from '@vbie/react';
+
+function LikeButton() {
+  const vbie = useVbie();               // ref để điều khiển input
+  return (
+    &lt;VbiePlayer
+      ref={vbie.ref}
+      src="/animations/like.vbie"
+      stateMachine="Main"
+      onEvent={(e) =&gt; e.name === 'liked' &amp;&amp; track('like')}
+      style={{ width: 64, height: 64 }}
+      onClick={() =&gt; vbie.fireTrigger('tap')}
+    /&gt;
+  );
+}</code></pre>
+  <p>Vue, Svelte, Angular làm tương tự: một component mỏng bọc <code>@vbie/web</code>.</p>
+
+  <h3>9.3 Flutter</h3>
+  <ul>
+    <li>Package <code>vbie_flutter</code>. iOS/Android/desktop gọi core qua <code>dart:ffi</code> vào C ABI; Flutter web gọi bản WASM qua JS interop. Hai đường này nằm sau cùng một interface Dart, app không thấy khác biệt.</li>
+    <li>Binary build sẵn cho từng kiến trúc (<code>arm64-v8a</code>, <code>armeabi-v7a</code>, <code>x86_64</code>, iOS <code>xcframework</code>) và đóng gói qua build hooks (native assets) của Dart, hoặc plugin FFI truyền thống.</li>
+    <li>Vòng lặp bằng <code>Ticker</code>; vẽ bằng <code>CustomPainter(repaint: controller)</code> nên chỉ repaint, không rebuild widget; bọc ngoài bằng <code>RepaintBoundary</code>.</li>
+    <li>Dùng <code>TickerMode</code> và <code>VisibilityDetector</code> (hoặc tương đương) để dừng khi ẩn.</li>
+  </ul>
+<pre><code>final controller = VbieController(stateMachine: 'Main');
+
+VbieView(
+  source: VbieSource.asset('assets/animations/success.vbie'),
+  controller: controller,
+  fit: VbieFit.contain,
+  onEvent: (e) {
+    if (e.name == 'done') Navigator.pop(context);
+  },
+);
+
+controller.setNumber('progress', 0.6);
+controller.fireTrigger('complete');</code></pre>
+
+  <h3>9.4 iOS native (Swift)</h3>
+  <ul>
+    <li>Swift Package <code>Vbie</code>: gồm <code>VbieCore.xcframework</code> và binding Swift sinh bằng UniFFI.</li>
+    <li><code>VbieView: UIView</code> chạy vòng lặp bằng <code>CADisplayLink</code> (hỗ trợ ProMotion 120Hz qua <code>preferredFrameRateRange</code>), vẽ bằng CoreGraphics; sau này có thể thay bằng Metal.</li>
+    <li>Có wrapper SwiftUI <code>VbiePlayer</code>.</li>
+  </ul>
+<pre><code>let view = VbieView(source: .bundle("success.vbie"), stateMachine: "Main")
+view.setBool("isOn", true)
+view.onEvent = { event in print(event.name) }</code></pre>
+
+  <h3>9.5 Android native (Kotlin)</h3>
+  <ul>
+    <li>AAR <code>vn.vbie:vbie-android</code>: gồm <code>libvbie.so</code> cho từng ABI và binding Kotlin sinh bằng UniFFI.</li>
+    <li><code>VbieView : View</code> chạy vòng lặp bằng <code>Choreographer</code>, vẽ bằng <code>android.graphics.Canvas</code>; có composable <code>VbiePlayer</code> cho Jetpack Compose.</li>
+  </ul>
+<pre><code>VbiePlayer(
+    source = VbieSource.Asset("success.vbie"),
+    stateMachine = "Main",
+    modifier = Modifier.size(120.dp),
+    onEvent = { if (it.name == "done") onFinish() }
+)</code></pre>
+
+  <h3>9.6 React Native</h3>
+  <ul>
+    <li>Gọi core qua JSI (C++ ↔ C ABI) hoặc sinh binding bằng <code>uniffi-bindgen-react-native</code>.</li>
+    <li>Hai lựa chọn vẽ: dùng lại <code>VbieView</code> của iOS/Android dưới dạng native component (đơn giản nhất), hoặc phát lại draw list lên <code>react-native-skia</code>.</li>
+    <li>API JS giống hệt <code>@vbie/react</code>.</li>
+  </ul>
+
+  <h2 id="new-platform"><span class="num">11.</span>Checklist thêm một platform mới</h2>
+  <p>Ví dụ: Unity, Qt, game engine, smart TV. Không sửa core, không sửa format.</p>
+  <ol>
+    <li><b>Binding:</b> gọi được C ABI (hầu hết ngôn ngữ đều có FFI) hoặc WASM.</li>
+    <li><b>Đóng gói binary:</b> build core cho các kiến trúc CPU của platform trong CI.</li>
+    <li><b>Ticker:</b> gọi <code>advance(dt)</code> theo vsync của platform.</li>
+    <li><b>Replay:</b> hiện thực đủ opcode ở mục 6 bằng API vẽ của platform (khoảng 300–600 dòng).</li>
+    <li><b>Asset loader:</b> đọc bytes từ bundle, file, URL.</li>
+    <li><b>Pointer:</b> đổi toạ độ chạm theo <code>fit</code>/<code>alignment</code> rồi gửi vào core.</li>
+    <li><b>API:</b> lộ đủ các khái niệm ở mục 9, đúng tên gọi.</li>
+    <li><b>Conformance:</b> qua toàn bộ golden test ở mục 14 trước khi phát hành.</li>
+  </ol>
+
+  <h2 id="delivery"><span class="num">12.</span>Phân phối asset</h2>
+  <div class="grid-2">
+    <div class="card">
+      <h4>Đóng gói trong app</h4>
+      <p>Đưa file <code>.vbie</code> vào assets của app như ảnh. Dùng cho animation cốt lõi: loading, splash, success.</p>
+    </div>
+    <div class="card">
+      <h4>Tải từ server</h4>
+      <p>Editor publish lên storage; URL chứa content hash nên cache được vĩnh viễn. Runtime cache trên đĩa, có fallback khi offline. Dùng cho campaign hoặc nội dung thay đổi theo mùa.</p>
+    </div>
+  </div>
+  <p>Trước khi tải hoặc phát, runtime kiểm tra <code>minRuntime</code> trong header. Nếu runtime quá cũ, nó báo lỗi rõ ràng để app hiện fallback (ảnh tĩnh) thay vì vẽ sai.</p>
+
+  <h2 id="versioning"><span class="num">13.</span>Versioning &amp; tương thích</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Thay đổi</th><th>Bump</th><th>Hệ quả</th></tr></thead>
+    <tbody>
+      <tr><td>Thêm thuộc tính hoặc type mới (có giá trị mặc định)</td><td>minor</td><td>Runtime cũ bỏ qua, file vẫn chạy (thiếu tính năng mới)</td></tr>
+      <tr><td>Tính năng mới bắt buộc để hiển thị đúng</td><td>minor + nâng <code>minRuntime</code></td><td>Runtime cũ từ chối có kiểm soát; editor cảnh báo designer khi dùng tính năng này</td></tr>
+      <tr><td>Đổi ngữ nghĩa hoặc bỏ key</td><td>major</td><td>Tránh tối đa; <code>vbie-format</code> migrate file cũ khi load</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="callout">
+    <p><b>Cam kết:</b> runtime mới luôn đọc được mọi file cũ. Mỗi lần phát hành, CI chạy lại toàn bộ file mẫu từ mọi version trước.</p>
+  </div>
+
+  <h2 id="testing"><span class="num">14.</span>Test &amp; conformance</h2>
+  <p>Đây là cơ chế đảm bảo "chạy giống hệt nhau" giữa các platform.</p>
+  <ol>
+    <li><b>Unit test core (Rust):</b> nội suy, easing, state machine, IK, đọc/ghi format.</li>
+    <li><b>Golden draw list:</b> với mỗi file mẫu trong <code>fixtures/</code> và các mốc thời gian (0, 0.25s, 0.5s…), lưu draw list chuẩn. Draw list thay đổi thì test fail, buộc người sửa xem lại có cố ý không.</li>
+    <li><b>Golden image theo platform:</b> mỗi runtime render các file mẫu ra PNG ở cùng mốc thời gian rồi so với ảnh chuẩn, cho phép sai số anti-alias nhỏ. <span class="tag warn">quyết định tạm</span> Ngưỡng: mỗi pixel lệch tối đa 8/255 mỗi kênh, và không quá 0,5% số pixel vượt ngưỡng đó. Draw list (bước 2) phải khớp tuyệt đối, nên mọi khác biệt về logic đều bị bắt; ảnh chỉ còn khác ở anti-alias. Không yêu cầu giống từng pixel, nên renderer GPU vẫn để P5. Chạy trong CI cho Web (headless Chrome), Flutter (golden test), iOS (simulator), Android (emulator).</li>
+    <li><b>Test tương tác:</b> kịch bản input/pointer theo thời gian cho ra chuỗi state và event phải giống nhau trên mọi platform.</li>
+    <li><b>Test tương thích ngược:</b> file mẫu từ mọi version cũ.</li>
+  </ol>
+
+  <h2 id="perf"><span class="num">15.</span>Hiệu năng</h2>
+  <div class="grid-2">
+    <div class="card">
+      <h4>Trong core</h4>
+      <ul>
+        <li>Cờ dirty: chỉ tính lại phần thay đổi.</li>
+        <li>Không cấp phát bộ nhớ trong vòng frame; tái sử dụng buffer.</li>
+        <li>Path không đổi chỉ gửi id.</li>
+        <li>Hạn chế <code>LAYER_BEGIN</code>: gộp opacity vào màu khi có thể.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>Trên platform</h4>
+      <ul>
+        <li>Một lần gọi FFI/WASM mỗi frame; đọc buffer không copy.</li>
+        <li>Cache <code>Path</code>/<code>Paint</code>.</li>
+        <li>Không vẽ lại khi <code>advance</code> trả về <code>false</code> hoặc view bị ẩn.</li>
+        <li>Bật tần số quét cao: iOS <code>CADisableMinimumFrameDurationOnPhone</code>; Android xin display mode 90/120Hz.</li>
+      </ul>
+    </div>
+  </div>
+  <p><b>Mục tiêu đo:</b> animation UI thông thường (dưới 50 shape, không blur) chạy ổn định 120fps trên iPhone ProMotion và 60fps trên Android tầm trung. Phần core mỗi frame dưới 1ms.</p>
+  <div class="callout warn">
+    <p><b>Giới hạn khi vẽ bằng canvas của platform:</b> file rất nhiều path, nhiều mask/blur có thể rớt frame trên máy yếu. Lúc đó dùng <code>vbie-gpu</code> (wgpu) vẽ thẳng ra texture; draw list và format không phải đổi.</p>
+  </div>
+
+  <h2 id="code-arch"><span class="num">16.</span>Kiến trúc code &amp; quy ước cho AI agent bảo trì</h2>
+  <p>Code do AI agent viết và bảo trì, nên cấu trúc phải để một agent mới vào, chỉ đọc tài liệu của package, là biết sửa ở đâu và không được đụng vào đâu.</p>
+
+  <h3>Layer trong core Rust</h3>
+  <p>Phụ thuộc chỉ đi từ trên xuống. Lớp dưới không biết lớp trên tồn tại.</p>
+  <div class="stack">
+    <div class="l-bind"><b>Adapters</b><span>vbie-ffi · vbie-wasm · vbie-uniffi · chỉ chuyển kiểu dữ liệu, không chứa logic</span></div>
+    <div><b>Editor application</b><span>vbie-editor-core · command, transaction, undo, hit-test</span></div>
+    <div><b>Systems</b><span>animation · state machine · constraints · layout · mỗi system một module, chạy theo thứ tự cố định</span></div>
+    <div><b>Domain model</b><span>scene, artboard, node, paint · lưu trong arena, truy cập bằng ID có kiểu</span></div>
+    <div><b>Format / Draw</b><span>vbie-format (đọc/ghi) · vbie-draw (encode lệnh vẽ) · không phụ thuộc nhau</span></div>
+    <div class="l-core"><b>Schema (sinh code)</b><span>type/property key, giá trị mặc định · sinh từ spec/registry.json</span></div>
+  </div>
+
+  <h3>Pattern dùng ở đâu</h3>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Pattern</th><th>Chỗ dùng</th><th>Vì sao</th></tr></thead>
+    <tbody>
+      <tr><td>Arena + typed ID</td><td>Domain model (<code>NodeId</code>, <code>PaintId</code>…)</td><td>Tránh <code>Rc&lt;RefCell&gt;</code> và lifetime phức tạp; dễ serialize; AI viết đúng dễ hơn</td></tr>
+      <tr><td>Command + Transaction</td><td>Editor, AI agent</td><td>Undo/redo, validate tập trung, agent dùng chung API</td></tr>
+      <tr><td>Strategy (trait)</td><td><code>Interpolator</code>, <code>Constraint</code>, <code>FitMode</code></td><td>Thêm loại mới không sửa code cũ</td></tr>
+      <tr><td>State pattern</td><td>State machine runtime; tool trong editor (pen, select, bone)</td><td>Mỗi trạng thái một kiểu, chuyển trạng thái tường minh</td></tr>
+      <tr><td>Adapter</td><td>Binding (FFI/WASM/UniFFI), renderer từng platform</td><td>Platform thay đổi không lan vào core</td></tr>
+      <tr><td>Ports &amp; Adapters</td><td>Editor TS: storage, network, LLM gateway</td><td>Test được bằng bản giả, đổi hạ tầng không đụng logic</td></tr>
+      <tr><td>Code generation</td><td>Key, giá trị mặc định, type TS/Dart/Swift/Kotlin, schema tool cho agent</td><td>Một nguồn sự thật; không sửa tay ở nhiều nơi</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>Layer trong editor và runtime</h3>
+  <div class="grid-2">
+    <div class="card">
+      <h4>Editor (TypeScript)</h4>
+      <ul>
+        <li><code>ui/</code>: React component, chỉ hiển thị và gửi intent, không logic.</li>
+        <li><code>app/</code>: use case, tool state machine, gửi command.</li>
+        <li><code>domain/</code>: type sinh từ registry, wrapper quanh document WASM.</li>
+        <li><code>infra/</code>: storage, network, LLM gateway (sau interface).</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>Mỗi runtime platform</h4>
+      <ul>
+        <li><code>api/</code>: public API (mục 9), thứ duy nhất app nhìn thấy.</li>
+        <li><code>player/</code>: ticker, lifecycle, dừng khi ẩn.</li>
+        <li><code>render/</code>: phát lại draw list, cache path/paint.</li>
+        <li><code>bridge/</code>: gọi FFI/WASM.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3>Quy ước bắt buộc</h3>
+  <ul>
+    <li>Mỗi package có <code>AGENTS.md</code>: trách nhiệm, layer được phép phụ thuộc, lệnh build/test, những điều cấm.</li>
+    <li>Mọi quyết định kiến trúc ghi thành ADR trong <code>docs/adr/</code>. Agent đọc ADR trước khi đổi thiết kế.</li>
+    <li>Quy tắc phụ thuộc giữa các layer được kiểm tra tự động trong CI (Cargo workspace + <code>cargo-deny</code>, <code>dependency-cruiser</code> cho TS).</li>
+    <li>Lint không cảnh báo: <code>clippy -D warnings</code>, <code>rustfmt</code>, <code>eslint</code>, <code>dart analyze</code>, <code>swiftlint</code>, <code>ktlint</code>.</li>
+    <li><code>#![forbid(unsafe_code)]</code> ở mọi crate trừ <code>vbie-ffi</code>; mỗi khối <code>unsafe</code> có comment <code>SAFETY</code>.</li>
+    <li>Lỗi dùng enum (<code>thiserror</code>); không để panic vượt qua ranh giới FFI (<code>catch_unwind</code>).</li>
+    <li>Một khái niệm một module; file vượt khoảng 400 dòng thì tách.</li>
+    <li>Code sinh tự động không sửa tay; sửa nguồn rồi sinh lại.</li>
+    <li>Không merge khi thiếu test. Golden test chặn những thay đổi hành vi ngoài ý muốn.</li>
+  </ul>
+
+  <h3>Quy trình PR khi chỉ có AI review</h3>
+  <p>Không có người duyệt từng PR, nên CI phải chặn được mọi lỗi mà một reviewer con người thường bắt.</p>
+  <div class="grid-2">
+    <div class="card">
+      <h4>Cách làm PR</h4>
+      <ul>
+        <li>PR nhỏ: tối đa khoảng 400 dòng thay đổi, không tính code sinh tự động.</li>
+        <li>Agent viết và agent review là hai phiên khác nhau; agent review không thấy hội thoại của agent viết.</li>
+        <li>Agent review chấm theo checklist kiến trúc cố định (layer, pattern, quy ước) và phải nêu lý do khi approve.</li>
+        <li>Đổi thiết kế thì phải có ADR mới đi kèm trong cùng PR.</li>
+        <li>Chỉ được merge khi CI xanh; không có nút bỏ qua CI.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>Cổng chặn trong CI</h4>
+      <ul>
+        <li>Build core cho mọi target (native, WASM, iOS, Android).</li>
+        <li>Lint, format, kiểm tra phụ thuộc layer, cấm <code>unsafe</code> ngoài <code>vbie-ffi</code>.</li>
+        <li>Unit test; line coverage của core tối thiểu 90%.</li>
+        <li>Golden draw list + golden image trên mọi runtime.</li>
+        <li>Fuzz parser chạy ngắn mỗi PR, chạy dài hằng đêm.</li>
+        <li>Benchmark: chặn nếu chậm hơn 10% so với nhánh chính.</li>
+        <li>Kiểm tra API public: <code>cargo-semver-checks</code>, API report cho TS/Dart; đổi public API phải bump version đúng.</li>
+        <li>Code sinh phải khớp với registry (sinh lại rồi so sánh).</li>
+      </ul>
+    </div>
+  </div>
+  <div class="callout">
+    <p><b>Khuyến nghị:</b> dù không duyệt từng PR, nên có người xem demo cuối mỗi giai đoạn và đọc các ADR mới. Đó là hai chỗ mà sai lầm tốn kém nhất và CI không bắt được.</p>
+  </div>
+
+  <h2 id="repo"><span class="num">17.</span>Cấu trúc repo</h2>
+  <p>Một monorepo riêng, độc lập với mọi sản phẩm đang dùng nó.</p>
+<pre><code>vbie/
+├── AGENTS.md                # Bản đồ repo cho AI agent, quy ước chung
+├── docs/adr/                # Architecture Decision Records
+├── spec/                    # Spec format, registry.json (type/property keys), JSON Schema
+├── core/                    # Rust workspace
+│   └── crates/
+│       ├── vbie-schema/     # sinh từ spec/registry.json
+│       ├── vbie-format/
+│       ├── vbie-runtime/
+│       ├── vbie-draw/
+│       ├── vbie-ffi/        # C ABI + vbie.h (cbindgen)
+│       ├── vbie-wasm/
+│       ├── vbie-uniffi/
+│       └── vbie-editor-core/
+├── runtimes/
+│   ├── web/                 # @vbie/web
+│   ├── react/               # @vbie/react
+│   ├── flutter/             # vbie_flutter
+│   ├── ios/                 # Swift Package
+│   ├── android/             # AAR + Compose
+│   └── react-native/
+├── editor/
+│   ├── app/                 # Web app TypeScript + React
+│   └── agent-gateway/       # Server cho AI agent (LLM, tool, log)
+├── mcp/                     # MCP server expose tool cho agent bên ngoài
+├── examples/
+│   ├── web-gallery/         # Demo nội bộ trên web/React
+│   └── flutter-gallery/     # Demo nội bộ trên Flutter iOS/Android
+├── fixtures/                # File mẫu .vbie + golden draw list + golden image
+├── tools/
+│   ├── cli/                 # vbie validate | convert | render-png
+│   └── codegen/             # registry.json → Rust/TS/Dart/Swift/Kotlin + schema tool
+└── .github/workflows/       # Build core cho mọi target, chạy conformance trên mọi runtime</code></pre>
+
+  <h2 id="public"><span class="num">18.</span>Mở cho bên ngoài</h2>
+  <p>Hiện tại chỉ dev nội bộ dùng, nhưng những thứ dưới đây phải làm đúng từ đầu vì sửa sau rất tốn.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Hạng mục</th><th>Từ v1</th><th>Khi mở ra ngoài</th></tr></thead>
+    <tbody>
+      <tr><td>License</td><td>Chọn sẵn hướng: spec + core + runtime dùng license mở dễ chấp nhận (MIT hoặc Apache-2.0); editor đóng</td><td>Pháp chế chốt; thêm CLA cho người đóng góp</td></tr>
+      <tr><td>Format</td><td>Spec viết như tài liệu công khai; cam kết tương thích ngược (mục 13)</td><td>Xuất bản spec</td></tr>
+      <tr><td>API runtime</td><td>Semver; tách rõ public và internal; mọi thay đổi public có changelog; deprecate trước ít nhất một bản minor</td><td>Tài liệu API, trang ví dụ</td></tr>
+      <tr><td>Bảo mật</td><td>File <code>.vbie</code> là input không tin cậy: parser có giới hạn kích thước, độ sâu, số object; fuzz bằng <code>cargo-fuzz</code>; không panic</td><td>Quy trình báo lỗi bảo mật</td></tr>
+      <tr><td>Phát hành</td><td>Build tái lập được, version khớp nhau giữa các runtime</td><td>npm, pub.dev, Maven Central, SPM; ký package</td></tr>
+      <tr><td>Editor hosting</td><td>Web tĩnh + storage nội bộ; thông tin tài khoản/workspace chỉ nằm ở tầng storage, không nằm trong file format</td><td>Tài khoản, workspace, phân quyền, lưu cloud, thanh toán</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h2 id="roadmap"><span class="num">19.</span>Roadmap</h2>
+  <div class="phases">
+    <div class="phase">
+      <div class="p">P0</div>
+      <div>
+        <h4>Spike kỹ thuật</h4>
+        <p>Core Rust tối giản: một hình chữ nhật, một keyframe, xuất draw list. Chạy trên React (WASM) và Flutter (FFI, iOS + Android). Đo fps thật.</p>
+        <p class="done">Xong khi: cùng một file chạy giống nhau trên React và Flutter, đạt 120fps trên iPhone. Khung repo, CI, <code>AGENTS.md</code> và ADR đầu tiên đã có.</p>
+      </div>
+    </div>
+    <div class="phase">
+      <div class="p">P1</div>
+      <div>
+        <h4>Format v1 + runtime</h4>
+        <p>Spec v1, binary + JSON, shape/path/paint/gradient, keyframe + easing, đủ opcode draw list. Runtime Web, React, Flutter (iOS/Android). CLI. Bộ conformance. App demo nội bộ: gallery web và app Flutter chạy các file mẫu.</p>
+        <p class="done">Xong khi: viết tay file JSON, chuyển sang binary và chạy đúng trên cả 3 runtime; golden test xanh.</p>
+      </div>
+    </div>
+    <div class="phase">
+      <div class="p">P2</div>
+      <div>
+        <h4>Editor lõi</h4>
+        <p>Canvas, công cụ vẽ, pen tool, layer, import SVG, timeline, graph editor, export. Command bus + transaction + render headless (nền cho AI agent).</p>
+        <p class="done">Xong khi: designer tự làm một animation loading/success từ đầu tới cuối mà không cần dev.</p>
+      </div>
+    </div>
+    <div class="phase">
+      <div class="p">P3</div>
+      <div>
+        <h4>State machine &amp; tương tác</h4>
+        <p>Input, transition, blend, listener pointer, event; editor có graph state machine và preview tương tác.</p>
+        <p class="done">Xong khi: một nút bấm có các trạng thái idle/hover/pressed/success chạy được trên app chỉ với <code>fireTrigger</code>.</p>
+      </div>
+    </div>
+    <div class="phase">
+      <div class="p">P4</div>
+      <div>
+        <h4>Rig</h4>
+        <p>Bones, skin, mesh deform, IK. Opcode <code>VERTICES</code>.</p>
+        <p class="done">Xong khi: nhân vật có xương chạy giống nhau trên mọi runtime.</p>
+      </div>
+    </div>
+    <div class="phase">
+      <div class="p">P5</div>
+      <div>
+        <h4>Mở rộng &amp; mở ra ngoài</h4>
+        <p>Runtime iOS/Android native, React Native; layout; data binding; hiệu ứng; renderer GPU; import Figma; xuất bản spec và package công khai.</p>
+        <p class="done">Làm theo nhu cầu thực tế.</p>
+      </div>
+    </div>
+    <div class="phase">
+      <div class="p">P6</div>
+      <div>
+        <h4>AI agent hỗ trợ designer</h4>
+        <p>Agent gateway, chat panel, tool layer, transaction preview + Accept/Reject, MCP server. Có thể làm sớm hơn ngay sau P3 nếu cần.</p>
+        <p class="done">Xong khi: designer mô tả một animation bằng lời, agent tạo bản nháp đúng ý trên 50% số lần, designer chỉnh tiếp bằng tay được.</p>
+      </div>
+    </div>
+  </div>
+
+  <h2 id="risks"><span class="num">20.</span>Rủi ro &amp; câu hỏi còn mở</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Rủi ro</th><th>Mức</th><th>Cách giảm</th></tr></thead>
+    <tbody>
+      <tr><td>AI agent viết code làm kiến trúc trôi dần (trộn layer, trùng logic), không có người review</td><td><span class="tag warn">Cao</span></td><td>CI chặt (mục 16): kiểm tra phụ thuộc layer, coverage, golden, semver, benchmark; PR nhỏ; agent review tách biệt theo checklist; <code>AGENTS.md</code> từng package; ADR</td></tr>
+      <tr><td>Phạm vi rất rộng (cơ bản tới nâng cao)</td><td><span class="tag warn">Cao</span></td><td>Spec đủ ngay từ đầu, hiện thực theo giai đoạn; mỗi giai đoạn phải ra được animation thật</td></tr>
+      <tr><td>Core Rust khó debug với người không quen Rust</td><td><span class="tag">Trung bình</span></td><td>Core thuần tính toán (không async, không I/O); CLI render PNG và dump draw list để soi lỗi</td></tr>
+      <tr><td>Editor là phần tốn công nhất (UX pen tool, timeline)</td><td><span class="tag warn">Cao</span></td><td>Làm theo giai đoạn; mỗi giai đoạn phải có animation thật dùng được</td></tr>
+      <tr><td>Text hiển thị khác nhau giữa các platform</td><td><span class="tag">Trung bình</span></td><td><span class="tag warn">quyết định tạm</span> Core Rust tự layout và shaping text, xuất glyph dưới dạng path qua <code>DEFINE_PATH</code>. Draw list không cần opcode text riêng và mọi platform giống nhau; đổi lại binary lớn hơn vì có font stack. P1–P3: text được chuyển thành path khi export.</td></tr>
+      <tr><td>Anti-alias khác nhau giữa các canvas</td><td><span class="tag">Thấp</span></td><td>Golden image cho phép sai số nhỏ; cần pixel-perfect thì dùng renderer GPU</td></tr>
+      <tr><td>Kích thước app tăng</td><td><span class="tag">Thấp</span></td><td>Bật LTO, strip symbol; ước tính 1–3MB mỗi kiến trúc trên mobile, 300KB–1MB WASM</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>Câu hỏi còn mở</h3>
+  <ul>
+    <li>License cuối cùng (cần pháp chế xác nhận).</li>
+    <li>Nhà cung cấp LLM và nơi chạy agent gateway (ảnh hưởng chi phí và dữ liệu designer gửi đi).</li>
+  </ul>
+</main>
+</div>
+</body>
+</html>
