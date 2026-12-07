@@ -1,0 +1,38 @@
+// FFI plugin: no Java/Kotlin code and no CMake. scripts/build-android.sh puts
+// libvbie_ffi.so into src/main/jniLibs/<abi>/, which AGP packages as-is.
+
+group = "dev.vbie.vbie_flutter"
+version = "1.0"
+
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath("com.android.tools.build:gradle:9.1.0")
+    }
+}
+
+rootProject.allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+apply plugin: "com.android.library"
+
+android {
+    namespace = "dev.vbie.vbie_flutter"
+    compileSdk = 36
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    defaultConfig {
+        minSdk = 24
+    }
+}

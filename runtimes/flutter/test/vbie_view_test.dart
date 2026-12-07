@@ -1,0 +1,59 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:vbie_flutter/vbie_flutter.dart';
+
+final bool skip = Platform.environment['VBIE_FFI_LIB'] == null;
+
+final source = VbieSource.bytes(File('../../fixtures/bounce.vbie.json').readAsBytesSync());
+
+bool ticking(WidgetTester tester) => SchedulerBinding.instance.transientCallbackCount > 0;
+
+void main() {
+  testWidgets('plays, pauses and resumes with the controller', (tester) async {
+    final controller = VbieController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      Center(
+        child: SizedBox(
+          width: 200,
+          height: 200,
+          child: VbieView(source: source, controller: controller),
+        ),
+      ),
+    );
+    await tester.pump(); // the source finishes loading
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(ticking(tester), isTrue);
+    expect(find.byType(RepaintBoundary), findsWidgets);
+
+    controller.pause();
+    await tester.pump();
+    expect(controller.isPlaying, isFalse);
+    expect(ticking(tester), isFalse);
+
+    controller.play();
+    await tester.pump();
+    expect(ticking(tester), isTrue);
+  }, skip: skip);
+
+  testWidgets('TickerMode(enabled: false) stops the animation', (tester) async {
+    await tester.pumpWidget(
+      TickerMode(
+        enabled: false,
+        child: SizedBox(width: 200, height: 200, child: VbieView(source: source)),
+      ),
+    );
+    await tester.pump();
+    expect(ticking(tester), isFalse);
+  }, skip: skip);
+
+  testWidgets('malformed source reports a VbieException', (tester) async {
+    await tester.pumpWidget(VbieView(source: VbieSource.bytes(Uint8List.fromList([123]))));
+    await tester.pump();
+    expect(tester.takeException().toString(), startsWith('VbieException(1)'));
+  }, skip: skip);
+}

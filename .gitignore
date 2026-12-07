@@ -9,3 +9,4 @@ build/
 .superpowers/
 .DS_Store
 examples/web-gallery/public/
+runtimes/flutter/pubspec.lock
