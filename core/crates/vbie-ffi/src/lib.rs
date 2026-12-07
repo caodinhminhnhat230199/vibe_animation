@@ -2,8 +2,6 @@
 //!
 //! Every function catches panics at the boundary and reports them as
 //! `VBIE_ERR_PANIC` (or an empty result when there is no error out-parameter).
-// Raw-pointer entry points are inherently unsafe; every block carries a SAFETY comment.
-#![allow(unsafe_code)]
 
 use std::ffi::{CStr, c_char};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -32,6 +30,7 @@ pub struct VbieInstance {
 
 /// Borrowed bytes owned by the instance. Valid until the next
 /// `vbie_draw_list` or `vbie_instance_free` call on that instance.
+/// `ptr` may be NULL when `len == 0`; callers must check `len` first.
 #[repr(C)]
 pub struct VbieBuffer {
     pub ptr: *const u8,
@@ -54,6 +53,7 @@ fn code_of(e: &RuntimeError) -> i32 {
 
 /// # Safety
 /// `out` must be null or valid for writing an `i32`.
+#[allow(unsafe_code)]
 unsafe fn set_error(out: *mut i32, code: i32) {
     if !out.is_null() {
         // SAFETY: non-null, and valid for writes per this function's contract.
@@ -66,6 +66,7 @@ unsafe fn set_error(out: *mut i32, code: i32) {
 /// # Safety
 /// `bytes` must be null or valid for reading `len` bytes; `out_error` must be null
 /// or valid for writing an `i32`.
+#[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn vbie_file_load(
     bytes: *const u8,
@@ -96,6 +97,7 @@ pub unsafe extern "C" fn vbie_file_load(
 ///
 /// # Safety
 /// `file` must be null or a pointer from `vbie_file_load` not yet freed.
+#[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn vbie_file_free(file: *mut VbieFile) {
     if !file.is_null() {
@@ -109,6 +111,7 @@ pub unsafe extern "C" fn vbie_file_free(file: *mut VbieFile) {
 /// # Safety
 /// `file` must be null or live; the strings must be null or NUL-terminated;
 /// `out_error` must be null or valid for writing an `i32`.
+#[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn vbie_instance_new(
     file: *const VbieFile,
@@ -121,11 +124,11 @@ pub unsafe extern "C" fn vbie_instance_new(
         let Some(file) = (unsafe { file.as_ref() }) else {
             return Err(VBIE_ERR_NULL_ARG);
         };
-        // SAFETY: non-null strings are NUL-terminated per this function's contract.
         let opt = |p: *const c_char| {
             if p.is_null() {
                 Ok(None)
             } else {
+                // SAFETY: non-null strings are NUL-terminated per this function's contract.
                 unsafe { CStr::from_ptr(p) }
                     .to_str()
                     .map(Some)
@@ -156,6 +159,7 @@ pub unsafe extern "C" fn vbie_instance_new(
 ///
 /// # Safety
 /// `inst` must be null or a pointer from `vbie_instance_new` not yet freed.
+#[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn vbie_instance_free(inst: *mut VbieInstance) {
     if !inst.is_null() {
@@ -164,11 +168,12 @@ pub unsafe extern "C" fn vbie_instance_free(inst: *mut VbieInstance) {
     }
 }
 
-/// Advances time by `dt` seconds. Returns whether the animation is still running;
-/// false for a null handle or a panic.
+/// Advances time by `dt` seconds. Returns true when the pose changed and a redraw
+/// is needed; false when nothing changed, for a null handle, or after a panic.
 ///
 /// # Safety
 /// `inst` must be null or live, with no concurrent use.
+#[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn vbie_advance(inst: *mut VbieInstance, dt: f32) -> bool {
     // SAFETY: non-null and live per this function's contract.
@@ -184,6 +189,7 @@ pub unsafe extern "C" fn vbie_advance(inst: *mut VbieInstance, dt: f32) -> bool 
 /// # Safety
 /// `inst` must be null or live, with no concurrent use. The previous buffer from
 /// this instance is invalidated.
+#[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn vbie_draw_list(
     inst: *mut VbieInstance,
@@ -205,8 +211,10 @@ pub unsafe extern "C" fn vbie_draw_list(
         inst.inner.draw(view, &mut inst.out);
     }));
     if ok.is_err() {
-        // The encoder may hold a partial frame.
+        // The encoder may hold a partial frame, and the host may not have
+        // received the paths this frame defined.
         inst.out.clear();
+        inst.inner.invalidate_paths();
         return EMPTY;
     }
     let bytes = inst.out.as_bytes();
@@ -220,6 +228,7 @@ pub unsafe extern "C" fn vbie_draw_list(
 ///
 /// # Safety
 /// `inst` must be null or live, with no concurrent use.
+#[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn vbie_invalidate_paths(inst: *mut VbieInstance) {
     // SAFETY: non-null and live per this function's contract.
@@ -229,6 +238,7 @@ pub unsafe extern "C" fn vbie_invalidate_paths(inst: *mut VbieInstance) {
 }
 
 /// Static NUL-terminated description of an error code; never freed by the caller.
+#[allow(unsafe_code)] // `no_mangle` is an unsafe attribute
 #[unsafe(no_mangle)]
 pub extern "C" fn vbie_error_message(code: i32) -> *const c_char {
     let s: &'static CStr = match code {

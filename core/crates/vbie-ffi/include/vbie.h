@@ -29,6 +29,7 @@ typedef struct VbieInstance VbieInstance;
 
 // Borrowed bytes owned by the instance. Valid until the next
 // `vbie_draw_list` or `vbie_instance_free` call on that instance.
+// `ptr` may be NULL when `len == 0`; callers must check `len` first.
 typedef struct VbieBuffer {
   const uint8_t *ptr;
   size_t len;
@@ -67,8 +68,8 @@ struct VbieInstance *vbie_instance_new(const struct VbieFile *file,
 // `inst` must be null or a pointer from `vbie_instance_new` not yet freed.
 void vbie_instance_free(struct VbieInstance *inst);
 
-// Advances time by `dt` seconds. Returns whether the animation is still running;
-// false for a null handle or a panic.
+// Advances time by `dt` seconds. Returns true when the pose changed and a redraw
+// is needed; false when nothing changed, for a null handle, or after a panic.
 //
 // # Safety
 // `inst` must be null or live, with no concurrent use.
