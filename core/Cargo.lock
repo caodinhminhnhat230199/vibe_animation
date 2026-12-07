@@ -120,6 +120,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "vbie-ffi"
+version = "0.1.0"
+dependencies = [
+ "vbie-draw",
+ "vbie-format",
+ "vbie-runtime",
+]
+
+[[package]]
 name = "vbie-format"
 version = "0.1.0"
 dependencies = [

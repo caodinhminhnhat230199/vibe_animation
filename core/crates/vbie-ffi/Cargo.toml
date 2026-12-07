@@ -1,0 +1,23 @@
+[package]
+name = "vbie-ffi"
+description = "C ABI over the vbie runtime"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+vbie-draw = { path = "../vbie-draw" }
+vbie-format = { path = "../vbie-format" }
+vbie-runtime = { path = "../vbie-runtime" }
+
+# Cargo cannot partially override inherited workspace lints, so the workspace
+# lints are repeated here with `unsafe_code` relaxed from forbid to deny.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

@@ -30,7 +30,7 @@ Read the ADRs in `docs/adr/` before changing the design.
 cargo test --workspace
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
-cargo llvm-cov --package vbie-draw --fail-under-lines 90
+cargo llvm-cov --package vbie-draw --package vbie-format --package vbie-runtime --fail-under-lines 90
 ```
 
 Web (Node 24, pnpm 10) and Flutter (3.47.2 via `.fvmrc`) commands are added with their packages.
