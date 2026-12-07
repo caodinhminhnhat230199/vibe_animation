@@ -132,6 +132,8 @@ dependencies = [
 name = "vbie-runtime"
 version = "0.1.0"
 dependencies = [
+ "thiserror",
+ "vbie-draw",
  "vbie-format",
 ]
 
