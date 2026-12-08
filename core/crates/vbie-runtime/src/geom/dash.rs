@@ -1,0 +1,139 @@
+//! Dash: split a path into on/off segments along its length.
+use vbie_draw::Path;
+
+use super::measure::measure;
+
+/// Beyond this many dashes the path is left undashed.
+pub(crate) const MAX_DASHES: usize = 10_000;
+
+/// Dashes `path` with alternating on/off `lengths` starting `offset` into the pattern.
+/// Positions run in f64 and are cast to f32 once per extracted dash.
+pub(crate) fn dash(path: &Path, lengths: &[f32], offset: f32) -> Path {
+    // Negative and non-finite lengths count as 0.
+    let mut pattern: Vec<f64> = lengths
+        .iter()
+        .map(|&l| {
+            if l > 0.0 && l.is_finite() {
+                f64::from(l)
+            } else {
+                0.0
+            }
+        })
+        .collect();
+    if pattern.len() % 2 == 1 {
+        pattern.extend_from_within(..);
+    }
+    let sum: f64 = pattern.iter().sum();
+    if sum <= 0.0 {
+        return path.clone();
+    }
+    let contours = measure(path);
+    let pairs = (pattern.len() / 2) as f64;
+    let count: f64 = contours
+        .iter()
+        .map(|c| (f64::from(c.length()) / sum).ceil() * pairs)
+        .sum();
+    if count > MAX_DASHES as f64 {
+        return path.clone();
+    }
+    let offset = if offset.is_finite() {
+        f64::from(offset)
+    } else {
+        0.0
+    };
+    let phase = (offset % sum + sum) % sum;
+    let mut out = Path::default();
+    for c in &contours {
+        let len = f64::from(c.length());
+        let mut pos = -phase;
+        // Terminates: each cycle advances by `sum`, and the count check bounds len / sum.
+        for (i, &l) in pattern.iter().enumerate().cycle() {
+            if pos >= len {
+                break;
+            }
+            let end = pos + l;
+            if i % 2 == 0 && l > 0.0 && end > 0.0 {
+                c.extract(pos.max(0.0) as f32, end.min(len) as f32, &mut out, false);
+            }
+            pos = end;
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::geom::{dump, line};
+    use vbie_draw::Verb;
+
+    fn subpaths(p: &Path) -> usize {
+        p.verbs.iter().filter(|v| **v == Verb::Move).count()
+    }
+
+    #[test]
+    fn dash_line() {
+        let p = dash(&line(0., 0., 100., 0.), &[10., 5.], 0.);
+        assert_eq!(subpaths(&p), 7);
+        let s = dump(p);
+        assert!(s.starts_with(
+            "DEFINE_PATH 1 M 0.000 0.000 L 10.000 0.000 M 15.000 0.000 L 25.000 0.000"
+        ));
+        assert!(s.ends_with("M 90.000 0.000 L 100.000 0.000\n"));
+    }
+
+    #[test]
+    fn dash_offset() {
+        let l = line(0., 0., 100., 0.);
+        let p = dash(&l, &[10., 5.], 5.);
+        assert!(dump(p.clone()).starts_with(
+            "DEFINE_PATH 1 M 0.000 0.000 L 5.000 0.000 M 10.000 0.000 L 20.000 0.000"
+        ));
+        assert_eq!(dash(&l, &[10., 5.], -10.), p);
+    }
+
+    #[test]
+    fn dash_odd_pattern_repeats() {
+        let p = dash(&line(0., 0., 100., 0.), &[10.], 0.);
+        assert_eq!(subpaths(&p), 5);
+        assert!(dump(p).ends_with("M 80.000 0.000 L 90.000 0.000\n"));
+    }
+
+    #[test]
+    fn dash_zero_sum_returns_input() {
+        let l = line(0., 0., 100., 0.);
+        assert_eq!(dash(&l, &[0., 0.], 0.), l);
+        assert_eq!(dash(&l, &[], 0.), l);
+        assert!(dash(&l, &[-5., 10.], 0.).verbs.is_empty());
+    }
+
+    #[test]
+    fn dash_too_many_returns_input() {
+        let l = line(0., 0., 10000., 0.);
+        assert_eq!(dash(&l, &[0.001, 0.001], 0.), l);
+    }
+
+    #[test]
+    fn dash_closed_contour_whole_dash_keeps_close() {
+        let r = Path::rect(100., 50.);
+        assert_eq!(dash(&r, &[1000., 1.], 0.), r);
+    }
+
+    #[test]
+    fn hostile_values_stay_finite() {
+        let l = line(0., 0., 100., 0.);
+        for (lengths, offset) in [
+            (vec![f32::NAN, 10.], 0.),
+            (vec![f32::INFINITY, 10.], f32::NAN),
+            (vec![10., 5.], f32::INFINITY),
+            (vec![10., 5.], -1e30),
+        ] {
+            let p = dash(&l, &lengths, offset);
+            assert!(
+                p.points.iter().flatten().all(|v| v.is_finite()),
+                "{lengths:?} {offset}"
+            );
+            assert!(subpaths(&p) <= MAX_DASHES);
+        }
+    }
+}

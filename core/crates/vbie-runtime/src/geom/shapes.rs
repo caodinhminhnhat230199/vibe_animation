@@ -196,11 +196,7 @@ pub(crate) fn points_path(vertices: &[PathVertex], closed: bool) -> Path {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vbie_draw::{Command, debug_dump};
-
-    fn dump(p: Path) -> String {
-        debug_dump(&[Command::DefinePath { id: 1, path: p }])
-    }
+    use crate::geom::dump;
 
     fn close(p: &Path, want: &[(f32, f32)]) {
         assert_eq!(p.points.len(), want.len());
