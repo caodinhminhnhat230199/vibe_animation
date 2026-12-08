@@ -3,10 +3,15 @@ use crate::{
 };
 use std::fmt::Write;
 
+/// `2^53 − 1`: the largest integer every runtime (f64 in TS) holds exactly.
+const MAX_EXACT: f64 = 9_007_199_254_740_991.0;
+
 /// Format a float with 3 decimals. Rule (shared with the TS and Dart runtimes):
-/// `n = round_half_away_from_zero(v * 1000)`; `n == 0` prints `0.000` (never `-0.000`).
+/// `n = round_half_away_from_zero(f64(v) * 1000)` clamped to `±(2^53 − 1)`
+/// (NaN → 0); `n == 0` prints `0.000` (never `-0.000`).
 fn num(v: f32) -> String {
-    let n = (f64::from(v) * 1000.0).round() as i64; // f64::round = half away from zero
+    // f64::round = half away from zero; `NaN as i64` is 0.
+    let n = (f64::from(v) * 1000.0).round().clamp(-MAX_EXACT, MAX_EXACT) as i64;
     if n == 0 {
         return "0.000".to_string();
     }
@@ -278,6 +283,23 @@ RESTORE
     fn tiny_values_print_zero() {
         assert_eq!(num(-0.0004), "0.000");
         assert_eq!(num(-0.001), "-0.001");
+    }
+
+    /// Rust-only until the TS and Dart `formatNum` clamp too (P1c); then these move
+    /// to fixtures/debug-num-vectors.txt.
+    #[test]
+    fn huge_values_clamp_to_the_exact_integer_range() {
+        for (v, want) in [
+            (f32::MAX, "9007199254740.991"),
+            (-f32::MAX, "-9007199254740.991"),
+            (1e16, "9007199254740.991"),
+            (f32::INFINITY, "9007199254740.991"),
+            (f32::NEG_INFINITY, "-9007199254740.991"),
+            (f32::NAN, "0.000"),
+            (9e12, "9000000159744.000"), // |v·1000| < 2^53: printed exactly
+        ] {
+            assert_eq!(num(v), want, "{v}");
+        }
     }
 
     #[test]
