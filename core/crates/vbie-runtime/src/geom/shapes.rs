@@ -3,6 +3,9 @@ use vbie_draw::{Path, Verb};
 /// 4/3 · (√2 − 1): cubic control offset for a quarter circle.
 pub(crate) const KAPPA: f32 = 0.552_284_8;
 
+/// Cap on polygon/star points so a hostile file cannot force a huge allocation.
+const MAX_POINTS: u32 = 1024;
+
 pub(crate) struct PathVertex {
     pub x: f32,
     pub y: f32,
@@ -116,7 +119,7 @@ fn on_ellipse(rx: f32, ry: f32, scale: f32, angle: f64) -> [f32; 2] {
 }
 
 pub(crate) fn polygon(width: f32, height: f32, points: u32, corner_radius: f32) -> Path {
-    let n = points.max(3);
+    let n = points.clamp(3, MAX_POINTS);
     let (rx, ry) = (width / 2.0, height / 2.0);
     let vs: Vec<[f32; 2]> = (0..n)
         .map(|i| {
@@ -135,7 +138,7 @@ pub(crate) fn star(
     inner_radius: f32,
     corner_radius: f32,
 ) -> Path {
-    let n = points.max(3);
+    let n = points.clamp(3, MAX_POINTS);
     let (rx, ry) = (width / 2.0, height / 2.0);
     let vs: Vec<[f32; 2]> = (0..2 * n)
         .map(|j| {
@@ -200,6 +203,7 @@ mod tests {
     }
 
     fn close(p: &Path, want: &[(f32, f32)]) {
+        assert_eq!(p.points.len(), want.len());
         for (g, w) in p.points.iter().zip(want) {
             assert!(
                 (g[0] - w.0).abs() < 1e-3 && (g[1] - w.1).abs() < 1e-3,
@@ -307,5 +311,38 @@ mod tests {
         assert_eq!(dump(points_path(&vs, false)), format!("{open}\n"));
         assert_eq!(dump(points_path(&vs, true)), format!("{open} Z\n"));
         assert!(points_path(&vs[..1], false).verbs.is_empty());
+    }
+
+    #[test]
+    fn points_are_clamped() {
+        assert_eq!(polygon(100., 100., u32::MAX, 0.).points.len(), 1024);
+        assert_eq!(star(100., 100., u32::MAX, 0.5, 0.).points.len(), 2048);
+    }
+
+    #[test]
+    fn sharp_vertex_zero_has_no_closing_curve() {
+        let p = rounded_polygon(&[[0., 0.], [0., 0.], [10., 0.], [10., 10.]], 2.);
+        assert_eq!(p.points[0], [0., 0.]);
+        let n = p.verbs.len();
+        assert_eq!(p.verbs[n - 1], Verb::Close);
+        assert_eq!(p.verbs[n - 2], Verb::Cubic);
+        assert_eq!(p.verbs[..3], [Verb::Move, Verb::Line, Verb::Line]);
+        assert_eq!(p.verbs.iter().filter(|v| **v == Verb::Cubic).count(), 2);
+    }
+
+    #[test]
+    fn points_path_closed_cubic_closing_segment() {
+        let v = |x, cubic| PathVertex {
+            x,
+            y: 0.,
+            in_x: 1.,
+            in_y: 0.,
+            out_x: 1.,
+            out_y: 0.,
+            cubic,
+        };
+        let p = points_path(&[v(0., true), v(10., false)], true);
+        assert_eq!(p.verbs, [Verb::Move, Verb::Cubic, Verb::Cubic, Verb::Close]);
+        assert_eq!(p.points.len(), 7);
     }
 }
