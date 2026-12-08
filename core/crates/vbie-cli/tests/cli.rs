@@ -122,7 +122,10 @@ fn invalid_file_exits_1() {
     std::fs::write(&p, "nope").unwrap();
     let o = run(&["validate".as_ref(), p.as_os_str()]);
     assert_eq!(o.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&o.stderr).starts_with("error: "));
+    assert_eq!(
+        String::from_utf8_lossy(&o.stderr),
+        "error: not a vbie file\n"
+    );
 }
 
 #[test]
@@ -153,5 +156,32 @@ fn dump_rejects_non_finite_or_non_positive_args() {
         let o = run(&a);
         assert_eq!(o.status.code(), Some(2), "{extra:?}");
         assert!(String::from_utf8_lossy(&o.stderr).starts_with("usage: "));
+    }
+}
+
+#[test]
+fn oversized_input_is_refused_before_reading_it_all() {
+    // A sparse file reports its real size; an endless stream stops at the limit.
+    let p = tmp("huge", ".vbie");
+    let f = std::fs::File::create(&p).unwrap();
+    f.set_len(1 << 30).unwrap();
+    let o = run(&["validate".as_ref(), p.as_os_str()]);
+    std::fs::remove_file(&p).unwrap();
+    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&o.stderr),
+        "error: input is too large (1073741824 bytes)\n"
+    );
+    #[cfg(unix)]
+    for cmd in [
+        &["validate", "/dev/zero"][..],
+        &["convert", "/dev/zero", "x.vbie"],
+    ] {
+        let o = runs(cmd);
+        assert_eq!(o.status.code(), Some(1), "{cmd:?}");
+        assert!(
+            String::from_utf8_lossy(&o.stderr).starts_with("error: input is too large"),
+            "{cmd:?}"
+        );
     }
 }

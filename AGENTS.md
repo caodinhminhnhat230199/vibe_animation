@@ -16,7 +16,7 @@ Read the ADRs in `docs/adr/` before changing the design.
 
 ## Layer rules
 
-- Dependencies only point down: `vbie-format` -> `vbie-schema`; `vbie-runtime` -> `vbie-draw`, `vbie-format`, `vbie-schema`; `vbie-ffi` / `vbie-wasm` / `vbie-cli` -> `vbie-runtime`. `vbie-draw` and `vbie-format` do not depend on each other.
+- Dependencies only point down: `vbie-format` -> `vbie-schema`; `vbie-runtime` -> `vbie-draw`, `vbie-format`, `vbie-schema`; `vbie-ffi` / `vbie-cli` -> `vbie-runtime`, `vbie-format`, `vbie-draw`; `vbie-wasm` -> `vbie-runtime`, `vbie-draw`. `vbie-draw` and `vbie-format` do not depend on each other.
 - `#![forbid(unsafe_code)]` in every crate except `vbie-ffi`; each `unsafe` block there carries a `// SAFETY:` comment.
 - No panic across the FFI boundary: every `extern "C"` function wraps `std::panic::catch_unwind`.
 - Core errors are `thiserror` enums; no `unwrap()` / `expect()` outside tests.

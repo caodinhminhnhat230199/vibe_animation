@@ -206,3 +206,49 @@ fn skipped_id_colliding_with_live_object_drops_nothing() {
     assert_eq!(d.objects.len(), 3);
     assert_eq!(r.dropped_objects, 0);
 }
+
+#[test]
+fn binary_drops_children_of_unknown_type() {
+    // Same shape as `drops_children_of_unknown_type`, through the binary reader:
+    // Artboard 1 <- unknown type 900 (id 2) <- Fill 3 <- SolidColor 4.
+    let obj = |t, ps: Vec<(u16, Value)>| Object {
+        type_key: t,
+        properties: ps
+            .into_iter()
+            .map(|(key, value)| Property { key, value })
+            .collect(),
+    };
+    let d = Document {
+        min_runtime: Version { major: 1, minor: 0 },
+        objects: vec![
+            obj(
+                types::ARTBOARD,
+                vec![
+                    (props::ID, Value::Id(1)),
+                    (props::WIDTH, Value::Float(10.0)),
+                    (props::HEIGHT, Value::Float(10.0)),
+                ],
+            ),
+            obj(
+                900,
+                vec![(props::ID, Value::Id(2)), (props::PARENT_ID, Value::Id(1))],
+            ),
+            obj(
+                types::FILL,
+                vec![(props::ID, Value::Id(3)), (props::PARENT_ID, Value::Id(2))],
+            ),
+            obj(
+                types::SOLID_COLOR,
+                vec![
+                    (props::ID, Value::Id(4)),
+                    (props::PARENT_ID, Value::Id(3)),
+                    (props::COLOR, Value::Color(0xff00_00ff)),
+                ],
+            ),
+        ],
+    };
+    let (d, r) = read_binary(&write_binary(&d)).unwrap();
+    assert_eq!(d.objects.len(), 1);
+    assert_eq!(d.objects[0].type_key, types::ARTBOARD);
+    assert_eq!((r.unknown_types, r.dropped_objects), (1, 2));
+}

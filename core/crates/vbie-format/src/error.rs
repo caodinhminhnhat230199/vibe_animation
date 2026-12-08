@@ -5,7 +5,7 @@ use crate::model::Version;
 pub enum FormatError {
     #[error("invalid JSON: {0}")]
     Json(String),
-    #[error("not a vbie file (\"format\" must be \"vbie\")")]
+    #[error("not a vbie file")]
     WrongFormat,
     #[error("unsupported version {}.{}", .0.major, .0.minor)]
     UnsupportedVersion(Version),

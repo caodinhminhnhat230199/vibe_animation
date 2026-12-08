@@ -1,10 +1,11 @@
 //! `vbie` command line tool: validate, convert and dump animation files.
 
+use std::io::Read;
 use std::process::ExitCode;
 use std::sync::Arc;
 
 use vbie_draw::{Encoder, debug_dump, decode};
-use vbie_format::{LoadReport, from_bytes, write_binary, write_json};
+use vbie_format::{FormatError, LoadReport, MAX_BYTES, from_bytes, write_binary, write_json};
 use vbie_runtime::{File, Fit, Instance, Viewport};
 
 const USAGE: &str =
@@ -43,7 +44,7 @@ fn run(args: &[String]) -> Result<String, Failure> {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args[..] {
         ["validate", path] => {
-            let (doc, report) = from_bytes(&std::fs::read(path)?)?;
+            let (doc, report) = from_bytes(&read(path)?)?;
             warn(&report);
             let v = report.source_version;
             Ok(format!(
@@ -61,7 +62,7 @@ fn run(args: &[String]) -> Result<String, Failure> {
             } else {
                 return Err(Failure::Usage);
             };
-            let (doc, report) = from_bytes(&std::fs::read(input)?)?;
+            let (doc, report) = from_bytes(&read(input)?)?;
             warn(&report);
             let bytes = if to_json {
                 write_json(&doc).into_bytes()
@@ -75,6 +76,22 @@ fn run(args: &[String]) -> Result<String, Failure> {
         ["dump", path, "--time", time, "--size", size] => dump(path, time, Some(size)),
         _ => Err(Failure::Usage),
     }
+}
+
+/// Reads at most `MAX_BYTES + 1` bytes, so a huge file or an endless stream is refused
+/// without being loaded.
+fn read(path: &str) -> Result<Vec<u8>, Failure> {
+    let file = std::fs::File::open(path)?;
+    let len = file.metadata()?.len();
+    if len > MAX_BYTES as u64 {
+        return Err(FormatError::TooLarge {
+            bytes: usize::try_from(len).unwrap_or(usize::MAX),
+        }
+        .into());
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_BYTES as u64 + 1).read_to_end(&mut bytes)?;
+    Ok(bytes)
 }
 
 fn warn(r: &LoadReport) {
@@ -103,7 +120,7 @@ fn dump(path: &str, time: &str, size: Option<&str>) -> Result<String, Failure> {
         }
         None => None,
     };
-    let file = Arc::new(File::from_bytes(&std::fs::read(path)?)?);
+    let file = Arc::new(File::from_bytes(&read(path)?)?);
     let (width, height) = size.or_else(|| file.artboard_size(0)).unwrap_or((0.0, 0.0));
     let mut inst = Instance::new(file, None, None)?;
     inst.advance(time);
