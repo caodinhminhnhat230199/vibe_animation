@@ -285,23 +285,6 @@ RESTORE
         assert_eq!(num(-0.001), "-0.001");
     }
 
-    /// Rust-only until the TS and Dart `formatNum` clamp too (P1c); then these move
-    /// to fixtures/debug-num-vectors.txt.
-    #[test]
-    fn huge_values_clamp_to_the_exact_integer_range() {
-        for (v, want) in [
-            (f32::MAX, "9007199254740.991"),
-            (-f32::MAX, "-9007199254740.991"),
-            (1e16, "9007199254740.991"),
-            (f32::INFINITY, "9007199254740.991"),
-            (f32::NEG_INFINITY, "-9007199254740.991"),
-            (f32::NAN, "0.000"),
-            (9e12, "9000000159744.000"), // |v·1000| < 2^53: printed exactly
-        ] {
-            assert_eq!(num(v), want, "{v}");
-        }
-    }
-
     #[test]
     fn num_matches_shared_vectors() {
         let vectors = include_str!(concat!(

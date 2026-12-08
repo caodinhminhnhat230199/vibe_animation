@@ -65,13 +65,6 @@ describe('decode', () => {
     }
   });
 
-  it('formatNum_clamps_like_rust', () => {
-    expect(formatNum(3.4028234663852886e38)).toBe('9007199254740.991');
-    expect(formatNum(-Infinity)).toBe('-9007199254740.991');
-    expect(formatNum(NaN)).toBe('0.000');
-    expect(formatNum(9000000159744)).toBe('9000000159744.000');
-  });
-
   it('decode_copies_out_of_the_input', () => {
     const { bin, txt } = read('contract', 'drawlist');
     const copy = bin.slice();

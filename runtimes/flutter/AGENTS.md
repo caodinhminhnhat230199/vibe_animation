@@ -7,9 +7,11 @@ Flutter runtime: calls the Rust core over `dart:ffi`, decodes its draw list and 
 Dependencies point down only: `api` -> `render`, `bridge`. `render` and `bridge` do not import each other.
 
 - `lib/src/api/` - public widget surface: `VbieView` (ticker + `CustomPaint` in a `RepaintBoundary`), `VbieController`, `VbieSource`.
-- `lib/src/render/` - pure Dart: `decoder.dart` (draw list -> `Command`s), `debug_dump.dart` (golden text format), `path_cache.dart`, `replay_painter.dart`.
+- `lib/src/render/` - pure Dart: `draw_list.dart` (`walkDrawList` + `DrawListSink`: one walker over the bytes, reused `PathView`/`PaintView`, no per-frame objects), `debug_dump.dart` (golden text format), `path_cache.dart`, `replay_painter.dart`.
 - `lib/src/bridge/` - `bindings.dart` (hand-written `lookupFunction`s for `core/crates/vbie-ffi/include/vbie.h`) and `NativeInstance` (owns one native instance, copies each draw list out of native memory).
 - `lib/vbie_flutter.dart` - barrel; exports `VbieView`, `VbieController`, `VbieSource`, `VbieFit` only.
+
+Enum rule: render code maps wire bytes to `dart:ui` enums through const lists and does not import the generated schema; a file that needs both imports `../generated/schema.dart` `as schema` (`BlendMode`, `StrokeCap`, `StrokeJoin` clash).
 
 The draw-list format and the debug text format are shared with Rust and TS; the golden files in `fixtures/golden/` are the contract.
 

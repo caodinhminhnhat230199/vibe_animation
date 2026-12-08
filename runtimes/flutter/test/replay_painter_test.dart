@@ -3,12 +3,10 @@ import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vbie_flutter/src/render/decoder.dart';
 import 'package:vbie_flutter/src/render/path_cache.dart';
 import 'package:vbie_flutter/src/render/replay_painter.dart';
 
-List<Command> golden(String t) =>
-    decode(File('../../fixtures/golden/bounce/$t.bin').readAsBytesSync());
+Uint8List golden(String t) => File('../../fixtures/golden/bounce/$t.bin').readAsBytesSync();
 
 /// Records which Canvas methods were called.
 class _SpyCanvas implements Canvas {
@@ -34,7 +32,11 @@ void main() {
 
   test('FillSolid with an undefined path id is skipped', () {
     final canvas = _SpyCanvas();
-    replay(canvas, [const Save(), const FillSolid(9, 0xff000000, 0), const Restore()], PathCache());
+    replay(
+      canvas,
+      Uint8List.fromList([0x02, 0x05, 9, 0, 0, 0, 0, 0, 0, 0xff, 0, 0x03]),
+      PathCache(),
+    );
     expect(canvas.calls, [#save, #restore]);
   });
 
@@ -50,9 +52,25 @@ void main() {
     expect(canvas.calls, contains(#drawPath));
   });
 
-  test('DefinePath with too few points does not throw', () {
-    final cache = PathCache()
-      ..define(DefinePath(2, Uint8List.fromList([0, 2]), Float32List.fromList([0, 0, 1, 1])));
-    expect(cache[2], isNotNull);
+  test('a path stops at the first verb that lacks points', () {
+    final b = ByteData(1 + 4 + 4 + 4 + 4 + 32);
+    var p = 0;
+    b.setUint8(p++, 0x01);
+    b.setUint32(p, 1, Endian.little);
+    b.setUint32(p + 4, 4, Endian.little);
+    p += 8;
+    for (final v in [0, 1, 1, 2]) {
+      b.setUint8(p++, v);
+    }
+    b.setUint32(p, 4, Endian.little);
+    p += 4;
+    for (final v in [0, 0, 4, 0, 4, 4, 9, 9]) {
+      b.setFloat32(p, v.toDouble(), Endian.little);
+      p += 4;
+    }
+    final cache = PathCache();
+    replay(_SpyCanvas(), b.buffer.asUint8List(), cache);
+    // Using the lone point would give (0, 0, 9, 9).
+    expect(cache[1]!.getBounds(), const Rect.fromLTRB(0, 0, 4, 4));
   });
 }

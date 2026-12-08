@@ -4,13 +4,13 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vbie_flutter/src/bridge/native_instance.dart';
-import 'package:vbie_flutter/src/render/decoder.dart';
+import 'package:vbie_flutter/src/render/debug_dump.dart';
 
 final Object skip = Platform.environment['VBIE_FFI_LIB'] == null ? 'VBIE_FFI_LIB not set' : false;
 
 Uint8List bounce() => File('../../fixtures/bounce.vbie.json').readAsBytesSync();
 
-bool hasDefinePath(Uint8List bytes) => decode(bytes).any((c) => c is DefinePath);
+bool hasDefinePath(Uint8List bytes) => debugDump(bytes).contains('DEFINE_PATH');
 
 void main() {
   test('advance(0.5) then drawList matches the t0500 golden', () {
