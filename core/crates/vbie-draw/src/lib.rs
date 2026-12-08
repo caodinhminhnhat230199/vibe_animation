@@ -11,5 +11,5 @@ pub use debug::debug_dump;
 pub use decoder::{Command, DecodeError, decode};
 pub use encoder::{Encoder, FillRule};
 pub use mat2d::Mat2D;
-pub use paint::{GradientStop, Paint, StrokeCap, StrokeJoin, StrokeStyle};
+pub use paint::{BlendMode, GradientStop, ImageMime, Paint, StrokeCap, StrokeJoin, StrokeStyle};
 pub use path::{Path, Verb};

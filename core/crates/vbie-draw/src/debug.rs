@@ -1,4 +1,6 @@
-use crate::{Command, FillRule, GradientStop, Paint, Path, StrokeCap, StrokeJoin, Verb};
+use crate::{
+    BlendMode, Command, FillRule, GradientStop, ImageMime, Paint, Path, StrokeCap, StrokeJoin, Verb,
+};
 use std::fmt::Write;
 
 /// Format a float with 3 decimals. Rule (shared with the TS and Dart runtimes):
@@ -21,6 +23,23 @@ fn rule_name(rule: FillRule) -> &'static str {
     match rule {
         FillRule::NonZero => "nonzero",
         FillRule::EvenOdd => "evenodd",
+    }
+}
+
+fn blend_name(blend: BlendMode) -> &'static str {
+    match blend {
+        BlendMode::Normal => "normal",
+        BlendMode::Multiply => "multiply",
+        BlendMode::Screen => "screen",
+        BlendMode::Overlay => "overlay",
+        BlendMode::Darken => "darken",
+        BlendMode::Lighten => "lighten",
+        BlendMode::ColorDodge => "color-dodge",
+        BlendMode::ColorBurn => "color-burn",
+        BlendMode::HardLight => "hard-light",
+        BlendMode::SoftLight => "soft-light",
+        BlendMode::Difference => "difference",
+        BlendMode::Exclusion => "exclusion",
     }
 }
 
@@ -160,6 +179,24 @@ pub fn debug_dump(commands: &[Command]) -> String {
                         write_radial(&mut out, *center, *radius, stops);
                     }
                 }
+            }
+            Command::LayerBegin { opacity, blend } => {
+                let _ = write!(out, "LAYER_BEGIN {} {}", num(*opacity), blend_name(*blend));
+            }
+            Command::LayerEnd => out.push_str("LAYER_END"),
+            Command::DefineImage { id, mime, bytes } => {
+                let mime = match mime {
+                    ImageMime::Png => "png",
+                    ImageMime::Jpeg => "jpeg",
+                };
+                let _ = write!(out, "DEFINE_IMAGE {id} {mime} {}", bytes.len());
+            }
+            Command::Image { id, rect, opacity } => {
+                let _ = write!(out, "IMAGE {id}");
+                for v in rect {
+                    let _ = write!(out, " {}", num(*v));
+                }
+                let _ = write!(out, " {}", num(*opacity));
             }
             Command::Save => out.push_str("SAVE"),
             Command::Restore => out.push_str("RESTORE"),
@@ -364,5 +401,39 @@ STROKE 1 1.500 butt miter 4.000 linear 0.000 0.000 10.000 0.000 0.000 0xffff0000
 STROKE 1 3.000 square round 10.000 radial 5.000 5.000 5.000 0.000 0xffffffff 1.000 0x00000000
 ";
         assert_eq!(debug_dump(&cmds), expected);
+    }
+
+    #[test]
+    fn debug_layer_and_image_lines() {
+        let cmds = vec![
+            Command::LayerBegin {
+                opacity: 0.5,
+                blend: BlendMode::Multiply,
+            },
+            Command::LayerBegin {
+                opacity: 1.0,
+                blend: BlendMode::ColorDodge,
+            },
+            Command::LayerEnd,
+            Command::DefineImage {
+                id: 1,
+                mime: ImageMime::Png,
+                bytes: vec![1, 2],
+            },
+            Command::DefineImage {
+                id: 2,
+                mime: ImageMime::Jpeg,
+                bytes: vec![1, 2, 3],
+            },
+            Command::Image {
+                id: 1,
+                rect: [-5., -5., 10., 10.],
+                opacity: 0.75,
+            },
+        ];
+        assert_eq!(
+            debug_dump(&cmds),
+            "LAYER_BEGIN 0.500 multiply\nLAYER_BEGIN 1.000 color-dodge\nLAYER_END\nDEFINE_IMAGE 1 png 2\nDEFINE_IMAGE 2 jpeg 3\nIMAGE 1 -5.000 -5.000 10.000 10.000 0.750\n"
+        );
     }
 }

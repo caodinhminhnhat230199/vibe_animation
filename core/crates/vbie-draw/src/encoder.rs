@@ -1,4 +1,4 @@
-use crate::{GradientStop, Mat2D, Paint, Path, StrokeStyle};
+use crate::{BlendMode, GradientStop, ImageMime, Mat2D, Paint, Path, StrokeStyle};
 
 pub(crate) const OP_DEFINE_PATH: u8 = 0x01;
 pub(crate) const OP_SAVE: u8 = 0x02;
@@ -11,6 +11,10 @@ pub(crate) const OP_CLIP_PATH: u8 = 0x08;
 pub(crate) const OP_FILL_LINEAR: u8 = 0x09;
 pub(crate) const OP_FILL_RADIAL: u8 = 0x0A;
 pub(crate) const OP_STROKE: u8 = 0x0B;
+pub(crate) const OP_LAYER_BEGIN: u8 = 0x0C;
+pub(crate) const OP_LAYER_END: u8 = 0x0D;
+pub(crate) const OP_DEFINE_IMAGE: u8 = 0x0E;
+pub(crate) const OP_IMAGE: u8 = 0x0F;
 
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -113,6 +117,33 @@ impl Encoder {
                 self.radial_body(*center, *radius, stops);
             }
         }
+    }
+
+    pub fn layer_begin(&mut self, opacity: f32, blend: BlendMode) {
+        self.buf.push(OP_LAYER_BEGIN);
+        self.f32(opacity);
+        self.buf.push(blend as u8);
+    }
+
+    pub fn layer_end(&mut self) {
+        self.buf.push(OP_LAYER_END);
+    }
+
+    pub fn define_image(&mut self, id: u32, mime: ImageMime, bytes: &[u8]) {
+        self.buf.push(OP_DEFINE_IMAGE);
+        self.u32(id);
+        self.buf.push(mime as u8);
+        self.u32(bytes.len() as u32);
+        self.buf.extend_from_slice(bytes);
+    }
+
+    pub fn image(&mut self, id: u32, rect: [f32; 4], opacity: f32) {
+        self.buf.push(OP_IMAGE);
+        self.u32(id);
+        for v in rect {
+            self.f32(v);
+        }
+        self.f32(opacity);
     }
 
     fn linear_body(&mut self, start: [f32; 2], end: [f32; 2], stops: &[GradientStop]) {
@@ -283,6 +314,30 @@ mod tests {
             e.as_bytes(),
             [
                 0x0B, 1, 0, 0, 0, 0, 0, 0, 0x40, 1, 2, 0, 0, 0x80, 0x40, 0, 0, 0, 0, 0xff
+            ]
+        );
+    }
+
+    #[test]
+    fn encode_layer_bytes() {
+        let mut e = Encoder::new();
+        e.layer_begin(0.5, BlendMode::Multiply);
+        e.layer_end();
+        assert_eq!(e.as_bytes(), [0x0C, 0, 0, 0, 0x3f, 1, 0x0D]);
+    }
+
+    #[test]
+    fn encode_image_bytes() {
+        let mut e = Encoder::new();
+        e.define_image(1, ImageMime::Png, &[0x89, 0x50]);
+        assert_eq!(e.as_bytes(), [0x0E, 1, 0, 0, 0, 0, 2, 0, 0, 0, 0x89, 0x50]);
+        e.clear();
+        e.image(1, [-5., -5., 10., 10.], 0.75);
+        assert_eq!(
+            e.as_bytes(),
+            [
+                0x0F, 1, 0, 0, 0, 0, 0, 0xa0, 0xc0, 0, 0, 0xa0, 0xc0, 0, 0, 0x20, 0x41, 0, 0, 0x20,
+                0x41, 0, 0, 0x40, 0x3f
             ]
         );
     }
