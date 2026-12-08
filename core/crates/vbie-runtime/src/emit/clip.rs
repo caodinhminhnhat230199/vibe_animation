@@ -2,7 +2,7 @@
 
 use vbie_draw::{FillRule, Mat2D};
 
-use super::Frame;
+use super::{Frame, finite};
 use crate::model::artboard::ArtboardDef;
 use crate::model::scene::{ClipDef, local_matrix};
 
@@ -22,11 +22,13 @@ pub(super) fn world_transforms(board: &ArtboardDef, floats: &[f32]) -> Vec<Mat2D
 impl Frame<'_> {
     /// `(path id, rule, W⁻¹·S)` per clip, where `world` is `W` of the clipped node
     /// and `S` the source's world matrix. `None` when `W` is singular, a source path
-    /// is empty or a matrix is not finite: the clipped subtree is skipped.
+    /// is empty or a matrix, or its product with `ctm`, is not finite: the clipped
+    /// subtree is skipped.
     pub(super) fn clip_ops(
         &self,
         clips: &[ClipDef],
         world: Mat2D,
+        ctm: Mat2D,
     ) -> Option<Vec<(u32, FillRule, Mat2D)>> {
         clips
             .iter()
@@ -35,6 +37,9 @@ impl Frame<'_> {
                     return None;
                 }
                 let m = world.relative(self.worlds[c.source_node])?;
+                if !finite(ctm * m) {
+                    return None;
+                }
                 Some((self.board.paths[c.path].id, c.rule, m))
             })
             .collect()

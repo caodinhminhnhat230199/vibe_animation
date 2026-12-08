@@ -303,3 +303,26 @@ fn image_with_other_drawable_layers() {
         ["IMAGE 1 -2.000 -2.000 4.000 4.000 1.000"]
     );
 }
+
+#[test]
+fn clip_with_non_finite_composed_matrix_skips_subtree() {
+    // W⁻¹·S is finite (scale 1e38), but the platform composes it with the fit (×10).
+    let json = doc(&format!(
+        r#"{BOARD},
+        {{"type":"Shape","id":2,"parentId":1,"scaleX":1e38,"scaleY":1e38}},
+        {{"type":"Rect","id":3,"parentId":2,"width":20,"height":20}},
+        {{"type":"Group","id":4,"parentId":1}},
+        {{"type":"ClipPath","id":5,"parentId":4,"sourceId":2}},
+        {FILLED}"#
+    ));
+    let view = Viewport {
+        width: 1000.0,
+        height: 1000.0,
+        fit: Fit::Contain,
+    };
+    let mut enc = Encoder::new();
+    instance(&json).draw(view, &mut enc);
+    let text = debug_dump(&decode(enc.as_bytes()).unwrap());
+    assert!(lines(&text, "CLIP_PATH").is_empty(), "{text}");
+    assert!(lines(&text, "FILL_SOLID").is_empty(), "{text}");
+}

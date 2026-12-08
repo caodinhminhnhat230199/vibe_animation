@@ -44,7 +44,7 @@ pub(crate) fn draw_scene(
         },
     };
     // A clip that cannot be expressed skips everything it clips (Call 12).
-    let Some(clips) = f.clip_ops(&board.clips, Mat2D::IDENTITY) else {
+    let Some(clips) = f.clip_ops(&board.clips, Mat2D::IDENTITY, fit) else {
         return;
     };
     out.save();
@@ -53,9 +53,14 @@ pub(crate) fn draw_scene(
         out.clip_path(id, rule, m);
     }
     for &n in &board.roots {
-        f.node(n, 1.0, out);
+        f.node(n, 1.0, fit, out);
     }
     out.restore();
+}
+
+/// The platform must never compose a non-finite matrix (`fit·world`, `CTM·clip`).
+fn finite(m: Mat2D) -> bool {
+    m.0.iter().all(|v| v.is_finite())
 }
 
 /// `clamp(round_half_away(a × factor), 0, 255)` on the alpha of `argb`.
@@ -152,7 +157,7 @@ pub(crate) fn resolve_paint(
 }
 
 /// `None` skips the stroke (thickness not positive and finite); a non-finite
-/// miter limit becomes 4.
+/// miter limit becomes 4, one below 1 becomes 1 (Canvas2D ignores values <= 0).
 fn stroke_style(
     thickness: f32,
     miter_limit: f32,
@@ -164,7 +169,7 @@ fn stroke_style(
         cap,
         join,
         miter_limit: if miter_limit.is_finite() {
-            miter_limit
+            miter_limit.max(1.0)
         } else {
             4.0
         },
@@ -172,8 +177,9 @@ fn stroke_style(
 }
 
 impl Frame<'_> {
-    /// `factor` is the inherited opacity folded into paint alpha.
-    fn node(&self, i: usize, factor: f32, out: &mut Encoder) {
+    /// `factor` is the inherited opacity folded into paint alpha; `ctm` is the
+    /// parent's `fit·world` in f32, as the platform composes it.
+    fn node(&self, i: usize, factor: f32, ctm: Mat2D, out: &mut Encoder) {
         let n = &self.board.nodes[i];
         let opacity = self.floats[n.transform.opacity].min(1.0);
         if opacity <= 0.0 {
@@ -184,12 +190,16 @@ impl Frame<'_> {
             _ => BlendMode::Normal,
         };
         let local = local_matrix(self.floats, &n.transform);
-        if !local.0.iter().all(|v| v.is_finite()) {
-            return; // e.g. a huge scale times an origin overflows f32
+        // A non-finite local matrix (a huge scale times an origin) or a product
+        // that overflows (nested huge scales) skips the subtree.
+        let ctm = ctm * local;
+        if !finite(ctm) {
+            return;
         }
         let Some(clips) = self.clip_ops(
             &n.clips,
             self.worlds.get(i).copied().unwrap_or(Mat2D::IDENTITY),
+            ctm,
         ) else {
             return;
         };
@@ -208,7 +218,7 @@ impl Frame<'_> {
         match &n.kind {
             NodeKind::Group => {
                 for &c in &n.children {
-                    self.node(c, factor, out);
+                    self.node(c, factor, ctm, out);
                 }
             }
             &NodeKind::Image {
@@ -351,5 +361,9 @@ mod tests {
         assert_eq!(style(2.0, NAN).unwrap().miter_limit, 4.0);
         assert_eq!(style(2.0, f32::INFINITY).unwrap().miter_limit, 4.0);
         assert_eq!(style(2.0, 7.0).unwrap().miter_limit, 7.0);
+        assert_eq!(style(2.0, f32::NEG_INFINITY).unwrap().miter_limit, 4.0);
+        for low in [-3.0, 0.0, 0.5] {
+            assert_eq!(style(2.0, low).unwrap().miter_limit, 1.0);
+        }
     }
 }

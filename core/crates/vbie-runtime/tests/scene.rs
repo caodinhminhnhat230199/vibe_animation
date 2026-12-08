@@ -319,3 +319,22 @@ fn many_artboards_and_keyed_properties_load() {
     let mut first = Instance::new(last, None, None).unwrap();
     assert!(!first.advance(0.5));
 }
+
+#[test]
+fn non_finite_composed_transform_skips_subtree() {
+    // Each scale is finite, so each TRANSFORM is; their product is not.
+    let json = doc(&format!(
+        r##"{BOARD},
+        {{"type":"Group","id":2,"parentId":1,"scaleX":1e30,"scaleY":1e30}},
+        {{"type":"Group","id":3,"parentId":2,"scaleX":1e30,"scaleY":1e30}},
+        {},
+        {}"##,
+        filled_shape(4, 3, "#FF000000", ""),
+        filled_shape(10, 2, "#FF00FF00", "")
+    ));
+    let text = frame(&json, 0.0);
+    let with = |p: &str| text.lines().filter(|l| l.starts_with(p)).count();
+    assert!(text.contains("FILL_SOLID 2 0xff00ff00 nonzero"), "{text}");
+    assert_eq!(with("FILL_SOLID"), 1, "{text}");
+    assert_eq!(with("TRANSFORM"), 3, "{text}"); // fit, Group 2, Shape 10
+}
