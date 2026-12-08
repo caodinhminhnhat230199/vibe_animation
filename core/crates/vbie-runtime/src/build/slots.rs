@@ -43,6 +43,11 @@ impl Slots {
         }
     }
 
+    /// Ids of the objects that own a slot.
+    pub fn object_ids(&self) -> impl Iterator<Item = u32> + '_ {
+        self.index.keys().map(|&(id, _)| id)
+    }
+
     /// The slot a KeyedProperty on `(id, key)` animates; `None` when the model
     /// never reads that property.
     pub fn target(&self, id: u32, key: u32) -> Option<Target> {

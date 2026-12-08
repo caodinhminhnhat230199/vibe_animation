@@ -261,3 +261,61 @@ fn draw_enums_match_registry() {
         );
     }
 }
+
+#[test]
+fn non_finite_local_matrix_skips_subtree() {
+    let json = doc(&format!(
+        r#"{BOARD},
+        {{"type":"Group","id":2,"parentId":1,"scaleX":3e38,"originX":10}},
+        {}, {}"#,
+        filled_shape(3, 2, "#FF3B5BDB", ""),
+        filled_shape(7, 1, "#FF112233", "")
+    ));
+    let file = Arc::new(File::from_json(json.as_bytes()).unwrap());
+    let mut inst = Instance::new(file, None, None).unwrap();
+    let mut enc = Encoder::new();
+    let view = Viewport {
+        width: 100.0,
+        height: 100.0,
+        fit: Fit::Contain,
+    };
+    inst.draw(view, &mut enc);
+    let cmds = decode(enc.as_bytes()).unwrap();
+    for c in &cmds {
+        if let vbie_draw::Command::Transform(m) = c {
+            assert!(m.0.iter().all(|v| v.is_finite()), "{m:?}");
+        }
+    }
+    let text = debug_dump(&cmds);
+    assert!(!text.contains("FILL_SOLID 1 "), "{text}");
+    assert!(text.contains("FILL_SOLID 2 0xff112233 nonzero\n"), "{text}");
+}
+
+#[test]
+fn many_artboards_and_keyed_properties_load() {
+    let n = 2000u32;
+    let mut objects = String::new();
+    for i in 0..n {
+        let (b, s) = (1 + 2 * i, 2 + 2 * i);
+        objects += &format!(
+            r#"{{"type":"Artboard","id":{b},"name":"A{i}","width":10,"height":10}},
+            {{"type":"Shape","id":{s},"parentId":{b}}},"#
+        );
+    }
+    objects += r#"{"type":"Animation","id":100000,"name":"M","duration":1,"loop":"oneShot"}"#;
+    for i in 0..n {
+        objects += &format!(
+            r#",{{"type":"KeyedProperty","id":{},"parentId":100000,"objectId":{},"property":"x"}}"#,
+            100_001 + i,
+            2 + 2 * (n - 1 - i)
+        );
+    }
+    let file = File::from_json(doc(&objects).as_bytes()).unwrap();
+    assert_eq!(file.artboard_names().len(), n as usize);
+    // The animation belongs to the artboard of its first resolved key: the last one.
+    let last = Arc::new(file);
+    let mut inst = Instance::new(last.clone(), Some(&format!("A{}", n - 1)), None).unwrap();
+    assert!(inst.advance(0.5));
+    let mut first = Instance::new(last, None, None).unwrap();
+    assert!(!first.advance(0.5));
+}

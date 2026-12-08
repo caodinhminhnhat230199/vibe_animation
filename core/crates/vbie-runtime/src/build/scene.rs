@@ -77,36 +77,38 @@ impl<'a> SceneBuilder<'a> {
         Some(self.nodes.len() - 1)
     }
 
-    /// The Shape and its drawable count; it takes the next path id (Call 8).
+    /// The Shape and its drawable count. Its path takes the next id (Call 8)
+    /// before any child does, so later effect paths come after it.
     fn shape(&mut self, o: &Object) -> (ShapeDef, u32) {
-        let path = self.paths.len();
-        let (mut geoms, mut paints) = (Vec::new(), Vec::new());
+        let mut geoms = Vec::new();
         for c in self.children_of(o) {
-            match c.type_key {
-                types::RECT => geoms.push(GeomDef::Rect {
+            if c.type_key == types::RECT {
+                geoms.push(GeomDef::Rect {
                     w: self.slots.float(c, props::WIDTH),
                     h: self.slots.float(c, props::HEIGHT),
                     r: self.slots.float(c, props::CORNER_RADIUS),
-                }),
-                types::FILL => {
-                    let rule = u8::try_from(c.uint(props::FILL_RULE))
-                        .ok()
-                        .and_then(FillRule::from_u8)
-                        .unwrap_or(FillRule::NonZero);
-                    let source = self.paint_source(c);
-                    paints.push(PaintDef {
-                        kind: PaintKind::Fill(rule),
-                        source,
-                    });
-                }
-                _ => {}
+                });
             }
         }
-        let drawables = if geoms.is_empty() { 0 } else { paints.len() };
+        let path = self.paths.len();
+        let has_geometry = !geoms.is_empty();
         self.paths.push(PathDef {
             id: path as u32 + 1, // at most MAX_OBJECTS paths
             source: PathSource::Geometry(geoms),
         });
+        let mut paints = Vec::new();
+        for c in self.children_of(o).filter(|c| c.type_key == types::FILL) {
+            let rule = u8::try_from(c.uint(props::FILL_RULE))
+                .ok()
+                .and_then(FillRule::from_u8)
+                .unwrap_or(FillRule::NonZero);
+            let source = self.paint_source(c);
+            paints.push(PaintDef {
+                kind: PaintKind::Fill(rule),
+                source,
+            });
+        }
+        let drawables = if has_geometry { paints.len() } else { 0 };
         let blend = u8::try_from(o.uint(props::BLEND_MODE))
             .ok()
             .and_then(BlendMode::from_u8)

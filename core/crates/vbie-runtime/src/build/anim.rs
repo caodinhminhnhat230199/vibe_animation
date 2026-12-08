@@ -60,6 +60,12 @@ pub(crate) fn add_animations(objs: &[Object], boards: &mut [ArtboardDef]) {
             },
         ));
     }
+    // object id -> artboard; ids are unique, so each id has one board.
+    let board_of: HashMap<u32, usize> = boards
+        .iter()
+        .enumerate()
+        .flat_map(|(b, board)| board.slots.object_ids().map(move |id| (id, b)))
+        .collect();
     // keyed id -> (animation, target); keyframes may precede their KeyedProperty.
     let mut keyed = HashMap::new();
     for o in objs.iter().filter(|o| o.type_key == types::KEYED_PROPERTY) {
@@ -70,10 +76,9 @@ pub(crate) fn add_animations(objs: &[Object], boards: &mut [ArtboardDef]) {
             continue;
         };
         let key = o.uint(props::PROPERTY);
-        let Some((b, target)) = boards
-            .iter()
-            .enumerate()
-            .find_map(|(b, board)| Some((b, board.slots.target(id, key)?)))
+        let Some((b, target)) = board_of
+            .get(&id)
+            .and_then(|&b| Some((b, boards[b].slots.target(id, key)?)))
         else {
             continue;
         };

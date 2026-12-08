@@ -9,7 +9,9 @@ impl Mat2D {
 
     /// Translate · rotate · scale (scale applies first).
     pub fn from_trs(x: f32, y: f32, rotation: f32, scale_x: f32, scale_y: f32) -> Mat2D {
-        let (sin, cos) = rotation.sin_cos();
+        // f64 so results match across platforms (Global Constraints); cast once.
+        let (sin, cos) = f64::from(rotation).sin_cos();
+        let (sin, cos) = (sin as f32, cos as f32);
         Mat2D([
             cos * scale_x,
             sin * scale_x,

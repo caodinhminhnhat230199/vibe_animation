@@ -60,9 +60,13 @@ impl Frame<'_> {
             NodeKind::Shape(s) => s.blend,
             NodeKind::Group => BlendMode::Normal,
         };
+        let local = local_matrix(self.floats, &n.transform);
+        if !local.0.iter().all(|v| v.is_finite()) {
+            return; // e.g. a huge scale times an origin overflows f32
+        }
         let layer = blend != BlendMode::Normal || (opacity < 1.0 && n.drawables > 1);
         out.save();
-        out.transform(local_matrix(self.floats, &n.transform));
+        out.transform(local);
         let factor = if layer {
             out.layer_begin(factor * opacity, blend);
             1.0
