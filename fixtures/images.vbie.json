@@ -13,6 +13,8 @@
     { "type": "Fill", "id": 8, "parentId": 6 },
     { "type": "SolidColor", "id": 9, "parentId": 8, "color": "#FF364FC7" },
     { "type": "Image", "id": 10, "parentId": 1, "x": 270, "y": 80, "width": 20, "height": 60, "assetId": 2 },
+    { "type": "ImageAsset", "id": 30, "bytes": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAIBAQEBAQIBAQECAgICAgQDAgICAgUEBAMEBgUGBgYFBgYGBwkIBgcJBwYGCAsICQoKCgoKBggLDAsKDAkKCgr/2wBDAQICAgICAgUDAwUKBwYHCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgr/wAARCAAQABADAREAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD4E8c/deuLwX/5dfI/108WtqnzPGvHXR/rX+tngx/y7+R/mH4tbVPmey+OfuvX+Sfgv/y6+R/p54tbVPmeNeOuj/Wv9bPBj/l38j/MPxa2qfM//9k=", "mime": "jpeg" },
+    { "type": "Image", "id": 31, "parentId": 1, "x": 230, "y": 25, "width": 40, "height": 40, "assetId": 30 },
     { "type": "Animation", "id": 20, "name": "Grow", "duration": 1, "loop": "oneShot" },
     { "type": "KeyedProperty", "id": 21, "parentId": 20, "objectId": 10, "property": "width" },
     { "type": "Keyframe", "id": 22, "parentId": 21, "time": 0, "value": 20 },

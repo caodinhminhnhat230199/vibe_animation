@@ -2,6 +2,7 @@
 //! (unknown parents, wrong types) are skipped: validation already reported them.
 
 mod anim;
+mod jpeg;
 mod scene;
 pub(crate) mod slots;
 
@@ -25,6 +26,7 @@ pub(crate) fn assets(objs: &[Object]) -> Vec<(ImageMime, Vec<u8>)> {
                 .and_then(ImageMime::from_u8)
                 .unwrap_or(ImageMime::Png);
             let bytes = match o.get(props::BYTES) {
+                Some(Value::Bytes(b)) if mime == ImageMime::Jpeg => jpeg::strip_exif(b),
                 Some(Value::Bytes(b)) => b.clone(),
                 _ => Vec::new(),
             };

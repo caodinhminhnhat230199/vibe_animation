@@ -36,7 +36,9 @@ Enum bytes: verb Move 0, Line 1, Cubic 2, Close 3; rule nonzero 0, evenodd 1; ca
 
 ### Debug text
 
-One line per command, numbers with 3 decimals: `n = round_half_away_from_zero(f64(v) × 1000)`, clamped to `±(2^53 − 1)` (NaN → 0), printed as `n / 1000` `.` `n % 1000` (3 digits); `n == 0` prints `0.000`, never `-0.000`. The clamp keeps every value an exact integer in all three languages (TS numbers are f64); a draw list holds only finite values, so it only shows on hand-made buffers. Rust implements the clamp in P1b; TS and Dart follow in P1c, and the huge-value vectors in the `vbie-draw` debug tests then move to `fixtures/debug-num-vectors.txt`:
+One line per command, numbers with 3 decimals: `n = round_half_away_from_zero(f64(v) × 1000)`, clamped to `±(2^53 − 1)` (NaN → 0), printed as `n / 1000` `.` `n % 1000` (3 digits); `n == 0` prints `0.000`, never `-0.000`. The clamp keeps every value an exact integer in all three languages (TS numbers are f64); a draw list holds only finite values, so it only shows on hand-made buffers. Rust implements the clamp in P1b; TS and Dart follow in P1c, and the huge-value vectors in the `vbie-draw` debug tests then move to `fixtures/debug-num-vectors.txt`. The text is lossy (3 decimals, clamped); the `.bin` is authoritative, and two draw lists with equal text may differ in bytes.
+
+Lines:
 
 ```
 DEFINE_PATH <id> <verbs and points>
@@ -92,11 +94,13 @@ Goldens are written only by `VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-runtime --t
 
 Replay rules (normative; every platform implements them the same way):
 
+- **State stack**: `SAVE` and `LAYER_BEGIN` push onto one stack; `RESTORE` and `LAYER_END` each pop the top entry whatever its kind. Popping a layer restores the transform and clip of its `LAYER_BEGIN`, then composites. Popping an empty stack is a no-op (never the host's state). Entries still open at the end are popped in order.
 - **Paths**: `DEFINE_PATH` on a known id replaces its geometry. `UPDATE_PATH` on an unknown id acts as `DEFINE_PATH`. `FREE_PATH` on an unknown id is a no-op. `FILL_*`, `STROKE` or `CLIP_PATH` referencing an unknown or freed id is skipped.
-- **Images**: decoding is asynchronous; until an image is decoded, `IMAGE` for its id is skipped (it draws on a later frame). A decode failure, or `IMAGE` with an unknown id, is skipped. `DEFINE_IMAGE` on a known id replaces it. `IMAGE` stretches the full image to its rect. Sampling is bilinear, clamp-to-edge, without mipmaps. JPEG EXIF orientation is ignored.
+- **Images**: decoding is asynchronous; until an image is decoded, `IMAGE` for its id is skipped (it draws on a later frame). A decode failure, or `IMAGE` with an unknown id, is skipped. `DEFINE_IMAGE` on a known id replaces it. `IMAGE` stretches the full image to its rect. Sampling is bilinear, clamp-to-edge, without mipmaps. JPEG EXIF orientation is ignored. `DEFINE_IMAGE` with bytes identical to the held image is a no-op (no re-decode). EXIF orientation never reaches a platform: the core removes APP1 `Exif` segments from JPEG assets at load (browsers and Flutter would otherwise apply it).
 - **Gradients**: spread is pad. Colors interpolate in unpremultiplied sRGB. Radial gradients have inner radius 0 and the focal point at the center. Gradient geometry is in the space of the current transform.
 - **Layers**: `LAYER_BEGIN` starts a transparent offscreen layer that inherits the current transform and clip. `LAYER_END` composites it with its opacity and blend mode (W3C Compositing and Blending separable formulas, source-over) through the clip that was active at `LAYER_BEGIN`.
 - **Clips**: anti-aliased. `CLIP_PATH` intersects with the current clip; `RESTORE` (or `LAYER_END`) restores it.
+- **Values the core never emits** (hand-made buffers) are handled identically everywhere: opacities and stop positions are clamped to [0, 1] (NaN becomes 0); `STROKE` with a thickness that is not > 0, `IMAGE` with a width or height that is not > 0, and gradients with fewer than 2 stops or a radial radius that is not > 0 are skipped; `miterLimit` < 1 becomes 1 (NaN becomes 4); a path is built up to the first verb lacking points. Non-finite matrices are undefined.
 - **Transforms**: the platform never receives a matrix whose composition with the current transform is not finite. The core skips the subtree instead (frame structure above, Call 12).
 
 ### Calls (decisions the P1b plan made)
@@ -130,6 +134,7 @@ Replay rules (normative; every platform implements them the same way):
 - **`MAX_DEPTH` 256**: nodes nested deeper are dropped (stack safety on hostile files).
 - **`MAX_POINTS` 1024**: Polygon and Star clamp the vertex count; larger counts render as 1024.
 - **Opacity** is clamped to [0, 1] in the emitter.
+- **Gradient interpolation** relies on the platforms' native unpremultiplied interpolation (HTML canvas spec, Skia, tiny-skia). Flutter's Impeller backend is not exercised by `flutter test`; check it on device.
 - **Non-finite fallbacks**: non-finite gradient geometry gives a solid of the last stop; a NaN stop position becomes 0; a non-finite stroke thickness skips the stroke; a non-finite `miterLimit` becomes 4 and one below 1 becomes 1 (Canvas2D ignores values <= 0); a path with a non-finite point is empty; a node whose local or composed matrix is not finite is skipped with its subtree.
 - **Inexpressible artboard-level clip** (singular, empty or non-finite): the frame holds only definitions (`DEFINE_*` / `UPDATE_*` / `FREE_*`), no scene and no fit `SAVE` / `RESTORE`; nothing would be visible anyway.
 - **Cost of these calls**: they were accepted as rulings without a separate design round and are listed here for later revision; changing one after the first release is a format evolution under ADR-0003.
