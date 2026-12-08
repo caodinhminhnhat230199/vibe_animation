@@ -90,14 +90,16 @@ fn warn(r: &LoadReport) {
 }
 
 fn dump(path: &str, time: &str, size: Option<&str>) -> Result<String, Failure> {
-    let time: f32 = time.parse().map_err(|_| Failure::Usage)?;
+    let time: f32 = time
+        .parse()
+        .ok()
+        .filter(|t: &f32| t.is_finite())
+        .ok_or(Failure::Usage)?;
     let size = match size {
         Some(s) => {
             let (w, h) = s.split_once('x').ok_or(Failure::Usage)?;
-            Some((
-                w.parse::<f32>().map_err(|_| Failure::Usage)?,
-                h.parse::<f32>().map_err(|_| Failure::Usage)?,
-            ))
+            let dim = |v: &str| v.parse::<f32>().ok().filter(|d| d.is_finite() && *d > 0.0);
+            Some((dim(w).ok_or(Failure::Usage)?, dim(h).ok_or(Failure::Usage)?))
         }
         None => None,
     };

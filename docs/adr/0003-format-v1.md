@@ -33,11 +33,13 @@ Key ranges (type keys and property keys are separate namespaces):
 
 Little-endian, no padding. Header: magic `VBIE`, major u16, minor u16, minRuntime major u16, minRuntime minor u16, flags u32, then `objectCount varuint` and the objects. An object is `typeKey varuint | propertyCount varuint | (propertyKey varuint | byteLength varuint | value)*`; nothing may follow the last object.
 
-varuint is unsigned LEB128 of a u32: at most 5 bytes, canonical only. Values: uint/id/enum = varuint filling the whole `byteLength`; float = finite f32; color = u32 ARGB; bool = u8 0/1; string = UTF-8; bytes = raw. Counts and lengths are checked against the remaining input before any allocation. Limits: 16 MiB input, 100 000 objects.
+varuint is unsigned LEB128 of a u32: at most 5 bytes, canonical only. Values: uint/id/enum = varuint filling the whole `byteLength`; float = finite f32; color = u32 ARGB; bool = u8 0/1; string = UTF-8; bytes = raw. Counts and lengths are checked against the remaining input before any allocation. Limits: 16 MiB input, 100 000 objects. The writer emits version 1.0, the document's `minRuntime`, flags 0, objects and properties in stored order, and minimal varuints. The reader accepts any minor of major 1.
 
 ### JSON
 
-Canonical form written by `write_json`: two-space root indent, one object per line, `\n` line ends, trailing `\n`, `"objects": []` when empty. `null` means the property is absent. Floats are written with Rust's shortest round-trip text and parsed from the raw number text as f32 (never through f64). Colors are `"#AARRGGBB"` (reader also accepts `#RRGGBB`). Bytes are base64 (RFC 4648, padded). Enums and the keyed `property` use names. The P0 spellings are kept, so migrating a P0 (`0.1`) file only changes the versions: it sets `minRuntime` to 1.0 and records the source version.
+Canonical form written by `write_json`: two-space root indent, one object per line, `\n` line ends, trailing `\n`, `"objects": []` when empty. `null` means the property is absent. Floats are written with Rust's shortest round-trip text and parsed from the raw number text as f32 (never through f64). Colors are `"#AARRGGBB"` (reader also accepts `#RRGGBB`). Bytes are base64 (RFC 4648, with padding). Enums and the keyed `property` use names. The P0 spellings are kept, so migrating a P0 (`0.1`) file only changes the versions: the reader maps `version` 0.1 to 1.0, sets `minRuntime` to 1.0 and records `source_version` = 0.1 in `LoadReport` (the P0 object schema is a subset of v1).
+
+Reader leniency: root fields may come in any order; unknown root fields are ignored and unknown or not-owned object fields are ignored, both counted in `unknown_properties`; `minRuntime` is optional (default 1.0); colors accept `#RRGGBB` (alpha `ff`) as well as `#AARRGGBB`.
 
 ### Forward compatibility and validation
 
@@ -48,7 +50,7 @@ Canonical form written by `write_json`: two-space root indent, one object per li
 
 ### Debug text
 
-Draw-list debug text rounds `n = round_half_away_from_zero(f64(v) * 1000)`, prints `0.000` for `n == 0` (never `-0.000`), otherwise sign, integer part and a 3-digit fraction in integer arithmetic. Domain: |v| < 1e9. Vectors live in `fixtures/debug-num-vectors.txt`, tested in Rust, TS and Dart.
+Draw-list debug text rounds `n = round_half_away_from_zero(f64(v) * 1000)`, prints `0.000` for `n == 0` (never `-0.000`), otherwise sign, integer part and a 3-digit fraction in integer arithmetic. Domain: |v| < 1e9 by contract; the vector `4e6e6b28` (exactly 1e9) is tested as the boundary. Vectors live in `fixtures/debug-num-vectors.txt`, tested in Rust, TS and Dart.
 
 ### Tooling
 
