@@ -23,6 +23,8 @@ jobs:
         run: |
           cargo run -p vbie-codegen
           test -z "$(git status --porcelain -- crates/vbie-schema/src/generated.rs ../runtimes/web/src/generated ../runtimes/flutter/lib/src/generated)"
+      - name: Fixtures validate
+        run: for f in ../fixtures/*.vbie.json ../fixtures/*.vbie; do cargo run -q -p vbie-cli -- validate "$f" || exit 1; done
       - run: cargo llvm-cov --package vbie-schema --package vbie-draw --package vbie-format --package vbie-runtime --fail-under-lines 90
       - run: cargo install cbindgen --version 0.29.4 --locked
       - name: Header is up to date

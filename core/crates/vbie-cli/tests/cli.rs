@@ -185,3 +185,45 @@ fn oversized_input_is_refused_before_reading_it_all() {
         );
     }
 }
+
+#[test]
+fn kitchen_sink_round_trips() {
+    let (bin, json) = (
+        fixture("kitchen-sink.vbie"),
+        fixture("kitchen-sink.vbie.json"),
+    );
+    let out = tmp("ks-j2b", ".vbie");
+    convert(&json, &out);
+    assert_eq!(std::fs::read(&out).unwrap(), std::fs::read(&bin).unwrap());
+    let out = tmp("ks-b2j", ".vbie.json");
+    convert(&bin, &out);
+    assert_eq!(
+        std::fs::read_to_string(&out).unwrap(),
+        std::fs::read_to_string(&json).unwrap()
+    );
+    let o = run(&["validate".as_ref(), bin.as_os_str()]);
+    assert_eq!(o.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8_lossy(&o.stdout),
+        "ok: 259 objects, format 1.0\n"
+    );
+    assert!(o.stderr.is_empty());
+}
+
+#[test]
+fn dump_kitchen_sink_matches_golden() {
+    let golden = std::fs::read_to_string(fixture("golden/kitchen-sink/t0500.txt")).unwrap();
+    let p = fixture("kitchen-sink.vbie");
+    let o = runs_path(&p);
+    assert!(o.status.success());
+    assert_eq!(String::from_utf8(o.stdout).unwrap(), golden);
+}
+
+fn runs_path(p: &Path) -> Output {
+    run(&[
+        "dump".as_ref(),
+        p.as_os_str(),
+        "--time".as_ref(),
+        "0.5".as_ref(),
+    ])
+}

@@ -9,7 +9,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use vbie_draw::{Encoder, debug_dump, decode};
+use vbie_draw::{Command, Encoder, debug_dump, decode};
 use vbie_format::{read_json, write_binary, write_json};
 use vbie_runtime::{File, Fit, Instance, Viewport};
 
@@ -22,6 +22,7 @@ const FIXTURES: &[&str] = &[
     "images",
     "effects",
     "animation",
+    "kitchen-sink",
 ];
 const TIMES: [f32; 4] = [0.0, 0.25, 0.5, 1.0];
 
@@ -111,4 +112,50 @@ fn fixtures_are_canonical() {
             "{name}"
         );
     }
+}
+
+fn opcode(c: &Command) -> u8 {
+    match c {
+        Command::DefinePath { .. } => 0x01,
+        Command::Save => 0x02,
+        Command::Restore => 0x03,
+        Command::Transform(_) => 0x04,
+        Command::FillSolid { .. } => 0x05,
+        Command::UpdatePath { .. } => 0x06,
+        Command::FreePath { .. } => 0x07,
+        Command::ClipPath { .. } => 0x08,
+        Command::FillLinear { .. } => 0x09,
+        Command::FillRadial { .. } => 0x0A,
+        Command::Stroke { .. } => 0x0B,
+        Command::LayerBegin { .. } => 0x0C,
+        Command::LayerEnd => 0x0D,
+        Command::DefineImage { .. } => 0x0E,
+        Command::Image { .. } => 0x0F,
+    }
+}
+
+#[test]
+fn kitchen_sink_uses_every_opcode() {
+    let mut seen = std::collections::BTreeSet::new();
+    for (stem, bytes) in frames(&json("kitchen-sink")) {
+        if stem == "t0000" || stem.starts_with('s') {
+            seen.extend(decode(&bytes).unwrap().iter().map(opcode));
+        }
+    }
+    assert_eq!(seen, (0x01..=0x0F).collect());
+}
+
+#[test]
+fn kitchen_sink_sequence_carries_base_and_effect_updates() {
+    // The keyed Vertex x under a trimmed Stroke updates two paths per frame.
+    let (_, bytes) = frames(&json("kitchen-sink"))
+        .into_iter()
+        .find(|(stem, _)| stem == "s0250")
+        .unwrap();
+    let updates = decode(&bytes)
+        .unwrap()
+        .iter()
+        .filter(|c| matches!(c, Command::UpdatePath { .. }))
+        .count();
+    assert!(updates >= 2, "{updates}");
 }
