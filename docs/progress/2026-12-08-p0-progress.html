@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vbie P0 Progress</title>
+<style>
+  :root {
+    --bg: #f6f6f3; --surface: #ffffff; --surface-2: #efeee9; --fg: #1c1c1a; --muted: #65645e; --line: #dcdad2;
+    --ok: #13795b; --ok-soft: #dff3ea; --warn: #a15c00; --warn-soft: #fbefdb; --todo: #8a8980; --todo-soft: #ecebe6;
+    --accent: #3b5bdb; --accent-soft: #e5eafb; --bad: #b42318; --bad-soft: #fde8e6;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #131312; --surface: #1c1c1b; --surface-2: #252523; --fg: #ecebe6; --muted: #a2a098; --line: #383733;
+      --ok: #5fd3a8; --ok-soft: #173127; --warn: #f0b45a; --warn-soft: #382a12; --todo: #8f8e86; --todo-soft: #2a2a28;
+      --accent: #8da2fb; --accent-soft: #222a44; --bad: #ff8a80; --bad-soft: #3a1c19;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #131312; --surface: #1c1c1b; --surface-2: #252523; --fg: #ecebe6; --muted: #a2a098; --line: #383733;
+    --ok: #5fd3a8; --ok-soft: #173127; --warn: #f0b45a; --warn-soft: #382a12; --todo: #8f8e86; --todo-soft: #2a2a28;
+    --accent: #8da2fb; --accent-soft: #222a44; --bad: #ff8a80; --bad-soft: #3a1c19;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 var(--sans); }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 32px 24px 80px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0 0 6px; letter-spacing: -.01em; }
+  h2 { font-size: 19px; margin: 44px 0 14px; }
+  .sub { color: var(--muted); margin: 0 0 18px; }
+  code { font-family: var(--mono); font-size: .88em; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); }
+  .pill.warn { background: var(--warn-soft); color: var(--warn); }
+  .pill.todo { background: var(--todo-soft); color: var(--todo); }
+  .pill.accent { background: var(--accent-soft); color: var(--accent); }
+  .pill.bad { background: var(--bad-soft); color: var(--bad); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+  .grid { display: grid; gap: 14px; }
+  .kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .kpi .v { font-size: 28px; font-weight: 700; letter-spacing: -.02em; }
+  .kpi .l { color: var(--muted); font-size: 13px; }
+  .two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  /* roadmap */
+  .road { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+  .phase { border-radius: 12px; padding: 12px; border: 1px solid var(--line); background: var(--surface); min-height: 112px; position: relative; overflow: hidden; }
+  .phase .k { font: 700 15px var(--mono); }
+  .phase .t { font-size: 13px; font-weight: 600; margin: 4px 0; }
+  .phase .d { font-size: 12px; color: var(--muted); }
+  .phase.now { border-color: var(--ok); box-shadow: inset 0 0 0 1px var(--ok); }
+  .phase .bar { position: absolute; left: 0; bottom: 0; height: 5px; background: var(--ok); }
+
+  /* checklist */
+  .check { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+  .check li { display: grid; grid-template-columns: 26px 1fr; gap: 8px; align-items: start; }
+  .ic { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; }
+  .ic.ok { background: var(--ok-soft); color: var(--ok); }
+  .ic.warn { background: var(--warn-soft); color: var(--warn); }
+  .ic.todo { background: var(--todo-soft); color: var(--todo); }
+  .check small { display: block; color: var(--muted); }
+
+  /* tasks */
+  .tasks { display: grid; gap: 8px; }
+  .task { display: grid; grid-template-columns: 52px minmax(0, 1.6fr) minmax(0, 1fr) 150px; gap: 12px; align-items: center; padding: 12px 16px; }
+  .task .n { font: 700 14px var(--mono); color: var(--muted); }
+  .task .name { font-weight: 600; }
+  .task .meta { font-size: 12px; color: var(--muted); }
+  .task .rv { justify-self: end; }
+  .layer { font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin: 18px 0 6px; }
+
+  /* bars */
+  .bars { display: grid; gap: 9px; }
+  .brow { display: grid; grid-template-columns: 160px minmax(0, 1fr) 90px; gap: 10px; align-items: center; font-size: 13px; }
+  .track { height: 14px; background: var(--surface-2); border-radius: 7px; overflow: hidden; display: flex; }
+  .track .p { background: var(--accent); }
+  .track .t { background: var(--ok); }
+  .legend { display: flex; gap: 16px; font-size: 12px; color: var(--muted); margin-top: 10px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  .num { font-family: var(--mono); text-align: right; color: var(--muted); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
+  .tw { overflow-x: auto; }
+  td.big { font: 600 15px var(--mono); }
+
+  /* architecture */
+  figure { margin: 0; }
+  figure svg { width: 100%; height: auto; display: block; }
+  svg .b-ok { fill: var(--ok-soft); stroke: var(--ok); }
+  svg .b-todo { fill: var(--todo-soft); stroke: var(--todo); stroke-dasharray: 5 4; }
+  svg .b-warn { fill: var(--warn-soft); stroke: var(--warn); }
+  svg .t { fill: var(--fg); font: 600 13px var(--sans); }
+  svg .s { fill: var(--muted); font: 11.5px var(--sans); }
+  svg .ar { stroke: var(--muted); stroke-width: 1.5; fill: none; marker-end: url(#a); }
+  svg .ah { fill: var(--muted); }
+
+  /* funnel */
+  .funnel { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .fstep { padding: 14px; border-radius: 12px; background: var(--surface-2); }
+  .fstep .v { font-size: 24px; font-weight: 700; }
+  .fstep .l { font-size: 12.5px; color: var(--muted); }
+
+  .next { counter-reset: n; list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+  .next li { counter-increment: n; display: grid; grid-template-columns: 30px 1fr auto; gap: 10px; align-items: start; }
+  .next li::before { content: counter(n); width: 26px; height: 26px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-weight: 700; font-size: 13px; }
+  .next small { display: block; color: var(--muted); }
+
+  @media (max-width: 900px) {
+    .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .two, .funnel { grid-template-columns: minmax(0, 1fr); }
+    .road { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .task { grid-template-columns: 40px minmax(0, 1fr); }
+    .task .meta, .task .rv { grid-column: 2; justify-self: start; }
+    .brow { grid-template-columns: 110px minmax(0, 1fr) 70px; }
+    .wrap { padding: 24px 16px 64px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>vbie — tiến độ P0 (spike kỹ thuật)</h1>
+  <p class="sub">Cập nhật 08/12/2026 · nhánh <code>feat/p0-spike</code> · 16 commit · chưa merge, chưa push</p>
+  <span class="pill warn"><span class="dot"></span>Code xong và đã review · chờ đo trên thiết bị thật và chạy CI</span>
+
+  <!-- KPIs -->
+  <h2>Tổng quan</h2>
+  <div class="grid kpis">
+    <div class="card kpi"><div class="v">10/10</div><div class="l">task trong plan P0</div></div>
+    <div class="card kpi"><div class="v">117</div><div class="l">test pass (Rust 83 · Web 10 · React 3 · Flutter 21)</div></div>
+    <div class="card kpi"><div class="v">99.0%</div><div class="l">line coverage core Rust (ngưỡng 90%)</div></div>
+    <div class="card kpi"><div class="v">~4.7k</div><div class="l">dòng code viết tay (+ scaffolding, lockfile)</div></div>
+    <div class="card kpi"><div class="v">8/8</div><div class="l">lỗi Important tìm thấy đã được sửa</div></div>
+    <div class="card kpi"><div class="v">120</div><div class="l">fps · 1 player trên web (đo sơ bộ)</div></div>
+  </div>
+
+  <!-- Roadmap -->
+  <h2>Vị trí trên roadmap</h2>
+  <div class="road">
+    <div class="phase now"><div class="k">P0</div><div class="t">Spike kỹ thuật</div><div class="d">Core Rust, React, Flutter, đo fps</div><div class="bar" style="width:85%"></div></div>
+    <div class="phase"><div class="k">P1</div><div class="t">Format v1 + runtime</div><div class="d">Spec, binary, đủ opcode, CLI, conformance</div></div>
+    <div class="phase"><div class="k">P2</div><div class="t">Editor lõi</div><div class="d">Canvas, pen tool, timeline</div></div>
+    <div class="phase"><div class="k">P3</div><div class="t">State machine</div><div class="d">Input, transition, tương tác</div></div>
+    <div class="phase"><div class="k">P4</div><div class="t">Rig</div><div class="d">Bones, mesh, IK, text</div></div>
+    <div class="phase"><div class="k">P5</div><div class="t">Mở rộng</div><div class="d">iOS/Android native, RN, GPU, mở ra ngoài</div></div>
+    <div class="phase"><div class="k">P6</div><div class="t">AI agent</div><div class="d">Hỗ trợ designer trong editor</div></div>
+  </div>
+
+  <!-- Done criteria + architecture -->
+  <div class="grid two" style="margin-top:14px">
+    <div class="card">
+      <h2 style="margin-top:0">Tiêu chí xong P0</h2>
+      <ul class="check">
+        <li><span class="ic ok">✓</span><div>Cùng một file chạy giống nhau trên React và Flutter<small>Draw list do Rust xuất được TypeScript và Dart giải mã ra cùng kết quả; qua C ABI và WASM khớp từng byte.</small></div></li>
+        <li><span class="ic ok">✓</span><div>Khung repo, <code>AGENTS.md</code>, ADR-0001/0002<small>Có đủ; mỗi package có tài liệu riêng cho agent.</small></div></li>
+        <li><span class="ic warn">!</span><div>CI xanh<small>Đã viết 3 job (rust, web, flutter) nhưng chưa chạy lần nào vì repo chưa có remote.</small></div></li>
+        <li><span class="ic todo">…</span><div>120 fps trên iPhone với 1 view<small>Ngưỡng đạt: <code>--profile</code>, avg ≥ 115 fps, raster p90 ≤ 8.3 ms trong 10s. Cần người có iPhone ProMotion đo.</small></div></li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2 style="margin-top:0">Kiến trúc: phần đã có</h2>
+      <figure>
+        <svg viewBox="0 0 520 330" role="img" aria-label="Thành phần đã xây và chưa xây">
+          <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+          <rect x="10" y="10" width="160" height="56" rx="10" class="b-todo"/>
+          <text x="24" y="34" class="t">Editor</text><text x="24" y="52" class="s">P2 · chưa làm</text>
+          <rect x="190" y="10" width="140" height="56" rx="10" class="b-ok"/>
+          <text x="204" y="34" class="t">fixtures/*.json</text><text x="204" y="52" class="s">file mẫu + golden</text>
+          <rect x="350" y="10" width="160" height="56" rx="10" class="b-todo"/>
+          <text x="364" y="34" class="t">Binary .vbie, CLI</text><text x="364" y="52" class="s">P1</text>
+
+          <rect x="10" y="96" width="500" height="74" rx="12" class="b-ok"/>
+          <text x="24" y="120" class="t">Core Rust</text>
+          <text x="24" y="140" class="s">vbie-draw · vbie-format · vbie-runtime (keyframe, easing, loop, fit)</text>
+          <text x="24" y="158" class="s">State machine, bones, text: chưa làm (P3–P4)</text>
+          <path d="M260,66 V92" class="ar"/>
+
+          <rect x="10" y="196" width="240" height="44" rx="10" class="b-ok"/>
+          <text x="24" y="223" class="t">vbie-wasm</text>
+          <rect x="270" y="196" width="240" height="44" rx="10" class="b-ok"/>
+          <text x="284" y="223" class="t">vbie-ffi (C ABI)</text>
+          <path d="M130,170 V192" class="ar"/><path d="M390,170 V192" class="ar"/>
+
+          <rect x="10" y="266" width="115" height="54" rx="10" class="b-ok"/>
+          <text x="22" y="290" class="t">@vbie/web</text><text x="22" y="306" class="s">Canvas2D</text>
+          <rect x="135" y="266" width="115" height="54" rx="10" class="b-ok"/>
+          <text x="147" y="290" class="t">@vbie/react</text><text x="147" y="306" class="s">component</text>
+          <rect x="270" y="266" width="115" height="54" rx="10" class="b-ok"/>
+          <text x="282" y="290" class="t">vbie_flutter</text><text x="282" y="306" class="s">iOS + Android</text>
+          <rect x="395" y="266" width="115" height="54" rx="10" class="b-todo"/>
+          <text x="407" y="290" class="t">Swift/Kotlin</text><text x="407" y="306" class="s">P5</text>
+          <path d="M130,240 V262" class="ar"/><path d="M330,240 V262" class="ar"/>
+        </svg>
+      </figure>
+      <div class="legend"><span><i style="background:var(--ok)"></i>Đã có</span><span><i style="background:var(--todo)"></i>Chưa làm</span></div>
+    </div>
+  </div>
+
+  <!-- Tasks -->
+  <h2>10 task của P0</h2>
+  <div class="layer">Core Rust</div>
+  <div class="tasks">
+    <div class="card task"><div class="n">T1</div><div><div class="name">Khung repo + <code>vbie-draw</code></div><div class="meta">Ma trận, path, encoder/decoder draw list, debug text</div></div><div class="meta">4f2dd2e · 99.7% coverage</div><div class="rv"><span class="pill ok">Review đạt</span></div></div>
+    <div class="card task"><div class="n">T2</div><div><div class="name"><code>vbie-format</code></div><div class="meta">Đọc và kiểm tra JSON, chặn file độc hại</div></div><div class="meta">c8640df</div><div class="rv"><span class="pill ok">Review đạt</span></div></div>
+    <div class="card task"><div class="n">T3</div><div><div class="name">Nội suy keyframe</div><div class="meta">Linear, cubic-bezier, loop / ping-pong</div></div><div class="meta">9f9dae3</div><div class="rv"><span class="pill ok">Review đạt</span></div></div>
+    <div class="card task"><div class="n">T4</div><div><div class="name">Instance, fit, draw list + golden</div><div class="meta">Sinh 4 file golden làm chuẩn chung</div></div><div class="meta">8e9c40e</div><div class="rv"><span class="pill ok">Review đạt</span></div></div>
+    <div class="card task"><div class="n">T5</div><div><div class="name">C ABI (<code>vbie-ffi</code>)</div><div class="meta">8 hàm, khớp golden từng byte</div></div><div class="meta">07f4cbe</div><div class="rv"><span class="pill ok">Review đạt</span></div></div>
+  </div>
+  <div class="layer">Web</div>
+  <div class="tasks">
+    <div class="card task"><div class="n">T6</div><div><div class="name">WASM + <code>@vbie/web</code></div><div class="meta">Decoder TS, replay Canvas2D, vòng lặp frame</div></div><div class="meta">674a99d</div><div class="rv"><span class="pill ok">Review đạt</span></div></div>
+    <div class="card task"><div class="n">T7</div><div><div class="name"><code>@vbie/react</code> + web gallery</div><div class="meta">Đã mở thử trên trình duyệt</div></div><div class="meta">b6230ec</div><div class="rv"><span class="pill ok">Review đạt</span></div></div>
+  </div>
+  <div class="layer">Flutter</div>
+  <div class="tasks">
+    <div class="card task"><div class="n">T8</div><div><div class="name"><code>vbie_flutter</code></div><div class="meta">FFI, painter, build .so và xcframework</div></div><div class="meta">8894231, db99d6d</div><div class="rv"><span class="pill warn">Đạt sau 1 vòng sửa</span></div></div>
+    <div class="card task"><div class="n">T9</div><div><div class="name">Flutter gallery + overlay fps</div><div class="meta">Chạy được trên iOS Simulator và Android emulator</div></div><div class="meta">0354a59</div><div class="rv"><span class="pill ok">Review đạt</span></div></div>
+  </div>
+  <div class="layer">Đo đạc</div>
+  <div class="tasks">
+    <div class="card task"><div class="n">T10</div><div><div class="name">ADR-0002: kết quả spike</div><div class="meta">Bản nháp; hàng số đo thiết bị thật để trống</div></div><div class="meta">1de5576</div><div class="rv"><span class="pill todo">Chờ đo thiết bị</span></div></div>
+  </div>
+
+  <!-- Quality funnel + code size -->
+  <div class="grid two" style="margin-top:28px">
+    <div class="card">
+      <h2 style="margin-top:0">Quy trình review</h2>
+      <div class="funnel">
+        <div class="fstep"><div class="v">10</div><div class="l">review từng task</div></div>
+        <div class="fstep"><div class="v">2</div><div class="l">lỗi Important ở review task (T8)</div></div>
+        <div class="fstep"><div class="v">6</div><div class="l">lỗi Important ở review toàn nhánh</div></div>
+        <div class="fstep"><div class="v">0</div><div class="l">lỗi còn mở</div></div>
+      </div>
+      <p class="sub" style="margin-top:14px">Lỗi đáng chú ý đã sửa:</p>
+      <ul style="margin:0;padding-left:18px">
+        <li>Số vượt giới hạn f32 lọt xuống draw list thành <code>inf</code>.</li>
+        <li>Keyframe nằm trước KeyedProperty trong file bị bỏ qua.</li>
+        <li>Gán path id tốn O(n²): 1.6s với file lớn.</li>
+        <li>Lệnh xin 120Hz trên Android không có tác dụng.</li>
+        <li>Widget Flutter load lại animation mỗi khi widget cha rebuild.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2 style="margin-top:0">Khối lượng code theo package</h2>
+      <div class="bars">
+        <div class="brow"><span>vbie-runtime</span><div class="track"><div class="p" style="width:87%"></div><div class="t" style="width:4%"></div></div><span class="num">1094</span></div>
+        <div class="brow"><span>vbie_flutter</span><div class="track"><div class="p" style="width:52%"></div><div class="t" style="width:20%"></div></div><span class="num">863</span></div>
+        <div class="brow"><span>vbie-format</span><div class="track"><div class="p" style="width:38%"></div><div class="t" style="width:16%"></div></div><span class="num">679</span></div>
+        <div class="brow"><span>vbie-draw</span><div class="track"><div class="p" style="width:49%"></div></div><span class="num">618</span></div>
+        <div class="brow"><span>@vbie/web</span><div class="track"><div class="p" style="width:28%"></div><div class="t" style="width:15%"></div></div><span class="num">538</span></div>
+        <div class="brow"><span>vbie-ffi</span><div class="track"><div class="p" style="width:20%"></div><div class="t" style="width:12%"></div></div><span class="num">408</span></div>
+        <div class="brow"><span>flutter-gallery</span><div class="track"><div class="p" style="width:16%"></div><div class="t" style="width:3%"></div></div><span class="num">235</span></div>
+        <div class="brow"><span>@vbie/react</span><div class="track"><div class="p" style="width:4%"></div><div class="t" style="width:4%"></div></div><span class="num">100</span></div>
+        <div class="brow"><span>web-gallery</span><div class="track"><div class="p" style="width:6%"></div></div><span class="num">72</span></div>
+        <div class="brow"><span>vbie-wasm</span><div class="track"><div class="p" style="width:5%"></div></div><span class="num">66</span></div>
+      </div>
+      <div class="legend"><span><i style="background:var(--accent)"></i>Code</span><span><i style="background:var(--ok)"></i>File test riêng</span><span>Số dòng tính cả test; test Rust nằm chung file với code nên phần lớn tính vào "Code".</span></div>
+    </div>
+  </div>
+
+  <!-- Performance -->
+  <h2>Hiệu năng đã đo</h2>
+  <div class="card tw">
+    <table>
+      <thead><tr><th>Môi trường</th><th>Kịch bản</th><th>FPS</th><th>Thời gian frame</th><th>Độ tin cậy</th></tr></thead>
+      <tbody>
+        <tr><td>Trình duyệt trong app Claude (Mac)</td><td>1 player</td><td class="big">120.5</td><td>8.3 ms</td><td><span class="pill warn">Khung bị ẩn, chỉ tham khảo</span></td></tr>
+        <tr><td>Trình duyệt trong app Claude (Mac)</td><td>50 player</td><td class="big">~31</td><td>~32 ms</td><td><span class="pill warn">Cần đo lại</span></td></tr>
+        <tr><td>iOS Simulator (iPhone 12 Pro)</td><td>1 view</td><td class="big">60</td><td>build p90 1.2 ms · raster p90 0.9 ms</td><td><span class="pill todo">Simulator, không đại diện</span></td></tr>
+        <tr><td>Android emulator</td><td>1 view</td><td class="big">~30</td><td>—</td><td><span class="pill todo">GPU phần mềm, không đại diện</span></td></tr>
+        <tr><td>iPhone ProMotion</td><td>1 / 10 / 50 view</td><td class="big">—</td><td>—</td><td><span class="pill bad">Chưa đo · quyết định P0</span></td></tr>
+        <tr><td>Android 90/120Hz</td><td>1 / 10 / 50 view</td><td class="big">—</td><td>—</td><td><span class="pill bad">Chưa đo</span></td></tr>
+        <tr><td>Chrome / Safari thật</td><td>1 / 10 / 50 player</td><td class="big">—</td><td>—</td><td><span class="pill bad">Chưa đo</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Next -->
+  <h2>Việc tiếp theo</h2>
+  <div class="grid two">
+    <div class="card">
+      <span class="pill warn">Đóng P0</span>
+      <ol class="next" style="margin-top:14px">
+        <li><div>Merge <code>feat/p0-spike</code> vào <code>main</code><small>Giữ nguyên từng commit, không squash.</small></div><span class="pill todo">Bạn</span></li>
+        <li><div>Tạo remote, push, cho 3 job CI chạy xanh</div><span class="pill todo">Bạn</span></li>
+        <li><div>Đo trên iPhone ProMotion + Android 120Hz, điền ADR-0002<small><code>fvm flutter run --profile</code> trong <code>examples/flutter-gallery</code>.</small></div><span class="pill todo">Bạn</span></li>
+        <li><div>Dọn ổ đĩa<small>Còn khoảng 3.7GB trống, không đủ để build iOS/Android.</small></div><span class="pill bad">Gấp</span></li>
+      </ol>
+    </div>
+    <div class="card">
+      <span class="pill accent">P1 · Format v1 + runtime</span>
+      <ol class="next" style="margin-top:14px">
+        <li><div>Chốt spec v1: <code>registry.json</code>, binary <code>.vbie</code><small>Brainstorm, rồi plan, rồi chạy subagent như P0.</small></div><span class="pill todo">Claude</span></li>
+        <li><div>Đủ shape, gradient, stroke, trim path, đủ opcode</div><span class="pill todo">Claude</span></li>
+        <li><div>CLI <code>validate | convert | render-png</code> + golden image</div><span class="pill todo">Claude</span></li>
+        <li><div>Trả nợ P0<small>Dùng chung một vòng lặp frame trên web, buffer WASM không copy, chốt cách làm tròn debug text, hỗ trợ Swift Package Manager.</small></div><span class="pill todo">Claude</span></li>
+      </ol>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>
