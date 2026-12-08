@@ -5,6 +5,22 @@ use vbie_draw::{Encoder, Path};
 use crate::animation::{KeyedProperty, Target};
 use crate::model::path::{PathDef, generate};
 
+/// Generated path points one artboard may hold per pose, base and effect paths
+/// counted in id order. A path that would take the total past it is generated
+/// empty (FREEd, its paints skipped), so a small hostile file cannot make the
+/// core allocate or emit unbounded geometry (beside `MAX_POINTS` and `MAX_DASHES`).
+pub(crate) const MAX_POINTS_PER_ARTBOARD: usize = 2_000_000;
+
+/// `p`, or an empty path (setting `over`) when it would take `used` past the budget.
+fn budget(p: Path, used: &mut usize, over: &mut bool) -> Path {
+    if *used + p.points.len() > MAX_POINTS_PER_ARTBOARD {
+        *over = true;
+        return Path::default();
+    }
+    *used += p.points.len();
+    p
+}
+
 /// One entry per path, index = path id − 1.
 pub(crate) struct PathCache {
     /// Current geometry.
@@ -15,6 +31,8 @@ pub(crate) struct PathCache {
     dirty: Vec<bool>,
     /// Reads a slot keyed by the active animation, so it is regenerated on every pose.
     dynamic: Vec<bool>,
+    /// The last pose emptied a path to stay within `MAX_POINTS_PER_ARTBOARD`.
+    over_budget: bool,
 }
 
 impl PathCache {
@@ -27,8 +45,9 @@ impl PathCache {
             }
         }
         let mut paths = Vec::with_capacity(defs.len());
+        let (mut used, mut over_budget) = (0, false);
         for def in defs {
-            let p = generate(def, floats, &paths);
+            let p = budget(generate(def, floats, &paths), &mut used, &mut over_budget);
             paths.push(p);
         }
         PathCache {
@@ -39,6 +58,7 @@ impl PathCache {
                 .iter()
                 .map(|d| d.inputs.iter().any(|&i| keyed[i]))
                 .collect(),
+            over_budget,
         }
     }
 
@@ -46,13 +66,25 @@ impl PathCache {
         &self.paths
     }
 
-    /// Regenerates the dynamic paths in id order, so effects see their updated base.
+    /// Regenerates the dynamic paths in id order, so effects see their updated base,
+    /// and re-applies the point budget to every path.
     pub fn regenerate(&mut self, defs: &[PathDef], floats: &[f32]) {
+        // A path the budget emptied may fit again once a dynamic one shrinks.
+        // ponytail: regenerates every path per pose while over budget; track the
+        // emptied ids if animated files near the budget need it.
+        let all = std::mem::take(&mut self.over_budget) && self.dynamic.contains(&true);
+        let mut used = 0;
         for (i, def) in defs.iter().enumerate() {
-            if !self.dynamic[i] {
+            let p = if all || self.dynamic[i] {
+                generate(def, floats, &self.paths[..i])
+            } else if used + self.paths[i].points.len() <= MAX_POINTS_PER_ARTBOARD {
+                used += self.paths[i].points.len();
                 continue;
-            }
-            let p = generate(def, floats, &self.paths[..i]);
+            } else {
+                self.over_budget = true;
+                Path::default()
+            };
+            let p = budget(p, &mut used, &mut self.over_budget);
             if p != self.paths[i] {
                 self.paths[i] = p;
                 self.dirty[i] = true;

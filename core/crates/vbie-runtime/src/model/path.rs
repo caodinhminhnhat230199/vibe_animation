@@ -99,8 +99,10 @@ impl GeomDef {
 
 /// The path of `def` for the current slot values. `done` holds the paths of lower
 /// ids, already generated for these values (an effect reads its base there).
+/// Empty when a point is not finite (finite inputs can overflow, e.g. a vertex
+/// plus its handle), so the lifecycle FREEs it and its paints are skipped.
 pub(crate) fn generate(def: &PathDef, floats: &[f32], done: &[Path]) -> Path {
-    match &def.source {
+    let p = match &def.source {
         PathSource::Geometry(geoms) => geometry(geoms, floats),
         PathSource::Effect { base, trim, dash } => {
             let mut p = done.get(*base).cloned().unwrap_or_default();
@@ -113,6 +115,11 @@ pub(crate) fn generate(def: &PathDef, floats: &[f32], done: &[Path]) -> Path {
             }
             p
         }
+    };
+    if p.points.iter().flatten().all(|v| v.is_finite()) {
+        p
+    } else {
+        Path::default()
     }
 }
 

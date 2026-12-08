@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use vbie_draw::{Encoder, debug_dump, decode};
+use vbie_draw::{Command, Encoder, debug_dump, decode};
 use vbie_runtime::{File, Fit, Instance, Viewport};
 
 const VIEW: Viewport = Viewport {
@@ -237,4 +237,122 @@ fn non_animatable_property_is_ignored() {
     let animated = base(&keyed(3, "points", &[(0.0, 3.0), (1.0, 8.0)]));
     let dts = [0.0, 0.5, 0.5];
     assert_eq!(frames(&animated, &dts), frames(&base(""), &dts));
+}
+
+#[test]
+fn overflowing_vertex_handle_gives_an_empty_path() {
+    // 3e38 + 3e38 overflows f32: the path would carry an infinite control point.
+    let json = doc(&format!(
+        r##"{BOARD},
+        {{"type":"Shape","id":2,"parentId":1}},
+        {{"type":"PointsPath","id":3,"parentId":2}},
+        {{"type":"Vertex","id":4,"parentId":3,"x":3e38,"y":0,"vertexKind":"cubic","outX":3e38}},
+        {{"type":"Vertex","id":5,"parentId":3,"x":0,"y":10}},
+        {{"type":"Fill","id":6,"parentId":2}},
+        {{"type":"SolidColor","id":7,"parentId":6,"color":"#FF000000"}}"##
+    ));
+    let f = &frames(&json, &[0.0])[0];
+    assert!(path_cmds(f).is_empty(), "{f}");
+    assert!(lines(f, "FILL_SOLID").is_empty(), "{f}");
+}
+
+/// Generated points one artboard may hold per pose (`MAX_POINTS_PER_ARTBOARD`).
+const POINT_BUDGET: usize = 2_000_000;
+
+/// Shape 2: a 1024-corner polygon of `radius` (~4 points per corner when rounded,
+/// 1 when sharp) copied by 600 Strokes whose dash is too dense to apply; then a
+/// static copy of the rounded polygon in Shape 3000 (path 602).
+fn budget_doc(extra: &str) -> String {
+    let mut objects = format!(
+        r##"{BOARD},
+        {{"type":"Shape","id":2,"parentId":1}},
+        {{"type":"Polygon","id":3,"parentId":2,"width":20000,"height":20000,"points":1024,"cornerRadius":5}}"##
+    );
+    for i in 0..600u32 {
+        let s = 100 + 4 * i;
+        objects += &format!(
+            r##",{{"type":"Stroke","id":{s},"parentId":2}},
+            {{"type":"SolidColor","id":{},"parentId":{s},"color":"#FF000000"}},
+            {{"type":"Dash","id":{},"parentId":{s}}},
+            {{"type":"DashSegment","id":{},"parentId":{},"length":0.001}}"##,
+            s + 1,
+            s + 2,
+            s + 3,
+            s + 2
+        );
+    }
+    objects += r##",{"type":"Shape","id":3000,"parentId":1},
+        {"type":"Polygon","id":3001,"parentId":3000,"width":20000,"height":20000,"points":1024,"cornerRadius":5}"##;
+    doc(&(objects + extra))
+}
+
+/// Decoded draws of one instance, advanced by each `dt` before drawing.
+fn decoded(json: &str, dts: &[f32]) -> Vec<Vec<Command>> {
+    let file = Arc::new(File::from_json(json.as_bytes()).unwrap());
+    let mut inst = Instance::new(file, None, None).unwrap();
+    dts.iter()
+        .map(|&dt| {
+            inst.advance(dt);
+            let mut enc = Encoder::new();
+            inst.draw(VIEW, &mut enc);
+            decode(enc.as_bytes()).unwrap()
+        })
+        .collect()
+}
+
+/// `(id, point count)` of every DEFINE_PATH / UPDATE_PATH, and the FREE_PATH ids.
+fn path_ops(cmds: &[Command]) -> (Vec<(u32, usize)>, Vec<u32>) {
+    let mut set = Vec::new();
+    let mut freed = Vec::new();
+    for c in cmds {
+        match c {
+            Command::DefinePath { id, path } | Command::UpdatePath { id, path } => {
+                set.push((*id, path.points.len()));
+            }
+            Command::FreePath { id } => freed.push(*id),
+            _ => {}
+        }
+    }
+    (set, freed)
+}
+
+#[test]
+fn point_budget_empties_paths_past_it_in_id_order() {
+    let cmds = &decoded(&budget_doc(""), &[0.0])[0];
+    let (defined, _) = path_ops(cmds);
+    let total: usize = defined.iter().map(|d| d.1).sum();
+    assert!(total <= POINT_BUDGET, "{total}");
+    // ~2.5 M points without the budget: paths fit in id order until it runs out.
+    let ids: Vec<u32> = defined.iter().map(|d| d.0).collect();
+    let n = ids.len() as u32;
+    assert!(n > 400 && n < 600, "{n}");
+    assert_eq!(ids, (1..=n).collect::<Vec<_>>());
+    let stroked = cmds
+        .iter()
+        .filter(|c| matches!(c, Command::Stroke { .. }))
+        .count();
+    assert_eq!(stroked as u32, n - 1); // path 1 is the unpainted base
+}
+
+#[test]
+fn point_budget_is_reapplied_per_pose() {
+    // cornerRadius 0 → 5 → 0: sharp corners fit (~0.6 M points), rounded ones do not.
+    let json = budget_doc(&keyed(
+        3,
+        "cornerRadius",
+        &[(0.0, 0.0), (0.5, 5.0), (1.0, 0.0)],
+    ));
+    let f = decoded(&json, &[0.0, 0.5, 0.5]);
+    let (set0, freed0) = path_ops(&f[0]);
+    assert_eq!((set0.len(), freed0.len()), (602, 0));
+    let (set1, freed1) = path_ops(&f[1]);
+    let total: usize = set1.iter().map(|d| d.1).sum();
+    assert!(total <= POINT_BUDGET, "{total}");
+    let n = set1.len() as u32;
+    assert!(n > 400 && n < 600, "{n}");
+    assert_eq!(set1.last().map(|d| d.0), Some(n)); // UPDATEs of paths 1..=n
+    assert_eq!(freed1, (n + 1..=602).collect::<Vec<_>>()); // 602 is static
+    let (set2, freed2) = path_ops(&f[2]);
+    assert!(freed2.is_empty());
+    assert_eq!(set2.len(), 602); // n UPDATEs back to sharp, the freed ones DEFINEd again
 }
