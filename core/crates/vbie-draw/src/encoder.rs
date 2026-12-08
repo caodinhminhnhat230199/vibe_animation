@@ -1,10 +1,16 @@
-use crate::{Mat2D, Path};
+use crate::{GradientStop, Mat2D, Paint, Path, StrokeStyle};
 
 pub(crate) const OP_DEFINE_PATH: u8 = 0x01;
 pub(crate) const OP_SAVE: u8 = 0x02;
 pub(crate) const OP_RESTORE: u8 = 0x03;
 pub(crate) const OP_TRANSFORM: u8 = 0x04;
 pub(crate) const OP_FILL_SOLID: u8 = 0x05;
+pub(crate) const OP_UPDATE_PATH: u8 = 0x06;
+pub(crate) const OP_FREE_PATH: u8 = 0x07;
+pub(crate) const OP_CLIP_PATH: u8 = 0x08;
+pub(crate) const OP_FILL_LINEAR: u8 = 0x09;
+pub(crate) const OP_FILL_RADIAL: u8 = 0x0A;
+pub(crate) const OP_STROKE: u8 = 0x0B;
 
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,7 +39,107 @@ impl Encoder {
     }
 
     pub fn define_path(&mut self, id: u32, path: &Path) {
-        self.buf.push(OP_DEFINE_PATH);
+        self.path_body(OP_DEFINE_PATH, id, path);
+    }
+
+    pub fn update_path(&mut self, id: u32, path: &Path) {
+        self.path_body(OP_UPDATE_PATH, id, path);
+    }
+
+    pub fn free_path(&mut self, id: u32) {
+        self.buf.push(OP_FREE_PATH);
+        self.u32(id);
+    }
+
+    pub fn clip_path(&mut self, path_id: u32, rule: FillRule, m: Mat2D) {
+        self.buf.push(OP_CLIP_PATH);
+        self.u32(path_id);
+        self.buf.push(rule as u8);
+        for v in m.0 {
+            self.f32(v);
+        }
+    }
+
+    pub fn fill_linear(
+        &mut self,
+        path_id: u32,
+        rule: FillRule,
+        start: [f32; 2],
+        end: [f32; 2],
+        stops: &[GradientStop],
+    ) {
+        self.buf.push(OP_FILL_LINEAR);
+        self.u32(path_id);
+        self.buf.push(rule as u8);
+        self.linear_body(start, end, stops);
+    }
+
+    pub fn fill_radial(
+        &mut self,
+        path_id: u32,
+        rule: FillRule,
+        center: [f32; 2],
+        radius: f32,
+        stops: &[GradientStop],
+    ) {
+        self.buf.push(OP_FILL_RADIAL);
+        self.u32(path_id);
+        self.buf.push(rule as u8);
+        self.radial_body(center, radius, stops);
+    }
+
+    pub fn stroke(&mut self, path_id: u32, style: &StrokeStyle, paint: &Paint) {
+        self.buf.push(OP_STROKE);
+        self.u32(path_id);
+        self.f32(style.thickness);
+        self.buf.push(style.cap as u8);
+        self.buf.push(style.join as u8);
+        self.f32(style.miter_limit);
+        match paint {
+            Paint::Solid(argb) => {
+                self.buf.push(0);
+                self.u32(*argb);
+            }
+            Paint::Linear { start, end, stops } => {
+                self.buf.push(1);
+                self.linear_body(*start, *end, stops);
+            }
+            Paint::Radial {
+                center,
+                radius,
+                stops,
+            } => {
+                self.buf.push(2);
+                self.radial_body(*center, *radius, stops);
+            }
+        }
+    }
+
+    fn linear_body(&mut self, start: [f32; 2], end: [f32; 2], stops: &[GradientStop]) {
+        for v in [start[0], start[1], end[0], end[1]] {
+            self.f32(v);
+        }
+        self.stops(stops);
+    }
+
+    fn radial_body(&mut self, center: [f32; 2], radius: f32, stops: &[GradientStop]) {
+        for v in [center[0], center[1], radius] {
+            self.f32(v);
+        }
+        self.stops(stops);
+    }
+
+    fn stops(&mut self, stops: &[GradientStop]) {
+        self.u32(stops.len() as u32);
+        for s in stops {
+            self.f32(s.position);
+            self.u32(s.argb);
+        }
+    }
+
+    /// DEFINE_PATH and UPDATE_PATH share this layout.
+    fn path_body(&mut self, op: u8, id: u32, path: &Path) {
+        self.buf.push(op);
         self.u32(id);
         self.u32(path.verbs.len() as u32);
         self.buf.extend(path.verbs.iter().map(|v| *v as u8));
@@ -78,6 +184,7 @@ impl Encoder {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{StrokeCap, StrokeJoin, Verb};
 
     #[test]
     fn encode_bytes_exact() {
@@ -96,5 +203,87 @@ mod tests {
         e.restore();
         e.clear();
         assert!(e.as_bytes().is_empty());
+    }
+
+    fn stop(position: f32, argb: u32) -> GradientStop {
+        GradientStop { position, argb }
+    }
+
+    fn f(vals: &[f32]) -> Vec<u8> {
+        vals.iter().flat_map(|v| v.to_le_bytes()).collect()
+    }
+
+    #[test]
+    fn encode_update_path_bytes() {
+        let mut e = Encoder::new();
+        e.update_path(
+            2,
+            &Path {
+                verbs: vec![Verb::Move],
+                points: vec![[1.0, 2.0]],
+            },
+        );
+        assert_eq!(
+            e.as_bytes(),
+            [
+                0x06, 2, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0x80, 0x3f, 0, 0, 0, 0x40
+            ]
+        );
+    }
+
+    #[test]
+    fn encode_free_path_bytes() {
+        let mut e = Encoder::new();
+        e.free_path(9);
+        assert_eq!(e.as_bytes(), [0x07, 9, 0, 0, 0]);
+    }
+
+    #[test]
+    fn encode_clip_path_bytes() {
+        let mut e = Encoder::new();
+        e.clip_path(3, FillRule::EvenOdd, Mat2D::IDENTITY);
+        let mut want = vec![0x08, 3, 0, 0, 0, 1];
+        want.extend(f(&[1., 0., 0., 1., 0., 0.]));
+        assert_eq!(e.as_bytes(), want);
+    }
+
+    #[test]
+    fn encode_fill_linear_bytes() {
+        let mut e = Encoder::new();
+        e.fill_linear(
+            1,
+            FillRule::NonZero,
+            [0., 0.],
+            [10., 0.],
+            &[stop(0., 0xffff0000), stop(1., 0x800000ff)],
+        );
+        assert_eq!(
+            e.as_bytes(),
+            [
+                0x09, 1, 0, 0, 0, 0, // op, pathId, rule
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x20, 0x41, 0, 0, 0, 0, // x0 y0 x1 y1
+                2, 0, 0, 0, // stopCount
+                0, 0, 0, 0, 0, 0, 0xff, 0xff, // stop 0
+                0, 0, 0x80, 0x3f, 0xff, 0, 0, 0x80, // stop 1
+            ]
+        );
+    }
+
+    #[test]
+    fn encode_stroke_solid_bytes() {
+        let mut e = Encoder::new();
+        let style = StrokeStyle {
+            thickness: 2.,
+            cap: StrokeCap::Round,
+            join: StrokeJoin::Bevel,
+            miter_limit: 4.,
+        };
+        e.stroke(1, &style, &Paint::Solid(0xff000000));
+        assert_eq!(
+            e.as_bytes(),
+            [
+                0x0B, 1, 0, 0, 0, 0, 0, 0, 0x40, 1, 2, 0, 0, 0x80, 0x40, 0, 0, 0, 0, 0xff
+            ]
+        );
     }
 }

@@ -1,4 +1,4 @@
-use crate::{Command, FillRule, Verb};
+use crate::{Command, FillRule, GradientStop, Paint, Path, StrokeCap, StrokeJoin, Verb};
 use std::fmt::Write;
 
 /// Format a float with 3 decimals. Rule (shared with the TS and Dart runtimes):
@@ -17,6 +17,64 @@ fn num(v: f32) -> String {
     )
 }
 
+fn rule_name(rule: FillRule) -> &'static str {
+    match rule {
+        FillRule::NonZero => "nonzero",
+        FillRule::EvenOdd => "evenodd",
+    }
+}
+
+/// Verbs and points, shared by DEFINE_PATH and UPDATE_PATH.
+fn write_path(out: &mut String, path: &Path) {
+    let mut pts = path.points.iter();
+    for verb in &path.verbs {
+        let n = match verb {
+            Verb::Move => {
+                out.push_str(" M");
+                1
+            }
+            Verb::Line => {
+                out.push_str(" L");
+                1
+            }
+            Verb::Cubic => {
+                out.push_str(" C");
+                3
+            }
+            Verb::Close => {
+                out.push_str(" Z");
+                0
+            }
+        };
+        for [x, y] in pts.by_ref().take(n) {
+            let _ = write!(out, " {} {}", num(*x), num(*y));
+        }
+    }
+}
+
+fn write_stops(out: &mut String, stops: &[GradientStop]) {
+    for s in stops {
+        let _ = write!(out, " {} 0x{:08x}", num(s.position), s.argb);
+    }
+}
+
+fn write_linear(out: &mut String, start: [f32; 2], end: [f32; 2], stops: &[GradientStop]) {
+    let _ = write!(
+        out,
+        "{} {} {} {}",
+        num(start[0]),
+        num(start[1]),
+        num(end[0]),
+        num(end[1])
+    );
+    write_stops(out, stops);
+}
+
+fn write_radial(out: &mut String, center: [f32; 2], radius: f32, stops: &[GradientStop]) {
+    let _ = write!(out, "{} {} {}", num(center[0]), num(center[1]), num(radius));
+    write_stops(out, stops);
+}
+
 /// Text form of a command list; the golden-test format shared by every runtime.
 pub fn debug_dump(commands: &[Command]) -> String {
     let mut out = String::new();
@@ -25,28 +83,81 @@ pub fn debug_dump(commands: &[Command]) -> String {
         match cmd {
             Command::DefinePath { id, path } => {
                 let _ = write!(out, "DEFINE_PATH {id}");
-                let mut pts = path.points.iter();
-                for verb in &path.verbs {
-                    let n = match verb {
-                        Verb::Move => {
-                            out.push_str(" M");
-                            1
-                        }
-                        Verb::Line => {
-                            out.push_str(" L");
-                            1
-                        }
-                        Verb::Cubic => {
-                            out.push_str(" C");
-                            3
-                        }
-                        Verb::Close => {
-                            out.push_str(" Z");
-                            0
-                        }
-                    };
-                    for [x, y] in pts.by_ref().take(n) {
-                        let _ = write!(out, " {} {}", num(*x), num(*y));
+                write_path(&mut out, path);
+            }
+            Command::UpdatePath { id, path } => {
+                let _ = write!(out, "UPDATE_PATH {id}");
+                write_path(&mut out, path);
+            }
+            Command::FreePath { id } => {
+                let _ = write!(out, "FREE_PATH {id}");
+            }
+            Command::ClipPath {
+                path_id,
+                rule,
+                matrix,
+            } => {
+                let _ = write!(out, "CLIP_PATH {path_id} {}", rule_name(*rule));
+                for v in matrix.0 {
+                    let _ = write!(out, " {}", num(v));
+                }
+            }
+            Command::FillLinear {
+                path_id,
+                rule,
+                start,
+                end,
+                stops,
+            } => {
+                let _ = write!(out, "FILL_LINEAR {path_id} {} ", rule_name(*rule));
+                write_linear(&mut out, *start, *end, stops);
+            }
+            Command::FillRadial {
+                path_id,
+                rule,
+                center,
+                radius,
+                stops,
+            } => {
+                let _ = write!(out, "FILL_RADIAL {path_id} {} ", rule_name(*rule));
+                write_radial(&mut out, *center, *radius, stops);
+            }
+            Command::Stroke {
+                path_id,
+                style,
+                paint,
+            } => {
+                let cap = match style.cap {
+                    StrokeCap::Butt => "butt",
+                    StrokeCap::Round => "round",
+                    StrokeCap::Square => "square",
+                };
+                let join = match style.join {
+                    StrokeJoin::Miter => "miter",
+                    StrokeJoin::Round => "round",
+                    StrokeJoin::Bevel => "bevel",
+                };
+                let _ = write!(
+                    out,
+                    "STROKE {path_id} {} {cap} {join} {} ",
+                    num(style.thickness),
+                    num(style.miter_limit)
+                );
+                match paint {
+                    Paint::Solid(argb) => {
+                        let _ = write!(out, "solid 0x{argb:08x}");
+                    }
+                    Paint::Linear { start, end, stops } => {
+                        out.push_str("linear ");
+                        write_linear(&mut out, *start, *end, stops);
+                    }
+                    Paint::Radial {
+                        center,
+                        radius,
+                        stops,
+                    } => {
+                        out.push_str("radial ");
+                        write_radial(&mut out, *center, *radius, stops);
                     }
                 }
             }
@@ -63,11 +174,11 @@ pub fn debug_dump(commands: &[Command]) -> String {
                 argb,
                 rule,
             } => {
-                let rule = match rule {
-                    FillRule::NonZero => "nonzero",
-                    FillRule::EvenOdd => "evenodd",
-                };
-                let _ = write!(out, "FILL_SOLID {path_id} 0x{argb:08x} {rule}");
+                let _ = write!(
+                    out,
+                    "FILL_SOLID {path_id} 0x{argb:08x} {}",
+                    rule_name(*rule)
+                );
             }
         }
         out.push('\n');
@@ -78,7 +189,7 @@ pub fn debug_dump(commands: &[Command]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Mat2D, Path};
+    use crate::{GradientStop, Mat2D, Paint, Path, StrokeCap, StrokeJoin, StrokeStyle};
 
     #[test]
     fn debug_dump_sample() {
@@ -147,5 +258,111 @@ RESTORE
             let v = f32::from_bits(u32::from_str_radix(hex, 16).unwrap());
             assert_eq!(num(v), want, "{hex}");
         }
+    }
+
+    #[test]
+    fn debug_v1_paint_lines() {
+        let stops = vec![
+            GradientStop {
+                position: 0.0,
+                argb: 0xffff0000,
+            },
+            GradientStop {
+                position: 1.0,
+                argb: 0x800000ff,
+            },
+        ];
+        let radial_stops = vec![
+            GradientStop {
+                position: 0.0,
+                argb: 0xffffffff,
+            },
+            GradientStop {
+                position: 0.5,
+                argb: 0xff00ff00,
+            },
+            GradientStop {
+                position: 1.0,
+                argb: 0x00000000,
+            },
+        ];
+        let st = |thickness, cap, join, miter_limit| StrokeStyle {
+            thickness,
+            cap,
+            join,
+            miter_limit,
+        };
+        let cmds = vec![
+            Command::UpdatePath {
+                id: 2,
+                path: Path {
+                    verbs: vec![Verb::Move],
+                    points: vec![[1.0, 2.0]],
+                },
+            },
+            Command::FreePath { id: 9 },
+            Command::ClipPath {
+                path_id: 3,
+                rule: FillRule::EvenOdd,
+                matrix: Mat2D::IDENTITY,
+            },
+            Command::FillLinear {
+                path_id: 1,
+                rule: FillRule::NonZero,
+                start: [0., 0.],
+                end: [10., 0.],
+                stops: stops.clone(),
+            },
+            Command::FillRadial {
+                path_id: 1,
+                rule: FillRule::EvenOdd,
+                center: [5., 5.],
+                radius: 5.,
+                stops: radial_stops.clone(),
+            },
+            Command::Stroke {
+                path_id: 1,
+                style: st(2., StrokeCap::Round, StrokeJoin::Bevel, 4.),
+                paint: Paint::Solid(0xff000000),
+            },
+            Command::Stroke {
+                path_id: 1,
+                style: st(1.5, StrokeCap::Butt, StrokeJoin::Miter, 4.),
+                paint: Paint::Linear {
+                    start: [0., 0.],
+                    end: [10., 0.],
+                    stops,
+                },
+            },
+            Command::Stroke {
+                path_id: 1,
+                style: st(3., StrokeCap::Square, StrokeJoin::Round, 10.),
+                paint: Paint::Radial {
+                    center: [5., 5.],
+                    radius: 5.,
+                    stops: vec![
+                        GradientStop {
+                            position: 0.0,
+                            argb: 0xffffffff,
+                        },
+                        GradientStop {
+                            position: 1.0,
+                            argb: 0x00000000,
+                        },
+                    ],
+                },
+            },
+        ];
+        let expected = "\
+UPDATE_PATH 2 M 1.000 2.000
+FREE_PATH 9
+CLIP_PATH 3 evenodd 1.000 0.000 0.000 1.000 0.000 0.000
+FILL_LINEAR 1 nonzero 0.000 0.000 10.000 0.000 0.000 0xffff0000 1.000 0x800000ff
+FILL_RADIAL 1 evenodd 5.000 5.000 5.000 0.000 0xffffffff 0.500 0xff00ff00 1.000 0x00000000
+STROKE 1 2.000 round bevel 4.000 solid 0xff000000
+STROKE 1 1.500 butt miter 4.000 linear 0.000 0.000 10.000 0.000 0.000 0xffff0000 1.000 0x800000ff
+STROKE 1 3.000 square round 10.000 radial 5.000 5.000 5.000 0.000 0xffffffff 1.000 0x00000000
+";
+        assert_eq!(debug_dump(&cmds), expected);
     }
 }

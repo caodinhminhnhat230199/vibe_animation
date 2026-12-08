@@ -1,5 +1,8 @@
-use crate::encoder::{OP_DEFINE_PATH, OP_FILL_SOLID, OP_RESTORE, OP_SAVE, OP_TRANSFORM};
-use crate::{FillRule, Mat2D, Path, Verb};
+use crate::encoder::{
+    OP_CLIP_PATH, OP_DEFINE_PATH, OP_FILL_LINEAR, OP_FILL_RADIAL, OP_FILL_SOLID, OP_FREE_PATH,
+    OP_RESTORE, OP_SAVE, OP_STROKE, OP_TRANSFORM, OP_UPDATE_PATH,
+};
+use crate::{FillRule, GradientStop, Mat2D, Paint, Path, StrokeCap, StrokeJoin, StrokeStyle, Verb};
 use thiserror::Error;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -16,6 +19,37 @@ pub enum Command {
         argb: u32,
         rule: FillRule,
     },
+    UpdatePath {
+        id: u32,
+        path: Path,
+    },
+    FreePath {
+        id: u32,
+    },
+    ClipPath {
+        path_id: u32,
+        rule: FillRule,
+        matrix: Mat2D,
+    },
+    FillLinear {
+        path_id: u32,
+        rule: FillRule,
+        start: [f32; 2],
+        end: [f32; 2],
+        stops: Vec<GradientStop>,
+    },
+    FillRadial {
+        path_id: u32,
+        rule: FillRule,
+        center: [f32; 2],
+        radius: f32,
+        stops: Vec<GradientStop>,
+    },
+    Stroke {
+        path_id: u32,
+        style: StrokeStyle,
+        paint: Paint,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -28,6 +62,12 @@ pub enum DecodeError {
     UnknownVerb { offset: usize, verb: u8 },
     #[error("unknown fill rule {rule} at offset {offset}")]
     UnknownFillRule { offset: usize, rule: u8 },
+    #[error("unknown {field} {value} at offset {offset}")]
+    UnknownValue {
+        offset: usize,
+        field: &'static str,
+        value: u8,
+    },
 }
 
 struct Cursor<'a> {
@@ -60,6 +100,35 @@ impl<'a> Cursor<'a> {
         let b = self.take(4)?;
         Ok(f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
     }
+
+    fn rule(&mut self) -> Result<FillRule, DecodeError> {
+        let offset = self.pos;
+        match self.u8()? {
+            0 => Ok(FillRule::NonZero),
+            1 => Ok(FillRule::EvenOdd),
+            rule => Err(DecodeError::UnknownFillRule { offset, rule }),
+        }
+    }
+
+    fn point(&mut self) -> Result<[f32; 2], DecodeError> {
+        Ok([self.f32()?, self.f32()?])
+    }
+
+    fn stops(&mut self) -> Result<Vec<GradientStop>, DecodeError> {
+        let count = self.u32()? as usize;
+        let byte_len = count
+            .checked_mul(8)
+            .ok_or(DecodeError::Truncated { offset: self.pos })?;
+        // `take` bounds-checks before the Vec exists.
+        let (chunks, _) = self.take(byte_len)?.as_chunks::<8>();
+        Ok(chunks
+            .iter()
+            .map(|s| GradientStop {
+                position: f32::from_le_bytes([s[0], s[1], s[2], s[3]]),
+                argb: u32::from_le_bytes([s[4], s[5], s[6], s[7]]),
+            })
+            .collect())
+    }
 }
 
 pub fn decode(bytes: &[u8]) -> Result<Vec<Command>, DecodeError> {
@@ -69,7 +138,10 @@ pub fn decode(bytes: &[u8]) -> Result<Vec<Command>, DecodeError> {
         let offset = c.pos;
         let opcode = c.u8()?;
         out.push(match opcode {
-            OP_DEFINE_PATH => decode_define_path(&mut c)?,
+            OP_DEFINE_PATH => {
+                let (id, path) = decode_path_body(&mut c)?;
+                Command::DefinePath { id, path }
+            }
             OP_SAVE => Command::Save,
             OP_RESTORE => Command::Restore,
             OP_TRANSFORM => {
@@ -82,30 +154,123 @@ pub fn decode(bytes: &[u8]) -> Result<Vec<Command>, DecodeError> {
             OP_FILL_SOLID => {
                 let path_id = c.u32()?;
                 let argb = c.u32()?;
-                let rule_offset = c.pos;
-                let rule = match c.u8()? {
-                    0 => FillRule::NonZero,
-                    1 => FillRule::EvenOdd,
-                    rule => {
-                        return Err(DecodeError::UnknownFillRule {
-                            offset: rule_offset,
-                            rule,
-                        });
-                    }
-                };
+                let rule = c.rule()?;
                 Command::FillSolid {
                     path_id,
                     argb,
                     rule,
                 }
             }
+            OP_UPDATE_PATH => {
+                let (id, path) = decode_path_body(&mut c)?;
+                Command::UpdatePath { id, path }
+            }
+            OP_FREE_PATH => Command::FreePath { id: c.u32()? },
+            OP_CLIP_PATH => {
+                let path_id = c.u32()?;
+                let rule = c.rule()?;
+                let mut m = [0.0; 6];
+                for v in &mut m {
+                    *v = c.f32()?;
+                }
+                Command::ClipPath {
+                    path_id,
+                    rule,
+                    matrix: Mat2D(m),
+                }
+            }
+            OP_FILL_LINEAR => {
+                let path_id = c.u32()?;
+                let rule = c.rule()?;
+                let (start, end) = (c.point()?, c.point()?);
+                Command::FillLinear {
+                    path_id,
+                    rule,
+                    start,
+                    end,
+                    stops: c.stops()?,
+                }
+            }
+            OP_FILL_RADIAL => {
+                let path_id = c.u32()?;
+                let rule = c.rule()?;
+                let center = c.point()?;
+                let radius = c.f32()?;
+                Command::FillRadial {
+                    path_id,
+                    rule,
+                    center,
+                    radius,
+                    stops: c.stops()?,
+                }
+            }
+            OP_STROKE => decode_stroke(&mut c)?,
             opcode => return Err(DecodeError::UnknownOpcode { offset, opcode }),
         });
     }
     Ok(out)
 }
 
-fn decode_define_path(c: &mut Cursor) -> Result<Command, DecodeError> {
+fn decode_stroke(c: &mut Cursor) -> Result<Command, DecodeError> {
+    let path_id = c.u32()?;
+    let thickness = c.f32()?;
+    let cap_offset = c.pos;
+    let cap = c.u8()?;
+    let cap = StrokeCap::from_u8(cap).ok_or(DecodeError::UnknownValue {
+        offset: cap_offset,
+        field: "cap",
+        value: cap,
+    })?;
+    let join_offset = c.pos;
+    let join = c.u8()?;
+    let join = StrokeJoin::from_u8(join).ok_or(DecodeError::UnknownValue {
+        offset: join_offset,
+        field: "join",
+        value: join,
+    })?;
+    let miter_limit = c.f32()?;
+    let paint_offset = c.pos;
+    let paint = match c.u8()? {
+        0 => Paint::Solid(c.u32()?),
+        1 => {
+            let (start, end) = (c.point()?, c.point()?);
+            Paint::Linear {
+                start,
+                end,
+                stops: c.stops()?,
+            }
+        }
+        2 => {
+            let center = c.point()?;
+            let radius = c.f32()?;
+            Paint::Radial {
+                center,
+                radius,
+                stops: c.stops()?,
+            }
+        }
+        value => {
+            return Err(DecodeError::UnknownValue {
+                offset: paint_offset,
+                field: "paint",
+                value,
+            });
+        }
+    };
+    Ok(Command::Stroke {
+        path_id,
+        style: StrokeStyle {
+            thickness,
+            cap,
+            join,
+            miter_limit,
+        },
+        paint,
+    })
+}
+
+/// DEFINE_PATH and UPDATE_PATH share this layout.
+fn decode_path_body(c: &mut Cursor) -> Result<(u32, Path), DecodeError> {
     let id = c.u32()?;
     let verb_count = c.u32()? as usize;
     // `take` bounds-checks before any allocation, so a hostile count cannot OOM us.
@@ -133,10 +298,7 @@ fn decode_define_path(c: &mut Cursor) -> Result<Command, DecodeError> {
             ]
         })
         .collect();
-    Ok(Command::DefinePath {
-        id,
-        path: Path { verbs, points },
-    })
+    Ok((id, Path { verbs, points }))
 }
 
 #[cfg(test)]
@@ -155,6 +317,54 @@ mod tests {
         e.transform(m);
         e.fill_solid(1, 0xff3b5bdb, FillRule::EvenOdd);
         e.restore();
+        let sp = Path {
+            verbs: vec![Verb::Move, Verb::Line],
+            points: vec![[1.0, 2.0], [3.0, 4.0]],
+        };
+        let stops = [
+            GradientStop {
+                position: 0.0,
+                argb: 0xffffffff,
+            },
+            GradientStop {
+                position: 0.5,
+                argb: 0xff00ff00,
+            },
+            GradientStop {
+                position: 1.0,
+                argb: 0x00000000,
+            },
+        ];
+        let style = StrokeStyle {
+            thickness: 2.0,
+            cap: StrokeCap::Square,
+            join: StrokeJoin::Round,
+            miter_limit: 4.0,
+        };
+        e.update_path(1, &sp);
+        e.clip_path(1, FillRule::EvenOdd, m);
+        e.fill_linear(1, FillRule::NonZero, [0., 0.], [10., 0.], &stops);
+        e.fill_radial(1, FillRule::EvenOdd, [5., 5.], 5.0, &stops);
+        e.stroke(1, &style, &Paint::Solid(0xff000000));
+        e.stroke(
+            1,
+            &style,
+            &Paint::Linear {
+                start: [0., 0.],
+                end: [10., 0.],
+                stops: stops.to_vec(),
+            },
+        );
+        e.stroke(
+            1,
+            &style,
+            &Paint::Radial {
+                center: [5., 5.],
+                radius: 5.0,
+                stops: stops.to_vec(),
+            },
+        );
+        e.free_path(1);
         let cmds = vec![
             Command::DefinePath { id: 1, path },
             Command::Save,
@@ -165,6 +375,50 @@ mod tests {
                 rule: FillRule::EvenOdd,
             },
             Command::Restore,
+            Command::UpdatePath { id: 1, path: sp },
+            Command::ClipPath {
+                path_id: 1,
+                rule: FillRule::EvenOdd,
+                matrix: m,
+            },
+            Command::FillLinear {
+                path_id: 1,
+                rule: FillRule::NonZero,
+                start: [0., 0.],
+                end: [10., 0.],
+                stops: stops.to_vec(),
+            },
+            Command::FillRadial {
+                path_id: 1,
+                rule: FillRule::EvenOdd,
+                center: [5., 5.],
+                radius: 5.0,
+                stops: stops.to_vec(),
+            },
+            Command::Stroke {
+                path_id: 1,
+                style,
+                paint: Paint::Solid(0xff000000),
+            },
+            Command::Stroke {
+                path_id: 1,
+                style,
+                paint: Paint::Linear {
+                    start: [0., 0.],
+                    end: [10., 0.],
+                    stops: stops.to_vec(),
+                },
+            },
+            Command::Stroke {
+                path_id: 1,
+                style,
+                paint: Paint::Radial {
+                    center: [5., 5.],
+                    radius: 5.0,
+                    stops: stops.to_vec(),
+                },
+            },
+            Command::FreePath { id: 1 },
         ];
         (e.as_bytes().to_vec(), cmds)
     }
@@ -236,5 +490,57 @@ mod tests {
             decode(&points),
             Err(DecodeError::Truncated { .. })
         ));
+    }
+
+    #[test]
+    fn roundtrip_v1_paths_and_paints() {
+        let (bytes, cmds) = sample();
+        let decoded = decode(&bytes).unwrap();
+        assert_eq!(decoded.len(), 5 + 8);
+        assert_eq!(decoded, cmds);
+    }
+
+    // STROKE: op, pathId(1..5), thickness(5..9), cap 9, join 10, miter(11..15), paint 15.
+    fn stroke_bytes(cap: u8, join: u8, paint: u8) -> Vec<u8> {
+        let mut b = vec![
+            0x0B, 1, 0, 0, 0, 0, 0, 0, 0x40, cap, join, 0, 0, 0x80, 0x40, paint,
+        ];
+        b.extend([0, 0, 0, 0xff]);
+        b
+    }
+
+    #[test]
+    fn decode_rejects_unknown_values() {
+        let unknown = |offset, field, value| {
+            Err(DecodeError::UnknownValue {
+                offset,
+                field,
+                value,
+            })
+        };
+        assert_eq!(decode(&stroke_bytes(3, 0, 0)), unknown(9, "cap", 3));
+        assert_eq!(decode(&stroke_bytes(0, 3, 0)), unknown(10, "join", 3));
+        assert_eq!(decode(&stroke_bytes(0, 0, 3)), unknown(15, "paint", 3));
+        let rule = Err(DecodeError::UnknownFillRule { offset: 5, rule: 2 });
+        assert_eq!(decode(&[0x09, 0, 0, 0, 0, 2]), rule);
+        assert_eq!(decode(&[0x08, 0, 0, 0, 0, 2]), rule);
+    }
+
+    #[test]
+    fn unknown_value_display() {
+        let e = DecodeError::UnknownValue {
+            offset: 9,
+            field: "cap",
+            value: 3,
+        };
+        assert_eq!(e.to_string(), "unknown cap 3 at offset 9");
+    }
+
+    #[test]
+    fn decode_huge_stop_count_is_truncated() {
+        let mut b = vec![0x09, 0, 0, 0, 0, 0];
+        b.extend([0u8; 16]);
+        b.extend([0xff; 4]);
+        assert!(matches!(decode(&b), Err(DecodeError::Truncated { .. })));
     }
 }
