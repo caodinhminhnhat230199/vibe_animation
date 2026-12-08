@@ -137,3 +137,21 @@ fn bad_usage_exits_2() {
         assert!(String::from_utf8_lossy(&o.stderr).starts_with("usage: "));
     }
 }
+
+#[test]
+fn dump_rejects_non_finite_or_non_positive_args() {
+    let p = fixture("bounce.vbie");
+    for extra in [
+        &["--time", "nan"][..],
+        &["--time", "inf"],
+        &["--time", "0", "--size", "0x10"],
+        &["--time", "0", "--size", "-5x5"],
+        &["--time", "0", "--size", "infx5"],
+    ] {
+        let mut a: Vec<&std::ffi::OsStr> = vec!["dump".as_ref(), p.as_os_str()];
+        a.extend(extra.iter().map(|s| -> &std::ffi::OsStr { s.as_ref() }));
+        let o = run(&a);
+        assert_eq!(o.status.code(), Some(2), "{extra:?}");
+        assert!(String::from_utf8_lossy(&o.stderr).starts_with("usage: "));
+    }
+}
