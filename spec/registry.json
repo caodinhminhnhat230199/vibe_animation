@@ -1,0 +1,57 @@
+{
+  "format": { "major": 1, "minor": 0 },
+  "groups": [
+    { "name": "core", "range": [1, 99] },
+    { "name": "shapes", "range": [100, 199] },
+    { "name": "paint", "range": [200, 299] },
+    { "name": "animation", "range": [300, 399] }
+  ],
+  "reserved": [
+    { "range": [400, 499], "for": "interaction" },
+    { "range": [500, 599], "for": "text" },
+    { "range": [600, 699], "for": "rig" },
+    { "range": [700, 799], "for": "layout" },
+    { "range": [800, 899], "for": "data" },
+    { "range": [900, 999], "for": "effects" }
+  ],
+  "enums": [
+    { "name": "LoopMode", "values": [ { "name": "oneShot", "value": 0 }, { "name": "loop", "value": 1 }, { "name": "pingPong", "value": 2 } ] },
+    { "name": "FillRule", "values": [ { "name": "nonzero", "value": 0 }, { "name": "evenodd", "value": 1 } ] }
+  ],
+  "types": [
+    { "key": 1, "name": "Artboard", "parents": [] },
+    { "key": 100, "name": "Shape", "parents": ["Artboard"] },
+    { "key": 101, "name": "Rect", "parents": ["Shape"] },
+    { "key": 200, "name": "Fill", "parents": ["Shape"] },
+    { "key": 201, "name": "SolidColor", "parents": ["Fill"] },
+    { "key": 300, "name": "Animation", "parents": [] },
+    { "key": 301, "name": "KeyedProperty", "parents": ["Animation"] },
+    { "key": 302, "name": "Keyframe", "parents": ["KeyedProperty"] },
+    { "key": 303, "name": "CubicInterpolator", "parents": [] }
+  ],
+  "properties": [
+    { "key": 1, "name": "id", "kind": "id", "owners": "all", "required": true },
+    { "key": 2, "name": "parentId", "kind": "id", "owners": "children", "required": true },
+    { "key": 3, "name": "name", "kind": "string", "owners": ["Artboard", "Shape", "Animation"], "default": "" },
+    { "key": 4, "name": "x", "kind": "float", "owners": ["Shape"], "default": 0 },
+    { "key": 5, "name": "y", "kind": "float", "owners": ["Shape"], "default": 0 },
+    { "key": 6, "name": "rotation", "kind": "float", "owners": ["Shape"], "default": 0 },
+    { "key": 7, "name": "scaleX", "kind": "float", "owners": ["Shape"], "default": 1 },
+    { "key": 8, "name": "scaleY", "kind": "float", "owners": ["Shape"], "default": 1 },
+    { "key": 9, "name": "width", "kind": "float", "owners": ["Artboard", "Rect"], "required": true },
+    { "key": 10, "name": "height", "kind": "float", "owners": ["Artboard", "Rect"], "required": true },
+    { "key": 200, "name": "fillRule", "kind": "enum", "enum": "FillRule", "owners": ["Fill"], "default": "nonzero" },
+    { "key": 201, "name": "color", "kind": "color", "owners": ["SolidColor"], "required": true },
+    { "key": 300, "name": "duration", "kind": "float", "owners": ["Animation"], "required": true },
+    { "key": 301, "name": "loop", "kind": "enum", "enum": "LoopMode", "owners": ["Animation"], "default": "oneShot" },
+    { "key": 302, "name": "objectId", "kind": "id", "targets": ["Shape"], "owners": ["KeyedProperty"], "required": true },
+    { "key": 303, "name": "property", "kind": "uint", "jsonAs": "propertyName", "owners": ["KeyedProperty"], "required": true },
+    { "key": 304, "name": "time", "kind": "float", "owners": ["Keyframe"], "required": true },
+    { "key": 305, "name": "value", "kind": "float", "owners": ["Keyframe"], "required": true },
+    { "key": 306, "name": "interp", "kind": "id", "targets": ["CubicInterpolator"], "owners": ["Keyframe"] },
+    { "key": 307, "name": "x1", "kind": "float", "owners": ["CubicInterpolator"], "required": true },
+    { "key": 308, "name": "y1", "kind": "float", "owners": ["CubicInterpolator"], "required": true },
+    { "key": 309, "name": "x2", "kind": "float", "owners": ["CubicInterpolator"], "required": true },
+    { "key": 310, "name": "y2", "kind": "float", "owners": ["CubicInterpolator"], "required": true }
+  ]
+}

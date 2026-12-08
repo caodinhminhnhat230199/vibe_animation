@@ -2,6 +2,7 @@
 
 Rust workspace. Layers from lowest to highest; a crate may only depend on crates below it.
 
+0. `vbie-schema` - generated format v1 keys, defaults and enums from `spec/registry.json` (`src/generated.rs`, do not edit); no dependencies.
 1. `vbie-draw` - 2D matrix, path, draw-list encoder/decoder, debug text dump. No dependencies on other vbie crates.
 2. `vbie-format` - `.vbie.json` document model and validation. Independent of `vbie-draw`.
 3. `vbie-runtime` - artboard instance, animation player, and the draw-list producer. Depends on `vbie-draw` and `vbie-format`.

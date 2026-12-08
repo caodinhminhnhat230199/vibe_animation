@@ -1,0 +1,9 @@
+[package]
+name = "vbie-schema"
+description = "Generated format v1 schema: type/property keys, defaults, enums"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true

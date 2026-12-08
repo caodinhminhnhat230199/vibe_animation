@@ -1,0 +1,13 @@
+[package]
+name = "vbie-codegen"
+description = "Generates the format schema (Rust, TypeScript, Dart) from spec/registry.json"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

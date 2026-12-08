@@ -6,7 +6,8 @@ Read the ADRs in `docs/adr/` before changing the design.
 
 ## Repo map
 
-- `core/` - Rust workspace (`vbie-draw`, `vbie-format`, `vbie-runtime`, `vbie-ffi`, `vbie-wasm`). See `core/AGENTS.md`.
+- `spec/registry.json` - format v1 registry, the single source of truth. Edit it, then `cargo run -p vbie-codegen` in `core/`; never edit generated files.
+- `core/` - Rust workspace (`vbie-schema`, `vbie-draw`, `vbie-format`, `vbie-runtime`, `vbie-ffi`, `vbie-wasm`) and `core/tools/codegen` (`vbie-codegen`). See `core/AGENTS.md`.
 - `fixtures/` - sample `.vbie.json` files and golden draw lists.
 - `runtimes/web` (`@vbie/web`), `runtimes/react` (`@vbie/react`), `runtimes/flutter` (`vbie_flutter`).
 - `examples/` - web and Flutter galleries.
@@ -15,13 +16,13 @@ Read the ADRs in `docs/adr/` before changing the design.
 
 ## Layer rules
 
-- Dependencies only point down: `vbie-runtime` -> `vbie-draw`, `vbie-format`; `vbie-ffi` / `vbie-wasm` -> `vbie-runtime`. `vbie-draw` and `vbie-format` do not depend on each other.
+- Dependencies only point down: `vbie-format` -> `vbie-schema`; `vbie-runtime` -> `vbie-draw`, `vbie-format`, `vbie-schema`; `vbie-ffi` / `vbie-wasm` / `vbie-cli` -> `vbie-runtime`. `vbie-draw` and `vbie-format` do not depend on each other.
 - `#![forbid(unsafe_code)]` in every crate except `vbie-ffi`; each `unsafe` block there carries a `// SAFETY:` comment.
 - No panic across the FFI boundary: every `extern "C"` function wraps `std::panic::catch_unwind`.
 - Core errors are `thiserror` enums; no `unwrap()` / `expect()` outside tests.
 - Draw list: little-endian, no padding, one FFI/WASM call per frame.
 - One concept per module; split files beyond ~400 lines.
-- Core line coverage (`vbie-draw`, `vbie-format`, `vbie-runtime`) must stay at or above 90%.
+- Core line coverage (`vbie-schema`, `vbie-draw`, `vbie-format`, `vbie-runtime`) must stay at or above 90%.
 
 ## Commands
 
@@ -30,7 +31,7 @@ Read the ADRs in `docs/adr/` before changing the design.
 cargo test --workspace
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
-cargo llvm-cov --package vbie-draw --package vbie-format --package vbie-runtime --fail-under-lines 90
+cargo llvm-cov --package vbie-schema --package vbie-draw --package vbie-format --package vbie-runtime --fail-under-lines 90
 ```
 
 Web (Node 24, pnpm 11.5.1) and Flutter (3.47.2 via `.fvmrc`) commands are added with their packages.

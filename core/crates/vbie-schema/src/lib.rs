@@ -1,0 +1,105 @@
+//! Format v1 schema. Everything in `generated` comes from `spec/registry.json`.
+
+mod generated;
+pub use generated::*;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Uint,
+    Float,
+    Color,
+    String,
+    Bytes,
+    Bool,
+    Id,
+    Enum,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum DefaultValue {
+    None,
+    Uint(u32),
+    Float(f32),
+    Color(u32),
+    String(&'static str),
+    Bool(bool),
+    Enum(u32),
+}
+
+#[derive(Debug)]
+pub struct TypeDef {
+    pub key: u16,
+    pub name: &'static str,
+    pub parents: &'static [u16],
+    /// Parent names joined with `" or "`, for error messages.
+    pub parents_text: &'static str,
+}
+
+#[derive(Debug)]
+pub struct PropDef {
+    pub key: u16,
+    pub name: &'static str,
+    pub kind: Kind,
+    pub owners: &'static [u16],
+    pub required: bool,
+    pub default: DefaultValue,
+    pub enum_values: &'static [(&'static str, u32)],
+    pub targets: &'static [u16],
+    pub targets_text: &'static str,
+    pub json_property_name: bool,
+}
+
+impl PropDef {
+    pub fn owned_by(&self, type_key: u16) -> bool {
+        self.owners.contains(&type_key)
+    }
+}
+
+// ponytail: linear scan over ~30 entries; index if the registry grows past a few hundred
+pub fn type_def(key: u16) -> Option<&'static TypeDef> {
+    TYPES.iter().find(|t| t.key == key)
+}
+
+pub fn type_by_name(name: &str) -> Option<&'static TypeDef> {
+    TYPES.iter().find(|t| t.name == name)
+}
+
+pub fn prop_def(key: u16) -> Option<&'static PropDef> {
+    PROPS.iter().find(|p| p.key == key)
+}
+
+pub fn prop_by_name(name: &str) -> Option<&'static PropDef> {
+    PROPS.iter().find(|p| p.name == name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lookups_by_key_and_name() {
+        assert_eq!(type_by_name("Shape").map(|t| t.key), Some(100));
+        assert_eq!(
+            prop_def(props::SCALE_X).unwrap().default,
+            DefaultValue::Float(1.0)
+        );
+        assert!(prop_by_name("parentId").unwrap().owned_by(types::SHAPE));
+        assert!(
+            !prop_def(props::PARENT_ID)
+                .unwrap()
+                .owned_by(types::ARTBOARD)
+        );
+        assert!(
+            prop_def(props::ID)
+                .unwrap()
+                .owned_by(types::CUBIC_INTERPOLATOR)
+        );
+        assert_eq!(
+            type_def(types::KEYFRAME).unwrap().parents_text,
+            "KeyedProperty"
+        );
+        assert_eq!(LoopMode::from_u32(2), Some(LoopMode::PingPong));
+        assert_eq!(LoopMode::from_u32(3), None);
+        assert!(type_def(400).is_none());
+    }
+}
