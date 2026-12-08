@@ -6,7 +6,8 @@ use crate::animation::KeyedProperty;
 pub(crate) struct AnimationDef {
     pub duration: f32,
     pub loop_mode: LoopMode,
-    /// `object_index` is the shape index within the owning artboard.
+    pub speed: f32,
+    /// `Target::Float(shape_index * 5 + slot)` within the owning artboard.
     pub props: Vec<KeyedProperty>,
 }
 

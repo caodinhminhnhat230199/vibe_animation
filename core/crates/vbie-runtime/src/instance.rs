@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use vbie_draw::{Encoder, Mat2D};
 
-use crate::animation::AnimationPlayer;
+use crate::animation::{AnimationPlayer, KeyValue, Target};
 use crate::fit::{Viewport, fit_matrix};
 use crate::{File, RuntimeError};
 
@@ -13,8 +13,8 @@ pub struct Instance {
     artboard: usize,
     animation: Option<usize>,
     player: Option<AnimationPlayer>,
-    /// Per-shape `[x, y, rotation, scale_x, scale_y]`, animated copies of the base values.
-    values: Vec<[f32; 5]>,
+    /// Per-shape `[x, y, rotation, scale_x, scale_y]`, flattened; animated copies of the base values.
+    floats: Vec<f32>,
     paths_sent: bool,
 }
 
@@ -42,13 +42,13 @@ impl Instance {
         let player = animation
             .and_then(|i| board.animations.get(i))
             .map(|a| AnimationPlayer::new(a.duration, a.loop_mode));
-        let values = board.shapes.iter().map(|s| s.base).collect();
+        let floats = board.shapes.iter().flat_map(|s| s.base).collect();
         let mut inst = Instance {
             file: file.clone(),
             artboard: idx,
             animation,
             player,
-            values,
+            floats,
             paths_sent: false,
         };
         inst.apply_animation();
@@ -57,7 +57,10 @@ impl Instance {
 
     /// Advances the animation clock; returns true if the pose changed.
     pub fn advance(&mut self, dt: f32) -> bool {
-        let changed = self.player.as_mut().is_some_and(|p| p.advance(dt));
+        let speed = self.animation.map_or(1.0, |a| {
+            self.file.artboards[self.artboard].animations[a].speed
+        });
+        let changed = self.player.as_mut().is_some_and(|p| p.advance(dt * speed));
         if changed {
             self.apply_animation();
         }
@@ -81,7 +84,7 @@ impl Instance {
         }
         out.save();
         out.transform(fit);
-        for (shape, v) in board.shapes.iter().zip(&self.values) {
+        for (shape, v) in board.shapes.iter().zip(self.floats.as_chunks::<5>().0) {
             out.save();
             out.transform(Mat2D::from_trs(v[0], v[1], v[2], v[3], v[4]));
             for fill in &shape.fills {
@@ -105,12 +108,11 @@ impl Instance {
         };
         let t = p.time();
         for prop in &self.file.artboards[self.artboard].animations[a].props {
-            if let Some(slot) = self
-                .values
-                .get_mut(prop.object_index)
-                .and_then(|v| v.get_mut(prop.slot))
+            // ponytail: color targets arrive with slots in Task 7.
+            if let (Target::Float(i), Some(KeyValue::Float(v))) = (prop.target, prop.sample(t))
+                && let Some(slot) = self.floats.get_mut(i)
             {
-                *slot = prop.sample(t);
+                *slot = v;
             }
         }
     }
@@ -351,5 +353,59 @@ mod tests {
         let f = File::from_json(FIXTURE).unwrap();
         assert_eq!(f.artboard_size(0), Some((200.0, 200.0)));
         assert_eq!(f.artboard_size(1), None);
+    }
+
+    fn frame_bytes(i: &mut Instance) -> Vec<u8> {
+        let mut e = Encoder::new();
+        i.draw(VIEW, &mut e);
+        e.as_bytes().to_vec()
+    }
+
+    #[test]
+    fn speed_scales_time() {
+        let base = std::str::from_utf8(FIXTURE).unwrap();
+        let fast = base.replacen(
+            r#""type": "Animation""#,
+            r#""type": "Animation", "speed": 2"#,
+            1,
+        );
+        assert_ne!(fast, base);
+        let mut a = Instance::new(
+            Arc::new(File::from_json(fast.as_bytes()).unwrap()),
+            None,
+            None,
+        )
+        .unwrap();
+        a.advance(0.25);
+        let mut b = instance();
+        b.advance(0.5);
+        assert_eq!(frame_bytes(&mut a), frame_bytes(&mut b));
+    }
+
+    #[test]
+    fn interpolator_types_load() {
+        let x_at_half = |interp: &str| {
+            let json = format!(
+                r##"{{"format":"vbie","version":{{"major":0,"minor":1}},"objects":[
+                {{"type":"Artboard","id":1,"name":"A","width":10,"height":10}},
+                {{"type":"Shape","id":2,"parentId":1,"name":"S","x":0,"y":0}},
+                {{"type":"Animation","id":6,"name":"Move","duration":1.0,"loop":"oneShot"}},
+                {{"type":"KeyedProperty","id":8,"parentId":6,"objectId":2,"property":"x"}},
+                {{"type":"{interp}","id":20}},
+                {{"type":"Keyframe","id":9,"parentId":8,"time":0,"value":0,"interp":20}},
+                {{"type":"Keyframe","id":10,"parentId":8,"time":1,"value":100}}]}}"##
+            );
+            let mut i = Instance::new(
+                Arc::new(File::from_json(json.as_bytes()).unwrap()),
+                None,
+                None,
+            )
+            .unwrap();
+            i.advance(0.5);
+            i.floats[0]
+        };
+        assert!((x_at_half("ElasticInterpolator") - 101.5625).abs() < 1e-3);
+        assert!((x_at_half("SpringInterpolator") - 107.4591).abs() < 1e-3);
+        assert_eq!(x_at_half("HoldInterpolator"), 0.0);
     }
 }

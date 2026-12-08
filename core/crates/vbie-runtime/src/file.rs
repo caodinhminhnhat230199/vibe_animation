@@ -4,14 +4,16 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use vbie_draw::{FillRule, Path};
-use vbie_schema::{FillRule as SchemaFillRule, LoopMode, props, types};
+use vbie_schema::{Easing, FillRule as SchemaFillRule, LoopMode, props, types};
 
 use crate::RuntimeError;
-use crate::animation::{CubicBezier, Interpolator, KeyedProperty, Keyframe};
+use crate::animation::{
+    CubicBezier, Elastic, Hold, Interpolator, KeyValue, KeyedProperty, Keyframe, Spring, Target,
+};
 use crate::model::artboard::{AnimationDef, ArtboardDef};
 use crate::model::shape::{FillDef, ShapeDef};
 
-/// Animatable shape properties, in `ShapeDef::base` / `KeyedProperty::slot` order.
+/// Animatable shape properties, in `ShapeDef::base` / `Target::Float` slot order.
 const SLOTS: [u16; 5] = [
     props::X,
     props::Y,
@@ -64,6 +66,22 @@ impl File {
                         o.float(props::Y2),
                     );
                     interps.insert(o.id(), Arc::new(b));
+                }
+                types::HOLD_INTERPOLATOR => {
+                    interps.insert(o.id(), Arc::new(Hold));
+                }
+                types::ELASTIC_INTERPOLATOR => {
+                    let easing = Easing::from_u32(o.uint(props::EASING)).unwrap_or(Easing::EaseOut);
+                    let e = Elastic::new(o.float(props::AMPLITUDE), o.float(props::PERIOD), easing);
+                    interps.insert(o.id(), Arc::new(e));
+                }
+                types::SPRING_INTERPOLATOR => {
+                    let sp = Spring::new(
+                        o.float(props::MASS),
+                        o.float(props::STIFFNESS),
+                        o.float(props::DAMPING),
+                    );
+                    interps.insert(o.id(), Arc::new(sp));
                 }
                 _ => {}
             }
@@ -131,6 +149,7 @@ impl File {
                         duration: o.float(props::DURATION),
                         loop_mode: LoopMode::from_u32(o.uint(props::LOOP))
                             .unwrap_or(LoopMode::OneShot),
+                        speed: o.float(props::SPEED),
                         props: Vec::new(),
                     },
                 ));
@@ -162,7 +181,7 @@ impl File {
             {
                 frames.push(Keyframe {
                     time: o.float(props::TIME),
-                    value: o.float(props::VALUE),
+                    value: KeyValue::Float(o.float(props::VALUE)),
                     interp: o
                         .reference(props::INTERP)
                         .and_then(|i| interps.get(&i).cloned()),
@@ -175,7 +194,10 @@ impl File {
                 && let (Some(&(a, _, s, slot)), Some(frames)) =
                     (keyed_of.get(&o.id()), keyed_frames.remove(&o.id()))
             {
-                anims[a].1.props.push(KeyedProperty::new(s, slot, frames));
+                anims[a].1.props.push(KeyedProperty::new(
+                    Target::Float(s * SLOTS.len() + slot),
+                    frames,
+                ));
             }
         }
         for (owner, def) in anims {
