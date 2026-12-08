@@ -21,6 +21,43 @@ impl Mat2D {
             y,
         ])
     }
+
+    /// The inverse, computed in f64. `None` when the determinant is 0 or a
+    /// result is not finite as f32.
+    pub fn invert(self) -> Option<Mat2D> {
+        finite(inverse64(self.0.map(f64::from))?)
+    }
+
+    /// `self⁻¹ · s` computed in f64 (a path matrix relative to a CTM). `None`
+    /// when `self` is singular or a result is not finite as f32.
+    pub fn relative(self, s: Mat2D) -> Option<Mat2D> {
+        finite(mul64(inverse64(self.0.map(f64::from))?, s.0.map(f64::from)))
+    }
+}
+
+fn inverse64([a, b, c, d, tx, ty]: [f64; 6]) -> Option<[f64; 6]> {
+    let det = a * d - b * c;
+    if det == 0.0 || !det.is_finite() {
+        return None;
+    }
+    let (ia, ib, ic, id) = (d / det, -b / det, -c / det, a / det);
+    Some([ia, ib, ic, id, -(ia * tx + ic * ty), -(ib * tx + id * ty)])
+}
+
+fn mul64(l: [f64; 6], r: [f64; 6]) -> [f64; 6] {
+    [
+        l[0] * r[0] + l[2] * r[1],
+        l[1] * r[0] + l[3] * r[1],
+        l[0] * r[2] + l[2] * r[3],
+        l[1] * r[2] + l[3] * r[3],
+        l[0] * r[4] + l[2] * r[5] + l[4],
+        l[1] * r[4] + l[3] * r[5] + l[5],
+    ]
+}
+
+fn finite(m: [f64; 6]) -> Option<Mat2D> {
+    let m = Mat2D(m.map(|v| v as f32));
+    m.0.iter().all(|v| v.is_finite()).then_some(m)
 }
 
 impl Mul for Mat2D {
@@ -59,6 +96,25 @@ mod tests {
         assert!((m[1] - 1.0).abs() < 1e-6);
         assert!((m[2] + 1.0).abs() < 1e-6);
         assert!(m[3].abs() < 1e-6);
+    }
+
+    #[test]
+    fn invert_round_trips() {
+        let m = Mat2D::from_trs(10., 20., 0.5, 2., 3.);
+        let p = (m * m.invert().unwrap()).0;
+        for (v, e) in p.iter().zip(Mat2D::IDENTITY.0) {
+            assert!((v - e).abs() < 1e-5, "{p:?}");
+        }
+        assert_eq!(Mat2D::from_trs(0., 0., 0., 0., 1.).invert(), None);
+        assert_eq!(Mat2D([1e-40, 0., 0., 1e-40, 0., 0.]).invert(), None);
+    }
+
+    #[test]
+    fn relative_is_inverse_times_other() {
+        let w = Mat2D::from_trs(10., 0., 0., 1., 1.);
+        let s = Mat2D::from_trs(50., 0., 0., 1., 1.);
+        assert_eq!(w.relative(s).unwrap().0, [1., 0., 0., 1., 40., 0.]);
+        assert_eq!(Mat2D([0.; 6]).relative(s), None);
     }
 
     #[test]

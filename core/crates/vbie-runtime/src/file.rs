@@ -1,11 +1,15 @@
 //! Parsed, immutable animation file shared between instances.
 
+use vbie_draw::ImageMime;
+
 use crate::RuntimeError;
 use crate::build;
 use crate::model::artboard::ArtboardDef;
 
 pub struct File {
     pub(crate) artboards: Vec<ArtboardDef>,
+    /// Image assets in file order; index + 1 is the image id.
+    pub(crate) assets: Vec<(ImageMime, Vec<u8>)>,
 }
 
 impl File {
@@ -19,6 +23,7 @@ impl File {
         let objs = vbie_format::from_bytes(bytes)?.0.objects;
         Ok(File {
             artboards: build::artboards(&objs),
+            assets: build::assets(&objs),
         })
     }
 

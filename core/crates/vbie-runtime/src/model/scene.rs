@@ -1,4 +1,4 @@
-use vbie_draw::{BlendMode, Mat2D};
+use vbie_draw::{BlendMode, FillRule, Mat2D};
 
 use super::paint::PaintDef;
 
@@ -21,11 +21,29 @@ pub(crate) struct NodeDef {
     /// Fills/Strokes on Shapes with geometry in this subtree (Call 10).
     pub drawables: u32,
     pub kind: NodeKind,
+    /// ClipPath children, file order.
+    pub clips: Vec<ClipDef>,
+}
+
+/// A ClipPath whose source Shape is in the same artboard (Call 12).
+#[derive(Clone, Copy)]
+pub(crate) struct ClipDef {
+    /// Index into `ArtboardDef::nodes` (a Shape).
+    pub source_node: usize,
+    /// Index into `ArtboardDef::paths`.
+    pub path: usize,
+    pub rule: FillRule,
 }
 
 pub(crate) enum NodeKind {
     Group,
     Shape(ShapeDef),
+    /// Float slots of width and height; `image_id` is 1-based, file-global.
+    Image {
+        image_id: u32,
+        width: usize,
+        height: usize,
+    },
 }
 
 pub(crate) struct ShapeDef {

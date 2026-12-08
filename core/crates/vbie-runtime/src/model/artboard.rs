@@ -1,7 +1,7 @@
 use vbie_schema::LoopMode;
 
 use super::path::PathDef;
-use super::scene::NodeDef;
+use super::scene::{ClipDef, NodeDef};
 use crate::animation::KeyedProperty;
 use crate::build::slots::Slots;
 
@@ -19,6 +19,10 @@ pub(crate) struct ArtboardDef {
     pub height: f32,
     /// Artboard children, file order.
     pub roots: Vec<usize>,
+    /// ClipPath children of the artboard, file order.
+    pub clips: Vec<ClipDef>,
+    /// Image ids drawn here, ascending.
+    pub images: Vec<u32>,
     pub nodes: Vec<NodeDef>,
     /// Index + 1 = path id (Call 8).
     pub paths: Vec<PathDef>,

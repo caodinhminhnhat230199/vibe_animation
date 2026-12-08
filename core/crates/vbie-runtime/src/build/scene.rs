@@ -9,7 +9,7 @@ use vbie_schema::{props, types};
 use super::slots::Slots;
 use crate::model::paint::{PaintDef, PaintKind, PaintSource, StopDef};
 use crate::model::path::{GeomDef, PathDef, PathSource, VertexDef};
-use crate::model::scene::{NodeDef, NodeKind, ShapeDef, TransformSlots};
+use crate::model::scene::{ClipDef, NodeDef, NodeKind, ShapeDef, TransformSlots};
 
 /// Nodes nested deeper are dropped, so building and drawing never recurse
 /// unboundedly on a hostile file.
@@ -23,6 +23,12 @@ pub(crate) struct SceneBuilder<'a> {
     pub nodes: Vec<NodeDef>,
     pub paths: Vec<PathDef>,
     pub slots: Slots,
+    /// ImageAsset object id → 1-based image id.
+    pub image_ids: &'a HashMap<u32, u32>,
+    /// Object id → node index.
+    pub node_ids: HashMap<u32, usize>,
+    /// `(owner node or None for the artboard, source object id, rule)`, file order.
+    pub raw_clips: Vec<(Option<usize>, u32, FillRule)>,
 }
 
 impl<'a> SceneBuilder<'a> {
@@ -46,9 +52,13 @@ impl<'a> SceneBuilder<'a> {
     }
 
     fn node(&mut self, o: &Object, depth: usize) -> Option<usize> {
-        if !matches!(o.type_key, types::GROUP | types::SHAPE) {
+        if !matches!(o.type_key, types::GROUP | types::SHAPE | types::IMAGE) {
             return None;
         }
+        let image_id = match o.type_key {
+            types::IMAGE => Some(*self.image_ids.get(&o.reference(props::ASSET_ID)?)?),
+            _ => None,
+        };
         let s = &mut self.slots;
         let transform = TransformSlots {
             x: s.float(o, props::X),
@@ -60,7 +70,14 @@ impl<'a> SceneBuilder<'a> {
             origin_y: s.float(o, props::ORIGIN_Y),
             opacity: s.float(o, props::OPACITY),
         };
-        let (kind, children, drawables) = if o.type_key == types::GROUP {
+        let (kind, children, drawables) = if let Some(image_id) = image_id {
+            let kind = NodeKind::Image {
+                image_id,
+                width: s.float(o, props::WIDTH),
+                height: s.float(o, props::HEIGHT),
+            };
+            (kind, Vec::new(), 1)
+        } else if o.type_key == types::GROUP {
             let children = self.nodes_under(o, depth);
             let drawables = children.iter().map(|&c| self.nodes[c].drawables).sum();
             (NodeKind::Group, children, drawables)
@@ -73,8 +90,53 @@ impl<'a> SceneBuilder<'a> {
             children,
             drawables,
             kind,
+            clips: Vec::new(),
         });
-        Some(self.nodes.len() - 1)
+        let idx = self.nodes.len() - 1;
+        self.node_ids.insert(o.id(), idx);
+        self.add_clips(o, Some(idx));
+        Some(idx)
+    }
+
+    /// Records the ClipPath children of `o` (owner `None` = the artboard).
+    pub fn add_clips(&mut self, o: &Object, owner: Option<usize>) {
+        let raw: Vec<_> = self
+            .children_of(o)
+            .filter(|c| c.type_key == types::CLIP_PATH)
+            .filter_map(|c| {
+                let rule = u8::try_from(c.uint(props::FILL_RULE))
+                    .ok()
+                    .and_then(FillRule::from_u8)
+                    .unwrap_or(FillRule::NonZero);
+                Some((owner, c.reference(props::SOURCE_ID)?, rule))
+            })
+            .collect();
+        self.raw_clips.extend(raw);
+    }
+
+    /// Attaches the recorded clips to their nodes once every Shape is known.
+    /// A source that is not a Shape of this artboard is ignored. Returns the
+    /// artboard-level clips.
+    pub fn resolve_clips(&mut self) -> Vec<ClipDef> {
+        let mut board = Vec::new();
+        for (owner, src, rule) in std::mem::take(&mut self.raw_clips) {
+            let Some(&source_node) = self.node_ids.get(&src) else {
+                continue;
+            };
+            let NodeKind::Shape(s) = &self.nodes[source_node].kind else {
+                continue;
+            };
+            let clip = ClipDef {
+                source_node,
+                path: s.path,
+                rule,
+            };
+            match owner {
+                Some(n) => self.nodes[n].clips.push(clip),
+                None => board.push(clip),
+            }
+        }
+        board
     }
 
     /// The Shape and its drawable count. Its path takes the next id (Call 8)

@@ -1,0 +1,21 @@
+{
+  "format": "vbie",
+  "version": { "major": 1, "minor": 0 },
+  "minRuntime": { "major": 1, "minor": 0 },
+  "objects": [
+    { "type": "Artboard", "id": 1, "name": "Images", "width": 320, "height": 160 },
+    { "type": "ImageAsset", "id": 2, "bytes": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR4nGP4z8DwHwyBNBAw/AcAR8oI+ItOQ4UAAAAASUVORK5CYII=", "mime": "png" },
+    { "type": "Image", "id": 3, "parentId": 1, "x": 60, "y": 80, "width": 80, "height": 80, "opacity": 0.5, "assetId": 2 },
+    { "type": "Group", "id": 4, "parentId": 1, "x": 160, "y": 80, "opacity": 0.5 },
+    { "type": "Image", "id": 5, "parentId": 4, "width": 60, "height": 60, "assetId": 2 },
+    { "type": "Shape", "id": 6, "parentId": 4, "x": 20 },
+    { "type": "Rect", "id": 7, "parentId": 6, "width": 40, "height": 40 },
+    { "type": "Fill", "id": 8, "parentId": 6 },
+    { "type": "SolidColor", "id": 9, "parentId": 8, "color": "#FF364FC7" },
+    { "type": "Image", "id": 10, "parentId": 1, "x": 270, "y": 80, "width": 20, "height": 60, "assetId": 2 },
+    { "type": "Animation", "id": 20, "name": "Grow", "duration": 1, "loop": "oneShot" },
+    { "type": "KeyedProperty", "id": 21, "parentId": 20, "objectId": 10, "property": "width" },
+    { "type": "Keyframe", "id": 22, "parentId": 21, "time": 0, "value": 20 },
+    { "type": "Keyframe", "id": 23, "parentId": 21, "time": 1, "value": 80 }
+  ]
+}

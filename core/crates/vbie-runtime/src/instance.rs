@@ -91,12 +91,17 @@ impl Instance {
                     out.define_path(def.id, path);
                 }
             }
+            for &id in &board.images {
+                if let Some((mime, bytes)) = self.file.assets.get(id as usize - 1) {
+                    out.define_image(id, *mime, bytes);
+                }
+            }
             self.paths_sent = true;
         }
         draw_scene(board, fit, &self.floats, &self.colors, &self.paths, out);
     }
 
-    /// Forces the next `draw` to resend every `DEFINE_PATH`.
+    /// Forces the next `draw` to resend every `DEFINE_PATH` and `DEFINE_IMAGE`.
     pub fn invalidate_paths(&mut self) {
         self.paths_sent = false;
     }
