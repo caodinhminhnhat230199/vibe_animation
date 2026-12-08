@@ -1,0 +1,286 @@
+use vbie_format::{
+    Document, FormatError, MAX_BYTES, Object, Property, Value, Version, from_bytes, read_binary,
+    read_json, write_binary, write_json,
+};
+use vbie_schema::{props, types};
+
+const LEGACY: &str = include_str!("../../../../fixtures/legacy/bounce-0.1.vbie.json");
+
+fn v(major: u16, minor: u16) -> Version {
+    Version { major, minor }
+}
+
+fn obj(type_key: u16, ps: &[(u16, Value)]) -> Object {
+    Object {
+        type_key,
+        properties: ps
+            .iter()
+            .map(|(key, value)| Property {
+                key: *key,
+                value: value.clone(),
+            })
+            .collect(),
+    }
+}
+
+fn artboard() -> Object {
+    obj(
+        types::ARTBOARD,
+        &[
+            (props::ID, Value::Id(1)),
+            (props::WIDTH, Value::Float(200.0)),
+            (props::HEIGHT, Value::Float(100.0)),
+        ],
+    )
+}
+
+fn doc(objects: Vec<Object>) -> Document {
+    Document {
+        min_runtime: v(1, 0),
+        objects,
+    }
+}
+
+const ART: &str = r#"{"type":"Artboard","id":1,"width":10,"height":10}"#;
+const SHAPE: &str = r#"{"type":"Shape","id":2,"parentId":1"#;
+
+fn wrap(version: &str, extra: &str, objects: &str) -> String {
+    format!(r#"{{"format":"vbie","version":{version},{extra}"objects":[{objects}]}}"#)
+}
+
+fn load(objects: &str) -> Result<(Document, vbie_format::LoadReport), FormatError> {
+    read_json(wrap(r#"{"major":1,"minor":0}"#, "", objects).as_bytes())
+}
+
+fn shape_with(field: &str) -> String {
+    format!("{ART},{SHAPE},{field}}}")
+}
+
+#[test]
+fn writes_exact_text_minimal() {
+    assert_eq!(
+        write_json(&doc(vec![artboard()])),
+        "{\n  \"format\": \"vbie\",\n  \"version\": { \"major\": 1, \"minor\": 0 },\n  \"minRuntime\": { \"major\": 1, \"minor\": 0 },\n  \"objects\": [\n    { \"type\": \"Artboard\", \"id\": 1, \"width\": 200, \"height\": 100 }\n  ]\n}\n"
+    );
+    assert!(write_json(&doc(vec![])).contains("\"objects\": []\n}\n"));
+}
+
+#[test]
+fn migrates_p0_bounce() {
+    let (d, r) = read_json(LEGACY.as_bytes()).unwrap();
+    assert_eq!(r.source_version, v(0, 1));
+    assert_eq!(d.min_runtime, v(1, 0));
+    assert_eq!(d.objects.len(), 13);
+    assert_eq!(d.objects[1].float(props::SCALE_X), 1.0);
+    assert_eq!(d.objects[4].color(props::COLOR), 0xff3b5bdb);
+    assert_eq!(d.objects[7].uint(props::PROPERTY), u32::from(props::Y));
+}
+
+#[test]
+fn bounce_round_trips_both_ways() {
+    let (d, _) = read_json(LEGACY.as_bytes()).unwrap();
+    assert_eq!(read_binary(&write_binary(&d)).unwrap().0, d);
+    let (j, _) = read_json(write_json(&d).as_bytes()).unwrap();
+    assert_eq!(j, d);
+    assert_eq!(write_binary(&j), write_binary(&d));
+}
+
+#[test]
+fn version_rules() {
+    let rd = |ver: &str, extra: &str| read_json(wrap(ver, extra, ART).as_bytes());
+    for ver in [r#"{"major":0,"minor":2}"#, r#"{"major":2,"minor":0}"#] {
+        assert!(
+            matches!(rd(ver, ""), Err(FormatError::UnsupportedVersion(_))),
+            "{ver}"
+        );
+    }
+    assert!(rd(r#"{"major":1,"minor":3}"#, "").is_ok());
+    assert_eq!(
+        rd(
+            r#"{"major":1,"minor":0}"#,
+            r#""minRuntime":{"major":1,"minor":1},"#
+        )
+        .unwrap_err(),
+        FormatError::UnsupportedVersion(v(1, 1))
+    );
+    let lottie = r#"{"format":"lottie","version":{"major":1,"minor":0},"objects":[]}"#;
+    assert_eq!(
+        read_json(lottie.as_bytes()).unwrap_err(),
+        FormatError::WrongFormat
+    );
+}
+
+#[test]
+fn skips_unknown_type_field_and_root_field() {
+    let text = wrap(
+        r#"{"major":1,"minor":0}"#,
+        r#""editor":{},"#,
+        r#"{"type":"Artboard","id":1,"width":10,"height":10,"zz":1},{"type":"Bone","id":7}"#,
+    );
+    let (d, r) = read_json(text.as_bytes()).unwrap();
+    assert_eq!(d.objects.len(), 1);
+    assert_eq!((r.unknown_types, r.unknown_properties), (1, 2));
+}
+
+#[test]
+fn json_null_is_absent() {
+    let objs = format!(
+        r#"{ART},{SHAPE}}},{{"type":"Animation","id":3,"duration":1}},{{"type":"KeyedProperty","id":4,"parentId":3,"objectId":2,"property":"y"}},{{"type":"Keyframe","id":5,"parentId":4,"time":0,"value":0,"interp":null}}"#
+    );
+    let (d, _) = load(&objs).unwrap();
+    assert_eq!(d.objects[4].reference(props::INTERP), None);
+}
+
+#[test]
+fn rejects_bad_values() {
+    let bad = |f: &str| load(&shape_with(f)).unwrap_err();
+    assert_eq!(
+        load(r#"{"type":"Artboard","id":1.0,"width":1,"height":1}"#).unwrap_err(),
+        FormatError::BadValue { id: 0, field: "id" }
+    );
+    assert_eq!(
+        bad(r#""name":5"#),
+        FormatError::BadValue {
+            id: 2,
+            field: "name"
+        }
+    );
+    assert_eq!(
+        bad(r#""x":1e39"#),
+        FormatError::InvalidNumber { id: 2, field: "x" }
+    );
+    assert!(matches!(
+        bad(r#""x":1e999"#),
+        FormatError::InvalidNumber { .. } | FormatError::Json(_)
+    ));
+    assert_eq!(
+        load(r#"{"type":"Animation","id":2,"duration":1,"loop":"bounce"}"#).unwrap_err(),
+        FormatError::BadValue {
+            id: 2,
+            field: "loop"
+        }
+    );
+    let kp = format!(
+        r#"{ART},{SHAPE}}},{{"type":"Animation","id":3,"duration":1}},{{"type":"KeyedProperty","id":4,"parentId":3,"objectId":2,"property":"nope"}}"#
+    );
+    assert_eq!(
+        load(&kp).unwrap_err(),
+        FormatError::BadValue {
+            id: 4,
+            field: "property"
+        }
+    );
+    let color = format!(
+        r#"{ART},{SHAPE}}},{{"type":"Fill","id":3,"parentId":2}},{{"type":"SolidColor","id":4,"parentId":3,"color":"blue"}}"#
+    );
+    assert_eq!(
+        load(&color).unwrap_err(),
+        FormatError::InvalidColor("blue".into())
+    );
+}
+
+#[test]
+fn rejects_duplicate_property() {
+    assert_eq!(
+        load(&shape_with(r#""x":1,"x":2"#)).unwrap_err(),
+        FormatError::DuplicateProperty { id: 2, field: "x" }
+    );
+}
+
+#[test]
+fn rejects_too_many_objects() {
+    let objs = vec![r#"{"type":"Zz"}"#; 100_001].join(",");
+    assert_eq!(
+        load(&objs).unwrap_err(),
+        FormatError::TooManyObjects(100_001)
+    );
+}
+
+#[test]
+fn rejects_too_large() {
+    let big = vec![b' '; MAX_BYTES + 1];
+    assert!(matches!(
+        from_bytes(&big),
+        Err(FormatError::TooLarge { .. })
+    ));
+}
+
+#[test]
+fn garbage_never_panics() {
+    let mut x: u64 = 0x2545_F491_4F6C_DD1D;
+    let mut next = || {
+        x = x
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (x >> 33) as u32
+    };
+    for _ in 0..1000 {
+        let len = (next() % 200) as usize;
+        let mut bytes: Vec<u8> = (0..len).map(|_| next() as u8).collect();
+        assert!(from_bytes(&bytes).is_err());
+        bytes.insert(0, b'{');
+        assert!(from_bytes(&bytes).is_err());
+    }
+}
+
+#[test]
+fn from_bytes_detects_both() {
+    let d = doc(vec![artboard()]);
+    assert_eq!(from_bytes(&write_binary(&d)).unwrap().0, d);
+    let mut text = b"\n  ".to_vec();
+    text.extend(write_json(&d).as_bytes());
+    assert_eq!(from_bytes(&text).unwrap().0, d);
+    assert_eq!(from_bytes(b"nope").unwrap_err(), FormatError::WrongFormat);
+}
+
+#[test]
+fn field_order_does_not_matter() {
+    let text = r#"{"objects":[{"id":1,"width":200,"height":100,"type":"Artboard"}],"minRuntime":{"major":1,"minor":0},"version":{"major":1,"minor":0},"format":"vbie"}"#;
+    assert_eq!(read_json(text.as_bytes()).unwrap().0, doc(vec![artboard()]));
+}
+
+#[test]
+fn float_text_round_trips() {
+    let mut x: u64 = 0x1234_5678_9abc_def1;
+    let mut next = || {
+        x = x
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (x >> 32) as u32
+    };
+    let mut cases = vec![(-0.0f32).to_bits(), f32::MAX.to_bits(), 1u32];
+    cases.extend((0..10_000).map(|_| next()));
+    for b in cases {
+        let f = f32::from_bits(b);
+        if !f.is_finite() {
+            continue;
+        }
+        let shape = obj(
+            types::SHAPE,
+            &[
+                (props::ID, Value::Id(2)),
+                (props::PARENT_ID, Value::Id(1)),
+                (props::X, Value::Float(f)),
+            ],
+        );
+        let d = doc(vec![artboard(), shape]);
+        let (back, _) = read_json(write_json(&d).as_bytes()).unwrap();
+        let Some(Value::Float(g)) = back.objects[1].get(props::X) else {
+            panic!("x missing");
+        };
+        assert_eq!(g.to_bits(), b);
+    }
+}
+
+#[test]
+fn string_escapes_round_trip() {
+    let name = "Bọ \"x\" \\ é\n";
+    let mut a = artboard();
+    a.properties.push(Property {
+        key: props::NAME,
+        value: Value::String(name.into()),
+    });
+    let d = doc(vec![a]);
+    assert_eq!(read_json(write_json(&d).as_bytes()).unwrap().0, d);
+    assert_eq!(read_binary(&write_binary(&d)).unwrap().0, d);
+}

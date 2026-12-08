@@ -100,7 +100,7 @@ fn read_object(
     let type_key = read_varuint(bytes, pos)?;
     let n = read_varuint(bytes, pos)? as usize;
     check_count(n, bytes, *pos)?;
-    let mut raw: Vec<(u32, &[u8])> = Vec::with_capacity(n);
+    let mut raw: Vec<(u32, &[u8])> = Vec::with_capacity(n.min(4096));
     for _ in 0..n {
         let key = read_varuint(bytes, pos)?;
         let len = read_varuint(bytes, pos)? as usize;
