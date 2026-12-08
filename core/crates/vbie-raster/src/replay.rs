@@ -4,7 +4,8 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 use tiny_skia::{
-    FillRule, LineCap, LineJoin, Mask, Paint, Path, PathBuilder, Pixmap, Shader, Stroke, Transform,
+    FillRule, LineCap, LineJoin, Mask, MaskType, Paint, Path, PathBuilder, Pixmap, Shader, Stroke,
+    Transform,
 };
 use vbie_draw::{Command, Mat2D, StrokeCap, StrokeJoin, StrokeStyle, Verb};
 
@@ -23,7 +24,9 @@ struct Replay {
     target: Pixmap,
     state: State,
     stack: Vec<State>,
-    paths: HashMap<u32, Path>,
+    /// `None` = defined but empty (no tiny-skia geometry): paints skip it,
+    /// a clip to it clips everything.
+    paths: HashMap<u32, Option<Path>>,
 }
 
 pub(crate) fn replay(commands: &[Command], target: Pixmap) -> Pixmap {
@@ -50,10 +53,7 @@ impl Replay {
     fn apply(&mut self, c: &Command) {
         match c {
             Command::DefinePath { id, path } | Command::UpdatePath { id, path } => {
-                match build_path(path) {
-                    Some(p) => self.paths.insert(*id, p),
-                    None => self.paths.remove(id),
-                };
+                self.paths.insert(*id, build_path(path));
             }
             Command::FreePath { id } => {
                 self.paths.remove(id);
@@ -72,7 +72,7 @@ impl Replay {
                 rule,
             } => self.fill(
                 *path_id,
-                *rule,
+                fill_rule(*rule),
                 Some(Shader::SolidColor(paint::color(*argb))),
             ),
             Command::FillLinear {
@@ -81,14 +81,22 @@ impl Replay {
                 start,
                 end,
                 stops,
-            } => self.fill(*path_id, *rule, paint::linear(*start, *end, stops)),
+            } => self.fill(
+                *path_id,
+                fill_rule(*rule),
+                paint::linear(*start, *end, stops),
+            ),
             Command::FillRadial {
                 path_id,
                 rule,
                 center,
                 radius,
                 stops,
-            } => self.fill(*path_id, *rule, paint::radial(*center, *radius, stops)),
+            } => self.fill(
+                *path_id,
+                fill_rule(*rule),
+                paint::radial(*center, *radius, stops),
+            ),
             Command::Stroke {
                 path_id,
                 style,
@@ -115,40 +123,47 @@ impl Replay {
             return;
         };
         let ts = self.state.ctm.pre_concat(transform(m));
-        match &mut self.state.clip {
-            Some(mask) => Rc::make_mut(mask).intersect_path(path, rule, true, ts),
-            None => {
-                let Some(mut mask) = Mask::new(self.target.width(), self.target.height()) else {
-                    return;
-                };
+        match (path, &mut self.state.clip) {
+            (Some(path), Some(mask)) => Rc::make_mut(mask).intersect_path(path, rule, true, ts),
+            (Some(path), None) => {
+                let mut mask = self.empty_mask();
                 mask.fill_path(path, rule, true, ts);
                 self.state.clip = Some(Rc::new(mask));
             }
+            // An empty path clips everything.
+            (None, _) => self.state.clip = Some(Rc::new(self.empty_mask())),
         }
     }
 
-    fn fill(&mut self, id: u32, rule: vbie_draw::FillRule, shader: Option<Shader<'static>>) {
-        let (Some(path), Some(shader)) = (self.paths.get(&id), shader) else {
+    /// Fully clipped mask the size of the target (infallible, unlike `Mask::new`).
+    fn empty_mask(&self) -> Mask {
+        let mut mask = Mask::from_pixmap(self.target.as_ref(), MaskType::Alpha);
+        mask.clear();
+        mask
+    }
+
+    fn fill(&mut self, id: u32, rule: FillRule, shader: Option<Shader<'static>>) {
+        let (Some(Some(path)), Some(shader)) = (self.paths.get(&id), shader) else {
             return;
         };
         let (ctm, clip) = (self.state.ctm, self.state.clip.as_deref());
-        self.target
-            .fill_path(path, &aa(shader), fill_rule(rule), ctm, clip);
+        self.target.fill_path(path, &aa(shader), rule, ctm, clip);
     }
 
     fn stroke(&mut self, id: u32, style: &StrokeStyle, shader: Option<Shader<'static>>) {
         if style.thickness.is_nan() || style.thickness <= 0.0 {
             return;
         }
-        let (Some(path), Some(shader)) = (self.paths.get(&id), shader) else {
+        let (Some(Some(path)), Some(shader)) = (self.paths.get(&id), shader) else {
             return;
         };
         let stroke = Stroke {
             width: style.thickness,
-            miter_limit: if style.miter_limit.is_nan() {
-                4.0
-            } else {
+            // Non-finite → 4, finite < 1 → 1.
+            miter_limit: if style.miter_limit.is_finite() {
                 style.miter_limit.max(1.0)
+            } else {
+                4.0
             },
             line_cap: match style.cap {
                 StrokeCap::Butt => LineCap::Butt,
@@ -187,8 +202,8 @@ fn fill_rule(rule: vbie_draw::FillRule) -> FillRule {
     }
 }
 
-/// Built up to the first verb lacking points; `None` (no drawable geometry)
-/// makes the id unknown.
+/// Built up to the first verb lacking points; `None` = no drawable geometry
+/// (e.g. a lone move, or bounds overflowing f32).
 fn build_path(p: &vbie_draw::Path) -> Option<Path> {
     let mut pts = p.points.iter().copied();
     let mut b = PathBuilder::new();

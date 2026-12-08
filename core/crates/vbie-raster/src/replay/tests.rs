@@ -1,3 +1,5 @@
+mod state;
+
 use crate::{RasterError, render};
 use tiny_skia::Pixmap;
 use vbie_draw::{
@@ -84,8 +86,9 @@ fn linear_gradient_pads_and_interpolates_unpremultiplied() {
     let p = linear_strip(&[stop(0.0, 0x00ff0000), stop(1.0, 0xff0000ff)]);
     assert_eq!(px(&p, 10, 0), [0, 0, 0, 0]);
     assert_eq!(px(&p, 90, 0), [0, 0, 255, 255]);
-    let red = px(&p, 50, 0)[0];
-    assert!((60..=68).contains(&red), "red {red}");
+    // t = 0.51: unpremultiplied (125, 0, 130, 130) → premultiplied red 64
+    // (premultiplied interpolation would give 0).
+    assert_eq!(px(&p, 50, 0), [64, 0, 67, 130]);
 }
 
 #[test]
@@ -133,22 +136,18 @@ fn stroke_takes_gradient_paint() {
         stops: stops.clone(),
     };
     let p = stroked_line(&style(4.0, StrokeCap::Butt), &linear);
-    let ([r0, _, b0, _], [r1, _, b1, _]) = (px(&p, 5, 10), px(&p, 14, 10));
-    assert!(
-        r0 > 200 && b0 < 50 && r1 < 50 && b1 > 200,
-        "{r0} {b0} {r1} {b1}"
-    );
+    // x 5.5 → t 0.05, x 14.5 → t 0.95.
+    assert_eq!(px(&p, 5, 10), [242, 0, 13, 255]);
+    assert_eq!(px(&p, 14, 10), [13, 0, 242, 255]);
     let radial = Paint::Radial {
         center: [5.0, 10.0],
         radius: 10.0,
         stops,
     };
     let p = stroked_line(&style(4.0, StrokeCap::Butt), &radial);
-    let ([r0, _, b0, _], [r1, _, b1, _]) = (px(&p, 5, 10), px(&p, 14, 10));
-    assert!(
-        r0 > 200 && b0 < 50 && r1 < 50 && b1 > 200,
-        "{r0} {b0} {r1} {b1}"
-    );
+    // (5.5, 10.5) → t 0.071, (14.5, 10.5) → t 0.951.
+    assert_eq!(px(&p, 5, 10), [237, 0, 18, 255]);
+    assert_eq!(px(&p, 14, 10), [12, 0, 243, 255]);
 }
 
 #[test]
@@ -225,7 +224,7 @@ fn short_points_path_builds_prefix() {
     assert_eq!(px(&p, 18, 5)[3], 255);
     assert_eq!(px(&p, 2, 17)[3], 0);
 
-    // A path with no drawable geometry is an unknown id.
+    // A path with no drawable geometry is defined but empty: paints skip it.
     let mut e = Encoder::new();
     e.define_path(1, &rect_at(10.0, 10.0, 20.0, 20.0));
     let moves_only = Path {
@@ -280,10 +279,10 @@ fn hostile_values_are_skipped_or_clamped() {
     assert_eq!(stroke_corner(0.5, StrokeJoin::Miter).data(), bevel.data());
     let miter = stroke_corner(4.0, StrokeJoin::Miter);
     assert_ne!(miter.data(), bevel.data());
-    assert_eq!(
-        stroke_corner(f32::NAN, StrokeJoin::Miter).data(),
-        miter.data()
-    );
+    for limit in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        let data = stroke_corner(limit, StrokeJoin::Miter);
+        assert_eq!(data.data(), miter.data(), "{limit}");
+    }
     assert_ne!(stroke_corner(1.0, StrokeJoin::Round).data(), bevel.data());
 }
 
@@ -323,5 +322,81 @@ fn size_and_decode_errors() {
         }
         .to_string(),
         "size 0x10 is outside 1..=8192"
+    );
+}
+
+const BLUE_PX: [u8; 4] = [0x3b, 0x5b, 0xdb, 0xff];
+
+#[test]
+fn empty_path_clips_everything() {
+    let lone_move = Path {
+        verbs: vec![Verb::Move, Verb::Line],
+        points: vec![[0.0, 0.0]],
+    };
+    // Bounds wider than f32::MAX.
+    let huge = Path {
+        verbs: vec![Verb::Move, Verb::Line, Verb::Line, Verb::Close],
+        points: vec![[-3e38, -3e38], [3e38, -3e38], [3e38, 3e38]],
+    };
+    for empty in [lone_move, huge] {
+        for clip_first in [false, true] {
+            let mut e = Encoder::new();
+            e.define_path(1, &rect_at(10.0, 10.0, 20.0, 20.0));
+            e.define_path(2, &empty);
+            e.save();
+            if clip_first {
+                e.clip_path(1, FillRule::NonZero, Mat2D::IDENTITY);
+            }
+            e.clip_path(2, FillRule::NonZero, Mat2D::IDENTITY);
+            e.fill_solid(1, BLUE, FillRule::NonZero);
+            e.stroke(2, &style(4.0, StrokeCap::Butt), &Paint::Solid(BLUE));
+            assert!(blank(&draw(&e, 20, 20)), "{empty:?} {clip_first}");
+            e.restore();
+            e.fill_solid(1, BLUE, FillRule::NonZero);
+            assert_eq!(px(&draw(&e, 20, 20), 10, 10), BLUE_PX);
+        }
+    }
+}
+
+#[test]
+fn degenerate_gradients_are_a_solid_of_the_last_stop() {
+    // Unsorted on purpose: the last stop after sorting is blue.
+    let stops = [stop(1.0, 0xff0000ff), stop(0.0, 0xffff0000)];
+    for radius in [1.0 / 65536.0, 1.0 / 32768.0] {
+        let mut e = Encoder::new();
+        e.define_path(1, &rect_at(10.0, 10.0, 20.0, 20.0));
+        e.fill_radial(1, FillRule::NonZero, [10.0, 10.0], radius, &stops);
+        let p = draw(&e, 20, 20);
+        assert_eq!(px(&p, 10, 10), [0, 0, 255, 255], "{radius}");
+        assert_eq!(px(&p, 0, 0), [0, 0, 255, 255], "{radius}");
+    }
+    let mut e = Encoder::new();
+    e.define_path(1, &rect_at(10.0, 10.0, 20.0, 20.0));
+    e.fill_linear(1, FillRule::NonZero, [5.0, 5.0], [5.0, 5.0], &stops);
+    let p = draw(&e, 20, 20);
+    assert_eq!(px(&p, 0, 0), [0, 0, 255, 255]);
+    assert_eq!(px(&p, 19, 19), [0, 0, 255, 255]);
+}
+
+#[test]
+fn stops_are_stable_sorted_by_clamped_position() {
+    let (red, blue) = (0xffff0000, 0xff0000ff);
+    let want = linear_strip(&[
+        stop(0.0, red),
+        stop(0.5, red),
+        stop(0.5, blue),
+        stop(1.0, blue),
+    ]);
+    let shuffled = [
+        stop(1.0, blue),
+        stop(0.5, red),
+        stop(0.5, blue),
+        stop(0.0, red),
+    ];
+    assert_eq!(linear_strip(&shuffled).data(), want.data());
+    let clamped = linear_strip(&[stop(5.0, blue), stop(-1.0, red)]);
+    assert_eq!(
+        clamped.data(),
+        linear_strip(&[stop(0.0, red), stop(1.0, blue)]).data()
     );
 }
