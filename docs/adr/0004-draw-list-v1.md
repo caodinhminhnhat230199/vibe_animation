@@ -36,7 +36,7 @@ Enum bytes: verb Move 0, Line 1, Cubic 2, Close 3; rule nonzero 0, evenodd 1; ca
 
 ### Debug text
 
-One line per command, numbers with 3 decimals (round half away from zero, never `-0.000`):
+One line per command, numbers with 3 decimals: `n = round_half_away_from_zero(f64(v) × 1000)`, clamped to `±(2^53 − 1)` (NaN → 0), printed as `n / 1000` `.` `n % 1000` (3 digits); `n == 0` prints `0.000`, never `-0.000`. The clamp keeps every value an exact integer in all three languages (TS numbers are f64); a draw list holds only finite values, so it only shows on hand-made buffers. Rust implements the clamp in P1b; TS and Dart follow in P1c, and the huge-value vectors in the `vbie-draw` debug tests then move to `fixtures/debug-num-vectors.txt`:
 
 ```
 DEFINE_PATH <id> <verbs and points>
@@ -71,7 +71,8 @@ TRANSFORM fit
   node* (artboard children, file order)
 RESTORE
 
-node = skip if opacity <= 0
+node = skip with its subtree if opacity <= 0, if its local matrix is not finite,
+       or if fit·world (composed in f32, as the platform composes it) is not finite
        SAVE, TRANSFORM local, CLIP_PATH* (ClipPath children, file order),
        [LAYER_BEGIN opacity blend], body, [LAYER_END], RESTORE
 body: Group -> child nodes in file order; Shape -> its Fill/Stroke paints in file order;
@@ -82,12 +83,21 @@ Paint alpha folding: `a' = clamp(round_half_away(a × factor), 0, 255)` on each 
 
 ### Replay contract for P1c (fixtures and goldens)
 
-`fixtures/golden/contract/drawlist.{bin,txt}` is the byte-level contract every decoder (TS, Dart) must reproduce. `fixtures/<name>.vbie.json` for `bounce, groups, shapes, paint, clip, images, effects, animation, kitchen-sink` each have `fixtures/golden/<name>/{t,s}{0000,0250,0500,1000}.{bin,txt}`:
+`fixtures/golden/contract/drawlist.{bin,txt}` is the byte-level contract every decoder (TS, Dart) must reproduce. `fixtures/<name>.vbie.json` for `bounce, groups, shapes, paint, clip, images, effects, animation, kitchen-sink` each have `fixtures/golden/<name>/{t,s}{0000,0250,0500,1000}.{bin,txt}` for their first artboard, and `fixtures/golden/kitchen-sink-B/` holds the same frames for the kitchen-sink artboard `B` (`Instance::new(file, Some("B"), None)`):
 
 - `t####`: a fresh instance advanced by the time, then drawn once (carries path and image definitions).
 - `s####`: one instance advanced in sequence through 0, 0.25, 0.5, 1.0 and drawn at each stop, so later frames carry `UPDATE_PATH` / `FREE_PATH` and no definitions.
 
-Goldens are written only by `VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-runtime --test golden`, never by hand. `fixtures/kitchen-sink.vbie` is the binary form of the kitchen-sink JSON (made with `vbie convert`); its two artboards exercise artboard selection.
+Goldens are written only by `VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-runtime --test golden`, never by hand. `fixtures/kitchen-sink.vbie` is the binary form of the kitchen-sink JSON (made with `vbie convert`); its two artboards (`Main`, `B`, both with goldens) exercise artboard selection.
+
+Replay rules (normative; every platform implements them the same way):
+
+- **Paths**: `DEFINE_PATH` on a known id replaces its geometry. `UPDATE_PATH` on an unknown id acts as `DEFINE_PATH`. `FREE_PATH` on an unknown id is a no-op. `FILL_*`, `STROKE` or `CLIP_PATH` referencing an unknown or freed id is skipped.
+- **Images**: decoding is asynchronous; until an image is decoded, `IMAGE` for its id is skipped (it draws on a later frame). A decode failure, or `IMAGE` with an unknown id, is skipped. `DEFINE_IMAGE` on a known id replaces it. `IMAGE` stretches the full image to its rect. Sampling is bilinear, clamp-to-edge, without mipmaps. JPEG EXIF orientation is ignored.
+- **Gradients**: spread is pad. Colors interpolate in unpremultiplied sRGB. Radial gradients have inner radius 0 and the focal point at the center. Gradient geometry is in the space of the current transform.
+- **Layers**: `LAYER_BEGIN` starts a transparent offscreen layer that inherits the current transform and clip. `LAYER_END` composites it with its opacity and blend mode (W3C Compositing and Blending separable formulas, source-over) through the clip that was active at `LAYER_BEGIN`.
+- **Clips**: anti-aliased. `CLIP_PATH` intersects with the current clip; `RESTORE` (or `LAYER_END`) restores it.
+- **Transforms**: the platform never receives a matrix whose composition with the current transform is not finite. The core skips the subtree instead (frame structure above, Call 12).
 
 ### Calls (decisions the P1b plan made)
 
@@ -102,11 +112,11 @@ Goldens are written only by `VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-runtime --t
 9. **Blend mode** lives on Shape only and is expressed with `LAYER_BEGIN(opacity, blend)`. Paint opcodes carry no blend byte.
 10. **Opacity rule**: a node opens a layer when `blendMode != normal`, or when its opacity is < 1 and it has more than one drawable (one Fill or Stroke on a Shape that has geometry, or one Image). When a node opens a layer, the layer opacity is the inherited factor × the node opacity and the factor inside resets to 1. Otherwise the node opacity multiplies the inherited factor, which is folded into paint alpha or IMAGE opacity. A node whose opacity is <= 0 is skipped with its subtree.
 11. **Origin** `originX/originY` are in local units: `local = T(x,y)·R(rotation)·S(scaleX,scaleY)·T(-originX,-originY)`. When both are 0 the matrix is exactly `Mat2D::from_trs`.
-12. **Clip** emits `CLIP_PATH` after the clipped node's `TRANSFORM`. It carries the source path's matrix relative to the current CTM, `W⁻¹·S` in artboard space, computed in f64. If `W` is singular, the source path is empty, or the matrix is not finite, the node's subtree is skipped. A source Shape in another artboard makes the ClipPath ignored. The source draws normally, so a Shape without paint is a pure clip.
+12. **Clip** emits `CLIP_PATH` after the clipped node's `TRANSFORM`. It carries the source path's matrix relative to the current CTM, `W⁻¹·S` in artboard space. `W` and `S` are world matrices composed in f32 (parent × local); only `W⁻¹·S` is computed in f64 and cast once. If `W` is singular, the source path is empty, or the matrix or its product with the current CTM (f32) is not finite, the node's subtree is skipped. A source Shape in another artboard makes the ClipPath ignored. The source draws normally, so a Shape without paint is a pure clip.
 13. **Gradients are normalized in the core**: stops are sorted by position (stable) and clamped to [0, 1]. 0 stops: the paint is skipped. 1 stop: solid in that color. Degenerate geometry (linear `start == end`, radial `radius <= 0`): solid in the last stop's color. A platform therefore always gets >= 2 stops.
-14. **Path lifecycle**: a path is DEFINEd when it first becomes non-empty and UPDATEd when its geometry changes. It is FREEd when its geometry becomes empty (zero verbs), and paint ops on an empty path are skipped. Replay contract: `UPDATE_PATH` on an unknown id behaves like `DEFINE_PATH`; `FREE_PATH` on an unknown id is a no-op.
-15. **Path effects** apply to Strokes only (the first `TrimPath` and the first `Dash` child; extra ones are ignored), trim first, then dash. Flattening tolerance is 0.1 local units (`FLATTEN_TOLERANCE`). At most 10 000 dashes per path (`MAX_DASHES`); beyond that the path is drawn undashed. The dash estimate is `(ceil(len / sum) + 1) × pairs`, so the cap holds exactly.
-16. **Spring is normalized**: the segment's normalized time `t ∈ [0,1]` is the spring time in seconds, whatever the keyframe spacing. Spring: `w0 = sqrt(k/m)`, `z = c / (2 sqrt(k m))`; under-damped `x = 1 - e^(-z w0 t) (cos(wd t) + z w0 / wd · sin(wd t))` with `wd = w0 sqrt(1 - z²)`; critically damped `x = 1 - e^(-w0 t)(1 + w0 t)`; over-damped from the two real roots. **Elastic** uses Penner's formulas: `out(t) = a · 2^(-10 t) · sin((t - s) · 2π / p) + 1` with `a = max(amplitude, 1)`, `s = p / 2π · asin(1/a)`; ease-in is `1 - out(1 - t)`, ease-in-out joins the halves at 0.5. Both return 0 for `t <= 0` and 1 for `t >= 1`.
+14. **Path lifecycle**: a path is DEFINEd when it first becomes non-empty and UPDATEd when its geometry changes. It is FREEd when its geometry becomes empty (zero verbs), and paint ops on an empty path are skipped. A generated path with a non-finite point (finite inputs can overflow, e.g. a vertex plus its handle at 3e38) is empty. Replay contract: `UPDATE_PATH` on an unknown id behaves like `DEFINE_PATH`; `FREE_PATH` on an unknown id is a no-op.
+15. **Path effects** apply to Strokes only (the first `TrimPath` and the first `Dash` child; extra ones are ignored), trim first, then dash. Flattening tolerance is 0.1 local units (`FLATTEN_TOLERANCE`). At most 10 000 dashes per path (`MAX_DASHES`); beyond that the path is drawn undashed. The dash estimate is `(ceil(len / sum) + 1) × pairs`, so the cap holds exactly. At most 2 000 000 generated points per artboard per pose (`MAX_POINTS_PER_ARTBOARD`), base and effect paths counted in id order; a path that would take the total past it is generated empty (FREEd, its paints skipped), and an effect whose base was emptied is empty. Zero-length dash segments are dropped, so a dotted line (`0` on, gap off, round cap) draws nothing; that is a known limitation.
+16. **Spring is normalized**: the segment's normalized time `t ∈ [0,1]` is the spring time in seconds, whatever the keyframe spacing. Spring: `w0 = sqrt(k/m)`, `z = c / (2 sqrt(k m))`; under-damped `x = 1 - e^(-z w0 t) (cos(wd t) + z w0 / wd · sin(wd t))` with `wd = w0 sqrt(1 - z²)`; critically damped `x = 1 - e^(-w0 t)(1 + w0 t)`; over-damped from the two real roots. **Elastic** uses Penner's formulas: `out(t) = a · 2^(-10 t) · sin((t - s) · 2π / p) + 1` with `a = max(amplitude, 1)`, `s = p / 2π · asin(1/a)`; ease-in is `1 - out(1 - t)`, ease-in-out joins the halves at 0.5. Both return 0 for `t <= 0` and 1 for `t >= 1`. Spring fallbacks: mass or stiffness <= 0 or non-finite gives linear easing; a negative or non-finite damping counts as 0.
 17. **Speed** multiplies `dt`. A non-positive speed means no playback; there is no reverse play in P1b.
 18. **Images**: image id = 1-based index of the `ImageAsset` in file order (file-global). `DEFINE_IMAGE` is sent on the first draw and after `invalidate_paths`, only for assets that an Image in the drawn artboard references. An Image draws centered: rect `(-w/2, -h/2, w, h)`.
 19. **Not animatable**: `uint`, `enum`, `bool` and `string` properties (e.g. `points`). A KeyedProperty on them is ignored, and so is one whose keyframe kind does not match the property kind.
@@ -114,13 +124,13 @@ Goldens are written only by `VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-runtime --t
 
 ### Controller rulings and known limitations
 
-- **Determinism**: transcendental math in geometry and interpolators (`sin`, `cos`, `exp`, `powf`, `asin`, `sqrt` of non-squares) runs in f64 and is cast to f32 once, so macOS-generated goldens match Linux CI. Correctly rounded ops like `sqrt` may stay f32. Every value written to a draw list is finite.
+- **Determinism**: transcendental math in geometry and interpolators (`sin`, `cos`, `exp`, `powf`, `asin`, `sqrt` of non-squares) runs in f64 and is cast to f32 once, so macOS-generated goldens match Linux CI. Correctly rounded ops like `sqrt` may stay f32; lengths are `sqrt(dx² + dy²)` in f64 cast once, never libm `hypot`. Every value written to a draw list is finite.
 - **Dash at a closed contour's start is unjoined**: a dash crossing the start point of a closed contour is emitted as two subpaths, so round and square caps show a seam. This differs from Skia's `SkDashPath`; revisit in P1c if image goldens against a reference disagree.
 - **Sequential multi-contour trim**: the wrapped part starts with a new `M`; only a single closed contour continues the subpath. Several contours with a wrap show a seam cap.
 - **`MAX_DEPTH` 256**: nodes nested deeper are dropped (stack safety on hostile files).
 - **`MAX_POINTS` 1024**: Polygon and Star clamp the vertex count; larger counts render as 1024.
 - **Opacity** is clamped to [0, 1] in the emitter.
-- **Non-finite fallbacks**: non-finite gradient geometry gives a solid of the last stop; a NaN stop position becomes 0; a non-finite stroke thickness skips the stroke; a non-finite `miterLimit` becomes 4.
+- **Non-finite fallbacks**: non-finite gradient geometry gives a solid of the last stop; a NaN stop position becomes 0; a non-finite stroke thickness skips the stroke; a non-finite `miterLimit` becomes 4 and one below 1 becomes 1 (Canvas2D ignores values <= 0); a path with a non-finite point is empty; a node whose local or composed matrix is not finite is skipped with its subtree.
 - **Inexpressible artboard-level clip** (singular, empty or non-finite): the frame holds only definitions (`DEFINE_*` / `UPDATE_*` / `FREE_*`), no scene and no fit `SAVE` / `RESTORE`; nothing would be visible anyway.
 - **Cost of these calls**: they were accepted as rulings without a separate design round and are listed here for later revision; changing one after the first release is a format evolution under ADR-0003.
 
