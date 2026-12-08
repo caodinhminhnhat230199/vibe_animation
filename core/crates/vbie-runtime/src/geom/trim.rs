@@ -148,6 +148,33 @@ mod tests {
         );
     }
 
+    fn two_rects() -> Path {
+        let mut p = Path::rect(100., 50.);
+        let mut q = Path::rect(100., 50.);
+        q.points.iter_mut().for_each(|pt| pt[0] += 200.);
+        p.verbs.extend(q.verbs);
+        p.points.extend(q.points);
+        p
+    }
+
+    #[test]
+    fn synchronized_wrap_continues_each_closed_contour() {
+        assert_eq!(
+            d(trim(&two_rects(), 0., 0.5, 0.9, Synchronized)),
+            "M -50.000 5.000 L -50.000 -25.000 L 50.000 -25.000 L 50.000 -5.000 \
+             M 150.000 5.000 L 150.000 -25.000 L 250.000 -25.000 L 250.000 -5.000"
+        );
+    }
+
+    #[test]
+    fn sequential_multi_contour_wrap_starts_with_move() {
+        assert_eq!(
+            d(trim(&two_rects(), 0., 0.5, 0.75, Sequential)),
+            "M 250.000 25.000 L 150.000 25.000 L 150.000 -25.000 \
+             M -50.000 -25.000 L 50.000 -25.000 L 50.000 25.000"
+        );
+    }
+
     #[test]
     fn trim_cubic_stays_cubic() {
         let q = Path {

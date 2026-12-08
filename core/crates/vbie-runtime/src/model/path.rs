@@ -1,15 +1,39 @@
 use vbie_draw::Path;
+use vbie_schema::TrimMode;
 
 use crate::geom;
 
 pub(crate) struct PathDef {
     pub id: u32,
     pub source: PathSource,
+    /// Every float slot `generate` reads; an effect path includes its base's inputs.
+    pub inputs: Vec<usize>,
 }
 
 pub(crate) enum PathSource {
     /// A Shape's geometry children, file order.
     Geometry(Vec<GeomDef>),
+    /// A Stroke's effects on its Shape's path (`base` indexes `ArtboardDef::paths`):
+    /// trim first, then dash (Call 15).
+    Effect {
+        base: usize,
+        trim: Option<TrimDef>,
+        dash: Option<DashDef>,
+    },
+}
+
+/// Float slots of a TrimPath.
+pub(crate) struct TrimDef {
+    pub start: usize,
+    pub end: usize,
+    pub offset: usize,
+    pub mode: TrimMode,
+}
+
+/// Float slots of a Dash: its offset and its DashSegment lengths, file order.
+pub(crate) struct DashDef {
+    pub offset: usize,
+    pub lengths: Vec<usize>,
 }
 
 /// Geometry with float-slot inputs.
@@ -58,9 +82,42 @@ fn size(floats: &[f32], slot: usize) -> f32 {
     floats[slot].max(0.0)
 }
 
-/// The path of `def` for the current slot values; geometry is concatenated in order.
-pub(crate) fn generate(def: &PathDef, floats: &[f32]) -> Path {
-    let PathSource::Geometry(geoms) = &def.source;
+impl GeomDef {
+    /// The float slots this geometry reads.
+    pub fn inputs(&self) -> Vec<usize> {
+        match self {
+            &GeomDef::Rect { w, h, r } | &GeomDef::Polygon { w, h, r, .. } => vec![w, h, r],
+            &GeomDef::Ellipse { w, h } => vec![w, h],
+            &GeomDef::Star { w, h, r, inner, .. } => vec![w, h, r, inner],
+            GeomDef::Points { vertices, .. } => vertices
+                .iter()
+                .flat_map(|v| [v.x, v.y, v.in_x, v.in_y, v.out_x, v.out_y])
+                .collect(),
+        }
+    }
+}
+
+/// The path of `def` for the current slot values. `done` holds the paths of lower
+/// ids, already generated for these values (an effect reads its base there).
+pub(crate) fn generate(def: &PathDef, floats: &[f32], done: &[Path]) -> Path {
+    match &def.source {
+        PathSource::Geometry(geoms) => geometry(geoms, floats),
+        PathSource::Effect { base, trim, dash } => {
+            let mut p = done.get(*base).cloned().unwrap_or_default();
+            if let Some(t) = trim {
+                p = geom::trim(&p, floats[t.start], floats[t.end], floats[t.offset], t.mode);
+            }
+            if let Some(d) = dash {
+                let lengths: Vec<f32> = d.lengths.iter().map(|&i| floats[i]).collect();
+                p = geom::dash(&p, &lengths, floats[d.offset]);
+            }
+            p
+        }
+    }
+}
+
+/// Geometry concatenated in order.
+fn geometry(geoms: &[GeomDef], floats: &[f32]) -> Path {
     let mut out = Path::default();
     for g in geoms {
         let p = match g {
@@ -118,8 +175,9 @@ mod tests {
                 GeomDef::Rect { w: 0, h: 1, r: 2 },
                 GeomDef::Rect { w: 2, h: 0, r: 2 },
             ]),
+            inputs: vec![0, 1, 2],
         };
-        let p = generate(&def, &[4.0, -6.0, -1.0]);
+        let p = generate(&def, &[4.0, -6.0, -1.0], &[]);
         assert_eq!(p.verbs.len(), 10);
         assert_eq!(p.points[..4], [[-2., 0.], [2., 0.], [2., 0.], [-2., 0.]]);
         assert_eq!(p.points[4..], [[0., -2.], [0., -2.], [0., 2.], [0., 2.]]);

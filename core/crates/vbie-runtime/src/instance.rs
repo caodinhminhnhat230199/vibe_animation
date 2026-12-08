@@ -2,12 +2,12 @@
 
 use std::sync::Arc;
 
-use vbie_draw::{Encoder, Path};
+use vbie_draw::Encoder;
 
 use crate::animation::{AnimationPlayer, KeyValue, Target};
 use crate::emit::draw_scene;
 use crate::fit::{Viewport, fit_matrix};
-use crate::model::path::generate;
+use crate::path_cache::PathCache;
 use crate::{File, RuntimeError};
 
 pub struct Instance {
@@ -18,9 +18,8 @@ pub struct Instance {
     /// Animated copies of the artboard's float and color slots.
     floats: Vec<f32>,
     colors: Vec<u32>,
-    /// Geometry per path id − 1, generated from the base values.
-    paths: Vec<Path>,
-    paths_sent: bool,
+    paths: PathCache,
+    images_sent: bool,
 }
 
 impl Instance {
@@ -48,7 +47,8 @@ impl Instance {
             .and_then(|i| board.animations.get(i))
             .map(|a| AnimationPlayer::new(a.duration, a.loop_mode));
         let floats = board.slots.floats.clone();
-        let paths = board.paths.iter().map(|p| generate(p, &floats)).collect();
+        let props = animation.map_or(&[][..], |a| &board.animations[a].props);
+        let paths = PathCache::new(&board.paths, &floats, props);
         let mut inst = Instance {
             file: file.clone(),
             artboard: idx,
@@ -57,7 +57,7 @@ impl Instance {
             colors: board.slots.colors.clone(),
             floats,
             paths,
-            paths_sent: false,
+            images_sent: false,
         };
         inst.apply_animation();
         Ok(inst)
@@ -77,33 +77,38 @@ impl Instance {
     }
 
     /// Replaces the contents of `out` with this frame's draw list. A view or
-    /// artboard that cannot be fitted yields an empty list and keeps the
-    /// paths marked as unsent.
+    /// artboard that cannot be fitted yields an empty list and leaves the path
+    /// and image state as it was.
     pub fn draw(&mut self, view: Viewport, out: &mut Encoder) {
         out.clear();
         let board = &self.file.artboards[self.artboard];
         let Some(fit) = fit_matrix(board.width, board.height, view) else {
             return;
         };
-        if !self.paths_sent {
-            for (def, path) in board.paths.iter().zip(&self.paths) {
-                if !path.verbs.is_empty() {
-                    out.define_path(def.id, path);
-                }
-            }
+        self.paths.emit(&board.paths, out);
+        if !self.images_sent {
             for &id in &board.images {
                 if let Some((mime, bytes)) = self.file.assets.get(id as usize - 1) {
                     out.define_image(id, *mime, bytes);
                 }
             }
-            self.paths_sent = true;
+            self.images_sent = true;
         }
-        draw_scene(board, fit, &self.floats, &self.colors, &self.paths, out);
+        draw_scene(
+            board,
+            fit,
+            &self.floats,
+            &self.colors,
+            self.paths.paths(),
+            out,
+        );
     }
 
-    /// Forces the next `draw` to resend every `DEFINE_PATH` and `DEFINE_IMAGE`.
+    /// Forces the next `draw` to resend every `DEFINE_PATH` (current geometry)
+    /// and `DEFINE_IMAGE`.
     pub fn invalidate_paths(&mut self) {
-        self.paths_sent = false;
+        self.paths.invalidate();
+        self.images_sent = false;
     }
 
     fn apply_animation(&mut self) {
@@ -111,7 +116,8 @@ impl Instance {
             return;
         };
         let t = p.time();
-        for prop in &self.file.artboards[self.artboard].animations[a].props {
+        let board = &self.file.artboards[self.artboard];
+        for prop in &board.animations[a].props {
             match (prop.target, prop.sample(t)) {
                 // Extreme overshoot can leave f32 range; keep the last finite value.
                 (Target::Float(i), Some(KeyValue::Float(v))) if v.is_finite() => {
@@ -121,6 +127,7 @@ impl Instance {
                 _ => {}
             }
         }
+        self.paths.regenerate(&board.paths, &self.floats);
     }
 }
 
@@ -301,10 +308,10 @@ mod tests {
     }
 
     #[test]
-    fn unanimated_property_is_ignored() {
+    fn keyed_rect_width_changes_path() {
         let base = std::str::from_utf8(FIXTURE).unwrap();
         let extra = r#",
-            {"type":"KeyedProperty","id":20,"parentId":6,"objectId":2,"property":"width"},
+            {"type":"KeyedProperty","id":20,"parentId":6,"objectId":3,"property":"width"},
             {"type":"Keyframe","id":21,"parentId":20,"time":0,"value":1},
             {"type":"Keyframe","id":22,"parentId":20,"time":1,"value":99}
           ]
@@ -315,11 +322,11 @@ mod tests {
             let mut i =
                 Instance::new(Arc::new(File::from_json(bytes).unwrap()), None, None).unwrap();
             i.advance(0.5);
-            let mut e = Encoder::new();
-            i.draw(VIEW, &mut e);
-            e.as_bytes().to_vec()
+            vbie_draw::debug_dump(&draw(&mut i, VIEW))
         };
-        assert_eq!(frame(json.as_bytes()), frame(FIXTURE));
+        let keyed = frame(json.as_bytes());
+        assert!(keyed.contains("DEFINE_PATH 1 M -25.000 -25.000"), "{keyed}");
+        assert_ne!(keyed, frame(FIXTURE));
     }
 
     #[test]

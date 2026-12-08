@@ -6,9 +6,12 @@ use vbie_draw::{
     StrokeStyle,
 };
 
+mod clip;
+
 use crate::model::artboard::ArtboardDef;
 use crate::model::paint::{PaintKind, PaintSource, StopDef};
-use crate::model::scene::{ClipDef, NodeKind, local_matrix};
+use crate::model::scene::{NodeKind, local_matrix};
+use clip::world_transforms;
 
 /// Current animated values and generated paths of one instance.
 struct Frame<'a> {
@@ -18,19 +21,6 @@ struct Frame<'a> {
     paths: &'a [Path],
     /// Artboard-space transform per node; empty when no clip needs it.
     worlds: Vec<Mat2D>,
-}
-
-/// Artboard-space transform (fit excluded) of every node, `board.nodes` order.
-pub(crate) fn world_transforms(board: &ArtboardDef, floats: &[f32]) -> Vec<Mat2D> {
-    let mut out = vec![Mat2D::IDENTITY; board.nodes.len()];
-    let mut stack: Vec<(usize, Mat2D)> =
-        board.roots.iter().map(|&r| (r, Mat2D::IDENTITY)).collect();
-    while let Some((i, parent)) = stack.pop() {
-        let n = &board.nodes[i];
-        out[i] = parent * local_matrix(floats, &n.transform);
-        stack.extend(n.children.iter().map(|&c| (c, out[i])));
-    }
-    out
 }
 
 pub(crate) fn draw_scene(
@@ -182,22 +172,6 @@ fn stroke_style(
 }
 
 impl Frame<'_> {
-    /// `(path id, rule, W⁻¹·S)` per clip, where `world` is `W` of the clipped node
-    /// and `S` the source's world matrix. `None` when `W` is singular, a source path
-    /// is empty or a matrix is not finite: the clipped subtree is skipped.
-    fn clip_ops(&self, clips: &[ClipDef], world: Mat2D) -> Option<Vec<(u32, FillRule, Mat2D)>> {
-        clips
-            .iter()
-            .map(|c| {
-                if self.paths[c.path].verbs.is_empty() {
-                    return None;
-                }
-                let m = world.relative(self.worlds[c.source_node])?;
-                Some((self.board.paths[c.path].id, c.rule, m))
-            })
-            .collect()
-    }
-
     /// `factor` is the inherited opacity folded into paint alpha.
     fn node(&self, i: usize, factor: f32, out: &mut Encoder) {
         let n = &self.board.nodes[i];

@@ -28,10 +28,11 @@ pub(crate) fn dash(path: &Path, lengths: &[f32], offset: f32) -> Path {
         return path.clone();
     }
     let contours = measure(path);
+    // A phase can split one dash over the contour start, hence the + 1 per contour.
     let pairs = (pattern.len() / 2) as f64;
     let count: f64 = contours
         .iter()
-        .map(|c| (f64::from(c.length()) / sum).ceil() * pairs)
+        .map(|c| ((f64::from(c.length()) / sum).ceil() + 1.0) * pairs)
         .sum();
     if count > MAX_DASHES as f64 {
         return path.clone();
@@ -111,6 +112,38 @@ mod tests {
     fn dash_too_many_returns_input() {
         let l = line(0., 0., 10000., 0.);
         assert_eq!(dash(&l, &[0.001, 0.001], 0.), l);
+        // Phase 0.5 adds a partial dash at the start: 19 998 units hold exactly 10 000
+        // dashes, 20 000 units would hold 10 001 and stay undashed.
+        let at_cap = dash(&line(0., 0., 19998., 0.), &[1., 1.], 0.5);
+        assert_eq!(subpaths(&at_cap), MAX_DASHES);
+        let over = line(0., 0., 20000., 0.);
+        assert_eq!(dash(&over, &[1., 1.], 0.5), over);
+    }
+
+    #[test]
+    fn dash_cubic() {
+        let p = Path {
+            verbs: vec![Verb::Move, Verb::Cubic],
+            points: vec![[0., 0.], [30., 40.], [60., 80.], [90., 120.]],
+        };
+        assert_eq!(
+            dump(dash(&p, &[50., 25.], 0.)),
+            "DEFINE_PATH 1 M 0.000 0.000 C 10.000 13.333 20.000 26.667 30.000 40.000 \
+             M 45.000 60.000 C 55.000 73.333 65.000 86.667 75.000 100.000\n"
+        );
+    }
+
+    #[test]
+    fn dash_phase_restarts_per_contour() {
+        let mut p = line(0., 0., 40., 0.);
+        let q = line(0., 10., 100., 10.);
+        p.verbs.extend(q.verbs);
+        p.points.extend(q.points);
+        let s = dump(dash(&p, &[30., 20.], 0.));
+        assert!(
+            s.starts_with("DEFINE_PATH 1 M 0.000 0.000 L 30.000 0.000 M 0.000 10.000 L 30.000 10.000 M 50.000 10.000"),
+            "{s}"
+        );
     }
 
     #[test]

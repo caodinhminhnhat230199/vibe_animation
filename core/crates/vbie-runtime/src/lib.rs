@@ -9,6 +9,7 @@ mod fit;
 mod geom;
 mod instance;
 mod model;
+mod path_cache;
 
 pub use error::RuntimeError;
 pub use file::File;

@@ -4,11 +4,11 @@ use std::collections::HashMap;
 
 use vbie_draw::{BlendMode, FillRule, StrokeCap, StrokeJoin};
 use vbie_format::{Object, Value};
-use vbie_schema::{props, types};
+use vbie_schema::{TrimMode, props, types};
 
 use super::slots::Slots;
 use crate::model::paint::{PaintDef, PaintKind, PaintSource, StopDef};
-use crate::model::path::{GeomDef, PathDef, PathSource, VertexDef};
+use crate::model::path::{DashDef, GeomDef, PathDef, PathSource, TrimDef, VertexDef};
 use crate::model::scene::{ClipDef, NodeDef, NodeKind, ShapeDef, TransformSlots};
 
 /// Nodes nested deeper are dropped, so building and drawing never recurse
@@ -143,12 +143,9 @@ impl<'a> SceneBuilder<'a> {
     /// before any child does, so later effect paths come after it.
     fn shape(&mut self, o: &Object) -> (ShapeDef, u32) {
         let geoms: Vec<GeomDef> = self.children_of(o).filter_map(|c| self.geom(c)).collect();
-        let path = self.paths.len();
         let has_geometry = !geoms.is_empty();
-        self.paths.push(PathDef {
-            id: path as u32 + 1, // at most MAX_OBJECTS paths
-            source: PathSource::Geometry(geoms),
-        });
+        let inputs = geoms.iter().flat_map(GeomDef::inputs).collect();
+        let path = self.push_path(PathSource::Geometry(geoms), inputs);
         let mut paints = Vec::new();
         for c in self.children_of(o) {
             let kind = match c.type_key {
@@ -159,7 +156,7 @@ impl<'a> SceneBuilder<'a> {
                         .unwrap_or(FillRule::NonZero),
                 ),
                 types::STROKE => PaintKind::Stroke {
-                    path,
+                    path: self.effect_path(c, path),
                     thickness: self.slots.float(c, props::THICKNESS),
                     miter_limit: self.slots.float(c, props::MITER_LIMIT),
                     cap: u8::try_from(c.uint(props::CAP))
@@ -187,6 +184,58 @@ impl<'a> SceneBuilder<'a> {
             paints,
         };
         (shape, drawables as u32)
+    }
+
+    /// Appends a path with the next id (Call 8); returns its index.
+    fn push_path(&mut self, source: PathSource, inputs: Vec<usize>) -> usize {
+        let index = self.paths.len();
+        self.paths.push(PathDef {
+            id: index as u32 + 1, // at most MAX_OBJECTS paths
+            source,
+            inputs,
+        });
+        index
+    }
+
+    /// The path a Stroke draws: `base`, or a new effect path when the Stroke has a
+    /// TrimPath or Dash child (the first of each counts, Call 15).
+    fn effect_path(&mut self, stroke: &Object, base: usize) -> usize {
+        let kids: Vec<&Object> = self.children_of(stroke).collect();
+        let first = |key| kids.iter().copied().find(|k| k.type_key == key);
+        let (trim_obj, dash_obj) = (first(types::TRIM_PATH), first(types::DASH));
+        if trim_obj.is_none() && dash_obj.is_none() {
+            return base;
+        }
+        let dash_segments: Vec<&Object> = dash_obj
+            .map(|d| {
+                self.children_of(d)
+                    .filter(|g| g.type_key == types::DASH_SEGMENT)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let s = &mut self.slots;
+        let trim = trim_obj.map(|t| TrimDef {
+            start: s.float(t, props::START),
+            end: s.float(t, props::END),
+            offset: s.float(t, props::OFFSET),
+            mode: TrimMode::from_u32(t.uint(props::MODE)).unwrap_or(TrimMode::Sequential),
+        });
+        let dash = dash_obj.map(|d| DashDef {
+            offset: s.float(d, props::OFFSET),
+            lengths: dash_segments
+                .iter()
+                .map(|g| s.float(g, props::LENGTH))
+                .collect(),
+        });
+        let mut inputs = self.paths[base].inputs.clone();
+        if let Some(t) = &trim {
+            inputs.extend([t.start, t.end, t.offset]);
+        }
+        if let Some(d) = &dash {
+            inputs.push(d.offset);
+            inputs.extend(&d.lengths);
+        }
+        self.push_path(PathSource::Effect { base, trim, dash }, inputs)
     }
 
     fn geom(&mut self, c: &Object) -> Option<GeomDef> {

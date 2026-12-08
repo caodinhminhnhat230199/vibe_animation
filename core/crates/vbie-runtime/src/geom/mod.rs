@@ -1,17 +1,12 @@
 //! Pure geometry generators (shapes → `Path`) and path effects (trim, dash).
-// ponytail: only `rect` is wired so far; drop this allow once Tasks 8 and 10 use the rest.
-#![allow(dead_code, unused_imports)]
 
 mod dash;
 mod measure;
 mod shapes;
 mod trim;
 
-pub(crate) use dash::{MAX_DASHES, dash};
-pub(crate) use measure::{Contour, FLATTEN_TOLERANCE, measure};
-pub(crate) use shapes::{
-    KAPPA, PathVertex, ellipse, points_path, polygon, rect, rounded_polygon, star,
-};
+pub(crate) use dash::dash;
+pub(crate) use shapes::{PathVertex, ellipse, points_path, polygon, rect, star};
 pub(crate) use trim::trim;
 
 #[cfg(test)]

@@ -96,6 +96,38 @@ fn clip_path_uses_relative_matrix() {
 }
 
 #[test]
+fn clip_matrix_is_inverse_world_times_source() {
+    // W = T(10)·S(0.5, 1), S = T(50): W⁻¹·S has tx 80; the reversed S·W⁻¹ would give 30.
+    let json = clipped_group("").replace(
+        r#""id":4,"parentId":1,"x":10"#,
+        r#""id":4,"parentId":1,"x":10,"scaleX":0.5"#,
+    );
+    assert_eq!(
+        lines(&frame(&json, 0.0), "CLIP_PATH"),
+        ["CLIP_PATH 1 nonzero 2.000 0.000 0.000 1.000 80.000 0.000"]
+    );
+}
+
+#[test]
+fn inexpressible_artboard_clip_draws_definitions_only() {
+    let json = doc(&format!(
+        r#"{BOARD},
+        {{"type":"Shape","id":2,"parentId":1}},
+        {{"type":"PointsPath","id":3,"parentId":2}},
+        {{"type":"ClipPath","id":5,"parentId":1,"sourceId":2}},
+        {{"type":"Group","id":4,"parentId":1}},
+        {FILLED}"#
+    ));
+    let mut inst = instance(&json);
+    let first = draw(&mut inst).1;
+    assert_eq!(
+        first,
+        "DEFINE_PATH 2 M -5.000 -5.000 L 5.000 -5.000 L 5.000 5.000 L -5.000 5.000 Z\n"
+    );
+    assert_eq!(draw(&mut inst).1, "");
+}
+
+#[test]
 fn artboard_clip_follows_fit() {
     let json = doc(&format!(
         r#"{BOARD}, {SOURCE}, {{"type":"ClipPath","id":5,"parentId":1,"sourceId":2}}"#

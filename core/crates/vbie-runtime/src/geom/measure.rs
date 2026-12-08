@@ -124,12 +124,15 @@ impl Contour {
     }
 
     /// Appends the part between arc lengths `from` and `to`. The whole contour is copied
-    /// verbatim (with `Z`); a part is open. `continue_subpath` omits the initial `M`.
+    /// verbatim (with `Z`); a part is open. `continue_subpath` omits the initial `M`, and a
+    /// continued whole contour ends with its closing line instead of `Z`.
     pub(crate) fn extract(&self, from: f32, to: f32, out: &mut Path, continue_subpath: bool) {
         if from <= 0.0 && to >= self.length {
-            out.verbs.push(Verb::Move);
-            out.points.push(self.start);
-            let n = self.pieces.len() - usize::from(self.close_line);
+            if !continue_subpath {
+                out.verbs.push(Verb::Move);
+                out.points.push(self.start);
+            }
+            let n = self.pieces.len() - usize::from(self.close_line && !continue_subpath);
             for p in &self.pieces[..n] {
                 match &p.seg {
                     Seg::Line(_, b) => {
@@ -142,7 +145,7 @@ impl Contour {
                     }
                 }
             }
-            if self.closed {
+            if self.closed && !continue_subpath {
                 out.verbs.push(Verb::Close);
             }
             return;
@@ -300,6 +303,33 @@ mod tests {
         let mut out = Path::default();
         c.extract(10., 10., &mut out, false);
         assert!(out.verbs.is_empty());
+    }
+
+    #[test]
+    fn verbatim_extract_honors_continue_subpath() {
+        let c = &measure(&Path::rect(100., 50.))[0];
+        let mut out = Path::default();
+        c.extract(0., 300., &mut out, true);
+        // No M, and the closing side is an explicit L instead of a Z back to another start.
+        assert_eq!(out.verbs, [Verb::Line; 4]);
+        assert_eq!(out.points[3], [-50., -25.]);
+    }
+
+    #[test]
+    fn mid_cubic_cut_is_exact() {
+        // Collinear cubic with evenly spaced controls: arc length is linear in t (length 150).
+        let p = Path {
+            verbs: vec![Verb::Move, Verb::Cubic],
+            points: vec![[0., 0.], [30., 40.], [60., 80.], [90., 120.]],
+        };
+        let c = &measure(&p)[0];
+        assert_eq!(c.length(), 150.);
+        let mut out = Path::default();
+        c.extract(50., 100., &mut out, false);
+        assert_eq!(
+            crate::geom::dump(out),
+            "DEFINE_PATH 1 M 30.000 40.000 C 40.000 53.333 50.000 66.667 60.000 80.000\n"
+        );
     }
 
     #[test]
