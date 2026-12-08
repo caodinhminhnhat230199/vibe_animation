@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use vbie_format::PropertyKey;
+use vbie_format::p0::PropertyKey;
 
 use super::Interpolator;
 

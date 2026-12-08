@@ -1,9 +1,9 @@
 use std::collections::HashMap;
 
+use super::document::Document;
+use super::object::Object;
 use crate::color::parse_color;
-use crate::document::Document;
 use crate::error::FormatError;
-use crate::object::Object;
 
 /// Checks ids, parent links, parent types and numbers. Order matters: cycles are
 /// reported before parent types so a two-shape loop is a `ParentCycle`.

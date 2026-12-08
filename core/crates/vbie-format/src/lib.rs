@@ -1,12 +1,13 @@
-//! Parser and validator for the P0 `.vbie.json` animation format.
+//! `.vbie` format: v1 document model, binary reader/writer, and the P0 JSON parser.
 
+mod binary;
 mod color;
-mod document;
 mod error;
-mod object;
-mod validate;
+mod model;
+pub mod p0;
+mod varuint;
 
+pub use binary::{read_binary, write_binary};
 pub use color::parse_color;
-pub use document::{Document, SUPPORTED, Version, parse_json};
 pub use error::FormatError;
-pub use object::*;
+pub use model::{Document, LoadReport, MAX_BYTES, MAX_OBJECTS, Object, Property, Value, Version};

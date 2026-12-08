@@ -1,4 +1,4 @@
-use crate::document::Version;
+use crate::model::Version;
 
 /// Everything that can go wrong while reading or validating a `.vbie.json` file.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -27,4 +27,18 @@ pub enum FormatError {
     TooLarge { bytes: usize },
     #[error("too many objects ({0})")]
     TooManyObjects(usize),
+    #[error("unsupported flags {0:#x}")]
+    UnsupportedFlags(u32),
+    #[error("truncated input at byte {offset}")]
+    Truncated { offset: usize },
+    #[error("malformed varuint at byte {offset}")]
+    BadVarint { offset: usize },
+    #[error("trailing bytes at byte {offset}")]
+    TrailingBytes { offset: usize },
+    #[error("object {id} has a malformed value in {field:?}")]
+    BadValue { id: u32, field: &'static str },
+    #[error("object {id} is missing required property {field:?}")]
+    MissingProperty { id: u32, field: &'static str },
+    #[error("object {id} repeats property {field:?}")]
+    DuplicateProperty { id: u32, field: &'static str },
 }

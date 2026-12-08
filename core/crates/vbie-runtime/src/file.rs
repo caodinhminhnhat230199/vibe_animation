@@ -4,7 +4,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use vbie_draw::{FillRule, Path};
-use vbie_format::{FillRuleObj, Object, parse_color, parse_json};
+use vbie_format::p0::{FillRuleObj, Object, parse_json};
+use vbie_format::parse_color;
 
 use crate::RuntimeError;
 use crate::animation::{CubicBezier, Interpolator, KeyedProperty, Keyframe};
@@ -119,7 +120,7 @@ impl File {
                 ));
             }
         }
-        let mut keyed_of: HashMap<u32, (usize, usize, usize, vbie_format::PropertyKey)> =
+        let mut keyed_of: HashMap<u32, (usize, usize, usize, vbie_format::p0::PropertyKey)> =
             HashMap::new(); // keyed id -> (anim, board, shape, key)
         let mut keyed_frames: HashMap<u32, Vec<Keyframe>> = HashMap::new();
         // Two passes: keyframes may precede their KeyedProperty in the file.

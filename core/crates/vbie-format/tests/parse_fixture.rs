@@ -1,4 +1,5 @@
-use vbie_format::{FormatError, Object, SUPPORTED, Version, parse_json};
+use vbie_format::p0::{Object, SUPPORTED, parse_json};
+use vbie_format::{FormatError, Version};
 
 const BOUNCE: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -16,7 +17,7 @@ fn shape(id: u32, parent: u32) -> String {
     format!(r#"{{"type":"Shape","id":{id},"parentId":{parent},"name":"S","x":0,"y":0}}"#)
 }
 
-fn count(d: &vbie_format::Document, f: fn(&Object) -> bool) -> usize {
+fn count(d: &vbie_format::p0::Document, f: fn(&Object) -> bool) -> usize {
     d.objects.iter().filter(|o| f(o)).count()
 }
 

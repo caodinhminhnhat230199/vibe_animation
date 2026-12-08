@@ -1,6 +1,6 @@
 //! Playback clock with loop modes.
 
-use vbie_format::LoopMode;
+use vbie_format::p0::LoopMode;
 
 pub struct AnimationPlayer {
     duration: f32,

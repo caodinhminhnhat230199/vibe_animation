@@ -1,18 +1,10 @@
 use serde::Deserialize;
 use serde_json::Value;
 
+use super::object::{KNOWN_TYPES, Object};
+use super::validate::validate;
 use crate::error::FormatError;
-use crate::object::{KNOWN_TYPES, Object};
-use crate::validate::validate;
-
-pub const MAX_BYTES: usize = 16 * 1024 * 1024;
-pub const MAX_OBJECTS: usize = 100_000;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub struct Version {
-    pub major: u16,
-    pub minor: u16,
-}
+use crate::model::{MAX_BYTES, MAX_OBJECTS, Version};
 
 pub const SUPPORTED: Version = Version { major: 0, minor: 1 };
 
