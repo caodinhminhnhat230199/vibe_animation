@@ -4,6 +4,7 @@ pub mod animation;
 mod error;
 mod file;
 mod fit;
+mod geom;
 mod instance;
 mod model;
 
