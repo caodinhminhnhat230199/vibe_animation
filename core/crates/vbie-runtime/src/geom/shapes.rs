@@ -270,7 +270,10 @@ mod tests {
         let p = star(100., 100., 5, 0.5, 0.);
         assert_eq!(p.points.len(), 10);
         close(
-            &p,
+            &Path {
+                verbs: vec![],
+                points: p.points[..4].to_vec(),
+            },
             &[
                 (0., -50.),
                 (14.695, -20.225),
