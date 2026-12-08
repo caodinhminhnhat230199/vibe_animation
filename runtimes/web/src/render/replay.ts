@@ -56,10 +56,11 @@ export function replay(ctx: CanvasRenderingContext2D, cmds: Command[], cache: Pa
       case 'transform':
         ctx.transform(...c.m);
         break;
-      case 'fillSolid': {
+      case 'fill': {
+        if (c.paint.kind !== 'solid') break; // gradients: Task 7
         const path = cache.get(c.pathId);
         if (!path) break; // path cache was lost; skip until the next DEFINE_PATH
-        ctx.fillStyle = rgba(c.argb);
+        ctx.fillStyle = rgba(c.paint.argb);
         ctx.fill(path, c.rule === 1 ? 'evenodd' : 'nonzero');
         break;
       }

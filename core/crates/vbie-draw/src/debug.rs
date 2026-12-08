@@ -426,6 +426,19 @@ STROKE 1 3.000 square round 10.000 radial 5.000 5.000 5.000 0.000 0xffffffff 1.0
     }
 
     #[test]
+    fn debug_dump_short_points() {
+        let bytes = [
+            0x01, 1, 0, 0, 0, 2, 0, 0, 0, 0x00, 0x02, 2, 0, 0, 0, 0, 0, 0x80, 0x3f, 0, 0, 0, 0x40,
+            0, 0, 0x40, 0x40, 0, 0, 0x80, 0x40,
+        ];
+        let cmds = crate::decode(&bytes).unwrap();
+        assert_eq!(
+            debug_dump(&cmds),
+            "DEFINE_PATH 1 M 1.000 2.000 C 3.000 4.000\n"
+        );
+    }
+
+    #[test]
     fn debug_layer_and_image_lines() {
         let cmds = vec![
             Command::LayerBegin {

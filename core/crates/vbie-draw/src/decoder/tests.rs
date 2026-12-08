@@ -293,3 +293,30 @@ fn roundtrip_layers_and_images() {
         ]
     );
 }
+
+fn hex_bytes(s: &str) -> Vec<u8> {
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+        .collect()
+}
+
+#[test]
+fn shared_error_vectors() {
+    let vectors = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../fixtures/decode-errors.txt"
+    ));
+    for line in vectors
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.starts_with('#') && !l.is_empty())
+    {
+        let (hex, message) = line.split_once(' ').unwrap();
+        assert_eq!(
+            decode(&hex_bytes(hex)).unwrap_err().to_string(),
+            message,
+            "{hex}"
+        );
+    }
+}

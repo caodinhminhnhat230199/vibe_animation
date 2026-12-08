@@ -1,81 +1,244 @@
 export type Matrix = [number, number, number, number, number, number];
+export interface Stop {
+  position: number;
+  argb: number;
+}
+export type Paint =
+  | { kind: 'solid'; argb: number }
+  | { kind: 'linear'; x0: number; y0: number; x1: number; y1: number; stops: Stop[] }
+  | { kind: 'radial'; cx: number; cy: number; radius: number; stops: Stop[] };
 
 export type Command =
-  | { op: 'definePath'; id: number; verbs: Uint8Array; points: Float32Array }
+  | { op: 'definePath' | 'updatePath'; id: number; verbs: Uint8Array; points: Float32Array }
+  | { op: 'freePath'; id: number }
   | { op: 'save' }
   | { op: 'restore' }
+  | { op: 'layerEnd' }
   | { op: 'transform'; m: Matrix }
-  | { op: 'fillSolid'; pathId: number; argb: number; rule: 0 | 1 };
+  | { op: 'clipPath'; pathId: number; rule: 0 | 1; m: Matrix }
+  | { op: 'fill'; pathId: number; rule: 0 | 1; paint: Paint }
+  | {
+      op: 'stroke';
+      pathId: number;
+      thickness: number;
+      cap: 0 | 1 | 2;
+      join: 0 | 1 | 2;
+      miterLimit: number;
+      paint: Paint;
+    }
+  | { op: 'layerBegin'; opacity: number; blend: number }
+  | { op: 'defineImage'; id: number; mime: 0 | 1; bytes: Uint8Array }
+  | { op: 'image'; id: number; x: number; y: number; width: number; height: number; opacity: number };
+
+/** Message is the Rust `DecodeError` Display text. */
+export class DecodeError extends Error {}
 
 const VERB_POINTS = [1, 1, 3, 0]; // MOVE, LINE, CUBIC, CLOSE
+const VERB_NAMES = ['M', 'L', 'C', 'Z'];
+const BLEND_NAMES = [
+  'normal',
+  'multiply',
+  'screen',
+  'overlay',
+  'darken',
+  'lighten',
+  'color-dodge',
+  'color-burn',
+  'hard-light',
+  'soft-light',
+  'difference',
+  'exclusion',
+];
+const CAP_NAMES = ['butt', 'round', 'square'];
+const JOIN_NAMES = ['miter', 'round', 'bevel'];
+const MIME_NAMES = ['png', 'jpeg'];
 
-/** Decodes a P0 draw list (little-endian, no padding). Throws on malformed input. */
+/** Decodes a draw list v1 (little-endian, no padding), copying out of `bytes`. Throws `DecodeError`. */
 export function decode(bytes: Uint8Array): Command[] {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const cmds: Command[] = [];
   let p = 0;
-  const need = (n: number, start: number) => {
-    if (p + n > bytes.length) throw new Error(`truncated command at ${start}`);
+  // Every read goes through here, in Rust's read order, so offsets match.
+  const take = (n: number): number => {
+    if (n > bytes.length - p) throw new DecodeError(`buffer truncated at offset ${p}`);
+    const at = p;
+    p += n;
+    return at;
+  };
+  const u8 = () => bytes[take(1)];
+  const u32 = () => view.getUint32(take(4), true);
+  const f32 = () => view.getFloat32(take(4), true);
+  const enumU8 = (field: string, count: number) => {
+    const at = p;
+    const v = u8();
+    if (v >= count) throw new DecodeError(`unknown ${field} ${v} at offset ${at}`);
+    return v;
+  };
+  const rule = () => {
+    const at = p;
+    const v = u8();
+    if (v > 1) throw new DecodeError(`unknown fill rule ${v} at offset ${at}`);
+    return v as 0 | 1;
+  };
+  const matrix = (): Matrix => [f32(), f32(), f32(), f32(), f32(), f32()];
+  const stops = (): Stop[] => {
+    const n = u32();
+    const at = take(n * 8);
+    return Array.from({ length: n }, (_, i) => ({
+      position: view.getFloat32(at + i * 8, true),
+      argb: view.getUint32(at + i * 8 + 4, true),
+    }));
+  };
+  const pathBody = (op: 'definePath' | 'updatePath'): Command => {
+    const id = u32();
+    const verbCount = u32();
+    const at = take(verbCount);
+    const verbs = bytes.slice(at, at + verbCount);
+    verbs.forEach((v, i) => {
+      if (v > 3) throw new DecodeError(`unknown path verb ${v} at offset ${at + i}`);
+    });
+    const pointCount = u32();
+    const pat = take(pointCount * 8);
+    const points = new Float32Array(pointCount * 2);
+    for (let i = 0; i < points.length; i++) points[i] = view.getFloat32(pat + i * 4, true);
+    return { op, id, verbs, points };
   };
   while (p < bytes.length) {
     const start = p;
-    const opcode = bytes[p++];
+    const opcode = u8();
     switch (opcode) {
-      case 0x01: {
-        need(8, start);
-        const id = view.getUint32(p, true);
-        const verbCount = view.getUint32(p + 4, true);
-        p += 8;
-        need(verbCount + 4, start);
-        const verbs = bytes.slice(p, p + verbCount);
-        p += verbCount;
-        const pointCount = view.getUint32(p, true);
-        p += 4;
-        need(pointCount * 8, start);
-        const points = new Float32Array(pointCount * 2);
-        for (let i = 0; i < points.length; i++, p += 4) points[i] = view.getFloat32(p, true);
-        cmds.push({ op: 'definePath', id, verbs, points });
+      case 0x01:
+        cmds.push(pathBody('definePath'));
         break;
-      }
       case 0x02:
         cmds.push({ op: 'save' });
         break;
       case 0x03:
         cmds.push({ op: 'restore' });
         break;
-      case 0x04: {
-        need(24, start);
-        const m = [0, 1, 2, 3, 4, 5].map((i) => view.getFloat32(p + i * 4, true)) as Matrix;
-        p += 24;
-        cmds.push({ op: 'transform', m });
+      case 0x04:
+        cmds.push({ op: 'transform', m: matrix() });
+        break;
+      case 0x05: {
+        const pathId = u32();
+        const argb = u32();
+        cmds.push({ op: 'fill', pathId, rule: rule(), paint: { kind: 'solid', argb } });
         break;
       }
-      case 0x05: {
-        need(9, start);
-        const rule = bytes[p + 8] === 1 ? 1 : 0;
-        cmds.push({
-          op: 'fillSolid',
-          pathId: view.getUint32(p, true),
-          argb: view.getUint32(p + 4, true),
-          rule,
-        });
-        p += 9;
+      case 0x06:
+        cmds.push(pathBody('updatePath'));
+        break;
+      case 0x07:
+        cmds.push({ op: 'freePath', id: u32() });
+        break;
+      case 0x08: {
+        const pathId = u32();
+        const r = rule();
+        cmds.push({ op: 'clipPath', pathId, rule: r, m: matrix() });
+        break;
+      }
+      case 0x09: {
+        const pathId = u32();
+        const r = rule();
+        const [x0, y0, x1, y1] = [f32(), f32(), f32(), f32()];
+        cmds.push({ op: 'fill', pathId, rule: r, paint: { kind: 'linear', x0, y0, x1, y1, stops: stops() } });
+        break;
+      }
+      case 0x0a: {
+        const pathId = u32();
+        const r = rule();
+        const [cx, cy, radius] = [f32(), f32(), f32()];
+        cmds.push({ op: 'fill', pathId, rule: r, paint: { kind: 'radial', cx, cy, radius, stops: stops() } });
+        break;
+      }
+      case 0x0b: {
+        const pathId = u32();
+        const thickness = f32();
+        const cap = enumU8('cap', 3) as 0 | 1 | 2;
+        const join = enumU8('join', 3) as 0 | 1 | 2;
+        const miterLimit = f32();
+        const at = p;
+        const kind = u8();
+        let paint: Paint;
+        if (kind === 0) paint = { kind: 'solid', argb: u32() };
+        else if (kind === 1) {
+          const [x0, y0, x1, y1] = [f32(), f32(), f32(), f32()];
+          paint = { kind: 'linear', x0, y0, x1, y1, stops: stops() };
+        } else if (kind === 2) {
+          const [cx, cy, radius] = [f32(), f32(), f32()];
+          paint = { kind: 'radial', cx, cy, radius, stops: stops() };
+        } else throw new DecodeError(`unknown paint ${kind} at offset ${at}`);
+        cmds.push({ op: 'stroke', pathId, thickness, cap, join, miterLimit, paint });
+        break;
+      }
+      case 0x0c: {
+        const opacity = f32();
+        cmds.push({ op: 'layerBegin', opacity, blend: enumU8('blend', 12) });
+        break;
+      }
+      case 0x0d:
+        cmds.push({ op: 'layerEnd' });
+        break;
+      case 0x0e: {
+        const id = u32();
+        const mime = enumU8('mime', 2) as 0 | 1;
+        const len = u32();
+        const at = take(len);
+        cmds.push({ op: 'defineImage', id, mime, bytes: bytes.slice(at, at + len) });
+        break;
+      }
+      case 0x0f: {
+        const id = u32();
+        const [x, y, width, height, opacity] = [f32(), f32(), f32(), f32(), f32()];
+        cmds.push({ op: 'image', id, x, y, width, height, opacity });
         break;
       }
       default:
-        throw new Error(`unknown opcode 0x${opcode.toString(16).padStart(2, '0')} at ${start}`);
+        throw new DecodeError(`unknown opcode 0x${opcode.toString(16).padStart(2, '0')} at offset ${start}`);
     }
   }
   return cmds;
 }
 
-/** Debug-text number: round(v * 1000) half away from zero, integer formatting. Same rule as Rust and Dart. */
+const MAX_EXACT = 2 ** 53 - 1;
+
+/** Debug-text number: shared rule with Rust and Dart (round half away from zero, clamp to ±(2^53−1), NaN → 0). */
 export function formatNum(v: number): string {
   const x = v * 1000;
-  const n = Math.sign(x) * Math.round(Math.abs(x)); // Math.round alone rounds -0.5 toward +inf
+  const r = Math.sign(x) * Math.round(Math.abs(x)); // Math.round alone rounds -0.5 toward +inf
+  const n = Number.isNaN(r) ? 0 : Math.min(Math.max(r, -MAX_EXACT), MAX_EXACT);
   if (n === 0) return '0.000';
   const a = Math.abs(n);
   return `${n < 0 ? '-' : ''}${(a - (a % 1000)) / 1000}.${String(a % 1000).padStart(3, '0')}`;
+}
+
+const hex8 = (argb: number) => `0x${argb.toString(16).padStart(8, '0')}`;
+const nums = (...v: number[]) => v.map(formatNum).join(' ');
+const rule = (r: number) => (r === 1 ? 'evenodd' : 'nonzero');
+const stopsText = (stops: Stop[]) => stops.map((s) => ` ${formatNum(s.position)} ${hex8(s.argb)}`).join('');
+
+function paintText(p: Paint): string {
+  switch (p.kind) {
+    case 'solid':
+      return `solid ${hex8(p.argb)}`;
+    case 'linear':
+      return `linear ${nums(p.x0, p.y0, p.x1, p.y1)}${stopsText(p.stops)}`;
+    case 'radial':
+      return `radial ${nums(p.cx, p.cy, p.radius)}${stopsText(p.stops)}`;
+  }
+}
+
+function pathText(verbs: Uint8Array, points: Float32Array): string {
+  let out = '';
+  let pi = 0;
+  for (const verb of verbs) {
+    out += ` ${VERB_NAMES[verb]}`;
+    // Like Rust's take(n): print only the coordinates that exist.
+    const end = Math.min(pi + VERB_POINTS[verb] * 2, points.length);
+    for (; pi < end; pi += 2) out += ` ${nums(points[pi], points[pi + 1])}`;
+    pi = end;
+  }
+  return out;
 }
 
 /** Text form shared with the Rust and Dart golden tests. */
@@ -83,32 +246,50 @@ export function debugDump(cmds: Command[]): string {
   let out = '';
   for (const c of cmds) {
     switch (c.op) {
-      case 'definePath': {
-        const parts: string[] = [];
-        let pi = 0;
-        for (const verb of c.verbs) {
-          const n = VERB_POINTS[verb] ?? 0;
-          const coords: string[] = [];
-          for (let k = 0; k < n * 2; k++) coords.push(formatNum(c.points[pi * 2 + k]));
-          pi += n;
-          parts.push(['M', 'L', 'C', 'Z'][verb] ?? '?', ...coords);
-        }
-        out += `DEFINE_PATH ${c.id} ${parts.join(' ')}\n`;
+      case 'definePath':
+        out += `DEFINE_PATH ${c.id}${pathText(c.verbs, c.points)}`;
         break;
-      }
+      case 'updatePath':
+        out += `UPDATE_PATH ${c.id}${pathText(c.verbs, c.points)}`;
+        break;
+      case 'freePath':
+        out += `FREE_PATH ${c.id}`;
+        break;
       case 'save':
-        out += 'SAVE\n';
+        out += 'SAVE';
         break;
       case 'restore':
-        out += 'RESTORE\n';
+        out += 'RESTORE';
+        break;
+      case 'layerEnd':
+        out += 'LAYER_END';
         break;
       case 'transform':
-        out += `TRANSFORM ${c.m.map(formatNum).join(' ')}\n`;
+        out += `TRANSFORM ${nums(...c.m)}`;
         break;
-      case 'fillSolid':
-        out += `FILL_SOLID ${c.pathId} 0x${c.argb.toString(16).padStart(8, '0')} ${c.rule === 1 ? 'evenodd' : 'nonzero'}\n`;
+      case 'clipPath':
+        out += `CLIP_PATH ${c.pathId} ${rule(c.rule)} ${nums(...c.m)}`;
+        break;
+      case 'fill': {
+        const p = c.paint;
+        if (p.kind === 'solid') out += `FILL_SOLID ${c.pathId} ${hex8(p.argb)} ${rule(c.rule)}`;
+        else out += `FILL_${p.kind === 'linear' ? 'LINEAR' : 'RADIAL'} ${c.pathId} ${rule(c.rule)} ${paintText(p).slice(p.kind.length + 1)}`;
+        break;
+      }
+      case 'stroke':
+        out += `STROKE ${c.pathId} ${formatNum(c.thickness)} ${CAP_NAMES[c.cap]} ${JOIN_NAMES[c.join]} ${formatNum(c.miterLimit)} ${paintText(c.paint)}`;
+        break;
+      case 'layerBegin':
+        out += `LAYER_BEGIN ${formatNum(c.opacity)} ${BLEND_NAMES[c.blend]}`;
+        break;
+      case 'defineImage':
+        out += `DEFINE_IMAGE ${c.id} ${MIME_NAMES[c.mime]} ${c.bytes.length}`;
+        break;
+      case 'image':
+        out += `IMAGE ${c.id} ${nums(c.x, c.y, c.width, c.height, c.opacity)}`;
         break;
     }
+    out += '\n';
   }
   return out;
 }

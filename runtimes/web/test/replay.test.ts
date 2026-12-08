@@ -38,7 +38,7 @@ describe('replay', () => {
   it('cache_cleared_triggers_missing_path_skip', () => {
     const { ctx, calls } = fakeCtx();
     expect(() =>
-      replay(ctx, [{ op: 'fillSolid', pathId: 9, argb: 0xff000000, rule: 0 }], new PathCache()),
+      replay(ctx, [{ op: 'fill', pathId: 9, rule: 0, paint: { kind: 'solid', argb: 0xff000000 } }], new PathCache()),
     ).not.toThrow();
     expect(calls).toEqual([]);
   });
