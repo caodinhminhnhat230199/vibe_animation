@@ -17,6 +17,18 @@ abstract final class TypeKey {
   static const cubicInterpolator = 303;
 }
 
+abstract final class TypeKeySince {
+  static const artboard = '1.0';
+  static const shape = '1.0';
+  static const rect = '1.0';
+  static const fill = '1.0';
+  static const solidColor = '1.0';
+  static const animation = '1.0';
+  static const keyedProperty = '1.0';
+  static const keyframe = '1.0';
+  static const cubicInterpolator = '1.0';
+}
+
 abstract final class PropertyKey {
   static const id = 1;
   static const parentId = 2;
@@ -43,13 +55,50 @@ abstract final class PropertyKey {
   static const y2 = 310;
 }
 
+abstract final class PropertyKeySince {
+  static const id = '1.0';
+  static const parentId = '1.0';
+  static const name = '1.0';
+  static const x = '1.0';
+  static const y = '1.0';
+  static const rotation = '1.0';
+  static const scaleX = '1.0';
+  static const scaleY = '1.0';
+  static const width = '1.0';
+  static const height = '1.0';
+  static const fillRule = '1.0';
+  static const color = '1.0';
+  static const duration = '1.0';
+  static const loop = '1.0';
+  static const objectId = '1.0';
+  static const property = '1.0';
+  static const time = '1.0';
+  static const value = '1.0';
+  static const interp = '1.0';
+  static const x1 = '1.0';
+  static const y1 = '1.0';
+  static const x2 = '1.0';
+  static const y2 = '1.0';
+}
+
 abstract final class LoopMode {
   static const oneShot = 0;
   static const loop = 1;
   static const pingPong = 2;
 }
 
+abstract final class LoopModeSince {
+  static const oneShot = '1.0';
+  static const loop = '1.0';
+  static const pingPong = '1.0';
+}
+
 abstract final class FillRule {
   static const nonzero = 0;
   static const evenodd = 1;
+}
+
+abstract final class FillRuleSince {
+  static const nonzero = '1.0';
+  static const evenodd = '1.0';
 }

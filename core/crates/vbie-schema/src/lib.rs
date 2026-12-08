@@ -33,6 +33,15 @@ pub struct TypeDef {
     pub parents: &'static [u16],
     /// Parent names joined with `" or "`, for error messages.
     pub parents_text: &'static str,
+    /// Format version `(major, minor)` that introduced the entry.
+    pub since: (u16, u16),
+}
+
+#[derive(Debug)]
+pub struct EnumValue {
+    pub name: &'static str,
+    pub value: u32,
+    pub since: (u16, u16),
 }
 
 #[derive(Debug)]
@@ -43,10 +52,11 @@ pub struct PropDef {
     pub owners: &'static [u16],
     pub required: bool,
     pub default: DefaultValue,
-    pub enum_values: &'static [(&'static str, u32)],
+    pub enum_values: &'static [EnumValue],
     pub targets: &'static [u16],
     pub targets_text: &'static str,
     pub json_property_name: bool,
+    pub since: (u16, u16),
 }
 
 impl PropDef {

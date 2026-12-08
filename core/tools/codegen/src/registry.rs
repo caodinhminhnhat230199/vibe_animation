@@ -15,18 +15,21 @@ struct Raw {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct RawFormat {
     major: u16,
     minor: u16,
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct RawRange {
     name: String,
     range: [u32; 2],
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct RawReserved {
     range: [u32; 2],
     #[serde(rename = "for")]
@@ -34,22 +37,27 @@ struct RawReserved {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct RawEnum {
     name: String,
     values: Vec<RawEnumValue>,
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct RawEnumValue {
     name: String,
     value: u32,
+    since: Option<String>,
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct RawType {
     key: u32,
     name: String,
     parents: Vec<String>,
+    since: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -74,6 +82,7 @@ struct RawProp {
     targets: Option<Vec<String>>,
     #[serde(rename = "jsonAs")]
     json_as: Option<String>,
+    since: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -115,10 +124,14 @@ pub enum Default {
     Enum(u32),
 }
 
+/// A format version `(major, minor)`.
+pub type Since = (u16, u16);
+
 #[derive(Debug)]
 pub struct EnumDef {
     pub name: String,
-    pub values: Vec<(String, u32)>,
+    /// Name, value, since.
+    pub values: Vec<(String, u32, Since)>,
 }
 
 #[derive(Debug)]
@@ -126,6 +139,7 @@ pub struct TypeDef {
     pub key: u16,
     pub name: String,
     pub parents: Vec<String>,
+    pub since: Since,
 }
 
 #[derive(Debug)]
@@ -137,9 +151,10 @@ pub struct PropDef {
     pub owners: Vec<u16>,
     pub required: bool,
     pub default: Default,
-    pub enum_values: Vec<(String, u32)>,
+    pub enum_values: Vec<(String, u32, Since)>,
     pub targets: Vec<String>,
     pub json_property_name: bool,
+    pub since: Since,
 }
 
 #[derive(Debug)]
@@ -159,6 +174,101 @@ fn is_name(s: &str, first_upper: bool) -> bool {
     c.next()
         .is_some_and(|f| f.is_ascii_alphabetic() && f.is_ascii_uppercase() == first_upper)
         && c.all(|c| c.is_ascii_alphanumeric())
+}
+
+/// Dart reserved words and built-in identifiers (`await` / `yield` included); Dart emits
+/// names with a lower first letter.
+const DART_RESERVED: &[&str] = &[
+    "abstract",
+    "as",
+    "assert",
+    "await",
+    "break",
+    "case",
+    "catch",
+    "class",
+    "const",
+    "continue",
+    "covariant",
+    "default",
+    "deferred",
+    "do",
+    "dynamic",
+    "else",
+    "enum",
+    "export",
+    "extends",
+    "extension",
+    "external",
+    "factory",
+    "false",
+    "final",
+    "finally",
+    "for",
+    "get",
+    "if",
+    "implements",
+    "import",
+    "in",
+    "interface",
+    "is",
+    "late",
+    "library",
+    "mixin",
+    "new",
+    "null",
+    "operator",
+    "part",
+    "required",
+    "rethrow",
+    "return",
+    "set",
+    "static",
+    "super",
+    "switch",
+    "this",
+    "throw",
+    "true",
+    "try",
+    "typedef",
+    "var",
+    "void",
+    "while",
+    "with",
+    "yield",
+];
+
+/// Rust keywords (strict and reserved). Rust emits `SCREAMING_CASE` constants and
+/// `UpperFirst` enum names and variants, so only `Self` can actually collide.
+/// TypeScript emits names as object keys, where reserved words are legal.
+const RUST_RESERVED: &[&str] = &[
+    "Self", "abstract", "as", "async", "await", "become", "box", "break", "const", "continue",
+    "crate", "do", "dyn", "else", "enum", "extern", "false", "final", "fn", "for", "gen", "if",
+    "impl", "in", "let", "loop", "macro", "match", "mod", "move", "mut", "override", "priv", "pub",
+    "ref", "return", "self", "static", "struct", "super", "trait", "true", "try", "type", "typeof",
+    "unsafe", "unsized", "use", "virtual", "where", "while", "yield",
+];
+
+fn check_reserved(name: &str) -> Result<(), String> {
+    let mut c = name.chars();
+    let (lower, upper) = match c.next() {
+        Some(f) => (
+            f.to_ascii_lowercase().to_string() + c.as_str(),
+            f.to_ascii_uppercase().to_string() + c.as_str(),
+        ),
+        None => return Ok(()),
+    };
+    if DART_RESERVED.contains(&lower.as_str()) {
+        return Err(format!(
+            "name \"{name}\" is a reserved word in Dart (`{lower}`)"
+        ));
+    }
+    if RUST_RESERVED.contains(&upper.as_str()) {
+        return Err(format!(
+            "name \"{name}\" is a reserved word in Rust (`{upper}`)"
+        ));
+    }
+    Ok(())
 }
 
 fn overlaps(a: [u32; 2], b: [u32; 2]) -> bool {
@@ -183,7 +293,33 @@ impl Ranges<'_> {
     }
 }
 
-fn parse_default(p: &RawProp, kind: Kind, values: &[(String, u32)]) -> Result<Default, String> {
+/// `"major.minor"`, default 1.0, from 1.0 up to the format version.
+fn parse_since(s: Option<&str>, format: Since, what: &str) -> Result<Since, String> {
+    let Some(s) = s else { return Ok((1, 0)) };
+    let num = |p: &str| {
+        p.bytes()
+            .all(|b| b.is_ascii_digit())
+            .then(|| p.parse::<u16>().ok())
+            .flatten()
+    };
+    let v = s
+        .split_once('.')
+        .and_then(|(a, b)| Some((num(a)?, num(b)?)))
+        .ok_or_else(|| format!("{what}: since \"{s}\" must be \"major.minor\""))?;
+    if v.0 != format.0 || v > format {
+        return Err(format!(
+            "{what}: since \"{s}\" must be between {}.0 and the format version {}.{}",
+            format.0, format.0, format.1
+        ));
+    }
+    Ok(v)
+}
+
+fn parse_default(
+    p: &RawProp,
+    kind: Kind,
+    values: &[(String, u32, Since)],
+) -> Result<Default, String> {
     let Some(v) = p.default.as_ref().filter(|v| !v.is_null()) else {
         return Ok(Default::None);
     };
@@ -218,7 +354,7 @@ fn parse_default(p: &RawProp, kind: Kind, values: &[(String, u32)]) -> Result<De
         Kind::Bool => Default::Bool(v.as_bool().ok_or_else(bad)?),
         Kind::Enum => {
             let s = v.as_str().ok_or_else(bad)?;
-            let e = values.iter().find(|(n, _)| n == s);
+            let e = values.iter().find(|(n, _, _)| n == s);
             Default::Enum(e.ok_or_else(bad)?.1)
         }
         Kind::Bytes | Kind::Id => {
@@ -232,6 +368,7 @@ fn parse_default(p: &RawProp, kind: Kind, values: &[(String, u32)]) -> Result<De
 
 pub fn load(json: &str) -> Result<Registry, String> {
     let raw: Raw = serde_json::from_str(json).map_err(|e| format!("registry.json: {e}"))?;
+    let format = (raw.format.major, raw.format.minor);
 
     let mut ranges: Vec<([u32; 2], &str)> = Vec::new();
     ranges.extend(raw.groups.iter().map(|g| (g.range, g.name.as_str())));
@@ -254,16 +391,24 @@ pub fn load(json: &str) -> Result<Registry, String> {
         if !is_name(&e.name, true) || enums.iter().any(|x: &EnumDef| x.name == e.name) {
             return Err(format!("enum {}: bad or duplicate name", e.name));
         }
-        let mut values: Vec<(String, u32)> = Vec::new();
+        check_reserved(&e.name).map_err(|m| format!("enum {}: {m}", e.name))?;
+        let mut values: Vec<(String, u32, Since)> = Vec::new();
         for v in &e.values {
-            if !is_name(&v.name, false) || values.iter().any(|(n, k)| *n == v.name || *k == v.value)
+            if !is_name(&v.name, false)
+                || values.iter().any(|(n, k, _)| *n == v.name || *k == v.value)
             {
                 return Err(format!(
                     "enum {}: bad or duplicate value {}",
                     e.name, v.name
                 ));
             }
-            values.push((v.name.clone(), v.value));
+            check_reserved(&v.name).map_err(|m| format!("enum {}: {m}", e.name))?;
+            let what = format!("enum {} value {}", e.name, v.name);
+            values.push((
+                v.name.clone(),
+                v.value,
+                parse_since(v.since.as_deref(), format, &what)?,
+            ));
         }
         enums.push(EnumDef {
             name: e.name.clone(),
@@ -282,10 +427,12 @@ pub fn load(json: &str) -> Result<Registry, String> {
         if !is_name(&t.name, true) || types.iter().any(|x| x.name == t.name) {
             return Err(format!("type {}: bad or duplicate name", t.name));
         }
+        check_reserved(&t.name).map_err(|m| format!("type {}: {m}", t.name))?;
         types.push(TypeDef {
             key,
             name: t.name.clone(),
             parents: t.parents.clone(),
+            since: parse_since(t.since.as_deref(), format, &format!("type {}", t.name))?,
         });
     }
     let type_key = |n: &str| {
@@ -312,6 +459,7 @@ pub fn load(json: &str) -> Result<Registry, String> {
         if !is_name(&p.name, false) || props.iter().any(|x| x.name == p.name) {
             return Err(format!("property {}: bad or duplicate name", p.name));
         }
+        check_reserved(&p.name).map_err(|m| format!("property {}: {m}", p.name))?;
         let kind = Kind::parse(&p.kind)
             .ok_or_else(|| format!("property {}: unknown kind {}", p.name, p.kind))?;
         let owners = match &p.owners {
@@ -389,6 +537,7 @@ pub fn load(json: &str) -> Result<Registry, String> {
             enum_values,
             targets,
             json_property_name,
+            since: parse_since(p.since.as_deref(), format, &format!("property {}", p.name))?,
         });
     }
 
@@ -459,5 +608,79 @@ mod tests {
             e.contains("property x: required and default are exclusive"),
             "{e}"
         );
+    }
+
+    #[test]
+    fn rejects_reserved_word() {
+        let e = mutated(|v| v["properties"][3]["name"] = "in".into()).unwrap_err();
+        assert!(e.contains("\"in\" is a reserved word in Dart"), "{e}");
+        let e = mutated(|v| v["enums"][0]["name"] = "Self".into()).unwrap_err();
+        assert!(e.contains("\"Self\" is a reserved word in Rust"), "{e}");
+        // `loop` is a Rust keyword, but Rust emits it as `LOOP` / `Loop`: allowed.
+        assert!(load(REAL).is_ok());
+    }
+
+    #[test]
+    fn rejects_unknown_fields() {
+        for path in [
+            &["format"][..],
+            &["groups", "0"],
+            &["reserved", "0"],
+            &["enums", "0"],
+            &["enums", "0", "values", "0"],
+            &["types", "0"],
+        ] {
+            let e = mutated(|v| {
+                let mut node = v;
+                for k in path {
+                    node = match k.parse::<usize>() {
+                        Ok(i) => &mut node[i],
+                        Err(_) => &mut node[*k],
+                    };
+                }
+                node["parnets"] = serde_json::json!([]);
+            })
+            .unwrap_err();
+            assert!(e.contains("unknown field `parnets`"), "{path:?}: {e}");
+        }
+    }
+
+    #[test]
+    fn since_defaults_and_is_validated() {
+        let r = load(REAL).unwrap();
+        assert!(r.types.iter().all(|t| t.since == (1, 0)));
+        assert!(r.props.iter().all(|p| p.since == (1, 0)));
+        assert!(
+            r.enums
+                .iter()
+                .all(|e| e.values.iter().all(|v| v.2 == (1, 0)))
+        );
+        let r = mutated(|v| v["types"][0]["since"] = "1.0".into()).unwrap();
+        assert_eq!(r.types[0].since, (1, 0));
+        for (path, what) in [
+            (&["types", "0"][..], "type Artboard"),
+            (&["properties", "3"], "property x"),
+            (&["enums", "0", "values", "1"], "enum LoopMode value loop"),
+        ] {
+            for (bad, msg) in [
+                ("1.1", "must be between 1.0 and the format version 1.0"),
+                ("0.9", "must be between 1.0 and the format version 1.0"),
+                ("1", "must be \"major.minor\""),
+                ("1.+0", "must be \"major.minor\""),
+            ] {
+                let e = mutated(|v| {
+                    let mut node = v;
+                    for k in path {
+                        node = match k.parse::<usize>() {
+                            Ok(i) => &mut node[i],
+                            Err(_) => &mut node[*k],
+                        };
+                    }
+                    node["since"] = bad.into();
+                })
+                .unwrap_err();
+                assert!(e.contains(what) && e.contains(msg), "{bad}: {e}");
+            }
+        }
     }
 }

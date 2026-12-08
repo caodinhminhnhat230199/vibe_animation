@@ -464,3 +464,18 @@ fn many_unknown_properties_are_counted_not_kept() {
     assert_eq!(d.objects[0].properties.len(), 3);
     assert_eq!(r.unknown_properties, n);
 }
+
+#[test]
+fn writers_raise_min_runtime_to_newest_entry_used() {
+    // Every P1a entry is since 1.0, so a 0.0 document that uses any is written as 1.0.
+    let mut d = doc(vec![artboard(10.0)]);
+    d.min_runtime = v(0, 0);
+    assert_eq!(&write_binary(&d)[8..12], &[1, 0, 0, 0]);
+    assert!(vbie_format::write_json(&d).contains("\"minRuntime\": { \"major\": 1, \"minor\": 0 }"));
+    // Nothing used: the document's own value stands.
+    let empty = Document {
+        min_runtime: v(0, 0),
+        objects: vec![],
+    };
+    assert_eq!(&write_binary(&empty)[8..12], &[0, 0, 0, 0]);
+}

@@ -186,7 +186,7 @@ fn decode_value(def: &PropDef, s: &[u8], id: u32) -> Result<Value, FormatError> 
         Kind::Id => Value::Id(decode_uint(s).ok_or(bad)?),
         Kind::Enum => {
             let v = decode_uint(s).ok_or_else(|| bad.clone())?;
-            if !def.enum_values.iter().any(|(_, e)| *e == v) {
+            if !def.enum_values.iter().any(|e| e.value == v) {
                 return Err(bad);
             }
             Value::Enum(v)
@@ -212,14 +212,15 @@ fn decode_value(def: &PropDef, s: &[u8], id: u32) -> Result<Value, FormatError> 
     })
 }
 
-/// Writes a v1.0 file with the document's `min_runtime`, objects and properties in stored order.
+/// Writes a v1.0 file with `Document::required_runtime`, objects and properties in stored order.
 pub fn write_binary(doc: &Document) -> Vec<u8> {
     let mut out = Vec::from(*MAGIC);
+    let min_runtime = doc.required_runtime();
     for n in [
         FORMAT_MAJOR,
         FORMAT_MINOR,
-        doc.min_runtime.major,
-        doc.min_runtime.minor,
+        min_runtime.major,
+        min_runtime.minor,
     ] {
         out.extend(n.to_le_bytes());
     }

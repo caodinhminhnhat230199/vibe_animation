@@ -1,7 +1,7 @@
 //! Format v1 document model, shared by the binary and JSON encodings.
 
 use serde::Deserialize;
-use vbie_schema::{DefaultValue, prop_def, props};
+use vbie_schema::{DefaultValue, prop_def, props, type_def};
 
 pub const MAX_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_OBJECTS: usize = 100_000;
@@ -49,6 +49,27 @@ pub struct LoadReport {
     pub unknown_types: u32,
     pub unknown_properties: u32,
     pub dropped_objects: u32,
+}
+
+impl Document {
+    /// `min_runtime` raised to the newest `since` of every type, property and enum value
+    /// the document uses: what the writers put in the header.
+    pub(crate) fn required_runtime(&self) -> Version {
+        let v = |(major, minor)| Version { major, minor };
+        let mut out = self.min_runtime;
+        for o in &self.objects {
+            out = out.max(type_def(o.type_key).map_or(out, |t| v(t.since)));
+            for p in &o.properties {
+                let Some(d) = prop_def(p.key) else { continue };
+                out = out.max(v(d.since));
+                if let Value::Enum(n) = p.value {
+                    let e = d.enum_values.iter().find(|e| e.value == n);
+                    out = out.max(e.map_or(out, |e| v(e.since)));
+                }
+            }
+        }
+        out
+    }
 }
 
 impl Object {

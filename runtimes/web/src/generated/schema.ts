@@ -14,6 +14,18 @@ export const TypeKey = {
   CubicInterpolator: 303,
 } as const;
 
+export const TypeKeySince = {
+  Artboard: "1.0",
+  Shape: "1.0",
+  Rect: "1.0",
+  Fill: "1.0",
+  SolidColor: "1.0",
+  Animation: "1.0",
+  KeyedProperty: "1.0",
+  Keyframe: "1.0",
+  CubicInterpolator: "1.0",
+} as const;
+
 export const PropertyKey = {
   id: 1,
   parentId: 2,
@@ -40,13 +52,50 @@ export const PropertyKey = {
   y2: 310,
 } as const;
 
+export const PropertyKeySince = {
+  id: "1.0",
+  parentId: "1.0",
+  name: "1.0",
+  x: "1.0",
+  y: "1.0",
+  rotation: "1.0",
+  scaleX: "1.0",
+  scaleY: "1.0",
+  width: "1.0",
+  height: "1.0",
+  fillRule: "1.0",
+  color: "1.0",
+  duration: "1.0",
+  loop: "1.0",
+  objectId: "1.0",
+  property: "1.0",
+  time: "1.0",
+  value: "1.0",
+  interp: "1.0",
+  x1: "1.0",
+  y1: "1.0",
+  x2: "1.0",
+  y2: "1.0",
+} as const;
+
 export const LoopMode = {
   oneShot: 0,
   loop: 1,
   pingPong: 2,
 } as const;
 
+export const LoopModeSince = {
+  oneShot: "1.0",
+  loop: "1.0",
+  pingPong: "1.0",
+} as const;
+
 export const FillRule = {
   nonzero: 0,
   evenodd: 1,
+} as const;
+
+export const FillRuleSince = {
+  nonzero: "1.0",
+  evenodd: "1.0",
 } as const;

@@ -374,12 +374,12 @@ fn parse_value(def: &PropDef, text: &str, id: u32) -> Result<Option<Value>, Form
         Kind::Id => Value::Id(uint()?),
         Kind::Enum => {
             let name = string()?;
-            let (_, v) = def
+            let e = def
                 .enum_values
                 .iter()
-                .find(|(n, _)| *n == name)
+                .find(|e| e.name == name)
                 .ok_or_else(bad)?;
-            Value::Enum(*v)
+            Value::Enum(e.value)
         }
         Kind::Float => {
             let f = text.parse::<f32>().map_err(|_| bad())?;
@@ -402,13 +402,15 @@ fn parse_value(def: &PropDef, text: &str, id: u32) -> Result<Option<Value>, Form
     }))
 }
 
-/// Writes the canonical v1 text (one object per line, stored order).
+/// Writes the canonical v1 text (one object per line, stored order) with
+/// `Document::required_runtime` as `minRuntime`.
 pub fn write_json(doc: &Document) -> String {
+    let min_runtime = doc.required_runtime();
     let mut out = String::from("{\n  \"format\": \"vbie\",\n");
     let _ = write!(
         out,
         "  \"version\": {{ \"major\": {FORMAT_MAJOR}, \"minor\": {FORMAT_MINOR} }},\n  \"minRuntime\": {{ \"major\": {}, \"minor\": {} }},\n  \"objects\": ",
-        doc.min_runtime.major, doc.min_runtime.minor
+        min_runtime.major, min_runtime.minor
     );
     if doc.objects.is_empty() {
         out.push_str("[]\n}\n");
@@ -454,8 +456,8 @@ fn push_value(out: &mut String, def: &PropDef, v: &Value) {
         Value::Uint(n) | Value::Id(n) => {
             let _ = write!(out, "{n}");
         }
-        Value::Enum(n) => match def.enum_values.iter().find(|(_, e)| e == n) {
-            Some((name, _)) => push_str_lit(out, name),
+        Value::Enum(n) => match def.enum_values.iter().find(|e| e.value == *n) {
+            Some(e) => push_str_lit(out, e.name),
             None => {
                 let _ = write!(out, "{n}");
             }
