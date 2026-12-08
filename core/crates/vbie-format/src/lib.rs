@@ -1,4 +1,4 @@
-//! `.vbie` format: v1 document model, binary reader/writer, and the P0 JSON parser.
+//! `.vbie` format: v1 document model, binary and JSON readers/writers.
 
 mod base64;
 mod binary;
@@ -7,7 +7,6 @@ mod color;
 mod error;
 mod json;
 mod model;
-pub mod p0;
 mod varuint;
 
 pub use binary::{read_binary, write_binary};

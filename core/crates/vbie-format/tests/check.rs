@@ -195,3 +195,14 @@ fn binary_is_checked_too() {
         }
     );
 }
+
+#[test]
+fn skipped_id_colliding_with_live_object_drops_nothing() {
+    let rect = r#"{"type":"Rect","id":3,"parentId":2,"width":1,"height":1}"#;
+    let (d, r) = ok(&format!(
+        r#"{{"type":"Gone","id":2}},{BOARD},{},{rect}"#,
+        shape(2, 1)
+    ));
+    assert_eq!(d.objects.len(), 3);
+    assert_eq!(r.dropped_objects, 0);
+}

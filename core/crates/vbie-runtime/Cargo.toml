@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 vbie-draw = { path = "../vbie-draw" }
 vbie-format = { path = "../vbie-format" }
+vbie-schema = { path = "../vbie-schema" }
 thiserror.workspace = true
 
 [lints]

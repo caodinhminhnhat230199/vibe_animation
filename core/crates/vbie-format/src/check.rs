@@ -75,7 +75,9 @@ fn check_types(
     index: &HashMap<u32, usize>,
 ) -> Result<(), FormatError> {
     for (key, target) in refs(o) {
-        let target_type = objs[index[&target]].type_key;
+        let Some(target_type) = index.get(&target).map(|&i| objs[i].type_key) else {
+            continue;
+        };
         let (allowed, expected) = if key == props::PARENT_ID {
             match type_def(o.type_key) {
                 Some(t) => (t.parents, t.parents_text),
@@ -104,6 +106,16 @@ fn drop_orphans(doc: &mut Document, report: &mut LoadReport, skipped_ids: &[u32]
     if skipped_ids.is_empty() {
         return;
     }
+    // A skipped object's id may collide with a live one; the live object wins.
+    let live: HashSet<u32> = doc.objects.iter().map(Object::id).collect();
+    let skipped_ids: Vec<u32> = skipped_ids
+        .iter()
+        .copied()
+        .filter(|id| !live.contains(id))
+        .collect();
+    if skipped_ids.is_empty() {
+        return;
+    }
     let mut holders: HashMap<u32, Vec<usize>> = HashMap::new();
     for (i, o) in doc.objects.iter().enumerate() {
         for (_, target) in refs(o).filter(|(k, _)| is_required(*k)) {
@@ -112,7 +124,7 @@ fn drop_orphans(doc: &mut Document, report: &mut LoadReport, skipped_ids: &[u32]
     }
     let mut dead: HashSet<u32> = skipped_ids.iter().copied().collect();
     let mut dropped = vec![false; doc.objects.len()];
-    let mut queue: Vec<u32> = skipped_ids.to_vec();
+    let mut queue = skipped_ids;
     while let Some(id) = queue.pop() {
         for &i in holders.get(&id).map_or(&[][..], Vec::as_slice) {
             if !dropped[i] {

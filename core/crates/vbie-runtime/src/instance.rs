@@ -105,9 +105,12 @@ impl Instance {
         };
         let t = p.time();
         for prop in &self.file.artboards[self.artboard].animations[a].props {
-            if let Some(v) = self.values.get_mut(prop.object_index) {
-                // PropertyKey discriminants match the `[x, y, rotation, scale_x, scale_y]` layout.
-                v[prop.property as usize] = prop.sample(t);
+            if let Some(slot) = self
+                .values
+                .get_mut(prop.object_index)
+                .and_then(|v| v.get_mut(prop.slot))
+            {
+                *slot = prop.sample(t);
             }
         }
     }
@@ -319,5 +322,34 @@ mod tests {
             .nth(1)
             .unwrap();
         assert!((m.0[4] - 50.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn unanimated_property_is_ignored() {
+        let base = std::str::from_utf8(FIXTURE).unwrap();
+        let extra = r#",
+            {"type":"KeyedProperty","id":20,"parentId":6,"objectId":2,"property":"width"},
+            {"type":"Keyframe","id":21,"parentId":20,"time":0,"value":1},
+            {"type":"Keyframe","id":22,"parentId":20,"time":1,"value":99}
+          ]
+        }"#;
+        let tail = base.rfind(']').unwrap();
+        let json = format!("{}{extra}", base[..tail].trim_end());
+        let frame = |bytes: &[u8]| {
+            let mut i =
+                Instance::new(Arc::new(File::from_json(bytes).unwrap()), None, None).unwrap();
+            i.advance(0.5);
+            let mut e = Encoder::new();
+            i.draw(VIEW, &mut e);
+            e.as_bytes().to_vec()
+        };
+        assert_eq!(frame(json.as_bytes()), frame(FIXTURE));
+    }
+
+    #[test]
+    fn artboard_size_reports_first_artboard() {
+        let f = File::from_json(FIXTURE).unwrap();
+        assert_eq!(f.artboard_size(0), Some((200.0, 200.0)));
+        assert_eq!(f.artboard_size(1), None);
     }
 }

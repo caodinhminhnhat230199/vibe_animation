@@ -11,8 +11,9 @@ pub struct WasmFile(Arc<File>);
 
 #[wasm_bindgen]
 impl WasmFile {
+    /// Parses `.vbie` binary or `.vbie.json` bytes (auto-detected).
     pub fn load(bytes: &[u8]) -> Result<WasmFile, JsError> {
-        let file = File::from_json(bytes).map_err(|e| JsError::new(&e.to_string()))?;
+        let file = File::from_bytes(bytes).map_err(|e| JsError::new(&e.to_string()))?;
         Ok(WasmFile(Arc::new(file)))
     }
 }

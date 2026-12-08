@@ -1,4 +1,4 @@
-use vbie_format::p0::LoopMode;
+use vbie_schema::LoopMode;
 
 use super::shape::ShapeDef;
 use crate::animation::KeyedProperty;

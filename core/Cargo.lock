@@ -171,6 +171,7 @@ dependencies = [
  "thiserror",
  "vbie-draw",
  "vbie-format",
+ "vbie-schema",
 ]
 
 [[package]]

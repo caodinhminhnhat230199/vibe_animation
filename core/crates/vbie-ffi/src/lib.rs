@@ -44,7 +44,9 @@ const EMPTY: VbieBuffer = VbieBuffer {
 
 fn code_of(e: &RuntimeError) -> i32 {
     match e {
-        RuntimeError::Format(FormatError::UnsupportedVersion(_)) => VBIE_ERR_UNSUPPORTED_VERSION,
+        RuntimeError::Format(
+            FormatError::UnsupportedVersion(_) | FormatError::UnsupportedFlags(_),
+        ) => VBIE_ERR_UNSUPPORTED_VERSION,
         RuntimeError::Format(_) => VBIE_ERR_PARSE,
         RuntimeError::ArtboardNotFound(_) | RuntimeError::NoArtboard => VBIE_ERR_NOT_FOUND,
         RuntimeError::NotSupported(_) => VBIE_ERR_NOT_SUPPORTED,
@@ -61,7 +63,7 @@ unsafe fn set_error(out: *mut i32, code: i32) {
     }
 }
 
-/// Parses `.vbie.json` bytes. Returns null and sets `*out_error` on failure.
+/// Parses `.vbie` binary or `.vbie.json` bytes (auto-detected). Returns null and sets `*out_error` on failure.
 ///
 /// # Safety
 /// `bytes` must be null or valid for reading `len` bytes; `out_error` must be null
@@ -79,7 +81,7 @@ pub unsafe extern "C" fn vbie_file_load(
         }
         // SAFETY: non-null, and valid for `len` bytes per this function's contract.
         let data = unsafe { std::slice::from_raw_parts(bytes, len) };
-        File::from_json(data)
+        File::from_bytes(data)
             .map(|f| Box::into_raw(Box::new(VbieFile(Arc::new(f)))))
             .map_err(|e| code_of(&e))
     });

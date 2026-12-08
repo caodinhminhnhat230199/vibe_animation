@@ -4,13 +4,21 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use vbie_draw::{FillRule, Path};
-use vbie_format::p0::{FillRuleObj, Object, parse_json};
-use vbie_format::parse_color;
+use vbie_schema::{FillRule as SchemaFillRule, LoopMode, props, types};
 
 use crate::RuntimeError;
 use crate::animation::{CubicBezier, Interpolator, KeyedProperty, Keyframe};
 use crate::model::artboard::{AnimationDef, ArtboardDef};
 use crate::model::shape::{FillDef, ShapeDef};
+
+/// Animatable shape properties, in `ShapeDef::base` / `KeyedProperty::slot` order.
+const SLOTS: [u16; 5] = [
+    props::X,
+    props::Y,
+    props::ROTATION,
+    props::SCALE_X,
+    props::SCALE_Y,
+];
 
 type Interp = Arc<dyn Interpolator + Send + Sync>;
 
@@ -19,10 +27,16 @@ pub struct File {
 }
 
 impl File {
+    /// Parses `.vbie` binary or `.vbie.json` bytes (auto-detected).
     pub fn from_json(bytes: &[u8]) -> Result<File, RuntimeError> {
+        Self::from_bytes(bytes)
+    }
+
+    /// Parses `.vbie` binary or `.vbie.json` bytes (auto-detected).
+    pub fn from_bytes(bytes: &[u8]) -> Result<File, RuntimeError> {
         // The document is validated: ids are unique, references exist and have
         // the right type, so lookups below that miss are simply skipped.
-        let objs = parse_json(bytes)?.objects;
+        let objs = vbie_format::from_bytes(bytes)?.0.objects;
 
         let mut artboards: Vec<ArtboardDef> = Vec::new();
         let mut board_of: HashMap<u32, usize> = HashMap::new(); // artboard id -> index
@@ -31,37 +45,36 @@ impl File {
         let mut interps: HashMap<u32, Interp> = HashMap::new();
 
         for o in &objs {
-            match o {
-                Object::Artboard(a) => {
-                    board_of.insert(a.id, artboards.len());
+            match o.type_key {
+                types::ARTBOARD => {
+                    board_of.insert(o.id(), artboards.len());
                     artboards.push(ArtboardDef {
-                        name: a.name.clone(),
-                        width: a.width as f32,
-                        height: a.height as f32,
+                        name: o.string(props::NAME).to_owned(),
+                        width: o.float(props::WIDTH),
+                        height: o.float(props::HEIGHT),
                         shapes: Vec::new(),
                         animations: Vec::new(),
                     });
                 }
-                Object::CubicInterpolator(c) => {
-                    let b = CubicBezier::new(c.x1 as f32, c.y1 as f32, c.x2 as f32, c.y2 as f32);
-                    interps.insert(c.id, Arc::new(b));
+                types::CUBIC_INTERPOLATOR => {
+                    let b = CubicBezier::new(
+                        o.float(props::X1),
+                        o.float(props::Y1),
+                        o.float(props::X2),
+                        o.float(props::Y2),
+                    );
+                    interps.insert(o.id(), Arc::new(b));
                 }
                 _ => {}
             }
         }
         for o in &objs {
-            if let Object::Shape(s) = o
-                && let Some(&b) = board_of.get(&s.parent_id)
+            if o.type_key == types::SHAPE
+                && let Some(&b) = o.parent_id().and_then(|p| board_of.get(&p))
             {
-                shape_of.insert(s.id, (b, artboards[b].shapes.len()));
+                shape_of.insert(o.id(), (b, artboards[b].shapes.len()));
                 artboards[b].shapes.push(ShapeDef {
-                    base: [
-                        s.x as f32,
-                        s.y as f32,
-                        s.rotation as f32,
-                        s.scale_x as f32,
-                        s.scale_y as f32,
-                    ],
+                    base: SLOTS.map(|k| o.float(k)),
                     paths: Vec::new(),
                     fills: Vec::new(),
                 });
@@ -69,24 +82,26 @@ impl File {
         }
         let mut next_path_id = vec![1u32; artboards.len()]; // per artboard
         for o in &objs {
-            match o {
-                Object::Rect(r) => {
-                    if let Some(&(b, s)) = shape_of.get(&r.parent_id) {
+            let shape = o.parent_id().and_then(|p| shape_of.get(&p));
+            match o.type_key {
+                types::RECT => {
+                    if let Some(&(b, s)) = shape {
                         let id = next_path_id[b];
                         next_path_id[b] += 1;
-                        artboards[b].shapes[s]
-                            .paths
-                            .push((id, Path::rect(r.width as f32, r.height as f32)));
+                        artboards[b].shapes[s].paths.push((
+                            id,
+                            Path::rect(o.float(props::WIDTH), o.float(props::HEIGHT)),
+                        ));
                     }
                 }
-                Object::Fill(f) => {
-                    if let Some(&(b, s)) = shape_of.get(&f.parent_id) {
-                        let rule = match f.fill_rule {
-                            Some(FillRuleObj::EvenOdd) => FillRule::EvenOdd,
+                types::FILL => {
+                    if let Some(&(b, s)) = shape {
+                        let rule = match SchemaFillRule::from_u32(o.uint(props::FILL_RULE)) {
+                            Some(SchemaFillRule::Evenodd) => FillRule::EvenOdd,
                             _ => FillRule::NonZero,
                         };
                         let fills = &mut artboards[b].shapes[s].fills;
-                        fill_of.insert(f.id, (b, s, fills.len()));
+                        fill_of.insert(o.id(), (b, s, fills.len()));
                         // Transparent until a SolidColor child sets the colour.
                         fills.push(FillDef { argb: 0, rule });
                     }
@@ -95,10 +110,10 @@ impl File {
             }
         }
         for o in &objs {
-            if let Object::SolidColor(c) = o
-                && let Some(&(b, s, f)) = fill_of.get(&c.parent_id)
+            if o.type_key == types::SOLID_COLOR
+                && let Some(&(b, s, f)) = o.parent_id().and_then(|p| fill_of.get(&p))
             {
-                artboards[b].shapes[s].fills[f].argb = parse_color(&c.color)?;
+                artboards[b].shapes[s].fills[f].argb = o.color(props::COLOR);
             }
         }
 
@@ -108,52 +123,59 @@ impl File {
         let mut anim_of: HashMap<u32, usize> = HashMap::new(); // animation id -> index in `anims`
         let mut anims: Vec<(Option<usize>, AnimationDef)> = Vec::new();
         for o in &objs {
-            if let Object::Animation(a) = o {
-                anim_of.insert(a.id, anims.len());
+            if o.type_key == types::ANIMATION {
+                anim_of.insert(o.id(), anims.len());
                 anims.push((
                     None,
                     AnimationDef {
-                        duration: a.duration as f32,
-                        loop_mode: a.loop_mode,
+                        duration: o.float(props::DURATION),
+                        loop_mode: LoopMode::from_u32(o.uint(props::LOOP))
+                            .unwrap_or(LoopMode::OneShot),
                         props: Vec::new(),
                     },
                 ));
             }
         }
-        let mut keyed_of: HashMap<u32, (usize, usize, usize, vbie_format::p0::PropertyKey)> =
-            HashMap::new(); // keyed id -> (anim, board, shape, key)
+        let mut keyed_of: HashMap<u32, (usize, usize, usize, usize)> = HashMap::new(); // keyed id -> (anim, board, shape, slot)
         let mut keyed_frames: HashMap<u32, Vec<Keyframe>> = HashMap::new();
         // Two passes: keyframes may precede their KeyedProperty in the file.
         for o in &objs {
-            if let Object::KeyedProperty(k) = o
-                && let (Some(&a), Some(&(b, s))) =
-                    (anim_of.get(&k.parent_id), shape_of.get(&k.object_id))
+            if o.type_key == types::KEYED_PROPERTY
+                && let Some(slot) = SLOTS
+                    .iter()
+                    .position(|&k| u32::from(k) == o.uint(props::PROPERTY))
+                && let (Some(&a), Some(&(b, s))) = (
+                    o.parent_id().and_then(|p| anim_of.get(&p)),
+                    o.reference(props::OBJECT_ID).and_then(|t| shape_of.get(&t)),
+                )
             {
                 let owner = anims[a].0.get_or_insert(b);
                 if *owner == b {
-                    keyed_of.insert(k.id, (a, b, s, k.property));
-                    keyed_frames.insert(k.id, Vec::new());
+                    keyed_of.insert(o.id(), (a, b, s, slot));
+                    keyed_frames.insert(o.id(), Vec::new());
                 }
             }
         }
         for o in &objs {
-            if let Object::Keyframe(k) = o
-                && let Some(frames) = keyed_frames.get_mut(&k.parent_id)
+            if o.type_key == types::KEYFRAME
+                && let Some(frames) = o.parent_id().and_then(|p| keyed_frames.get_mut(&p))
             {
                 frames.push(Keyframe {
-                    time: k.time as f32,
-                    value: k.value as f32,
-                    interp: k.interp.and_then(|i| interps.get(&i).cloned()),
+                    time: o.float(props::TIME),
+                    value: o.float(props::VALUE),
+                    interp: o
+                        .reference(props::INTERP)
+                        .and_then(|i| interps.get(&i).cloned()),
                 });
             }
         }
         // Rebuild in file order so property order is deterministic.
         for o in &objs {
-            if let Object::KeyedProperty(k) = o
-                && let (Some(&(a, _, s, key)), Some(frames)) =
-                    (keyed_of.get(&k.id), keyed_frames.remove(&k.id))
+            if o.type_key == types::KEYED_PROPERTY
+                && let (Some(&(a, _, s, slot)), Some(frames)) =
+                    (keyed_of.get(&o.id()), keyed_frames.remove(&o.id()))
             {
-                anims[a].1.props.push(KeyedProperty::new(s, key, frames));
+                anims[a].1.props.push(KeyedProperty::new(s, slot, frames));
             }
         }
         for (owner, def) in anims {
@@ -163,6 +185,10 @@ impl File {
         }
 
         Ok(File { artboards })
+    }
+
+    pub fn artboard_size(&self, index: usize) -> Option<(f32, f32)> {
+        self.artboards.get(index).map(|a| (a.width, a.height))
     }
 
     pub fn artboard_names(&self) -> Vec<&str> {

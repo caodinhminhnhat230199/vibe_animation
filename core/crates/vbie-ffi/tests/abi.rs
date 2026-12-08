@@ -151,3 +151,34 @@ fn error_messages_cover_all_codes() {
     }
     assert_eq!(msg(99), "unknown error");
 }
+
+#[test]
+fn load_binary_and_draw_fixture() {
+    let json = std::fs::read(fixtures().join("bounce.vbie.json")).unwrap();
+    let bytes = vbie_format::write_binary(&vbie_format::read_json(&json).unwrap().0);
+    let mut err = -1;
+    // SAFETY: `bytes` is a live slice and `err` a live i32.
+    let file = unsafe { vbie_file_load(bytes.as_ptr(), bytes.len(), &mut err) };
+    assert!(!file.is_null());
+    assert_eq!(err, VBIE_OK);
+    let inst = new_instance(file);
+    let want = std::fs::read(fixtures().join("golden/bounce/t0500.bin")).unwrap();
+    assert_eq!(draw_half_second(inst), want);
+    // SAFETY: handles are live and freed once.
+    unsafe {
+        vbie_instance_free(inst);
+        vbie_file_free(file);
+    }
+}
+
+#[test]
+fn unsupported_flags_sets_version_error() {
+    let mut bytes = b"VBIE".to_vec();
+    bytes.extend_from_slice(&[1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]);
+    bytes.push(0);
+    let mut err = -1;
+    // SAFETY: `bytes` is a live slice and `err` a live i32.
+    let file = unsafe { vbie_file_load(bytes.as_ptr(), bytes.len(), &mut err) };
+    assert!(file.is_null());
+    assert_eq!(err, VBIE_ERR_UNSUPPORTED_VERSION);
+}

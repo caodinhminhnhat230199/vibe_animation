@@ -2,8 +2,6 @@
 
 use std::sync::Arc;
 
-use vbie_format::p0::PropertyKey;
-
 use super::Interpolator;
 
 pub struct Keyframe {
@@ -15,17 +13,18 @@ pub struct Keyframe {
 
 pub struct KeyedProperty {
     pub object_index: usize,
-    pub property: PropertyKey,
+    /// Index into the shape's `[x, y, rotation, scale_x, scale_y]` values.
+    pub slot: usize,
     pub keyframes: Vec<Keyframe>,
 }
 
 impl KeyedProperty {
     /// Builds a property; keyframes are stably sorted by time.
-    pub fn new(object_index: usize, property: PropertyKey, mut keyframes: Vec<Keyframe>) -> Self {
+    pub fn new(object_index: usize, slot: usize, mut keyframes: Vec<Keyframe>) -> Self {
         keyframes.sort_by(|a, b| a.time.total_cmp(&b.time));
         KeyedProperty {
             object_index,
-            property,
+            slot,
             keyframes,
         }
     }
@@ -64,7 +63,7 @@ mod tests {
     }
 
     fn prop(k: Vec<Keyframe>) -> KeyedProperty {
-        KeyedProperty::new(0, PropertyKey::X, k)
+        KeyedProperty::new(0, 0, k)
     }
 
     #[test]

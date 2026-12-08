@@ -9,8 +9,6 @@ pub enum FormatError {
     WrongFormat,
     #[error("unsupported version {}.{}", .0.major, .0.minor)]
     UnsupportedVersion(Version),
-    #[error("object {id} has unsupported type {type_name:?}")]
-    UnsupportedType { id: u32, type_name: String },
     #[error("duplicate object id {0}")]
     DuplicateId(u32),
     #[error("object {id} references missing object {parent_id}")]

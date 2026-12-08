@@ -39,12 +39,14 @@ typedef struct VbieBuffer {
 extern "C" {
 #endif // __cplusplus
 
-// Parses `.vbie.json` bytes. Returns null and sets `*out_error` on failure.
+// Parses `.vbie` binary or `.vbie.json` bytes (auto-detected). Returns null and sets `*out_error` on failure.
 //
 // # Safety
 // `bytes` must be null or valid for reading `len` bytes; `out_error` must be null
 // or valid for writing an `i32`.
-struct VbieFile *vbie_file_load(const uint8_t *bytes, size_t len, int32_t *out_error);
+struct VbieFile *vbie_file_load(const uint8_t *bytes,
+                                size_t len,
+                                int32_t *out_error);
 
 // Frees a file handle. Null is a no-op. Instances created from it stay valid.
 //
