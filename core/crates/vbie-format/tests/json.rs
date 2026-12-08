@@ -164,12 +164,19 @@ fn rejects_bad_values() {
         r#"{ART},{SHAPE}}},{{"type":"Animation","id":3,"duration":1}},{{"type":"KeyedProperty","id":4,"parentId":3,"objectId":2,"property":"nope"}}"#
     );
     assert_eq!(
-        load(&kp).unwrap_err(),
+        load(&kp.replace(r#""nope""#, "true")).unwrap_err(),
         FormatError::BadValue {
             id: 4,
             field: "property"
         }
     );
+    // An unknown property name is forward-compatible, not an error.
+    let (d, r) = load(&format!(
+        r#"{kp},{{"type":"Keyframe","id":5,"parentId":4,"time":0,"value":1}}"#
+    ))
+    .unwrap();
+    assert_eq!(d.objects.len(), 3);
+    assert_eq!(r.dropped_objects, 2);
     let color = format!(
         r#"{ART},{SHAPE}}},{{"type":"Fill","id":3,"parentId":2}},{{"type":"SolidColor","id":4,"parentId":3,"color":"blue"}}"#
     );
@@ -321,4 +328,47 @@ fn rejects_duplicate_root_keys() {
             FormatError::Json(format!("duplicate \"{key}\""))
         );
     }
+}
+
+#[test]
+fn many_unknown_fields_are_counted_not_kept() {
+    let n = 1_000_000;
+    let objs = format!(
+        r#"{{"type":"Artboard","id":1,"width":1,"height":1{}}}"#,
+        r#","zz":0"#.repeat(n)
+    );
+    let (d, r) = load(&objs).unwrap();
+    assert_eq!(d.objects[0].properties.len(), 3);
+    assert_eq!(r.unknown_properties, n as u32);
+}
+
+#[test]
+fn rejects_duplicate_known_name_not_owned() {
+    // "x" is a Shape property; repeating it on an Artboard is still a duplicate.
+    assert_eq!(
+        load(r#"{"type":"Artboard","id":1,"width":1,"height":1,"x":1,"x":2}"#).unwrap_err(),
+        FormatError::DuplicateProperty { id: 1, field: "x" }
+    );
+}
+
+#[test]
+fn version_gate_runs_before_objects() {
+    let loop_reverse = r#"{"type":"Animation","id":1,"duration":1,"loop":"reverse"}"#;
+    assert_eq!(
+        read_json(
+            wrap(
+                r#"{"major":1,"minor":1}"#,
+                r#""minRuntime":{"major":1,"minor":1},"#,
+                loop_reverse
+            )
+            .as_bytes()
+        )
+        .unwrap_err(),
+        FormatError::UnsupportedVersion(v(1, 1))
+    );
+    let string_id = r#"{"type":"Artboard","id":"one","width":1,"height":1}"#;
+    assert_eq!(
+        read_json(wrap(r#"{"major":2,"minor":0}"#, "", string_id).as_bytes()).unwrap_err(),
+        FormatError::UnsupportedVersion(v(2, 0))
+    );
 }

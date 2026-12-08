@@ -100,46 +100,56 @@ fn read_object(
     skipped: &mut Vec<u32>,
 ) -> Result<Option<Object>, FormatError> {
     let type_key = read_varuint(bytes, pos)?;
+    let known_type = u16::try_from(type_key)
+        .ok()
+        .filter(|k| type_def(*k).is_some());
     let n = read_varuint(bytes, pos)? as usize;
     check_count(n, bytes, *pos)?;
-    let mut raw: Vec<(u32, &[u8])> = Vec::with_capacity(n.min(4096));
+    // Only the id and owned properties are kept, so memory is bounded by the registry,
+    // not by the property count: buffering stops after the first duplicate (an error).
+    let mut id_slice = None;
+    let mut owned: Vec<(&'static PropDef, &[u8])> = Vec::new();
+    let mut has_dup = false;
+    let mut unknown = 0u32;
     for _ in 0..n {
         let key = read_varuint(bytes, pos)?;
         let len = read_varuint(bytes, pos)? as usize;
         if len > bytes.len() - *pos {
             return Err(FormatError::Truncated { offset: *pos });
         }
-        raw.push((key, &bytes[*pos..*pos + len]));
+        let slice = &bytes[*pos..*pos + len];
         *pos += len;
+        if key == u32::from(props::ID) && id_slice.is_none() {
+            id_slice = Some(slice);
+        }
+        let Some(tk) = known_type else { continue };
+        match u16::try_from(key)
+            .ok()
+            .and_then(prop_def)
+            .filter(|d| d.owned_by(tk))
+        {
+            Some(def) if !has_dup => {
+                has_dup = owned.iter().any(|(d, _)| d.key == def.key);
+                owned.push((def, slice));
+            }
+            Some(_) => {}
+            None => unknown += 1,
+        }
     }
-    let id_slice = raw
-        .iter()
-        .find(|(k, _)| *k == u32::from(props::ID))
-        .map(|(_, s)| *s);
-    let Some(type_key) = u16::try_from(type_key)
-        .ok()
-        .filter(|k| type_def(*k).is_some())
-    else {
+    let Some(type_key) = known_type else {
         report.unknown_types += 1;
         skipped.extend(id_slice.and_then(decode_uint));
         return Ok(None);
     };
+    report.unknown_properties += unknown;
     let id = match id_slice {
         None => {
             return Err(FormatError::MissingProperty { id: 0, field: "id" });
         }
         Some(s) => decode_uint(s).ok_or(FormatError::BadValue { id: 0, field: "id" })?,
     };
-    let mut properties: Vec<Property> = Vec::with_capacity(raw.len());
-    for (key, slice) in raw {
-        let def = u16::try_from(key)
-            .ok()
-            .and_then(prop_def)
-            .filter(|d| d.owned_by(type_key));
-        let Some(def) = def else {
-            report.unknown_properties += 1;
-            continue;
-        };
+    let mut properties: Vec<Property> = Vec::with_capacity(owned.len());
+    for (def, slice) in owned {
         if properties.iter().any(|p| p.key == def.key) {
             return Err(FormatError::DuplicateProperty {
                 id,

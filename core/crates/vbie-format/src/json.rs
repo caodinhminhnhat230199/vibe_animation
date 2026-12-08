@@ -6,7 +6,8 @@ use serde::Deserializer;
 use serde::de::{self, DeserializeSeed, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde_json::value::RawValue;
 use vbie_schema::{
-    FORMAT_MAJOR, FORMAT_MINOR, Kind, PropDef, prop_by_name, prop_def, type_by_name, type_def,
+    FORMAT_MAJOR, FORMAT_MINOR, Kind, PropDef, prop_by_name, prop_def, props, type_by_name,
+    type_def,
 };
 
 use crate::base64;
@@ -34,6 +35,8 @@ struct State {
     version: Option<Version>,
     min_runtime: Option<Version>,
     err: Option<FormatError>,
+    /// First pass: read the root fields only, skip `objects` unparsed.
+    header_only: bool,
 }
 
 impl State {
@@ -52,7 +55,25 @@ pub(crate) fn read_with_skipped(
     if bytes.len() > MAX_BYTES {
         return Err(FormatError::TooLarge { bytes: bytes.len() });
     }
-    let mut st = State::default();
+    // The version gate runs before any object is parsed, as in the binary reader.
+    let (version, min_runtime) = gate(&parse(bytes, true)?)?;
+    let mut st = parse(bytes, false)?;
+    st.report.source_version = version;
+    Ok((
+        Document {
+            min_runtime,
+            objects: st.objects,
+        },
+        st.report,
+        st.skipped,
+    ))
+}
+
+fn parse(bytes: &[u8], header_only: bool) -> Result<State, FormatError> {
+    let mut st = State {
+        header_only,
+        ..State::default()
+    };
     let mut de = serde_json::Deserializer::from_slice(bytes);
     let res = de.deserialize_map(Root(&mut st)).and_then(|()| de.end());
     if let Err(e) = res {
@@ -61,6 +82,11 @@ pub(crate) fn read_with_skipped(
             .take()
             .unwrap_or_else(|| FormatError::Json(e.to_string())));
     }
+    Ok(st)
+}
+
+/// Returns the source version and the effective `minRuntime`, or why the file is refused.
+fn gate(st: &State) -> Result<(Version, Version), FormatError> {
     if !st.format_ok {
         return Err(FormatError::WrongFormat);
     }
@@ -86,15 +112,7 @@ pub(crate) fn read_with_skipped(
     } else {
         return Err(FormatError::UnsupportedVersion(version));
     };
-    st.report.source_version = version;
-    Ok((
-        Document {
-            min_runtime,
-            objects: st.objects,
-        },
-        st.report,
-        st.skipped,
-    ))
+    Ok((version, min_runtime))
 }
 
 fn dup(key: &str) -> FormatError {
@@ -140,7 +158,11 @@ impl<'de> Visitor<'de> for Root<'_> {
                         return Err(st.fail(dup("objects")));
                     }
                     st.has_objects = true;
-                    map.next_value_seed(ObjectsSeed(st))?;
+                    if st.header_only {
+                        map.next_value::<IgnoredAny>()?;
+                    } else {
+                        map.next_value_seed(ObjectsSeed(st))?;
+                    }
                 }
                 _ => {
                     map.next_value::<IgnoredAny>()?;
@@ -197,11 +219,35 @@ impl<'de> Visitor<'de> for ObjectSeed<'_> {
         if st.seen > MAX_OBJECTS {
             return Err(st.fail(FormatError::TooManyObjects(st.seen)));
         }
-        let mut fields: Vec<(String, &'de RawValue)> = Vec::new();
-        while let Some(k) = map.next_key::<String>()? {
-            fields.push((k, map.next_value()?));
+        // Unknown names are skipped unparsed; known ones are bounded by the registry,
+        // since buffering stops after the first duplicate (an error).
+        let mut type_raw: Option<&'de RawValue> = None;
+        let mut fields: Vec<(&'static PropDef, &'de RawValue)> = Vec::new();
+        let mut has_dup = false;
+        let mut unknown = 0u32;
+        while let Some(f) = map.next_key_seed(FieldSeed)? {
+            match f {
+                Field::Type if type_raw.is_some() => {
+                    return Err(st.fail(FormatError::DuplicateProperty {
+                        id: 0,
+                        field: "type",
+                    }));
+                }
+                Field::Type => type_raw = Some(map.next_value()?),
+                Field::Prop(def) if !has_dup => {
+                    has_dup = fields.iter().any(|(d, _)| d.key == def.key);
+                    fields.push((def, map.next_value()?));
+                }
+                Field::Prop(_) => {
+                    map.next_value::<IgnoredAny>()?;
+                }
+                Field::Unknown => {
+                    map.next_value::<IgnoredAny>()?;
+                    unknown += 1;
+                }
+            }
         }
-        match convert(&fields, st) {
+        match convert(type_raw, &fields, unknown, st) {
             Ok(Some(o)) => st.objects.push(o),
             Ok(None) => {}
             Err(e) => return Err(st.fail(e)),
@@ -210,40 +256,70 @@ impl<'de> Visitor<'de> for ObjectSeed<'_> {
     }
 }
 
-fn convert(fields: &[(String, &RawValue)], st: &mut State) -> Result<Option<Object>, FormatError> {
-    let raw = |name: &str| fields.iter().find(|(k, _)| k == name).map(|(_, v)| v.get());
+/// An object field name, classified without allocating.
+enum Field {
+    Type,
+    Prop(&'static PropDef),
+    Unknown,
+}
+
+struct FieldSeed;
+
+impl<'de> DeserializeSeed<'de> for FieldSeed {
+    type Value = Field;
+    fn deserialize<D: de::Deserializer<'de>>(self, d: D) -> Result<Field, D::Error> {
+        d.deserialize_str(self)
+    }
+}
+
+impl Visitor<'_> for FieldSeed {
+    type Value = Field;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("a field name")
+    }
+
+    fn visit_str<E: de::Error>(self, v: &str) -> Result<Field, E> {
+        Ok(match v {
+            "type" => Field::Type,
+            _ => prop_by_name(v).map_or(Field::Unknown, Field::Prop),
+        })
+    }
+}
+
+fn convert(
+    type_raw: Option<&RawValue>,
+    fields: &[(&'static PropDef, &RawValue)],
+    unknown: u32,
+    st: &mut State,
+) -> Result<Option<Object>, FormatError> {
     let bad = |id, field| FormatError::BadValue { id, field };
-    if fields.iter().filter(|(k, _)| k == "type").count() > 1 {
-        return Err(FormatError::DuplicateProperty {
+    let type_text = type_raw
+        .ok_or(FormatError::MissingProperty {
             id: 0,
             field: "type",
-        });
-    }
-    let type_text = raw("type").ok_or(FormatError::MissingProperty {
-        id: 0,
-        field: "type",
-    })?;
+        })?
+        .get();
     let type_name: String = serde_json::from_str(type_text).map_err(|_| bad(0, "type"))?;
+    let id_raw = fields
+        .iter()
+        .find(|(d, _)| d.key == props::ID)
+        .map(|(_, v)| v.get());
     let Some(td) = type_by_name(&type_name) else {
         st.report.unknown_types += 1;
         st.skipped
-            .extend(raw("id").and_then(|s| s.parse::<u32>().ok()));
+            .extend(id_raw.and_then(|s| s.parse::<u32>().ok()));
         return Ok(None);
     };
-    let id = raw("id")
+    st.report.unknown_properties += unknown;
+    let id = id_raw
         .ok_or(FormatError::MissingProperty { id: 0, field: "id" })?
         .parse::<u32>()
         .map_err(|_| bad(0, "id"))?;
     let mut properties: Vec<Property> = Vec::new();
     let mut seen: Vec<u16> = Vec::new();
-    for (key, value) in fields {
-        if key == "type" {
-            continue;
-        }
-        let Some(def) = prop_by_name(key).filter(|d| d.owned_by(td.key)) else {
-            st.report.unknown_properties += 1;
-            continue;
-        };
+    let mut unknown_ref = false;
+    for (def, value) in fields {
         if seen.contains(&def.key) {
             return Err(FormatError::DuplicateProperty {
                 id,
@@ -251,13 +327,27 @@ fn convert(fields: &[(String, &RawValue)], st: &mut State) -> Result<Option<Obje
             });
         }
         seen.push(def.key);
+        if !def.owned_by(td.key) {
+            st.report.unknown_properties += 1;
+            continue;
+        }
         if value.get() == "null" {
             continue;
         }
-        properties.push(Property {
-            key: def.key,
-            value: parse_value(def, value.get(), id)?,
-        });
+        match parse_value(def, value.get(), id)? {
+            Some(value) => properties.push(Property {
+                key: def.key,
+                value,
+            }),
+            None => unknown_ref = true,
+        }
+    }
+    if unknown_ref {
+        // Names a property this runtime does not know: drop the object and,
+        // through its id, everything that hangs off it.
+        st.report.dropped_objects += 1;
+        st.skipped.push(id);
+        return Ok(None);
     }
     Ok(Some(Object {
         type_key: td.key,
@@ -265,17 +355,20 @@ fn convert(fields: &[(String, &RawValue)], st: &mut State) -> Result<Option<Obje
     }))
 }
 
-fn parse_value(def: &PropDef, text: &str, id: u32) -> Result<Value, FormatError> {
+/// `None` when a property-name value names a property this runtime does not know.
+fn parse_value(def: &PropDef, text: &str, id: u32) -> Result<Option<Value>, FormatError> {
     let bad = || FormatError::BadValue {
         id,
         field: def.name,
     };
     let string = || serde_json::from_str::<String>(text).map_err(|_| bad());
     let uint = || text.parse::<u32>().map_err(|_| bad());
-    Ok(match def.kind {
+    Ok(Some(match def.kind {
         Kind::Uint if def.json_property_name && text.starts_with('"') => {
-            let p = prop_by_name(&string()?).ok_or_else(bad)?;
-            Value::Uint(u32::from(p.key))
+            match prop_by_name(&string()?) {
+                Some(p) => Value::Uint(u32::from(p.key)),
+                None => return Ok(None),
+            }
         }
         Kind::Uint => Value::Uint(uint()?),
         Kind::Id => Value::Id(uint()?),
@@ -306,7 +399,7 @@ fn parse_value(def: &PropDef, text: &str, id: u32) -> Result<Value, FormatError>
         },
         Kind::String => Value::String(string()?),
         Kind::Bytes => Value::Bytes(base64::decode(&string()?).ok_or_else(bad)?),
-    })
+    }))
 }
 
 /// Writes the canonical v1 text (one object per line, stored order).

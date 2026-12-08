@@ -442,3 +442,25 @@ fn huge_counts_fail_before_allocation() {
         Err(FormatError::TooManyObjects(u32::MAX as usize))
     );
 }
+
+#[test]
+fn many_unknown_properties_are_counted_not_kept() {
+    // 1 M zero-length unknown properties: skipped at read time, never buffered.
+    let mut b = file(&[]);
+    b.truncate(16);
+    varuint(&mut b, 1);
+    varuint(&mut b, 1);
+    let n = 1_000_000u32;
+    varuint(&mut b, 3 + n);
+    for (k, val) in [(1u32, &[1u8][..]), (9, &f32b(1.0)), (10, &f32b(1.0))] {
+        varuint(&mut b, k);
+        varuint(&mut b, val.len() as u32);
+        b.extend(val);
+    }
+    for _ in 0..n {
+        b.extend([50, 0]);
+    }
+    let (d, r) = read_binary(&b).unwrap();
+    assert_eq!(d.objects[0].properties.len(), 3);
+    assert_eq!(r.unknown_properties, n);
+}
