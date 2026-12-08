@@ -2,13 +2,13 @@
 
 use std::collections::HashMap;
 
-use vbie_draw::{BlendMode, FillRule};
-use vbie_format::Object;
+use vbie_draw::{BlendMode, FillRule, StrokeCap, StrokeJoin};
+use vbie_format::{Object, Value};
 use vbie_schema::{props, types};
 
 use super::slots::Slots;
-use crate::model::paint::{PaintDef, PaintKind, PaintSource};
-use crate::model::path::{GeomDef, PathDef, PathSource};
+use crate::model::paint::{PaintDef, PaintKind, PaintSource, StopDef};
+use crate::model::path::{GeomDef, PathDef, PathSource, VertexDef};
 use crate::model::scene::{NodeDef, NodeKind, ShapeDef, TransformSlots};
 
 /// Nodes nested deeper are dropped, so building and drawing never recurse
@@ -80,16 +80,7 @@ impl<'a> SceneBuilder<'a> {
     /// The Shape and its drawable count. Its path takes the next id (Call 8)
     /// before any child does, so later effect paths come after it.
     fn shape(&mut self, o: &Object) -> (ShapeDef, u32) {
-        let mut geoms = Vec::new();
-        for c in self.children_of(o) {
-            if c.type_key == types::RECT {
-                geoms.push(GeomDef::Rect {
-                    w: self.slots.float(c, props::WIDTH),
-                    h: self.slots.float(c, props::HEIGHT),
-                    r: self.slots.float(c, props::CORNER_RADIUS),
-                });
-            }
-        }
+        let geoms: Vec<GeomDef> = self.children_of(o).filter_map(|c| self.geom(c)).collect();
         let path = self.paths.len();
         let has_geometry = !geoms.is_empty();
         self.paths.push(PathDef {
@@ -97,16 +88,31 @@ impl<'a> SceneBuilder<'a> {
             source: PathSource::Geometry(geoms),
         });
         let mut paints = Vec::new();
-        for c in self.children_of(o).filter(|c| c.type_key == types::FILL) {
-            let rule = u8::try_from(c.uint(props::FILL_RULE))
-                .ok()
-                .and_then(FillRule::from_u8)
-                .unwrap_or(FillRule::NonZero);
+        for c in self.children_of(o) {
+            let kind = match c.type_key {
+                types::FILL => PaintKind::Fill(
+                    u8::try_from(c.uint(props::FILL_RULE))
+                        .ok()
+                        .and_then(FillRule::from_u8)
+                        .unwrap_or(FillRule::NonZero),
+                ),
+                types::STROKE => PaintKind::Stroke {
+                    path,
+                    thickness: self.slots.float(c, props::THICKNESS),
+                    miter_limit: self.slots.float(c, props::MITER_LIMIT),
+                    cap: u8::try_from(c.uint(props::CAP))
+                        .ok()
+                        .and_then(StrokeCap::from_u8)
+                        .unwrap_or(StrokeCap::Butt),
+                    join: u8::try_from(c.uint(props::JOIN))
+                        .ok()
+                        .and_then(StrokeJoin::from_u8)
+                        .unwrap_or(StrokeJoin::Miter),
+                },
+                _ => continue,
+            };
             let source = self.paint_source(c);
-            paints.push(PaintDef {
-                kind: PaintKind::Fill(rule),
-                source,
-            });
+            paints.push(PaintDef { kind, source });
         }
         let drawables = if has_geometry { paints.len() } else { 0 };
         let blend = u8::try_from(o.uint(props::BLEND_MODE))
@@ -121,15 +127,93 @@ impl<'a> SceneBuilder<'a> {
         (shape, drawables as u32)
     }
 
-    /// The last paint child of a Fill wins.
+    fn geom(&mut self, c: &Object) -> Option<GeomDef> {
+        let kids: Vec<&Object> = self.children_of(c).collect();
+        let s = &mut self.slots;
+        Some(match c.type_key {
+            types::RECT => GeomDef::Rect {
+                w: s.float(c, props::WIDTH),
+                h: s.float(c, props::HEIGHT),
+                r: s.float(c, props::CORNER_RADIUS),
+            },
+            types::ELLIPSE => GeomDef::Ellipse {
+                w: s.float(c, props::WIDTH),
+                h: s.float(c, props::HEIGHT),
+            },
+            types::POLYGON => GeomDef::Polygon {
+                w: s.float(c, props::WIDTH),
+                h: s.float(c, props::HEIGHT),
+                r: s.float(c, props::CORNER_RADIUS),
+                points: c.uint(props::POINTS),
+            },
+            types::STAR => GeomDef::Star {
+                w: s.float(c, props::WIDTH),
+                h: s.float(c, props::HEIGHT),
+                r: s.float(c, props::CORNER_RADIUS),
+                inner: s.float(c, props::INNER_RADIUS),
+                points: c.uint(props::POINTS),
+            },
+            types::POINTS_PATH => {
+                let vertices = kids
+                    .into_iter()
+                    .filter(|v| v.type_key == types::VERTEX)
+                    .map(|v| VertexDef {
+                        cubic: v.uint(props::VERTEX_KIND) == 1,
+                        x: s.float(v, props::X),
+                        y: s.float(v, props::Y),
+                        in_x: s.float(v, props::IN_X),
+                        in_y: s.float(v, props::IN_Y),
+                        out_x: s.float(v, props::OUT_X),
+                        out_y: s.float(v, props::OUT_Y),
+                    })
+                    .collect();
+                GeomDef::Points {
+                    closed: matches!(c.get(props::CLOSED), Some(Value::Bool(true))),
+                    vertices,
+                }
+            }
+            _ => return None,
+        })
+    }
+
+    /// The last paint child (SolidColor or gradient) of a Fill or Stroke wins.
     fn paint_source(&mut self, paint: &Object) -> PaintSource {
-        match self
+        let Some(c) = self
             .children_of(paint)
-            .filter(|c| c.type_key == types::SOLID_COLOR)
+            .filter(|c| {
+                matches!(
+                    c.type_key,
+                    types::SOLID_COLOR | types::LINEAR_GRADIENT | types::RADIAL_GRADIENT
+                )
+            })
             .last()
-        {
-            Some(c) => PaintSource::Solid(self.slots.color(c, props::COLOR)),
-            None => PaintSource::None,
+        else {
+            return PaintSource::None;
+        };
+        if c.type_key == types::SOLID_COLOR {
+            return PaintSource::Solid(self.slots.color(c, props::COLOR));
+        }
+        let stops = self
+            .children_of(c)
+            .filter(|g| g.type_key == types::GRADIENT_STOP)
+            .map(|g| StopDef {
+                color: self.slots.color(g, props::COLOR),
+                position: self.slots.float(g, props::POSITION),
+            })
+            .collect();
+        let s = &mut self.slots;
+        if c.type_key == types::LINEAR_GRADIENT {
+            PaintSource::Linear {
+                start: [s.float(c, props::START_X), s.float(c, props::START_Y)],
+                end: [s.float(c, props::END_X), s.float(c, props::END_Y)],
+                stops,
+            }
+        } else {
+            PaintSource::Radial {
+                center: [s.float(c, props::CENTER_X), s.float(c, props::CENTER_Y)],
+                radius: s.float(c, props::RADIUS),
+                stops,
+            }
         }
     }
 }

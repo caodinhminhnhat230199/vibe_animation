@@ -1,10 +1,10 @@
 //! Scene → draw list, from the fit `SAVE` on: transforms, opacity fold vs
 //! layer (Call 10), blend layers (Call 9) and paint ops.
 
-use vbie_draw::{BlendMode, Encoder, Mat2D, Path};
+use vbie_draw::{BlendMode, Encoder, FillRule, GradientStop, Mat2D, Paint, Path, StrokeStyle};
 
 use crate::model::artboard::ArtboardDef;
-use crate::model::paint::{PaintKind, PaintSource};
+use crate::model::paint::{PaintKind, PaintSource, StopDef};
 use crate::model::scene::{NodeKind, local_matrix};
 
 /// Current animated values and generated paths of one instance.
@@ -48,6 +48,83 @@ fn fold_alpha(argb: u32, factor: f32) -> u32 {
     (a << 24) | (argb & 0x00ff_ffff)
 }
 
+fn fill(out: &mut Encoder, id: u32, rule: FillRule, paint: Paint) {
+    match paint {
+        Paint::Solid(argb) => out.fill_solid(id, argb, rule),
+        Paint::Linear { start, end, stops } => out.fill_linear(id, rule, start, end, &stops),
+        Paint::Radial {
+            center,
+            radius,
+            stops,
+        } => out.fill_radial(id, rule, center, radius, &stops),
+    }
+}
+
+/// The paint for the current slot values with alpha folded by `factor`, gradients
+/// normalized (Call 13: sorted, clamped, ≥ 2 stops or solid). `None` skips the op.
+pub(crate) fn resolve_paint(
+    src: &PaintSource,
+    floats: &[f32],
+    colors: &[u32],
+    factor: f32,
+) -> Option<Paint> {
+    let (stop_defs, geometry) = match src {
+        PaintSource::None => return Some(Paint::Solid(0)),
+        PaintSource::Solid(c) => return Some(Paint::Solid(fold_alpha(colors[*c], factor))),
+        PaintSource::Linear { start, end, stops } => {
+            let (s, e) = (start.map(|i| floats[i]), end.map(|i| floats[i]));
+            let ok = s.iter().chain(&e).all(|v| v.is_finite()) && s != e;
+            (
+                stops,
+                ok.then_some(Paint::Linear {
+                    start: s,
+                    end: e,
+                    stops: Vec::new(),
+                }),
+            )
+        }
+        PaintSource::Radial {
+            center,
+            radius,
+            stops,
+        } => {
+            let (c, r) = (center.map(|i| floats[i]), floats[*radius]);
+            let ok = c.iter().all(|v| v.is_finite()) && r.is_finite() && r > 0.0;
+            (
+                stops,
+                ok.then_some(Paint::Radial {
+                    center: c,
+                    radius: r,
+                    stops: Vec::new(),
+                }),
+            )
+        }
+    };
+    let mut stops: Vec<GradientStop> = stop_defs
+        .iter()
+        .map(|StopDef { color, position }| {
+            let p = floats[*position];
+            GradientStop {
+                position: if p.is_nan() { 0.0 } else { p.clamp(0.0, 1.0) },
+                argb: fold_alpha(colors[*color], factor),
+            }
+        })
+        .collect();
+    stops.sort_by(|a, b| a.position.total_cmp(&b.position)); // stable
+    let last = stops.last()?.argb;
+    Some(match geometry {
+        Some(Paint::Linear { start, end, .. }) if stops.len() > 1 => {
+            Paint::Linear { start, end, stops }
+        }
+        Some(Paint::Radial { center, radius, .. }) if stops.len() > 1 => Paint::Radial {
+            center,
+            radius,
+            stops,
+        },
+        _ => Paint::Solid(last),
+    })
+}
+
 impl Frame<'_> {
     /// `factor` is the inherited opacity folded into paint alpha.
     fn node(&self, i: usize, factor: f32, out: &mut Encoder) {
@@ -80,15 +157,45 @@ impl Frame<'_> {
                 }
             }
             NodeKind::Shape(s) => {
-                let def = &self.board.paths[s.path];
-                if !self.paths[s.path].verbs.is_empty() {
-                    for p in &s.paints {
-                        let argb = match p.source {
-                            PaintSource::None => 0,
-                            PaintSource::Solid(c) => fold_alpha(self.colors[c], factor),
-                        };
-                        let PaintKind::Fill(rule) = p.kind;
-                        out.fill_solid(def.id, argb, rule);
+                for p in &s.paints {
+                    let pi = match p.kind {
+                        PaintKind::Fill(_) => s.path,
+                        PaintKind::Stroke { path, .. } => path,
+                    };
+                    if self.paths[pi].verbs.is_empty() {
+                        continue;
+                    }
+                    let Some(paint) = resolve_paint(&p.source, self.floats, self.colors, factor)
+                    else {
+                        continue;
+                    };
+                    let id = self.board.paths[pi].id;
+                    match p.kind {
+                        PaintKind::Fill(rule) => fill(out, id, rule, paint),
+                        PaintKind::Stroke {
+                            thickness,
+                            miter_limit,
+                            cap,
+                            join,
+                            ..
+                        } => {
+                            let thickness = self.floats[thickness];
+                            if !(thickness > 0.0 && thickness.is_finite()) {
+                                continue;
+                            }
+                            let miter_limit = self.floats[miter_limit];
+                            let style = StrokeStyle {
+                                thickness,
+                                cap,
+                                join,
+                                miter_limit: if miter_limit.is_finite() {
+                                    miter_limit
+                                } else {
+                                    4.0
+                                },
+                            };
+                            out.stroke(id, &style, &paint);
+                        }
                     }
                 }
             }

@@ -13,7 +13,7 @@ use vbie_draw::{Encoder, debug_dump, decode};
 use vbie_format::{read_json, write_binary, write_json};
 use vbie_runtime::{File, Fit, Instance, Viewport};
 
-const FIXTURES: &[&str] = &["bounce", "groups"];
+const FIXTURES: &[&str] = &["bounce", "groups", "shapes", "paint"];
 const TIMES: [f32; 4] = [0.0, 0.25, 0.5, 1.0];
 
 fn fixtures() -> PathBuf {
