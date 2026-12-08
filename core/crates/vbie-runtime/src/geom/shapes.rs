@@ -19,7 +19,8 @@ pub(crate) struct PathVertex {
 /// Unit vector from `from` to `to` and the distance, or `None` when they coincide.
 fn dir(from: [f32; 2], to: [f32; 2]) -> Option<([f32; 2], f32)> {
     let (dx, dy) = (to[0] - from[0], to[1] - from[1]);
-    let len = dx.hypot(dy);
+    // f64 so the length matches across platforms (libm `hypotf` does not have to); cast once.
+    let len = (f64::from(dx) * f64::from(dx) + f64::from(dy) * f64::from(dy)).sqrt() as f32;
     (len > 0.0 && len.is_finite()).then(|| ([dx / len, dy / len], len))
 }
 
@@ -197,6 +198,22 @@ pub(crate) fn points_path(vertices: &[PathVertex], closed: bool) -> Path {
 mod tests {
     use super::*;
     use crate::geom::dump;
+
+    #[test]
+    fn dir_length_is_f64_sqrt_cast_once() {
+        // Determinism: not libm `hypotf`, whose rounding is platform-defined.
+        for (dx, dy) in [
+            (3.0f32, 4.0f32),
+            (1e-3, 7.25),
+            (123.456, -0.001),
+            (1e19, 1e19),
+        ] {
+            let want = (f64::from(dx) * f64::from(dx) + f64::from(dy) * f64::from(dy)).sqrt();
+            let (_, len) = dir([0.0, 0.0], [dx, dy]).unwrap();
+            assert_eq!(len.to_bits(), (want as f32).to_bits(), "{dx} {dy}");
+        }
+        assert!(dir([-3e38, 0.0], [3e38, 0.0]).is_none()); // dx overflows
+    }
 
     fn close(p: &Path, want: &[(f32, f32)]) {
         assert_eq!(p.points.len(), want.len());
