@@ -8,7 +8,7 @@ type Pt = [f32; 2];
 
 fn dist(a: Pt, b: Pt) -> f32 {
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-    (dx * dx + dy * dy).sqrt()
+    super::length(dx, dy)
 }
 
 fn lerp(a: Pt, b: Pt, t: f32) -> Pt {
@@ -254,6 +254,12 @@ mod tests {
             verbs: vec![Verb::Move, Verb::Cubic],
             points: vec![[100., 0.], [100., 55.228], [55.228, 100.], [0., 100.]],
         }
+    }
+
+    #[test]
+    fn huge_line_length_does_not_overflow() {
+        let len = measure(&line(0., 0., 3e19, 4e19))[0].length();
+        assert!(((len - 5e19) / 5e19).abs() < 1e-6, "{len}");
     }
 
     #[test]

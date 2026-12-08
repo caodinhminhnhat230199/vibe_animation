@@ -19,8 +19,7 @@ pub(crate) struct PathVertex {
 /// Unit vector from `from` to `to` and the distance, or `None` when they coincide.
 fn dir(from: [f32; 2], to: [f32; 2]) -> Option<([f32; 2], f32)> {
     let (dx, dy) = (to[0] - from[0], to[1] - from[1]);
-    // f64 so the length matches across platforms (libm `hypotf` does not have to); cast once.
-    let len = (f64::from(dx) * f64::from(dx) + f64::from(dy) * f64::from(dy)).sqrt() as f32;
+    let len = super::length(dx, dy);
     (len > 0.0 && len.is_finite()).then(|| ([dx / len, dy / len], len))
 }
 

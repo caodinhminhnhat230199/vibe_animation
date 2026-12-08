@@ -9,6 +9,12 @@ pub(crate) use dash::dash;
 pub(crate) use shapes::{PathVertex, ellipse, points_path, polygon, rect, star};
 pub(crate) use trim::trim;
 
+/// `sqrt(dx² + dy²)` in f64, cast once: the same on every platform (libm `hypotf`
+/// does not have to match) and no f32 overflow on huge deltas.
+pub(crate) fn length(dx: f32, dy: f32) -> f32 {
+    (f64::from(dx) * f64::from(dx) + f64::from(dy) * f64::from(dy)).sqrt() as f32
+}
+
 #[cfg(test)]
 fn dump(p: vbie_draw::Path) -> String {
     vbie_draw::debug_dump(&[vbie_draw::Command::DefinePath { id: 1, path: p }])

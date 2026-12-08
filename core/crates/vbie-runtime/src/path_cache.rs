@@ -11,14 +11,24 @@ use crate::model::path::{PathDef, generate};
 /// core allocate or emit unbounded geometry (beside `MAX_POINTS` and `MAX_DASHES`).
 pub(crate) const MAX_POINTS_PER_ARTBOARD: usize = 2_000_000;
 
-/// `p`, or an empty path (setting `over`) when it would take `used` past the budget.
-fn budget(p: Path, used: &mut usize, over: &mut bool) -> Path {
-    if *used + p.points.len() > MAX_POINTS_PER_ARTBOARD {
-        *over = true;
-        return Path::default();
+/// `generate` within the remaining budget; an empty path (setting `over`) when over it.
+fn within_budget(
+    def: &PathDef,
+    floats: &[f32],
+    done: &[Path],
+    used: &mut usize,
+    over: &mut bool,
+) -> Path {
+    match generate(def, floats, done, MAX_POINTS_PER_ARTBOARD - *used) {
+        Some(p) => {
+            *used += p.points.len();
+            p
+        }
+        None => {
+            *over = true;
+            Path::default()
+        }
     }
-    *used += p.points.len();
-    p
 }
 
 /// One entry per path, index = path id − 1.
@@ -47,7 +57,7 @@ impl PathCache {
         let mut paths = Vec::with_capacity(defs.len());
         let (mut used, mut over_budget) = (0, false);
         for def in defs {
-            let p = budget(generate(def, floats, &paths), &mut used, &mut over_budget);
+            let p = within_budget(def, floats, &paths, &mut used, &mut over_budget);
             paths.push(p);
         }
         PathCache {
@@ -76,7 +86,13 @@ impl PathCache {
         let mut used = 0;
         for (i, def) in defs.iter().enumerate() {
             let p = if all || self.dynamic[i] {
-                generate(def, floats, &self.paths[..i])
+                within_budget(
+                    def,
+                    floats,
+                    &self.paths[..i],
+                    &mut used,
+                    &mut self.over_budget,
+                )
             } else if used + self.paths[i].points.len() <= MAX_POINTS_PER_ARTBOARD {
                 used += self.paths[i].points.len();
                 continue;
@@ -84,7 +100,6 @@ impl PathCache {
                 self.over_budget = true;
                 Path::default()
             };
-            let p = budget(p, &mut used, &mut self.over_budget);
             if p != self.paths[i] {
                 self.paths[i] = p;
                 self.dirty[i] = true;
