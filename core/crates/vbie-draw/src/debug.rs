@@ -1,13 +1,20 @@
 use crate::{Command, FillRule, Verb};
 use std::fmt::Write;
 
-/// Format a float with 3 decimals; tiny values (including `-0.0`) print as `0.000`.
+/// Format a float with 3 decimals. Rule (shared with the TS and Dart runtimes):
+/// `n = round_half_away_from_zero(v * 1000)`; `n == 0` prints `0.000` (never `-0.000`).
 fn num(v: f32) -> String {
-    if v.abs() < 0.0005 {
-        "0.000".to_string()
-    } else {
-        format!("{v:.3}")
+    let n = (f64::from(v) * 1000.0).round() as i64; // f64::round = half away from zero
+    if n == 0 {
+        return "0.000".to_string();
     }
+    let a = n.unsigned_abs();
+    format!(
+        "{}{}.{:03}",
+        if n < 0 { "-" } else { "" },
+        a / 1000,
+        a % 1000
+    )
 }
 
 /// Text form of a command list; the golden-test format shared by every runtime.
@@ -123,5 +130,21 @@ RESTORE
     fn tiny_values_print_zero() {
         assert_eq!(num(-0.0004), "0.000");
         assert_eq!(num(-0.001), "-0.001");
+    }
+
+    #[test]
+    fn num_matches_shared_vectors() {
+        let vectors = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../fixtures/debug-num-vectors.txt"
+        ));
+        for line in vectors
+            .lines()
+            .filter(|l| !l.starts_with('#') && !l.is_empty())
+        {
+            let (hex, want) = line.split_once(' ').unwrap();
+            let v = f32::from_bits(u32::from_str_radix(hex, 16).unwrap());
+            assert_eq!(num(v), want, "{hex}");
+        }
     }
 }

@@ -28,4 +28,16 @@ void main() {
   test('empty buffer decodes to no commands', () {
     expect(decode(Uint8List(0)), isEmpty);
   });
+
+  test('formatNum matches shared vectors', () {
+    final lines = File('../../fixtures/debug-num-vectors.txt')
+        .readAsLinesSync()
+        .where((l) => l.isNotEmpty && !l.startsWith('#'));
+    for (final line in lines) {
+      final [hex, want] = line.split(' ');
+      final bits = int.parse(hex, radix: 16);
+      final v = (ByteData(4)..setUint32(0, bits)).getFloat32(0);
+      expect(formatNum(v), want, reason: hex);
+    }
+  });
 }

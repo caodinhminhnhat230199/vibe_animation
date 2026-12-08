@@ -69,7 +69,14 @@ export function decode(bytes: Uint8Array): Command[] {
   return cmds;
 }
 
-const num = (v: number) => (Math.abs(v) < 0.0005 ? 0 : v).toFixed(3);
+/** Debug-text number: round(v * 1000) half away from zero, integer formatting. Same rule as Rust and Dart. */
+export function formatNum(v: number): string {
+  const x = v * 1000;
+  const n = Math.sign(x) * Math.round(Math.abs(x)); // Math.round alone rounds -0.5 toward +inf
+  if (n === 0) return '0.000';
+  const a = Math.abs(n);
+  return `${n < 0 ? '-' : ''}${(a - (a % 1000)) / 1000}.${String(a % 1000).padStart(3, '0')}`;
+}
 
 /** Text form shared with the Rust and Dart golden tests. */
 export function debugDump(cmds: Command[]): string {
@@ -82,7 +89,7 @@ export function debugDump(cmds: Command[]): string {
         for (const verb of c.verbs) {
           const n = VERB_POINTS[verb] ?? 0;
           const coords: string[] = [];
-          for (let k = 0; k < n * 2; k++) coords.push(num(c.points[pi * 2 + k]));
+          for (let k = 0; k < n * 2; k++) coords.push(formatNum(c.points[pi * 2 + k]));
           pi += n;
           parts.push(['M', 'L', 'C', 'Z'][verb] ?? '?', ...coords);
         }
@@ -96,7 +103,7 @@ export function debugDump(cmds: Command[]): string {
         out += 'RESTORE\n';
         break;
       case 'transform':
-        out += `TRANSFORM ${c.m.map(num).join(' ')}\n`;
+        out += `TRANSFORM ${c.m.map(formatNum).join(' ')}\n`;
         break;
       case 'fillSolid':
         out += `FILL_SOLID ${c.pathId} 0x${c.argb.toString(16).padStart(8, '0')} ${c.rule === 1 ? 'evenodd' : 'nonzero'}\n`;
