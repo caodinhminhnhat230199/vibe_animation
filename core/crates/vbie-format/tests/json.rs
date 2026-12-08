@@ -372,3 +372,14 @@ fn version_gate_runs_before_objects() {
         FormatError::UnsupportedVersion(v(2, 0))
     );
 }
+
+#[test]
+fn unknown_type_with_duplicate_still_seeds_orphans() {
+    let objs = format!(
+        r#"{ART},{{"type":"Zz","x":1,"x":2,"id":7}},{{"type":"Fill","id":8,"parentId":7}}"#
+    );
+    let (d, r) = load(&objs).unwrap();
+    assert_eq!(d.objects.len(), 1);
+    assert_eq!(d.objects[0].type_key, types::ARTBOARD);
+    assert_eq!((r.unknown_types, r.dropped_objects), (1, 1));
+}

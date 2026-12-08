@@ -234,7 +234,13 @@ impl<'de> Visitor<'de> for ObjectSeed<'_> {
                     }));
                 }
                 Field::Type => type_raw = Some(map.next_value()?),
-                Field::Prop(def) if !has_dup => {
+                // After a duplicate only the first `id` is still kept: a skipped (unknown type)
+                // object seeds orphan dropping with it.
+                Field::Prop(def)
+                    if !has_dup
+                        || (def.key == props::ID
+                            && !fields.iter().any(|(d, _)| d.key == props::ID)) =>
+                {
                     has_dup = fields.iter().any(|(d, _)| d.key == def.key);
                     fields.push((def, map.next_value()?));
                 }

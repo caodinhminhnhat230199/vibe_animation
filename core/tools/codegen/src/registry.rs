@@ -271,6 +271,25 @@ fn check_reserved(name: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Names the emitters already generate (`<Table>Since`, `TypeKey`, ...); a registry name
+/// equal to one would redefine it in TS or Dart.
+fn check_generated_clash(name: &str) -> Result<(), String> {
+    const GENERATED: &[&str] = &[
+        "TypeKey",
+        "PropertyKey",
+        "FormatVersion",
+        "Kind",
+        "DefaultValue",
+        "TypeDef",
+        "EnumValue",
+        "PropDef",
+    ];
+    if name.ends_with("Since") || GENERATED.contains(&name) {
+        return Err(format!("name \"{name}\" clashes with a generated name"));
+    }
+    Ok(())
+}
+
 fn overlaps(a: [u32; 2], b: [u32; 2]) -> bool {
     a[0] <= b[1] && b[0] <= a[1]
 }
@@ -392,6 +411,7 @@ pub fn load(json: &str) -> Result<Registry, String> {
             return Err(format!("enum {}: bad or duplicate name", e.name));
         }
         check_reserved(&e.name).map_err(|m| format!("enum {}: {m}", e.name))?;
+        check_generated_clash(&e.name).map_err(|m| format!("enum {}: {m}", e.name))?;
         let mut values: Vec<(String, u32, Since)> = Vec::new();
         for v in &e.values {
             if !is_name(&v.name, false)
@@ -428,6 +448,7 @@ pub fn load(json: &str) -> Result<Registry, String> {
             return Err(format!("type {}: bad or duplicate name", t.name));
         }
         check_reserved(&t.name).map_err(|m| format!("type {}: {m}", t.name))?;
+        check_generated_clash(&t.name).map_err(|m| format!("type {}: {m}", t.name))?;
         types.push(TypeDef {
             key,
             name: t.name.clone(),
@@ -573,7 +594,20 @@ mod tests {
     #[test]
     fn real_registry_is_valid() {
         let r = load(REAL).unwrap();
-        assert_eq!((r.types.len(), r.props.len()), (9, 23));
+        assert_eq!((r.types.len(), r.props.len(), r.enums.len()), (29, 65, 9));
+    }
+
+    #[test]
+    fn rejects_generated_name_clash() {
+        for name in ["TypeKeySince", "PropertyKey"] {
+            let e = mutated(|v| v["enums"][0]["name"] = name.into()).unwrap_err();
+            assert!(
+                e.contains(&format!("name \"{name}\" clashes with a generated name")),
+                "{e}"
+            );
+        }
+        let e = mutated(|v| v["types"][2]["name"] = "FillRuleSince".into()).unwrap_err();
+        assert!(e.contains("type FillRuleSince:"), "{e}");
     }
 
     #[test]

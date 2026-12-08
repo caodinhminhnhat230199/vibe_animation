@@ -262,4 +262,13 @@ mod tests {
                 .contains("abstract final class PropertyKeySince {\n  static const id = '1.0';")
         );
     }
+
+    #[test]
+    fn emits_p1b_entries() {
+        let r = load(include_str!("../../../../spec/registry.json")).unwrap();
+        assert!(rust(&r).contains("pub const SPRING_INTERPOLATOR: u16 = 307;"));
+        assert!(rust(&r).contains("ColorDodge = 6,"));
+        assert!(ts(&r).contains("  easeInOut: 2,"));
+        assert!(dart(&r).contains("  static const blendMode = 214;"));
+    }
 }

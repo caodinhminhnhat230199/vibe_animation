@@ -112,4 +112,20 @@ mod tests {
         assert_eq!(LoopMode::from_u32(3), None);
         assert!(type_def(400).is_none());
     }
+
+    #[test]
+    fn p1b_lookups() {
+        assert_eq!(type_by_name("Group").map(|t| t.key), Some(2));
+        assert_eq!(
+            prop_def(props::BLEND_MODE).unwrap().default,
+            DefaultValue::Enum(0)
+        );
+        assert_eq!(BlendMode::from_u32(11), Some(BlendMode::Exclusion));
+        assert_eq!(prop_def(props::INTERP).unwrap().targets.len(), 4);
+        assert!(prop_def(props::X).unwrap().owned_by(types::VERTEX));
+        assert_eq!(
+            type_def(types::SOLID_COLOR).unwrap().parents_text,
+            "Fill or Stroke"
+        );
+    }
 }

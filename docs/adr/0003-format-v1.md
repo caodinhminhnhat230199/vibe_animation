@@ -68,6 +68,8 @@ These changes need a minor format bump (`format.minor` in the registry) and a `s
 
 Old readers skip unknown types and properties and count them. They cannot skip an unknown enum value or a reference to a type they do not expect: those are errors. A file that uses them is protected by `minRuntime`: the writer raises it to the entry's `since`, and old readers refuse it with `UnsupportedVersion` instead of failing on a value.
 
+`since` is coarse: it versions a whole type, property or enum value, never a single owner, parent or target, so widening any of them bumps the entry's `since`.
+
 ### Debug text
 
 Draw-list debug text rounds `n = round_half_away_from_zero(f64(v) * 1000)`, prints `0.000` for `n == 0` (never `-0.000`), otherwise sign, integer part and a 3-digit fraction in integer arithmetic. Domain: |v| < 1e9 by contract; the vector `4e6e6b28` (exactly 1e9) is tested as the boundary. Vectors live in `fixtures/debug-num-vectors.txt`, tested in Rust, TS and Dart.

@@ -7,4 +7,9 @@ void main() {
     expect(PropertyKey.fillRule, 200);
     expect(FillRule.evenodd, 1);
   });
+
+  test('p1b keys', () {
+    expect(TypeKey.springInterpolator, 307);
+    expect(Easing.easeInOut, 2);
+  });
 }

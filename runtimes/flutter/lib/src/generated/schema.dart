@@ -7,26 +7,66 @@ abstract final class FormatVersion {
 
 abstract final class TypeKey {
   static const artboard = 1;
+  static const group = 2;
+  static const imageAsset = 3;
+  static const image = 4;
   static const shape = 100;
   static const rect = 101;
+  static const ellipse = 102;
+  static const polygon = 103;
+  static const star = 104;
+  static const pointsPath = 105;
+  static const vertex = 106;
+  static const clipPath = 107;
+  static const trimPath = 108;
+  static const dash = 109;
+  static const dashSegment = 110;
   static const fill = 200;
   static const solidColor = 201;
+  static const stroke = 202;
+  static const linearGradient = 203;
+  static const radialGradient = 204;
+  static const gradientStop = 205;
   static const animation = 300;
   static const keyedProperty = 301;
   static const keyframe = 302;
   static const cubicInterpolator = 303;
+  static const keyframeColor = 304;
+  static const holdInterpolator = 305;
+  static const elasticInterpolator = 306;
+  static const springInterpolator = 307;
 }
 
 abstract final class TypeKeySince {
   static const artboard = '1.0';
+  static const group = '1.0';
+  static const imageAsset = '1.0';
+  static const image = '1.0';
   static const shape = '1.0';
   static const rect = '1.0';
+  static const ellipse = '1.0';
+  static const polygon = '1.0';
+  static const star = '1.0';
+  static const pointsPath = '1.0';
+  static const vertex = '1.0';
+  static const clipPath = '1.0';
+  static const trimPath = '1.0';
+  static const dash = '1.0';
+  static const dashSegment = '1.0';
   static const fill = '1.0';
   static const solidColor = '1.0';
+  static const stroke = '1.0';
+  static const linearGradient = '1.0';
+  static const radialGradient = '1.0';
+  static const gradientStop = '1.0';
   static const animation = '1.0';
   static const keyedProperty = '1.0';
   static const keyframe = '1.0';
   static const cubicInterpolator = '1.0';
+  static const keyframeColor = '1.0';
+  static const holdInterpolator = '1.0';
+  static const elasticInterpolator = '1.0';
+  static const springInterpolator = '1.0';
 }
 
 abstract final class PropertyKey {
@@ -40,8 +80,42 @@ abstract final class PropertyKey {
   static const scaleY = 8;
   static const width = 9;
   static const height = 10;
+  static const opacity = 11;
+  static const originX = 12;
+  static const originY = 13;
+  static const assetId = 14;
+  static const bytes = 15;
+  static const mime = 16;
+  static const cornerRadius = 100;
+  static const points = 101;
+  static const innerRadius = 102;
+  static const closed = 103;
+  static const vertexKind = 104;
+  static const inX = 105;
+  static const inY = 106;
+  static const outX = 107;
+  static const outY = 108;
+  static const sourceId = 109;
+  static const start = 110;
+  static const end = 111;
+  static const offset = 112;
+  static const mode = 113;
+  static const length = 114;
   static const fillRule = 200;
   static const color = 201;
+  static const thickness = 202;
+  static const cap = 203;
+  static const join = 204;
+  static const miterLimit = 205;
+  static const startX = 206;
+  static const startY = 207;
+  static const endX = 208;
+  static const endY = 209;
+  static const centerX = 210;
+  static const centerY = 211;
+  static const radius = 212;
+  static const position = 213;
+  static const blendMode = 214;
   static const duration = 300;
   static const loop = 301;
   static const objectId = 302;
@@ -53,6 +127,14 @@ abstract final class PropertyKey {
   static const y1 = 308;
   static const x2 = 309;
   static const y2 = 310;
+  static const speed = 311;
+  static const colorValue = 312;
+  static const amplitude = 313;
+  static const period = 314;
+  static const easing = 315;
+  static const mass = 316;
+  static const stiffness = 317;
+  static const damping = 318;
 }
 
 abstract final class PropertyKeySince {
@@ -66,8 +148,42 @@ abstract final class PropertyKeySince {
   static const scaleY = '1.0';
   static const width = '1.0';
   static const height = '1.0';
+  static const opacity = '1.0';
+  static const originX = '1.0';
+  static const originY = '1.0';
+  static const assetId = '1.0';
+  static const bytes = '1.0';
+  static const mime = '1.0';
+  static const cornerRadius = '1.0';
+  static const points = '1.0';
+  static const innerRadius = '1.0';
+  static const closed = '1.0';
+  static const vertexKind = '1.0';
+  static const inX = '1.0';
+  static const inY = '1.0';
+  static const outX = '1.0';
+  static const outY = '1.0';
+  static const sourceId = '1.0';
+  static const start = '1.0';
+  static const end = '1.0';
+  static const offset = '1.0';
+  static const mode = '1.0';
+  static const length = '1.0';
   static const fillRule = '1.0';
   static const color = '1.0';
+  static const thickness = '1.0';
+  static const cap = '1.0';
+  static const join = '1.0';
+  static const miterLimit = '1.0';
+  static const startX = '1.0';
+  static const startY = '1.0';
+  static const endX = '1.0';
+  static const endY = '1.0';
+  static const centerX = '1.0';
+  static const centerY = '1.0';
+  static const radius = '1.0';
+  static const position = '1.0';
+  static const blendMode = '1.0';
   static const duration = '1.0';
   static const loop = '1.0';
   static const objectId = '1.0';
@@ -79,6 +195,14 @@ abstract final class PropertyKeySince {
   static const y1 = '1.0';
   static const x2 = '1.0';
   static const y2 = '1.0';
+  static const speed = '1.0';
+  static const colorValue = '1.0';
+  static const amplitude = '1.0';
+  static const period = '1.0';
+  static const easing = '1.0';
+  static const mass = '1.0';
+  static const stiffness = '1.0';
+  static const damping = '1.0';
 }
 
 abstract final class LoopMode {
@@ -101,4 +225,100 @@ abstract final class FillRule {
 abstract final class FillRuleSince {
   static const nonzero = '1.0';
   static const evenodd = '1.0';
+}
+
+abstract final class ImageMime {
+  static const png = 0;
+  static const jpeg = 1;
+}
+
+abstract final class ImageMimeSince {
+  static const png = '1.0';
+  static const jpeg = '1.0';
+}
+
+abstract final class VertexKind {
+  static const straight = 0;
+  static const cubic = 1;
+}
+
+abstract final class VertexKindSince {
+  static const straight = '1.0';
+  static const cubic = '1.0';
+}
+
+abstract final class TrimMode {
+  static const sequential = 0;
+  static const synchronized = 1;
+}
+
+abstract final class TrimModeSince {
+  static const sequential = '1.0';
+  static const synchronized = '1.0';
+}
+
+abstract final class StrokeCap {
+  static const butt = 0;
+  static const round = 1;
+  static const square = 2;
+}
+
+abstract final class StrokeCapSince {
+  static const butt = '1.0';
+  static const round = '1.0';
+  static const square = '1.0';
+}
+
+abstract final class StrokeJoin {
+  static const miter = 0;
+  static const round = 1;
+  static const bevel = 2;
+}
+
+abstract final class StrokeJoinSince {
+  static const miter = '1.0';
+  static const round = '1.0';
+  static const bevel = '1.0';
+}
+
+abstract final class BlendMode {
+  static const normal = 0;
+  static const multiply = 1;
+  static const screen = 2;
+  static const overlay = 3;
+  static const darken = 4;
+  static const lighten = 5;
+  static const colorDodge = 6;
+  static const colorBurn = 7;
+  static const hardLight = 8;
+  static const softLight = 9;
+  static const difference = 10;
+  static const exclusion = 11;
+}
+
+abstract final class BlendModeSince {
+  static const normal = '1.0';
+  static const multiply = '1.0';
+  static const screen = '1.0';
+  static const overlay = '1.0';
+  static const darken = '1.0';
+  static const lighten = '1.0';
+  static const colorDodge = '1.0';
+  static const colorBurn = '1.0';
+  static const hardLight = '1.0';
+  static const softLight = '1.0';
+  static const difference = '1.0';
+  static const exclusion = '1.0';
+}
+
+abstract final class Easing {
+  static const easeIn = 0;
+  static const easeOut = 1;
+  static const easeInOut = 2;
+}
+
+abstract final class EasingSince {
+  static const easeIn = '1.0';
+  static const easeOut = '1.0';
+  static const easeInOut = '1.0';
 }

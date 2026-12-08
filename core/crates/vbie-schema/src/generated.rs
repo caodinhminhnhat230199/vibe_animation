@@ -6,14 +6,34 @@ pub const FORMAT_MINOR: u16 = 0;
 
 pub mod types {
     pub const ARTBOARD: u16 = 1;
+    pub const GROUP: u16 = 2;
+    pub const IMAGE_ASSET: u16 = 3;
+    pub const IMAGE: u16 = 4;
     pub const SHAPE: u16 = 100;
     pub const RECT: u16 = 101;
+    pub const ELLIPSE: u16 = 102;
+    pub const POLYGON: u16 = 103;
+    pub const STAR: u16 = 104;
+    pub const POINTS_PATH: u16 = 105;
+    pub const VERTEX: u16 = 106;
+    pub const CLIP_PATH: u16 = 107;
+    pub const TRIM_PATH: u16 = 108;
+    pub const DASH: u16 = 109;
+    pub const DASH_SEGMENT: u16 = 110;
     pub const FILL: u16 = 200;
     pub const SOLID_COLOR: u16 = 201;
+    pub const STROKE: u16 = 202;
+    pub const LINEAR_GRADIENT: u16 = 203;
+    pub const RADIAL_GRADIENT: u16 = 204;
+    pub const GRADIENT_STOP: u16 = 205;
     pub const ANIMATION: u16 = 300;
     pub const KEYED_PROPERTY: u16 = 301;
     pub const KEYFRAME: u16 = 302;
     pub const CUBIC_INTERPOLATOR: u16 = 303;
+    pub const KEYFRAME_COLOR: u16 = 304;
+    pub const HOLD_INTERPOLATOR: u16 = 305;
+    pub const ELASTIC_INTERPOLATOR: u16 = 306;
+    pub const SPRING_INTERPOLATOR: u16 = 307;
 }
 
 pub mod props {
@@ -27,8 +47,42 @@ pub mod props {
     pub const SCALE_Y: u16 = 8;
     pub const WIDTH: u16 = 9;
     pub const HEIGHT: u16 = 10;
+    pub const OPACITY: u16 = 11;
+    pub const ORIGIN_X: u16 = 12;
+    pub const ORIGIN_Y: u16 = 13;
+    pub const ASSET_ID: u16 = 14;
+    pub const BYTES: u16 = 15;
+    pub const MIME: u16 = 16;
+    pub const CORNER_RADIUS: u16 = 100;
+    pub const POINTS: u16 = 101;
+    pub const INNER_RADIUS: u16 = 102;
+    pub const CLOSED: u16 = 103;
+    pub const VERTEX_KIND: u16 = 104;
+    pub const IN_X: u16 = 105;
+    pub const IN_Y: u16 = 106;
+    pub const OUT_X: u16 = 107;
+    pub const OUT_Y: u16 = 108;
+    pub const SOURCE_ID: u16 = 109;
+    pub const START: u16 = 110;
+    pub const END: u16 = 111;
+    pub const OFFSET: u16 = 112;
+    pub const MODE: u16 = 113;
+    pub const LENGTH: u16 = 114;
     pub const FILL_RULE: u16 = 200;
     pub const COLOR: u16 = 201;
+    pub const THICKNESS: u16 = 202;
+    pub const CAP: u16 = 203;
+    pub const JOIN: u16 = 204;
+    pub const MITER_LIMIT: u16 = 205;
+    pub const START_X: u16 = 206;
+    pub const START_Y: u16 = 207;
+    pub const END_X: u16 = 208;
+    pub const END_Y: u16 = 209;
+    pub const CENTER_X: u16 = 210;
+    pub const CENTER_Y: u16 = 211;
+    pub const RADIUS: u16 = 212;
+    pub const POSITION: u16 = 213;
+    pub const BLEND_MODE: u16 = 214;
     pub const DURATION: u16 = 300;
     pub const LOOP: u16 = 301;
     pub const OBJECT_ID: u16 = 302;
@@ -40,6 +94,14 @@ pub mod props {
     pub const Y1: u16 = 308;
     pub const X2: u16 = 309;
     pub const Y2: u16 = 310;
+    pub const SPEED: u16 = 311;
+    pub const COLOR_VALUE: u16 = 312;
+    pub const AMPLITUDE: u16 = 313;
+    pub const PERIOD: u16 = 314;
+    pub const EASING: u16 = 315;
+    pub const MASS: u16 = 316;
+    pub const STIFFNESS: u16 = 317;
+    pub const DAMPING: u16 = 318;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,6 +138,144 @@ impl FillRule {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImageMime {
+    Png = 0,
+    Jpeg = 1,
+}
+
+impl ImageMime {
+    pub const fn from_u32(v: u32) -> Option<Self> {
+        match v {
+            0 => Some(Self::Png),
+            1 => Some(Self::Jpeg),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VertexKind {
+    Straight = 0,
+    Cubic = 1,
+}
+
+impl VertexKind {
+    pub const fn from_u32(v: u32) -> Option<Self> {
+        match v {
+            0 => Some(Self::Straight),
+            1 => Some(Self::Cubic),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrimMode {
+    Sequential = 0,
+    Synchronized = 1,
+}
+
+impl TrimMode {
+    pub const fn from_u32(v: u32) -> Option<Self> {
+        match v {
+            0 => Some(Self::Sequential),
+            1 => Some(Self::Synchronized),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StrokeCap {
+    Butt = 0,
+    Round = 1,
+    Square = 2,
+}
+
+impl StrokeCap {
+    pub const fn from_u32(v: u32) -> Option<Self> {
+        match v {
+            0 => Some(Self::Butt),
+            1 => Some(Self::Round),
+            2 => Some(Self::Square),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StrokeJoin {
+    Miter = 0,
+    Round = 1,
+    Bevel = 2,
+}
+
+impl StrokeJoin {
+    pub const fn from_u32(v: u32) -> Option<Self> {
+        match v {
+            0 => Some(Self::Miter),
+            1 => Some(Self::Round),
+            2 => Some(Self::Bevel),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlendMode {
+    Normal = 0,
+    Multiply = 1,
+    Screen = 2,
+    Overlay = 3,
+    Darken = 4,
+    Lighten = 5,
+    ColorDodge = 6,
+    ColorBurn = 7,
+    HardLight = 8,
+    SoftLight = 9,
+    Difference = 10,
+    Exclusion = 11,
+}
+
+impl BlendMode {
+    pub const fn from_u32(v: u32) -> Option<Self> {
+        match v {
+            0 => Some(Self::Normal),
+            1 => Some(Self::Multiply),
+            2 => Some(Self::Screen),
+            3 => Some(Self::Overlay),
+            4 => Some(Self::Darken),
+            5 => Some(Self::Lighten),
+            6 => Some(Self::ColorDodge),
+            7 => Some(Self::ColorBurn),
+            8 => Some(Self::HardLight),
+            9 => Some(Self::SoftLight),
+            10 => Some(Self::Difference),
+            11 => Some(Self::Exclusion),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Easing {
+    EaseIn = 0,
+    EaseOut = 1,
+    EaseInOut = 2,
+}
+
+impl Easing {
+    pub const fn from_u32(v: u32) -> Option<Self> {
+        match v {
+            0 => Some(Self::EaseIn),
+            1 => Some(Self::EaseOut),
+            2 => Some(Self::EaseInOut),
+            _ => None,
+        }
+    }
+}
+
 pub static TYPES: &[TypeDef] = &[
     TypeDef {
         key: 1,
@@ -85,10 +285,31 @@ pub static TYPES: &[TypeDef] = &[
         since: (1, 0),
     },
     TypeDef {
+        key: 2,
+        name: "Group",
+        parents: &[1, 2],
+        parents_text: "Artboard or Group",
+        since: (1, 0),
+    },
+    TypeDef {
+        key: 3,
+        name: "ImageAsset",
+        parents: &[],
+        parents_text: "",
+        since: (1, 0),
+    },
+    TypeDef {
+        key: 4,
+        name: "Image",
+        parents: &[1, 2],
+        parents_text: "Artboard or Group",
+        since: (1, 0),
+    },
+    TypeDef {
         key: 100,
         name: "Shape",
-        parents: &[1],
-        parents_text: "Artboard",
+        parents: &[1, 2],
+        parents_text: "Artboard or Group",
         since: (1, 0),
     },
     TypeDef {
@@ -96,6 +317,69 @@ pub static TYPES: &[TypeDef] = &[
         name: "Rect",
         parents: &[100],
         parents_text: "Shape",
+        since: (1, 0),
+    },
+    TypeDef {
+        key: 102,
+        name: "Ellipse",
+        parents: &[100],
+        parents_text: "Shape",
+        since: (1, 0),
+    },
+    TypeDef {
+        key: 103,
+        name: "Polygon",
+        parents: &[100],
+        parents_text: "Shape",
+        since: (1, 0),
+    },
+    TypeDef {
+        key: 104,
+        name: "Star",
+        parents: &[100],
+        parents_text: "Shape",
+        since: (1, 0),
+    },
+    TypeDef {
+        key: 105,
+        name: "PointsPath",
+        parents: &[100],
+        parents_text: "Shape",
+        since: (1, 0),
+    },
+    TypeDef {
+        key: 106,
+        name: "Vertex",
+        parents: &[105],
+        parents_text: "PointsPath",
+        since: (1, 0),
+    },
+    TypeDef {
+        key: 107,
+        name: "ClipPath",
+        parents: &[1, 2, 100],
+        parents_text: "Artboard or Group or Shape",
+        since: (1, 0),
+    },
+    TypeDef {
+        key: 108,
+        name: "TrimPath",
+        parents: &[202],
+        parents_text: "Stroke",
+        since: (1, 0),
+    },
+    TypeDef {
+        key: 109,
+        name: "Dash",
+        parents: &[202],
+        parents_text: "Stroke",
+        since: (1, 0),
+    },
+    TypeDef {
+        key: 110,
+        name: "DashSegment",
+        parents: &[109],
+        parents_text: "Dash",
         since: (1, 0),
     },
     TypeDef {
@@ -108,8 +392,36 @@ pub static TYPES: &[TypeDef] = &[
     TypeDef {
         key: 201,
         name: "SolidColor",
-        parents: &[200],
-        parents_text: "Fill",
+        parents: &[200, 202],
+        parents_text: "Fill or Stroke",
+        since: (1, 0),
+    },
+    TypeDef {
+        key: 202,
+        name: "Stroke",
+        parents: &[100],
+        parents_text: "Shape",
+        since: (1, 0),
+    },
+    TypeDef {
+        key: 203,
+        name: "LinearGradient",
+        parents: &[200, 202],
+        parents_text: "Fill or Stroke",
+        since: (1, 0),
+    },
+    TypeDef {
+        key: 204,
+        name: "RadialGradient",
+        parents: &[200, 202],
+        parents_text: "Fill or Stroke",
+        since: (1, 0),
+    },
+    TypeDef {
+        key: 205,
+        name: "GradientStop",
+        parents: &[203, 204],
+        parents_text: "LinearGradient or RadialGradient",
         since: (1, 0),
     },
     TypeDef {
@@ -140,6 +452,34 @@ pub static TYPES: &[TypeDef] = &[
         parents_text: "",
         since: (1, 0),
     },
+    TypeDef {
+        key: 304,
+        name: "KeyframeColor",
+        parents: &[301],
+        parents_text: "KeyedProperty",
+        since: (1, 0),
+    },
+    TypeDef {
+        key: 305,
+        name: "HoldInterpolator",
+        parents: &[],
+        parents_text: "",
+        since: (1, 0),
+    },
+    TypeDef {
+        key: 306,
+        name: "ElasticInterpolator",
+        parents: &[],
+        parents_text: "",
+        since: (1, 0),
+    },
+    TypeDef {
+        key: 307,
+        name: "SpringInterpolator",
+        parents: &[],
+        parents_text: "",
+        since: (1, 0),
+    },
 ];
 
 pub static PROPS: &[PropDef] = &[
@@ -147,7 +487,10 @@ pub static PROPS: &[PropDef] = &[
         key: 1,
         name: "id",
         kind: Kind::Id,
-        owners: &[1, 100, 101, 200, 201, 300, 301, 302, 303],
+        owners: &[
+            1, 100, 101, 200, 201, 300, 301, 302, 303, 2, 3, 4, 102, 103, 104, 105, 106, 107, 108,
+            109, 110, 202, 203, 204, 205, 304, 305, 306, 307,
+        ],
         required: true,
         default: DefaultValue::None,
         enum_values: &[],
@@ -160,7 +503,10 @@ pub static PROPS: &[PropDef] = &[
         key: 2,
         name: "parentId",
         kind: Kind::Id,
-        owners: &[100, 101, 200, 201, 301, 302],
+        owners: &[
+            100, 101, 200, 201, 301, 302, 2, 4, 102, 103, 104, 105, 106, 107, 108, 109, 110, 202,
+            203, 204, 205, 304,
+        ],
         required: true,
         default: DefaultValue::None,
         enum_values: &[],
@@ -173,7 +519,7 @@ pub static PROPS: &[PropDef] = &[
         key: 3,
         name: "name",
         kind: Kind::String,
-        owners: &[1, 100, 300],
+        owners: &[1, 2, 4, 100, 300],
         required: false,
         default: DefaultValue::String(""),
         enum_values: &[],
@@ -186,7 +532,7 @@ pub static PROPS: &[PropDef] = &[
         key: 4,
         name: "x",
         kind: Kind::Float,
-        owners: &[100],
+        owners: &[2, 4, 100, 106],
         required: false,
         default: DefaultValue::Float(0.0),
         enum_values: &[],
@@ -199,7 +545,7 @@ pub static PROPS: &[PropDef] = &[
         key: 5,
         name: "y",
         kind: Kind::Float,
-        owners: &[100],
+        owners: &[2, 4, 100, 106],
         required: false,
         default: DefaultValue::Float(0.0),
         enum_values: &[],
@@ -212,7 +558,7 @@ pub static PROPS: &[PropDef] = &[
         key: 6,
         name: "rotation",
         kind: Kind::Float,
-        owners: &[100],
+        owners: &[2, 4, 100],
         required: false,
         default: DefaultValue::Float(0.0),
         enum_values: &[],
@@ -225,7 +571,7 @@ pub static PROPS: &[PropDef] = &[
         key: 7,
         name: "scaleX",
         kind: Kind::Float,
-        owners: &[100],
+        owners: &[2, 4, 100],
         required: false,
         default: DefaultValue::Float(1.0),
         enum_values: &[],
@@ -238,7 +584,7 @@ pub static PROPS: &[PropDef] = &[
         key: 8,
         name: "scaleY",
         kind: Kind::Float,
-        owners: &[100],
+        owners: &[2, 4, 100],
         required: false,
         default: DefaultValue::Float(1.0),
         enum_values: &[],
@@ -251,7 +597,7 @@ pub static PROPS: &[PropDef] = &[
         key: 9,
         name: "width",
         kind: Kind::Float,
-        owners: &[1, 101],
+        owners: &[1, 4, 101, 102, 103, 104],
         required: true,
         default: DefaultValue::None,
         enum_values: &[],
@@ -264,7 +610,313 @@ pub static PROPS: &[PropDef] = &[
         key: 10,
         name: "height",
         kind: Kind::Float,
-        owners: &[1, 101],
+        owners: &[1, 4, 101, 102, 103, 104],
+        required: true,
+        default: DefaultValue::None,
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 11,
+        name: "opacity",
+        kind: Kind::Float,
+        owners: &[2, 4, 100],
+        required: false,
+        default: DefaultValue::Float(1.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 12,
+        name: "originX",
+        kind: Kind::Float,
+        owners: &[2, 4, 100],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 13,
+        name: "originY",
+        kind: Kind::Float,
+        owners: &[2, 4, 100],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 14,
+        name: "assetId",
+        kind: Kind::Id,
+        owners: &[4],
+        required: true,
+        default: DefaultValue::None,
+        enum_values: &[],
+        targets: &[3],
+        targets_text: "ImageAsset",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 15,
+        name: "bytes",
+        kind: Kind::Bytes,
+        owners: &[3],
+        required: true,
+        default: DefaultValue::None,
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 16,
+        name: "mime",
+        kind: Kind::Enum,
+        owners: &[3],
+        required: true,
+        default: DefaultValue::None,
+        enum_values: &[
+            EnumValue {
+                name: "png",
+                value: 0,
+                since: (1, 0),
+            },
+            EnumValue {
+                name: "jpeg",
+                value: 1,
+                since: (1, 0),
+            },
+        ],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 100,
+        name: "cornerRadius",
+        kind: Kind::Float,
+        owners: &[101, 103, 104],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 101,
+        name: "points",
+        kind: Kind::Uint,
+        owners: &[103, 104],
+        required: false,
+        default: DefaultValue::Uint(5),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 102,
+        name: "innerRadius",
+        kind: Kind::Float,
+        owners: &[104],
+        required: false,
+        default: DefaultValue::Float(0.5),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 103,
+        name: "closed",
+        kind: Kind::Bool,
+        owners: &[105],
+        required: false,
+        default: DefaultValue::Bool(false),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 104,
+        name: "vertexKind",
+        kind: Kind::Enum,
+        owners: &[106],
+        required: false,
+        default: DefaultValue::Enum(0),
+        enum_values: &[
+            EnumValue {
+                name: "straight",
+                value: 0,
+                since: (1, 0),
+            },
+            EnumValue {
+                name: "cubic",
+                value: 1,
+                since: (1, 0),
+            },
+        ],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 105,
+        name: "inX",
+        kind: Kind::Float,
+        owners: &[106],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 106,
+        name: "inY",
+        kind: Kind::Float,
+        owners: &[106],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 107,
+        name: "outX",
+        kind: Kind::Float,
+        owners: &[106],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 108,
+        name: "outY",
+        kind: Kind::Float,
+        owners: &[106],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 109,
+        name: "sourceId",
+        kind: Kind::Id,
+        owners: &[107],
+        required: true,
+        default: DefaultValue::None,
+        enum_values: &[],
+        targets: &[100],
+        targets_text: "Shape",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 110,
+        name: "start",
+        kind: Kind::Float,
+        owners: &[108],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 111,
+        name: "end",
+        kind: Kind::Float,
+        owners: &[108],
+        required: false,
+        default: DefaultValue::Float(1.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 112,
+        name: "offset",
+        kind: Kind::Float,
+        owners: &[108, 109],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 113,
+        name: "mode",
+        kind: Kind::Enum,
+        owners: &[108],
+        required: false,
+        default: DefaultValue::Enum(0),
+        enum_values: &[
+            EnumValue {
+                name: "sequential",
+                value: 0,
+                since: (1, 0),
+            },
+            EnumValue {
+                name: "synchronized",
+                value: 1,
+                since: (1, 0),
+            },
+        ],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 114,
+        name: "length",
+        kind: Kind::Float,
+        owners: &[110],
         required: true,
         default: DefaultValue::None,
         enum_values: &[],
@@ -277,7 +929,7 @@ pub static PROPS: &[PropDef] = &[
         key: 200,
         name: "fillRule",
         kind: Kind::Enum,
-        owners: &[200],
+        owners: &[107, 200],
         required: false,
         default: DefaultValue::Enum(0),
         enum_values: &[
@@ -301,10 +953,272 @@ pub static PROPS: &[PropDef] = &[
         key: 201,
         name: "color",
         kind: Kind::Color,
-        owners: &[201],
+        owners: &[201, 205],
         required: true,
         default: DefaultValue::None,
         enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 202,
+        name: "thickness",
+        kind: Kind::Float,
+        owners: &[202],
+        required: false,
+        default: DefaultValue::Float(1.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 203,
+        name: "cap",
+        kind: Kind::Enum,
+        owners: &[202],
+        required: false,
+        default: DefaultValue::Enum(0),
+        enum_values: &[
+            EnumValue {
+                name: "butt",
+                value: 0,
+                since: (1, 0),
+            },
+            EnumValue {
+                name: "round",
+                value: 1,
+                since: (1, 0),
+            },
+            EnumValue {
+                name: "square",
+                value: 2,
+                since: (1, 0),
+            },
+        ],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 204,
+        name: "join",
+        kind: Kind::Enum,
+        owners: &[202],
+        required: false,
+        default: DefaultValue::Enum(0),
+        enum_values: &[
+            EnumValue {
+                name: "miter",
+                value: 0,
+                since: (1, 0),
+            },
+            EnumValue {
+                name: "round",
+                value: 1,
+                since: (1, 0),
+            },
+            EnumValue {
+                name: "bevel",
+                value: 2,
+                since: (1, 0),
+            },
+        ],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 205,
+        name: "miterLimit",
+        kind: Kind::Float,
+        owners: &[202],
+        required: false,
+        default: DefaultValue::Float(4.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 206,
+        name: "startX",
+        kind: Kind::Float,
+        owners: &[203],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 207,
+        name: "startY",
+        kind: Kind::Float,
+        owners: &[203],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 208,
+        name: "endX",
+        kind: Kind::Float,
+        owners: &[203],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 209,
+        name: "endY",
+        kind: Kind::Float,
+        owners: &[203],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 210,
+        name: "centerX",
+        kind: Kind::Float,
+        owners: &[204],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 211,
+        name: "centerY",
+        kind: Kind::Float,
+        owners: &[204],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 212,
+        name: "radius",
+        kind: Kind::Float,
+        owners: &[204],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 213,
+        name: "position",
+        kind: Kind::Float,
+        owners: &[205],
+        required: true,
+        default: DefaultValue::None,
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 214,
+        name: "blendMode",
+        kind: Kind::Enum,
+        owners: &[100],
+        required: false,
+        default: DefaultValue::Enum(0),
+        enum_values: &[
+            EnumValue {
+                name: "normal",
+                value: 0,
+                since: (1, 0),
+            },
+            EnumValue {
+                name: "multiply",
+                value: 1,
+                since: (1, 0),
+            },
+            EnumValue {
+                name: "screen",
+                value: 2,
+                since: (1, 0),
+            },
+            EnumValue {
+                name: "overlay",
+                value: 3,
+                since: (1, 0),
+            },
+            EnumValue {
+                name: "darken",
+                value: 4,
+                since: (1, 0),
+            },
+            EnumValue {
+                name: "lighten",
+                value: 5,
+                since: (1, 0),
+            },
+            EnumValue {
+                name: "colorDodge",
+                value: 6,
+                since: (1, 0),
+            },
+            EnumValue {
+                name: "colorBurn",
+                value: 7,
+                since: (1, 0),
+            },
+            EnumValue {
+                name: "hardLight",
+                value: 8,
+                since: (1, 0),
+            },
+            EnumValue {
+                name: "softLight",
+                value: 9,
+                since: (1, 0),
+            },
+            EnumValue {
+                name: "difference",
+                value: 10,
+                since: (1, 0),
+            },
+            EnumValue {
+                name: "exclusion",
+                value: 11,
+                since: (1, 0),
+            },
+        ],
         targets: &[],
         targets_text: "",
         json_property_name: false,
@@ -360,8 +1274,10 @@ pub static PROPS: &[PropDef] = &[
         required: true,
         default: DefaultValue::None,
         enum_values: &[],
-        targets: &[100],
-        targets_text: "Shape",
+        targets: &[
+            2, 100, 4, 101, 102, 103, 104, 106, 202, 201, 203, 204, 205, 108, 109, 110,
+        ],
+        targets_text: "Group or Shape or Image or Rect or Ellipse or Polygon or Star or Vertex or Stroke or SolidColor or LinearGradient or RadialGradient or GradientStop or TrimPath or Dash or DashSegment",
         json_property_name: false,
         since: (1, 0),
     },
@@ -382,7 +1298,7 @@ pub static PROPS: &[PropDef] = &[
         key: 304,
         name: "time",
         kind: Kind::Float,
-        owners: &[302],
+        owners: &[302, 304],
         required: true,
         default: DefaultValue::None,
         enum_values: &[],
@@ -408,12 +1324,12 @@ pub static PROPS: &[PropDef] = &[
         key: 306,
         name: "interp",
         kind: Kind::Id,
-        owners: &[302],
+        owners: &[302, 304],
         required: false,
         default: DefaultValue::None,
         enum_values: &[],
-        targets: &[303],
-        targets_text: "CubicInterpolator",
+        targets: &[303, 305, 306, 307],
+        targets_text: "CubicInterpolator or HoldInterpolator or ElasticInterpolator or SpringInterpolator",
         json_property_name: false,
         since: (1, 0),
     },
@@ -463,6 +1379,126 @@ pub static PROPS: &[PropDef] = &[
         owners: &[303],
         required: true,
         default: DefaultValue::None,
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 311,
+        name: "speed",
+        kind: Kind::Float,
+        owners: &[300],
+        required: false,
+        default: DefaultValue::Float(1.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 312,
+        name: "colorValue",
+        kind: Kind::Color,
+        owners: &[304],
+        required: true,
+        default: DefaultValue::None,
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 313,
+        name: "amplitude",
+        kind: Kind::Float,
+        owners: &[306],
+        required: false,
+        default: DefaultValue::Float(1.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 314,
+        name: "period",
+        kind: Kind::Float,
+        owners: &[306],
+        required: false,
+        default: DefaultValue::Float(0.3),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 315,
+        name: "easing",
+        kind: Kind::Enum,
+        owners: &[306],
+        required: false,
+        default: DefaultValue::Enum(1),
+        enum_values: &[
+            EnumValue {
+                name: "easeIn",
+                value: 0,
+                since: (1, 0),
+            },
+            EnumValue {
+                name: "easeOut",
+                value: 1,
+                since: (1, 0),
+            },
+            EnumValue {
+                name: "easeInOut",
+                value: 2,
+                since: (1, 0),
+            },
+        ],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 316,
+        name: "mass",
+        kind: Kind::Float,
+        owners: &[307],
+        required: false,
+        default: DefaultValue::Float(1.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 317,
+        name: "stiffness",
+        kind: Kind::Float,
+        owners: &[307],
+        required: false,
+        default: DefaultValue::Float(100.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 0),
+    },
+    PropDef {
+        key: 318,
+        name: "damping",
+        kind: Kind::Float,
+        owners: &[307],
+        required: false,
+        default: DefaultValue::Float(10.0),
         enum_values: &[],
         targets: &[],
         targets_text: "",

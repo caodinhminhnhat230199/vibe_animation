@@ -1,5 +1,6 @@
 use vbie_format::{
     Document, FormatError, LoadReport, Object, Property, Value, Version, read_binary, write_binary,
+    write_json,
 };
 use vbie_schema::{props, types};
 
@@ -478,4 +479,252 @@ fn writers_raise_min_runtime_to_newest_entry_used() {
         objects: vec![],
     };
     assert_eq!(&write_binary(&empty)[8..12], &[0, 0, 0, 0]);
+}
+
+#[test]
+fn binary_unknown_type_with_duplicate_still_seeds_orphans() {
+    let bytes = file(&[
+        raw(1, &[(1, &[1]), (9, &f32b(10.0)), (10, &f32b(10.0))]),
+        raw(900, &[(4, &f32b(1.0)), (4, &f32b(2.0)), (1, &[7])]),
+        raw(200, &[(1, &[8]), (2, &[7])]),
+    ]);
+    let (d, r) = read_binary(&bytes).unwrap();
+    assert_eq!(d.objects.len(), 1);
+    assert_eq!(d.objects[0].type_key, types::ARTBOARD);
+    assert_eq!((r.unknown_types, r.dropped_objects), (1, 1));
+}
+
+fn id_obj(type_key: u16, id: u32, parent: u32, rest: &[(u16, Value)]) -> Object {
+    let mut ps = vec![
+        (props::ID, Value::Id(id)),
+        (props::PARENT_ID, Value::Id(parent)),
+    ];
+    ps.extend(rest.iter().cloned());
+    obj(type_key, &ps)
+}
+
+fn p1b_doc() -> Document {
+    use Value::{Bool, Color, Enum, Float, Id, Uint};
+    let art = artboard(200.0);
+    let g = |i, p| id_obj(types::GROUP, i, p, &[(props::OPACITY, Float(0.5))]);
+    let sc = |i, p, c| id_obj(types::SOLID_COLOR, i, p, &[(props::COLOR, Color(c))]);
+    let stop = |i, p, pos, c| {
+        id_obj(
+            types::GRADIENT_STOP,
+            i,
+            p,
+            &[(props::POSITION, Float(pos)), (props::COLOR, Color(c))],
+        )
+    };
+    doc(vec![
+        art,
+        g(2, 1),
+        g(3, 2),
+        id_obj(types::SHAPE, 4, 3, &[(props::BLEND_MODE, Enum(11))]),
+        id_obj(
+            types::RECT,
+            5,
+            4,
+            &[
+                (props::WIDTH, Float(4.0)),
+                (props::HEIGHT, Float(5.0)),
+                (props::CORNER_RADIUS, Float(1.0)),
+            ],
+        ),
+        id_obj(
+            types::ELLIPSE,
+            6,
+            4,
+            &[(props::WIDTH, Float(4.0)), (props::HEIGHT, Float(5.0))],
+        ),
+        id_obj(
+            types::POLYGON,
+            7,
+            4,
+            &[
+                (props::WIDTH, Float(4.0)),
+                (props::HEIGHT, Float(5.0)),
+                (props::POINTS, Uint(6)),
+            ],
+        ),
+        id_obj(
+            types::STAR,
+            8,
+            4,
+            &[
+                (props::WIDTH, Float(4.0)),
+                (props::HEIGHT, Float(5.0)),
+                (props::INNER_RADIUS, Float(0.4)),
+            ],
+        ),
+        id_obj(types::POINTS_PATH, 9, 4, &[(props::CLOSED, Bool(true))]),
+        id_obj(types::VERTEX, 10, 9, &[(props::X, Float(1.0))]),
+        id_obj(
+            types::VERTEX,
+            11,
+            9,
+            &[
+                (props::VERTEX_KIND, Enum(1)),
+                (props::IN_X, Float(1.0)),
+                (props::OUT_Y, Float(2.0)),
+            ],
+        ),
+        id_obj(types::FILL, 12, 4, &[]),
+        sc(13, 12, 0xFF112233),
+        id_obj(types::FILL, 14, 4, &[]),
+        id_obj(
+            types::LINEAR_GRADIENT,
+            15,
+            14,
+            &[(props::END_X, Float(3.0))],
+        ),
+        stop(16, 15, 0.0, 1),
+        stop(17, 15, 1.0, 2),
+        id_obj(types::FILL, 18, 4, &[]),
+        id_obj(
+            types::RADIAL_GRADIENT,
+            19,
+            18,
+            &[(props::RADIUS, Float(3.0))],
+        ),
+        stop(20, 19, 0.0, 1),
+        id_obj(
+            types::STROKE,
+            21,
+            4,
+            &[(props::CAP, Enum(1)), (props::JOIN, Enum(2))],
+        ),
+        sc(22, 21, 0xFF445566),
+        id_obj(
+            types::TRIM_PATH,
+            23,
+            21,
+            &[(props::MODE, Enum(1)), (props::END, Float(0.5))],
+        ),
+        id_obj(types::DASH, 24, 21, &[(props::OFFSET, Float(1.0))]),
+        id_obj(types::DASH_SEGMENT, 25, 24, &[(props::LENGTH, Float(2.0))]),
+        id_obj(types::DASH_SEGMENT, 26, 24, &[(props::LENGTH, Float(3.0))]),
+        id_obj(types::STROKE, 27, 4, &[]),
+        id_obj(types::LINEAR_GRADIENT, 28, 27, &[]),
+        id_obj(types::STROKE, 29, 4, &[]),
+        id_obj(types::RADIAL_GRADIENT, 30, 29, &[]),
+        id_obj(
+            types::CLIP_PATH,
+            31,
+            3,
+            &[(props::SOURCE_ID, Id(4)), (props::FILL_RULE, Enum(1))],
+        ),
+        obj(
+            types::IMAGE_ASSET,
+            &[
+                (props::ID, Id(32)),
+                (props::BYTES, Value::Bytes(vec![0x89, 0x50])),
+                (props::MIME, Enum(0)),
+            ],
+        ),
+        id_obj(
+            types::IMAGE,
+            33,
+            1,
+            &[
+                (props::ASSET_ID, Id(32)),
+                (props::WIDTH, Float(2.0)),
+                (props::HEIGHT, Float(2.0)),
+            ],
+        ),
+        obj(
+            types::ANIMATION,
+            &[
+                (props::ID, Id(34)),
+                (props::DURATION, Float(1.0)),
+                (props::SPEED, Float(2.0)),
+            ],
+        ),
+        id_obj(
+            types::KEYED_PROPERTY,
+            35,
+            34,
+            &[
+                (props::OBJECT_ID, Id(13)),
+                (props::PROPERTY, Uint(u32::from(props::COLOR))),
+            ],
+        ),
+        id_obj(
+            types::KEYFRAME_COLOR,
+            36,
+            35,
+            &[
+                (props::TIME, Float(0.0)),
+                (props::COLOR_VALUE, Color(5)),
+                (props::INTERP, Id(37)),
+            ],
+        ),
+        obj(types::HOLD_INTERPOLATOR, &[(props::ID, Id(37))]),
+        obj(
+            types::ELASTIC_INTERPOLATOR,
+            &[
+                (props::ID, Id(38)),
+                (props::AMPLITUDE, Float(2.0)),
+                (props::PERIOD, Float(0.4)),
+                (props::EASING, Enum(2)),
+            ],
+        ),
+        obj(
+            types::SPRING_INTERPOLATOR,
+            &[
+                (props::ID, Id(39)),
+                (props::MASS, Float(2.0)),
+                (props::STIFFNESS, Float(50.0)),
+                (props::DAMPING, Float(5.0)),
+            ],
+        ),
+    ])
+}
+
+#[test]
+fn p1b_types_round_trip() {
+    let d = p1b_doc();
+    let bin = write_binary(&d);
+    assert_eq!(bin[8..12], [1, 0, 0, 0]);
+    let (back, r) = read_binary(&bin).unwrap();
+    assert_eq!(
+        (
+            back,
+            r.unknown_types,
+            r.unknown_properties,
+            r.dropped_objects
+        ),
+        (d.clone(), 0, 0, 0)
+    );
+    let (back, r) = vbie_format::read_json(write_json(&d).as_bytes()).unwrap();
+    assert_eq!(
+        (
+            back,
+            r.unknown_types,
+            r.unknown_properties,
+            r.dropped_objects
+        ),
+        (d, 0, 0, 0)
+    );
+}
+
+#[test]
+fn image_asset_reference_type_is_checked() {
+    let mut d = p1b_doc();
+    for o in &mut d.objects {
+        if o.type_key == types::IMAGE {
+            for p in &mut o.properties {
+                if p.key == props::ASSET_ID {
+                    p.value = Value::Id(1);
+                }
+            }
+        }
+    }
+    assert_eq!(
+        read_binary(&write_binary(&d)).unwrap_err(),
+        FormatError::WrongParentType {
+            id: 33,
+            expected: "ImageAsset"
+        }
+    );
 }

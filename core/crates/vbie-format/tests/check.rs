@@ -80,7 +80,7 @@ fn rejects_wrong_reference_type() {
         err(&format!("{BOARD},{ANIM},{},{KP},{kf}", shape(3, 1))),
         FormatError::WrongParentType {
             id: 5,
-            expected: "CubicInterpolator"
+            expected: "CubicInterpolator or HoldInterpolator or ElasticInterpolator or SpringInterpolator"
         }
     );
 }

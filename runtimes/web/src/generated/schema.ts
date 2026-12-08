@@ -4,26 +4,66 @@ export const FORMAT_VERSION = { major: 1, minor: 0 } as const;
 
 export const TypeKey = {
   Artboard: 1,
+  Group: 2,
+  ImageAsset: 3,
+  Image: 4,
   Shape: 100,
   Rect: 101,
+  Ellipse: 102,
+  Polygon: 103,
+  Star: 104,
+  PointsPath: 105,
+  Vertex: 106,
+  ClipPath: 107,
+  TrimPath: 108,
+  Dash: 109,
+  DashSegment: 110,
   Fill: 200,
   SolidColor: 201,
+  Stroke: 202,
+  LinearGradient: 203,
+  RadialGradient: 204,
+  GradientStop: 205,
   Animation: 300,
   KeyedProperty: 301,
   Keyframe: 302,
   CubicInterpolator: 303,
+  KeyframeColor: 304,
+  HoldInterpolator: 305,
+  ElasticInterpolator: 306,
+  SpringInterpolator: 307,
 } as const;
 
 export const TypeKeySince = {
   Artboard: "1.0",
+  Group: "1.0",
+  ImageAsset: "1.0",
+  Image: "1.0",
   Shape: "1.0",
   Rect: "1.0",
+  Ellipse: "1.0",
+  Polygon: "1.0",
+  Star: "1.0",
+  PointsPath: "1.0",
+  Vertex: "1.0",
+  ClipPath: "1.0",
+  TrimPath: "1.0",
+  Dash: "1.0",
+  DashSegment: "1.0",
   Fill: "1.0",
   SolidColor: "1.0",
+  Stroke: "1.0",
+  LinearGradient: "1.0",
+  RadialGradient: "1.0",
+  GradientStop: "1.0",
   Animation: "1.0",
   KeyedProperty: "1.0",
   Keyframe: "1.0",
   CubicInterpolator: "1.0",
+  KeyframeColor: "1.0",
+  HoldInterpolator: "1.0",
+  ElasticInterpolator: "1.0",
+  SpringInterpolator: "1.0",
 } as const;
 
 export const PropertyKey = {
@@ -37,8 +77,42 @@ export const PropertyKey = {
   scaleY: 8,
   width: 9,
   height: 10,
+  opacity: 11,
+  originX: 12,
+  originY: 13,
+  assetId: 14,
+  bytes: 15,
+  mime: 16,
+  cornerRadius: 100,
+  points: 101,
+  innerRadius: 102,
+  closed: 103,
+  vertexKind: 104,
+  inX: 105,
+  inY: 106,
+  outX: 107,
+  outY: 108,
+  sourceId: 109,
+  start: 110,
+  end: 111,
+  offset: 112,
+  mode: 113,
+  length: 114,
   fillRule: 200,
   color: 201,
+  thickness: 202,
+  cap: 203,
+  join: 204,
+  miterLimit: 205,
+  startX: 206,
+  startY: 207,
+  endX: 208,
+  endY: 209,
+  centerX: 210,
+  centerY: 211,
+  radius: 212,
+  position: 213,
+  blendMode: 214,
   duration: 300,
   loop: 301,
   objectId: 302,
@@ -50,6 +124,14 @@ export const PropertyKey = {
   y1: 308,
   x2: 309,
   y2: 310,
+  speed: 311,
+  colorValue: 312,
+  amplitude: 313,
+  period: 314,
+  easing: 315,
+  mass: 316,
+  stiffness: 317,
+  damping: 318,
 } as const;
 
 export const PropertyKeySince = {
@@ -63,8 +145,42 @@ export const PropertyKeySince = {
   scaleY: "1.0",
   width: "1.0",
   height: "1.0",
+  opacity: "1.0",
+  originX: "1.0",
+  originY: "1.0",
+  assetId: "1.0",
+  bytes: "1.0",
+  mime: "1.0",
+  cornerRadius: "1.0",
+  points: "1.0",
+  innerRadius: "1.0",
+  closed: "1.0",
+  vertexKind: "1.0",
+  inX: "1.0",
+  inY: "1.0",
+  outX: "1.0",
+  outY: "1.0",
+  sourceId: "1.0",
+  start: "1.0",
+  end: "1.0",
+  offset: "1.0",
+  mode: "1.0",
+  length: "1.0",
   fillRule: "1.0",
   color: "1.0",
+  thickness: "1.0",
+  cap: "1.0",
+  join: "1.0",
+  miterLimit: "1.0",
+  startX: "1.0",
+  startY: "1.0",
+  endX: "1.0",
+  endY: "1.0",
+  centerX: "1.0",
+  centerY: "1.0",
+  radius: "1.0",
+  position: "1.0",
+  blendMode: "1.0",
   duration: "1.0",
   loop: "1.0",
   objectId: "1.0",
@@ -76,6 +192,14 @@ export const PropertyKeySince = {
   y1: "1.0",
   x2: "1.0",
   y2: "1.0",
+  speed: "1.0",
+  colorValue: "1.0",
+  amplitude: "1.0",
+  period: "1.0",
+  easing: "1.0",
+  mass: "1.0",
+  stiffness: "1.0",
+  damping: "1.0",
 } as const;
 
 export const LoopMode = {
@@ -98,4 +222,100 @@ export const FillRule = {
 export const FillRuleSince = {
   nonzero: "1.0",
   evenodd: "1.0",
+} as const;
+
+export const ImageMime = {
+  png: 0,
+  jpeg: 1,
+} as const;
+
+export const ImageMimeSince = {
+  png: "1.0",
+  jpeg: "1.0",
+} as const;
+
+export const VertexKind = {
+  straight: 0,
+  cubic: 1,
+} as const;
+
+export const VertexKindSince = {
+  straight: "1.0",
+  cubic: "1.0",
+} as const;
+
+export const TrimMode = {
+  sequential: 0,
+  synchronized: 1,
+} as const;
+
+export const TrimModeSince = {
+  sequential: "1.0",
+  synchronized: "1.0",
+} as const;
+
+export const StrokeCap = {
+  butt: 0,
+  round: 1,
+  square: 2,
+} as const;
+
+export const StrokeCapSince = {
+  butt: "1.0",
+  round: "1.0",
+  square: "1.0",
+} as const;
+
+export const StrokeJoin = {
+  miter: 0,
+  round: 1,
+  bevel: 2,
+} as const;
+
+export const StrokeJoinSince = {
+  miter: "1.0",
+  round: "1.0",
+  bevel: "1.0",
+} as const;
+
+export const BlendMode = {
+  normal: 0,
+  multiply: 1,
+  screen: 2,
+  overlay: 3,
+  darken: 4,
+  lighten: 5,
+  colorDodge: 6,
+  colorBurn: 7,
+  hardLight: 8,
+  softLight: 9,
+  difference: 10,
+  exclusion: 11,
+} as const;
+
+export const BlendModeSince = {
+  normal: "1.0",
+  multiply: "1.0",
+  screen: "1.0",
+  overlay: "1.0",
+  darken: "1.0",
+  lighten: "1.0",
+  colorDodge: "1.0",
+  colorBurn: "1.0",
+  hardLight: "1.0",
+  softLight: "1.0",
+  difference: "1.0",
+  exclusion: "1.0",
+} as const;
+
+export const Easing = {
+  easeIn: 0,
+  easeOut: 1,
+  easeInOut: 2,
+} as const;
+
+export const EasingSince = {
+  easeIn: "1.0",
+  easeOut: "1.0",
+  easeInOut: "1.0",
 } as const;
