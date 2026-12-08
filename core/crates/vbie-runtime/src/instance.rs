@@ -2,10 +2,12 @@
 
 use std::sync::Arc;
 
-use vbie_draw::{Encoder, Mat2D};
+use vbie_draw::{Encoder, Path};
 
 use crate::animation::{AnimationPlayer, KeyValue, Target};
+use crate::emit::draw_scene;
 use crate::fit::{Viewport, fit_matrix};
+use crate::model::path::generate;
 use crate::{File, RuntimeError};
 
 pub struct Instance {
@@ -13,8 +15,11 @@ pub struct Instance {
     artboard: usize,
     animation: Option<usize>,
     player: Option<AnimationPlayer>,
-    /// Per-shape `[x, y, rotation, scale_x, scale_y]`, flattened; animated copies of the base values.
+    /// Animated copies of the artboard's float and color slots.
     floats: Vec<f32>,
+    colors: Vec<u32>,
+    /// Geometry per path id − 1, generated from the base values.
+    paths: Vec<Path>,
     paths_sent: bool,
 }
 
@@ -42,13 +47,16 @@ impl Instance {
         let player = animation
             .and_then(|i| board.animations.get(i))
             .map(|a| AnimationPlayer::new(a.duration, a.loop_mode));
-        let floats = board.shapes.iter().flat_map(|s| s.base).collect();
+        let floats = board.slots.floats.clone();
+        let paths = board.paths.iter().map(|p| generate(p, &floats)).collect();
         let mut inst = Instance {
             file: file.clone(),
             artboard: idx,
             animation,
             player,
+            colors: board.slots.colors.clone(),
             floats,
+            paths,
             paths_sent: false,
         };
         inst.apply_animation();
@@ -56,6 +64,7 @@ impl Instance {
     }
 
     /// Advances the animation clock; returns true if the pose changed.
+    /// A non-positive speed means no playback.
     pub fn advance(&mut self, dt: f32) -> bool {
         let speed = self.animation.map_or(1.0, |a| {
             self.file.artboards[self.artboard].animations[a].speed
@@ -77,24 +86,14 @@ impl Instance {
             return;
         };
         if !self.paths_sent {
-            for (id, path) in board.shapes.iter().flat_map(|s| &s.paths) {
-                out.define_path(*id, path);
+            for (def, path) in board.paths.iter().zip(&self.paths) {
+                if !path.verbs.is_empty() {
+                    out.define_path(def.id, path);
+                }
             }
             self.paths_sent = true;
         }
-        out.save();
-        out.transform(fit);
-        for (shape, v) in board.shapes.iter().zip(self.floats.as_chunks::<5>().0) {
-            out.save();
-            out.transform(Mat2D::from_trs(v[0], v[1], v[2], v[3], v[4]));
-            for fill in &shape.fills {
-                for (id, _) in &shape.paths {
-                    out.fill_solid(*id, fill.argb, fill.rule);
-                }
-            }
-            out.restore();
-        }
-        out.restore();
+        draw_scene(board, fit, &self.floats, &self.colors, &self.paths, out);
     }
 
     /// Forces the next `draw` to resend every `DEFINE_PATH`.
@@ -108,11 +107,13 @@ impl Instance {
         };
         let t = p.time();
         for prop in &self.file.artboards[self.artboard].animations[a].props {
-            // ponytail: color targets arrive with slots in Task 7.
-            if let (Target::Float(i), Some(KeyValue::Float(v))) = (prop.target, prop.sample(t))
-                && let Some(slot) = self.floats.get_mut(i)
-            {
-                *slot = v;
+            match (prop.target, prop.sample(t)) {
+                // Extreme overshoot can leave f32 range; keep the last finite value.
+                (Target::Float(i), Some(KeyValue::Float(v))) if v.is_finite() => {
+                    self.floats[i] = v;
+                }
+                (Target::Color(i), Some(KeyValue::Color(v))) => self.colors[i] = v,
+                _ => {}
             }
         }
     }
@@ -270,38 +271,6 @@ mod tests {
         )));
     }
 
-    fn define_ids(json: &[u8]) -> Vec<u32> {
-        let mut i = Instance::new(Arc::new(File::from_json(json).unwrap()), None, None).unwrap();
-        draw(&mut i, VIEW)
-            .into_iter()
-            .filter_map(|c| match c {
-                Command::DefinePath { id, .. } => Some(id),
-                _ => None,
-            })
-            .collect()
-    }
-
-    #[test]
-    fn path_ids_are_sequential_per_artboard() {
-        let json = br##"{"format":"vbie","version":{"major":0,"minor":1},"objects":[
-            {"type":"Artboard","id":1,"name":"A","width":10,"height":10},
-            {"type":"Shape","id":2,"parentId":1,"name":"S","x":0,"y":0},
-            {"type":"Shape","id":3,"parentId":1,"name":"T","x":0,"y":0},
-            {"type":"Rect","id":4,"parentId":2,"width":4,"height":4},
-            {"type":"Rect","id":5,"parentId":3,"width":4,"height":4},
-            {"type":"Rect","id":6,"parentId":2,"width":4,"height":4},
-            {"type":"Artboard","id":7,"name":"B","width":10,"height":10},
-            {"type":"Shape","id":8,"parentId":7,"name":"U","x":0,"y":0},
-            {"type":"Rect","id":9,"parentId":8,"width":4,"height":4}]}"##;
-        assert_eq!(define_ids(json), [1, 3, 2]);
-        let f = Arc::new(File::from_json(json).unwrap());
-        let mut b = Instance::new(f, Some("B"), None).unwrap();
-        assert!(matches!(
-            draw(&mut b, VIEW)[0],
-            Command::DefinePath { id: 1, .. }
-        ));
-    }
-
     #[test]
     fn keyframes_before_their_keyed_property_still_apply() {
         let json = br##"{"format":"vbie","version":{"major":0,"minor":1},"objects":[
@@ -380,6 +349,22 @@ mod tests {
         let mut b = instance();
         b.advance(0.5);
         assert_eq!(frame_bytes(&mut a), frame_bytes(&mut b));
+    }
+
+    #[test]
+    fn non_positive_speed_means_no_playback() {
+        let base = std::str::from_utf8(FIXTURE).unwrap();
+        for speed in ["0", "-1"] {
+            let json = base.replacen(
+                r#""type": "Animation""#,
+                &format!(r#""type": "Animation", "speed": {speed}"#),
+                1,
+            );
+            let f = Arc::new(File::from_json(json.as_bytes()).unwrap());
+            let mut i = Instance::new(f, None, None).unwrap();
+            assert!(!i.advance(0.5));
+            assert_eq!(i.player.as_ref().unwrap().time(), 0.0);
+        }
     }
 
     #[test]

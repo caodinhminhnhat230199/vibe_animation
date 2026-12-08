@@ -1,0 +1,75 @@
+use vbie_draw::{BlendMode, Mat2D};
+
+use super::paint::PaintDef;
+
+/// Float slots of a node's transform and opacity.
+pub(crate) struct TransformSlots {
+    pub x: usize,
+    pub y: usize,
+    pub rotation: usize,
+    pub scale_x: usize,
+    pub scale_y: usize,
+    pub origin_x: usize,
+    pub origin_y: usize,
+    pub opacity: usize,
+}
+
+pub(crate) struct NodeDef {
+    pub transform: TransformSlots,
+    /// Child node indices, file order.
+    pub children: Vec<usize>,
+    /// Fills/Strokes on Shapes with geometry in this subtree (Call 10).
+    pub drawables: u32,
+    pub kind: NodeKind,
+}
+
+pub(crate) enum NodeKind {
+    Group,
+    Shape(ShapeDef),
+}
+
+pub(crate) struct ShapeDef {
+    /// Index into `ArtboardDef::paths`.
+    pub path: usize,
+    pub blend: BlendMode,
+    /// Fills in file order.
+    pub paints: Vec<PaintDef>,
+}
+
+/// `T(x,y)·R(rotation)·S(scaleX,scaleY)·T(−originX,−originY)` (Call 11).
+pub(crate) fn local_matrix(v: &[f32], t: &TransformSlots) -> Mat2D {
+    let m = Mat2D::from_trs(v[t.x], v[t.y], v[t.rotation], v[t.scale_x], v[t.scale_y]);
+    let (ox, oy) = (v[t.origin_x], v[t.origin_y]);
+    if ox == 0.0 && oy == 0.0 {
+        return m;
+    }
+    m * Mat2D([1.0, 0.0, 0.0, 1.0, -ox, -oy])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const T: TransformSlots = TransformSlots {
+        x: 0,
+        y: 1,
+        rotation: 2,
+        scale_x: 3,
+        scale_y: 4,
+        origin_x: 5,
+        origin_y: 6,
+        opacity: 7,
+    };
+
+    #[test]
+    fn local_matrix_with_origin() {
+        let m = local_matrix(&[100., 0., 0., 1., 1., 10., 0., 1.], &T);
+        assert_eq!(m.0[4], 90.0);
+        let r = std::f32::consts::FRAC_PI_2;
+        let m = local_matrix(&[100., 0., r, 1., 1., 10., 0., 1.], &T);
+        assert!((m.0[4] - 100.0).abs() < 1e-4 && (m.0[5] + 10.0).abs() < 1e-4);
+        let m = local_matrix(&[3., 4., 0.7, 2., 0.5, 0., 0., 1.], &T);
+        let bits = |m: Mat2D| m.0.map(f32::to_bits);
+        assert_eq!(bits(m), bits(Mat2D::from_trs(3., 4., 0.7, 2., 0.5)));
+    }
+}

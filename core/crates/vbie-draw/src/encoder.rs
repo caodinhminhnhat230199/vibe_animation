@@ -23,6 +23,16 @@ pub enum FillRule {
     EvenOdd = 1,
 }
 
+impl FillRule {
+    pub fn from_u8(v: u8) -> Option<Self> {
+        match v {
+            0 => Some(Self::NonZero),
+            1 => Some(Self::EvenOdd),
+            _ => None,
+        }
+    }
+}
+
 /// Appends draw-list commands to a reusable little-endian byte buffer.
 #[derive(Debug, Default)]
 pub struct Encoder {

@@ -1,4 +1,5 @@
-//! Pure geometry generators (shapes → `Path`) and path effects (trim, dash). Not yet wired into the scene.
+//! Pure geometry generators (shapes → `Path`) and path effects (trim, dash).
+// ponytail: only `rect` is wired so far; drop this allow once Tasks 8 and 10 use the rest.
 #![allow(dead_code, unused_imports)]
 
 mod dash;

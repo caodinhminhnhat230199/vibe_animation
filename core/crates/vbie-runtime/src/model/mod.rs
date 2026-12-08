@@ -1,4 +1,7 @@
-//! Immutable scene description built once by `File`.
+//! Immutable scene description built once by `File`; values are slot indices
+//! into the artboard's `Slots`.
 
 pub(crate) mod artboard;
-pub(crate) mod shape;
+pub(crate) mod paint;
+pub(crate) mod path;
+pub(crate) mod scene;

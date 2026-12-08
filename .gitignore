@@ -4,6 +4,7 @@ dist/
 runtimes/web/src/wasm/
 .dart_tool/
 build/
+!core/crates/vbie-runtime/src/build/
 *.so
 *.xcframework
 .superpowers/

@@ -1,6 +1,8 @@
 //! Runtime for vbie animations.
 
 pub mod animation;
+mod build;
+mod emit;
 mod error;
 mod file;
 mod fit;

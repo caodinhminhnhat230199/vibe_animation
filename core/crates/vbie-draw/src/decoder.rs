@@ -122,11 +122,8 @@ impl<'a> Cursor<'a> {
 
     fn rule(&mut self) -> Result<FillRule, DecodeError> {
         let offset = self.pos;
-        match self.u8()? {
-            0 => Ok(FillRule::NonZero),
-            1 => Ok(FillRule::EvenOdd),
-            rule => Err(DecodeError::UnknownFillRule { offset, rule }),
-        }
+        let rule = self.u8()?;
+        FillRule::from_u8(rule).ok_or(DecodeError::UnknownFillRule { offset, rule })
     }
 
     /// Reads one enum byte; an unknown value reports that byte's offset.
