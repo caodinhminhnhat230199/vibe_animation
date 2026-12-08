@@ -140,6 +140,7 @@ RESTORE
         ));
         for line in vectors
             .lines()
+            .map(str::trim)
             .filter(|l| !l.starts_with('#') && !l.is_empty())
         {
             let (hex, want) = line.split_once(' ').unwrap();

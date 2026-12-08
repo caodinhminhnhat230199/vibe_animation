@@ -18,6 +18,7 @@ describe('decode', () => {
   it('formatNum_matches_shared_vectors', () => {
     const lines = readFileSync(new URL('../../../fixtures/debug-num-vectors.txt', import.meta.url), 'utf8')
       .split('\n')
+      .map((l) => l.trim())
       .filter((l) => l && !l.startsWith('#'));
     for (const line of lines) {
       const [hex, want] = line.split(' ');

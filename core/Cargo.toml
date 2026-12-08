@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/vbie-schema", "crates/vbie-draw", "crates/vbie-format", "crates/vbie-runtime", "crates/vbie-ffi", "crates/vbie-wasm", "tools/codegen"]
+members = ["crates/vbie-schema", "crates/vbie-draw", "crates/vbie-format", "crates/vbie-runtime", "crates/vbie-ffi", "crates/vbie-wasm", "crates/vbie-cli", "tools/codegen"]
 
 [workspace.package]
 edition = "2024"

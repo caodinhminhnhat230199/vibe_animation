@@ -32,6 +32,7 @@ void main() {
   test('formatNum matches shared vectors', () {
     final lines = File('../../fixtures/debug-num-vectors.txt')
         .readAsLinesSync()
+        .map((l) => l.trim())
         .where((l) => l.isNotEmpty && !l.startsWith('#'));
     for (final line in lines) {
       final [hex, want] = line.split(' ');

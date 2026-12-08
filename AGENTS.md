@@ -1,13 +1,13 @@
 # vbie
 
-Cross-platform animation system (in the spirit of Rive). One shared Rust core computes animation and emits a binary draw list; the Web and Flutter runtimes replay it on their canvas. Status: P0 spike. The file format is NOT frozen and may change in P1.
+Cross-platform animation system (in the spirit of Rive). One shared Rust core computes animation and emits a binary draw list; the Web and Flutter runtimes replay it on their canvas. Status: P1a: format v1 frozen (ADR-0003).
 
 Read the ADRs in `docs/adr/` before changing the design.
 
 ## Repo map
 
 - `spec/registry.json` - format v1 registry, the single source of truth. Edit it, then `cargo run -p vbie-codegen` in `core/`; never edit generated files.
-- `core/` - Rust workspace (`vbie-schema`, `vbie-draw`, `vbie-format`, `vbie-runtime`, `vbie-ffi`, `vbie-wasm`) and `core/tools/codegen` (`vbie-codegen`). See `core/AGENTS.md`.
+- `core/` - Rust workspace (`vbie-schema`, `vbie-draw`, `vbie-format`, `vbie-runtime`, `vbie-ffi`, `vbie-wasm`, `vbie-cli`) and `core/tools/codegen` (`vbie-codegen`). See `core/AGENTS.md`.
 - `fixtures/` - sample `.vbie.json` files and golden draw lists.
 - `runtimes/web` (`@vbie/web`), `runtimes/react` (`@vbie/react`), `runtimes/flutter` (`vbie_flutter`).
 - `examples/` - web and Flutter galleries.
@@ -32,6 +32,11 @@ cargo test --workspace
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 cargo llvm-cov --package vbie-schema --package vbie-draw --package vbie-format --package vbie-runtime --fail-under-lines 90
+
+# CLI (run in core/)
+cargo run -p vbie-cli -- validate <file>
+cargo run -p vbie-cli -- convert <in> <out.vbie|out.vbie.json>
+cargo run -p vbie-cli -- dump <file> --time <s> [--size WxH]
 ```
 
 Web (Node 24, pnpm 11.5.1) and Flutter (3.47.2 via `.fvmrc`) commands are added with their packages.
@@ -45,3 +50,4 @@ Web (Node 24, pnpm 11.5.1) and Flutter (3.47.2 via `.fvmrc`) commands are added 
 - Coverage threshold met; golden files updated only on purpose.
 - PR is at most ~400 changed lines, excluding generated code and golden files.
 - Behavior or format change is recorded in an ADR.
+- Registry change = edit `spec/registry.json` + run codegen; never renumber.

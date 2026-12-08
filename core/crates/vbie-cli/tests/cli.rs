@@ -1,0 +1,139 @@
+#![allow(clippy::unwrap_used)]
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+fn fixture(p: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../fixtures")
+        .join(p)
+}
+
+fn tmp(test: &str, ext: &str) -> PathBuf {
+    std::env::temp_dir().join(format!("vbie-{}-{test}{ext}", std::process::id()))
+}
+
+fn run(args: &[&std::ffi::OsStr]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_vbie"))
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+fn runs(args: &[&str]) -> Output {
+    let a: Vec<&std::ffi::OsStr> = args.iter().map(|s| s.as_ref()).collect();
+    run(&a)
+}
+
+fn convert(input: &Path, out: &Path) {
+    let o = run(&["convert".as_ref(), input.as_os_str(), out.as_os_str()]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(o.stdout.is_empty());
+}
+
+#[test]
+fn convert_json_to_binary_matches_fixture() {
+    let out = tmp("j2b", ".vbie");
+    convert(&fixture("bounce.vbie.json"), &out);
+    assert_eq!(
+        std::fs::read(&out).unwrap(),
+        std::fs::read(fixture("bounce.vbie")).unwrap()
+    );
+}
+
+#[test]
+fn convert_binary_to_json_matches_fixture() {
+    let out = tmp("b2j", ".vbie.json");
+    convert(&fixture("bounce.vbie"), &out);
+    assert_eq!(
+        std::fs::read_to_string(&out).unwrap(),
+        std::fs::read_to_string(fixture("bounce.vbie.json")).unwrap()
+    );
+}
+
+#[test]
+fn convert_p0_migrates() {
+    let out = tmp("p0", ".vbie.json");
+    convert(&fixture("legacy/bounce-0.1.vbie.json"), &out);
+    assert_eq!(
+        std::fs::read_to_string(&out).unwrap(),
+        std::fs::read_to_string(fixture("bounce.vbie.json")).unwrap()
+    );
+}
+
+#[test]
+fn dump_matches_golden() {
+    let golden = std::fs::read_to_string(fixture("golden/bounce/t0500.txt")).unwrap();
+    for f in ["bounce.vbie", "bounce.vbie.json"] {
+        let p = fixture(f);
+        for extra in [&[][..], &["--size", "200x200"][..]] {
+            let mut a: Vec<&std::ffi::OsStr> = vec![
+                "dump".as_ref(),
+                p.as_os_str(),
+                "--time".as_ref(),
+                "0.5".as_ref(),
+            ];
+            a.extend(extra.iter().map(|s| -> &std::ffi::OsStr { s.as_ref() }));
+            let o = run(&a);
+            assert!(o.status.success());
+            assert_eq!(String::from_utf8(o.stdout).unwrap(), golden);
+        }
+    }
+}
+
+#[test]
+fn validate_reports_ok() {
+    let p = fixture("bounce.vbie");
+    let o = run(&["validate".as_ref(), p.as_os_str()]);
+    assert_eq!(o.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8_lossy(&o.stdout),
+        "ok: 13 objects, format 1.0\n"
+    );
+    assert!(o.stderr.is_empty());
+}
+
+#[test]
+fn validate_warns_on_unknowns() {
+    let p = tmp("warn", ".vbie.json");
+    std::fs::write(
+        &p,
+        r#"{"format":"vbie","version":{"major":1,"minor":0},"objects":[
+{"type":"Artboard","id":1,"width":10,"height":10,"bogus":1},
+{"type":"Teleporter","id":2,"parentId":1},
+{"type":"Shape","id":3,"parentId":2}]}"#,
+    )
+    .unwrap();
+    let o = run(&["validate".as_ref(), p.as_os_str()]);
+    assert_eq!(o.status.code(), Some(0));
+    let e = String::from_utf8_lossy(&o.stderr);
+    for w in [
+        "warning: 1 unknown types skipped",
+        "warning: 1 unknown properties skipped",
+        "warning: 1 orphaned objects dropped",
+    ] {
+        assert!(e.contains(w), "{e}");
+    }
+}
+
+#[test]
+fn invalid_file_exits_1() {
+    let p = tmp("bad", ".vbie");
+    std::fs::write(&p, "nope").unwrap();
+    let o = run(&["validate".as_ref(), p.as_os_str()]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&o.stderr).starts_with("error: "));
+}
+
+#[test]
+fn bad_usage_exits_2() {
+    for a in [
+        &[][..],
+        &["convert", "a.vbie", "b.txt"],
+        &["dump", "f", "--time", "x"],
+    ] {
+        let o = runs(a);
+        assert_eq!(o.status.code(), Some(2), "{a:?}");
+        assert!(String::from_utf8_lossy(&o.stderr).starts_with("usage: "));
+    }
+}

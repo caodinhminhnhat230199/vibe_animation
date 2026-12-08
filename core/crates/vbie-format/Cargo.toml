@@ -1,6 +1,6 @@
 [package]
 name = "vbie-format"
-description = "Parse and validate the P0 .vbie.json animation format"
+description = "Read, write and validate the vbie v1 animation format (binary and JSON)"
 edition.workspace = true
 version.workspace = true
 license.workspace = true

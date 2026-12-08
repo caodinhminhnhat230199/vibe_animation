@@ -1,6 +1,6 @@
 use crate::model::Version;
 
-/// Everything that can go wrong while reading or validating a `.vbie.json` file.
+/// Everything that can go wrong while reading, writing or validating a `.vbie` or `.vbie.json` file.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum FormatError {
     #[error("invalid JSON: {0}")]

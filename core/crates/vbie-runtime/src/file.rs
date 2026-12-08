@@ -27,7 +27,7 @@ pub struct File {
 }
 
 impl File {
-    /// Parses `.vbie` binary or `.vbie.json` bytes (auto-detected).
+    /// Alias of [`File::from_bytes`].
     pub fn from_json(bytes: &[u8]) -> Result<File, RuntimeError> {
         Self::from_bytes(bytes)
     }
