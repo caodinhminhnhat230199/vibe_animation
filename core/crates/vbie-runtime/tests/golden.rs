@@ -25,6 +25,9 @@ const FIXTURES: &[&str] = &[
     "kitchen-sink",
 ];
 const TIMES: [f32; 4] = [0.0, 0.25, 0.5, 1.0];
+/// `(fixture, artboard, golden dir)` drawn besides each fixture's first artboard,
+/// so the goldens exercise artboard selection.
+const ARTBOARDS: &[(&str, &str, &str)] = &[("kitchen-sink", "B", "kitchen-sink-B")];
 
 fn fixtures() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures")
@@ -34,8 +37,8 @@ fn json(name: &str) -> Vec<u8> {
     std::fs::read(fixtures().join(format!("{name}.vbie.json"))).unwrap()
 }
 
-fn draw(inst: &mut Instance, file: &File) -> Vec<u8> {
-    let (width, height) = file.artboard_size(0).unwrap();
+fn draw(inst: &mut Instance, file: &File, artboard: usize) -> Vec<u8> {
+    let (width, height) = file.artboard_size(artboard).unwrap();
     let view = Viewport {
         width,
         height,
@@ -46,22 +49,27 @@ fn draw(inst: &mut Instance, file: &File) -> Vec<u8> {
     enc.as_bytes().to_vec()
 }
 
-/// `(stem, draw-list bytes)` for every `t####` then every `s####` frame.
-fn frames(bytes: &[u8]) -> Vec<(String, Vec<u8>)> {
+/// `(stem, draw-list bytes)` for every `t####` then every `s####` frame of
+/// `artboard` (`None`: the first one).
+fn frames(bytes: &[u8], artboard: Option<&str>) -> Vec<(String, Vec<u8>)> {
     let file = Arc::new(File::from_bytes(bytes).unwrap());
+    let index = artboard.map_or(0, |a| {
+        file.artboard_names().iter().position(|n| *n == a).unwrap()
+    });
     let stem = |p: char, t: f32| format!("{p}{:04}", (t * 1000.0).round() as u32);
+    let new = || Instance::new(file.clone(), artboard, None).unwrap();
     let mut out = Vec::new();
     for t in TIMES {
-        let mut inst = Instance::new(file.clone(), None, None).unwrap();
+        let mut inst = new();
         inst.advance(t);
-        out.push((stem('t', t), draw(&mut inst, &file)));
+        out.push((stem('t', t), draw(&mut inst, &file, index)));
     }
-    let mut inst = Instance::new(file.clone(), None, None).unwrap();
+    let mut inst = new();
     let mut prev = 0.0;
     for t in TIMES {
         inst.advance(t - prev);
         prev = t;
-        out.push((stem('s', t), draw(&mut inst, &file)));
+        out.push((stem('s', t), draw(&mut inst, &file, index)));
     }
     out
 }
@@ -69,9 +77,13 @@ fn frames(bytes: &[u8]) -> Vec<(String, Vec<u8>)> {
 #[test]
 fn fixtures_match_goldens() {
     let update = std::env::var_os("VBIE_UPDATE_GOLDEN").is_some_and(|v| v == "1");
-    for name in FIXTURES {
-        let dir = fixtures().join("golden").join(name);
-        for (stem, bytes) in frames(&json(name)) {
+    let cases = FIXTURES
+        .iter()
+        .map(|&n| (n, None, n))
+        .chain(ARTBOARDS.iter().map(|&(n, a, d)| (n, Some(a), d)));
+    for (name, artboard, dir) in cases {
+        let dir = fixtures().join("golden").join(dir);
+        for (stem, bytes) in frames(&json(name), artboard) {
             let text = debug_dump(&decode(&bytes).unwrap());
             let (bin, txt) = (
                 dir.join(format!("{stem}.bin")),
@@ -98,7 +110,7 @@ fn binary_draws_like_json() {
     for name in FIXTURES {
         let json = json(name);
         let bin = write_binary(&read_json(&json).unwrap().0);
-        assert_eq!(frames(&bin), frames(&json), "{name}");
+        assert_eq!(frames(&bin, None), frames(&json, None), "{name}");
     }
 }
 
@@ -137,7 +149,7 @@ fn opcode(c: &Command) -> u8 {
 #[test]
 fn kitchen_sink_uses_every_opcode() {
     let mut seen = std::collections::BTreeSet::new();
-    for (stem, bytes) in frames(&json("kitchen-sink")) {
+    for (stem, bytes) in frames(&json("kitchen-sink"), None) {
         if stem == "t0000" || stem.starts_with('s') {
             seen.extend(decode(&bytes).unwrap().iter().map(opcode));
         }
@@ -148,14 +160,21 @@ fn kitchen_sink_uses_every_opcode() {
 #[test]
 fn kitchen_sink_sequence_carries_base_and_effect_updates() {
     // The keyed Vertex x under a trimmed Stroke updates two paths per frame.
-    let (_, bytes) = frames(&json("kitchen-sink"))
+    // Path 35 is the keyed PointsPath, 36 its trimmed Stroke's effect path.
+    let (_, bytes) = frames(&json("kitchen-sink"), None)
         .into_iter()
         .find(|(stem, _)| stem == "s0250")
         .unwrap();
-    let updates = decode(&bytes)
+    let updated: Vec<u32> = decode(&bytes)
         .unwrap()
         .iter()
-        .filter(|c| matches!(c, Command::UpdatePath { .. }))
-        .count();
-    assert!(updates >= 2, "{updates}");
+        .filter_map(|c| match c {
+            Command::UpdatePath { id, .. } => Some(*id),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        updated.contains(&35) && updated.contains(&36),
+        "{updated:?}"
+    );
 }
