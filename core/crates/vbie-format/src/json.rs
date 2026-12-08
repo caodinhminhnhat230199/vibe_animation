@@ -18,7 +18,9 @@ use crate::model::{
 
 /// Reads a `.vbie.json` file. Unknown types and fields are skipped and counted.
 pub fn read_json(bytes: &[u8]) -> Result<(Document, LoadReport), FormatError> {
-    read_with_skipped(bytes).map(|(d, r, _)| (d, r))
+    let (mut doc, mut report, skipped) = read_with_skipped(bytes)?;
+    crate::check::check(&mut doc, &mut report, &skipped)?;
+    Ok((doc, report))
 }
 
 #[derive(Default)]
@@ -95,6 +97,10 @@ pub(crate) fn read_with_skipped(
     ))
 }
 
+fn dup(key: &str) -> FormatError {
+    FormatError::Json(format!("duplicate \"{key}\""))
+}
+
 struct Root<'a>(&'a mut State);
 
 impl<'de> Visitor<'de> for Root<'_> {
@@ -109,16 +115,29 @@ impl<'de> Visitor<'de> for Root<'_> {
         while let Some(key) = map.next_key::<String>()? {
             match key.as_str() {
                 "format" => {
+                    if st.format_ok {
+                        return Err(st.fail(dup("format")));
+                    }
                     if map.next_value::<String>()? != "vbie" {
                         return Err(st.fail(FormatError::WrongFormat));
                     }
                     st.format_ok = true;
                 }
-                "version" => st.version = Some(map.next_value()?),
-                "minRuntime" => st.min_runtime = Some(map.next_value()?),
+                "version" => {
+                    if st.version.is_some() {
+                        return Err(st.fail(dup("version")));
+                    }
+                    st.version = Some(map.next_value()?);
+                }
+                "minRuntime" => {
+                    if st.min_runtime.is_some() {
+                        return Err(st.fail(dup("minRuntime")));
+                    }
+                    st.min_runtime = Some(map.next_value()?);
+                }
                 "objects" => {
                     if st.has_objects {
-                        return Err(st.fail(FormatError::Json("duplicate \"objects\"".into())));
+                        return Err(st.fail(dup("objects")));
                     }
                     st.has_objects = true;
                     map.next_value_seed(ObjectsSeed(st))?;
@@ -194,6 +213,12 @@ impl<'de> Visitor<'de> for ObjectSeed<'_> {
 fn convert(fields: &[(String, &RawValue)], st: &mut State) -> Result<Option<Object>, FormatError> {
     let raw = |name: &str| fields.iter().find(|(k, _)| k == name).map(|(_, v)| v.get());
     let bad = |id, field| FormatError::BadValue { id, field };
+    if fields.iter().filter(|(k, _)| k == "type").count() > 1 {
+        return Err(FormatError::DuplicateProperty {
+            id: 0,
+            field: "type",
+        });
+    }
     let type_text = raw("type").ok_or(FormatError::MissingProperty {
         id: 0,
         field: "type",
@@ -210,6 +235,7 @@ fn convert(fields: &[(String, &RawValue)], st: &mut State) -> Result<Option<Obje
         .parse::<u32>()
         .map_err(|_| bad(0, "id"))?;
     let mut properties: Vec<Property> = Vec::new();
+    let mut seen: Vec<u16> = Vec::new();
     for (key, value) in fields {
         if key == "type" {
             continue;
@@ -218,14 +244,15 @@ fn convert(fields: &[(String, &RawValue)], st: &mut State) -> Result<Option<Obje
             st.report.unknown_properties += 1;
             continue;
         };
-        if value.get() == "null" {
-            continue;
-        }
-        if properties.iter().any(|p| p.key == def.key) {
+        if seen.contains(&def.key) {
             return Err(FormatError::DuplicateProperty {
                 id,
                 field: def.name,
             });
+        }
+        seen.push(def.key);
+        if value.get() == "null" {
+            continue;
         }
         properties.push(Property {
             key: def.key,

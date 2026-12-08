@@ -284,3 +284,41 @@ fn string_escapes_round_trip() {
     assert_eq!(read_json(write_json(&d).as_bytes()).unwrap().0, d);
     assert_eq!(read_binary(&write_binary(&d)).unwrap().0, d);
 }
+
+#[test]
+fn null_then_value_is_duplicate() {
+    assert_eq!(
+        load(&shape_with(r#""x":null,"x":2"#)).unwrap_err(),
+        FormatError::DuplicateProperty { id: 2, field: "x" }
+    );
+}
+
+#[test]
+fn rejects_duplicate_type_key() {
+    let o = r#"{"type":"Artboard","type":"Shape","id":1,"width":1,"height":1}"#;
+    assert_eq!(
+        load(o).unwrap_err(),
+        FormatError::DuplicateProperty {
+            id: 0,
+            field: "type"
+        }
+    );
+}
+
+#[test]
+fn rejects_duplicate_root_keys() {
+    for (extra, key) in [
+        (r#""format":"vbie","#, "format"),
+        (r#""version":{"major":1,"minor":0},"#, "version"),
+        (
+            r#""minRuntime":{"major":1,"minor":0},"minRuntime":{"major":1,"minor":0},"#,
+            "minRuntime",
+        ),
+    ] {
+        let text = wrap(r#"{"major":1,"minor":0}"#, extra, ART);
+        assert_eq!(
+            read_json(text.as_bytes()).unwrap_err(),
+            FormatError::Json(format!("duplicate \"{key}\""))
+        );
+    }
+}

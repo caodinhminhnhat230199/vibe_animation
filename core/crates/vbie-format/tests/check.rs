@@ -1,0 +1,197 @@
+#![allow(clippy::unwrap_used)] // helpers below are not #[test] fns
+
+use vbie_format::{Document, Object, Property, Value, Version};
+use vbie_format::{FormatError, from_bytes, read_binary, read_json, write_binary};
+use vbie_schema::{props, types};
+
+const LEGACY: &str = include_str!("../../../../fixtures/legacy/bounce-0.1.vbie.json");
+const BOARD: &str = r#"{"type":"Artboard","id":1,"width":10,"height":10}"#;
+
+fn doc(objects: &str) -> Vec<u8> {
+    format!(r#"{{"format":"vbie","version":{{"major":1,"minor":0}},"objects":[{objects}]}}"#)
+        .into_bytes()
+}
+
+fn shape(id: u32, parent: u32) -> String {
+    format!(r#"{{"type":"Shape","id":{id},"parentId":{parent}}}"#)
+}
+
+fn err(objects: &str) -> FormatError {
+    read_json(&doc(objects)).unwrap_err()
+}
+
+fn ok(objects: &str) -> (Document, vbie_format::LoadReport) {
+    read_json(&doc(objects)).unwrap()
+}
+
+#[test]
+fn parses_bounce_fixture() {
+    let (d, _) = from_bytes(LEGACY.as_bytes()).unwrap();
+    let n = |t| d.objects.iter().filter(|o| o.type_key == t).count();
+    assert_eq!(n(types::ARTBOARD), 1);
+    assert_eq!(n(types::KEYED_PROPERTY), 2);
+    assert_eq!(n(types::KEYFRAME), 4);
+}
+
+#[test]
+fn rejects_duplicate_id() {
+    assert_eq!(
+        err(&format!("{BOARD},{BOARD}")),
+        FormatError::DuplicateId(1)
+    );
+}
+
+#[test]
+fn rejects_missing_parent() {
+    assert_eq!(
+        err(&format!("{BOARD},{}", shape(2, 99))),
+        FormatError::MissingParent {
+            id: 2,
+            parent_id: 99
+        }
+    );
+}
+
+#[test]
+fn rejects_parent_cycle() {
+    let e = err(&format!("{BOARD},{},{}", shape(2, 3), shape(3, 2)));
+    assert!(matches!(e, FormatError::ParentCycle(_)));
+}
+
+#[test]
+fn rejects_wrong_parent_type() {
+    let r = r#"{"type":"Rect","id":2,"parentId":1,"width":1,"height":1}"#;
+    assert_eq!(
+        err(&format!("{BOARD},{r}")),
+        FormatError::WrongParentType {
+            id: 2,
+            expected: "Shape"
+        }
+    );
+}
+
+const ANIM: &str = r#"{"type":"Animation","id":2,"duration":1}"#;
+const KP: &str = r#"{"type":"KeyedProperty","id":4,"parentId":2,"objectId":3,"property":"x"}"#;
+
+#[test]
+fn rejects_wrong_reference_type() {
+    let kf = r#"{"type":"Keyframe","id":5,"parentId":4,"time":0,"value":0,"interp":1}"#;
+    assert_eq!(
+        err(&format!("{BOARD},{ANIM},{},{KP},{kf}", shape(3, 1))),
+        FormatError::WrongParentType {
+            id: 5,
+            expected: "CubicInterpolator"
+        }
+    );
+}
+
+#[test]
+fn long_parent_chain_is_not_quadratic() {
+    let mut s = String::from(BOARD);
+    for i in 2..=50_000 {
+        s.push(',');
+        s.push_str(&shape(i, i - 1));
+    }
+    assert!(matches!(err(&s), FormatError::WrongParentType { .. }));
+}
+
+#[test]
+fn rejects_missing_required() {
+    let r = r#"{"type":"Rect","id":3,"parentId":2,"height":1}"#;
+    assert_eq!(
+        err(&format!("{BOARD},{},{r}", shape(2, 1))),
+        FormatError::MissingProperty {
+            id: 3,
+            field: "width"
+        }
+    );
+    assert_eq!(
+        err(&format!(r#"{BOARD},{{"type":"Shape","id":2}}"#)),
+        FormatError::MissingProperty {
+            id: 2,
+            field: "parentId"
+        }
+    );
+    assert_eq!(
+        err(r#"{"type":"Artboard","width":1,"height":1}"#),
+        FormatError::MissingProperty { id: 0, field: "id" }
+    );
+}
+
+#[test]
+fn drops_children_of_unknown_type() {
+    let (d, r) = ok(&format!(
+        r##"{BOARD},{{"type":"Ellipse2","id":2,"parentId":1}},{{"type":"Fill","id":3,"parentId":2}},{{"type":"SolidColor","id":4,"parentId":3,"color":"#FF0000FF"}}"##
+    ));
+    assert_eq!(d.objects.len(), 1);
+    assert_eq!(d.objects[0].type_key, types::ARTBOARD);
+    assert_eq!((r.unknown_types, r.dropped_objects), (1, 2));
+}
+
+fn kf(id: u32, parent: u32, extra: &str) -> String {
+    format!(r#"{{"type":"Keyframe","id":{id},"parentId":{parent},"time":0,"value":0{extra}}}"#)
+}
+
+#[test]
+fn drops_holder_of_required_reference() {
+    let (d, r) = ok(&format!(
+        r#"{BOARD},{ANIM},{{"type":"Gone","id":3}},{KP},{},{}"#,
+        kf(5, 4, ""),
+        kf(6, 4, "")
+    ));
+    assert_eq!(d.objects.len(), 2);
+    assert_eq!(r.dropped_objects, 3);
+}
+
+#[test]
+fn clears_optional_reference_to_dropped() {
+    let (d, r) = ok(&format!(
+        r#"{BOARD},{ANIM},{},{KP},{{"type":"Gone","id":9}},{}"#,
+        shape(3, 1),
+        kf(5, 4, r#","interp":9"#)
+    ));
+    let k = d
+        .objects
+        .iter()
+        .find(|o| o.type_key == types::KEYFRAME)
+        .unwrap();
+    assert_eq!(k.reference(props::INTERP), None);
+    assert_eq!(r.dropped_objects, 0);
+}
+
+#[test]
+fn orphan_chain_is_linear() {
+    let mut s = String::from(r#"{"type":"Gone","id":1}"#);
+    for i in 2..=50_000 {
+        s.push(',');
+        s.push_str(&shape(i, i - 1));
+    }
+    let (d, r) = ok(&s);
+    assert!(d.objects.is_empty());
+    assert_eq!(r.dropped_objects, 49_999);
+}
+
+#[test]
+fn binary_is_checked_too() {
+    let obj = |t, ps: &[(u16, u32)]| Object {
+        type_key: t,
+        properties: ps
+            .iter()
+            .map(|&(key, v)| Property {
+                key,
+                value: Value::Id(v),
+            })
+            .collect(),
+    };
+    let d = Document {
+        min_runtime: Version { major: 1, minor: 0 },
+        objects: vec![obj(types::SHAPE, &[(props::ID, 2), (props::PARENT_ID, 99)])],
+    };
+    assert_eq!(
+        read_binary(&write_binary(&d)).unwrap_err(),
+        FormatError::MissingParent {
+            id: 2,
+            parent_id: 99
+        }
+    );
+}

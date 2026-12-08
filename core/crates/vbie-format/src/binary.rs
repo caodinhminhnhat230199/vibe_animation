@@ -13,7 +13,9 @@ const HEADER_LEN: usize = 16;
 
 /// Reads a `.vbie` file. Unknown types and properties are skipped and counted.
 pub fn read_binary(bytes: &[u8]) -> Result<(Document, LoadReport), FormatError> {
-    read_with_skipped(bytes).map(|(d, r, _)| (d, r))
+    let (mut doc, mut report, skipped) = read_with_skipped(bytes)?;
+    crate::check::check(&mut doc, &mut report, &skipped)?;
+    Ok((doc, report))
 }
 
 /// Like `read_binary`, plus the ids of skipped (unknown-type) objects when decodable.

@@ -2,6 +2,7 @@
 
 mod base64;
 mod binary;
+mod check;
 mod color;
 mod error;
 mod json;
