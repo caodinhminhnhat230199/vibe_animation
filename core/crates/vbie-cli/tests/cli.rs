@@ -117,6 +117,27 @@ fn validate_warns_on_unknowns() {
 }
 
 #[test]
+fn validate_warns_on_rejected_images() {
+    // A 30000 × 30000 PNG header: over the 4096 px cap.
+    let p = tmp("bomb", ".vbie.json");
+    std::fs::write(
+        &p,
+        r#"{"format":"vbie","version":{"major":1,"minor":0},"objects":[
+{"type":"Artboard","id":1,"width":10,"height":10},
+{"type":"ImageAsset","id":2,"mime":"png","bytes":"%B64%"}]}"#
+            .replace("%B64%", "iVBORw0KGgoAAAANSUhEUgAAdTAAAHUwCAYAAAAAAAAA"),
+    )
+    .unwrap();
+    let o = run(&["validate".as_ref(), p.as_os_str()]);
+    assert_eq!(o.status.code(), Some(0));
+    let e = String::from_utf8_lossy(&o.stderr);
+    assert!(
+        e.contains("warning: 1 image assets rejected (unreadable header or a side over 4096 px)"),
+        "{e}"
+    );
+}
+
+#[test]
 fn invalid_file_exits_1() {
     let p = tmp("bad", ".vbie");
     std::fs::write(&p, "nope").unwrap();

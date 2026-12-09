@@ -229,10 +229,10 @@ fn dirty_geometry_survives_a_zero_view_draw() {
 
 #[test]
 fn jpeg_asset_is_emitted_without_exif() {
-    // SOI, JFIF, APP1 Exif (dropped), DQT, SOS, EOI: 37 bytes in, 25 out.
+    // SOI, JFIF, APP1 Exif (dropped), DQT, SOF0 1 × 1, SOS, EOI: 50 bytes in, 38 out.
     let json = br#"{"format":"vbie","version":{"major":1,"minor":0},"minRuntime":{"major":1,"minor":0},"objects":[
       {"type":"Artboard","id":1,"name":"A","width":10,"height":10},
-      {"type":"ImageAsset","id":2,"mime":"jpeg","bytes":"/9j/4AAHSkZJRgD/4QAKRXhpZgAAAAD/2wAEAAD/2gACESL/2Q=="},
+      {"type":"ImageAsset","id":2,"mime":"jpeg","bytes":"/9j/4AAHSkZJRgD/4QAKRXhpZgAAAAD/2wAEAAD/wAALCAABAAEBAREA/9oAAhEi/9k="},
       {"type":"Image","id":3,"parentId":1,"width":4,"height":4,"assetId":2}]}"#;
     let mut i = Instance::new(Arc::new(File::from_json(json).unwrap()), None, None).unwrap();
     let cmds = draw(&mut i, VIEW);
@@ -245,7 +245,7 @@ fn jpeg_asset_is_emitted_without_exif() {
         .unwrap();
     let want = [
         0xFF, 0xD8, 0xFF, 0xE0, 0, 7, b'J', b'F', b'I', b'F', 0, 0xFF, 0xDB, 0, 4, 0, 0, 0xFF,
-        0xDA, 0, 2, 0x11, 0x22, 0xFF, 0xD9,
+        0xC0, 0, 11, 8, 0, 1, 0, 1, 1, 1, 0x11, 0, 0xFF, 0xDA, 0, 2, 0x11, 0x22, 0xFF, 0xD9,
     ];
     assert_eq!(bytes, want);
 }

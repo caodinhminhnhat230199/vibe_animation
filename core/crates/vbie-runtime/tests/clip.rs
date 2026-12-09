@@ -244,7 +244,8 @@ fn multiple_clips_intersect() {
     );
 }
 
-const IMG: &str = r#"{"type":"ImageAsset","id":30,"bytes":"iVBORw==","mime":"png"}"#;
+/// A 1 × 1 PNG header (signature and IHDR, 33 bytes).
+const IMG: &str = r#"{"type":"ImageAsset","id":30,"bytes":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAAAAAA","mime":"png"}"#;
 
 fn image_doc(parent_opacity: f32) -> String {
     doc(&format!(
@@ -258,7 +259,7 @@ fn image_doc(parent_opacity: f32) -> String {
 fn image_defined_once_and_drawn() {
     let mut inst = instance(&image_doc(0.5));
     let (_, first) = draw(&mut inst);
-    assert_eq!(lines(&first, "DEFINE_IMAGE"), ["DEFINE_IMAGE 1 png 4"]);
+    assert_eq!(lines(&first, "DEFINE_IMAGE"), ["DEFINE_IMAGE 1 png 33"]);
     assert_eq!(
         lines(&first, "IMAGE"),
         ["IMAGE 1 -20.000 -10.000 40.000 20.000 0.250"]
@@ -277,11 +278,11 @@ fn image_defined_once_and_drawn() {
 fn image_ids_follow_asset_file_order() {
     let json = doc(&format!(
         r#"{BOARD}, {IMG},
-        {{"type":"ImageAsset","id":31,"bytes":"/9j/2w==","mime":"jpeg"}},
+        {{"type":"ImageAsset","id":31,"bytes":"/9j/wAALCAABAAEBAREA/9k=","mime":"jpeg"}},
         {{"type":"Image","id":3,"parentId":1,"assetId":31,"width":4,"height":4}}"#
     ));
     let text = frame(&json, 0.0);
-    assert_eq!(lines(&text, "DEFINE_IMAGE"), ["DEFINE_IMAGE 2 jpeg 4"]);
+    assert_eq!(lines(&text, "DEFINE_IMAGE"), ["DEFINE_IMAGE 2 jpeg 17"]);
     assert_eq!(
         lines(&text, "IMAGE"),
         ["IMAGE 2 -2.000 -2.000 4.000 4.000 1.000"]

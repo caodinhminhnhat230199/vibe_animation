@@ -44,8 +44,15 @@ fn run(args: &[String]) -> Result<String, Failure> {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args[..] {
         ["validate", path] => {
-            let (doc, report) = from_bytes(&read(path)?)?;
+            let bytes = read(path)?;
+            let (doc, report) = from_bytes(&bytes)?;
             warn(&report);
+            let rejected = File::from_bytes(&bytes)?.rejected_images();
+            if rejected > 0 {
+                eprintln!(
+                    "warning: {rejected} image assets rejected (unreadable header or a side over 4096 px)"
+                );
+            }
             let v = report.source_version;
             Ok(format!(
                 "ok: {} objects, format {}.{}\n",

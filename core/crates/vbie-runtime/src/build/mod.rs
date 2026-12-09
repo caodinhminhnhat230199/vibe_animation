@@ -16,9 +16,17 @@ use crate::model::artboard::ArtboardDef;
 use crate::model::scene::NodeKind;
 use scene::SceneBuilder;
 
-/// Image assets in file order (an unknown mime counts as png).
-pub(crate) fn assets(objs: &[Object]) -> Vec<(ImageMime, Vec<u8>)> {
-    objs.iter()
+/// Largest width or height of an image asset the platforms may decode.
+pub(crate) const MAX_IMAGE_SIDE: u32 = 4096;
+
+/// Image assets in file order (an unknown mime counts as png), and how many
+/// were rejected. A rejected asset (header unreadable, or a side over
+/// [`MAX_IMAGE_SIDE`]) is emitted as empty bytes: a decode failure on every
+/// platform, so none decodes a bomb. An asset without bytes is empty too.
+pub(crate) fn assets(objs: &[Object]) -> (Vec<(ImageMime, Vec<u8>)>, usize) {
+    let mut rejected = 0;
+    let assets = objs
+        .iter()
         .filter(|o| o.type_key == types::IMAGE_ASSET)
         .map(|o| {
             let mime = u8::try_from(o.uint(props::MIME))
@@ -26,13 +34,30 @@ pub(crate) fn assets(objs: &[Object]) -> Vec<(ImageMime, Vec<u8>)> {
                 .and_then(ImageMime::from_u8)
                 .unwrap_or(ImageMime::Png);
             let bytes = match o.get(props::BYTES) {
-                Some(Value::Bytes(b)) if mime == ImageMime::Jpeg => jpeg::strip_exif(b),
-                Some(Value::Bytes(b)) => b.clone(),
+                Some(Value::Bytes(b)) => image_bytes(b).unwrap_or_else(|| {
+                    rejected += 1;
+                    Vec::new()
+                }),
                 _ => Vec::new(),
             };
             (mime, bytes)
         })
-        .collect()
+        .collect();
+    (assets, rejected)
+}
+
+/// The bytes the platforms get, by content whatever the declared mime: a
+/// PNG as is, a JPEG without EXIF; `None` for anything else, an unreadable
+/// header or a side over [`MAX_IMAGE_SIDE`].
+fn image_bytes(b: &[u8]) -> Option<Vec<u8>> {
+    let fits = |[w, h]: [u32; 2]| w <= MAX_IMAGE_SIDE && h <= MAX_IMAGE_SIDE;
+    if b.starts_with(b"\x89PNG\r\n\x1a\n") {
+        // IHDR length (4) and type (4), then width and height (BE).
+        let be = |i: usize| Some(u32::from_be_bytes(b.get(i..i + 4)?.try_into().ok()?));
+        return (b.get(12..16)? == b"IHDR" && fits([be(16)?, be(20)?])).then(|| b.to_vec());
+    }
+    let (stripped, size) = jpeg::strip_exif(b)?;
+    fits(size).then_some(stripped)
 }
 
 pub(crate) fn artboards(objs: &[Object]) -> Vec<ArtboardDef> {
@@ -91,4 +116,92 @@ pub(crate) fn artboards(objs: &[Object]) -> Vec<ArtboardDef> {
         .collect();
     anim::add_animations(objs, &mut boards);
     boards
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vbie_format::Property;
+
+    fn asset(mime: u32, bytes: Vec<u8>) -> Object {
+        let p = |key, value| Property { key, value };
+        Object {
+            type_key: types::IMAGE_ASSET,
+            properties: vec![
+                p(props::MIME, Value::Enum(mime)),
+                p(props::BYTES, Value::Bytes(bytes)),
+            ],
+        }
+    }
+
+    /// PNG signature and an IHDR of `w` × `h` (no pixel data).
+    fn png(w: u32, h: u32) -> Vec<u8> {
+        let mut b = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+        b.extend(w.to_be_bytes());
+        b.extend(h.to_be_bytes());
+        b.extend([8, 6, 0, 0, 0, 0, 0, 0, 0]);
+        b
+    }
+
+    /// SOI, APP1 Exif, SOF0 of `w` × `h`, SOS, EOI.
+    fn jpeg(w: u16, h: u16) -> Vec<u8> {
+        let mut b = vec![0xFF, 0xD8, 0xFF, 0xE1, 0, 8, b'E', b'x', b'i', b'f', 0, 0];
+        b.extend([0xFF, 0xC0, 0, 11, 8]);
+        b.extend(h.to_be_bytes());
+        b.extend(w.to_be_bytes());
+        b.extend([1, 1, 0x11, 0, 0xFF, 0xDA, 0, 2, 0xFF, 0xD9]);
+        b
+    }
+
+    fn built(objs: &[Object]) -> (Vec<Vec<u8>>, usize) {
+        let (assets, rejected) = assets(objs);
+        (assets.into_iter().map(|(_, b)| b).collect(), rejected)
+    }
+
+    #[test]
+    fn images_over_4096_or_unreadable_become_empty() {
+        let png_ok = png(4096, 1);
+        let jpeg_ok = jpeg(1, 4096);
+        let (bytes, rejected) = built(&[
+            asset(0, png_ok.clone()),
+            asset(0, png(30000, 30000)),
+            asset(0, png(1, 4097)),
+            asset(1, jpeg_ok.clone()),
+            asset(1, jpeg(30000, 30000)),
+            asset(1, jpeg(4097, 1)),
+            asset(0, b"GIF89a".to_vec()),
+            asset(1, png_ok[..20].to_vec()),
+            asset(1, vec![0xFF, 0xD8, 0xFF, 0xD9]), // no SOF
+        ]);
+        let jpeg_clean = [&jpeg_ok[..2], &jpeg_ok[12..]].concat();
+        let empty = Vec::new();
+        let want = [
+            &png_ok,
+            &empty,
+            &empty,
+            &jpeg_clean,
+            &empty,
+            &empty,
+            &empty,
+            &empty,
+            &empty,
+        ];
+        assert_eq!(bytes.iter().collect::<Vec<_>>(), want);
+        assert_eq!(rejected, 7);
+    }
+
+    #[test]
+    fn exif_is_stripped_whatever_the_declared_mime() {
+        let j = jpeg(4, 4);
+        let (bytes, rejected) = built(&[asset(0, j.clone())]);
+        assert_eq!(bytes, [[&j[..2], &j[12..]].concat()]);
+        assert_eq!(rejected, 0);
+    }
+
+    #[test]
+    fn an_asset_without_bytes_is_empty_not_rejected() {
+        let mut o = asset(0, Vec::new());
+        o.properties.pop();
+        assert_eq!(built(&[o]), (vec![Vec::new()], 0));
+    }
 }
