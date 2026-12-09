@@ -7,7 +7,7 @@ use vbie_format::{FormatError, Object, Property, Value, value_from_json};
 use vbie_schema::{Kind, PropDef, TypeDef, prop_by_name, prop_def, props, type_by_name, type_def};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "op", rename_all = "camelCase")]
+#[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Command {
     Create {
         object: NewObject,
@@ -87,9 +87,10 @@ pub(crate) fn resolve(doc: &EditDocument, cmd: &Command) -> Result<Resolved, Edi
     match cmd {
         Command::Create { object, index } => {
             let td = type_of(&object.type_name)?;
+            let id = object.id.unwrap_or_else(|| doc.next_id());
             let mut properties = vec![Property {
                 key: props::ID,
-                value: Value::Id(object.id.unwrap_or_else(|| doc.next_id())),
+                value: Value::Id(id),
             }];
             for (name, json) in &object.props {
                 let def =
@@ -101,7 +102,7 @@ pub(crate) fn resolve(doc: &EditDocument, cmd: &Command) -> Result<Resolved, Edi
                 });
             }
             check_parent(doc, td, object.parent_id)?;
-            if let Some(id) = object.id.filter(|id| doc.get(*id).is_some()) {
+            if doc.get(id).is_some() {
                 return Err(EditError::DuplicateId(id));
             }
             if let Some(parent) = object.parent_id {
@@ -274,237 +275,5 @@ fn expected(def: &PropDef) -> &'static str {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use vbie_format::{Value, from_bytes};
-
-    fn doc(text: &str) -> EditDocument {
-        EditDocument::new(from_bytes(text.as_bytes()).unwrap().0)
-    }
-    fn bounce() -> EditDocument {
-        doc(include_str!("../../../../fixtures/bounce.vbie.json"))
-    }
-    fn groups() -> EditDocument {
-        doc(include_str!("../../../../fixtures/groups.vbie.json"))
-    }
-    fn resolve_json(d: &EditDocument, json: &str) -> Result<Resolved, EditError> {
-        let cmds = parse_commands(&format!("[{json}]"))?;
-        resolve(d, &cmds[0])
-    }
-
-    #[test]
-    fn names_and_keys_resolve_alike() {
-        let d = bounce();
-        let put = Resolved::Put {
-            id: 3,
-            key: 100,
-            value: Some(Value::Float(4.0)),
-        };
-        assert_eq!(
-            resolve_json(&d, r#"{"op":"set","id":3,"key":"cornerRadius","value":4}"#),
-            Ok(put.clone())
-        );
-        assert_eq!(
-            resolve_json(&d, r#"{"op":"set","id":3,"key":100,"value":4}"#),
-            Ok(put)
-        );
-        let by_name = resolve_json(
-            &d,
-            r#"{"op":"create","object":{"type":"Shape","parentId":1,"props":{"name":"N"}}}"#,
-        )
-        .unwrap();
-        let by_key = resolve_json(
-            &d,
-            r#"{"op":"create","object":{"type":100,"parentId":1,"props":{"name":"N"}}}"#,
-        )
-        .unwrap();
-        assert_eq!(by_name, by_key);
-        let Resolved::Create {
-            object,
-            index: None,
-        } = by_name
-        else {
-            panic!()
-        };
-        assert_eq!(object.type_key, 100);
-        let props: Vec<_> = object
-            .properties
-            .iter()
-            .map(|p| (p.key, p.value.clone()))
-            .collect();
-        assert_eq!(
-            props,
-            [
-                (1, Value::Id(14)),
-                (2, Value::Id(1)),
-                (3, Value::String("N".into()))
-            ]
-            .map(|(k, v)| (k, v))
-        );
-    }
-
-    #[test]
-    fn values_follow_the_file_syntax() {
-        let d = bounce();
-        let put = |json| match resolve_json(&d, json) {
-            Ok(Resolved::Put { value, .. }) => value,
-            other => panic!("{other:?}"),
-        };
-        assert_eq!(
-            put(r#"{"op":"set","id":4,"key":"fillRule","value":"evenodd"}"#),
-            Some(Value::Enum(1))
-        );
-        assert_eq!(
-            put(r##"{"op":"set","id":5,"key":"color","value":"#FF000000"}"##),
-            Some(Value::Color(0xFF00_0000))
-        );
-        assert_eq!(
-            put(r#"{"op":"set","id":8,"key":"property","value":"x"}"#),
-            Some(Value::Uint(4))
-        );
-    }
-
-    #[test]
-    fn each_rule_has_its_error() {
-        let b = bounce();
-        let g = groups();
-        let table: [(&EditDocument, &str, &str, Option<&str>); 22] = [
-            (
-                &b,
-                r#"{"op":"create","object":{"type":"Blob","parentId":1}}"#,
-                "unknownType",
-                Some(r#"unknown type "Blob""#),
-            ),
-            (
-                &b,
-                r#"{"op":"set","id":3,"key":"cornerRadiusX","value":1}"#,
-                "unknownProperty",
-                Some(r#"unknown property "cornerRadiusX""#),
-            ),
-            (
-                &b,
-                r#"{"op":"set","id":2,"key":"cornerRadius","value":4}"#,
-                "notOwned",
-                Some(r#"Shape has no property "cornerRadius""#),
-            ),
-            (
-                &b,
-                r#"{"op":"set","id":3,"key":"width","value":"wide"}"#,
-                "wrongKind",
-                Some(r#"property "width" expects a number value"#),
-            ),
-            (
-                &b,
-                r#"{"op":"set","id":3,"key":"width","value":1e39}"#,
-                "nonFinite",
-                Some(r#"property "width" must be a finite number"#),
-            ),
-            (
-                &b,
-                r#"{"op":"set","id":4,"key":"fillRule","value":"zigzag"}"#,
-                "wrongKind",
-                None,
-            ),
-            (
-                &b,
-                r#"{"op":"set","id":5,"key":"color","value":"red"}"#,
-                "wrongKind",
-                None,
-            ),
-            (
-                &b,
-                r#"{"op":"set","id":8,"key":"property","value":"nope"}"#,
-                "unknownProperty",
-                None,
-            ),
-            (
-                &b,
-                r#"{"op":"create","object":{"type":"Rect","parentId":1}}"#,
-                "wrongParent",
-                Some("Rect must be a child of Shape"),
-            ),
-            (
-                &b,
-                r#"{"op":"create","object":{"type":"Animation","parentId":1}}"#,
-                "noParentAllowed",
-                Some("Animation takes no parent"),
-            ),
-            (
-                &b,
-                r#"{"op":"create","object":{"type":"Shape"}}"#,
-                "wrongParent",
-                Some("Shape must be a child of Artboard or Group"),
-            ),
-            (
-                &b,
-                r#"{"op":"set","id":99,"key":"x","value":1}"#,
-                "unknownId",
-                Some("unknown object 99"),
-            ),
-            (
-                &b,
-                r#"{"op":"create","object":{"type":"Shape","parentId":99}}"#,
-                "unknownId",
-                None,
-            ),
-            (
-                &b,
-                r#"{"op":"create","object":{"type":"Shape","id":2,"parentId":1}}"#,
-                "duplicateId",
-                Some("object id 2 already exists"),
-            ),
-            (
-                &b,
-                r#"{"op":"set","id":2,"key":"id","value":7}"#,
-                "readOnlyKey",
-                Some(r#"property "id" cannot be set directly"#),
-            ),
-            (
-                &b,
-                r#"{"op":"set","id":2,"key":"parentId","value":1}"#,
-                "readOnlyKey",
-                None,
-            ),
-            (
-                &b,
-                r#"{"op":"create","object":{"type":"Shape","parentId":1,"props":{"parentId":1}}}"#,
-                "readOnlyKey",
-                None,
-            ),
-            (
-                &b,
-                r#"{"op":"unset","id":3,"key":"width"}"#,
-                "requiredKey",
-                Some(r#"property "width" is required"#),
-            ),
-            (
-                &g,
-                r#"{"op":"move","id":2,"parentId":3}"#,
-                "cycle",
-                Some("object 2 cannot move into its own subtree"),
-            ),
-            (&b, r#"[{"op":"explode"}]"#, "badCommand", None),
-            (&b, r#"{"op":"set"}"#, "badCommand", None),
-            (
-                &b,
-                r#"{"op":"create","object":{"type":"Shape","colour":1}}"#,
-                "badCommand",
-                None,
-            ),
-        ];
-        for (d, json, code, text) in table {
-            let r = if json.starts_with('[') {
-                parse_commands(json).map(|_| ())
-            } else if json.contains(r#""op":"set"}"#) {
-                parse_commands(json).map(|_| ())
-            } else {
-                resolve_json(d, json).map(|_| ())
-            };
-            let e = r.expect_err(json);
-            assert_eq!(e.code(), code, "{json}");
-            if let Some(t) = text {
-                assert_eq!(e.to_string(), t, "{json}");
-            }
-        }
-    }
-}
+#[path = "command_tests.rs"]
+mod tests;
