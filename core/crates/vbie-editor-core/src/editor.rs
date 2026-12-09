@@ -1,10 +1,13 @@
 //! The `Editor` facade: one document, commands applied in atomic batches, transactions
-//! validated at commit, and an undo history.
+//! validated at commit, an undo history, and the preview it draws and queries.
 
 use crate::command::resolve;
 use crate::edit::{Undo, apply, revert_step};
 use crate::history::{History, Transaction};
+use crate::preview::Preview;
+use crate::query::{Query, run};
 use crate::{Command, EditDocument, EditError};
+use vbie_draw::Encoder;
 use vbie_format::{Document, Object, Property, Value, Version, from_bytes, validate};
 use vbie_schema::{props, types};
 
@@ -14,6 +17,8 @@ pub struct Editor {
     history: History,
     tx: Option<Transaction>,
     revision: u32,
+    preview: Preview,
+    out: Encoder,
 }
 
 impl Default for Editor {
@@ -53,6 +58,8 @@ impl Editor {
             history: History::default(),
             tx: None,
             revision: 0,
+            preview: Preview::new(),
+            out: Encoder::new(),
         }
     }
 
@@ -150,6 +157,21 @@ impl Editor {
         self.history.can_redo()
     }
 
+    pub fn query(&mut self, q: &Query) -> Result<serde_json::Value, EditError> {
+        run(&self.doc, &mut self.preview, q)
+    }
+
+    /// Draws the first artboard at `time` in artboard units; returns `draw_list().len()`
+    /// (0 without a drawable artboard).
+    pub fn draw(&mut self, time: f32) -> usize {
+        self.preview.draw(self.doc.document(), time, &mut self.out);
+        self.out.as_bytes().len()
+    }
+
+    pub fn draw_list(&self) -> &[u8] {
+        self.out.as_bytes()
+    }
+
     fn closed(&self) -> Result<(), EditError> {
         match self.tx {
             Some(_) => Err(EditError::TransactionOpen),
@@ -173,5 +195,6 @@ impl Editor {
 
     fn bump(&mut self) {
         self.revision = self.revision.wrapping_add(1);
+        self.preview.mark_dirty();
     }
 }
