@@ -2,6 +2,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../bridge/native_instance.dart';
+import '../render/image_cache.dart';
 import '../render/path_cache.dart';
 import '../render/replay_painter.dart';
 import 'vbie_controller.dart';
@@ -33,6 +34,7 @@ class _VbieViewState extends State<VbieView> with SingleTickerProviderStateMixin
   final _frame = ValueNotifier<int>(0);
   NativeInstance? _instance;
   PathCache _cache = PathCache();
+  late VbieImageCache _images = _newImages();
   Duration _last = Duration.zero;
   int _loadId = 0;
 
@@ -88,9 +90,14 @@ class _VbieViewState extends State<VbieView> with SingleTickerProviderStateMixin
     _syncTicker();
   }
 
-  /// A fresh cache has no paths, so the native side must re-send them.
+  /// Decode completion repaints, also while paused.
+  VbieImageCache _newImages() => VbieImageCache(onDecoded: () => _frame.value++);
+
+  /// Fresh caches have no paths or images, so the native side must re-send them.
   void _resetCache() {
     _cache = PathCache();
+    _images.dispose();
+    _images = _newImages();
     _instance?.invalidatePaths();
   }
 
@@ -124,6 +131,7 @@ class _VbieViewState extends State<VbieView> with SingleTickerProviderStateMixin
     widget.controller?.removeListener(_syncTicker);
     _ticker.dispose();
     _frame.dispose();
+    _images.dispose();
     _instance?.dispose();
     super.dispose();
   }
@@ -137,7 +145,8 @@ class _VbieViewState extends State<VbieView> with SingleTickerProviderStateMixin
         size: Size.infinite,
         painter: ReplayPainter(
           drawList: (size) => inst.drawList(size.width, size.height, widget.fit),
-          cache: _cache,
+          paths: _cache,
+          images: _images,
           repaint: _frame,
         ),
       ),

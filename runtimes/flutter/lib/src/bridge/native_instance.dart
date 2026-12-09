@@ -52,13 +52,13 @@ class NativeInstance implements Finalizable {
   /// Advances by [dt] seconds; false when the frame did not change (dt <= 0, one-shot ended).
   bool advance(double dt) => vbieAdvance(_ptr, dt);
 
-  /// The current frame's draw list, copied out of the native buffer.
+  /// The current frame's draw list: a view of the native buffer (no copy), valid until the
+  /// next [drawList] or [dispose]. Copy what must outlive it.
   Uint8List drawList(double width, double height, VbieFit fit) {
     final buf = vbieDrawList(_ptr, width, height, fit.index);
     // An empty or failed frame may carry a null or dangling pointer.
     if (buf.len == 0) return Uint8List(0);
-    // The native buffer dies on the next draw_list/free call, so copy it now.
-    return Uint8List.fromList(buf.ptr.asTypedList(buf.len));
+    return buf.ptr.asTypedList(buf.len);
   }
 
   /// Makes the next [drawList] re-send every `DEFINE_PATH` (the path cache was lost).

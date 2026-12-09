@@ -3,27 +3,148 @@ import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vbie_flutter/src/render/image_cache.dart';
 import 'package:vbie_flutter/src/render/path_cache.dart';
 import 'package:vbie_flutter/src/render/replay_painter.dart';
 
 Uint8List golden(String t) => File('../../fixtures/golden/bounce/$t.bin').readAsBytesSync();
 
-/// Records which Canvas methods were called.
+/// Records every Canvas call; `getSaveCount` answers 5.
 class _SpyCanvas implements Canvas {
-  final calls = <Symbol>[];
+  final invocations = <Invocation>[];
+  List<Symbol> get calls => [for (final i in invocations) i.memberName];
+  Invocation call(Symbol name) => invocations.firstWhere((i) => i.memberName == name);
   @override
-  dynamic noSuchMethod(Invocation invocation) => calls.add(invocation.memberName);
+  dynamic noSuchMethod(Invocation invocation) {
+    invocations.add(invocation);
+    return invocation.memberName == #getSaveCount ? 5 : null;
+  }
+}
+
+/// Draw-list v1 bytes, little-endian.
+class Bytes {
+  final _b = BytesBuilder();
+  final _d = ByteData(4);
+  void u8(int v) => _b.addByte(v);
+  void u32(int v) => _b.add((_d..setUint32(0, v, Endian.little)).buffer.asUint8List(0, 4));
+  void f32(double v) => _b.add((_d..setFloat32(0, v, Endian.little)).buffer.asUint8List(0, 4));
+  void path(int id, List<int> verbs, List<double> xy) {
+    u8(0x01);
+    u32(id);
+    u32(verbs.length);
+    verbs.forEach(u8);
+    u32(xy.length ~/ 2);
+    xy.forEach(f32);
+  }
+
+  void rect(int id, double x, double y, double w, double h) =>
+      path(id, [0, 1, 1, 1, 3], [x, y, x + w, y, x + w, y + h, x, y + h]);
+  void fill(int id, int argb) => this
+    ..u8(0x05)
+    ..u32(id)
+    ..u32(argb)
+    ..u8(0);
+  void stops(List<(double, int)> s) {
+    u32(s.length);
+    for (final (pos, argb) in s) {
+      f32(pos);
+      u32(argb);
+    }
+  }
+
+  void linear(int id, List<double> xy, List<(double, int)> s) {
+    this
+      ..u8(0x09)
+      ..u32(id)
+      ..u8(0);
+    xy.forEach(f32);
+    stops(s);
+  }
+
+  void radial(int id, double r, List<(double, int)> s) => this
+    ..u8(0x0a)
+    ..u32(id)
+    ..u8(0)
+    ..f32(0)
+    ..f32(0)
+    ..f32(r)
+    ..stops(s);
+  void stroke(int id, double thickness, double miter) => this
+    ..u8(0x0b)
+    ..u32(id)
+    ..f32(thickness)
+    ..u8(0)
+    ..u8(0)
+    ..f32(miter)
+    ..u8(0)
+    ..u32(0xff000000);
+  void clip(int id, int rule, List<double> m) {
+    this
+      ..u8(0x08)
+      ..u32(id)
+      ..u8(rule);
+    m.forEach(f32);
+  }
+
+  void layer(double opacity, int blend) => this
+    ..u8(0x0c)
+    ..f32(opacity)
+    ..u8(blend);
+  void defineImage(int id, Uint8List bytes) => this
+    ..u8(0x0e)
+    ..u32(id)
+    ..u8(0)
+    ..u32(bytes.length)
+    .._b.add(bytes);
+  void image(int id, double w, double h) {
+    u8(0x0f);
+    u32(id);
+    [0.0, 0.0, w, h, 1.0].forEach(f32);
+  }
+
+  Uint8List get bytes => _b.toBytes();
+}
+
+Uint8List bytes(void Function(Bytes b) f) {
+  final b = Bytes();
+  f(b);
+  return b.bytes;
+}
+
+/// Premultiplied RGBA8 of [list] replayed on a [w] × [h] canvas.
+Future<Uint8List> render(
+  int w,
+  int h,
+  Uint8List list,
+  PathCache paths,
+  VbieImageCache images,
+) async {
+  final recorder = PictureRecorder();
+  replay(Canvas(recorder), list, paths, images);
+  final image = await recorder.endRecording().toImage(w, h);
+  return (await image.toByteData(format: ImageByteFormat.rawRgba))!.buffer.asUint8List();
+}
+
+Future<Image> tinyImage() {
+  final recorder = PictureRecorder();
+  Canvas(recorder);
+  return recorder.endRecording().toImage(1, 1);
+}
+
+List<Symbol> spy(Uint8List list, [VbieImageCache? images]) {
+  final canvas = _SpyCanvas();
+  replay(canvas, list, PathCache(), images ?? VbieImageCache());
+  return canvas.calls;
 }
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('replays t0500 on a real canvas and paints the rotated rect', () async {
-    final recorder = PictureRecorder();
-    replay(Canvas(recorder), golden('t0500'), PathCache());
-    final image = await recorder.endRecording().toImage(200, 200);
-    final data = (await image.toByteData())!;
-    int rgba(int x, int y) => data.getUint32((y * 200 + x) * 4);
+    final px = ByteData.sublistView(
+      await render(200, 200, golden('t0500'), PathCache(), VbieImageCache()),
+    );
+    int rgba(int x, int y) => px.getUint32((y * 200 + x) * 4);
     // t0500 rotates the 100x50 rect by 90 degrees around (100, 100): x 75..125, y 50..150.
     expect(rgba(100, 100), 0x3b5bdbff);
     expect(rgba(100, 60), 0x3b5bdbff);
@@ -31,46 +152,225 @@ void main() {
   });
 
   test('FillSolid with an undefined path id is skipped', () {
-    final canvas = _SpyCanvas();
-    replay(
-      canvas,
-      Uint8List.fromList([0x02, 0x05, 9, 0, 0, 0, 0, 0, 0, 0xff, 0, 0x03]),
-      PathCache(),
-    );
-    expect(canvas.calls, [#save, #restore]);
+    expect(spy(Uint8List.fromList([0x02, 0x05, 9, 0, 0, 0, 0, 0, 0, 0xff, 0, 0x03])), [
+      #save,
+      #restore,
+    ]);
   });
 
   test('cleared cache is rebuilt from a draw list with DefinePath', () {
     final cache = PathCache();
-    replay(_SpyCanvas(), golden('t0500'), cache);
+    replay(_SpyCanvas(), golden('t0500'), cache, VbieImageCache());
     expect(cache[1], isNotNull);
     cache.clear();
     expect(cache[1], isNull);
     final canvas = _SpyCanvas();
-    replay(canvas, golden('t0500'), cache);
+    replay(canvas, golden('t0500'), cache, VbieImageCache());
     expect(cache[1], isNotNull);
     expect(canvas.calls, contains(#drawPath));
   });
 
   test('a path stops at the first verb that lacks points', () {
-    final b = ByteData(1 + 4 + 4 + 4 + 4 + 32);
-    var p = 0;
-    b.setUint8(p++, 0x01);
-    b.setUint32(p, 1, Endian.little);
-    b.setUint32(p + 4, 4, Endian.little);
-    p += 8;
-    for (final v in [0, 1, 1, 2]) {
-      b.setUint8(p++, v);
-    }
-    b.setUint32(p, 4, Endian.little);
-    p += 4;
-    for (final v in [0, 0, 4, 0, 4, 4, 9, 9]) {
-      b.setFloat32(p, v.toDouble(), Endian.little);
-      p += 4;
-    }
     final cache = PathCache();
-    replay(_SpyCanvas(), b.buffer.asUint8List(), cache);
+    replay(
+      _SpyCanvas(),
+      bytes((b) => b.path(1, [0, 1, 1, 2], [0, 0, 4, 0, 4, 4, 9, 9])),
+      cache,
+      VbieImageCache(),
+    );
     // Using the lone point would give (0, 0, 9, 9).
     expect(cache[1]!.getBounds(), const Rect.fromLTRB(0, 0, 4, 4));
+  });
+
+  test('path building mirrors tiny-skia PathBuilder', () {
+    const nan = double.nan;
+    final drawn = {
+      'consecutive MOVEs keep the last': ([0, 0, 1], <double>[nan, nan, 0, 0, 1, 1], true),
+      'first LINE starts at (0, 0)': ([1], <double>[1, 1], true),
+      'leading CLOSE is dropped': ([3, 0], <double>[1, 1], false),
+      'lone MOVE is empty': ([0], <double>[1, 1], false),
+      'f32-overflowing bounds are empty': ([0, 1], <double>[-3e38, 0, 3e38, 0], false),
+    };
+    for (final MapEntry(key: name, value: (verbs, xy, draws)) in drawn.entries) {
+      final calls = spy(
+        bytes(
+          (b) => b
+            ..path(1, verbs, xy)
+            ..fill(1, 0xff000000),
+        ),
+      );
+      expect(calls.contains(#drawPath), draws, reason: name);
+    }
+  });
+
+  test('clip on an empty path clips everything; on an unknown id it is skipped', () {
+    final canvas = _SpyCanvas();
+    final list = bytes(
+      (b) => b
+        ..path(1, [0], [1, 1])
+        ..clip(1, 0, [1, 0, 0, 1, 0, 0])
+        ..clip(2, 0, [1, 0, 0, 1, 0, 0]),
+    );
+    replay(canvas, list, PathCache(), VbieImageCache());
+    expect(canvas.calls, [#clipPath]);
+    expect((canvas.call(#clipPath).positionalArguments[0] as Path).getBounds(), Rect.zero);
+  });
+
+  test('layer composites with opacity once', () async {
+    final list = bytes(
+      (b) => b
+        ..rect(1, 0, 0, 10, 10)
+        ..rect(2, 5, 0, 10, 10)
+        ..layer(0.5, 0)
+        ..fill(1, 0xffff0000)
+        ..fill(2, 0xffff0000)
+        ..u8(0x0d),
+    );
+    final px = await render(20, 10, list, PathCache(), VbieImageCache());
+    expect(px[(5 * 20 + 7) * 4 + 3], inInclusiveRange(127, 128));
+  });
+
+  test('linear gradient interpolates unpremultiplied', () async {
+    final list = bytes(
+      (b) => b
+        ..rect(1, 0, 0, 100, 1)
+        ..linear(1, [25, 0, 75, 0], [(0, 0x00ff0000), (1, 0xff0000ff)]),
+    );
+    final px = await render(100, 1, list, PathCache(), VbieImageCache());
+    expect(px[50 * 4], inInclusiveRange(60, 68));
+  });
+
+  test('extra restore is ignored and open saves are closed', () {
+    final calls = spy(Uint8List.fromList([0x03, 0x0d, 0x02, 0x0c, 0, 0, 0x80, 0x3f, 0]));
+    expect(calls.indexOf(#restore), -1);
+    expect(calls.first, #save);
+    expect(calls.last, #restoreToCount);
+  });
+
+  test('layers beyond MAX_LAYER_DEPTH act as save; opacity clamped, blend mapped', () {
+    final canvas = _SpyCanvas();
+    replay(canvas, bytes((b) => b.layer(3, 1)), PathCache(), VbieImageCache());
+    final paint = canvas.call(#saveLayer).positionalArguments[1] as Paint;
+    expect((paint.color.a, paint.blendMode), (1.0, BlendMode.multiply));
+    final calls = spy(bytes((b) => List.generate(33, (_) => b.layer(0.5, 0))));
+    expect(calls.where((c) => c == #saveLayer), hasLength(32));
+    expect(calls.where((c) => c == #save), hasLength(1));
+  });
+
+  test('clip uses the path matrix and anti-aliasing', () {
+    final canvas = _SpyCanvas();
+    final list = bytes(
+      (b) => b
+        ..rect(1, 0, 0, 10, 10)
+        ..clip(1, 1, [2, 0, 0, 2, 5, 0]),
+    );
+    replay(canvas, list, PathCache(), VbieImageCache());
+    final clip = canvas.call(#clipPath);
+    expect(clip.namedArguments[#doAntiAlias], isTrue);
+    final path = clip.positionalArguments[0] as Path;
+    expect(path.getBounds(), const Rect.fromLTRB(5, 0, 25, 20));
+    expect(path.fillType, PathFillType.evenOdd);
+  });
+
+  test('image skipped until decoded then drawn with FilterQuality.low', () async {
+    final recorder = PictureRecorder();
+    Canvas(recorder)
+      ..drawRect(const Rect.fromLTWH(0, 0, 1, 1), Paint()..color = const Color(0xffff0000))
+      ..drawRect(const Rect.fromLTWH(1, 0, 1, 1), Paint()..color = const Color(0xff0000ff));
+    final png = (await (await recorder.endRecording().toImage(
+      2,
+      1,
+    )).toByteData(format: ImageByteFormat.png))!.buffer.asUint8List();
+    var decoded = 0;
+    final images = VbieImageCache(onDecoded: () => decoded++);
+    final list = bytes(
+      (b) => b
+        ..defineImage(1, png)
+        ..image(1, 40, 10),
+    );
+    expect(spy(list, images), isNot(contains(#drawImageRect)));
+    await images.ready;
+    expect(decoded, 1);
+    final canvas = _SpyCanvas();
+    replay(canvas, list, PathCache(), images);
+    final paint = canvas.call(#drawImageRect).positionalArguments[3] as Paint;
+    expect(paint.filterQuality, FilterQuality.low);
+    final px = await render(40, 10, list, PathCache(), images);
+    final left = (5 * 40 + 5) * 4;
+    expect(px[left], greaterThan(px[left + 2]));
+    expect(decoded, 1);
+  });
+
+  test('identical DEFINE_IMAGE does not re-decode', () async {
+    var calls = 0;
+    final first = await tinyImage();
+    final images = VbieImageCache(
+      decode: (_) async {
+        calls++;
+        return calls == 1 ? first : tinyImage();
+      },
+    );
+    images.define(1, 0, Uint8List.fromList([1, 2]));
+    await images.ready;
+    images.define(1, 0, Uint8List.fromList([1, 2]));
+    await images.ready;
+    expect(calls, 1);
+    images.define(1, 0, Uint8List.fromList([3]));
+    await images.ready;
+    expect(calls, 2);
+    expect(first.debugDisposed, isTrue);
+    expect(images[1], isNotNull);
+
+    final failing = VbieImageCache(decode: (_) => throw StateError('bad'));
+    failing.define(1, 0, Uint8List.fromList([1]));
+    await failing.ready;
+    expect(failing[1], isNull);
+  });
+
+  test('hostile values are skipped or clamped', () async {
+    final images = VbieImageCache(decode: (_) => tinyImage());
+    images.define(1, 0, Uint8List.fromList([1]));
+    await images.ready;
+    final skipped = {
+      'stroke thickness 0': (Bytes b) => b.stroke(1, 0, 4),
+      'stroke thickness NaN': (Bytes b) => b.stroke(1, double.nan, 4),
+      'gradient with 1 stop': (Bytes b) => b.linear(1, [0, 0, 10, 0], [(0, 0xff000000)]),
+      'radial radius -1': (Bytes b) => b.radial(1, -1, [(0, 0xff000000), (1, 0xffffffff)]),
+      'linear non-finite': (Bytes b) =>
+          b.linear(1, [0, 0, double.infinity, 0], [(0, 0xff000000), (1, 0xffffffff)]),
+      'image width 0': (Bytes b) => b.image(1, 0, 10),
+      'image height NaN': (Bytes b) => b.image(1, 10, double.nan),
+    };
+    for (final MapEntry(key: name, value: op) in skipped.entries) {
+      final calls = spy(bytes((b) => op(b..rect(1, 0, 0, 10, 10))), images);
+      expect(calls, isNot(anyOf(contains(#drawPath), contains(#drawImageRect))), reason: name);
+    }
+    expect(
+      spy(
+        bytes(
+          (b) => b
+            ..rect(1, 0, 0, 10, 10)
+            ..linear(1, [0, 0, 10, 0], [(2, 0xff000000), (-1, 0xffffffff)]),
+        ),
+      ),
+      contains(#drawPath),
+    );
+    for (final (miter, want) in [(double.nan, 4.0), (0.5, 1.0), (7.0, 7.0)]) {
+      final canvas = _SpyCanvas();
+      final list = bytes(
+        (b) => b
+          ..rect(1, 0, 0, 10, 10)
+          ..stroke(1, 2, miter),
+      );
+      replay(canvas, list, PathCache(), VbieImageCache());
+      final paint = canvas.call(#drawPath).positionalArguments[1] as Paint;
+      // The engine getter returns its encoding (value − 4): compare through a Paint.
+      expect(paint.strokeMiterLimit, (Paint()..strokeMiterLimit = want).strokeMiterLimit);
+    }
+  });
+
+  test('a malformed command stops replay after the ones before it, balanced', () {
+    final calls = spy(Uint8List.fromList([0x02, 0x02, 0x7f, 0x03]));
+    expect(calls, [#save, #save, #getSaveCount, #restoreToCount]);
   });
 }

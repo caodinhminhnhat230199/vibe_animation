@@ -18,20 +18,31 @@ final class PathView {
 }
 
 /// Reused for every paint. kind 0 solid (argb); 1 linear (x0, y0, x1, y1);
-/// 2 radial (x0, y0 = center, radius).
+/// 2 radial (x0, y0 = center, radius). Fields a kind does not use are 0.
 final class PaintView {
   late ByteData _view;
   int _stopsAt = 0;
-  int kind = 0;
-  int argb = 0;
-  double x0 = 0;
-  double y0 = 0;
-  double x1 = 0;
-  double y1 = 0;
-  double radius = 0;
-  int stopCount = 0;
+  int _kind = 0;
+  int _argb = 0;
+  double _x0 = 0, _y0 = 0, _x1 = 0, _y1 = 0, _radius = 0;
+  int _stopCount = 0;
+
+  int get kind => _kind;
+  int get argb => _argb;
+  double get x0 => _x0;
+  double get y0 => _y0;
+  double get x1 => _x1;
+  double get y1 => _y1;
+  double get radius => _radius;
+  int get stopCount => _stopCount;
   double stopPosition(int i) => _view.getFloat32(_stopsAt + i * 8, Endian.little);
   int stopArgb(int i) => _view.getUint32(_stopsAt + i * 8 + 4, Endian.little);
+
+  void _reset(int kind) {
+    _kind = kind;
+    _argb = _stopCount = 0;
+    _x0 = _y0 = _x1 = _y1 = _radius = 0;
+  }
 }
 
 abstract interface class DrawListSink {
@@ -102,24 +113,26 @@ void walkDrawList(Uint8List bytes, DrawListSink sink) {
       .._pointsAt = take(pointCount * 8);
   }
 
-  void stops() {
-    final n = u32();
-    paint
-      ..stopCount = n
-      .._stopsAt = take(n * 8);
-  }
+  void solid() => paint
+    .._reset(0)
+    .._argb = u32();
 
   void gradient(int kind) {
-    paint.kind = kind;
-    paint.x0 = f32();
-    paint.y0 = f32();
+    paint
+      .._reset(kind)
+      .._x0 = f32()
+      .._y0 = f32();
     if (kind == 1) {
-      paint.x1 = f32();
-      paint.y1 = f32();
+      paint
+        .._x1 = f32()
+        .._y1 = f32();
     } else {
-      paint.radius = f32();
+      paint._radius = f32();
     }
-    stops();
+    final n = u32();
+    paint
+      .._stopCount = n
+      .._stopsAt = take(n * 8);
   }
 
   while (p < bytes.length) {
@@ -139,9 +152,7 @@ void walkDrawList(Uint8List bytes, DrawListSink sink) {
         sink.transform(a, b, c, d, tx, ty);
       case 0x05:
         final pathId = u32();
-        paint
-          ..kind = 0
-          ..argb = u32();
+        solid();
         sink.fill(pathId, rule(), paint);
       case 0x06:
         final id = u32();
@@ -169,9 +180,7 @@ void walkDrawList(Uint8List bytes, DrawListSink sink) {
         final kind = u8();
         switch (kind) {
           case 0:
-            paint
-              ..kind = 0
-              ..argb = u32();
+            solid();
           case 1 || 2:
             gradient(kind);
           default:

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -98,5 +99,30 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(loads, 1);
+  }, skip: skip);
+
+  testWidgets('image decode repaints a paused view', (tester) async {
+    final controller = VbieController();
+    addTearDown(controller.dispose);
+    final images = VbieSource.bytes(File('../../fixtures/images.vbie.json').readAsBytesSync());
+    await tester.pumpWidget(
+      SizedBox(
+        width: 320,
+        height: 160,
+        child: VbieView(source: images, controller: controller),
+      ),
+    );
+    await tester.pump(); // the source finishes loading
+    await tester.pump(const Duration(milliseconds: 16)); // first frame: decodes start
+    controller.pause();
+    await tester.pump();
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.descendant(of: find.byType(VbieView), matching: find.byType(RepaintBoundary)),
+    );
+    int paints() => boundary.debugSymmetricPaintCount + boundary.debugAsymmetricPaintCount;
+    final before = paints();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await tester.pump();
+    expect(paints(), greaterThan(before));
   }, skip: skip);
 }

@@ -7,8 +7,8 @@ Flutter runtime: calls the Rust core over `dart:ffi`, decodes its draw list and 
 Dependencies point down only: `api` -> `render`, `bridge`. `render` and `bridge` do not import each other.
 
 - `lib/src/api/` - public widget surface: `VbieView` (ticker + `CustomPaint` in a `RepaintBoundary`), `VbieController`, `VbieSource`.
-- `lib/src/render/` - pure Dart: `draw_list.dart` (`walkDrawList` + `DrawListSink`: one walker over the bytes, reused `PathView`/`PaintView`, no per-frame objects), `debug_dump.dart` (golden text format), `path_cache.dart`, `replay_painter.dart`.
-- `lib/src/bridge/` - `bindings.dart` (hand-written `lookupFunction`s for `core/crates/vbie-ffi/include/vbie.h`) and `NativeInstance` (owns one native instance, copies each draw list out of native memory).
+- `lib/src/render/` - pure Dart: `draw_list.dart` (`walkDrawList` + `DrawListSink`: one walker over the bytes, reused `PathView`/`PaintView`, no per-frame objects), `debug_dump.dart` (golden text format), `path_cache.dart` (paths built like tiny-skia's `PathBuilder`), `image_cache.dart` (`VbieImageCache`: async decode, identical bytes no-op), `replay_painter.dart` (`replay` of every v1 opcode on `dart:ui`, ADR-0004 replay rules).
+- `lib/src/bridge/` - `bindings.dart` (hand-written `lookupFunction`s for `core/crates/vbie-ffi/include/vbie.h`) and `NativeInstance` (owns one native instance; `drawList` returns a zero-copy view of the native buffer, valid until the next `drawList` or `dispose`).
 - `lib/vbie_flutter.dart` - barrel; exports `VbieView`, `VbieController`, `VbieSource`, `VbieFit` only.
 
 Enum rule: render code maps wire bytes to `dart:ui` enums through const lists and does not import the generated schema; a file that needs both imports `../generated/schema.dart` `as schema` (`BlendMode`, `StrokeCap`, `StrokeJoin` clash).
