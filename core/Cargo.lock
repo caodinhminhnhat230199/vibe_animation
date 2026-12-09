@@ -298,6 +298,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "vbie-editor-core"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror",
+ "vbie-draw",
+ "vbie-format",
+ "vbie-runtime",
+ "vbie-schema",
+]
+
+[[package]]
 name = "vbie-ffi"
 version = "0.1.0"
 dependencies = [

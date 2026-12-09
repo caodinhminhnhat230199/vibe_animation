@@ -1,0 +1,18 @@
+[package]
+name = "vbie-editor-core"
+description = "Editor core for vbie: edit document, validated commands, history and queries"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+vbie-draw = { path = "../vbie-draw" }
+vbie-format = { path = "../vbie-format" }
+vbie-runtime = { path = "../vbie-runtime" }
+vbie-schema = { path = "../vbie-schema" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true
