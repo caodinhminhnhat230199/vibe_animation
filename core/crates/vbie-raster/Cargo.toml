@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 vbie-draw = { path = "../vbie-draw" }
 tiny-skia = { version = "=0.12.0", default-features = false, features = ["std", "png-format"] }
+jpeg-decoder = { version = "=0.3.2", default-features = false }
 thiserror.workspace = true
 
 [lints]

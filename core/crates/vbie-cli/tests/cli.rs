@@ -227,3 +227,54 @@ fn runs_path(p: &Path) -> Output {
         "0.5".as_ref(),
     ])
 }
+
+#[test]
+fn render_png_matches_golden() {
+    let out = tmp("render", ".png");
+    let p = fixture("bounce.vbie.json");
+    let o = run(&[
+        "render-png".as_ref(),
+        p.as_os_str(),
+        "--time".as_ref(),
+        "0.5".as_ref(),
+        "--size".as_ref(),
+        "200x200".as_ref(),
+        "--out".as_ref(),
+        out.as_os_str(),
+    ]);
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let got = vbie_raster::Pixmap::decode_png(&std::fs::read(&out).unwrap()).unwrap();
+    let want = vbie_raster::Pixmap::decode_png(
+        &std::fs::read(fixture("golden-img/bounce/t0500.png")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!((got.width(), got.height()), (200, 200));
+    assert!(got.data() == want.data());
+}
+
+#[test]
+fn render_png_rejects_bad_size() {
+    let p = fixture("bounce.vbie.json")
+        .into_os_string()
+        .into_string()
+        .unwrap();
+    for size in ["0x10", "10", "8193x1", "axb"] {
+        let o = runs(&[
+            "render-png",
+            &p,
+            "--time",
+            "0.5",
+            "--size",
+            size,
+            "--out",
+            "x.png",
+        ]);
+        assert_eq!(o.status.code(), Some(2), "{size}");
+        assert!(String::from_utf8_lossy(&o.stderr).starts_with("usage: "));
+    }
+}

@@ -1,0 +1,50 @@
+# fixtures
+
+Sample animation files and the goldens every runtime is tested against. Never edit a golden by hand; rewrite it with its test and `VBIE_UPDATE_GOLDEN=1`, inspect it, commit it.
+
+## Fixtures and artboards
+
+| file | artboard(s) | size |
+|---|---|---|
+| `animation.vbie.json` | `Animation` | 400 × 400 |
+| `bounce.vbie.json`, `bounce.vbie` | `Main` | 200 × 200 |
+| `clip.vbie.json` | `Clip` | 320 × 240 |
+| `effects.vbie.json` | `Effects` | 400 × 400 |
+| `groups.vbie.json` | `Groups` | 400 × 400 |
+| `images.vbie.json` | `Images` | 320 × 160 |
+| `kitchen-sink.vbie.json`, `kitchen-sink.vbie` | `Main`, `B` | 400 × 400, 200 × 200 |
+| `paint.vbie.json` | `Paint` | 320 × 320 |
+| `shapes.vbie.json` | `Shapes` | 320 × 320 |
+
+`legacy/bounce-0.1.vbie.json` is the P0 format (migration test). `decode-errors.txt` and `debug-num-vectors.txt` are shared decoder and debug-text vectors; Rust is the oracle.
+
+## Draw-list goldens
+
+`golden/<dir>/{t,s}{0000,0250,0500,1000}.{bin,txt}`, one dir per fixture's first artboard plus `kitchen-sink-B` (artboard `B`), drawn at the artboard size with `Fit::Contain`. `t####` is a fresh instance advanced by the time and drawn once (it carries the path and image definitions); `s####` is one instance advanced in sequence through the four times. `golden/contract/drawlist.{bin,txt}` is the byte-level decoder contract, encoded command by command in `vbie-draw` (not drawn from a fixture). Written with (in `core/`):
+
+```bash
+VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-runtime --test golden
+VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-draw --test contract   # contract only
+```
+
+## Image goldens
+
+`golden-img/<dir>/t{0000,0250,0500,1000}.png`: the reference renderer (`vbie-raster`, tiny-skia) replaying each `t####.bin` at the artboard size it was drawn for (10 dirs × 4 = 40 PNGs, all ≤ 400 × 400). `contract` has no image golden, and `s####` frames draw the same picture as their `t####` and are skipped. The Rust check is exact pixel equality. Written with (in `core/`):
+
+```bash
+VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-raster --test golden_img
+```
+
+`vbie render-png <file> --time <s> --size WxH --out <png>` renders any frame the same way.
+
+## Conformance rule
+
+The Web (Canvas2D) and Flutter (`dart:ui`) replays are compared with the image goldens. Render protocol: a canvas the golden's size, device pixel ratio 1, transparent; replay the `t####.bin` once (defines paths, starts image decodes), await `imagesReady`, clear, replay the same bytes again, read back straight RGBA8.
+
+Comparison (TS and Dart identical): premultiply both images, `p = (c × a + 127) div 255`; a pixel is *beyond* when any channel differs by more than `maxChannelDiff` (8); the frame passes when `beyond × 1000 ≤ maxBeyondPermille (5) × width × height`.
+
+Per-dir overrides live in `golden-img/overrides.json` as `{"<dir>": {"maxChannelDiff": n, "maxBeyondPermille": n, "reason": "…"}}`. Every key there must be listed below with its reason.
+
+## Image tolerance overrides
+
+None.

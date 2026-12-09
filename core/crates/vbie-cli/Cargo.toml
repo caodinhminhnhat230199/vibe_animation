@@ -1,6 +1,6 @@
 [package]
 name = "vbie-cli"
-description = "vbie command line tool: validate, convert and dump animation files"
+description = "vbie command line tool: validate, convert, dump and render animation files"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
@@ -13,6 +13,7 @@ path = "src/main.rs"
 vbie-format = { path = "../vbie-format" }
 vbie-runtime = { path = "../vbie-runtime" }
 vbie-draw = { path = "../vbie-draw" }
+vbie-raster = { path = "../vbie-raster" }
 
 [lints]
 workspace = true

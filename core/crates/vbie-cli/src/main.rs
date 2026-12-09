@@ -1,4 +1,4 @@
-//! `vbie` command line tool: validate, convert and dump animation files.
+//! `vbie` command line tool: validate, convert, dump and render animation files.
 
 use std::io::Read;
 use std::process::ExitCode;
@@ -6,10 +6,10 @@ use std::sync::Arc;
 
 use vbie_draw::{Encoder, debug_dump, decode};
 use vbie_format::{FormatError, LoadReport, MAX_BYTES, from_bytes, write_binary, write_json};
+use vbie_raster::{MAX_SIDE, render};
 use vbie_runtime::{File, Fit, Instance, Viewport};
 
-const USAGE: &str =
-    "usage: vbie validate <file> | convert <in> <out> | dump <file> --time <s> [--size WxH]";
+const USAGE: &str = "usage: vbie validate <file> | convert <in> <out> | dump <file> --time <s> [--size WxH] | render-png <file> --time <s> --size WxH --out <png>";
 
 enum Failure {
     Usage,
@@ -74,6 +74,16 @@ fn run(args: &[String]) -> Result<String, Failure> {
         }
         ["dump", path, "--time", time] => dump(path, time, None),
         ["dump", path, "--time", time, "--size", size] => dump(path, time, Some(size)),
+        [
+            "render-png",
+            path,
+            "--time",
+            time,
+            "--size",
+            size,
+            "--out",
+            out,
+        ] => render_png(path, time, size, out),
         _ => Err(Failure::Usage),
     }
 }
@@ -107,19 +117,39 @@ fn warn(r: &LoadReport) {
 }
 
 fn dump(path: &str, time: &str, size: Option<&str>) -> Result<String, Failure> {
+    let size = match size {
+        Some(s) => {
+            let dim = |v: &str| v.parse::<f32>().ok().filter(|d| d.is_finite() && *d > 0.0);
+            Some(parse_size(s, dim)?)
+        }
+        None => None,
+    };
+    let enc = draw(path, time, size)?;
+    Ok(debug_dump(&decode(enc.as_bytes())?))
+}
+
+fn render_png(path: &str, time: &str, size: &str, out: &str) -> Result<String, Failure> {
+    let dim = |v: &str| v.parse::<u32>().ok().filter(|d| (1..=MAX_SIDE).contains(d));
+    let (w, h) = parse_size(size, dim)?;
+    let enc = draw(path, time, Some((w as f32, h as f32)))?;
+    std::fs::write(out, render(enc.as_bytes(), w, h)?.encode_png()?)?;
+    Ok(String::new())
+}
+
+/// `WxH`, each side accepted by `dim`, else usage.
+fn parse_size<T>(s: &str, dim: impl Fn(&str) -> Option<T>) -> Result<(T, T), Failure> {
+    let (w, h) = s.split_once('x').ok_or(Failure::Usage)?;
+    Ok((dim(w).ok_or(Failure::Usage)?, dim(h).ok_or(Failure::Usage)?))
+}
+
+/// A fresh instance advanced by `time`, drawn once at `size` (default: the
+/// first artboard's size) with `Fit::Contain`.
+fn draw(path: &str, time: &str, size: Option<(f32, f32)>) -> Result<Encoder, Failure> {
     let time: f32 = time
         .parse()
         .ok()
         .filter(|t: &f32| t.is_finite())
         .ok_or(Failure::Usage)?;
-    let size = match size {
-        Some(s) => {
-            let (w, h) = s.split_once('x').ok_or(Failure::Usage)?;
-            let dim = |v: &str| v.parse::<f32>().ok().filter(|d| d.is_finite() && *d > 0.0);
-            Some((dim(w).ok_or(Failure::Usage)?, dim(h).ok_or(Failure::Usage)?))
-        }
-        None => None,
-    };
     let file = Arc::new(File::from_bytes(&read(path)?)?);
     let (width, height) = size.or_else(|| file.artboard_size(0)).unwrap_or((0.0, 0.0));
     let mut inst = Instance::new(file, None, None)?;
@@ -133,5 +163,5 @@ fn dump(path: &str, time: &str, size: Option<&str>) -> Result<String, Failure> {
         },
         &mut enc,
     );
-    Ok(debug_dump(&decode(enc.as_bytes())?))
+    Ok(enc)
 }

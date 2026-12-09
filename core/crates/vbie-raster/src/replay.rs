@@ -9,10 +9,11 @@ use tiny_skia::{
 };
 use vbie_draw::{Command, Mat2D, StrokeCap, StrokeJoin, StrokeStyle, Verb};
 
+use crate::image::Image;
+use crate::layer::Layer;
 use crate::paint;
 
-/// What SAVE pushes and RESTORE brings back. Task 6 adds the layer data
-/// (LAYER_BEGIN pushes onto the same stack).
+/// What SAVE and LAYER_BEGIN push and RESTORE / LAYER_END bring back.
 #[derive(Clone)]
 struct State {
     ctm: Transform,
@@ -20,13 +21,21 @@ struct State {
     clip: Option<Rc<Mask>>,
 }
 
+/// One stack for SAVE and LAYER_BEGIN; `layer` is `Some` for a layer.
+struct Entry {
+    state: State,
+    layer: Option<Layer>,
+}
+
 struct Replay {
+    /// The innermost open layer, or the output.
     target: Pixmap,
     state: State,
-    stack: Vec<State>,
+    stack: Vec<Entry>,
     /// `None` = defined but empty (no tiny-skia geometry): paints skip it,
     /// a clip to it clips everything.
     paths: HashMap<u32, Option<Path>>,
+    images: HashMap<u32, Image>,
 }
 
 pub(crate) fn replay(commands: &[Command], target: Pixmap) -> Pixmap {
@@ -38,6 +47,7 @@ pub(crate) fn replay(commands: &[Command], target: Pixmap) -> Pixmap {
         },
         stack: Vec::new(),
         paths: HashMap::new(),
+        images: HashMap::new(),
     };
     for c in commands {
         r.apply(c);
@@ -58,8 +68,8 @@ impl Replay {
             Command::FreePath { id } => {
                 self.paths.remove(id);
             }
-            Command::Save => self.stack.push(self.state.clone()),
-            Command::Restore => self.restore(),
+            Command::Save => self.push(None),
+            Command::Restore | Command::LayerEnd => self.restore(),
             Command::Transform(m) => self.state.ctm = self.state.ctm.pre_concat(transform(*m)),
             Command::ClipPath {
                 path_id,
@@ -102,18 +112,37 @@ impl Replay {
                 style,
                 paint,
             } => self.stroke(*path_id, style, paint::shader(paint)),
-            // Layers and images: Task 6.
-            Command::LayerBegin { .. }
-            | Command::LayerEnd
-            | Command::DefineImage { .. }
-            | Command::Image { .. } => {}
+            Command::LayerBegin { opacity, blend } => {
+                let layer = Layer::begin(&mut self.target, *opacity, *blend);
+                self.push(Some(layer));
+            }
+            Command::DefineImage { id, mime, bytes } => {
+                if let Some(img) = Image::define(self.images.get(id), *mime, bytes) {
+                    self.images.insert(*id, img);
+                }
+            }
+            Command::Image { id, rect, opacity } => {
+                if let Some(img) = self.images.get(id) {
+                    let (ctm, clip) = (self.state.ctm, self.state.clip.as_deref());
+                    img.draw(&mut self.target, *rect, *opacity, ctm, clip);
+                }
+            }
         }
     }
 
-    /// Pops the top entry; an empty stack is a no-op.
+    fn push(&mut self, layer: Option<Layer>) {
+        let state = self.state.clone();
+        self.stack.push(Entry { state, layer });
+    }
+
+    /// Pops the top entry; an empty stack is a no-op. A layer gets the
+    /// transform and clip of its LAYER_BEGIN back, then composites through
+    /// that clip.
     fn restore(&mut self) {
-        if let Some(s) = self.stack.pop() {
-            self.state = s;
+        let Some(e) = self.stack.pop() else { return };
+        self.state = e.state;
+        if let Some(layer) = e.layer {
+            layer.end(&mut self.target, self.state.clip.as_deref());
         }
     }
 

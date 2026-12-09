@@ -13,7 +13,8 @@ pub(crate) fn color(argb: u32) -> Color {
     Color::from_rgba8(r, g, b, a)
 }
 
-/// `None` = skip the paint (fewer than 2 stops, radial radius not > 0).
+/// `None` = skip the paint (fewer than 2 stops, radial radius not > 0,
+/// non-finite geometry).
 pub(crate) fn shader(paint: &Paint) -> Option<Shader<'static>> {
     match paint {
         Paint::Solid(argb) => Some(Shader::SolidColor(color(*argb))),
@@ -34,6 +35,9 @@ pub(crate) fn linear(
     stops: &[vbie_draw::GradientStop],
 ) -> Option<Shader<'static>> {
     let stops = sorted(stops)?;
+    if !finite(&[start[0], start[1], end[0], end[1]]) {
+        return None;
+    }
     if start == end {
         return last(&stops);
     }
@@ -57,7 +61,7 @@ pub(crate) fn radial(
     stops: &[vbie_draw::GradientStop],
 ) -> Option<Shader<'static>> {
     let stops = sorted(stops)?;
-    if radius.is_nan() || radius <= 0.0 {
+    if !finite(&[center[0], center[1], radius]) || radius <= 0.0 {
         return None;
     }
     if radius <= MIN_RADIUS {
@@ -76,6 +80,11 @@ pub(crate) fn radial(
     )
 }
 
+/// Non-finite gradient geometry skips the paint (ADR-0004).
+fn finite(v: &[f32]) -> bool {
+    v.iter().all(|v| v.is_finite())
+}
+
 fn point([x, y]: [f32; 2]) -> Point {
     Point::from_xy(x, y)
 }
@@ -86,19 +95,14 @@ fn sorted(stops: &[vbie_draw::GradientStop]) -> Option<Vec<(f32, u32)>> {
     if stops.len() < 2 {
         return None;
     }
-    let mut v: Vec<(f32, u32)> = stops
-        .iter()
-        .map(|s| {
-            let pos = if s.position.is_nan() {
-                0.0
-            } else {
-                s.position.clamp(0.0, 1.0)
-            };
-            (pos, s.argb)
-        })
-        .collect();
+    let mut v: Vec<(f32, u32)> = stops.iter().map(|s| (unit(s.position), s.argb)).collect();
     v.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(Ordering::Equal));
     Some(v)
+}
+
+/// Clamped to [0, 1], NaN → 0 (stop positions and opacities).
+pub(crate) fn unit(v: f32) -> f32 {
+    if v.is_nan() { 0.0 } else { v.clamp(0.0, 1.0) }
 }
 
 fn tiny_stops(stops: Vec<(f32, u32)>) -> Vec<GradientStop> {

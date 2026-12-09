@@ -1,3 +1,4 @@
+mod layers;
 mod state;
 
 use crate::{RasterError, render};
@@ -287,18 +288,6 @@ fn hostile_values_are_skipped_or_clamped() {
 }
 
 #[test]
-fn layers_and_images_are_ignored_for_now() {
-    let mut e = Encoder::new();
-    e.define_path(1, &rect_at(10.0, 10.0, 20.0, 20.0));
-    e.layer_begin(0.5, vbie_draw::BlendMode::Multiply);
-    e.define_image(1, vbie_draw::ImageMime::Png, &[0x89]);
-    e.image(1, [0.0, 0.0, 20.0, 20.0], 1.0);
-    e.fill_solid(1, BLUE, FillRule::NonZero);
-    e.layer_end();
-    assert_eq!(px(&draw(&e, 20, 20), 10, 10), [0x3b, 0x5b, 0xdb, 0xff]);
-}
-
-#[test]
 fn size_and_decode_errors() {
     assert!(matches!(render(&[], 0, 10), Err(RasterError::Size { .. })));
     assert!(matches!(
@@ -399,4 +388,23 @@ fn stops_are_stable_sorted_by_clamped_position() {
         clamped.data(),
         linear_strip(&[stop(0.0, red), stop(1.0, blue)]).data()
     );
+}
+
+#[test]
+fn non_finite_gradient_geometry_is_skipped() {
+    let stops = [stop(0.0, 0xffff0000), stop(1.0, 0xff0000ff)];
+    let (inf, nan) = (f32::INFINITY, f32::NAN);
+    let mut e = Encoder::new();
+    e.define_path(1, &rect_at(10.0, 10.0, 20.0, 20.0));
+    for (start, end) in [
+        ([inf, 0.0], [inf, 0.0]),
+        ([nan, 0.0], [1.0, 0.0]),
+        ([0.0, 0.0], [0.0, inf]),
+    ] {
+        e.fill_linear(1, FillRule::NonZero, start, end, &stops);
+    }
+    for (center, radius) in [([inf, 0.0], 1e-6), ([0.0, nan], 5.0), ([0.0, 0.0], inf)] {
+        e.fill_radial(1, FillRule::NonZero, center, radius, &stops);
+    }
+    assert!(blank(&draw(&e, 20, 20)));
 }

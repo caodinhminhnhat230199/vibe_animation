@@ -2,9 +2,12 @@
 //! following the ADR-0004 replay rules. Its pixels are the image goldens the
 //! Web and Flutter replays are compared against.
 
+mod image;
+mod layer;
 mod paint;
 mod replay;
 
+pub use image::MAX_IMAGE_SIDE;
 pub use tiny_skia::Pixmap;
 
 /// Largest accepted width or height.
