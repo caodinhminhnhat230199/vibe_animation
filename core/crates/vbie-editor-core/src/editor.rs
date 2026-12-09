@@ -4,8 +4,10 @@
 use crate::command::resolve;
 use crate::edit::{Undo, apply, revert_step};
 use crate::history::{History, Transaction};
+use crate::io::read_block;
 use crate::preview::Preview;
 use crate::query::{Query, run};
+use crate::transform::expand;
 use crate::{Command, EditDocument, EditError};
 use vbie_draw::Encoder;
 use vbie_format::{Document, Object, Property, Value, Version, from_bytes, validate};
@@ -19,6 +21,8 @@ pub struct Editor {
     revision: u32,
     preview: Preview,
     out: Encoder,
+    /// The root `"editor"` object of the opened file (see `io.rs`).
+    pub(crate) block: Option<serde_json::Value>,
 }
 
 impl Default for Editor {
@@ -49,7 +53,9 @@ impl Editor {
     /// Reads a `.vbie` or `.vbie.json` file.
     pub fn open(bytes: &[u8]) -> Result<Editor, EditError> {
         let (doc, _) = from_bytes(bytes).map_err(EditError::BadFile)?;
-        Ok(Self::with(doc))
+        let mut editor = Self::with(doc);
+        editor.block = read_block(bytes);
+        Ok(editor)
     }
 
     fn with(doc: Document) -> Editor {
@@ -60,6 +66,7 @@ impl Editor {
             revision: 0,
             preview: Preview::new(),
             out: Encoder::new(),
+            block: None,
         }
     }
 
@@ -79,10 +86,25 @@ impl Editor {
         let mut created = Vec::new();
         let mut records = Vec::new();
         for cmd in cmds {
-            match resolve(&self.doc, cmd) {
-                Ok(r) => records.extend(apply(&mut self.doc, r, &mut created)),
+            let resolved = match cmd {
+                Command::Transform { ids, matrix } => {
+                    if !records.is_empty() {
+                        self.preview.mark_dirty(); // earlier commands of this batch moved things
+                    }
+                    let inst = self.preview.instance(self.doc.document(), 0.0);
+                    let nodes = inst.map(|i| i.nodes()).unwrap_or_default();
+                    expand(&self.doc, &nodes, ids, *matrix)
+                }
+                _ => resolve(&self.doc, cmd).map(|r| vec![r]),
+            };
+            match resolved {
+                Ok(rs) => {
+                    for r in rs {
+                        records.extend(apply(&mut self.doc, r, &mut created));
+                    }
+                }
                 Err(e) => {
-                    revert_step(&mut self.doc, records);
+                    self.discard(records);
                     return Err(e);
                 }
             }
@@ -96,7 +118,7 @@ impl Editor {
                 let mut tx = Transaction::default();
                 records.into_iter().for_each(|u| tx.push(u));
                 if let Err(e) = self.check() {
-                    revert_step(&mut self.doc, tx.into_records());
+                    self.discard(tx.into_records());
                     return Err(e);
                 }
                 self.history.push(tx.into_records());
@@ -184,6 +206,15 @@ impl Editor {
         validate(&mut self.doc.document().clone())
             .map(drop)
             .map_err(EditError::Invalid)
+    }
+
+    /// Reverts a failed batch, which never became a document change; the preview may have
+    /// been rebuilt mid-batch.
+    fn discard(&mut self, records: Vec<Undo>) {
+        if !records.is_empty() {
+            revert_step(&mut self.doc, records);
+            self.preview.mark_dirty();
+        }
     }
 
     fn revert(&mut self, records: Vec<Undo>) {

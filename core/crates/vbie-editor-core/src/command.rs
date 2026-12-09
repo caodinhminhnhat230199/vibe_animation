@@ -33,6 +33,11 @@ pub enum Command {
         #[serde(default)]
         index: Option<usize>,
     },
+    /// `W' = M·W` in artboard space for each id; expands to `set`s (see `transform.rs`).
+    Transform {
+        ids: Vec<u32>,
+        matrix: [f32; 6],
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -163,10 +168,12 @@ pub(crate) fn resolve(doc: &EditDocument, cmd: &Command) -> Result<Resolved, Edi
                 index: *index,
             })
         }
+        // Expanded by `Editor::apply`, which owns the preview it needs.
+        Command::Transform { .. } => Err(EditError::BadCommand("transform is compound".into())),
     }
 }
 
-fn existing(doc: &EditDocument, id: u32) -> Result<&Object, EditError> {
+pub(crate) fn existing(doc: &EditDocument, id: u32) -> Result<&Object, EditError> {
     doc.get(id).ok_or(EditError::UnknownId(id))
 }
 

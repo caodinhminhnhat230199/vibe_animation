@@ -8,8 +8,10 @@ mod editor;
 mod error;
 mod geom;
 mod history;
+mod io;
 mod preview;
 mod query;
+mod transform;
 
 pub use command::{Command, Key, NewObject, parse_commands};
 pub use doc::EditDocument;
