@@ -11,6 +11,8 @@ const h = vi.hoisted(() => ({
   decoded: undefined as undefined | (() => void),
   cleared: 0,
   decodeError: undefined as undefined | Error,
+  resized: [] as (() => void)[],
+  layoutReads: 0,
 }));
 
 vi.mock('../src/bridge/wasm', () => ({
@@ -76,6 +78,7 @@ function canvas() {
   return {
     getContext: () => ctx,
     get clientWidth() {
+      h.layoutReads++;
       return size.w;
     },
     get clientHeight() {
@@ -87,10 +90,19 @@ function canvas() {
 }
 
 beforeEach(() => {
-  Object.assign(h, { ticks: [], starts: 0, stops: 0, adds: 0, freed: 0, drawCalls: 0, replays: [], decoded: undefined, cleared: 0, decodeError: undefined });
+  Object.assign(h, { ticks: [], starts: 0, stops: 0, adds: 0, freed: 0, drawCalls: 0, replays: [], decoded: undefined, cleared: 0, decodeError: undefined, resized: [], layoutReads: 0 });
   size = { w: 100, h: 50 };
   vi.stubGlobal('window', { devicePixelRatio: 1 });
-  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(cb: () => void) {
+        h.resized.push(cb);
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
   vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} });
 });
 
@@ -117,11 +129,30 @@ describe('VbiePlayer zero-size canvas', () => {
     h.ticks[0](0.016);
     expect(h.drawCalls).toBe(0);
     size = { w: 100, h: 50 };
+    h.resized[0]();
     h.ticks[0](0.016);
     expect(h.drawCalls).toBe(1);
     expect(h.replays).toHaveLength(1);
     p.destroy();
     expect(h.cleared).toBe(1);
+  });
+});
+
+describe('VbiePlayer size', () => {
+  it('reads_layout_on_resize_only_not_every_tick', async () => {
+    const p = await make();
+    const reads = h.layoutReads;
+    for (let i = 0; i < 3; i++) h.ticks[0](0.016);
+    expect(h.layoutReads).toBe(reads);
+    size = { w: 40, h: 20 };
+    h.resized[0]();
+    h.ticks[0](0.016);
+    expect(h.layoutReads).toBe(reads + 1);
+    vi.stubGlobal('window', { devicePixelRatio: 2 }); // DPR is read per frame (no layout)
+    h.ticks[0](0.016);
+    expect(h.layoutReads).toBe(reads + 1);
+    expect(h.drawCalls).toBe(3); // first frame, resize, DPR change
+    p.destroy();
   });
 });
 

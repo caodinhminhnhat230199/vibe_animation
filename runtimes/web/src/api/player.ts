@@ -26,6 +26,9 @@ export class VbiePlayer {
   private resizeObs: ResizeObserver;
   private visibleObs: IntersectionObserver;
   private lastSize = '';
+  /** CSS size, read from layout only at start and on resize (never per frame). */
+  private cssWidth = 0;
+  private cssHeight = 0;
   private dirty = true;
   private playing = false;
   private visible = true;
@@ -41,7 +44,9 @@ export class VbiePlayer {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('2d canvas context unavailable');
     this.ctx = ctx;
+    this.measure();
     this.resizeObs = new ResizeObserver(() => {
+      this.measure();
       this.dirty = true;
       if (!this.playing) this.render();
     });
@@ -114,10 +119,16 @@ export class VbiePlayer {
     this.render();
   }
 
+  private measure(): void {
+    this.cssWidth = this.canvas.clientWidth;
+    this.cssHeight = this.canvas.clientHeight;
+  }
+
   private render(): void {
+    // devicePixelRatio is no layout read, so a DPR-only change (another screen) applies at once.
     const dpr = window.devicePixelRatio || 1;
-    const w = Math.round(this.canvas.clientWidth * dpr);
-    const h = Math.round(this.canvas.clientHeight * dpr);
+    const w = Math.round(this.cssWidth * dpr);
+    const h = Math.round(this.cssHeight * dpr);
     if (w === 0 || h === 0) return; // keep `dirty` so DEFINE_PATH is not lost
     const size = `${w}x${h}`;
     if (size !== this.lastSize) {
