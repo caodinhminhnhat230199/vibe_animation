@@ -1,5 +1,6 @@
 packages:
   - runtimes/*
   - examples/*
+  - editor
 allowBuilds:
   esbuild: true

@@ -10,6 +10,7 @@ Read the ADRs in `docs/adr/` before changing the design.
 - `core/` - Rust workspace (`vbie-schema`, `vbie-draw`, `vbie-format`, `vbie-runtime`, `vbie-raster` reference renderer, `vbie-editor-core`, `vbie-editor-wasm`, `vbie-ffi`, `vbie-wasm`, `vbie-cli`) and `core/tools/codegen` (`vbie-codegen`). See `core/AGENTS.md`.
 - `fixtures/` - sample `.vbie.json` files and golden draw lists in `fixtures/golden/<name>/{t,s}{0000,0250,0500,1000}.{bin,txt}` (`t` = fresh instance, `s` = one instance in sequence); rewrite them only with `VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-runtime --test golden`, never by hand. `fixtures/golden-img/<name>/t####.png` are the `vbie-raster` image goldens (`VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-raster --test golden_img`); see `fixtures/README.md`.
 - `runtimes/web` (`@vbie/web`), `runtimes/react` (`@vbie/react`), `runtimes/flutter` (`vbie_flutter`).
+- `editor/` (`@vbie/editor`) - Figma-like web editor (Vite + React 19); thin shell over `vbie-editor-wasm`. See `editor/AGENTS.md`.
 - `examples/` - web and Flutter galleries; both list every file in `fixtures/` in a dropdown (web: Vite `import.meta.glob`; Flutter: symlink `assets/fixtures` -> `fixtures`, listed from `AssetManifest`).
 - `scripts/` - WASM / Android / iOS build scripts.
 - `docs/adr/` - architecture decision records.
@@ -45,6 +46,9 @@ cargo run -p vbie-cli -- render-png <file> --time <s> --size WxH --out <png>
 scripts/build-wasm.sh
 scripts/build-editor-wasm.sh
 pnpm -r test
+pnpm --filter @vbie/editor dev|test|build
+pnpm --filter @vbie/editor exec tsc --noEmit
+pnpm --filter @vbie/editor lint
 pnpm --filter web-gallery dev          # gallery with the fixture dropdown
 pnpm --filter web-gallery build
 

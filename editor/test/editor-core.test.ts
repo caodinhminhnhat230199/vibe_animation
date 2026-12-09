@@ -1,0 +1,72 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { EditorCore } from '../src/core/editor-core';
+import { EditorError } from '../src/core/types';
+
+const fixtures = new URL('../../fixtures/', import.meta.url);
+const wasmUrl = new URL('../src/wasm/vbie_editor_wasm_bg.wasm', import.meta.url);
+const built = existsSync(wasmUrl) && existsSync(new URL('../src/wasm/vbie_editor_wasm.js', import.meta.url));
+const bounce = () => new Uint8Array(readFileSync(new URL('bounce.vbie.json', fixtures)));
+const make = () => EditorCore.create(readFileSync(wasmUrl));
+
+describe.skipIf(!built)('EditorCore', () => {
+  it('queries_and_undo_through_the_bridge', async () => {
+    const core = await make();
+    core.open(bounce());
+    expect(core.tree()).toEqual({ id: 1, type: 'Artboard', name: 'Main', children: [{ id: 2, type: 'Shape', name: 'Box', children: [] }] });
+    expect(core.bounds([2])!.aabb).toEqual([50, 15, 100, 50]);
+    const rev = core.revision;
+    expect(core.apply([{ op: 'set', id: 2, key: 'x', value: 110 }])).toEqual([]);
+    expect(core.revision).toBe(rev + 1);
+    expect(core.bounds([2])!.aabb[0]).toBe(60);
+    expect(core.undo()).toBe(true);
+  });
+
+  it('errors_carry_code_and_message', async () => {
+    const core = await make();
+    core.open(bounce());
+    let err: unknown;
+    try {
+      core.apply([{ op: 'set', id: 99, key: 'x', value: 1 }]);
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(EditorError);
+    expect((err as EditorError).code).toBe('unknownId');
+    expect((err as EditorError).message).toBe('unknown object 99');
+  });
+
+  it('draw_list_matches_the_golden', async () => {
+    const core = await make();
+    core.open(bounce());
+    expect(Buffer.from(core.drawList(0)).equals(readFileSync(new URL('golden/bounce/t0000.bin', fixtures)))).toBe(true);
+  });
+
+  it('subscribe_fires_on_document_change_only', async () => {
+    const core = await make();
+    core.open(bounce());
+    let n = 0;
+    core.subscribe(() => n++);
+    core.apply([{ op: 'set', id: 2, key: 'x', value: 110 }]);
+    expect(n).toBe(1);
+    core.tree();
+    core.begin();
+    expect(n).toBe(1);
+    core.rollback();
+    const [rev, gen] = [core.revision, core.generation];
+    core.open(bounce());
+    expect(n).toBe(2);
+    expect(core.revision).toBeGreaterThan(rev);
+    expect(core.generation).toBeGreaterThan(gen);
+  });
+
+  it('save_json_carries_the_block', async () => {
+    const core = await make();
+    core.open(bounce());
+    const block = { version: 1 as const, selection: [2], view: { x: 1, y: 2, zoom: 3 } };
+    const text = core.saveJson(block);
+    expect(text).toContain('"editor": {"selection":[2],"version":1,"view":{"x":1,"y":2,"zoom":3}}');
+    core.open(new TextEncoder().encode(text));
+    expect(core.editorBlock()).toEqual(block);
+  });
+});
