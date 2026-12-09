@@ -1,104 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { decode, type Command, type Paint } from '../src/render/decode';
-import { Replayer, type Ctx2D, type ReplayHost } from '../src/render/replay';
+import { Replayer } from '../src/render/replay';
+import { drawn, fakeHost, FakeGradient, FakePath2D, fill, names, recorder, rect, run, solid, stroke } from './fakes';
 
 const golden = new URL('../../../fixtures/golden/', import.meta.url);
-
-type Call = unknown[];
-
-// Path2D does not exist in Node; this one records its calls.
-class FakePath2D {
-  calls: Call[] = [];
-  moveTo(...a: number[]) {
-    this.calls.push(['moveTo', ...a]);
-  }
-  lineTo(...a: number[]) {
-    this.calls.push(['lineTo', ...a]);
-  }
-  bezierCurveTo(...a: number[]) {
-    this.calls.push(['bezierCurveTo', ...a]);
-  }
-  closePath() {
-    this.calls.push(['closePath']);
-  }
-}
-globalThis.Path2D = FakePath2D as unknown as typeof Path2D;
-
-class FakeGradient {
-  stops: Call[] = [];
-  addColorStop(offset: number, color: string) {
-    if (!(offset >= 0 && offset <= 1)) throw new RangeError('offset'); // like Canvas2D
-    this.stops.push([offset, color]);
-  }
-}
-
-/** Methods push `[name, ...args]`, property sets push `['set', name, value]`. */
-function recorder(width = 100, height = 50) {
-  const calls: Call[] = [];
-  const own: Record<string, unknown> = {
-    canvas: { width, height },
-    getTransform: () => {
-      calls.push(['getTransform']);
-      return { a: 2, b: 0, c: 0, d: 2, e: 3, f: 4 };
-    },
-    createLinearGradient: (...a: number[]) => {
-      calls.push(['createLinearGradient', ...a]);
-      return new FakeGradient();
-    },
-    createRadialGradient: (...a: number[]) => {
-      calls.push(['createRadialGradient', ...a]);
-      return new FakeGradient();
-    },
-  };
-  const ctx = new Proxy(own, {
-    get: (t, k) =>
-      typeof k !== 'string' ? undefined : k in t ? t[k] : (...a: unknown[]) => void calls.push([k, ...a]),
-    set: (_, k, v) => {
-      calls.push(['set', k, v]);
-      return true;
-    },
-  });
-  return { ctx: ctx as unknown as Ctx2D, calls, canvas: own.canvas };
-}
-
-function fakeHost(decodeImage: ReplayHost['decodeImage'] = async () => ({}) as CanvasImageSource) {
-  const layers: ReturnType<typeof recorder>[] = [];
-  const host: ReplayHost = {
-    createLayer: (w, h) => {
-      const r = recorder(w, h);
-      layers.push(r);
-      return r.ctx;
-    },
-    decodeImage: vi.fn(decodeImage),
-  };
-  return { host, layers };
-}
-
-const names = (calls: Call[]) => calls.map((c) => (c[0] === 'set' ? `set ${c[1]}` : c[0]));
-const rect: Command = {
-  op: 'definePath',
-  id: 1,
-  verbs: Uint8Array.of(0, 1, 1, 1, 3),
-  points: Float32Array.of(0, 0, 10, 0, 10, 10, 0, 10),
-};
-const fill = (paint: Paint): Command => ({ op: 'fill', pathId: 1, rule: 0, paint });
-const solid: Paint = { kind: 'solid', argb: 0xff000000 };
-const stroke = (thickness: number, miterLimit = 4, paint: Paint = solid): Command => ({
-  op: 'stroke',
-  pathId: 1,
-  thickness,
-  cap: 1,
-  join: 1,
-  miterLimit,
-  paint,
-});
-const run = (cmds: Command[], host = fakeHost().host) => {
-  const r = recorder();
-  new Replayer(host).replay(r.ctx, cmds);
-  return r;
-};
-const drawn = (calls: Call[]) => names(calls).filter((n) => ['fill', 'stroke', 'drawImage'].includes(n as string));
 
 describe('Replayer', () => {
   it('replays_bounce_t0500', () => {
@@ -269,7 +175,7 @@ describe('Replayer', () => {
     expect(drawn(r.calls)).toEqual([]);
   });
 
-  it('hostile_values_do_not_throw', () => {
+  it('hostile_values_do_not_throw', async () => {
     const stops = [
       { position: 2, argb: 0xffff0000 },
       { position: NaN, argb: 0xff0000ff },
@@ -279,18 +185,25 @@ describe('Replayer', () => {
       [0, 'rgba(0,0,255,1)'],
       [1, 'rgba(255,0,0,1)'],
     ]);
-    const skipped = run([
-      rect,
-      fill({ kind: 'radial', cx: 0, cy: 0, radius: -1, stops }),
-      stroke(0),
-      { op: 'defineImage', id: 1, mime: 0, bytes: Uint8Array.of(1) },
-      { op: 'image', id: 1, x: 0, y: 0, width: 0, height: 10, opacity: 1 },
-    ]);
+    const skipped = run([rect, fill({ kind: 'radial', cx: 0, cy: 0, radius: -1, stops }), stroke(0)]);
     expect(drawn(skipped.calls)).toEqual([]);
     const { host, layers } = fakeHost();
     const parent = run([{ op: 'layerBegin', opacity: 3, blend: 0 }, { op: 'layerEnd' }], host);
     expect(layers).toHaveLength(1);
     expect(parent.calls).toContainEqual(['set', 'globalAlpha', 1]);
+    // A decoded image with a size that is not > 0 is skipped.
+    const replayer = new Replayer(fakeHost().host);
+    replayer.replay(recorder().ctx, [{ op: 'defineImage', id: 1, mime: 0, bytes: Uint8Array.of(1) }]);
+    await replayer.imagesReady();
+    const image = (width: number, height: number): Command => ({ op: 'image', id: 1, x: 0, y: 0, width, height, opacity: 1 });
+    const ok = recorder();
+    replayer.replay(ok.ctx, [image(1, 1)]);
+    expect(drawn(ok.calls)).toEqual(['drawImage']);
+    for (const [w, h] of [[0, 10], [10, -1], [NaN, 10]]) {
+      const r = recorder();
+      replayer.replay(r.ctx, [image(w, h)]);
+      expect(drawn(r.calls), `${w}x${h}`).toEqual([]);
+    }
   });
 
   it('skips_degenerate_and_non_finite_paint', () => {

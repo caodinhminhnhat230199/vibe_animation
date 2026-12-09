@@ -9,5 +9,8 @@ export const browserHost: ReplayHost = {
   },
   // `decode` copies image bytes into a fresh ArrayBuffer (never shared memory).
   decodeImage: (bytes, mime) =>
-    createImageBitmap(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: `image/${mime}` })),
+    // No colour-space conversion (gAMA / iCCP), like the reference renderer.
+    createImageBitmap(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: `image/${mime}` }), {
+      colorSpaceConversion: 'none',
+    }),
 };

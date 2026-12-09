@@ -38,9 +38,11 @@ const finite = (...v: number[]) => v.every(Number.isFinite);
 const rule = (r: 0 | 1): CanvasFillRule => (r === 1 ? 'evenodd' : 'nonzero');
 
 /**
- * Built up to the first verb lacking points; a first verb other than MOVE starts at (0, 0).
- * `null` = defined but empty, like tiny-skia's `finish() == None`: no segment, or bounds
- * that are not finite in f32. Paints skip it, a clip to it clips everything.
+ * Built up to the first verb lacking points, mirroring tiny-skia's `PathBuilder`: a LINE or
+ * CUBIC with no open contour first moves to the last MOVE point ((0, 0) at the start),
+ * consecutive MOVEs keep the last one, a CLOSE first or repeated is dropped.
+ * `null` = defined but empty, like `finish() == None`: at most one verb kept, or bounds of
+ * the kept points not finite in f32. Paints skip it, a clip to it clips everything.
  */
 function buildPath(verbs: Uint8Array, p: Float32Array): Path2D | null {
   const path = new Path2D();
@@ -52,25 +54,47 @@ function buildPath(verbs: Uint8Array, p: Float32Array): Path2D | null {
     maxX = Math.max(maxX, x);
     maxY = Math.max(maxY, y);
   };
-  let segments = 0;
+  let kept = 0;
+  let last = -1; // last kept verb
+  let needMove = true;
+  let mx = 0;
+  let my = 0; // last MOVE point; enters the bounds once a later verb keeps it
+  const move = (x: number, y: number) => {
+    if (last !== 0) kept++;
+    last = 0;
+    mx = x;
+    my = y;
+    needMove = false;
+    path.moveTo(x, y);
+  };
+  const keep = (verb: number) => {
+    if (last === 0) at(mx, my);
+    kept++;
+    last = verb;
+  };
   let i = 0;
-  if (verbs.length > 0 && verbs[0] !== 0) {
-    path.moveTo(0, 0);
-    at(0, 0);
-  }
   for (const verb of verbs) {
     const need = verb === 2 ? 6 : verb === 3 ? 0 : 2;
     if (i + need > p.length) break;
-    if (verb === 0) path.moveTo(p[i], p[i + 1]);
-    else if (verb === 1) path.lineTo(p[i], p[i + 1]);
-    else if (verb === 2) path.bezierCurveTo(p[i], p[i + 1], p[i + 2], p[i + 3], p[i + 4], p[i + 5]);
-    else path.closePath();
-    for (let k = i; k < i + need; k += 2) at(p[k], p[k + 1]);
-    if (verb === 1 || verb === 2) segments++;
+    if (verb === 0) move(p[i], p[i + 1]);
+    else if (verb === 3) {
+      if (kept > 0 && last !== 3) {
+        keep(3);
+        path.closePath();
+      }
+      needMove = true;
+    } else {
+      if (needMove) move(mx, my);
+      keep(verb);
+      for (let k = i; k < i + need; k += 2) at(p[k], p[k + 1]);
+      if (verb === 1) path.lineTo(p[i], p[i + 1]);
+      else path.bezierCurveTo(p[i], p[i + 1], p[i + 2], p[i + 3], p[i + 4], p[i + 5]);
+    }
     i += need;
   }
+  if (last === 0) at(mx, my);
   // Width and height must not overflow f32 (tiny-skia `Rect::from_ltrb`).
-  return segments > 0 && finite(minX, minY, maxX, maxY, Math.fround(maxX - minX), Math.fround(maxY - minY)) ? path : null;
+  return kept > 1 && finite(minX, minY, maxX, maxY, Math.fround(maxX - minX), Math.fround(maxY - minY)) ? path : null;
 }
 
 /** Positions clamped, stable-sorted; `null` for fewer than 2 stops. */
@@ -101,6 +125,8 @@ function style(ctx: Ctx2D, paint: Paint): string | CanvasGradient | null {
   return g;
 }
 
+/** Frees an `ImageBitmap` now instead of at GC. */
+const close = (img: CanvasImageSource | null | undefined) => void (img as Partial<ImageBitmap> | null)?.close?.();
 const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);
 
 interface HeldImage {
@@ -149,90 +175,100 @@ export class Replayer {
       target.drawImage(e.ctx.canvas, 0, 0);
       target.restore();
     };
-    for (const c of cmds) {
-      switch (c.op) {
-        case 'definePath':
-        case 'updatePath':
-          this.paths.set(c.id, buildPath(c.verbs, c.points));
-          break;
-        case 'freePath':
-          this.paths.delete(c.id);
-          break;
-        case 'save':
-          target.save();
-          stack.push({ ctx: target });
-          break;
-        case 'restore':
-        case 'layerEnd':
-          pop();
-          break;
-        case 'transform':
-          target.transform(...c.m);
-          break;
-        case 'clipPath': {
-          const path = this.paths.get(c.pathId);
-          if (path === undefined) break;
-          const t = target.getTransform();
-          target.transform(...c.m);
-          target.clip(path ?? new Path2D(), rule(c.rule));
-          target.setTransform(t.a, t.b, t.c, t.d, t.e, t.f);
-          break;
-        }
-        case 'fill': {
-          const path = this.paths.get(c.pathId);
-          const s = path && style(target, c.paint);
-          if (!s) break;
-          target.fillStyle = s;
-          target.fill(path, rule(c.rule));
-          break;
-        }
-        case 'stroke': {
-          const path = this.paths.get(c.pathId);
-          if (!path || !(c.thickness > 0 && c.thickness < Infinity)) break;
-          const s = style(target, c.paint);
-          if (!s) break;
-          target.strokeStyle = s;
-          target.lineWidth = c.thickness;
-          target.lineCap = CAP[c.cap];
-          target.lineJoin = JOIN[c.join];
-          target.miterLimit = Number.isFinite(c.miterLimit) ? Math.max(c.miterLimit, 1) : 4;
-          target.stroke(path);
-          break;
-        }
-        case 'layerBegin': {
-          const layer = depth < MAX_LAYER_DEPTH ? this.layer(depth, ctx.canvas.width, ctx.canvas.height) : null;
-          if (!layer) {
+    try {
+      for (const c of cmds) {
+        switch (c.op) {
+          case 'definePath':
+          case 'updatePath':
+            this.paths.set(c.id, buildPath(c.verbs, c.points));
+            break;
+          case 'freePath':
+            this.paths.delete(c.id);
+            break;
+          case 'save':
             target.save();
             stack.push({ ctx: target });
             break;
+          case 'restore':
+          case 'layerEnd':
+            pop();
+            break;
+          case 'transform':
+            target.transform(...c.m);
+            break;
+          case 'clipPath': {
+            const path = this.paths.get(c.pathId);
+            if (path === undefined) break;
+            const t = target.getTransform();
+            target.transform(...c.m);
+            target.clip(path ?? new Path2D(), rule(c.rule));
+            target.setTransform(t.a, t.b, t.c, t.d, t.e, t.f);
+            break;
           }
-          const t = target.getTransform();
-          layer.setTransform(1, 0, 0, 1, 0, 0);
-          layer.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
-          layer.save();
-          layer.setTransform(t);
-          stack.push({ ctx: layer, parent: target, opacity: unit(c.opacity), blend: BLEND[c.blend] });
-          target = layer;
-          depth++;
-          break;
+          case 'fill': {
+            const path = this.paths.get(c.pathId);
+            const s = path && style(target, c.paint);
+            if (!s) break;
+            target.fillStyle = s;
+            target.fill(path, rule(c.rule));
+            break;
+          }
+          case 'stroke': {
+            const path = this.paths.get(c.pathId);
+            if (!path || !(c.thickness > 0 && c.thickness < Infinity)) break;
+            const s = style(target, c.paint);
+            if (!s) break;
+            target.strokeStyle = s;
+            target.lineWidth = c.thickness;
+            target.lineCap = CAP[c.cap];
+            target.lineJoin = JOIN[c.join];
+            target.miterLimit = Number.isFinite(c.miterLimit) ? Math.max(c.miterLimit, 1) : 4;
+            target.stroke(path);
+            break;
+          }
+          case 'layerBegin': {
+            const layer = depth < MAX_LAYER_DEPTH ? this.layer(depth, ctx.canvas.width, ctx.canvas.height) : null;
+            if (!layer) {
+              target.save();
+              stack.push({ ctx: target });
+              break;
+            }
+            const t = target.getTransform();
+            layer.setTransform(1, 0, 0, 1, 0, 0);
+            layer.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+            layer.save();
+            layer.setTransform(t);
+            stack.push({ ctx: layer, parent: target, opacity: unit(c.opacity), blend: BLEND[c.blend] });
+            target = layer;
+            depth++;
+            break;
+          }
+          case 'defineImage':
+            this.defineImage(c.id, c.mime, c.bytes);
+            break;
+          case 'image': {
+            const img = this.images.get(c.id)?.img;
+            if (!img || !(c.width > 0 && c.height > 0)) break;
+            target.save();
+            target.globalAlpha = unit(c.opacity);
+            target.imageSmoothingEnabled = true;
+            target.imageSmoothingQuality = 'low';
+            target.drawImage(img, c.x, c.y, c.width, c.height);
+            target.restore();
+            break;
+          }
         }
-        case 'defineImage':
-          this.defineImage(c.id, c.mime, c.bytes);
-          break;
-        case 'image': {
-          const img = this.images.get(c.id)?.img;
-          if (!img || !(c.width > 0 && c.height > 0)) break;
-          target.save();
-          target.globalAlpha = unit(c.opacity);
-          target.imageSmoothingEnabled = true;
-          target.imageSmoothingQuality = 'low';
-          target.drawImage(img, c.x, c.y, c.width, c.height);
-          target.restore();
-          break;
+      }
+    } finally {
+      // Also after a throw: the host's saves stay balanced and no layer clip is left behind.
+      while (stack.length > 0) {
+        try {
+          pop();
+        } catch {
+          // keep popping
         }
       }
     }
-    while (stack.length > 0) pop();
   }
 
   /** Settles when no decode is pending. */
@@ -242,13 +278,15 @@ export class Replayer {
 
   /** Drops paths, images and layers; pending decodes are ignored when they finish. */
   clear(): void {
+    for (const held of this.images.values()) close(held.img);
     this.paths.clear();
     this.images.clear();
     this.layers = [];
   }
 
-  /** Pooled layer of the target's pixel size; `null` when the host cannot make one (acts as SAVE). */
+  /** Pooled layer of the target's pixel size; `null` for a zero size or when the host cannot make one (acts as SAVE). */
   private layer(depth: number, w: number, h: number): Ctx2D | null {
+    if (w === 0 || h === 0) return null; // drawImage of an empty canvas throws
     const held = this.layers[depth];
     if (held && held.canvas.width === w && held.canvas.height === h) return held;
     try {
@@ -261,19 +299,25 @@ export class Replayer {
   private defineImage(id: number, mime: 0 | 1, bytes: Uint8Array): void {
     const held = this.images.get(id);
     if (held && sameBytes(held.bytes, bytes)) return;
+    close(held?.img);
     const entry: HeldImage = { bytes, img: null };
     this.images.set(id, entry);
-    const done: Promise<void> = this.host
-      .decodeImage(bytes, MIME[mime])
+    // The executor turns a synchronous throw of the host into a failed decode.
+    const done: Promise<void> = new Promise<CanvasImageSource>((resolve) => resolve(this.host.decodeImage(bytes, MIME[mime])))
       .then(
         (img) => {
-          if (this.images.get(id) !== entry) return; // replaced or cleared meanwhile
+          if (this.images.get(id) !== entry) return close(img); // replaced or cleared meanwhile
           entry.img = img;
-          this.onImageDecoded?.();
+          try {
+            this.onImageDecoded?.();
+          } catch (e) {
+            console.error(e); // never reject `imagesReady`
+          }
         },
         () => undefined, // a decode failure leaves the id undrawable
       )
       .finally(() => this.pending.delete(done));
     this.pending.add(done);
   }
+
 }
