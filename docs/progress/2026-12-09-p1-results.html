@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vbie P1 Results</title>
+<style>
+  :root {
+    --bg: #f6f6f3; --surface: #ffffff; --surface-2: #efeee9; --fg: #1c1c1a; --muted: #65645e; --line: #dcdad2;
+    --ok: #13795b; --ok-soft: #dff3ea; --warn: #a15c00; --warn-soft: #fbefdb; --todo: #8a8980; --todo-soft: #ecebe6;
+    --accent: #3b5bdb; --accent-soft: #e5eafb; --bad: #b42318; --bad-soft: #fde8e6;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #131312; --surface: #1c1c1b; --surface-2: #252523; --fg: #ecebe6; --muted: #a2a098; --line: #383733;
+      --ok: #5fd3a8; --ok-soft: #173127; --warn: #f0b45a; --warn-soft: #382a12; --todo: #8f8e86; --todo-soft: #2a2a28;
+      --accent: #8da2fb; --accent-soft: #222a44; --bad: #ff8a80; --bad-soft: #3a1c19;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #131312; --surface: #1c1c1b; --surface-2: #252523; --fg: #ecebe6; --muted: #a2a098; --line: #383733;
+    --ok: #5fd3a8; --ok-soft: #173127; --warn: #f0b45a; --warn-soft: #382a12; --todo: #8f8e86; --todo-soft: #2a2a28;
+    --accent: #8da2fb; --accent-soft: #222a44; --bad: #ff8a80; --bad-soft: #3a1c19;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 var(--sans); }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 32px 24px 80px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0 0 6px; letter-spacing: -.01em; }
+  h2 { font-size: 19px; margin: 44px 0 14px; }
+  h3 { font-size: 15px; margin: 0 0 8px; }
+  .sub { color: var(--muted); margin: 0 0 18px; }
+  code { font-family: var(--mono); font-size: .88em; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); }
+  .pill.warn { background: var(--warn-soft); color: var(--warn); }
+  .pill.todo { background: var(--todo-soft); color: var(--todo); }
+  .pill.accent { background: var(--accent-soft); color: var(--accent); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+  .grid { display: grid; gap: 14px; }
+  .kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .kpi .v { font-size: 28px; font-weight: 700; letter-spacing: -.02em; }
+  .kpi .l { color: var(--muted); font-size: 13px; }
+  .three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  ul.plain { margin: 8px 0 0; padding-left: 18px; }
+  ul.plain li { margin: 3px 0; }
+  .phasehead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 6px; }
+  .phasehead .k { font: 700 18px var(--mono); color: var(--accent); }
+  .meta { font-size: 12.5px; color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
+  td.n { font-family: var(--mono); text-align: right; white-space: nowrap; }
+  .tw { overflow-x: auto; }
+  .bar { height: 10px; border-radius: 5px; background: var(--surface-2); overflow: hidden; min-width: 80px; }
+  .bar > i { display: block; height: 100%; background: var(--accent); }
+  .bar > i.after { background: var(--ok); }
+  .gallery { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .gallery figure { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+  .gallery img { width: 100%; height: auto; display: block; border-radius: 8px; background:
+    repeating-conic-gradient(var(--surface-2) 0 25%, var(--surface) 0 50%) 50% / 16px 16px; image-rendering: auto; }
+  .gallery figcaption { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+  .flow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+  .flow span.box { background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-family: var(--mono); }
+  .flow span.arr { color: var(--muted); }
+  details { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; margin-top: 10px; }
+  summary { cursor: pointer; font-weight: 600; }
+  details ol { margin: 10px 0 0; padding-left: 20px; font-size: 13.5px; }
+  details li { margin: 6px 0; }
+  details li small { color: var(--muted); display: block; }
+  @media (max-width: 900px) {
+    .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .three, .two { grid-template-columns: minmax(0, 1fr); }
+    .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .wrap { padding: 24px 16px 64px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>vbie — kết quả P1 (Format v1 + runtime)</h1>
+  <p class="sub">09/12/2026 · nhánh <code>feat/p1-format-v1</code> · 64 commit local · chưa merge, chưa push</p>
+  <span class="pill ok"><span class="dot"></span>P1 xong: format v1, đủ tính năng P1, web và Flutter vẽ giống renderer tham chiếu</span>
+
+  <h2>Tổng quan</h2>
+  <div class="grid kpis">
+    <div class="card kpi"><div class="v">3/3</div><div class="l">phần P1a · P1b · P1c</div></div>
+    <div class="card kpi"><div class="v">31</div><div class="l">task, mỗi task một implementer + một reviewer</div></div>
+    <div class="card kpi"><div class="v">616</div><div class="l">test pass (Rust 347 · Web 179 · React 3 · Flutter 87)</div></div>
+    <div class="card kpi"><div class="v">98.5%</div><div class="l">line coverage core + renderer</div></div>
+    <div class="card kpi"><div class="v">40/40</div><div class="l">frame ảnh khớp tham chiếu, trên cả Web và Flutter</div></div>
+    <div class="card kpi"><div class="v">7.5×</div><div class="l">nhanh hơn khi vẽ kitchen-sink trên web, sau tối ưu layer</div></div>
+  </div>
+
+  <h2>Đường đi của một file animation</h2>
+  <div class="card">
+    <div class="flow">
+      <span class="box">viết tay .vbie.json</span><span class="arr">→</span>
+      <span class="box">vbie convert</span><span class="arr">→</span>
+      <span class="box">.vbie (binary)</span><span class="arr">→</span>
+      <span class="box">core Rust: scene, animation, trim, dash</span><span class="arr">→</span>
+      <span class="box">draw list v1 (15 opcode)</span><span class="arr">→</span>
+      <span class="box">Web · React · Flutter · renderer tham chiếu</span>
+    </div>
+    <p class="meta" style="margin:10px 0 0">Tiêu chí "xong P1": viết tay một file JSON, chuyển sang binary, chạy giống nhau trên cả 3 runtime, golden draw list và golden ảnh đều xanh. <b>Đã đạt.</b></p>
+  </div>
+
+  <h2>Ba phần đã làm</h2>
+  <div class="grid three">
+    <div class="card">
+      <div class="phasehead"><span class="k">P1a</span><span class="pill ok">13 commit</span></div>
+      <h3>Format v1</h3>
+      <ul class="plain">
+        <li><code>registry.json</code> là nguồn chung, sinh code cho Rust/TS/Dart</li>
+        <li>Binary <code>.vbie</code> ⇄ JSON v1, chuyển qua lại không mất dữ liệu</li>
+        <li>Đọc file P0 cũ; bỏ qua key và type lạ</li>
+        <li><code>minRuntime</code> tự tính từ trường <code>since</code></li>
+        <li>CLI <code>validate · convert · dump</code></li>
+        <li>File độc hại 16MB dùng tối đa khoảng 21MB RAM</li>
+      </ul>
+    </div>
+    <div class="card">
+      <div class="phasehead"><span class="k">P1b</span><span class="pill ok">20 commit</span></div>
+      <h3>Hình, paint, animation</h3>
+      <ul class="plain">
+        <li>Rect bo góc, ellipse, polygon, star, path bezier</li>
+        <li>Gradient tuyến tính và tròn, stroke (cap, join, miter)</li>
+        <li>Trim path, dash, clip, 12 blend mode, ảnh PNG/JPEG</li>
+        <li>Group lồng nhau, điểm xoay, opacity, layer</li>
+        <li>Easing Hold, Cubic, Elastic, Spring; keyframe màu; animate hình dạng</li>
+        <li>Draw list v1: 15 opcode, có file golden chung chứa mọi opcode</li>
+      </ul>
+    </div>
+    <div class="card">
+      <div class="phasehead"><span class="k">P1c</span><span class="pill ok">28 commit</span></div>
+      <h3>Đồng bộ runtime và test so ảnh</h3>
+      <ul class="plain">
+        <li>Web (Canvas2D) và Flutter (dart:ui) vẽ đủ mọi opcode</li>
+        <li>Renderer tham chiếu <code>vbie-raster</code> (tiny-skia) và lệnh <code>vbie render-png</code></li>
+        <li>40 ảnh golden; test so ảnh tự động trên Web và Flutter</li>
+        <li>Trả nợ P0: dùng chung một vòng lặp frame, WASM không copy buffer, Dart đọc thẳng buffer, hỗ trợ Swift Package Manager</li>
+        <li>Gallery web và Flutter có dropdown chọn mọi fixture</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>Ảnh từ renderer tham chiếu</h2>
+  <div class="gallery">
+    <figure><img src="../../fixtures/golden-img/kitchen-sink/t0500.png" alt="kitchen-sink t=0.5"><figcaption>kitchen-sink · t=0.5: dùng mọi tính năng</figcaption></figure>
+    <figure><img src="../../fixtures/golden-img/shapes/t0000.png" alt="shapes"><figcaption>shapes: rect bo góc, ellipse, polygon, star, path</figcaption></figure>
+    <figure><img src="../../fixtures/golden-img/paint/t0500.png" alt="paint"><figcaption>paint: gradient, stroke, cap/join</figcaption></figure>
+    <figure><img src="../../fixtures/golden-img/effects/t0500.png" alt="effects"><figcaption>effects: trim path và dash</figcaption></figure>
+  </div>
+  <p class="meta">Ảnh hiển thị khi mở trang trực tiếp từ repo, vì đường dẫn tương đối tới <code>fixtures/golden-img</code>.</p>
+
+  <h2>Mức khớp ảnh với renderer tham chiếu</h2>
+  <div class="card tw">
+    <table>
+      <thead><tr><th>Fixture</th><th>Web (‰ pixel lệch, frame tệ nhất)</th><th>Flutter</th><th>Ngưỡng</th><th>Nguyên nhân lệch</th></tr></thead>
+      <tbody>
+        <tr><td>animation, clip, groups, paint, kitchen-sink-B</td><td class="n">≤ 5</td><td class="n">≤ 5</td><td class="n">mặc định 8/255 · 5‰</td><td>—</td></tr>
+        <tr><td>bounce</td><td class="n">5.30</td><td class="n">5.30</td><td class="n">6‰</td><td>Mép khử răng cưa: Skia khác tiny-skia</td></tr>
+        <tr><td>shapes</td><td class="n">5.73</td><td class="n">5.65</td><td class="n">7‰</td><td>Mép khử răng cưa</td></tr>
+        <tr><td>effects</td><td class="n">8.33</td><td class="n">8.38</td><td class="n">10‰</td><td>Mép khử răng cưa trên dash mảnh</td></tr>
+        <tr><td>kitchen-sink</td><td class="n">13.86</td><td class="n">11.99</td><td class="n">16‰</td><td>Mép ảnh xoay: tiny-skia không khử răng cưa mép ảnh</td></tr>
+        <tr><td>images</td><td class="n">0</td><td class="n">2.34</td><td class="n">28/255 · 5‰</td><td>Bilinear của Skia làm tròn theo bậc khi phóng to ảnh 2×2</td></tr>
+      </tbody>
+    </table>
+    <p class="meta" style="margin:10px 0 0">Mỗi mức nới ngưỡng đều đã được reviewer tự vẽ lại và phân loại từng pixel lệch. Lý do ghi trong <code>fixtures/README.md</code> và ADR-0004. Đã có test xác nhận: thiếu một ảnh là test fail.</p>
+  </div>
+
+  <h2>Hiệu năng (kitchen-sink, frame t=0.5: 208 lệnh, 12 layer)</h2>
+  <div class="card tw">
+    <table>
+      <thead><tr><th>Bước</th><th>Trước tối ưu</th><th>Sau tối ưu</th><th></th></tr></thead>
+      <tbody>
+        <tr><td>Core Rust (advance + draw)</td><td class="n">0.01 ms</td><td class="n">0.01 ms</td><td><div class="bar"><i class="after" style="width:1%"></i></div></td></tr>
+        <tr><td>Web vẽ bằng CPU, 400×400</td><td class="n">5.0 ms</td><td class="n">0.66 ms</td><td><div class="bar"><i class="after" style="width:4%"></i></div></td></tr>
+        <tr><td>Web vẽ bằng CPU, 800×800 (màn hình retina)</td><td class="n">18.5 ms</td><td class="n">1.5 ms</td><td><div class="bar"><i class="after" style="width:9%"></i></div></td></tr>
+        <tr><td>Flutter raster phần mềm, 400×400</td><td class="n">8.5 ms</td><td class="n">1.3 ms</td><td><div class="bar"><i class="after" style="width:8%"></i></div></td></tr>
+        <tr><td>Flutter raster phần mềm, 800×800</td><td class="n">32 ms</td><td class="n">~4 ms</td><td><div class="bar"><i class="after" style="width:24%"></i></div></td></tr>
+      </tbody>
+    </table>
+    <p class="meta" style="margin:10px 0 0">Thanh = thời gian sau tối ưu so với ngân sách 16.6 ms của một frame 60fps. Đo không hiển thị màn hình, bằng Skia chạy trên CPU. GPU thật thường nhanh hơn. Cách tối ưu: layer chỉ chứa một hình thì vẽ thẳng với blend và alpha, không dùng canvas phụ; kết quả đã được kiểm chứng khớp pixel.</p>
+  </div>
+
+  <h2>Quy trình và chất lượng</h2>
+  <div class="grid two">
+    <div class="card">
+      <h3>Review</h3>
+      <ul class="plain">
+        <li>31 task, mỗi task một review riêng; 9 task cần thêm một hoặc hai vòng sửa</li>
+        <li>3 lượt review toàn phần (P1a, P1b, P1c), mỗi lượt kèm một vòng sửa</li>
+        <li>Review toàn phần bắt được các lỗi bảo mật và hiệu năng: tốn bộ nhớ khi đọc file (222MB → 21MB), giá trị vô cùng lọt vào draw list, ảnh "bom giải nén", layer tốn kém</li>
+        <li>Reviewer tự viết thử nghiệm riêng để xác minh: tự vẽ lại, đo RAM, dò mã nguồn tiny-skia</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Chặn file độc hại</h3>
+      <ul class="plain">
+        <li>File ≤ 16MB, ≤ 100 000 object, đếm ngay trong lúc đọc</li>
+        <li>Tối đa 2 triệu điểm hình học mỗi artboard, chặn ngay khi sinh hình</li>
+        <li>Lồng nhau tối đa 256 cấp; polygon/star tối đa 1024 đỉnh; tối đa 10 000 nét dash</li>
+        <li>Ảnh tối đa 4096px mỗi cạnh, kiểm tra ngay từ header; chỉ nhận PNG/JPEG</li>
+        <li>Không giá trị vô cùng nào lọt vào draw list; khi vẽ lại không bao giờ throw</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>Còn lại và việc tiếp theo</h2>
+  <div class="grid two">
+    <div class="card">
+      <span class="pill warn">Chưa kiểm chứng được ở đây</span>
+      <ul class="plain">
+        <li>CI chưa chạy lần nào (chưa có remote). Lần chạy đầu trên Linux có thể lệch pixel, vì tiny-skia dùng hàm toán học của hệ điều hành.</li>
+        <li>Chưa đo fps trên thiết bị thật (iPhone ProMotion, Android 120Hz) và trên trình duyệt đang hiển thị.</li>
+        <li>Chưa kiểm tra trên Impeller (renderer Flutter khi chạy trên máy thật).</li>
+      </ul>
+    </div>
+    <div class="card">
+      <span class="pill accent">Đề xuất P2: Editor lõi</span>
+      <ul class="plain">
+        <li>Canvas, công cụ vẽ, pen tool, layer, timeline, graph editor; export ra <code>.vbie</code></li>
+        <li>Command bus + transaction + render headless (nền móng cho AI agent ở P6)</li>
+        <li>Một số việc nhỏ còn để lại (đã ghi trong sổ theo dõi): so nét dash với Skia, đặt ngưỡng so ảnh riêng cho từng runtime, mask</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>Các quyết định Claude đã tự đưa ra</h2>
+  <p class="sub">Bạn đã bảo làm luôn không cần hỏi, nên các quyết định dưới đây do Claude chốt. Mỗi mục kèm lý do và cái giá nếu quyết định sai. Đã ghi vào ADR-0003, ADR-0004, ADR-0005.</p>
+
+  <details>
+    <summary>P1a: Format v1 (10 quyết định)</summary>
+    <ol>
+      <li>Công cụ sinh code đặt ở <code>core/tools/codegen</code>.<small>Giá: đường dẫn khác văn bản design.</small></li>
+      <li>Số nguyên mã hoá LEB128, tối đa 5 byte, chỉ chấp nhận dạng ngắn nhất.<small>Lợi: chuyển qua lại cho ra từng byte giống hệt. Giá: từ chối dạng dài từ writer khác.</small></li>
+      <li>Header: <code>flags</code> phải bằng 0, major phải là 1; <code>minRuntime</code> trong JSON là object.<small>Giá: khác ví dụ chuỗi "1.0" trong spec gốc.</small></li>
+      <li>Số thực JSON đọc thẳng thành f32, ghi dạng ngắn nhất; định dạng JSON chuẩn được chốt cứng.<small>Giá: writer chặt hơn.</small></li>
+      <li>Object có cha hoặc tham chiếu bắt buộc bị bỏ qua thì bị loại theo dây chuyền; tham chiếu tới id không tồn tại là lỗi.<small>Giá: không đáng kể.</small></li>
+      <li>Giá trị enum lạ là lỗi.<small>Giá: thêm giá trị enum mới phải tăng minRuntime.</small></li>
+      <li>Quy tắc làm tròn debug text áp dụng cho |v| &lt; 1e9 (sau này mở rộng tới 2^53).<small>Giá: chỉ ảnh hưởng debug text.</small></li>
+      <li>File bounce P0 cũ chuyển vào <code>fixtures/legacy</code>.<small>Giá: không đáng kể.</small></li>
+      <li><code>minRuntime</code> do writer tự tính từ trường <code>since</code> của từng mục trong registry.<small>Giá: registry có thêm một trường tuỳ chọn.</small></li>
+      <li>Hai lỗi nhỏ (id bị mất khi trùng key; trùng tên sinh ra) chuyển sang xử lý ở P1b.<small>Đã sửa ở P1b.</small></li>
+    </ol>
+  </details>
+  <details>
+    <summary>P1b: Hình và animation (15 quyết định)</summary>
+    <ol>
+      <li>Chấp nhận 24 quyết định thiết kế của plan P1b: <code>since</code> 1.0, chỉ có Group, DashSegment, KeyframeColor, mỗi Shape một path, id path theo thứ tự cây, blend qua LAYER, điểm xoay, ma trận clip tương đối, chuẩn hoá gradient, vòng đời path, công thức Spring/Elastic, toán học dùng f64…<small>Ghi đầy đủ trong ADR-0004.</small></li>
+      <li>Polygon/star tối đa 1024 đỉnh.<small>Giá: polygon trên 1024 đỉnh bị cắt.</small></li>
+      <li>Trim nối vòng trên nhiều contour bắt đầu subpath mới.<small>Giá: có chỗ nối đầu nét.</small></li>
+      <li>Nét dash đi qua điểm đầu của contour kín không được nối liền (khác Skia).<small>Giá: thấy mối nối với cap tròn/vuông.</small></li>
+      <li>Công thức ước lượng giới hạn dash là (ceil+1)×pairs.<small>Giá: gần giới hạn thì sớm chuyển sang không dash.</small></li>
+      <li>Các interface chưa dùng được thêm vào đúng lúc cần.<small>Giá: không đáng kể.</small></li>
+      <li><code>draw_scene</code> nhận thêm tham số fit.<small>Giá: không đáng kể.</small></li>
+      <li>Ngoại lệ trong <code>.gitignore</code> cho thư mục <code>build/</code>.<small>Giá: không đáng kể.</small></li>
+      <li>Lồng nhau tối đa 256 cấp.<small>Giá: cây sâu hơn bị cắt.</small></li>
+      <li>Opacity kẹp trong khoảng [0,1].<small>Giá: không đáng kể.</small></li>
+      <li>Giá trị không hữu hạn trong gradient/stroke dùng giá trị thay thế an toàn.<small>Giá: file độc hại hiển thị đơn giản hơn.</small></li>
+      <li>Clip cấp artboard không biểu diễn được thì frame chỉ gồm các định nghĩa, không vẽ gì.<small>Giá: không đáng kể.</small></li>
+      <li>Tối đa 2 triệu điểm mỗi artboard.<small>Giá: scene cực dày bị mất path.</small></li>
+      <li>Hợp đồng vẽ lại trong ADR-0004: ảnh, gradient, layer, clip, id lạ.<small>Giá: phải ghi đè mặc định của từng platform.</small></li>
+      <li>Giới hạn điểm phải chặn ngay trong lúc sinh hình.<small>Đã làm ở task đầu của P1c.</small></li>
+    </ol>
+  </details>
+  <details>
+    <summary>P1c: Runtime và test so ảnh (19 quyết định)</summary>
+    <ol>
+      <li>Chấp nhận các quyết định của plan P1c: một stack chung cho SAVE và LAYER, bỏ EXIF ở core, DEFINE_IMAGE giống hệt thì bỏ qua, Dart đọc thẳng buffer, WASM không copy mà không cần <code>unsafe</code>, tiny-skia 0.12.0, jpeg-decoder 0.3.2, @napi-rs/canvas 1.2.0, cách so ảnh bằng số nguyên…<small>Ghi trong ADR-0004 và ADR-0005.</small></li>
+      <li>Chấp nhận 10 file golden binary đổi ở mấy bit cuối do tính độ dài path bằng f64; file text không đổi.<small>Giá: không đáng kể.</small></li>
+      <li>Giá trị pixel ở tâm gradient tròn trong test là 237, không phải ≥240.<small>Plan ghi sai.</small></li>
+      <li>Path không bắt đầu bằng MOVE thì điểm đầu là (0,0) trên mọi platform.<small>Giá: Canvas2D phải thêm <code>moveTo(0,0)</code>.</small></li>
+      <li><code>miterLimit</code> không hữu hạn thì dùng 4; nhỏ hơn 1 thì dùng 1.<small>Giá: không đáng kể.</small></li>
+      <li>Gradient: điểm màu sắp xếp ổn định theo vị trí; gradient suy biến (độ dài hoặc bán kính ≤ 1/32768) vẽ màu cuối.<small>Giá: Canvas2D phải xử lý riêng.</small></li>
+      <li>Clip lên path rỗng thì che toàn bộ.<small>Giá: không đáng kể.</small></li>
+      <li>Hình học gradient không hữu hạn thì bỏ qua paint.<small>Giá: không đáng kể.</small></li>
+      <li>Layer lồng sâu quá 32 cấp thì coi như SAVE thường.<small>Giá: scene sâu hơn mất opacity/blend.</small></li>
+      <li>Chấp nhận lệch mép clip trong layer (c² so với c).<small>Giá: có thể cần nới ngưỡng riêng cho fixture.</small></li>
+      <li>Gradient tuyến tính có độ dài ≤ 1/32768 vẽ màu cuối.<small>Giá: không đáng kể.</small></li>
+      <li>Chấp nhận 5 mức nới ngưỡng so ảnh, lý do đã được xác minh.<small>Giá: lòng ảnh có thể lệch ≤26/255 trên Skia.</small></li>
+      <li>Layer kích thước 0 không cần nhánh xử lý riêng trong Dart.<small>Giá: không đáng kể.</small></li>
+      <li>SPM: thêm <code>linkedLibrary</code> và lát x86_64 cho simulator.<small>Giá: xcframework lớn hơn.</small></li>
+      <li>Ngưỡng so ảnh cho <code>images</code> siết lại để thiếu ảnh là fail.<small>Giá: không đáng kể.</small></li>
+      <li>CLIP với ma trận không hữu hạn, IMAGE với khung không hữu hạn thì bỏ qua trên mọi platform.<small>Giá: không đáng kể.</small></li>
+      <li>Layer chỉ chứa một hình thì vẽ thẳng, không dùng canvas phụ.<small>Lợi: nhanh hơn 7.5×. Đã kiểm chứng khớp pixel.</small></li>
+      <li>Ảnh lớn hơn 4096px mỗi cạnh bị core từ chối.<small>Lợi: chặn ảnh "bom giải nén" trên mọi platform.</small></li>
+      <li>Chỉ nhận PNG/JPEG; header hỏng thì coi như ảnh rỗng.<small>Giá: chưa hỗ trợ WebP.</small></li>
+    </ol>
+  </details>
+
+</div>
+</body>
+</html>
