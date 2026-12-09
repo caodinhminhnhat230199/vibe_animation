@@ -9,8 +9,8 @@ Pod::Spec.new do |s|
   s.source           = { :path => '.' }
   # A pod needs a source file to get its own build target, which is where the
   # linker flags below apply.
-  s.source_files     = 'Classes/**/*'
-  s.vendored_frameworks = 'Frameworks/VbieFFI.xcframework'
+  s.source_files     = 'vbie_flutter/Sources/vbie_flutter/**/*.{c,h}'
+  s.vendored_frameworks = 'vbie_flutter/Frameworks/VbieFFI.xcframework'
   s.dependency 'Flutter'
   s.platform = :ios, '13.0'
 
@@ -18,11 +18,11 @@ Pod::Spec.new do |s|
   # dlsym via DynamicLibrary.process()), so the linker would skip the archive.
   # -force_load pulls every member into this pod's framework, where the global
   # vbie_* symbols are exported and survive dead stripping.
-  slice = '"${PODS_TARGET_SRCROOT}/Frameworks/VbieFFI.xcframework/%s/libvbie_ffi.a"'
+  slice = '"${PODS_TARGET_SRCROOT}/vbie_flutter/Frameworks/VbieFFI.xcframework/%s/libvbie_ffi.a"'
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',
     'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'i386 x86_64',
     'OTHER_LDFLAGS[sdk=iphoneos*]' => "$(inherited) -force_load #{slice % 'ios-arm64'}",
-    'OTHER_LDFLAGS[sdk=iphonesimulator*]' => "$(inherited) -force_load #{slice % 'ios-arm64-simulator'}",
+    'OTHER_LDFLAGS[sdk=iphonesimulator*]' => "$(inherited) -force_load #{slice % 'ios-arm64_x86_64-simulator'}",
   }
 end

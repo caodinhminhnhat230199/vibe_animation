@@ -36,7 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # rust-toolchain.toml lives in core/, so run rustup there.
+      # rust-toolchain.toml is at the repo root; rustup finds it from core/ too.
       - name: Install toolchain from rust-toolchain.toml
         working-directory: core
         run: |
@@ -89,6 +89,10 @@ jobs:
           flutter pub get
           flutter test
           dart analyze --fatal-infos
+      - run: scripts/build-ios.sh
+      - name: Build gallery for the iOS simulator
+        working-directory: examples/flutter-gallery
+        run: flutter build ios --simulator --debug
       - run: cargo install cargo-ndk --locked
       - run: ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME scripts/build-android.sh
       - name: Build debug APK

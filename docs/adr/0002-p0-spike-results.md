@@ -55,26 +55,26 @@ Open the preview URL in a **visible** Chrome desktop window and in Safari on an 
 ## Problems found
 
 - iOS packaging needs `-force_load` on the vendored static xcframework (without it the symbols are dead-stripped; confirmed by a negative control) and `use_frameworks!`.
-- Flutter warns the plugin has no Swift Package Manager support.
+- Flutter warns the plugin has no Swift Package Manager support — resolved: `Package.swift` added (P1c).
 - WASM was built with wasm-opt disabled (binaryen download unavailable offline).
-- WASM `draw_list` copies a `Vec<u8>` per frame; Dart decode allocates objects per frame.
-- Web uses one rAF loop per player; suspect for the 50-player number.
+- WASM `draw_list` copies a `Vec<u8>` per frame; Dart decode allocates objects per frame — resolved: zero-copy WASM view (P1c, ADR-0005) and the Dart walker without per-frame objects (P1c).
+- Web uses one rAF loop per player; suspect for the 50-player number — resolved: one shared ticker (P1c).
 - Android `setHighRefresh` reads `window.decorView.display` before the view is attached and may silently no-op, so 90/120 Hz on Android is unverified. (Fixed in code: the request now uses `Activity.display` and logs whether a mode was applied; still needs on-device confirmation.)
-- Debug text rounding differs on exact ties (Rust half-to-even vs Dart/JS); the contract must pin a rounding mode.
-- The C header comment for `vbie_advance` says "still running" but it returns "frame changed".
+- Debug text rounding differs on exact ties (Rust half-to-even vs Dart/JS); the contract must pin a rounding mode — resolved: pinned in P1a (ADR-0003/0004 debug text).
+- The C header comment for `vbie_advance` says "still running" but it returns "frame changed" — resolved: fixed in `vbie.h`.
 - CI jobs (rust, web, flutter) are written but have not run on GitHub.
 - The Mac had only ~3.7 GiB free disk during the spike.
 
 ## Recommendations for P1
 
-1. Share one ticker across players on web.
-2. Zero-copy WASM view of the draw list (needs its own ADR for `unsafe`).
-3. Dart replay reading `ByteData` directly, no per-frame objects.
-4. Pin the debug-text rounding mode in the contract.
-5. Fix the Android display-mode call (use the attached view's display).
-6. Add Swift Package Manager support to the plugin.
+1. Share one ticker across players on web. Done (P1c).
+2. Zero-copy WASM view of the draw list (needs its own ADR for `unsafe`). Done (P1c, ADR-0005).
+3. Dart replay reading `ByteData` directly, no per-frame objects. Done (P1c).
+4. Pin the debug-text rounding mode in the contract. Done (P1a).
+5. Fix the Android display-mode call (use the attached view's display). Done in code, needs device confirmation.
+6. Add Swift Package Manager support to the plugin. Done (P1c).
 7. Run CI on GitHub and fix what breaks.
-8. Define a binary `.vbie` file format.
+8. Define a binary `.vbie` file format. Done (P1).
 
 ## P0 done criteria
 
