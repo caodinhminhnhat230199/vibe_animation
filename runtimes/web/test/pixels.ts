@@ -27,9 +27,15 @@ export function passes(beyond: number, width: number, height: number, t: Toleran
   return beyond * 1000 <= t.maxBeyondPermille * width * height;
 }
 
-/** `overrides.json` entry for a fixture directory, or the default. */
-export function tolerance(dir: string): Tolerance {
-  const all = JSON.parse(readFileSync(new URL('overrides.json', goldenImg), 'utf8')) as Record<string, Tolerance>;
-  const o = all[dir];
-  return o ? { maxChannelDiff: o.maxChannelDiff, maxBeyondPermille: o.maxBeyondPermille } : DEFAULT_TOLERANCE;
+/** `overrides.json` entry for a fixture directory, merged over the default; both fields must be finite numbers. */
+export function tolerance(dir: string, all: Record<string, Partial<Tolerance>> = overrides()): Tolerance {
+  const t = { ...DEFAULT_TOLERANCE, ...all[dir] };
+  if (!Number.isFinite(t.maxChannelDiff) || !Number.isFinite(t.maxBeyondPermille)) {
+    throw new Error(`bad tolerance for ${dir}`);
+  }
+  return t;
+}
+
+export function overrides(): Record<string, Partial<Tolerance>> {
+  return JSON.parse(readFileSync(new URL('overrides.json', goldenImg), 'utf8'));
 }

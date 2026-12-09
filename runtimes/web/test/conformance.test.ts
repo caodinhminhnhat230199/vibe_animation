@@ -3,7 +3,7 @@ import { createCanvas, loadImage, Path2D } from '@napi-rs/canvas';
 import { describe, expect, it } from 'vitest';
 import { decode } from '../src/render/decode';
 import { Replayer, type Ctx2D, type ReplayHost } from '../src/render/replay';
-import { countBeyond, DEFAULT_TOLERANCE, passes, tolerance } from './pixels';
+import { countBeyond, DEFAULT_TOLERANCE, overrides, passes, tolerance } from './pixels';
 
 (globalThis as unknown as { Path2D: unknown }).Path2D = Path2D;
 
@@ -25,6 +25,12 @@ describe('pixels', () => {
     expect(countBeyond(px(255, 0, 0, 0), px(0, 0, 0, 0), 8)).toBe(0);
     expect(countBeyond(px(255, 0, 0, 128), px(0, 0, 0, 128), 8)).toBe(1);
   });
+  it('tolerance_rejects_bad_overrides', () => {
+    expect(tolerance('x', { x: { maxBeyondPermille: 9 } })).toEqual({ maxChannelDiff: 8, maxBeyondPermille: 9 });
+    expect(() => tolerance('x', { x: { maxBeyondPermile: 9 } as never, y: {} })).not.toThrow();
+    expect(() => tolerance('x', { x: { maxBeyondPermille: 'a' as never } })).toThrow();
+    expect(() => tolerance('x', { x: { maxChannelDiff: undefined, maxBeyondPermille: NaN } })).toThrow();
+  });
   it('pixels_passes', () => {
     expect(passes(200, 200, 200, DEFAULT_TOLERANCE)).toBe(true);
     expect(passes(201, 200, 200, DEFAULT_TOLERANCE)).toBe(false);
@@ -40,6 +46,12 @@ const cases = readdirSync(goldenImg, { withFileTypes: true })
   );
 
 describe('conformance', () => {
+  it('has_40_cases_and_valid_override_keys', () => {
+    expect(cases).toHaveLength(40);
+    const dirs = new Set(cases.map(([d]) => d));
+    for (const k of Object.keys(overrides())) expect(dirs.has(k), k).toBe(true);
+  });
+
   it.each(cases)('%s %s matches the reference', async (dir, t) => {
     const golden = await loadImage(readFileSync(new URL(`${dir}/${t}.png`, goldenImg)));
     const { width, height } = golden;
