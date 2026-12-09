@@ -72,7 +72,9 @@ fn commit_validates_and_rolls_back() {
     e.begin().unwrap();
     let create = cmds(r#"[{"op":"create","object":{"type":"Rect","parentId":2}}]"#);
     assert_eq!(e.apply(&create), Ok(vec![14]));
+    let rev = e.revision();
     let err = e.commit().unwrap_err();
+    assert_eq!(e.revision(), rev.wrapping_add(1));
     assert_eq!(err.code(), "invalid");
     assert_eq!(
         err.to_string(),
@@ -104,6 +106,26 @@ fn set_coalesces_in_a_transaction() {
     assert_eq!(prop(&e, 2, props::X), Some(Value::Float(100.0)));
     assert_eq!(e.document(), &opened());
     assert!(!e.can_undo());
+    assert_eq!(e.redo(), Ok(true));
+    assert_eq!(prop(&e, 2, props::X), Some(Value::Float(3.0)));
+}
+
+#[test]
+fn coalesced_undo_keeps_property_order() {
+    // The second `name` set appends after the unsets; dropping it as coalesced must not
+    // leave `name` or `x` out of place on undo.
+    let mut e = bounce();
+    let before = e.document().clone();
+    let batch = cmds(
+        r#"[{"op":"set","id":2,"key":"name","value":"B"},{"op":"unset","id":2,"key":"x"},
+            {"op":"unset","id":2,"key":"name"},{"op":"set","id":2,"key":"name","value":"C"}]"#,
+    );
+    e.apply(&batch).unwrap();
+    assert_eq!(e.undo(), Ok(true));
+    assert_eq!(e.document(), &before);
+    assert_eq!(e.redo(), Ok(true));
+    assert_eq!(prop(&e, 2, props::NAME), Some(Value::String("C".into())));
+    assert_eq!(prop(&e, 2, props::X), None);
 }
 
 #[test]

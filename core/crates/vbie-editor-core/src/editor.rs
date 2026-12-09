@@ -89,10 +89,10 @@ impl Editor {
                 let mut tx = Transaction::default();
                 records.into_iter().for_each(|u| tx.push(u));
                 if let Err(e) = self.check() {
-                    revert_step(&mut self.doc, tx.records);
+                    revert_step(&mut self.doc, tx.into_records());
                     return Err(e);
                 }
-                self.history.push(tx.records);
+                self.history.push(tx.into_records());
             }
         }
         self.bump();
@@ -111,16 +111,16 @@ impl Editor {
     pub fn commit(&mut self) -> Result<(), EditError> {
         let tx = self.tx.take().ok_or(EditError::NoTransaction)?;
         if let Err(e) = self.check() {
-            self.revert(tx.records);
+            self.revert(tx.into_records());
             return Err(e);
         }
-        self.history.push(tx.records);
+        self.history.push(tx.into_records());
         Ok(())
     }
 
     pub fn rollback(&mut self) -> Result<(), EditError> {
         let tx = self.tx.take().ok_or(EditError::NoTransaction)?;
-        self.revert(tx.records);
+        self.revert(tx.into_records());
         Ok(())
     }
 

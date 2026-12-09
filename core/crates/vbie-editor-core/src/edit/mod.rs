@@ -13,18 +13,26 @@ pub(crate) enum Undo {
     /// Remove an inserted object.
     Remove { at: usize },
     /// Put the old property back at its index, or remove the key when `None`.
+    /// `in_place`: the edit replaced a value without moving the key.
     Prop {
         id: u32,
         key: u16,
         old: Option<(usize, Value)>,
+        in_place: bool,
     },
 }
 
 impl Undo {
-    /// The `(id, key)` a `Prop` record restores, for coalescing.
+    /// The `(id, key)` of an in-place `Prop` record, the only kind coalescing may drop:
+    /// a removal or an append moves the key, which other records' indices depend on.
     pub(crate) fn prop_key(&self) -> Option<(u32, u16)> {
         match self {
-            Undo::Prop { id, key, .. } => Some((*id, *key)),
+            Undo::Prop {
+                id,
+                key,
+                in_place: true,
+                ..
+            } => Some((*id, *key)),
             _ => None,
         }
     }
@@ -72,10 +80,20 @@ pub(crate) fn revert(doc: &mut EditDocument, u: Undo) -> Undo {
             at,
             object: doc.remove(at),
         },
-        Undo::Prop { id, key, old } => {
+        Undo::Prop {
+            id,
+            key,
+            old,
+            in_place,
+        } => {
             debug_assert!(doc.get(id).is_some(), "Prop record for missing object {id}");
             let Some(o) = doc.object_mut(id) else {
-                return Undo::Prop { id, key, old: None };
+                return Undo::Prop {
+                    id,
+                    key,
+                    old: None,
+                    in_place,
+                };
             };
             let current = o
                 .properties
@@ -90,6 +108,7 @@ pub(crate) fn revert(doc: &mut EditDocument, u: Undo) -> Undo {
                 id,
                 key,
                 old: current,
+                in_place,
             }
         }
     }
@@ -132,9 +151,15 @@ fn set_parent(o: &mut Object, parent: Option<u32>) {
 fn put(doc: &mut EditDocument, id: u32, key: u16, value: Option<Value>) -> Undo {
     debug_assert!(doc.get(id).is_some(), "put on missing object {id}");
     let Some(o) = doc.object_mut(id) else {
-        return Undo::Prop { id, key, old: None };
+        return Undo::Prop {
+            id,
+            key,
+            old: None,
+            in_place: false,
+        };
     };
     let at = o.properties.iter().position(|p| p.key == key);
+    let in_place = at.is_some() && value.is_some();
     let old = match (at, value) {
         (Some(i), Some(v)) => Some((i, std::mem::replace(&mut o.properties[i].value, v))),
         (Some(i), None) => Some((i, o.properties.remove(i).value)),
@@ -144,7 +169,12 @@ fn put(doc: &mut EditDocument, id: u32, key: u16, value: Option<Value>) -> Undo 
         }
         (None, None) => None,
     };
-    Undo::Prop { id, key, old }
+    Undo::Prop {
+        id,
+        key,
+        old,
+        in_place,
+    }
 }
 
 /// Deletes `id`, its descendants and every object that requires a deleted one (Call 7).

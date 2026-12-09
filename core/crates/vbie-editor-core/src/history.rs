@@ -10,13 +10,13 @@ pub(crate) const MAX_STEPS: usize = 200;
 /// The undo records of an open transaction.
 #[derive(Debug, Default)]
 pub(crate) struct Transaction {
-    pub(crate) records: Vec<Undo>,
+    records: Vec<Undo>,
     touched: HashSet<(u32, u16)>,
 }
 
 impl Transaction {
-    /// Drops a `Prop` record for an `(id, key)` already recorded, so undo restores the
-    /// value from before the transaction.
+    /// Drops an in-place `Prop` record for an `(id, key)` already recorded in place, so
+    /// undo restores the value from before the transaction.
     pub(crate) fn push(&mut self, u: Undo) {
         if let Some(k) = u.prop_key()
             && !self.touched.insert(k)
@@ -24,6 +24,10 @@ impl Transaction {
             return;
         }
         self.records.push(u);
+    }
+
+    pub(crate) fn into_records(self) -> Vec<Undo> {
+        self.records
     }
 }
 
