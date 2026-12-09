@@ -18,20 +18,25 @@ fn strip(b: &[u8]) -> Option<Vec<u8>> {
     out.extend_from_slice(&b[..2]);
     let mut pos = 2;
     loop {
-        let marker = b.get(pos..pos + 2)?;
-        if marker[0] != 0xFF {
+        // `start` keeps the 0xFF fill bytes that may precede a marker; they
+        // go with their segment (copied or dropped).
+        let start = pos;
+        if *b.get(pos)? != 0xFF {
             return None;
         }
-        match marker[1] {
+        while *b.get(pos + 1)? == 0xFF {
+            pos += 1;
+        }
+        match b[pos + 1] {
             // SOS or EOI: the rest is entropy-coded data, copy verbatim.
             0xDA | 0xD9 => {
-                out.extend_from_slice(&b[pos..]);
+                out.extend_from_slice(&b[start..]);
                 return Some(out);
             }
             // Standalone markers (TEM, RSTn) carry no length.
             0x01 | 0xD0..=0xD7 => {
-                out.extend_from_slice(marker);
                 pos += 2;
+                out.extend_from_slice(&b[start..pos]);
             }
             m => {
                 let len = usize::from(u16::from_be_bytes([*b.get(pos + 2)?, *b.get(pos + 3)?]));
@@ -41,7 +46,7 @@ fn strip(b: &[u8]) -> Option<Vec<u8>> {
                 let end = pos.checked_add(2 + len)?;
                 let seg = b.get(pos..end)?;
                 if !(m == 0xE1 && seg[4..].starts_with(EXIF)) {
-                    out.extend_from_slice(seg);
+                    out.extend_from_slice(&b[start..end]);
                 }
                 pos = end;
             }
@@ -91,5 +96,36 @@ mod tests {
         for c in cases {
             assert_eq!(strip_exif(c), c);
         }
+    }
+
+    const EXIF_SEG: &[u8] = &[0xFF, 0xE1, 0, 8, b'E', b'x', b'i', b'f', 0, 0];
+
+    #[test]
+    fn fill_bytes_before_a_marker_still_drop_exif() {
+        let filled = [&[0xFF, 0xFF][..], EXIF_SEG].concat();
+        let input = [&[0xFF, 0xD8][..], JFIF, &filled, &[0xFF, 0xFF], TAIL].concat();
+        let want = [&[0xFF, 0xD8][..], JFIF, &[0xFF, 0xFF], TAIL].concat();
+        assert_eq!(strip_exif(&input), want);
+    }
+
+    #[test]
+    fn bytes_after_sos_are_copied_verbatim() {
+        let scan = [&[0xFF, 0xDA, 0, 2][..], EXIF_SEG, &[0xFF, 0xD9]].concat();
+        let input = [&[0xFF, 0xD8][..], &scan].concat();
+        assert_eq!(strip_exif(&input), input);
+    }
+
+    #[test]
+    fn eoi_only_and_standalone_markers() {
+        let eoi: &[u8] = &[0xFF, 0xD8, 0xFF, 0xD9];
+        assert_eq!(strip_exif(eoi), eoi);
+        let standalone = [
+            &[0xFF, 0xD8, 0xFF, 0x01, 0xFF, 0xD0, 0xFF, 0xD7][..],
+            EXIF_SEG,
+            TAIL,
+        ]
+        .concat();
+        let want = [&[0xFF, 0xD8, 0xFF, 0x01, 0xFF, 0xD0, 0xFF, 0xD7][..], TAIL].concat();
+        assert_eq!(strip_exif(&standalone), want);
     }
 }
