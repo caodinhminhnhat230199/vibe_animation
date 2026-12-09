@@ -48,9 +48,9 @@ impl WasmInstance {
         self.inner.advance(dt)
     }
 
+    /// Encodes the frame into the instance's buffer and returns its length in bytes.
     /// Values of `fit` outside 0..=2 fall back to Contain, like the C ABI.
-    // ponytail: draw_list trả Vec<u8> nên copy mỗi frame; chuyển sang view vào bộ nhớ WASM ở P1 (cần ADR cho unsafe)
-    pub fn draw_list(&mut self, width: f32, height: f32, fit: u32) -> Vec<u8> {
+    pub fn draw(&mut self, width: f32, height: f32, fit: u32) -> usize {
         let fit = match fit {
             1 => Fit::Cover,
             2 => Fit::Fill,
@@ -58,10 +58,33 @@ impl WasmInstance {
         };
         self.inner
             .draw(Viewport { width, height, fit }, &mut self.out);
-        self.out.as_bytes().to_vec()
+        self.out.as_bytes().len()
+    }
+
+    /// Address of the buffer filled by `draw` in WASM linear memory. Valid until the next call
+    /// on this instance (ADR-0005); safe Rust, the JS side builds the view.
+    pub fn draw_list_ptr(&self) -> usize {
+        self.out.as_bytes().as_ptr() as usize
     }
 
     pub fn invalidate_paths(&mut self) {
         self.inner.invalidate_paths();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const BOUNCE: &str = include_str!("../../../../fixtures/bounce.vbie.json");
+
+    #[test]
+    fn draw_reports_length_and_address_of_the_buffer() {
+        let file = WasmFile::load(BOUNCE.as_bytes()).ok().unwrap();
+        let mut inst = WasmInstance::new(&file, None, None).ok().unwrap();
+        let len = inst.draw(200.0, 200.0, 0);
+        assert!(len > 0);
+        assert_eq!(len, inst.out.as_bytes().len());
+        assert_eq!(inst.draw_list_ptr(), inst.out.as_bytes().as_ptr() as usize);
     }
 }

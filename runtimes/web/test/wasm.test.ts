@@ -1,0 +1,49 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { drawListView, ensureWasm, WasmFile, WasmInstance } from '../src/bridge/wasm';
+import { debugDump, decode } from '../src/render/decode';
+
+const fixtures = new URL('../../../fixtures/', import.meta.url);
+const wasmUrl = new URL('../src/wasm/vbie_wasm_bg.wasm', import.meta.url);
+
+describe.skipIf(!existsSync(wasmUrl))('drawListView', () => {
+  it('view_matches_golden_and_decode_survives_next_draw', async () => {
+    await ensureWasm(readFileSync(wasmUrl));
+    const file = WasmFile.load(readFileSync(new URL('bounce.vbie.json', fixtures)));
+    const inst = new WasmInstance(file, undefined, undefined);
+    inst.advance(0.5);
+    const view = drawListView(inst, 200, 200, 0);
+    expect(Buffer.from(view).equals(readFileSync(new URL('golden/bounce/t0500.bin', fixtures)))).toBe(true);
+    const cmds = decode(view);
+    inst.advance(0.25);
+    drawListView(inst, 200, 200, 0); // overwrites the buffer the first view pointed into
+    expect(debugDump(cmds)).toBe(readFileSync(new URL('golden/bounce/t0500.txt', fixtures), 'utf8'));
+    inst.free();
+    file.free();
+  });
+
+  it('memory_growth_between_calls_never_reuses_a_stale_view', async () => {
+    await ensureWasm(readFileSync(wasmUrl));
+    const file = WasmFile.load(readFileSync(new URL('bounce.vbie.json', fixtures)));
+    const inst = new WasmInstance(file, undefined, undefined);
+    inst.advance(0.5);
+    const before = drawListView(inst, 200, 200, 0);
+    const buf = before.buffer;
+    // grow memory with a big input (copied into WASM memory before parsing fails)
+    const big = new Uint8Array(32 * 1024 * 1024);
+    try {
+      WasmFile.load(big); // fails to parse, but copies the input into WASM memory first
+    } catch {
+      /* expected */
+    }
+    inst.advance(0.0);
+    const after = drawListView(inst, 200, 200, 0);
+    expect(buf.byteLength).toBe(0); // growth really happened: the old buffer is detached
+    expect(before.byteLength).toBe(0);
+    expect(after.buffer).not.toBe(buf);
+    expect(after.byteLength).toBeGreaterThan(0);
+    expect(debugDump(decode(after))).toContain('FILL');
+    inst.free();
+    file.free();
+  });
+});

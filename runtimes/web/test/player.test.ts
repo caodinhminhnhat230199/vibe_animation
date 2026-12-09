@@ -4,6 +4,7 @@ const h = vi.hoisted(() => ({
   ticks: [] as ((dt: number) => void)[],
   starts: 0,
   stops: 0,
+  adds: 0,
   freed: 0,
   drawCalls: 0,
   replays: [] as unknown[][],
@@ -15,30 +16,27 @@ const h = vi.hoisted(() => ({
 vi.mock('../src/bridge/wasm', () => ({
   ensureWasm: async () => undefined,
   WasmFile: { load: () => ({ free: () => h.freed++ }) },
+  drawListView: () => {
+    h.drawCalls++;
+    return new Uint8Array();
+  },
   WasmInstance: class {
     advance() {
       return false;
-    }
-    draw_list() {
-      h.drawCalls++;
-      return new Uint8Array();
     }
     free() {
       h.freed++;
     }
   },
 }));
-vi.mock('../src/player/loop', () => ({
-  FrameLoop: class {
-    constructor(tick: (dt: number) => void) {
-      h.ticks.push(tick);
-    }
-    start() {
+vi.mock('../src/player/ticker', () => ({
+  sharedTicker: {
+    add: (tick: (dt: number) => void) => {
+      h.adds++;
       h.starts++;
-    }
-    stop() {
-      h.stops++;
-    }
+      h.ticks.push(tick);
+      return () => h.stops++;
+    },
   },
 }));
 vi.mock('../src/render/decode', () => {
@@ -89,7 +87,7 @@ function canvas() {
 }
 
 beforeEach(() => {
-  Object.assign(h, { ticks: [], starts: 0, stops: 0, freed: 0, drawCalls: 0, replays: [], decoded: undefined, cleared: 0, decodeError: undefined });
+  Object.assign(h, { ticks: [], starts: 0, stops: 0, adds: 0, freed: 0, drawCalls: 0, replays: [], decoded: undefined, cleared: 0, decodeError: undefined });
   size = { w: 100, h: 50 };
   vi.stubGlobal('window', { devicePixelRatio: 1 });
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
@@ -144,5 +142,14 @@ describe('VbiePlayer replay', () => {
     expect(() => h.ticks[0](0.016)).not.toThrow();
     expect(h.replays).toEqual([[{ op: 'save' }]]);
     p.destroy();
+  });
+});
+
+describe('VbiePlayer ticker', () => {
+  it('players_share_one_ticker', async () => {
+    const ps = await Promise.all([make(), make(), make()]);
+    expect(h.adds).toBe(3);
+    ps.forEach((p) => p.destroy());
+    expect(h.stops).toBe(3);
   });
 });

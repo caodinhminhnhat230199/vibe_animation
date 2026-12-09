@@ -1,5 +1,5 @@
-import { ensureWasm, WasmFile, WasmInstance } from '../bridge/wasm';
-import { FrameLoop } from '../player/loop';
+import { drawListView, ensureWasm, WasmFile, WasmInstance } from '../bridge/wasm';
+import { sharedTicker } from '../player/ticker';
 import { decode, DecodeError, type Command } from '../render/decode';
 import { browserHost } from '../render/host';
 import { Replayer } from '../render/replay';
@@ -22,7 +22,7 @@ export class VbiePlayer {
     this.dirty = true;
     if (!this.playing) this.render();
   });
-  private loop: FrameLoop;
+  private remove: (() => void) | undefined;
   private resizeObs: ResizeObserver;
   private visibleObs: IntersectionObserver;
   private lastSize = '';
@@ -41,7 +41,6 @@ export class VbiePlayer {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('2d canvas context unavailable');
     this.ctx = ctx;
-    this.loop = new FrameLoop((dt) => this.tick(dt));
     this.resizeObs = new ResizeObserver(() => {
       this.dirty = true;
       if (!this.playing) this.render();
@@ -91,7 +90,7 @@ export class VbiePlayer {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
-    this.loop.stop();
+    this.stopLoop();
     this.resizeObs.disconnect();
     this.visibleObs.disconnect();
     this.replayer.clear();
@@ -100,8 +99,13 @@ export class VbiePlayer {
   }
 
   private sync(): void {
-    if (this.playing && this.visible) this.loop.start();
-    else this.loop.stop();
+    if (this.playing && this.visible) this.remove ??= sharedTicker.add((dt) => this.tick(dt));
+    else this.stopLoop();
+  }
+
+  private stopLoop(): void {
+    this.remove?.();
+    this.remove = undefined;
   }
 
   private tick(dt: number): void {
@@ -127,7 +131,7 @@ export class VbiePlayer {
     this.ctx.clearRect(0, 0, w, h);
     let cmds: Command[];
     try {
-      cmds = decode(this.instance.draw_list(w, h, FIT[this.fit]));
+      cmds = decode(drawListView(this.instance, w, h, FIT[this.fit]));
     } catch (e) {
       if (!(e instanceof DecodeError)) throw e;
       cmds = e.commands; // apply the commands before the malformed one
