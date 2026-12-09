@@ -37,7 +37,7 @@ pub(crate) fn expand(
             continue;
         }
         let Some(o) = doc.get(id) else { continue };
-        // A parent that is not posed (not on the first artboard) or is singular: no change.
+        // A parent that is not posed (not in `nodes()`) or is singular: no change.
         let Some(p) = parent_world(doc, nodes, o) else {
             continue;
         };
@@ -121,11 +121,16 @@ fn under(doc: &EditDocument, id: u32, selected: &HashSet<u32>) -> bool {
     false
 }
 
-/// The parent's world matrix: identity under an artboard, else from the posed nodes.
+/// The parent's world matrix: identity without a parent or under an artboard, else from
+/// the posed nodes (`None` when the parent is not posed).
 fn parent_world(doc: &EditDocument, nodes: &[NodeView], o: &Object) -> Option<M> {
-    let parent = doc.get(o.parent_id()?)?;
+    const IDENTITY: M = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+    let Some(pid) = o.parent_id() else {
+        return Some(IDENTITY);
+    };
+    let parent = doc.get(pid)?;
     if parent.type_key == types::ARTBOARD {
-        return Some([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
+        return Some(IDENTITY);
     }
     let n = nodes.iter().find(|n| n.id == parent.id())?;
     Some(n.world.0.map(f64::from))
@@ -159,3 +164,7 @@ fn inverse([a, b, c, d, tx, ty]: M) -> Option<M> {
     let (ia, ib, ic, id) = (d / det, -b / det, -c / det, a / det);
     Some([ia, ib, ic, id, -(ia * tx + ic * ty), -(ib * tx + id * ty)])
 }
+
+#[cfg(test)]
+#[path = "transform_tests.rs"]
+mod tests;

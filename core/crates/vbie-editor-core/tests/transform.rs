@@ -174,3 +174,27 @@ fn selection_is_normalized_and_checked() {
     transform(&mut fresh, "[2]", "[1,0,0,1,0,0]").unwrap();
     assert!(!fresh.can_undo());
 }
+
+#[test]
+fn nested_rotate_about_center_swaps_the_box() {
+    // 4 sits under the rotated Inner group, so this runs L' = P⁻¹·M·P·L.
+    let mut e = open("groups");
+    let b = aabb(&mut e, 4);
+    let (cx, cy) = (b[0] + b[2] / 2.0, b[1] + b[3] / 2.0);
+    // 90° about (cx, cy): [0, 1, -1, 0, cx + cy, cy - cx].
+    transform(
+        &mut e,
+        "[4]",
+        &format!("[0,1,-1,0,{},{}]", cx + cy, cy - cx),
+    )
+    .unwrap();
+    let a = aabb(&mut e, 4);
+    assert!((a[0] + a[2] / 2.0 - cx).abs() < 1e-3, "{a:?} vs {b:?}");
+    assert!((a[1] + a[3] / 2.0 - cy).abs() < 1e-3, "{a:?} vs {b:?}");
+    assert!(
+        (a[2] - b[3]).abs() < 1e-3 && (a[3] - b[2]).abs() < 1e-3,
+        "{a:?} vs {b:?}"
+    );
+    // The square's aabb is square, so also check the local rotation: 0 + 90°.
+    near(prop(&mut e, 4, "rotation"), std::f64::consts::FRAC_PI_2);
+}

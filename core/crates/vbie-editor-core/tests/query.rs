@@ -63,7 +63,7 @@ fn find(node: &Value, id: u64) -> Option<&Value> {
 
 #[test]
 fn draw_matches_the_runtime_golden() {
-    for name in ["bounce", "shapes"] {
+    for name in ["bounce", "shapes", "images"] {
         let mut e = open(name);
         let n = e.draw(0.0);
         assert_eq!(n, e.draw_list().len());

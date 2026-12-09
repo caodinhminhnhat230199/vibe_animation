@@ -34,6 +34,8 @@ pub enum Command {
         index: Option<usize>,
     },
     /// `W' = M·W` in artboard space for each id; expands to `set`s (see `transform.rs`).
+    /// An object whose parent is not posed (not in the preview's `nodes()`, e.g. on another
+    /// artboard) or has a singular world matrix is left unchanged; no parent = identity.
     Transform {
         ids: Vec<u32>,
         matrix: [f32; 6],
