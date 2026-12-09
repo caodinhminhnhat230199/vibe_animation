@@ -26,9 +26,12 @@ describe('pixels', () => {
     expect(countBeyond(px(255, 0, 0, 128), px(0, 0, 0, 128), 8)).toBe(1);
   });
   it('tolerance_rejects_bad_overrides', () => {
-    expect(tolerance('x', { x: { maxBeyondPermille: 9 } })).toEqual({ maxChannelDiff: 8, maxBeyondPermille: 9 });
-    expect(() => tolerance('x', { x: { maxBeyondPermile: 9 } as never, y: {} })).not.toThrow();
-    expect(() => tolerance('x', { x: { maxBeyondPermille: 'a' as never } })).toThrow();
+    const ok = { maxChannelDiff: 8, maxBeyondPermille: 9, reason: 'r' };
+    expect(tolerance('x', { x: ok })).toEqual({ maxChannelDiff: 8, maxBeyondPermille: 9 });
+    expect(tolerance('y', { x: ok })).toEqual(DEFAULT_TOLERANCE);
+    expect(() => tolerance('x', { x: { maxChannelDiff: 8, maxBeyondPermile: 9 } })).toThrow();
+    expect(() => tolerance('x', { x: { maxBeyondPermille: 9 } })).toThrow();
+    expect(() => tolerance('x', { x: { maxChannelDiff: 8, maxBeyondPermille: 'a' } })).toThrow();
     expect(() => tolerance('x', { x: { maxChannelDiff: undefined, maxBeyondPermille: NaN } })).toThrow();
   });
   it('pixels_passes', () => {

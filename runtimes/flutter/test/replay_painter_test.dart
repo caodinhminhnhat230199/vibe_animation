@@ -245,6 +245,45 @@ void main() {
     expect(calls.indexOf(#restore), -1);
     expect(calls.first, #save);
     expect(calls.last, #restoreToCount);
+    // getSaveCount answers 5 and two entries are open (save + layer).
+    final canvas = _SpyCanvas();
+    replay(
+      canvas,
+      Uint8List.fromList([0x03, 0x0d, 0x02, 0x0c, 0, 0, 0x80, 0x3f, 0]),
+      PathCache(),
+      VbieImageCache(),
+    );
+    expect(canvas.call(#restoreToCount).positionalArguments, [3]);
+  });
+
+  test('degenerate gradients fall back to the last sorted stop colour', () {
+    final stops = [(1.0, 0xffff0000), (0.0, 0xff0000ff)]; // sorted last = red
+    final cases = {
+      'linear length below threshold': (Bytes b) => b.linear(1, [0, 0, 0.00001, 0], stops),
+      'radial radius below threshold': (Bytes b) => b.radial(1, 0.00001, stops),
+    };
+    for (final MapEntry(key: name, value: op) in cases.entries) {
+      final canvas = _SpyCanvas();
+      replay(canvas, bytes((b) => op(b..rect(1, 0, 0, 10, 10))), PathCache(), VbieImageCache());
+      final paint = canvas.call(#drawPath).positionalArguments[1] as Paint;
+      expect(paint.shader, isNull, reason: name);
+      expect(paint.color, const Color(0xffff0000), reason: name);
+    }
+  });
+
+  test('equal stop positions keep wire order', () async {
+    final list = bytes(
+      (b) => b
+        ..rect(1, 0, 0, 100, 1)
+        ..linear(
+          1,
+          [0, 0, 100, 0],
+          [(0, 0xff000000), (0.5, 0xffff0000), (0.5, 0xff0000ff), (1, 0xffffffff)],
+        ),
+    );
+    final px = await render(100, 1, list, PathCache(), VbieImageCache());
+    expect(px[40 * 4], greaterThan(px[40 * 4 + 2])); // black to red before the tie
+    expect(px[60 * 4 + 2], greaterThan(px[60 * 4])); // blue to white after it
   });
 
   test('layers beyond MAX_LAYER_DEPTH act as save; opacity clamped, blend mapped', () {

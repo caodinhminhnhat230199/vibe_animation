@@ -121,8 +121,11 @@ void main() {
     );
     int paints() => boundary.debugSymmetricPaintCount + boundary.debugAsymmetricPaintCount;
     final before = paints();
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
-    await tester.pump();
+    // Decoding is real async work: poll with bounded retries instead of a fixed wait.
+    for (var i = 0; i < 100 && paints() <= before; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
     expect(paints(), greaterThan(before));
   }, skip: skip);
 }
