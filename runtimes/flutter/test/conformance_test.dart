@@ -78,24 +78,73 @@ void main() {
 
   for (final (dir, t) in cases) {
     test('$dir $t matches the reference', () async {
-      final codec = await instantiateImageCodec(
-        File('${goldenImg.path}/$dir/$t.png').readAsBytesSync(),
-      );
-      final (want, w, h) = await rgba((await codec.getNextFrame()).image);
-      codec.dispose();
-
-      final list = File('${fixtures.path}/golden/$dir/$t.bin').readAsBytesSync();
-      final paths = PathCache();
-      final images = VbieImageCache();
-      replay(Canvas(PictureRecorder()), list, paths, images); // defines paths, starts decodes
-      await images.ready;
-      final recorder = PictureRecorder();
-      replay(Canvas(recorder), list, paths, images);
-      final (got, _, _) = await rgba(await recorder.endRecording().toImage(w, h));
-
-      final tol = tolerance(dir);
-      final beyond = countBeyond(got, want, tol.maxChannelDiff);
-      expect(passes(beyond, w, h, tol), isTrue, reason: '$beyond pixels beyond');
+      final (beyond, ok) = await compare(dir, t);
+      expect(ok, isTrue, reason: '$beyond pixels beyond');
     });
   }
+
+  test('a missing image fails the images tolerance', () async {
+    // Every IMAGE dropped, then only IMAGE 2 (the 40 x 40 JPEG, the smallest).
+    for (final id in [null, 2]) {
+      final (_, ok) = await compare('images', 't0000', (b) => withoutImages(b, 'images/t0000', id));
+      expect(ok, isFalse, reason: '$id');
+    }
+  });
+}
+
+/// Replays `golden/<dir>/<t>.bin` (through [mutate]) per the render protocol and compares
+/// it with its image golden: (pixels beyond, passes).
+Future<(int, bool)> compare(String dir, String t, [Uint8List Function(Uint8List)? mutate]) async {
+  final codec = await instantiateImageCodec(
+    File('${goldenImg.path}/$dir/$t.png').readAsBytesSync(),
+  );
+  final (want, w, h) = await rgba((await codec.getNextFrame()).image);
+  codec.dispose();
+
+  var list = File('${fixtures.path}/golden/$dir/$t.bin').readAsBytesSync();
+  if (mutate != null) list = mutate(list);
+  final paths = PathCache();
+  final images = VbieImageCache();
+  replay(Canvas(PictureRecorder()), list, paths, images); // defines paths, starts decodes
+  await images.ready;
+  final recorder = PictureRecorder();
+  replay(Canvas(recorder), list, paths, images);
+  final (got, _, _) = await rgba(await recorder.endRecording().toImage(w, h));
+
+  final tol = tolerance(dir);
+  final beyond = countBeyond(got, want, tol.maxChannelDiff);
+  return (beyond, passes(beyond, w, h, tol));
+}
+
+/// [list] without its IMAGE commands (all, or those of image [id]), located from the `IMAGE` lines
+/// of `golden/<name>.txt`: each is opcode 0x0F, id u32, then x y w h opacity f32.
+Uint8List withoutImages(Uint8List list, String name, int? id) {
+  var out = list;
+  final lines = File('${fixtures.path}/golden/$name.txt').readAsLinesSync();
+  for (final line in lines.where((l) => l.startsWith('IMAGE '))) {
+    final f = line.split(' ').skip(1).map(double.parse).toList();
+    if (id != null && f[0] != id) continue;
+    final cmd = ByteData(25)
+      ..setUint8(0, 0x0f)
+      ..setUint32(1, f[0].toInt(), Endian.little);
+    for (var i = 1; i < 6; i++) {
+      cmd.setFloat32(1 + i * 4, f[i], Endian.little);
+    }
+    final pattern = cmd.buffer.asUint8List();
+    final at = _indexOf(out, pattern);
+    expect(at, isNonNegative, reason: line);
+    out = Uint8List.fromList([...out.sublist(0, at), ...out.sublist(at + 25)]);
+  }
+  return out;
+}
+
+int _indexOf(Uint8List hay, Uint8List needle) {
+  outer:
+  for (var i = 0; i + needle.length <= hay.length; i++) {
+    for (var j = 0; j < needle.length; j++) {
+      if (hay[i + j] != needle[j]) continue outer;
+    }
+    return i;
+  }
+  return -1;
 }

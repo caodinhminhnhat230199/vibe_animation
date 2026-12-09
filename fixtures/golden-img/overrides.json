@@ -20,8 +20,8 @@
     "reason": "The rotated image 1 border inside the 0.7 layer: tiny-skia draw_pixmap draws image edges aliased (reference alpha only 0 or 178, ADR-0004), Canvas2D smooths them (about 28 px per frame, diff 64-123); plus 2 isolated Skia anti-aliasing overshoot pixels on a curved fill and a round join, and ordinary edge coverage differences. Worst frame 13.9 permille."
   },
   "images": {
-    "maxChannelDiff": 8,
-    "maxBeyondPermille": 40,
-    "reason": "Skia (@napi-rs/canvas) bilinear sampling is quantized (about 1/16 weight steps) while tiny-skia's f32 bilinear is smooth, so interior pixels of the 20-40x upscaled 2x2 PNGs differ (max premultiplied diff 26, alpha identical, independent of imageSmoothingQuality; ADR-0004). Worst frame 36 permille."
+    "maxChannelDiff": 28,
+    "maxBeyondPermille": 5,
+    "reason": "Skia (@napi-rs/canvas) bilinear sampling is quantized (about 1/16 weight steps) while tiny-skia's f32 bilinear is smooth, so interior pixels of the 20-40x upscaled 2x2 PNGs differ by up to 26 (premultiplied, alpha identical, independent of imageSmoothingQuality; ADR-0004). maxChannelDiff 28 absorbs that with the default 5 permille, so a missing image (even the 40x40 JPEG, 31 permille) fails. Worst frame at 28: 0 permille (Web), 2.3 permille (Flutter t0250)."
   }
 }
