@@ -214,6 +214,10 @@ fn union(a: Option<Box4>, b: Box4) -> Box4 {
     })
 }
 
+/// `aabb` in artboard space, and `obb`: the single node's local box mapped by its world
+/// matrix (else the AABB with rotation 0). `rotation` is the angle of `corners[1] −
+/// corners[0]`; the box may be mirrored or skewed, so consumers take the axes from the
+/// corners, not from `rotation`.
 fn bounds(doc: &EditDocument, nodes: &[NodeView], ids: &HashSet<u32>, single: Option<u32>) -> Json {
     let under: Vec<&NodeView> = nodes
         .iter()

@@ -68,6 +68,9 @@ fn draw_matches_the_runtime_golden() {
         let n = e.draw(0.0);
         assert_eq!(n, e.draw_list().len());
         assert_eq!(e.draw_list(), golden(name), "{name}");
+        // A second draw of the same pose still stands alone.
+        e.draw(0.0);
+        assert_eq!(e.draw_list(), golden(name), "{name} again");
     }
 }
 

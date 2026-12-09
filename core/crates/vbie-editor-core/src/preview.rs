@@ -8,6 +8,8 @@ use vbie_runtime::{File, Fit, Instance, Viewport};
 pub(crate) struct Preview {
     dirty: bool,
     instance: Option<Instance>,
+    /// Bits of the time the instance was last posed at; `None` right after a rebuild.
+    posed: Option<u32>,
     /// The first artboard's own size, so the fit is identity and draws are in artboard units.
     view: Viewport,
 }
@@ -26,6 +28,7 @@ impl Preview {
         Preview {
             dirty: true,
             instance: None,
+            posed: None,
             view: Viewport {
                 width: 0.0,
                 height: 0.0,
@@ -38,13 +41,18 @@ impl Preview {
         self.dirty = true;
     }
 
-    /// The first artboard posed at its base values; `None` without an artboard.
-    // ponytail: full rebuild per change; incremental rebuild per artboard if drags on large files lag
+    /// The first artboard posed at its base values; `None` without an artboard. Seeks
+    /// only after a rebuild or when `time` changes.
+    // ponytail: full rebuild per change; incremental rebuild per artboard if drags on large files lag.
+    // DEFINE_IMAGE bytes are also re-sent on every frame; upgrade path = keep `images_sent`
+    // across rebuilds when the asset list is unchanged.
     pub(crate) fn instance(&mut self, doc: &Document, time: f32) -> Option<&mut Instance> {
         self.refresh(doc);
         let inst = self.instance.as_mut()?;
-        // Every seek resends the path and image definitions, so each draw list stands alone.
-        inst.seek(None, time);
+        if self.posed != Some(time.to_bits()) {
+            inst.seek(None, time);
+            self.posed = Some(time.to_bits());
+        }
         Some(inst)
     }
 
@@ -58,6 +66,7 @@ impl Preview {
                 fit: Fit::Contain,
             };
             self.instance = Instance::new(file, None, None).ok();
+            self.posed = None;
             self.dirty = false;
         }
     }
@@ -68,6 +77,8 @@ impl Preview {
         self.refresh(doc);
         let view = self.view;
         if let Some(inst) = self.instance(doc, time) {
+            // Resend every DEFINE_PATH (without regenerating the cache) so each list stands alone.
+            inst.invalidate_paths();
             inst.draw(view, out);
         }
     }
