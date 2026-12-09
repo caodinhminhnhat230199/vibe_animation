@@ -1,0 +1,77 @@
+//! Transactions and the undo/redo history (Calls 10 and 11).
+
+use crate::EditDocument;
+use crate::edit::{Undo, revert_step};
+use std::collections::{HashSet, VecDeque};
+
+/// Undo steps kept; the oldest is dropped beyond this.
+pub(crate) const MAX_STEPS: usize = 200;
+
+/// The undo records of an open transaction.
+#[derive(Debug, Default)]
+pub(crate) struct Transaction {
+    pub(crate) records: Vec<Undo>,
+    touched: HashSet<(u32, u16)>,
+}
+
+impl Transaction {
+    /// Drops a `Prop` record for an `(id, key)` already recorded, so undo restores the
+    /// value from before the transaction.
+    pub(crate) fn push(&mut self, u: Undo) {
+        if let Some(k) = u.prop_key()
+            && !self.touched.insert(k)
+        {
+            return;
+        }
+        self.records.push(u);
+    }
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct History {
+    undo: VecDeque<Vec<Undo>>,
+    redo: Vec<Vec<Undo>>,
+}
+
+impl History {
+    /// Records a new step: clears redo; an empty step is ignored.
+    pub(crate) fn push(&mut self, step: Vec<Undo>) {
+        if step.is_empty() {
+            return;
+        }
+        self.redo.clear();
+        self.keep(step);
+    }
+
+    pub(crate) fn undo(&mut self, doc: &mut EditDocument) -> bool {
+        let Some(step) = self.undo.pop_back() else {
+            return false;
+        };
+        self.redo.push(revert_step(doc, step));
+        true
+    }
+
+    pub(crate) fn redo(&mut self, doc: &mut EditDocument) -> bool {
+        let Some(step) = self.redo.pop() else {
+            return false;
+        };
+        let step = revert_step(doc, step);
+        self.keep(step);
+        true
+    }
+
+    pub(crate) fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
+    }
+
+    pub(crate) fn can_redo(&self) -> bool {
+        !self.redo.is_empty()
+    }
+
+    fn keep(&mut self, step: Vec<Undo>) {
+        if self.undo.len() == MAX_STEPS {
+            self.undo.pop_front();
+        }
+        self.undo.push_back(step);
+    }
+}

@@ -1,15 +1,15 @@
-//! Editor core: the edit document and its validated commands.
+//! Editor core: the edit document, its validated commands, transactions and history.
 
-// ponytail: the Editor (Task 4) is the first non-test caller of `resolve` and `edit`; drop these allows then.
-#[allow(dead_code)]
 mod command;
 mod doc;
-#[allow(dead_code)]
 mod edit;
+mod editor;
 mod error;
+mod history;
 
 pub use command::{Command, Key, NewObject, parse_commands};
 pub use doc::EditDocument;
+pub use editor::Editor;
 pub use error::EditError;
 
 // Declared layer dependencies that later tasks use.

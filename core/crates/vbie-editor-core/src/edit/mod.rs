@@ -73,6 +73,7 @@ pub(crate) fn revert(doc: &mut EditDocument, u: Undo) -> Undo {
             object: doc.remove(at),
         },
         Undo::Prop { id, key, old } => {
+            debug_assert!(doc.get(id).is_some(), "Prop record for missing object {id}");
             let Some(o) = doc.object_mut(id) else {
                 return Undo::Prop { id, key, old: None };
             };
@@ -129,6 +130,7 @@ fn set_parent(o: &mut Object, parent: Option<u32>) {
 }
 
 fn put(doc: &mut EditDocument, id: u32, key: u16, value: Option<Value>) -> Undo {
+    debug_assert!(doc.get(id).is_some(), "put on missing object {id}");
     let Some(o) = doc.object_mut(id) else {
         return Undo::Prop { id, key, old: None };
     };

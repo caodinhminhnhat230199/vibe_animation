@@ -160,16 +160,17 @@ fn every_object_round_trips_on_kitchen_sink() {
         let id = o.id();
         round_trip(&d, &format!(r#"{{"op":"delete","id":{id}}}"#));
         if [types::GROUP, types::SHAPE, types::IMAGE].contains(&o.type_key) {
-            round_trip(
+            let (set, _, _) = round_trip(
                 &d,
                 &format!(r#"{{"op":"set","id":{id},"key":"x","value":1.5}}"#),
             );
-            // No-ops where there is no name or the node is already first: exact all the same.
-            reverts_exactly(&d, &format!(r#"{{"op":"unset","id":{id},"key":"name"}}"#));
-            reverts_exactly(
-                &d,
-                &format!(r#"{{"op":"move","id":{id},"parentId":1,"index":0}}"#),
-            );
+            round_trip(&set, &format!(r#"{{"op":"unset","id":{id},"key":"x"}}"#));
+            let mv = format!(r#"{{"op":"move","id":{id},"parentId":1,"index":0}}"#);
+            if d.children(Some(1)).first() == Some(&id) {
+                reverts_exactly(&d, &mv);
+            } else {
+                round_trip(&d, &mv);
+            }
         }
     }
 }

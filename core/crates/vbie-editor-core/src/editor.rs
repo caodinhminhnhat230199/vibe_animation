@@ -1,0 +1,177 @@
+//! The `Editor` facade: one document, commands applied in atomic batches, transactions
+//! validated at commit, and an undo history.
+
+use crate::command::resolve;
+use crate::edit::{Undo, apply, revert_step};
+use crate::history::{History, Transaction};
+use crate::{Command, EditDocument, EditError};
+use vbie_format::{Document, Object, Property, Value, Version, from_bytes, validate};
+use vbie_schema::{props, types};
+
+#[derive(Debug)]
+pub struct Editor {
+    doc: EditDocument,
+    history: History,
+    tx: Option<Transaction>,
+    revision: u32,
+}
+
+impl Default for Editor {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Editor {
+    /// A document with one Artboard {id 1, name "Artboard", 400 × 400}.
+    pub fn new() -> Editor {
+        let p = |key, value| Property { key, value };
+        let board = Object {
+            type_key: types::ARTBOARD,
+            properties: vec![
+                p(props::ID, Value::Id(1)),
+                p(props::NAME, Value::String("Artboard".into())),
+                p(props::WIDTH, Value::Float(400.0)),
+                p(props::HEIGHT, Value::Float(400.0)),
+            ],
+        };
+        Self::with(Document {
+            min_runtime: Version { major: 1, minor: 0 },
+            objects: vec![board],
+        })
+    }
+
+    /// Reads a `.vbie` or `.vbie.json` file.
+    pub fn open(bytes: &[u8]) -> Result<Editor, EditError> {
+        let (doc, _) = from_bytes(bytes).map_err(EditError::BadFile)?;
+        Ok(Self::with(doc))
+    }
+
+    fn with(doc: Document) -> Editor {
+        Editor {
+            doc: EditDocument::new(doc),
+            history: History::default(),
+            tx: None,
+            revision: 0,
+        }
+    }
+
+    pub fn document(&self) -> &Document {
+        self.doc.document()
+    }
+
+    /// +1 (wrapping) on every document change.
+    pub fn revision(&self) -> u32 {
+        self.revision
+    }
+
+    /// Applies a batch atomically: a failing command reverts the whole batch. Outside a
+    /// transaction the batch is its own transaction (validated, one undo step).
+    /// Returns the ids of the `create` commands, in order.
+    pub fn apply(&mut self, cmds: &[Command]) -> Result<Vec<u32>, EditError> {
+        let mut created = Vec::new();
+        let mut records = Vec::new();
+        for cmd in cmds {
+            match resolve(&self.doc, cmd) {
+                Ok(r) => records.extend(apply(&mut self.doc, r, &mut created)),
+                Err(e) => {
+                    revert_step(&mut self.doc, records);
+                    return Err(e);
+                }
+            }
+        }
+        if records.is_empty() {
+            return Ok(created);
+        }
+        match &mut self.tx {
+            Some(tx) => records.into_iter().for_each(|u| tx.push(u)),
+            None => {
+                let mut tx = Transaction::default();
+                records.into_iter().for_each(|u| tx.push(u));
+                if let Err(e) = self.check() {
+                    revert_step(&mut self.doc, tx.records);
+                    return Err(e);
+                }
+                self.history.push(tx.records);
+            }
+        }
+        self.bump();
+        Ok(created)
+    }
+
+    pub fn begin(&mut self) -> Result<(), EditError> {
+        if self.tx.is_some() {
+            return Err(EditError::TransactionOpen);
+        }
+        self.tx = Some(Transaction::default());
+        Ok(())
+    }
+
+    /// Validates the document; on error the transaction rolls back and `Invalid` is returned.
+    pub fn commit(&mut self) -> Result<(), EditError> {
+        let tx = self.tx.take().ok_or(EditError::NoTransaction)?;
+        if let Err(e) = self.check() {
+            self.revert(tx.records);
+            return Err(e);
+        }
+        self.history.push(tx.records);
+        Ok(())
+    }
+
+    pub fn rollback(&mut self) -> Result<(), EditError> {
+        let tx = self.tx.take().ok_or(EditError::NoTransaction)?;
+        self.revert(tx.records);
+        Ok(())
+    }
+
+    pub fn undo(&mut self) -> Result<bool, EditError> {
+        self.closed()?;
+        let done = self.history.undo(&mut self.doc);
+        if done {
+            self.bump();
+        }
+        Ok(done)
+    }
+
+    pub fn redo(&mut self) -> Result<bool, EditError> {
+        self.closed()?;
+        let done = self.history.redo(&mut self.doc);
+        if done {
+            self.bump();
+        }
+        Ok(done)
+    }
+
+    pub fn can_undo(&self) -> bool {
+        self.history.can_undo()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        self.history.can_redo()
+    }
+
+    fn closed(&self) -> Result<(), EditError> {
+        match self.tx {
+            Some(_) => Err(EditError::TransactionOpen),
+            None => Ok(()),
+        }
+    }
+
+    // ponytail: validates a clone (O(n) per commit) so `validate` can never desync history
+    fn check(&self) -> Result<(), EditError> {
+        validate(&mut self.doc.document().clone())
+            .map(drop)
+            .map_err(EditError::Invalid)
+    }
+
+    fn revert(&mut self, records: Vec<Undo>) {
+        if !records.is_empty() {
+            revert_step(&mut self.doc, records);
+            self.bump();
+        }
+    }
+
+    fn bump(&mut self) {
+        self.revision = self.revision.wrapping_add(1);
+    }
+}
