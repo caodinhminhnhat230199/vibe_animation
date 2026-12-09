@@ -153,3 +153,16 @@ describe('VbiePlayer ticker', () => {
     expect(h.stops).toBe(3);
   });
 });
+
+describe('VbiePlayer destroyed mid-frame', () => {
+  it('destroyed_player_is_not_advanced_by_a_later_tick', async () => {
+    const a = await make();
+    const b = await make();
+    h.ticks[1](0.016); // B ticks once while alive
+    const draws = h.drawCalls;
+    b.destroy();
+    h.ticks[1](0.016); // snapshot still calls B's tick
+    expect(h.drawCalls).toBe(draws);
+    a.destroy();
+  });
+});

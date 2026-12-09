@@ -109,6 +109,7 @@ export class VbiePlayer {
   }
 
   private tick(dt: number): void {
+    if (this.destroyed) return; // destroyed by an earlier subscriber in the same frame
     if (this.instance.advance(dt)) this.dirty = true;
     this.render();
   }

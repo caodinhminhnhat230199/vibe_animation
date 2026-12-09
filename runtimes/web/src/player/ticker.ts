@@ -28,7 +28,13 @@ export class Ticker {
     for (const s of [...this.subs]) {
       const dt = s.last === undefined ? 0 : Math.min(Math.max((t - s.last) / 1000, 0), 0.1);
       s.last = t;
-      s.tick(dt);
+      try {
+        s.tick(dt);
+      } catch (e) {
+        queueMicrotask(() => {
+          throw e; // report without starving the other subscribers
+        });
+      }
     }
   };
 }

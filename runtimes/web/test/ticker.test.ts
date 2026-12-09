@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Ticker } from '../src/player/ticker';
 
 function fake() {
@@ -79,5 +79,21 @@ describe('Ticker', () => {
     expect(b).toEqual([]);
     frame(1016);
     expect(b).toEqual([0]);
+  });
+
+  it('a_throwing_subscriber_does_not_starve_the_next_and_is_reported', () => {
+    const reported: (() => void)[] = [];
+    vi.stubGlobal('queueMicrotask', (f: () => void) => reported.push(f));
+    const { t, frame } = fake();
+    const b: number[] = [];
+    t.add(() => {
+      throw new Error('boom');
+    });
+    t.add((dt) => b.push(dt));
+    expect(() => frame(1000)).not.toThrow();
+    expect(b).toHaveLength(1);
+    expect(reported).toHaveLength(1);
+    expect(reported[0]).toThrow('boom');
+    vi.unstubAllGlobals();
   });
 });

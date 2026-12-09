@@ -1,13 +1,15 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { drawListView, ensureWasm, WasmFile, WasmInstance } from '../src/bridge/wasm';
 import { debugDump, decode } from '../src/render/decode';
 
 const fixtures = new URL('../../../fixtures/', import.meta.url);
 const wasmUrl = new URL('../src/wasm/vbie_wasm_bg.wasm', import.meta.url);
+const built = existsSync(wasmUrl) && existsSync(new URL('../src/wasm/vbie_wasm.js', import.meta.url));
+const load = () => import('../src/bridge/wasm'); // only imported when the build exists
 
-describe.skipIf(!existsSync(wasmUrl))('drawListView', () => {
+describe.skipIf(!built)('drawListView', () => {
   it('view_matches_golden_and_decode_survives_next_draw', async () => {
+    const { drawListView, ensureWasm, WasmFile, WasmInstance } = await load();
     await ensureWasm(readFileSync(wasmUrl));
     const file = WasmFile.load(readFileSync(new URL('bounce.vbie.json', fixtures)));
     const inst = new WasmInstance(file, undefined, undefined);
@@ -23,6 +25,7 @@ describe.skipIf(!existsSync(wasmUrl))('drawListView', () => {
   });
 
   it('memory_growth_between_calls_never_reuses_a_stale_view', async () => {
+    const { drawListView, ensureWasm, WasmFile, WasmInstance } = await load();
     await ensureWasm(readFileSync(wasmUrl));
     const file = WasmFile.load(readFileSync(new URL('bounce.vbie.json', fixtures)));
     const inst = new WasmInstance(file, undefined, undefined);

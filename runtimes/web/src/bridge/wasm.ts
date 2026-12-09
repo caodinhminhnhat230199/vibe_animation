@@ -20,7 +20,8 @@ export function ensureWasm(input?: InitInput): Promise<void> {
  */
 export function drawListView(inst: WasmInstance, width: number, height: number, fit: number): Uint8Array {
   const len = inst.draw(width, height, fit);
-  return new Uint8Array(wasmMemory().buffer, inst.draw_list_ptr(), len);
+  const ptr = inst.draw_list_ptr();
+  return new Uint8Array(wasmMemory().buffer, ptr, len);
 }
 
 function wasmMemory(): WebAssembly.Memory {

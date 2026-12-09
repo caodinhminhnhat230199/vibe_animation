@@ -61,8 +61,8 @@ impl WasmInstance {
         self.out.as_bytes().len()
     }
 
-    /// Address of the buffer filled by `draw` in WASM linear memory. Valid until the next call
-    /// on this instance (ADR-0005); safe Rust, the JS side builds the view.
+    /// Address of the buffer filled by `draw` in WASM linear memory. Valid only until the next call
+    /// into WASM of any kind (ADR-0005); safe Rust, the JS side builds the view.
     pub fn draw_list_ptr(&self) -> usize {
         self.out.as_bytes().as_ptr() as usize
     }
