@@ -71,3 +71,7 @@ impl EditDocument {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "doc_tests.rs"]
+mod tests;

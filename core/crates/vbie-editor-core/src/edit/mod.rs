@@ -1,0 +1,198 @@
+//! Applies resolved commands to the document and records their exact inverses
+//! as flat-list records (Call 9), so undo restores the `Document` exactly.
+
+use crate::EditDocument;
+use crate::command::Resolved;
+use vbie_format::{Object, Property, Value};
+use vbie_schema::{Kind, prop_def, props};
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Undo {
+    /// Re-insert a removed object.
+    Insert { at: usize, object: Object },
+    /// Remove an inserted object.
+    Remove { at: usize },
+    /// Put the old property back at its index, or remove the key when `None`.
+    Prop {
+        id: u32,
+        key: u16,
+        old: Option<(usize, Value)>,
+    },
+}
+
+impl Undo {
+    /// The `(id, key)` a `Prop` record restores, for coalescing.
+    pub(crate) fn prop_key(&self) -> Option<(u32, u16)> {
+        match self {
+            Undo::Prop { id, key, .. } => Some((*id, *key)),
+            _ => None,
+        }
+    }
+}
+
+/// Applies a resolved command; returns its inverse records in application order.
+pub(crate) fn apply(doc: &mut EditDocument, r: Resolved, created: &mut Vec<u32>) -> Vec<Undo> {
+    match r {
+        Resolved::Create { object, index } => {
+            let at = place(doc, object.parent_id(), index);
+            created.push(object.id());
+            doc.insert(at, object);
+            vec![Undo::Remove { at }]
+        }
+        Resolved::Delete { id } => delete(doc, id),
+        Resolved::Put { id, key, value } => vec![put(doc, id, key, value)],
+        Resolved::Move { id, parent, index } => {
+            let Some(from) = doc.position(id) else {
+                return Vec::new();
+            };
+            let original = doc.remove(from);
+            let mut moved = original.clone();
+            set_parent(&mut moved, parent);
+            let to = place(doc, parent, index);
+            doc.insert(to, moved);
+            vec![
+                Undo::Insert {
+                    at: from,
+                    object: original,
+                },
+                Undo::Remove { at: to },
+            ]
+        }
+    }
+}
+
+/// Reverts one record; returns the record that re-applies it.
+pub(crate) fn revert(doc: &mut EditDocument, u: Undo) -> Undo {
+    match u {
+        Undo::Insert { at, object } => {
+            doc.insert(at, object);
+            Undo::Remove { at }
+        }
+        Undo::Remove { at } => Undo::Insert {
+            at,
+            object: doc.remove(at),
+        },
+        Undo::Prop { id, key, old } => {
+            let Some(o) = doc.object_mut(id) else {
+                return Undo::Prop { id, key, old: None };
+            };
+            let current = o
+                .properties
+                .iter()
+                .position(|p| p.key == key)
+                .map(|i| (i, o.properties.remove(i).value));
+            if let Some((i, value)) = old {
+                let i = i.min(o.properties.len());
+                o.properties.insert(i, Property { key, value });
+            }
+            Undo::Prop {
+                id,
+                key,
+                old: current,
+            }
+        }
+    }
+}
+
+/// Reverts a step back to front; the result is the opposite step.
+pub(crate) fn revert_step(doc: &mut EditDocument, step: Vec<Undo>) -> Vec<Undo> {
+    step.into_iter().rev().map(|u| revert(doc, u)).collect()
+}
+
+/// Flat position for a new child of `parent` at sibling `index` (Call 6).
+fn place(doc: &EditDocument, parent: Option<u32>, index: Option<usize>) -> usize {
+    index
+        .and_then(|i| doc.children(parent).get(i).copied())
+        .and_then(|sibling| doc.position(sibling))
+        .unwrap_or(doc.document().objects.len())
+}
+
+fn set_parent(o: &mut Object, parent: Option<u32>) {
+    let at = o.properties.iter().position(|p| p.key == props::PARENT_ID);
+    match (at, parent) {
+        (Some(i), Some(p)) => o.properties[i].value = Value::Id(p),
+        (Some(i), None) => {
+            o.properties.remove(i);
+        }
+        (None, Some(p)) => {
+            let i = usize::from(!o.properties.is_empty()); // after `id`, as `create` does
+            o.properties.insert(
+                i,
+                Property {
+                    key: props::PARENT_ID,
+                    value: Value::Id(p),
+                },
+            );
+        }
+        (None, None) => {}
+    }
+}
+
+fn put(doc: &mut EditDocument, id: u32, key: u16, value: Option<Value>) -> Undo {
+    let Some(o) = doc.object_mut(id) else {
+        return Undo::Prop { id, key, old: None };
+    };
+    let at = o.properties.iter().position(|p| p.key == key);
+    let old = match (at, value) {
+        (Some(i), Some(v)) => Some((i, std::mem::replace(&mut o.properties[i].value, v))),
+        (Some(i), None) => Some((i, o.properties.remove(i).value)),
+        (None, Some(v)) => {
+            o.properties.push(Property { key, value: v });
+            None
+        }
+        (None, None) => None,
+    };
+    Undo::Prop { id, key, old }
+}
+
+/// Deletes `id`, its descendants and every object that requires a deleted one (Call 7).
+fn delete(doc: &mut EditDocument, id: u32) -> Vec<Undo> {
+    let objects = &doc.document().objects;
+    let mut gone = vec![false; objects.len()];
+    let mut deleted = std::collections::HashSet::from([id]);
+    // ponytail: passes until stable, O(n * chain length); file order usually settles it in one
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for (i, o) in objects.iter().enumerate() {
+            if gone[i] {
+                continue;
+            }
+            // `id` and `parentId` are required id properties too: this catches the object
+            // itself, its descendants and objects holding a required reference.
+            let hit = o.properties.iter().any(|p| {
+                matches!(p.value, Value::Id(t) if deleted.contains(&t))
+                    && prop_def(p.key).is_some_and(|d| d.required)
+            });
+            if hit {
+                gone[i] = true;
+                deleted.insert(o.id());
+                changed = true;
+            }
+        }
+    }
+    // Optional references held by survivors are unset first.
+    let mut unsets = Vec::new();
+    for (_, o) in objects.iter().enumerate().filter(|(i, _)| !gone[*i]) {
+        for p in &o.properties {
+            let optional_ref = prop_def(p.key).is_some_and(|d| d.kind == Kind::Id && !d.required);
+            if optional_ref && matches!(p.value, Value::Id(t) if deleted.contains(&t)) {
+                unsets.push((o.id(), p.key));
+            }
+        }
+    }
+    let mut undo: Vec<Undo> = unsets
+        .into_iter()
+        .map(|(oid, key)| put(doc, oid, key, None))
+        .collect();
+    for at in (0..gone.len()).rev().filter(|&i| gone[i]) {
+        undo.push(Undo::Insert {
+            at,
+            object: doc.remove(at),
+        });
+    }
+    undo
+}
+
+#[cfg(test)]
+mod tests;
