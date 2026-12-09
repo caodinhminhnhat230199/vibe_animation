@@ -1,23 +1,9 @@
-//! Clips (Call 12): artboard-space node transforms and clip matrices relative to the CTM.
+//! Clips (Call 12): clip matrices relative to the CTM.
 
 use vbie_draw::{FillRule, Mat2D};
 
 use super::{Frame, finite};
-use crate::model::artboard::ArtboardDef;
-use crate::model::scene::{ClipDef, local_matrix};
-
-/// Artboard-space transform (fit excluded) of every node, `board.nodes` order.
-pub(super) fn world_transforms(board: &ArtboardDef, floats: &[f32]) -> Vec<Mat2D> {
-    let mut out = vec![Mat2D::IDENTITY; board.nodes.len()];
-    let mut stack: Vec<(usize, Mat2D)> =
-        board.roots.iter().map(|&r| (r, Mat2D::IDENTITY)).collect();
-    while let Some((i, parent)) = stack.pop() {
-        let n = &board.nodes[i];
-        out[i] = parent * local_matrix(floats, &n.transform);
-        stack.extend(n.children.iter().map(|&c| (c, out[i])));
-    }
-    out
-}
+use crate::model::scene::ClipDef;
 
 impl Frame<'_> {
     /// `(path id, rule, W⁻¹·S)` per clip, where `world` is `W` of the clipped node

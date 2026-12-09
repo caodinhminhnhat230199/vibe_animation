@@ -14,4 +14,4 @@ mod path_cache;
 pub use error::RuntimeError;
 pub use file::File;
 pub use fit::{Fit, Viewport, fit_matrix};
-pub use instance::Instance;
+pub use instance::{Instance, NodeView};

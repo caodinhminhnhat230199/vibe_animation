@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use vbie_schema::{Kind, PROPS, prop_def, props, type_def};
 
 use crate::error::FormatError;
-use crate::model::{Document, LoadReport, Object, Value};
+use crate::model::{Document, LoadReport, MAX_OBJECTS, Object, Value};
 
 /// Id-valued properties other than the object's own `id`: `parentId` and references.
 fn refs(o: &Object) -> impl Iterator<Item = (u16, u32)> + '_ {
@@ -17,6 +17,27 @@ fn refs(o: &Object) -> impl Iterator<Item = (u16, u32)> + '_ {
 
 fn is_required(key: u16) -> bool {
     prop_def(key).is_some_and(|d| d.required)
+}
+
+/// Validates a document built in memory (editors never pass through a reader):
+/// object count, float finiteness, then the structural checks of the readers.
+pub fn validate(doc: &mut Document) -> Result<LoadReport, FormatError> {
+    if doc.objects.len() > MAX_OBJECTS {
+        return Err(FormatError::TooManyObjects(doc.objects.len()));
+    }
+    for o in &doc.objects {
+        for p in &o.properties {
+            if matches!(p.value, Value::Float(f) if !f.is_finite()) {
+                return Err(FormatError::InvalidNumber {
+                    id: o.id(),
+                    field: prop_def(p.key).map_or("", |d| d.name),
+                });
+            }
+        }
+    }
+    let mut report = LoadReport::default();
+    check(doc, &mut report, &[])?;
+    Ok(report)
 }
 
 /// Order: duplicate ids, drop orphans, missing parents/references, cycles, required

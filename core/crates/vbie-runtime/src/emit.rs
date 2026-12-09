@@ -10,8 +10,7 @@ mod clip;
 
 use crate::model::artboard::ArtboardDef;
 use crate::model::paint::{PaintKind, PaintSource, StopDef};
-use crate::model::scene::{NodeKind, local_matrix};
-use clip::world_transforms;
+use crate::model::scene::{NodeKind, local_matrix, world_transforms};
 
 /// Current animated values and generated paths of one instance.
 struct Frame<'a> {

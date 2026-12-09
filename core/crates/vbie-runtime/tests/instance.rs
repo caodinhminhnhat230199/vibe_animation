@@ -249,3 +249,134 @@ fn jpeg_asset_is_emitted_without_exif() {
     ];
     assert_eq!(bytes, want);
 }
+
+const GOLDEN: &str = "../../../fixtures/golden/bounce";
+
+fn golden(name: &str) -> Vec<u8> {
+    std::fs::read(format!(
+        "{}/{GOLDEN}/{name}.bin",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap()
+}
+
+fn draw_bytes(i: &mut Instance) -> Vec<u8> {
+    let mut e = Encoder::new();
+    i.draw(VIEW, &mut e);
+    e.as_bytes().to_vec()
+}
+
+#[test]
+fn from_document_draws_like_from_bytes() {
+    let doc = vbie_format::from_bytes(FIXTURE).unwrap().0;
+    let mut i = Instance::new(Arc::new(File::from_document(&doc)), None, None).unwrap();
+    assert_eq!(draw_bytes(&mut i), golden("t0000"));
+}
+
+#[test]
+fn seek_matches_advance() {
+    let mut i = instance();
+    assert!(i.seek(Some(0), 0.5));
+    assert_eq!(draw_bytes(&mut i), golden("t0500"));
+    assert!(i.seek(Some(0), 5.0));
+    assert_eq!(draw_bytes(&mut i), golden("t1000"));
+    assert!(i.seek(Some(0), f32::NAN));
+    assert_eq!(draw_bytes(&mut i), golden("t0000"));
+    assert!(!i.seek(Some(1), 0.0));
+}
+
+#[test]
+fn seek_none_is_the_base_pose() {
+    let json = br##"{"format":"vbie","version":{"major":1,"minor":0},"objects":[
+        {"type":"Artboard","id":1,"name":"A","width":10,"height":10},
+        {"type":"Shape","id":2,"parentId":1,"x":10},
+        {"type":"Rect","id":3,"parentId":2,"width":4,"height":4},
+        {"type":"Animation","id":6,"name":"Move","duration":1.0,"loop":"oneShot"},
+        {"type":"KeyedProperty","id":8,"parentId":6,"objectId":2,"property":"x"},
+        {"type":"Keyframe","id":9,"parentId":8,"time":0,"value":50},
+        {"type":"Keyframe","id":10,"parentId":8,"time":1,"value":100}]}"##;
+    let mut i = Instance::new(Arc::new(File::from_json(json).unwrap()), None, None).unwrap();
+    assert_eq!(i.nodes()[0].world.0[4], 50.0);
+    assert!(i.seek(None, 0.7));
+    assert_eq!(i.nodes()[0].world.0[4], 10.0);
+}
+
+fn views(name: &str) -> Vec<(u32, Vec<f32>)> {
+    let path = format!(
+        "{}/../../../fixtures/{name}.vbie.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let file = File::from_json(&std::fs::read(path).unwrap()).unwrap();
+    let i = Instance::new(Arc::new(file), None, None).unwrap();
+    i.nodes()
+        .iter()
+        .map(|n| (n.id, n.world.0.to_vec()))
+        .collect()
+}
+
+#[test]
+fn nodes_report_world_geometry_and_paint() {
+    let i = instance();
+    let n = i.nodes();
+    assert_eq!(n.len(), 1);
+    assert_eq!(n[0].id, 2);
+    assert_eq!(n[0].world.0, [1., 0., 0., 1., 100., 40.]);
+    assert_eq!(
+        n[0].geometry.as_deref(),
+        Some(&vbie_draw::Path::rect(100., 50.))
+    );
+    assert_eq!(n[0].fill, Some(vbie_draw::FillRule::NonZero));
+    assert_eq!(n[0].stroke, 0.0);
+
+    let ids = |name| views(name).iter().map(|v| v.0).collect::<Vec<_>>();
+    assert_eq!(ids("groups"), [2, 3, 4, 8, 9, 13, 17, 18, 22, 26, 27]);
+    let g = views("groups");
+    assert_eq!(g.iter().find(|v| v.0 == 13).unwrap().1[4..], [320., 100.]);
+    let file = File::from_json(
+        &std::fs::read(format!(
+            "{}/../../../fixtures/groups.vbie.json",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    let i = Instance::new(Arc::new(file), None, None).unwrap();
+    for n in i.nodes() {
+        assert_eq!(
+            n.geometry.is_none(),
+            [2, 3, 8, 17, 26].contains(&n.id),
+            "{}",
+            n.id
+        );
+    }
+
+    let file = File::from_json(
+        &std::fs::read(format!(
+            "{}/../../../fixtures/images.vbie.json",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    let i = Instance::new(Arc::new(file), None, None).unwrap();
+    let img = i.nodes().into_iter().find(|n| n.id == 3).unwrap();
+    assert_eq!(
+        img.geometry.as_deref(),
+        Some(&vbie_draw::Path::rect(80., 80.))
+    );
+    assert_eq!(img.world.0[4..], [60., 80.]);
+
+    let file = File::from_json(
+        &std::fs::read(format!(
+            "{}/../../../fixtures/shapes.vbie.json",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    let i = Instance::new(Arc::new(file), None, None).unwrap();
+    assert_eq!(
+        i.nodes().into_iter().find(|n| n.id == 18).unwrap().stroke,
+        4.0
+    );
+}

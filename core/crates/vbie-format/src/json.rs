@@ -340,7 +340,7 @@ fn convert(
         if value.get() == "null" {
             continue;
         }
-        match parse_value(def, value.get(), id)? {
+        match value_from_json(def, value.get(), id)? {
             Some(value) => properties.push(Property {
                 key: def.key,
                 value,
@@ -361,8 +361,9 @@ fn convert(
     }))
 }
 
-/// `None` when a property-name value names a property this runtime does not know.
-fn parse_value(def: &PropDef, text: &str, id: u32) -> Result<Option<Value>, FormatError> {
+/// Parses one value in `.vbie.json` syntax; `None` when a property-name value names a
+/// property this runtime does not know.
+pub fn value_from_json(def: &PropDef, text: &str, id: u32) -> Result<Option<Value>, FormatError> {
     let bad = || FormatError::BadValue {
         id,
         field: def.name,
@@ -448,6 +449,13 @@ pub fn write_json(doc: &Document) -> String {
 fn push_str_lit(out: &mut String, s: &str) {
     // Serializing a &str cannot fail.
     out.push_str(&serde_json::to_string(s).unwrap_or_default());
+}
+
+/// Renders one value in `.vbie.json` syntax.
+pub fn value_to_json(def: &PropDef, value: &Value) -> String {
+    let mut out = String::new();
+    push_value(&mut out, def, value);
+    out
 }
 
 fn push_value(out: &mut String, def: &PropDef, v: &Value) {

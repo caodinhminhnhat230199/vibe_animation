@@ -1,14 +1,30 @@
 //! A playable copy of one artboard: animated values plus draw-list emission.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
-use vbie_draw::Encoder;
+use vbie_draw::{Encoder, FillRule, Mat2D, Path};
 
 use crate::animation::{AnimationPlayer, KeyValue, Target};
 use crate::emit::draw_scene;
 use crate::fit::{Viewport, fit_matrix};
+use crate::model::paint::PaintKind;
+use crate::model::scene::{NodeKind, world_transforms};
 use crate::path_cache::PathCache;
 use crate::{File, RuntimeError};
+
+/// One Group, Shape or Image of the artboard, as the editor sees it.
+pub struct NodeView<'a> {
+    pub id: u32,
+    /// Artboard space, fit excluded; always finite.
+    pub world: Mat2D,
+    /// Shape: base path (`None` when empty); Image: its centered rect; Group: `None`.
+    pub geometry: Option<Cow<'a, Path>>,
+    /// Rule of the Shape's first Fill.
+    pub fill: Option<FillRule>,
+    /// Largest positive finite Stroke thickness, else 0.
+    pub stroke: f32,
+}
 
 pub struct Instance {
     file: Arc<File>,
@@ -109,6 +125,82 @@ impl Instance {
     pub fn invalidate_paths(&mut self) {
         self.paths.invalidate();
         self.images_sent = false;
+    }
+
+    /// Poses the artboard at `time` (clamped to the animation, NaN = 0) of
+    /// `animation`, or at the base values for `None`. `false`, with nothing
+    /// changed, when the index is out of range.
+    pub fn seek(&mut self, animation: Option<usize>, time: f32) -> bool {
+        let board = &self.file.artboards[self.artboard];
+        if animation.is_some_and(|a| a >= board.animations.len()) {
+            return false;
+        }
+        self.floats.clone_from(&board.slots.floats);
+        self.colors.clone_from(&board.slots.colors);
+        self.animation = animation;
+        self.player = animation.map(|a| {
+            let d = &board.animations[a];
+            let mut p = AnimationPlayer::new(d.duration, d.loop_mode);
+            p.seek(time);
+            p
+        });
+        let props = animation.map_or(&[][..], |a| &board.animations[a].props);
+        self.paths = PathCache::new(&board.paths, &self.floats, props);
+        self.images_sent = false;
+        self.apply_animation();
+        true
+    }
+
+    /// Group, Shape and Image nodes in draw order (depth-first, file order).
+    /// Nodes with a non-finite world matrix are skipped.
+    pub fn nodes(&self) -> Vec<NodeView<'_>> {
+        let board = &self.file.artboards[self.artboard];
+        let worlds = world_transforms(board, &self.floats);
+        let mut out = Vec::new();
+        let mut stack: Vec<usize> = board.roots.iter().rev().copied().collect();
+        while let Some(i) = stack.pop() {
+            let n = &board.nodes[i];
+            stack.extend(n.children.iter().rev());
+            let world = worlds[i];
+            if !world.0.iter().all(|v| v.is_finite()) {
+                continue;
+            }
+            let (mut geometry, mut fill, mut stroke) = (None, None, 0.0_f32);
+            match &n.kind {
+                NodeKind::Group => {}
+                NodeKind::Shape(s) => {
+                    let p = &self.paths.paths()[s.path];
+                    geometry = (!p.verbs.is_empty()).then_some(Cow::Borrowed(p));
+                    for paint in &s.paints {
+                        match paint.kind {
+                            PaintKind::Fill(rule) => {
+                                fill = fill.or(Some(rule));
+                            }
+                            PaintKind::Stroke { thickness, .. } => {
+                                let t = self.floats[thickness];
+                                if t.is_finite() && t > stroke {
+                                    stroke = t;
+                                }
+                            }
+                        }
+                    }
+                }
+                NodeKind::Image { width, height, .. } => {
+                    let (w, h) = (self.floats[*width], self.floats[*height]);
+                    if w.is_finite() && h.is_finite() {
+                        geometry = Some(Cow::Owned(Path::rect(w, h)));
+                    }
+                }
+            }
+            out.push(NodeView {
+                id: n.id,
+                world,
+                geometry,
+                fill,
+                stroke,
+            });
+        }
+        out
     }
 
     fn apply_animation(&mut self) {

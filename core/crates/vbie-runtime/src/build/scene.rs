@@ -86,6 +86,7 @@ impl<'a> SceneBuilder<'a> {
             (NodeKind::Shape(shape), Vec::new(), drawables)
         };
         self.nodes.push(NodeDef {
+            id: o.id(),
             transform,
             children,
             drawables,

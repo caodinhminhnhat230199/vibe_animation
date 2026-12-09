@@ -10,9 +10,10 @@ mod model;
 mod varuint;
 
 pub use binary::{read_binary, write_binary};
+pub use check::validate;
 pub use color::parse_color;
 pub use error::FormatError;
-pub use json::{read_json, write_json};
+pub use json::{read_json, value_from_json, value_to_json, write_json};
 pub use model::{Document, LoadReport, MAX_BYTES, MAX_OBJECTS, Object, Property, Value, Version};
 
 /// Reads either encoding, detected from the first bytes.

@@ -24,6 +24,16 @@ impl AnimationPlayer {
         self.time
     }
 
+    /// Jumps to `t` clamped to `[0, duration]` (NaN gives 0), playing forward.
+    pub fn seek(&mut self, t: f32) {
+        self.time = if t > 0.0 {
+            t.min(self.duration.max(0.0))
+        } else {
+            0.0
+        };
+        self.direction = 1.0;
+    }
+
     /// Advances by `dt` seconds. Negative, NaN or infinite `dt` is ignored.
     /// Returns true if `time` changed.
     pub fn advance(&mut self, dt: f32) -> bool {

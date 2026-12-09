@@ -21,13 +21,18 @@ impl File {
 
     /// Parses `.vbie` binary or `.vbie.json` bytes (auto-detected).
     pub fn from_bytes(bytes: &[u8]) -> Result<File, RuntimeError> {
-        let objs = vbie_format::from_bytes(bytes)?.0.objects;
-        let (assets, rejected_images) = build::assets(&objs);
-        Ok(File {
-            artboards: build::artboards(&objs),
+        Ok(Self::from_document(&vbie_format::from_bytes(bytes)?.0))
+    }
+
+    /// Builds from a valid in-memory document; objects that miss their parent or
+    /// reference are skipped, as in `from_bytes`.
+    pub fn from_document(doc: &vbie_format::Document) -> File {
+        let (assets, rejected_images) = build::assets(&doc.objects);
+        File {
+            artboards: build::artboards(&doc.objects),
             assets,
             rejected_images,
-        })
+        }
     }
 
     pub fn artboard_size(&self, index: usize) -> Option<(f32, f32)> {

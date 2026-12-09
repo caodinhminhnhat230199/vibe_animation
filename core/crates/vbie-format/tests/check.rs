@@ -1,8 +1,11 @@
 #![allow(clippy::unwrap_used)] // helpers below are not #[test] fns
 
-use vbie_format::{Document, Object, Property, Value, Version};
-use vbie_format::{FormatError, from_bytes, read_binary, read_json, write_binary};
-use vbie_schema::{props, types};
+use vbie_format::{Document, LoadReport, Object, Property, Value, Version};
+use vbie_format::{
+    FormatError, from_bytes, read_binary, read_json, validate, value_from_json, value_to_json,
+    write_binary,
+};
+use vbie_schema::{prop_by_name, props, types};
 
 const LEGACY: &str = include_str!("../../../../fixtures/legacy/bounce-0.1.vbie.json");
 const BOARD: &str = r#"{"type":"Artboard","id":1,"width":10,"height":10}"#;
@@ -251,4 +254,84 @@ fn binary_drops_children_of_unknown_type() {
     assert_eq!(d.objects.len(), 1);
     assert_eq!(d.objects[0].type_key, types::ARTBOARD);
     assert_eq!((r.unknown_types, r.dropped_objects), (1, 2));
+}
+
+fn bounce_doc() -> Document {
+    from_bytes(include_bytes!("../../../../fixtures/bounce.vbie.json"))
+        .unwrap()
+        .0
+}
+
+fn obj(type_key: u16, id: u32) -> Object {
+    Object {
+        type_key,
+        properties: vec![Property {
+            key: props::ID,
+            value: Value::Id(id),
+        }],
+    }
+}
+
+#[test]
+fn validate_checks_count_finiteness_and_structure() {
+    let mut d = bounce_doc();
+    assert_eq!(validate(&mut d), Ok(LoadReport::default()));
+
+    let mut d = bounce_doc();
+    d.objects
+        .iter_mut()
+        .find(|o| o.id() == 3)
+        .unwrap()
+        .properties
+        .retain(|p| p.key != props::WIDTH);
+    assert_eq!(
+        validate(&mut d),
+        Err(FormatError::MissingProperty {
+            id: 3,
+            field: "width"
+        })
+    );
+
+    let mut d = bounce_doc();
+    let shape = d.objects.iter_mut().find(|o| o.id() == 2).unwrap();
+    shape.properties.retain(|p| p.key != props::X);
+    shape.properties.push(Property {
+        key: props::X,
+        value: Value::Float(f32::NAN),
+    });
+    assert_eq!(
+        validate(&mut d),
+        Err(FormatError::InvalidNumber { id: 2, field: "x" })
+    );
+
+    let mut d = Document {
+        min_runtime: Version::default(),
+        objects: (1..=100_001).map(|i| obj(types::SHAPE, i)).collect(),
+    };
+    assert_eq!(validate(&mut d), Err(FormatError::TooManyObjects(100_001)));
+}
+
+#[test]
+fn value_json_helpers_match_the_file_syntax() {
+    let def = |n| prop_by_name(n).unwrap();
+    let from = |n, j| value_from_json(def(n), j, 1);
+    assert_eq!(from("fillRule", "\"evenodd\""), Ok(Some(Value::Enum(1))));
+    assert_eq!(
+        value_to_json(def("fillRule"), &Value::Enum(1)),
+        "\"evenodd\""
+    );
+    assert_eq!(from("property", "\"x\""), Ok(Some(Value::Uint(4))));
+    assert_eq!(from("property", "\"nope\""), Ok(None));
+    assert_eq!(
+        from("color", "\"#FF112233\""),
+        Ok(Some(Value::Color(0xFF11_2233)))
+    );
+    assert_eq!(
+        value_to_json(def("color"), &Value::Color(0xFF11_2233)),
+        "\"#FF112233\""
+    );
+    assert_eq!(
+        from("x", "1e39"),
+        Err(FormatError::InvalidNumber { id: 1, field: "x" })
+    );
 }
