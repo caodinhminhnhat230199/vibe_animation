@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vbie P2 Progress</title>
+<style>
+  :root {
+    --bg: #f6f6f3; --surface: #ffffff; --surface-2: #efeee9; --fg: #1c1c1a; --muted: #65645e; --line: #dcdad2;
+    --ok: #13795b; --ok-soft: #dff3ea; --warn: #a15c00; --warn-soft: #fbefdb; --todo: #8a8980; --todo-soft: #ecebe6;
+    --accent: #3b5bdb; --accent-soft: #e5eafb; --bad: #b42318; --bad-soft: #fde8e6;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #131312; --surface: #1c1c1b; --surface-2: #252523; --fg: #ecebe6; --muted: #a2a098; --line: #383733;
+      --ok: #5fd3a8; --ok-soft: #173127; --warn: #f0b45a; --warn-soft: #382a12; --todo: #8f8e86; --todo-soft: #2a2a28;
+      --accent: #8da2fb; --accent-soft: #222a44; --bad: #ff8a80; --bad-soft: #3a1c19;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #131312; --surface: #1c1c1b; --surface-2: #252523; --fg: #ecebe6; --muted: #a2a098; --line: #383733;
+    --ok: #5fd3a8; --ok-soft: #173127; --warn: #f0b45a; --warn-soft: #382a12; --todo: #8f8e86; --todo-soft: #2a2a28;
+    --accent: #8da2fb; --accent-soft: #222a44; --bad: #ff8a80; --bad-soft: #3a1c19;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 var(--sans); }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 32px 16px 80px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0 0 6px; letter-spacing: -.01em; }
+  h2 { font-size: 19px; margin: 40px 0 14px; }
+  .sub { color: var(--muted); margin: 0 0 18px; }
+  code { font-family: var(--mono); font-size: .88em; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+  .pill.done { background: var(--ok-soft); color: var(--ok); }
+  .pill.review, .pill.fix { background: var(--warn-soft); color: var(--warn); }
+  .pill.doing { background: var(--accent-soft); color: var(--accent); }
+  .pill.todo { background: var(--todo-soft); color: var(--todo); }
+  .pill.blocked { background: var(--bad-soft); color: var(--bad); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+  .grid { display: grid; gap: 14px; }
+  .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .kpi .v { font-size: 28px; font-weight: 700; letter-spacing: -.02em; }
+  .kpi .l { color: var(--muted); font-size: 13px; }
+  .parts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .bar { height: 10px; border-radius: 5px; background: var(--surface-2); overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: var(--ok); transition: width .3s; }
+  .phasehead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 4px; }
+  .phasehead .k { font: 700 18px var(--mono); color: var(--accent); }
+  .meta { font-size: 12.5px; color: var(--muted); }
+  ol.tasks { list-style: none; margin: 12px 0 0; padding: 0; }
+  ol.tasks li { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: start; padding: 7px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  ol.tasks li .note { grid-column: 1 / -1; font-size: 12.5px; color: var(--muted); margin-top: -2px; }
+  ol.tasks .num { font-family: var(--mono); color: var(--muted); margin-right: 6px; }
+  .log { list-style: none; margin: 0; padding: 0; }
+  .log li { display: grid; grid-template-columns: 120px 1fr; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .log time { font-family: var(--mono); font-size: 12.5px; color: var(--muted); }
+  .layout { font-family: var(--mono); font-size: 12px; line-height: 1.35; background: var(--surface-2); border-radius: 10px; padding: 14px; overflow-x: auto; white-space: pre; }
+  .shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .shots figure { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+  .shots img { width: 100%; display: block; border-radius: 8px; }
+  .shots figcaption { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+  .empty { color: var(--muted); font-style: italic; }
+  ul.plain { margin: 6px 0 0; padding-left: 18px; }
+  ul.plain li { margin: 3px 0; }
+  @media (max-width: 860px) { .parts, .kpis, .shots { grid-template-columns: 1fr; } .log li { grid-template-columns: 1fr; gap: 2px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>vbie P2 — Editor lõi</h1>
+  <p class="sub">Editor web kiểu Figma để designer tự làm animation. Trang này cập nhật sau mỗi task. Mở lại (reload) để xem tiến độ mới nhất.</p>
+
+  <div class="card" style="margin-bottom:14px">
+    <div class="phasehead"><strong>Tổng tiến độ</strong><span class="meta" id="updated"></span></div>
+    <div class="bar"><i id="totalbar" style="width:0"></i></div>
+    <div class="meta" id="totaltext" style="margin-top:6px"></div>
+  </div>
+
+  <div class="grid kpis" id="kpis"></div>
+
+  <h2>Ba phần của P2</h2>
+  <div class="grid parts" id="parts"></div>
+
+  <h2>Hoạt động gần nhất</h2>
+  <div class="card"><ul class="log" id="log"></ul></div>
+
+  <h2>Ảnh chụp editor</h2>
+  <div class="shots" id="shots"></div>
+
+  <h2>Bố cục editor (kiểu Figma)</h2>
+  <div class="layout">┌ toolbar: ▸Move(V) □Rect(R) ○Ellipse(O) ⬠Polygon ★Star ✎Pen(P) ✋Hand(H) │ tên file │ Design | Animate │ Export ┐
+├ Layers (trái)        ├ Canvas (giữa)                            ├ Design panel (phải)        ┤
+│ cây layer, đổi tên,  │ artboard trên nền xám vô hạn,            │ X Y W H ⟳ bo góc           │
+│ kéo sắp xếp,         │ khung chọn + 8 handle + xoay,            │ opacity, blend             │
+│ group / ungroup      │ pen overlay, snapping                    │ Fill + / Stroke + / Effects│
+│                      │                                          │ ◆ nút keyframe mỗi thuộc tính│
+├ Timeline (dưới): tab animation │ ▶ play │ thước thời gian │ hàng theo thuộc tính có ◆ keyframe │ Graph easing ┤</div>
+  <ul class="plain">
+    <li>Phím tắt giống Figma: scroll để pan, ⌘+scroll để zoom, Space+kéo, ⇧1 vừa màn hình, ⌘Z / ⇧⌘Z, ⌘D, ⌘G, ⌘C / ⌘V (dán SVG copy từ Figma là import luôn).</li>
+    <li>Chỉ phần animation học theo Rive: chế độ <b>Design</b> sửa giá trị gốc; chế độ <b>Animate</b> thì mỗi lần sửa tạo keyframe tại playhead. Play bằng Enter hoặc K (Space để pan như Figma).</li>
+  </ul>
+
+  <h2>Quyết định đã chốt</h2>
+  <div class="card"><ul class="plain" id="decisions"></ul></div>
+
+  <h2>Tài liệu</h2>
+  <div class="card"><ul class="plain" id="docs"></ul></div>
+</div>
+
+<script>
+// ===== DATA: the controller edits only this block =====
+const DATA = {
+  updated: "2026-12-09 — bắt đầu P2",
+  kpis: [
+    { v: "0", l: "commit trên feat/p2-editor" },
+    { v: "347", l: "test Rust (từ P1, giữ xanh)" },
+    { v: "—", l: "test editor (TS)" },
+    { v: "—", l: "coverage vbie-editor-core" }
+  ],
+  parts: [
+    { key: "P2a", title: "Editor core + khung", desc: "Document + command + undo trong Rust, WASM, khung editor, viewport, chọn và kéo/xoay/scale, mở/lưu/xuất file.",
+      tasks: [ { t: "Đang viết plan", s: "doing" } ] },
+    { key: "P2b", title: "Vẽ và thuộc tính", desc: "Rect/ellipse/polygon/star, pen tool, sửa cây layer, Design panel (fill/stroke/gradient…), import SVG từ Figma, copy/paste, snapping.",
+      tasks: [] },
+    { key: "P2c", title: "Animation + nền AI", desc: "Danh sách animation, chế độ Animate, timeline keyframe, graph easing, play/scrub, render PNG headless, file mẫu loading/success chạy trên 3 runtime.",
+      tasks: [] }
+  ],
+  log: [
+    { at: "12-09", m: "Viết design P2 (docs/superpowers/specs/2026-12-09-vbie-p2-design.md), tạo branch feat/p2-editor. Đang viết plan P2a." }
+  ],
+  shots: [],
+  decisions: [
+    "Giao diện và phím tắt theo Figma (designer đang dùng Figma); timeline, keyframe, easing học theo Rive/After Effects.",
+    "Document nằm trong Rust (WASM). React chỉ giữ trạng thái giao diện. Mọi thay đổi là command dạng JSON, có undo, gom nhóm được (transaction) — cũng là API cho AI agent ở P6.",
+    "Preview dùng chính draw list của core (Canvas2D), nên editor hiển thị giống hệt runtime.",
+    "Import SVG bằng usvg trong Rust: dán SVG copy từ Figma là thành layer. Mọi hình import thành path (khôi phục Rect/Ellipse gốc để P5 với Figma API).",
+    "P2 chỉ sửa 1 artboard trên UI (format vẫn hỗ trợ nhiều). Mask dời sang P3.",
+    "Không thêm thư viện UI / state / router: React + CSS thuần, ít dependency để AI agent bảo trì.",
+    "Chỉ commit local, không push."
+  ],
+  docs: [
+    ["Design P2", "../superpowers/specs/2026-12-09-vbie-p2-design.md"],
+    ["Kiến trúc tổng", "../superpowers/specs/2026-11-30-vbie-architecture-design.html"],
+    ["Kết quả P1", "2026-12-09-p1-results.html"]
+  ]
+};
+// ===== end DATA =====
+
+const LABEL = { done: "Xong", review: "Đang review", fix: "Đang sửa", doing: "Đang làm", todo: "Chưa làm", blocked: "Bị chặn" };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const pill = s => `<span class="pill ${s}"><span class="dot"></span>${LABEL[s] || s}</span>`;
+const $ = id => document.getElementById(id);
+
+$("updated").textContent = "Cập nhật: " + DATA.updated;
+const all = DATA.parts.flatMap(p => p.tasks.filter(t => t.n));
+const done = all.filter(t => t.s === "done").length;
+$("totalbar").style.width = all.length ? (100 * done / all.length) + "%" : "0";
+$("totaltext").textContent = all.length ? `${done}/${all.length} task xong` : "Chưa có task (plan đang viết)";
+$("kpis").innerHTML = DATA.kpis.map(k => `<div class="card kpi"><div class="v">${esc(k.v)}</div><div class="l">${esc(k.l)}</div></div>`).join("");
+$("parts").innerHTML = DATA.parts.map(p => {
+  const ts = p.tasks.filter(t => t.n), d = ts.filter(t => t.s === "done").length;
+  const items = p.tasks.length ? p.tasks.map(t => `<li><span>${t.n ? `<span class="num">${t.n}</span>` : ""}${esc(t.t)}</span>${pill(t.s)}${t.note ? `<span class="note">${esc(t.note)}</span>` : ""}</li>`).join("") : `<li><span class="empty">Chờ phần trước xong</span>${pill("todo")}</li>`;
+  return `<div class="card"><div class="phasehead"><span class="k">${p.key}</span><span class="meta">${ts.length ? `${d}/${ts.length}` : ""}</span></div>
+    <strong>${esc(p.title)}</strong><div class="meta" style="margin:4px 0 8px">${esc(p.desc)}</div>
+    <div class="bar"><i style="width:${ts.length ? 100 * d / ts.length : 0}%"></i></div><ol class="tasks">${items}</ol></div>`;
+}).join("");
+$("log").innerHTML = DATA.log.map(l => `<li><time>${esc(l.at)}</time><span>${esc(l.m)}</span></li>`).join("");
+$("shots").innerHTML = DATA.shots.length ? DATA.shots.map(s => `<figure><img src="${esc(s.src)}" alt="${esc(s.cap)}"><figcaption>${esc(s.cap)}</figcaption></figure>`).join("") : `<p class="empty">Sẽ có khi editor chạy được (cuối P2a).</p>`;
+$("decisions").innerHTML = DATA.decisions.map(d => `<li>${esc(d)}</li>`).join("");
+$("docs").innerHTML = DATA.docs.map(([t, h]) => `<li><a href="${esc(h)}">${esc(t)}</a> — <code>${esc(h)}</code></li>`).join("");
+</script>
+</body>
+</html>
