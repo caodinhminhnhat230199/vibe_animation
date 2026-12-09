@@ -29,6 +29,8 @@ const BLEND: GlobalCompositeOperation[] = [
 const CAP: CanvasLineCap[] = ['butt', 'round', 'square'];
 const JOIN: CanvasLineJoin[] = ['miter', 'round', 'bevel'];
 const MIME = ['png', 'jpeg'] as const;
+/** The draws a one-draw layer collapses around (ADR-0004 layer collapse). */
+const DRAWS = new Set<Command['op']>(['fill', 'stroke', 'image']);
 
 const rgba = (argb: number) =>
   `rgba(${(argb >>> 16) & 255},${(argb >>> 8) & 255},${argb & 255},${((argb >>> 24) & 255) / 255})`;
@@ -161,9 +163,12 @@ export class Replayer {
     const stack: Entry[] = [];
     let target = ctx;
     let depth = 0;
+    /** Opacity of the collapsed layer being drawn into, else 1 (IMAGE sets its own alpha). */
+    let fold = 1;
     const pop = () => {
       const e = stack.pop();
       if (!e) return;
+      fold = 1;
       e.ctx.restore();
       if (!e.parent) return;
       depth--;
@@ -176,7 +181,8 @@ export class Replayer {
       target.restore();
     };
     try {
-      for (const c of cmds) {
+      for (let i = 0; i < cmds.length; i++) {
+        const c = cmds[i];
         switch (c.op) {
           case 'definePath':
           case 'updatePath':
@@ -228,6 +234,15 @@ export class Replayer {
             break;
           }
           case 'layerBegin': {
+            // Exactly one draw then LAYER_END: that draw with the layer's alpha and blend, no offscreen.
+            if (depth < MAX_LAYER_DEPTH && DRAWS.has(cmds[i + 1]?.op) && cmds[i + 2]?.op === 'layerEnd') {
+              target.save();
+              fold = unit(c.opacity);
+              target.globalAlpha = fold;
+              target.globalCompositeOperation = BLEND[c.blend];
+              stack.push({ ctx: target });
+              break;
+            }
             const layer = depth < MAX_LAYER_DEPTH ? this.layer(depth, ctx.canvas.width, ctx.canvas.height) : null;
             if (!layer) {
               target.save();
@@ -251,7 +266,7 @@ export class Replayer {
             const img = this.images.get(c.id)?.img;
             if (!img || !(c.width > 0 && c.height > 0) || !finite(c.x, c.y, c.width, c.height)) break;
             target.save();
-            target.globalAlpha = unit(c.opacity);
+            target.globalAlpha = unit(c.opacity) * fold;
             target.imageSmoothingEnabled = true;
             target.imageSmoothingQuality = 'low';
             target.drawImage(img, c.x, c.y, c.width, c.height);

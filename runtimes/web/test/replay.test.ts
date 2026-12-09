@@ -59,13 +59,14 @@ describe('Replayer', () => {
   it('layer_composites_into_parent', () => {
     const { host, layers } = fakeHost();
     const replayer = new Replayer(host);
-    const frame = [rect, { op: 'layerBegin', opacity: 0.5, blend: 1 }, fill(solid), { op: 'layerEnd' }] as Command[];
+    // Two draws: an offscreen layer (one draw collapses, see below).
+    const frame = [rect, { op: 'layerBegin', opacity: 0.5, blend: 1 }, fill(solid), fill(solid), { op: 'layerEnd' }] as Command[];
     const parent = recorder();
     replayer.replay(parent.ctx, frame);
     expect(layers).toHaveLength(1);
     const layer = layers[0];
     expect(layer.canvas).toEqual({ width: 100, height: 50 });
-    expect(names(layer.calls)).toEqual(['setTransform', 'clearRect', 'save', 'setTransform', 'set fillStyle', 'fill', 'restore']);
+    expect(names(layer.calls)).toEqual(['setTransform', 'clearRect', 'save', 'setTransform', 'set fillStyle', 'fill', 'set fillStyle', 'fill', 'restore']);
     expect(layer.calls[3]).toEqual(['setTransform', { a: 2, b: 0, c: 0, d: 2, e: 3, f: 4 }]);
     expect(parent.calls).toEqual([
       ['getTransform'],
@@ -81,6 +82,49 @@ describe('Replayer', () => {
     // A new target size recreates the pooled layer.
     replayer.replay(recorder(200, 50).ctx, frame);
     expect(layers).toHaveLength(2);
+  });
+
+  it('single_draw_layer_collapses_into_alpha_and_blend', () => {
+    const layer = (opacity: number, ...body: Command[]): Command[] => [{ op: 'layerBegin', opacity, blend: 1 }, ...body, { op: 'layerEnd' }];
+    for (const draw of [fill(solid), stroke(2)]) {
+      const { host, layers } = fakeHost();
+      const { calls } = run([rect, ...layer(0.5, draw)], host);
+      expect(layers, draw.op).toHaveLength(0);
+      expect(calls.slice(0, 3), draw.op).toEqual([['save'], ['set', 'globalAlpha', 0.5], ['set', 'globalCompositeOperation', 'multiply']]);
+      expect(names(calls).slice(-2), draw.op).toEqual([draw.op, 'restore']);
+    }
+    // IMAGE: its opacity times the layer's.
+    const { host, layers } = fakeHost();
+    const replayer = new Replayer(host);
+    replayer.replay(recorder().ctx, [{ op: 'defineImage', id: 1, mime: 0, bytes: Uint8Array.of(1) }]);
+    return replayer.imagesReady().then(() => {
+      const r = recorder();
+      replayer.replay(r.ctx, layer(0.5, { op: 'image', id: 1, x: 0, y: 0, width: 1, height: 1, opacity: 0.5 }));
+      expect(layers).toHaveLength(0);
+      expect(r.calls).toContainEqual(['set', 'globalAlpha', 0.25]);
+      expect(names(r.calls).slice(-3)).toEqual(['drawImage', 'restore', 'restore']);
+    });
+  });
+
+  it('layers_that_do_not_hold_exactly_one_draw_stay_offscreen', () => {
+    const begin: Command = { op: 'layerBegin', opacity: 0.5, blend: 1 };
+    const end: Command = { op: 'layerEnd' };
+    for (const body of [
+      [fill(solid), fill(solid)],
+      [{ op: 'save' }, fill(solid), { op: 'restore' }],
+      [{ op: 'transform', m: [1, 0, 0, 1, 1, 1] }, fill(solid)],
+      [{ op: 'clipPath', pathId: 1, rule: 0, m: [1, 0, 0, 1, 0, 0] }, fill(solid)],
+      [begin, fill(solid), end],
+      [],
+    ] as Command[][]) {
+      const { host, layers } = fakeHost();
+      run([rect, begin, ...body, end], host);
+      expect(layers.length, JSON.stringify(body.map((c) => c.op))).toBeGreaterThan(0);
+    }
+    // One draw not followed by LAYER_END (list ends): offscreen too.
+    const { host, layers } = fakeHost();
+    run([rect, begin, fill(solid)], host);
+    expect(layers).toHaveLength(1);
   });
 
   it('unbalanced_restore_does_not_pop_host_state', () => {
