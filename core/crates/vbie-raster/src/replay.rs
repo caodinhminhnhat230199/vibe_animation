@@ -153,11 +153,15 @@ impl Replay {
         }
     }
 
-    /// Anti-aliased, intersected with the current clip.
+    /// Anti-aliased, intersected with the current clip. A non-finite matrix
+    /// skips the clip.
     fn clip(&mut self, id: u32, rule: FillRule, m: Mat2D) {
         let Some(path) = self.paths.get(&id) else {
             return;
         };
+        if !m.0.iter().all(|v| v.is_finite()) {
+            return;
+        }
         let ts = self.state.ctm.pre_concat(transform(m));
         match (path, &mut self.state.clip) {
             (Some(path), Some(mask)) => Rc::make_mut(mask).intersect_path(path, rule, true, ts),

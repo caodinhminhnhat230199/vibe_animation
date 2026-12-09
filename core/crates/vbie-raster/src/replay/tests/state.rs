@@ -95,3 +95,20 @@ fn define_on_a_known_id_replaces_it() {
     assert_eq!(px(&p, 15, 10), BLUE_PX);
     assert_eq!(px(&p, 5, 10), [0, 0, 0, 0]);
 }
+
+#[test]
+fn clip_with_a_non_finite_matrix_is_skipped() {
+    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        for i in 0..6 {
+            let mut m = Mat2D::IDENTITY;
+            m.0[i] = bad;
+            let mut e = Encoder::new();
+            e.define_path(1, &rect_at(10.0, 10.0, 20.0, 20.0));
+            e.define_path(2, &square());
+            e.clip_path(2, FillRule::NonZero, m);
+            e.fill_solid(1, BLUE, FillRule::NonZero);
+            let p = draw(&e, 20, 20);
+            assert_eq!(px(&p, 15, 15), BLUE_PX, "{bad} at {i}");
+        }
+    }
+}

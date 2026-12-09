@@ -96,10 +96,10 @@ class Bytes {
     ..u8(0)
     ..u32(bytes.length)
     .._b.add(bytes);
-  void image(int id, double w, double h) {
+  void image(int id, double w, double h, {double x = 0, double y = 0}) {
     u8(0x0f);
     u32(id);
-    [0.0, 0.0, w, h, 1.0].forEach(f32);
+    [x, y, w, h, 1.0].forEach(f32);
   }
 
   Uint8List get bytes => _b.toBytes();
@@ -405,6 +405,37 @@ void main() {
       final paint = canvas.call(#drawPath).positionalArguments[1] as Paint;
       // The engine getter returns its encoding (value − 4): compare through a Paint.
       expect(paint.strokeMiterLimit, (Paint()..strokeMiterLimit = want).strokeMiterLimit);
+    }
+  });
+
+  test('IMAGE with a non-finite rect and CLIP_PATH with a non-finite matrix are skipped', () async {
+    final images = VbieImageCache(decode: (_) => tinyImage());
+    images.define(1, 0, Uint8List.fromList([1]));
+    await images.ready;
+    const nan = double.nan, inf = double.infinity;
+    for (final (x, y, w, h) in [
+      (nan, 0.0, 10.0, 10.0),
+      (0.0, -inf, 10.0, 10.0),
+      (-inf, 0.0, inf, 10.0),
+      (0.0, 0.0, 10.0, inf),
+    ]) {
+      final list = bytes((b) => b.image(1, w, h, x: x, y: y));
+      expect(spy(list, images), isNot(contains(#drawImageRect)), reason: '$x $y $w $h');
+      await render(10, 10, list, PathCache(), images); // no assertion out of the canvas
+    }
+    for (final bad in [nan, inf, -inf]) {
+      for (var i = 0; i < 6; i++) {
+        final m = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]..[i] = bad;
+        final list = bytes(
+          (b) => b
+            ..rect(1, 0, 0, 20, 20)
+            ..rect(2, 0, 0, 4, 4)
+            ..clip(2, 0, m)
+            ..fill(1, 0xffff0000),
+        );
+        final px = await render(20, 20, list, PathCache(), VbieImageCache());
+        expect(px[(15 * 20 + 15) * 4 + 3], 255, reason: '$bad at $i');
+      }
     }
   });
 

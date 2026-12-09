@@ -198,7 +198,8 @@ export class Replayer {
             break;
           case 'clipPath': {
             const path = this.paths.get(c.pathId);
-            if (path === undefined) break;
+            // A non-finite matrix skips the clip (Canvas2D would ignore just the transform).
+            if (path === undefined || !finite(...c.m)) break;
             const t = target.getTransform();
             target.transform(...c.m);
             target.clip(path ?? new Path2D(), rule(c.rule));
@@ -248,7 +249,7 @@ export class Replayer {
             break;
           case 'image': {
             const img = this.images.get(c.id)?.img;
-            if (!img || !(c.width > 0 && c.height > 0)) break;
+            if (!img || !(c.width > 0 && c.height > 0) || !finite(c.x, c.y, c.width, c.height)) break;
             target.save();
             target.globalAlpha = unit(c.opacity);
             target.imageSmoothingEnabled = true;

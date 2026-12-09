@@ -199,10 +199,27 @@ describe('Replayer', () => {
     const ok = recorder();
     replayer.replay(ok.ctx, [image(1, 1)]);
     expect(drawn(ok.calls)).toEqual(['drawImage']);
-    for (const [w, h] of [[0, 10], [10, -1], [NaN, 10]]) {
+    for (const [w, h] of [[0, 10], [10, -1], [NaN, 10], [Infinity, 10], [10, Infinity]]) {
       const r = recorder();
       replayer.replay(r.ctx, [image(w, h)]);
       expect(drawn(r.calls), `${w}x${h}`).toEqual([]);
+    }
+    // A non-finite rect is skipped.
+    for (const [x, y] of [[NaN, 0], [0, -Infinity]]) {
+      const r = recorder();
+      replayer.replay(r.ctx, [{ ...image(1, 1), x, y } as Command]);
+      expect(drawn(r.calls), `${x},${y}`).toEqual([]);
+    }
+  });
+
+  it('clip_with_a_non_finite_matrix_is_skipped', () => {
+    for (const bad of [NaN, Infinity, -Infinity]) {
+      for (let i = 0; i < 6; i++) {
+        const m = [1, 0, 0, 1, 0, 0] as [number, number, number, number, number, number];
+        m[i] = bad;
+        const { calls } = run([rect, { op: 'clipPath', pathId: 1, rule: 0, m }]);
+        expect(names(calls), `${bad} at ${i}`).toEqual([]);
+      }
     }
   });
 

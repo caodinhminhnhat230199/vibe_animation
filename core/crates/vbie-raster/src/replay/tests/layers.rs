@@ -158,6 +158,11 @@ fn hostile_image_values_are_skipped_or_clamped() {
         [0.0, 0.0, 0.0, 10.0],
         [0.0, 0.0, 20.0, -1.0],
         [0.0, 0.0, f32::NAN, 10.0],
+        // A non-finite rect is skipped.
+        [f32::NAN, 0.0, 20.0, 10.0],
+        [0.0, f32::NEG_INFINITY, 20.0, 10.0],
+        [f32::NEG_INFINITY, 0.0, f32::INFINITY, 10.0],
+        [0.0, 0.0, 20.0, f32::INFINITY],
     ] {
         assert!(blank(&draw_png(&png, rect, 1.0)), "{rect:?}");
     }

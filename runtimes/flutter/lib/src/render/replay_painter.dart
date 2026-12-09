@@ -172,7 +172,8 @@ final class _ReplaySink implements DrawListSink {
     double tx,
     double ty,
   ) {
-    if (!paths.contains(pathId)) return;
+    // A non-finite matrix skips the clip.
+    if (!paths.contains(pathId) || ![a, b, c, d, tx, ty].every((v) => v.isFinite)) return;
     // A known empty path clips everything.
     final path = (paths[pathId] ?? Path()).transform(_matrix(a, b, c, d, tx, ty));
     canvas.clipPath(path..fillType = _rule(rule), doAntiAlias: true);
@@ -206,6 +207,7 @@ final class _ReplaySink implements DrawListSink {
   void image(int id, double x, double y, double width, double height, double opacity) {
     final img = images[id];
     if (img == null || !(width > 0 && height > 0)) return;
+    if (!(x.isFinite && y.isFinite && width.isFinite && height.isFinite)) return;
     canvas.drawImageRect(
       img,
       Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
