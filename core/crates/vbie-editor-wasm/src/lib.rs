@@ -1,0 +1,180 @@
+//! wasm-bindgen bindings over `vbie-editor-core`: JSON in, JSON out, plus a zero-copy draw list.
+//!
+//! Every fallible method is a private `*_json` function returning `EditError`; the exported
+//! wrapper turns the error into a `JsError` whose message is `error_json`'s text (`JsError`
+//! cannot be built natively, so tests call the private methods).
+
+use vbie_editor_core::{EditError, Editor, parse_commands, parse_query};
+use wasm_bindgen::prelude::*;
+
+/// `{"code":"unknownId","message":"unknown object 99"}`
+pub fn error_json(e: &EditError) -> String {
+    serde_json::json!({ "code": e.code(), "message": e.to_string() }).to_string()
+}
+
+fn js(e: EditError) -> JsError {
+    JsError::new(&error_json(&e))
+}
+
+#[wasm_bindgen]
+pub struct WasmEditor(Editor);
+
+impl Default for WasmEditor {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl WasmEditor {
+    fn open_inner(bytes: &[u8]) -> Result<WasmEditor, EditError> {
+        Editor::open(bytes).map(WasmEditor)
+    }
+
+    fn apply_json(&mut self, commands: &str) -> Result<String, EditError> {
+        let created = self.0.apply(&parse_commands(commands)?)?;
+        Ok(serde_json::json!({ "created": created }).to_string())
+    }
+
+    fn query_json(&mut self, query: &str) -> Result<String, EditError> {
+        Ok(self.0.query(&parse_query(query)?)?.to_string())
+    }
+
+    fn set_editor_block_json(&mut self, json: &str) -> Result<(), EditError> {
+        let value = serde_json::from_str(json).map_err(|_| EditError::BadEditorBlock)?;
+        self.0.set_editor_block(value)
+    }
+}
+
+#[wasm_bindgen]
+impl WasmEditor {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> WasmEditor {
+        WasmEditor(Editor::new())
+    }
+
+    pub fn open(bytes: &[u8]) -> Result<WasmEditor, JsError> {
+        Self::open_inner(bytes).map_err(js)
+    }
+
+    pub fn apply(&mut self, commands: &str) -> Result<String, JsError> {
+        self.apply_json(commands).map_err(js)
+    }
+
+    pub fn begin(&mut self) -> Result<(), JsError> {
+        self.0.begin().map_err(js)
+    }
+
+    pub fn commit(&mut self) -> Result<(), JsError> {
+        self.0.commit().map_err(js)
+    }
+
+    pub fn rollback(&mut self) -> Result<(), JsError> {
+        self.0.rollback().map_err(js)
+    }
+
+    pub fn undo(&mut self) -> Result<bool, JsError> {
+        self.0.undo().map_err(js)
+    }
+
+    pub fn redo(&mut self) -> Result<bool, JsError> {
+        self.0.redo().map_err(js)
+    }
+
+    pub fn can_undo(&self) -> bool {
+        self.0.can_undo()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        self.0.can_redo()
+    }
+
+    pub fn revision(&self) -> u32 {
+        self.0.revision()
+    }
+
+    pub fn query(&mut self, query: &str) -> Result<String, JsError> {
+        self.query_json(query).map_err(js)
+    }
+
+    /// Encodes the frame and returns its length in bytes.
+    pub fn draw(&mut self, time: f32) -> usize {
+        self.0.draw(time)
+    }
+
+    /// Address of the draw list in WASM linear memory. Valid only until the next call into
+    /// WASM of any kind (ADR-0005); safe Rust, the JS side builds the view.
+    pub fn draw_list_ptr(&self) -> usize {
+        self.0.draw_list().as_ptr() as usize
+    }
+
+    pub fn save_json(&self) -> String {
+        self.0.save_json()
+    }
+
+    pub fn export_binary(&self) -> Vec<u8> {
+        self.0.export_binary()
+    }
+
+    /// JSON text of the editor block, `"null"` when absent.
+    pub fn editor_block(&self) -> String {
+        self.0
+            .editor_block()
+            .map_or_else(|| "null".to_string(), |v| v.to_string())
+    }
+
+    pub fn set_editor_block(&mut self, json: &str) -> Result<(), JsError> {
+        self.set_editor_block_json(json).map_err(js)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const BOUNCE: &[u8] = include_bytes!("../../../../fixtures/bounce.vbie.json");
+
+    #[test]
+    fn error_json_has_code_and_message() {
+        assert_eq!(
+            error_json(&EditError::UnknownId(99)),
+            r#"{"code":"unknownId","message":"unknown object 99"}"#
+        );
+    }
+
+    #[test]
+    fn apply_query_draw_round_trip() {
+        let mut e = WasmEditor::open_inner(BOUNCE).unwrap();
+        let out = e
+            .apply_json(r#"[{"op":"create","object":{"type":"Shape","parentId":1}}]"#)
+            .unwrap();
+        assert_eq!(out, r#"{"created":[14]}"#);
+        let a: serde_json::Value =
+            serde_json::from_str(&e.query_json(r#"{"query":"artboard"}"#).unwrap()).unwrap();
+        assert_eq!(
+            a,
+            serde_json::json!({"id":1,"name":"Main","width":200.0,"height":200.0})
+        );
+        assert!(e.0.undo().unwrap());
+    }
+
+    #[test]
+    fn draw_reports_length_and_address() {
+        let mut e = WasmEditor::open_inner(BOUNCE).unwrap();
+        let n = e.draw(0.0);
+        assert!(n > 0);
+        assert_eq!(n, e.0.draw_list().len());
+        assert_eq!(e.draw_list_ptr(), e.0.draw_list().as_ptr() as usize);
+    }
+
+    #[test]
+    fn editor_block_text() {
+        let mut e = WasmEditor::new();
+        assert_eq!(e.editor_block(), "null");
+        e.set_editor_block_json(r#"{"version":1}"#).unwrap();
+        assert_eq!(e.editor_block(), r#"{"version":1}"#);
+        assert!(matches!(
+            e.set_editor_block_json("[1"),
+            Err(EditError::BadEditorBlock)
+        ));
+    }
+}

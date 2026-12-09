@@ -7,7 +7,7 @@ Read the ADRs in `docs/adr/` before changing the design.
 ## Repo map
 
 - `spec/registry.json` - format v1 registry, the single source of truth. Edit it, then `cargo run -p vbie-codegen` in `core/`; never edit generated files.
-- `core/` - Rust workspace (`vbie-schema`, `vbie-draw`, `vbie-format`, `vbie-runtime`, `vbie-raster` reference renderer, `vbie-editor-core`, `vbie-ffi`, `vbie-wasm`, `vbie-cli`) and `core/tools/codegen` (`vbie-codegen`). See `core/AGENTS.md`.
+- `core/` - Rust workspace (`vbie-schema`, `vbie-draw`, `vbie-format`, `vbie-runtime`, `vbie-raster` reference renderer, `vbie-editor-core`, `vbie-editor-wasm`, `vbie-ffi`, `vbie-wasm`, `vbie-cli`) and `core/tools/codegen` (`vbie-codegen`). See `core/AGENTS.md`.
 - `fixtures/` - sample `.vbie.json` files and golden draw lists in `fixtures/golden/<name>/{t,s}{0000,0250,0500,1000}.{bin,txt}` (`t` = fresh instance, `s` = one instance in sequence); rewrite them only with `VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-runtime --test golden`, never by hand. `fixtures/golden-img/<name>/t####.png` are the `vbie-raster` image goldens (`VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-raster --test golden_img`); see `fixtures/README.md`.
 - `runtimes/web` (`@vbie/web`), `runtimes/react` (`@vbie/react`), `runtimes/flutter` (`vbie_flutter`).
 - `examples/` - web and Flutter galleries; both list every file in `fixtures/` in a dropdown (web: Vite `import.meta.glob`; Flutter: symlink `assets/fixtures` -> `fixtures`, listed from `AssetManifest`).
@@ -16,7 +16,7 @@ Read the ADRs in `docs/adr/` before changing the design.
 
 ## Layer rules
 
-- Dependencies only point down: `vbie-format` -> `vbie-schema`; `vbie-runtime` -> `vbie-draw`, `vbie-format`, `vbie-schema`; `vbie-raster` -> `vbie-draw`; `vbie-ffi` -> `vbie-runtime`, `vbie-format`, `vbie-draw`; `vbie-cli` -> `vbie-runtime`, `vbie-format`, `vbie-draw`, `vbie-raster`; `vbie-wasm` -> `vbie-runtime`, `vbie-draw`; `vbie-editor-core` -> `vbie-format`, `vbie-schema`, `vbie-runtime`, `vbie-draw`. No runtime crate depends on an editor crate. `vbie-draw` and `vbie-format` do not depend on each other.
+- Dependencies only point down: `vbie-format` -> `vbie-schema`; `vbie-runtime` -> `vbie-draw`, `vbie-format`, `vbie-schema`; `vbie-raster` -> `vbie-draw`; `vbie-ffi` -> `vbie-runtime`, `vbie-format`, `vbie-draw`; `vbie-cli` -> `vbie-runtime`, `vbie-format`, `vbie-draw`, `vbie-raster`; `vbie-wasm` -> `vbie-runtime`, `vbie-draw`; `vbie-editor-core` -> `vbie-format`, `vbie-schema`, `vbie-runtime`, `vbie-draw`; `vbie-editor-wasm` -> `vbie-editor-core`. No runtime crate depends on an editor crate. `vbie-draw` and `vbie-format` do not depend on each other.
 - `#![forbid(unsafe_code)]` in every crate except `vbie-ffi`; each `unsafe` block there carries a `// SAFETY:` comment.
 - No panic across the FFI boundary: every `extern "C"` function wraps `std::panic::catch_unwind`.
 - Core errors are `thiserror` enums; no `unwrap()` / `expect()` outside tests.
@@ -43,6 +43,7 @@ cargo run -p vbie-cli -- render-png <file> --time <s> --size WxH --out <png>
 ```bash
 # Web (Node 24, pnpm 11.5.1; run in repo root)
 scripts/build-wasm.sh
+scripts/build-editor-wasm.sh
 pnpm -r test
 pnpm --filter web-gallery dev          # gallery with the fixture dropdown
 pnpm --filter web-gallery build

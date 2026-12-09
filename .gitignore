@@ -2,6 +2,7 @@ target/
 node_modules/
 dist/
 runtimes/web/src/wasm/
+editor/src/wasm/
 .dart_tool/
 build/
 !core/crates/vbie-runtime/src/build/

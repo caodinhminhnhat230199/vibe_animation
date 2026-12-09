@@ -1,0 +1,21 @@
+[package]
+name = "vbie-editor-wasm"
+description = "wasm-bindgen bindings over the vbie editor core"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+vbie-editor-core = { path = "../vbie-editor-core" }
+wasm-bindgen = "0.2"
+serde_json = { workspace = true }
+
+[lints]
+workspace = true
+
+# wasm-pack downloads binaryen at build time; skip it as in vbie-wasm.
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = false

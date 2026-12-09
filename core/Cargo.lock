@@ -311,6 +311,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "vbie-editor-wasm"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "vbie-editor-core",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "vbie-ffi"
 version = "0.1.0"
 dependencies = [
