@@ -4,8 +4,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "predev": "node copy-fixture.mjs",
-    "prebuild": "node copy-fixture.mjs",
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint src"

@@ -9,6 +9,5 @@ build/
 *.xcframework
 .superpowers/
 .DS_Store
-examples/web-gallery/public/
 runtimes/flutter/pubspec.lock
 runtimes/web/test-output/

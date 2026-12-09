@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:vbie_flutter/vbie_flutter.dart';
 
+import 'fixtures.dart';
 import 'fps_overlay.dart';
 
 Future<void> main() async {
@@ -30,8 +31,9 @@ class GalleryPage extends StatefulWidget {
 
 class _GalleryPageState extends State<GalleryPage> {
   static const _counts = [1, 10, 50];
-  static final _source = VbieSource.asset('assets/bounce.vbie.json');
   int _count = 1;
+  String _selected = 'assets/fixtures/bounce.vbie.json';
+  late final Future<List<String>> _fixtures = fixtureAssets(rootBundle);
 
   @override
   Widget build(BuildContext context) {
@@ -48,11 +50,23 @@ class _GalleryPageState extends State<GalleryPage> {
                   selected: {_count},
                   onSelectionChanged: (s) => setState(() => _count = s.first),
                 ),
+                FutureBuilder<List<String>>(
+                  future: _fixtures,
+                  builder: (context, snap) => DropdownMenu<String>(
+                    key: ValueKey(snap.data?.length),
+                    initialSelection: _selected,
+                    dropdownMenuEntries: [
+                      for (final a in snap.data ?? const <String>[])
+                        DropdownMenuEntry(value: a, label: a.split('/').last),
+                    ],
+                    onSelected: (v) => setState(() => _selected = v ?? _selected),
+                  ),
+                ),
                 Expanded(
                   child: GridView.count(
-                    key: ValueKey(_count),
+                    key: ValueKey((_count, _selected)),
                     crossAxisCount: columns,
-                    children: [for (var i = 0; i < _count; i++) VbieView(source: _source)],
+                    children: [for (var i = 0; i < _count; i++) VbieView(source: VbieSource.asset(_selected))],
                   ),
                 ),
               ],

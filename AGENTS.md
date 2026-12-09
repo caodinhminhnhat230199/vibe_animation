@@ -1,6 +1,6 @@
 # vbie
 
-Cross-platform animation system (in the spirit of Rive). One shared Rust core computes animation and emits a binary draw list; the Web and Flutter runtimes replay it on their canvas. Status: P1b: shapes, paint, composition and animation in the core; draw list v1 (ADR-0004).
+Cross-platform animation system (in the spirit of Rive). One shared Rust core computes animation and emits a binary draw list; the Web and Flutter runtimes replay it on their canvas. Status: P1c: runtime parity on Web and Flutter, reference renderer and image conformance.
 
 Read the ADRs in `docs/adr/` before changing the design.
 
@@ -10,7 +10,7 @@ Read the ADRs in `docs/adr/` before changing the design.
 - `core/` - Rust workspace (`vbie-schema`, `vbie-draw`, `vbie-format`, `vbie-runtime`, `vbie-raster` reference renderer, `vbie-ffi`, `vbie-wasm`, `vbie-cli`) and `core/tools/codegen` (`vbie-codegen`). See `core/AGENTS.md`.
 - `fixtures/` - sample `.vbie.json` files and golden draw lists in `fixtures/golden/<name>/{t,s}{0000,0250,0500,1000}.{bin,txt}` (`t` = fresh instance, `s` = one instance in sequence); rewrite them only with `VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-runtime --test golden`, never by hand. `fixtures/golden-img/<name>/t####.png` are the `vbie-raster` image goldens (`VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-raster --test golden_img`); see `fixtures/README.md`.
 - `runtimes/web` (`@vbie/web`), `runtimes/react` (`@vbie/react`), `runtimes/flutter` (`vbie_flutter`).
-- `examples/` - web and Flutter galleries.
+- `examples/` - web and Flutter galleries; both list every file in `fixtures/` in a dropdown (web: Vite `import.meta.glob`; Flutter: symlink `assets/fixtures` -> `fixtures`, listed from `AssetManifest`).
 - `scripts/` - WASM / Android / iOS build scripts.
 - `docs/adr/` - architecture decision records.
 
@@ -40,7 +40,17 @@ cargo run -p vbie-cli -- dump <file> --time <s> [--size WxH]
 cargo run -p vbie-cli -- render-png <file> --time <s> --size WxH --out <png>
 ```
 
-Web (Node 24, pnpm 11.5.1) and Flutter (3.47.2 via `.fvmrc`) commands are added with their packages.
+```bash
+# Web (Node 24, pnpm 11.5.1; run in repo root)
+scripts/build-wasm.sh
+pnpm -r test
+pnpm --filter web-gallery dev          # gallery with the fixture dropdown
+pnpm --filter web-gallery build
+
+# Flutter (3.47.2 via .fvmrc)
+cd runtimes/flutter && VBIE_FFI_LIB=<libvbie_ffi.dylib|so> fvm flutter test && fvm dart analyze --fatal-infos
+cd examples/flutter-gallery && fvm flutter test && fvm dart analyze && fvm flutter build ios --simulator --debug
+```
 
 ## PR review checklist
 
