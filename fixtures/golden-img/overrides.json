@@ -1,1 +1,27 @@
-{}
+{
+  "bounce": {
+    "maxChannelDiff": 8,
+    "maxBeyondPermille": 6,
+    "reason": "Anti-aliased edge coverage only: Skia (@napi-rs/canvas) and tiny-skia quantize edge coverage differently; no interior pixel differs. Only the rotated t0250 frame exceeds the default (5.3 permille)."
+  },
+  "shapes": {
+    "maxChannelDiff": 8,
+    "maxBeyondPermille": 7,
+    "reason": "Anti-aliased edge coverage only: Skia (@napi-rs/canvas) and tiny-skia quantize edge coverage differently; no interior pixel differs. Worst frame 5.7 permille."
+  },
+  "effects": {
+    "maxChannelDiff": 8,
+    "maxBeyondPermille": 10,
+    "reason": "Anti-aliased edge coverage only: Skia (@napi-rs/canvas) and tiny-skia quantize edge coverage differently; no interior pixel differs. Dashed and thin strokes; worst frame 8.3 permille."
+  },
+  "kitchen-sink": {
+    "maxChannelDiff": 8,
+    "maxBeyondPermille": 16,
+    "reason": "Anti-aliased edge coverage only: Skia (@napi-rs/canvas) and tiny-skia quantize edge coverage differently; no interior pixel differs. Many small strokes and shapes; worst frame 13.9 permille."
+  },
+  "images": {
+    "maxChannelDiff": 8,
+    "maxBeyondPermille": 40,
+    "reason": "tiny-skia draw_pixmap draws image edges aliased and samples nearest on pure translates (ADR-0004 reference renderer differences); Canvas2D smooths. Worst frame 36 permille, max premultiplied diff 26."
+  }
+}

@@ -1,0 +1,80 @@
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createCanvas, loadImage, Path2D } from '@napi-rs/canvas';
+import { describe, expect, it } from 'vitest';
+import { decode } from '../src/render/decode';
+import { Replayer, type Ctx2D, type ReplayHost } from '../src/render/replay';
+import { countBeyond, DEFAULT_TOLERANCE, passes, tolerance } from './pixels';
+
+(globalThis as unknown as { Path2D: unknown }).Path2D = Path2D;
+
+const fixtures = new URL('../../../fixtures/', import.meta.url);
+const goldenImg = new URL('golden-img/', fixtures);
+
+const host: ReplayHost = {
+  createLayer: (w, h) => createCanvas(w, h).getContext('2d') as unknown as Ctx2D,
+  decodeImage: (b) => loadImage(Buffer.from(b)) as unknown as Promise<CanvasImageSource>,
+};
+
+describe('pixels', () => {
+  const px = (...v: number[]) => new Uint8ClampedArray(v);
+  it('pixels_count_beyond', () => {
+    const base = px(10, 20, 30, 255, 0, 0, 0, 0);
+    expect(countBeyond(base, px(...base), 8)).toBe(0);
+    expect(countBeyond(base, px(18, 20, 30, 255, 0, 0, 0, 0), 8)).toBe(0);
+    expect(countBeyond(base, px(19, 20, 30, 255, 0, 0, 0, 0), 8)).toBe(1);
+    expect(countBeyond(px(255, 0, 0, 0), px(0, 0, 0, 0), 8)).toBe(0);
+    expect(countBeyond(px(255, 0, 0, 128), px(0, 0, 0, 128), 8)).toBe(1);
+  });
+  it('pixels_passes', () => {
+    expect(passes(200, 200, 200, DEFAULT_TOLERANCE)).toBe(true);
+    expect(passes(201, 200, 200, DEFAULT_TOLERANCE)).toBe(false);
+  });
+});
+
+const cases = readdirSync(goldenImg, { withFileTypes: true })
+  .filter((e) => e.isDirectory())
+  .flatMap((e) =>
+    readdirSync(new URL(`${e.name}/`, goldenImg))
+      .filter((f) => f.endsWith('.png'))
+      .map((f) => [e.name, f.slice(0, -4)] as const),
+  );
+
+describe('conformance', () => {
+  it.each(cases)('%s %s matches the reference', async (dir, t) => {
+    const golden = await loadImage(readFileSync(new URL(`${dir}/${t}.png`, goldenImg)));
+    const { width, height } = golden;
+    const canvas = createCanvas(width, height);
+    const ctx = canvas.getContext('2d');
+    const cmds = decode(new Uint8Array(readFileSync(new URL(`golden/${dir}/${t}.bin`, fixtures))));
+    const replayer = new Replayer(host);
+    const rctx = ctx as unknown as Ctx2D;
+    replayer.replay(rctx, cmds); // defines paths, starts image decodes
+    await replayer.imagesReady();
+    ctx.clearRect(0, 0, width, height);
+    replayer.replay(rctx, cmds);
+    const got = ctx.getImageData(0, 0, width, height).data;
+
+    const ref = createCanvas(width, height).getContext('2d');
+    ref.drawImage(golden, 0, 0);
+    const want = ref.getImageData(0, 0, width, height).data;
+
+    const tol = tolerance(dir);
+    const beyond = countBeyond(got, want, tol.maxChannelDiff);
+    const ok = passes(beyond, width, height, tol);
+    if (!ok) {
+      const out = new URL('../test-output/', import.meta.url);
+      mkdirSync(out, { recursive: true });
+      writeFileSync(new URL(`${dir}-${t}.png`, out), canvas.toBuffer('image/png'));
+    }
+    expect(ok, `${beyond} pixels beyond`).toBe(true);
+  });
+});
+
+describe('overrides', () => {
+  it('overrides_are_documented', () => {
+    const keys = Object.keys(JSON.parse(readFileSync(new URL('golden-img/overrides.json', fixtures), 'utf8')));
+    const readme = readFileSync(new URL('README.md', fixtures), 'utf8');
+    const section = readme.split('## Image tolerance overrides')[1]?.split(/\n## /)[0] ?? '';
+    for (const k of keys) expect(section, k).toMatch(new RegExp(`^- \`${k}\``, 'm'));
+  });
+});

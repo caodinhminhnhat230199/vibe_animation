@@ -47,4 +47,8 @@ Per-dir overrides live in `golden-img/overrides.json` as `{"<dir>": {"maxChannel
 
 ## Image tolerance overrides
 
-None.
+- `bounce`: maxBeyondPermille 6 (maxChannelDiff stays 8). Anti-aliased edge coverage only: Skia (@napi-rs/canvas) and tiny-skia quantize edge coverage differently; no interior pixel differs. Only the rotated t0250 frame exceeds the default (5.3 permille).
+- `shapes`: maxBeyondPermille 7 (maxChannelDiff stays 8). Anti-aliased edge coverage only: Skia (@napi-rs/canvas) and tiny-skia quantize edge coverage differently; no interior pixel differs. Worst frame 5.7 permille.
+- `effects`: maxBeyondPermille 10 (maxChannelDiff stays 8). Anti-aliased edge coverage only: Skia (@napi-rs/canvas) and tiny-skia quantize edge coverage differently; no interior pixel differs. Dashed and thin strokes; worst frame 8.3 permille.
+- `kitchen-sink`: maxBeyondPermille 16 (maxChannelDiff stays 8). Anti-aliased edge coverage only: Skia (@napi-rs/canvas) and tiny-skia quantize edge coverage differently; no interior pixel differs. Many small strokes and shapes; worst frame 13.9 permille.
+- `images`: maxBeyondPermille 40 (maxChannelDiff stays 8). tiny-skia draw_pixmap draws image edges aliased and samples nearest on pure translates (ADR-0004 reference renderer differences); Canvas2D smooths. Worst frame 36 permille, max premultiplied diff 26.

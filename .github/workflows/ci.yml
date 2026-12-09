@@ -52,7 +52,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: scripts/build-wasm.sh
-      - run: pnpm --filter @vbie/web test
+      - name: Web unit tests and image conformance
+        run: pnpm --filter @vbie/web test
       - run: pnpm --filter @vbie/web exec tsc --noEmit
       - run: pnpm --filter @vbie/web lint
       - run: pnpm --filter @vbie/react test
