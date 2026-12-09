@@ -20,7 +20,7 @@ The draw-list format and the debug text format are shared with Rust and TS; the 
 FFI plugin (`ffiPlugin: true`); the binaries are git-ignored and built from repo root:
 
 - `scripts/build-android.sh` -> `android/src/main/jniLibs/<abi>/libvbie_ffi.so` (needs `cargo-ndk`, `ANDROID_NDK_HOME`). Loaded with `DynamicLibrary.open('libvbie_ffi.so')`.
-- `scripts/build-ios.sh` -> `ios/vbie_flutter/Frameworks/VbieFFI.xcframework` (static lib, device + arm64/x86_64 simulator). CocoaPods: the podspec `-force_load`s it into the plugin framework. Swift Package Manager: `ios/vbie_flutter/Package.swift` wraps it in a `binaryTarget`, and `Sources/vbie_flutter/vbie_flutter.c` keeps every `vbie_*` symbol alive with a `used` table (no `-force_load`). Either way `DynamicLibrary.process()` finds the symbols.
+- `scripts/build-ios.sh` -> `ios/vbie_flutter/Frameworks/VbieFFI.xcframework` (static lib, device + arm64/x86_64 simulator). CocoaPods: the podspec `-force_load`s it into the plugin framework. Swift Package Manager: `ios/vbie_flutter/Package.swift` wraps it in a `binaryTarget`, and `Sources/vbie_flutter/vbie_flutter.c` keeps every `vbie_*` symbol alive with a `used` table (no `-force_load`); `scripts/check-ffi-keepalive.sh` (CI) fails unless that table lists exactly the functions of `vbie.h`. Either way `DynamicLibrary.process()` finds the symbols.
 
 ## Commands
 

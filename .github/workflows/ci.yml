@@ -31,6 +31,8 @@ jobs:
         run: |
           (cd crates/vbie-ffi && cbindgen --config cbindgen.toml --output include/vbie.h)
           git diff --exit-code crates/vbie-ffi/include/vbie.h
+      - name: SPM keep-alive table lists exactly the header's functions
+        run: ../scripts/check-ffi-keepalive.sh
 
   web:
     runs-on: ubuntu-latest
