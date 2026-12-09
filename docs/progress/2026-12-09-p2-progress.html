@@ -112,7 +112,7 @@
 <script>
 // ===== DATA: the controller edits only this block =====
 const DATA = {
-  updated: "2026-12-09 — P2a Task 7",
+  updated: "2026-12-09 — P2a Task 8",
   kpis: [
     { v: "21", l: "commit trên feat/p2-editor" },
     { v: "347", l: "test Rust (từ P1, giữ xanh)" },
@@ -128,8 +128,8 @@ const DATA = {
         { n: 4, t: "Transaction, lịch sử undo/redo (200 bước), facade Editor", s: "done", note: "Review bắt được lỗi undo sai thứ tự thuộc tính khi gộp lệnh; đã sửa + test hồi quy." },
         { n: 5, t: "Preview + truy vấn: tree, props, bounds, hitTest, chọn vùng", s: "done", note: "Draw list của editor khớp golden P1 từng byte; bounds/hitTest có test giá trị chính xác." },
         { n: 6, t: "Lệnh transform (kéo/xoay/scale), mở/lưu với khối editor, xuất .vbie", s: "done", note: "Ma trận kéo/xoay/scale tách về x, y, rotation, scale của từng node (kể cả trong group đã xoay)." },
-        { n: 7, t: "vbie-editor-wasm + script build", s: "doing" },
-        { n: 8, t: "Khung app editor/ (Vite + React), bố cục 4 panel kiểu Figma", s: "todo" },
+        { n: 7, t: "vbie-editor-wasm + script build", s: "done", note: "Gói WASM riêng cho editor (724 KB); WASM runtime cho app không phình." },
+        { n: 8, t: "Khung app editor/ (Vite + React), bố cục 4 panel kiểu Figma", s: "doing" },
         { n: 9, t: "Viewport: camera, vẽ draw list của core, pan/zoom kiểu Figma", s: "todo" },
         { n: 10, t: "Công cụ chọn: click, marquee, kéo/resize/xoay, nudge, undo/redo", s: "todo" },
         { n: 11, t: "Panel Layers + Design (chỉ đọc), mở / lưu / xuất file, chạy thử", s: "todo" }
@@ -140,6 +140,7 @@ const DATA = {
       tasks: [] }
   ],
   log: [
+    { at: "12-09", m: "Task 7 xong (58c7853): vbie-editor-wasm + scripts/build-editor-wasm.sh, draw list đọc thẳng từ bộ nhớ WASM. Đang làm Task 8 — khung app editor." },
     { at: "12-09", m: "Task 6 xong (1e6243c, c2764dd, 685260f): lệnh transform, lưu .vbie.json kèm khối editor, xuất .vbie; preview rẻ hơn ~3 lần mỗi frame khi kéo. Bắt đầu Task 7 — WASM cho editor." },
     { at: "12-09", m: "Task 5 xong (9f0254a): preview dùng chính runtime, truy vấn tree/props/bounds/hitTest/inRect. Bắt đầu Task 6 — lệnh transform, mở/lưu, xuất .vbie." },
     { at: "12-09", m: "Task 4 xong (21068d0, e52aef0): transaction, undo/redo 200 bước, facade Editor. Bắt đầu Task 5 — preview + truy vấn (tree, props, bounds, hitTest)." },
