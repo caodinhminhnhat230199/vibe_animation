@@ -63,6 +63,10 @@ final class _ReplaySink implements DrawListSink {
   final _stack = <bool>[];
   var _layers = 0;
 
+  /// Opacity and blend of the collapsed one-draw layer being drawn, else 1 and srcOver.
+  var _alpha = 1.0;
+  var _blendMode = BlendMode.srcOver;
+
   void close() {
     if (_stack.isNotEmpty) canvas.restoreToCount(canvas.getSaveCount() - _stack.length);
   }
@@ -75,8 +79,16 @@ final class _ReplaySink implements DrawListSink {
     ..[12] = tx
     ..[13] = ty;
 
-  /// Sets the fill/stroke source of [_paint]; false to skip the paint (ADR-0004 gradient rules).
+  /// Sets the fill/stroke source of [_paint] (with the collapsed layer's alpha and blend); false
+  /// to skip the paint (ADR-0004 gradient rules).
   bool _source(PaintView p) {
+    if (!_color(p)) return false;
+    _paint.blendMode = _blendMode;
+    if (_alpha != 1) _paint.color = _paint.color.withValues(alpha: _paint.color.a * _alpha);
+    return true;
+  }
+
+  bool _color(PaintView p) {
     _paint.shader = null;
     if (p.kind == 0) {
       _paint.color = Color(p.argb);
@@ -140,6 +152,8 @@ final class _ReplaySink implements DrawListSink {
   @override
   void restore() {
     if (_stack.isEmpty) return; // never pop the host's state
+    _alpha = 1;
+    _blendMode = BlendMode.srcOver;
     canvas.restore();
     if (_stack.removeLast()) _layers--;
   }
@@ -148,8 +162,15 @@ final class _ReplaySink implements DrawListSink {
   void layerEnd() => restore();
 
   @override
-  void layerBegin(double opacity, int blend) {
+  void layerBegin(double opacity, int blend, bool singleDraw) {
     if (_layers >= _maxLayerDepth) return save();
+    if (singleDraw) {
+      // One draw then LAYER_END: that draw with the layer's alpha and blend, no offscreen.
+      save();
+      _alpha = _unit(opacity);
+      _blendMode = _blend[blend];
+      return;
+    }
     _layerPaint
       ..color = Color.fromRGBO(0, 0, 0, _unit(opacity))
       ..blendMode = _blend[blend];
@@ -216,7 +237,8 @@ final class _ReplaySink implements DrawListSink {
         ..shader = null
         ..style = PaintingStyle.fill
         ..filterQuality = FilterQuality.low
-        ..color = Color.fromRGBO(0, 0, 0, _unit(opacity)),
+        ..blendMode = _blendMode
+        ..color = Color.fromRGBO(0, 0, 0, _unit(opacity) * _alpha),
     );
   }
 }

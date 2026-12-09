@@ -230,6 +230,120 @@ void main() {
     expect(px[(5 * 20 + 7) * 4 + 3], inInclusiveRange(127, 128));
   });
 
+  test('a layer holding exactly one draw collapses into its paint', () async {
+    final images = VbieImageCache(decode: (_) => tinyImage());
+    images.define(1, 0, Uint8List.fromList([1]));
+    await images.ready;
+    final draws = {
+      'fill solid': (Bytes b) => b.fill(1, 0xffff0000),
+      'fill linear': (Bytes b) => b.linear(1, [0, 0, 10, 0], [(0, 0xff000000), (1, 0xffffffff)]),
+      'fill radial': (Bytes b) => b.radial(1, 5, [(0, 0xff000000), (1, 0xffffffff)]),
+      'stroke': (Bytes b) => b.stroke(1, 2, 4),
+      for (final (kind, geometry) in [
+        (1, <double>[0, 0, 10, 0]),
+        (2, <double>[5, 5, 5]),
+      ])
+        'stroke kind $kind': (Bytes b) {
+          b
+            ..u8(0x0b)
+            ..u32(1)
+            ..f32(2)
+            ..u8(0)
+            ..u8(0)
+            ..f32(4)
+            ..u8(kind);
+          geometry.forEach(b.f32);
+          b.stops([(0, 0xff000000), (1, 0xffffffff)]);
+        },
+      'image': (Bytes b) => b.image(1, 10, 10),
+    };
+    for (final MapEntry(key: name, value: draw) in draws.entries) {
+      final canvas = _SpyCanvas();
+      final list = bytes((b) {
+        b
+          ..rect(1, 0, 0, 10, 10)
+          ..layer(0.5, 1);
+        draw(b);
+        b.u8(0x0d);
+      });
+      replay(canvas, list, PathCache(), images);
+      expect(canvas.calls, isNot(contains(#saveLayer)), reason: name);
+      final drawn = name == 'image'
+          ? canvas.call(#drawImageRect).positionalArguments[3] as Paint
+          : canvas.call(#drawPath).positionalArguments[1] as Paint;
+      expect(drawn.color.a, closeTo(0.5, 1e-6), reason: name);
+      expect(drawn.blendMode, BlendMode.multiply, reason: name);
+    }
+    // The next draw after LAYER_END is plain again.
+    final canvas = _SpyCanvas();
+    final list = bytes(
+      (b) => b
+        ..rect(1, 0, 0, 10, 10)
+        ..layer(0.5, 1)
+        ..fill(1, 0xffff0000)
+        ..u8(0x0d)
+        ..fill(1, 0xffff0000),
+    );
+    replay(canvas, list, PathCache(), images);
+    final paint =
+        canvas.invocations.lastWhere((i) => i.memberName == #drawPath).positionalArguments[1]
+            as Paint;
+    expect((paint.color.a, paint.blendMode), (1.0, BlendMode.srcOver));
+    // Pixels: the same as the offscreen layer.
+    final px = await render(
+      10,
+      10,
+      bytes(
+        (b) => b
+          ..rect(1, 0, 0, 10, 10)
+          ..layer(0.5, 0)
+          ..fill(1, 0xffff0000)
+          ..u8(0x0d),
+      ),
+      PathCache(),
+      VbieImageCache(),
+    );
+    expect(px[(5 * 10 + 5) * 4 + 3], inInclusiveRange(127, 128));
+  });
+
+  test('layers that do not hold exactly one draw stay offscreen', () {
+    final bodies = {
+      'two draws': (Bytes b) => b
+        ..fill(1, 0xffff0000)
+        ..fill(1, 0xffff0000),
+      'save inside': (Bytes b) => b
+        ..u8(0x02)
+        ..fill(1, 0xffff0000)
+        ..u8(0x03),
+      'clip first': (Bytes b) => b
+        ..clip(1, 0, [1, 0, 0, 1, 0, 0])
+        ..fill(1, 0xffff0000),
+      'nested layer': (Bytes b) => b
+        ..layer(1, 0)
+        ..fill(1, 0xffff0000)
+        ..u8(0x0d),
+      'empty': (Bytes b) {},
+    };
+    for (final MapEntry(key: name, value: body) in bodies.entries) {
+      final list = bytes((b) {
+        b
+          ..rect(1, 0, 0, 10, 10)
+          ..layer(0.5, 1);
+        body(b);
+        b.u8(0x0d);
+      });
+      expect(spy(list), contains(#saveLayer), reason: name);
+    }
+    // One draw, then the list ends: no LAYER_END follows.
+    final open = bytes(
+      (b) => b
+        ..rect(1, 0, 0, 10, 10)
+        ..layer(0.5, 1)
+        ..fill(1, 0xffff0000),
+    );
+    expect(spy(open), contains(#saveLayer));
+  });
+
   test('linear gradient interpolates unpremultiplied', () async {
     final list = bytes(
       (b) => b

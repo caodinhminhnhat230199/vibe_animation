@@ -55,7 +55,10 @@ abstract interface class DrawListSink {
   void clipPath(int pathId, int rule, double a, double b, double c, double d, double tx, double ty);
   void fill(int pathId, int rule, PaintView paint);
   void stroke(int pathId, double thickness, int cap, int join, double miterLimit, PaintView paint);
-  void layerBegin(double opacity, int blend);
+
+  /// [singleDraw]: the next command is one FILL_SOLID, FILL_LINEAR, FILL_RADIAL, STROKE or IMAGE
+  /// and the one after it is LAYER_END (ADR-0004 layer collapse).
+  void layerBegin(double opacity, int blend, bool singleDraw);
   void layerEnd();
 
   /// [bytes] is a view into the input: copy to keep.
@@ -189,7 +192,8 @@ void walkDrawList(Uint8List bytes, DrawListSink sink) {
         sink.stroke(pathId, thickness, cap, join, miterLimit, paint);
       case 0x0c:
         final opacity = f32();
-        sink.layerBegin(opacity, enumU8('blend', 12));
+        final blend = enumU8('blend', 12);
+        sink.layerBegin(opacity, blend, _drawThenLayerEnd(bytes, view, p));
       case 0x0d:
         sink.layerEnd();
       case 0x0e:
@@ -205,4 +209,28 @@ void walkDrawList(Uint8List bytes, DrawListSink sink) {
         throw err('unknown opcode 0x${opcode.toRadixString(16).padLeft(2, '0')} at offset $start');
     }
   }
+}
+
+/// Whether the command at [at] is a FILL_SOLID, FILL_LINEAR, FILL_RADIAL, STROKE or IMAGE that
+/// is directly followed by LAYER_END. Only sizes the command; the walker validates it.
+bool _drawThenLayerEnd(Uint8List bytes, ByteData view, int at) {
+  // End of a stop list whose u32 count is at [count]; -1 when truncated.
+  int stops(int count) =>
+      count + 4 <= bytes.length ? count + 4 + view.getUint32(count, Endian.little) * 8 : -1;
+  if (at >= bytes.length) return false;
+  final end = switch (bytes[at]) {
+    0x05 => at + 10, // op, id, argb, rule
+    0x09 => stops(at + 22), // op, id, rule, x0 y0 x1 y1
+    0x0a => stops(at + 18), // op, id, rule, cx cy radius
+    0x0b when at + 15 < bytes.length => switch (bytes[at + 15]) {
+      // op, id, thickness, cap, join, miterLimit, then paint kind
+      0 => at + 20,
+      1 => stops(at + 32),
+      2 => stops(at + 28),
+      _ => -1,
+    },
+    0x0f => at + 25, // op, id, x y w h opacity
+    _ => -1,
+  };
+  return end >= 0 && end < bytes.length && bytes[end] == 0x0d;
 }
