@@ -52,6 +52,17 @@ describe('decode', () => {
     }
   });
 
+  it('decode_error_carries_the_commands_before_it', () => {
+    let err: unknown;
+    try {
+      decode(hexBytes('0203' + '7f' + '02'));
+    } catch (e) {
+      err = e;
+    }
+    expect((err as DecodeError).message).toBe('unknown opcode 0x7f at offset 2');
+    expect((err as DecodeError).commands).toEqual([{ op: 'save' }, { op: 'restore' }]);
+  });
+
   it('short_points_dump_like_rust', () => {
     const bytes = hexBytes('0101000000020000000002' + '02000000' + '0000803f' + '00000040' + '00004040' + '00008040');
     expect(debugDump(decode(bytes))).toBe('DEFINE_PATH 1 M 1.000 2.000 C 3.000 4.000\n');

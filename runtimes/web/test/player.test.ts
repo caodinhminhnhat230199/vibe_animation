@@ -6,7 +6,10 @@ const h = vi.hoisted(() => ({
   stops: 0,
   freed: 0,
   drawCalls: 0,
-  replays: 0,
+  replays: [] as unknown[][],
+  decoded: undefined as undefined | (() => void),
+  cleared: 0,
+  decodeError: undefined as undefined | Error,
 }));
 
 vi.mock('../src/bridge/wasm', () => ({
@@ -38,13 +41,33 @@ vi.mock('../src/player/loop', () => ({
     }
   },
 }));
-vi.mock('../src/render/decode', () => ({ decode: () => [] }));
+vi.mock('../src/render/decode', () => {
+  class DecodeError extends Error {
+    commands = [{ op: 'save' }];
+  }
+  return {
+    DecodeError,
+    decode: () => {
+      if (h.decodeError) throw h.decodeError;
+      return [];
+    },
+  };
+});
 vi.mock('../src/render/replay', () => ({
-  PathCache: class {
-    clear() {}
+  Replayer: class {
+    constructor(_host: unknown, decoded: () => void) {
+      h.decoded = decoded;
+    }
+    replay(_ctx: unknown, cmds: unknown[]) {
+      h.replays.push(cmds);
+    }
+    clear() {
+      h.cleared++;
+    }
   },
-  replay: () => h.replays++,
 }));
+
+import { DecodeError } from '../src/render/decode';
 
 import { VbiePlayer } from '../src/api/player';
 
@@ -66,7 +89,7 @@ function canvas() {
 }
 
 beforeEach(() => {
-  Object.assign(h, { ticks: [], starts: 0, stops: 0, freed: 0, drawCalls: 0, replays: 0 });
+  Object.assign(h, { ticks: [], starts: 0, stops: 0, freed: 0, drawCalls: 0, replays: [], decoded: undefined, cleared: 0, decodeError: undefined });
   size = { w: 100, h: 50 };
   vi.stubGlobal('window', { devicePixelRatio: 1 });
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
@@ -98,7 +121,28 @@ describe('VbiePlayer zero-size canvas', () => {
     size = { w: 100, h: 50 };
     h.ticks[0](0.016);
     expect(h.drawCalls).toBe(1);
-    expect(h.replays).toBe(1);
+    expect(h.replays).toHaveLength(1);
+    p.destroy();
+    expect(h.cleared).toBe(1);
+  });
+});
+
+describe('VbiePlayer replay', () => {
+  it('image_decode_redraws_a_paused_player', async () => {
+    const p = await make();
+    h.ticks[0](0.016);
+    p.pause();
+    expect(h.drawCalls).toBe(1);
+    h.decoded!();
+    expect(h.drawCalls).toBe(2);
+    p.destroy();
+  });
+
+  it('decode_error_replays_the_commands_before_it', async () => {
+    h.decodeError = new DecodeError('unknown opcode 0x7f at offset 1');
+    const p = await make();
+    expect(() => h.ticks[0](0.016)).not.toThrow();
+    expect(h.replays).toEqual([[{ op: 'save' }]]);
     p.destroy();
   });
 });

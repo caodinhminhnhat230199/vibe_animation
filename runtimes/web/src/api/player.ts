@@ -1,7 +1,8 @@
 import { ensureWasm, WasmFile, WasmInstance } from '../bridge/wasm';
 import { FrameLoop } from '../player/loop';
-import { decode } from '../render/decode';
-import { PathCache, replay } from '../render/replay';
+import { decode, DecodeError, type Command } from '../render/decode';
+import { browserHost } from '../render/host';
+import { Replayer } from '../render/replay';
 
 export type VbieFit = 'contain' | 'cover' | 'fill';
 
@@ -17,7 +18,10 @@ export interface VbiePlayerOptions {
 const FIT = { contain: 0, cover: 1, fill: 2 } as const;
 
 export class VbiePlayer {
-  private cache = new PathCache();
+  private replayer = new Replayer(browserHost, () => {
+    this.dirty = true;
+    if (!this.playing) this.render();
+  });
   private loop: FrameLoop;
   private resizeObs: ResizeObserver;
   private visibleObs: IntersectionObserver;
@@ -90,7 +94,7 @@ export class VbiePlayer {
     this.loop.stop();
     this.resizeObs.disconnect();
     this.visibleObs.disconnect();
-    this.cache.clear();
+    this.replayer.clear();
     this.instance.free();
     this.file.free();
   }
@@ -121,6 +125,13 @@ export class VbiePlayer {
     this.dirty = false;
     this.ctx.setTransform(1, 0, 0, 1, 0, 0);
     this.ctx.clearRect(0, 0, w, h);
-    replay(this.ctx, decode(this.instance.draw_list(w, h, FIT[this.fit])), this.cache);
+    let cmds: Command[];
+    try {
+      cmds = decode(this.instance.draw_list(w, h, FIT[this.fit]));
+    } catch (e) {
+      if (!(e instanceof DecodeError)) throw e;
+      cmds = e.commands; // apply the commands before the malformed one
+    }
+    this.replayer.replay(this.ctx, cmds);
   }
 }

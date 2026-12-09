@@ -1,0 +1,13 @@
+import type { ReplayHost } from './replay';
+
+/** Browser host: layers on `OffscreenCanvas`, images through `createImageBitmap`. */
+export const browserHost: ReplayHost = {
+  createLayer(width, height) {
+    const ctx = new OffscreenCanvas(width, height).getContext('2d');
+    if (!ctx) throw new Error('2d context unavailable');
+    return ctx;
+  },
+  // `decode` copies image bytes into a fresh ArrayBuffer (never shared memory).
+  decodeImage: (bytes, mime) =>
+    createImageBitmap(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: `image/${mime}` })),
+};

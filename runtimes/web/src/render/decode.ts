@@ -30,8 +30,10 @@ export type Command =
   | { op: 'defineImage'; id: number; mime: 0 | 1; bytes: Uint8Array }
   | { op: 'image'; id: number; x: number; y: number; width: number; height: number; opacity: number };
 
-/** Message is the Rust `DecodeError` Display text. */
-export class DecodeError extends Error {}
+/** Message is the Rust `DecodeError` Display text; `commands` are the ones decoded before the error. */
+export class DecodeError extends Error {
+  commands: Command[] = [];
+}
 
 const VERB_POINTS = [1, 1, 3, 0]; // MOVE, LINE, CUBIC, CLOSE
 const VERB_NAMES = ['M', 'L', 'C', 'Z'];
@@ -58,9 +60,10 @@ export function decode(bytes: Uint8Array): Command[] {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const cmds: Command[] = [];
   let p = 0;
+  const fail = (message: string) => Object.assign(new DecodeError(message), { commands: cmds });
   // Every read goes through here, in Rust's read order, so offsets match.
   const take = (n: number): number => {
-    if (n > bytes.length - p) throw new DecodeError(`buffer truncated at offset ${p}`);
+    if (n > bytes.length - p) throw fail(`buffer truncated at offset ${p}`);
     const at = p;
     p += n;
     return at;
@@ -71,13 +74,13 @@ export function decode(bytes: Uint8Array): Command[] {
   const enumU8 = (field: string, count: number) => {
     const at = p;
     const v = u8();
-    if (v >= count) throw new DecodeError(`unknown ${field} ${v} at offset ${at}`);
+    if (v >= count) throw fail(`unknown ${field} ${v} at offset ${at}`);
     return v;
   };
   const rule = () => {
     const at = p;
     const v = u8();
-    if (v > 1) throw new DecodeError(`unknown fill rule ${v} at offset ${at}`);
+    if (v > 1) throw fail(`unknown fill rule ${v} at offset ${at}`);
     return v as 0 | 1;
   };
   const matrix = (): Matrix => [f32(), f32(), f32(), f32(), f32(), f32()];
@@ -95,7 +98,7 @@ export function decode(bytes: Uint8Array): Command[] {
     const at = take(verbCount);
     const verbs = bytes.slice(at, at + verbCount);
     verbs.forEach((v, i) => {
-      if (v > 3) throw new DecodeError(`unknown path verb ${v} at offset ${at + i}`);
+      if (v > 3) throw fail(`unknown path verb ${v} at offset ${at + i}`);
     });
     const pointCount = u32();
     const pat = take(pointCount * 8);
@@ -167,7 +170,7 @@ export function decode(bytes: Uint8Array): Command[] {
         } else if (kind === 2) {
           const [cx, cy, radius] = [f32(), f32(), f32()];
           paint = { kind: 'radial', cx, cy, radius, stops: stops() };
-        } else throw new DecodeError(`unknown paint ${kind} at offset ${at}`);
+        } else throw fail(`unknown paint ${kind} at offset ${at}`);
         cmds.push({ op: 'stroke', pathId, thickness, cap, join, miterLimit, paint });
         break;
       }
@@ -194,7 +197,7 @@ export function decode(bytes: Uint8Array): Command[] {
         break;
       }
       default:
-        throw new DecodeError(`unknown opcode 0x${opcode.toString(16).padStart(2, '0')} at offset ${start}`);
+        throw fail(`unknown opcode 0x${opcode.toString(16).padStart(2, '0')} at offset ${start}`);
     }
   }
   return cmds;
