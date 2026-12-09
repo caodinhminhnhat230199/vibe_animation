@@ -49,8 +49,9 @@ fn images_match_goldens() {
     }
     let dirs: BTreeSet<String> = std::fs::read_dir(fixtures().join("golden-img"))
         .unwrap()
-        .map(|e| e.unwrap().file_name().into_string().unwrap())
-        .filter(|n| n != "overrides.json")
+        .map(|e| e.unwrap())
+        .filter(|e| e.file_type().unwrap().is_dir())
+        .map(|e| e.file_name().into_string().unwrap())
         .collect();
     let want: BTreeSet<String> = SIZES.iter().map(|s| s.0.to_string()).collect();
     assert_eq!(dirs, want);

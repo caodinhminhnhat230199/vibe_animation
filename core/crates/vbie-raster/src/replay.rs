@@ -10,7 +10,7 @@ use tiny_skia::{
 use vbie_draw::{Command, Mat2D, StrokeCap, StrokeJoin, StrokeStyle, Verb};
 
 use crate::image::Image;
-use crate::layer::Layer;
+use crate::layer::{Layer, MAX_LAYER_DEPTH};
 use crate::paint;
 
 /// What SAVE and LAYER_BEGIN push and RESTORE / LAYER_END bring back.
@@ -32,6 +32,8 @@ struct Replay {
     target: Pixmap,
     state: State,
     stack: Vec<Entry>,
+    /// Open layers in `stack`.
+    layers: usize,
     /// `None` = defined but empty (no tiny-skia geometry): paints skip it,
     /// a clip to it clips everything.
     paths: HashMap<u32, Option<Path>>,
@@ -46,6 +48,7 @@ pub(crate) fn replay(commands: &[Command], target: Pixmap) -> Pixmap {
             clip: None,
         },
         stack: Vec::new(),
+        layers: 0,
         paths: HashMap::new(),
         images: HashMap::new(),
     };
@@ -112,8 +115,11 @@ impl Replay {
                 style,
                 paint,
             } => self.stroke(*path_id, style, paint::shader(paint)),
+            // Deeper than MAX_LAYER_DEPTH open layers: a SAVE (its LAYER_END restores).
+            Command::LayerBegin { .. } if self.layers >= MAX_LAYER_DEPTH => self.push(None),
             Command::LayerBegin { opacity, blend } => {
                 let layer = Layer::begin(&mut self.target, *opacity, *blend);
+                self.layers += 1;
                 self.push(Some(layer));
             }
             Command::DefineImage { id, mime, bytes } => {
@@ -142,6 +148,7 @@ impl Replay {
         let Some(e) = self.stack.pop() else { return };
         self.state = e.state;
         if let Some(layer) = e.layer {
+            self.layers -= 1;
             layer.end(&mut self.target, self.state.clip.as_deref());
         }
     }

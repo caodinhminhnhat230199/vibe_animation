@@ -245,6 +245,8 @@ fn hostile_values_are_skipped_or_clamped() {
         &solid
     )));
     assert!(blank(&stroked_line(&style(-1.0, StrokeCap::Butt), &solid)));
+    let inf = style(f32::INFINITY, StrokeCap::Butt);
+    assert!(blank(&stroked_line(&inf, &solid)));
     assert!(blank(&linear_strip(&[stop(0.0, BLUE)])));
 
     let mut e = Encoder::new();

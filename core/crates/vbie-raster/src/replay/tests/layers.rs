@@ -70,7 +70,8 @@ fn layer_end_restores_transform_and_clip() {
 fn layer_composites_through_the_clip_at_begin() {
     let mut e = Encoder::new();
     full(&mut e);
-    e.define_path(2, &rect_at(5.0, 10.0, 10.0, 20.0));
+    // Right edge at x = 10.5: pixel 10 is half covered.
+    e.define_path(2, &rect_at(5.25, 10.0, 10.5, 20.0));
     e.clip_path(2, FillRule::NonZero, Mat2D::IDENTITY);
     e.layer_begin(1.0, BlendMode::Normal);
     e.fill_solid(1, BLUE, FillRule::NonZero);
@@ -79,6 +80,26 @@ fn layer_composites_through_the_clip_at_begin() {
     let p = draw(&e, 20, 20);
     assert_eq!(px(&p, 5, 10), BLUE_PX);
     assert_eq!(px(&p, 15, 10), [0, 0, 0, 0]);
+    // The layer content is clipped (c = 1/2), then composited through the
+    // clip at LAYER_BEGIN again: c² (ADR-0004 limitation; Canvas2D gives c).
+    let a = px(&p, 10, 10)[3];
+    assert!((63..=65).contains(&a), "{a}");
+}
+
+#[test]
+fn layers_deeper_than_max_depth_act_as_save() {
+    // `open` layers, then one at opacity 0: drawn only when it acts as SAVE.
+    for (open, alpha) in [(31, 0), (32, 255)] {
+        let mut e = Encoder::new();
+        full(&mut e);
+        for _ in 0..open {
+            e.layer_begin(1.0, BlendMode::Normal);
+        }
+        e.layer_begin(0.0, BlendMode::Normal);
+        e.fill_solid(1, RED, FillRule::NonZero);
+        e.layer_end();
+        assert_eq!(px(&draw(&e, 20, 20), 10, 10)[3], alpha, "{open}");
+    }
 }
 
 #[test]

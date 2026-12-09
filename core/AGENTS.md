@@ -6,8 +6,8 @@ Rust workspace. Layers from lowest to highest; a crate may only depend on crates
 1. `vbie-draw` - draw list v1 encoder/decoder/debug text; 2D matrix and path types. No dependencies on other vbie crates.
 2. `vbie-format` - binary + JSON v1 read/write, P0 migration, registry-driven validation; depends on `vbie-schema` only. Independent of `vbie-draw`.
 3. `vbie-runtime` - scene graph, geometry and path effects, animation, draw-list emitter. Depends on `vbie-draw`, `vbie-format` and `vbie-schema`.
-3. `vbie-raster` - reference renderer: replays a draw list to RGBA with tiny-skia (layers, images via PNG / jpeg-decoder) per the ADR-0004 replay rules; its pixels are the image goldens. Depends on `vbie-draw` only.
-4. `vbie-ffi` / `vbie-wasm` / `vbie-cli` - C ABI and WASM bindings and the `vbie` command line tool (`validate`, `convert`, `dump`, `render-png`) over `vbie-runtime`; `vbie-ffi` and `vbie-cli` also use `vbie-format` and `vbie-draw`, `vbie-cli` also `vbie-raster`, `vbie-wasm` uses `vbie-draw`. `vbie-ffi` is the only crate allowed `unsafe`.
+4. `vbie-raster` - reference renderer: replays a draw list to RGBA with tiny-skia (layers, images via PNG / jpeg-decoder) per the ADR-0004 replay rules; its pixels are the image goldens. Depends on `vbie-draw` only.
+5. `vbie-ffi` / `vbie-wasm` / `vbie-cli` - C ABI and WASM bindings and the `vbie` command line tool (`validate`, `convert`, `dump`, `render-png`) over `vbie-runtime`; `vbie-ffi` and `vbie-cli` also use `vbie-format` and `vbie-draw`, `vbie-cli` also `vbie-raster`, `vbie-wasm` uses `vbie-draw`. `vbie-ffi` is the only crate allowed `unsafe`.
 
 `tools/codegen` (`vbie-codegen`) is a build tool outside the layers: it reads `spec/registry.json` and writes `vbie-schema/src/generated.rs` and the TS and Dart schema files. Run it with `cargo run -p vbie-codegen` after every registry edit.
 

@@ -6,6 +6,9 @@ use vbie_draw::BlendMode;
 
 use crate::paint::unit;
 
+/// Open layers beyond this make LAYER_BEGIN act as SAVE (bounds offscreen memory).
+pub(crate) const MAX_LAYER_DEPTH: usize = 32;
+
 pub(crate) struct Layer {
     parent: Pixmap,
     paint: PixmapPaint,
