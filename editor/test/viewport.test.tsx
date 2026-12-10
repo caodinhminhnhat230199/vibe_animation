@@ -47,4 +47,69 @@ describe('Viewport', () => {
     fireEvent.doubleClick(view.container.querySelector('canvas') as HTMLCanvasElement, { clientX: 5, clientY: 6 });
     expect(tool.dblclick).toHaveBeenCalledWith(expect.objectContaining({ x: 5, y: 6 }));
   });
+
+  it('blocks_clipboard_events_and_mod_keys_mid_drag', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as CanvasRenderingContext2D);
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
+    const core = { generation: 0, subscribe: () => () => {} } as unknown as EditorCore;
+    const tool = fake();
+    const view = render(<Viewport core={core} ui={createStore(initialUi)} tool={tool} />);
+    const canvas = view.container.querySelector('canvas') as HTMLCanvasElement;
+    canvas.setPointerCapture = vi.fn(); // not in jsdom
+    const app = vi.fn(); // App's own clipboard listener (bubble phase on window)
+    window.addEventListener('paste', app);
+    window.addEventListener('copy', app);
+    const pointer = (type: string, buttons: number) => {
+      const e = new MouseEvent(type, { bubbles: true, button: 0, buttons, clientX: 5, clientY: 5 });
+      Object.defineProperties(e, { isPrimary: { value: true }, pointerId: { value: 1 } }); // no PointerEvent in jsdom
+      canvas.dispatchEvent(e);
+    };
+    const clip = (type: string) => {
+      const e = new Event(type, { bubbles: true, cancelable: true });
+      document.body.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    try {
+      pointer('pointerdown', 1);
+      expect(clip('paste')).toBe(true);
+      expect(clip('copy')).toBe(true);
+      expect(app).not.toHaveBeenCalled();
+      const key = new KeyboardEvent('keydown', { key: 'v', code: 'KeyV', metaKey: true, cancelable: true });
+      window.dispatchEvent(key);
+      expect(key.defaultPrevented).toBe(true);
+      pointer('pointerup', 0);
+      expect(clip('paste')).toBe(false);
+      expect(app).toHaveBeenCalledOnce(); // after the drag it reaches App again
+    } finally {
+      window.removeEventListener('paste', app);
+      window.removeEventListener('copy', app);
+    }
+  });
+
+  it('drops_svg_files_at_the_artboard_point', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as CanvasRenderingContext2D);
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
+    const core = { generation: 0, subscribe: () => () => {} } as unknown as EditorCore;
+    const ui = createStore({ ...initialUi, camera: { x: 10, y: 20, zoom: 2 } });
+    const onDropFiles = vi.fn();
+    const view = render(<Viewport core={core} ui={ui} tool={fake()} onDropFiles={onDropFiles} />);
+    const canvas = view.container.querySelector('canvas') as HTMLCanvasElement;
+    const svg = new File(['<svg/>'], 'a.svg');
+    const typed = new File(['<svg/>'], 'logo', { type: 'image/svg+xml' });
+    const png = new File([''], 'b.png', { type: 'image/png' });
+    const drop = (target: EventTarget, files: File[]) => {
+      const e = new MouseEvent('drop', { bubbles: true, cancelable: true, clientX: 110, clientY: 220 }); // jsdom rect: 0, 0
+      Object.defineProperty(e, 'dataTransfer', { value: { types: ['Files'], files } });
+      target.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    expect(drop(canvas, [svg, png, typed])).toBe(true);
+    expect(onDropFiles).toHaveBeenCalledWith([svg, typed], [50, 100]);
+    expect(drop(canvas, [png])).toBe(true);
+    expect(onDropFiles).toHaveBeenCalledOnce(); // no SVG: nothing handed over
+    expect(drop(document.body, [svg])).toBe(true); // outside the canvas: the browser must not open the file
+    expect(onDropFiles).toHaveBeenCalledOnce();
+  });
 });

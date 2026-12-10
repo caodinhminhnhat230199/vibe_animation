@@ -40,13 +40,20 @@ export interface OpenedFile { name: string; bytes: Uint8Array; handle?: FileSyst
 
 export const isAbort = (e: unknown) => e instanceof DOMException && e.name === 'AbortError';
 
+/** The picked file is over `openFile`'s `maxBytes`; it was not read. */
+export class FileTooLarge extends Error {}
+
 const OPEN = {
   vbie: { accept: '.vbie,.json', types: [{ description: 'vbie file', accept: { 'application/json': ['.json'], 'application/octet-stream': ['.vbie'] } }] },
   svg: { accept: '.svg', types: [{ description: 'SVG', accept: { 'image/svg+xml': ['.svg'] } }] },
 };
 
-/** The picker when present, else a file input. A dismissed picker is null. */
-export async function openFile(env: FileEnv = browserEnv, kind: 'vbie' | 'svg' = 'vbie'): Promise<OpenedFile | null> {
+/** The picker when present, else a file input. A dismissed picker is null; a file over `maxBytes` throws FileTooLarge unread. */
+export async function openFile(env: FileEnv = browserEnv, kind: 'vbie' | 'svg' = 'vbie', maxBytes = Infinity): Promise<OpenedFile | null> {
+  const read = async (file: File) => {
+    if (file.size > maxBytes) throw new FileTooLarge(file.name);
+    return new Uint8Array(await file.arrayBuffer());
+  };
   if (env.showOpenFilePicker) {
     let handle: FileSystemFileHandle;
     try {
@@ -56,10 +63,10 @@ export async function openFile(env: FileEnv = browserEnv, kind: 'vbie' | 'svg' =
       throw e;
     }
     const file = await handle.getFile();
-    return { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()), handle };
+    return { name: file.name, bytes: await read(file), handle };
   }
   const file = await env.pickFile(OPEN[kind].accept);
-  return file && { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) };
+  return file && { name: file.name, bytes: await read(file) };
 }
 
 export const SOURCE_TYPES = [{ description: 'vbie source', accept: { 'application/json': ['.vbie.json'] } }];

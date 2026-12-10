@@ -1,5 +1,6 @@
 import { browserHost, decode, DecodeError, Replayer, type Command } from '@vbie/web/render';
 import { useEffect, useRef } from 'react';
+import { editable } from '../app/dom';
 import { pruneSelection } from '../app/selection';
 import { allowedWhileDragging, shortcut, type Action } from '../app/shortcuts';
 import type { EditorCore } from '../core/editor-core';
@@ -24,10 +25,6 @@ function decodeNow(bytes: Uint8Array): Command[] {
 
 export type Actions = Partial<Record<Action, () => void>>;
 
-/** Typing in a field must not trigger shortcuts, Space panning or tool keys. */
-export const editable = (t: EventTarget | null) =>
-  t instanceof HTMLElement && (t.isContentEditable || t.matches('input, textarea, select'));
-
 /**
  * Canvas filling its cell. Redraws on requestAnimationFrame only; listeners just mark it dirty.
  * While a pointer drag is active only camera shortcuts run; a drag that loses its pointer-up is cancelled.
@@ -35,7 +32,7 @@ export const editable = (t: EventTarget | null) =>
  */
 export function Viewport({ core, ui, tool, actions: appActions, onDropFiles }: {
   core: EditorCore; ui: Store<UiState>; tool: Tool | null; actions?: Actions;
-  onDropFiles?: (files: File[], at: Pt2) => void; // `at`: the drop point in artboard units
+  onDropFiles?: (files: File[], at: Pt2) => void; // the dropped SVG files; `at`: the drop point in artboard units
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const toolRef = useRef(tool);
@@ -179,15 +176,26 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles }: {
         after(t);
       }
     });
-    // Files dragged in: accept the drop (else the browser opens the file) and hand them over at the artboard point.
+    // Files dragged anywhere: accept the drop, else the browser navigates to the file. On the canvas the SVG files
+    // are handed over at the artboard point.
     const files = (e: DragEvent) => e.dataTransfer?.types.includes('Files') ?? false;
-    on(canvas, 'dragover', (e) => files(e) && e.preventDefault());
+    const swallow = (e: DragEvent) => void (files(e) && e.preventDefault());
+    on(window, 'dragover', swallow);
+    on(window, 'drop', swallow);
     on(canvas, 'drop', (e) => {
       if (!files(e)) return;
-      e.preventDefault();
       const p = pointer(e);
-      dropRef.current?.([...(e.dataTransfer?.files ?? [])], toArtboard(ui.get().camera, [p.x, p.y]));
+      const svgs = [...(e.dataTransfer?.files ?? [])].filter((f) => /\.svg$/i.test(f.name) || f.type === 'image/svg+xml');
+      if (svgs.length > 0) dropRef.current?.(svgs, toArtboard(ui.get().camera, [p.x, p.y]));
     });
+    // A clipboard event mid-drag would run inside the drag's open transaction: stop it before App's listeners.
+    for (const type of ['copy', 'paste']) {
+      window.addEventListener(type, (e) => {
+        if (!active) return;
+        e.stopImmediatePropagation();
+        e.preventDefault();
+      }, { signal: ac.signal, capture: true });
+    }
     on(canvas, 'contextmenu', (e) => e.preventDefault()); // macOS Ctrl+click would swallow the pointer-up
     on(canvas, 'wheel', (e) => {
       e.preventDefault();
@@ -207,6 +215,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles }: {
         e.preventDefault();
         return requestRender();
       }
+      if (active && k.mod) e.preventDefault(); // mid-drag ⌘V/⌘C/⌘X: no browser clipboard event either
       const action = shortcut(k);
       const run = action && (active ? allowedWhileDragging(action) && actions[action] : actions[action] ?? actionsRef.current?.[action]);
       if (action) e.preventDefault(); // even blocked mid-drag: keep the browser's own ⌘S/⌘O dialogs away

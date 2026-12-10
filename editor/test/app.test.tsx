@@ -5,15 +5,18 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/app/App';
 import { EditorCore } from '../src/core/editor-core';
-import { treeIds } from '../src/core/types';
+import { treeIds, type TreeNode } from '../src/core/types';
+import { FileTooLarge } from '../src/io/files';
 import { createStore } from '../src/store/store';
 import { initialUi } from '../src/store/ui';
 
 // jsdom's URL rejects file: paths for fs, so paths are joined instead.
 const bounce = new Uint8Array(readFileSync(join(import.meta.dirname, '../../fixtures/bounce.vbie.json')));
+// `picked.next`: what the next openFile returns (or throws); bounce by default.
+const picked = vi.hoisted(() => ({ next: null as null | (() => unknown) }));
 vi.mock('../src/io/files', async (load) => ({
   ...(await load<typeof import('../src/io/files')>()),
-  openFile: () => Promise.resolve({ name: 'bounce.vbie.json', bytes: bounce, handle: undefined }),
+  openFile: async () => (picked.next ? picked.next() : { name: 'bounce.vbie.json', bytes: bounce, handle: undefined }),
 }));
 
 const wasmUrl = join(import.meta.dirname, '../src/wasm/vbie_editor_wasm_bg.wasm');
@@ -58,6 +61,8 @@ describe.skipIf(!built && !process.env.CI)('App clipboard and SVG import', () =>
     cleanup();
     vi.unstubAllGlobals();
     vi.useRealTimers();
+    vi.restoreAllMocks();
+    picked.next = null;
     core?.free();
     core = undefined;
   });
@@ -77,7 +82,9 @@ describe.skipIf(!built && !process.env.CI)('App clipboard and SVG import', () =>
     expect(JSON.parse(copied.text)).toMatchObject({ vbie: 'nodes', version: 1 });
     expect(clip('paste', copied.text).prevented).toBe(true);
     expect(count()).toBeGreaterThan(before);
-    expect(ui.get().selection).not.toEqual([2]);
+    const [pasted, ...rest] = ui.get().selection;
+    expect([pasted !== 2, rest]).toEqual([true, []]); // the created root, selected
+    expect(core.bounds([pasted])).toEqual(core.bounds([2])); // in place
     core.undo(); // one step
     expect(count()).toBe(before);
 
@@ -96,5 +103,40 @@ describe.skipIf(!built && !process.env.CI)('App clipboard and SVG import', () =>
     expect(clip('copy', '', input).prevented).toBe(false);
     expect(core.revision).toBe(r);
     input.remove();
+
+    const rev = core.revision;
+    expect(() => clip('paste', '{"vbie":"nodes","version":1,"objects":[{"type":"Bogus"}]}')).not.toThrow();
+    expect(ui.get().status).toMatch(/Bogus/);
+    expect(core.revision).toBe(rev);
+  });
+
+  it('imports_svg_files_from_the_picker_and_drops_with_a_size_limit', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as CanvasRenderingContext2D); // Viewport listeners on
+    core = await EditorCore.create(readFileSync(wasmUrl));
+    const ui = createStore(initialUi);
+    const view = render(<App core={core} ui={ui} />);
+    const names = () => core!.tree()!.children.map((n: TreeNode) => n.name);
+
+    picked.next = () => ({ name: 'logo.svg', bytes: new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><rect width="5" height="5"/></svg>') });
+    fireEvent.click(screen.getByText('Import SVG'));
+    await waitFor(() => expect(names()).toContain('logo'));
+    expect(ui.get().selection).toEqual([core.tree()!.children.at(-1)!.id]);
+    expect(ui.get().toast).toBe('Imported 1 path');
+
+    picked.next = () => { throw new FileTooLarge('big.svg'); };
+    fireEvent.click(screen.getByText('Import SVG'));
+    await waitFor(() => expect(ui.get().toast).toBe('the file is over 16 MiB'));
+
+    const rev = core.revision;
+    const big = { name: 'big.svg', type: '', size: 16 * 1024 * 1024 + 1, text: vi.fn() };
+    const e = new MouseEvent('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(e, 'dataTransfer', { value: { types: ['Files'], files: [big] } });
+    ui.set({ toast: '' });
+    view.container.querySelector('canvas')!.dispatchEvent(e);
+    expect(ui.get().toast).toBe('the file is over 16 MiB');
+    expect(big.text).not.toHaveBeenCalled();
+    expect(core.revision).toBe(rev);
   });
 });

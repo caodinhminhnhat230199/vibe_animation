@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { displayName, exportName, openFile, saveFile, saveName, SOURCE_TYPES, type FileEnv } from '../src/io/files';
+import { displayName, exportName, FileTooLarge, openFile, saveFile, saveName, SOURCE_TYPES, type FileEnv } from '../src/io/files';
 
 /** A handle whose writable records every call. */
 function fakeHandle(file?: File) {
@@ -77,5 +77,15 @@ describe('openFile', () => {
     const picker = vi.fn(async () => Promise.reject(new DOMException('', 'AbortError')));
     await openFile(env({ showOpenFilePicker: picker }), 'svg');
     expect(picker).toHaveBeenCalledWith({ types: [{ description: 'SVG', accept: { 'image/svg+xml': ['.svg'] } }] });
+  });
+
+  it('open_checks_max_bytes_before_reading', async () => {
+    const file = new File(['12345'], 'big.svg');
+    const read = vi.spyOn(file, 'arrayBuffer');
+    const { handle } = fakeHandle(file);
+    await expect(openFile(env({ pickFile: async () => file }), 'svg', 4)).rejects.toBeInstanceOf(FileTooLarge);
+    await expect(openFile(env({ showOpenFilePicker: async () => [handle] }), 'svg', 4)).rejects.toBeInstanceOf(FileTooLarge);
+    expect(read).not.toHaveBeenCalled();
+    expect(await openFile(env({ pickFile: async () => file }), 'svg', 5)).toEqual({ name: 'big.svg', bytes: new TextEncoder().encode('12345') });
   });
 });

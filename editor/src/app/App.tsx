@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { EditorCore } from '../core/editor-core';
 import { EditorError, treeIds, type Pt2 } from '../core/types';
-import { clipText, importMessage, MAX_SVG_BYTES, readClip } from '../io/clipboard';
-import { exportName, isAbort, openFile, saveFile, saveName, SOURCE_TYPES } from '../io/files';
+import { clipText, importMessage, MAX_SVG_BYTES, readClip, TOO_BIG } from '../io/clipboard';
+import { exportName, FileTooLarge, isAbort, openFile, saveFile, saveName, SOURCE_TYPES } from '../io/files';
 import { restoreView } from '../io/view';
 import { DesignPanel } from '../panels/DesignPanel';
 import { LayersPanel } from '../panels/LayersPanel';
@@ -13,7 +13,8 @@ import { PenTool } from '../tools/pen';
 import { ShapeTool } from '../tools/shape';
 import type { Tool } from '../tools/tool';
 import { VertexTool } from '../tools/vertex';
-import { editable, Viewport, type Actions } from '../viewport/Viewport';
+import { Viewport, type Actions } from '../viewport/Viewport';
+import { editable } from './dom';
 import { makeEdit, structuralActions } from './edit';
 import { pruneSelection, topmost, watchEditing } from './selection';
 import { Toast } from './Toast';
@@ -56,17 +57,19 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   const vertex = useMemo(() => new VertexTool(core, ui), [core, ui]);
   // Every UI document change outside the canvas tools goes through `edit` (it closes a pen session first).
   const edit = useMemo(() => makeEdit(ui, () => tools[ui.get().tool]?.finish?.()), [ui, tools]);
+  // Errors outside `edit` (a clipboard or drop handler) go to the status line: nothing throws out of an event handler.
+  const report = useMemo(() => (e: unknown) => ui.set({ status: e instanceof Error ? e.message : String(e) }), [ui]);
   const toastTimer = useRef(0);
   useEffect(() => () => clearTimeout(toastTimer.current), []);
+  const toast = useMemo(() => (text: string) => {
+    clearTimeout(toastTimer.current); // a newer toast restarts the 4 s
+    ui.set({ toast: text });
+    toastTimer.current = window.setTimeout(() => ui.set({ toast: '' }), 4000);
+  }, [ui]);
   /** Imports SVG text as one undo step, selects it and reports in a toast; a bad SVG's error goes to the toast too. */
   const importText = useMemo(() => {
-    const toast = (text: string) => {
-      clearTimeout(toastTimer.current); // a newer toast restarts the 4 s
-      ui.set({ toast: text });
-      toastTimer.current = window.setTimeout(() => ui.set({ toast: '' }), 4000);
-    };
     return (svg: string, name: string, at?: Pt2) => edit(() => {
-      if (svg.length > MAX_SVG_BYTES) return toast('the file is over 16 MiB'); // the core would refuse it after the copy
+      if (svg.length > MAX_SVG_BYTES) return toast(TOO_BIG); // the core would refuse it after the copy
       try {
         const { id, report } = core.importSvg(svg, name, at);
         ui.set({ selection: [id] });
@@ -76,7 +79,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         toast(e.message);
       }
     });
-  }, [core, ui, edit]);
+  }, [core, ui, edit, toast]);
   const files = useMemo<FileActions>(() => {
     // A cancelled picker is silent; any other failure goes to the status line.
     const guard = (f: () => Promise<void>) => () => edit(() => {
@@ -110,7 +113,13 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         ui.set({ fileName: saved, status: `Saved ${saved}` });
       }),
       importSvg: guard(async () => {
-        const f = await openFile(undefined, 'svg');
+        let f;
+        try {
+          f = await openFile(undefined, 'svg', MAX_SVG_BYTES); // checked before the file is read
+        } catch (e) {
+          if (e instanceof FileTooLarge) return toast(TOO_BIG);
+          throw e;
+        }
         if (f) importText(new TextDecoder().decode(f.bytes), f.name.replace(/\.svg$/i, ''));
       }),
       export: guard(async () => {
@@ -120,7 +129,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         ui.set({ status: `Exported ${h?.name ?? name}` });
       }),
     };
-  }, [core, ui, edit, importText]);
+  }, [core, ui, edit, importText, toast]);
   const actions = useMemo<Actions>(() => {
     const history = (step: () => boolean) => () => {
       step();
@@ -137,7 +146,6 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   // ⌘C/⌘V through the DOM clipboard events (Call 22); a focused field keeps the browser's own text copy/paste.
   useEffect(() => {
     const ac = new AbortController();
-    const report = (e: unknown) => ui.set({ status: e instanceof Error ? e.message : String(e) }); // never throw from a key
     window.addEventListener('copy', (e) => {
       if (editable(e.target) || !e.clipboardData) return;
       try {
@@ -168,10 +176,11 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
       }
     }, { signal: ac.signal });
     return () => ac.abort();
-  }, [core, ui, edit, importText]);
+  }, [core, ui, edit, importText, report]);
   const drop = (files: File[], at: Pt2) => {
-    for (const f of files.filter((f) => /\.svg$/i.test(f.name) || f.type === 'image/svg+xml')) {
-      void f.text().then((svg) => importText(svg, f.name.replace(/\.svg$/i, ''), at)).catch((e: unknown) => ui.set({ status: String(e) }));
+    for (const f of files) {
+      if (f.size > MAX_SVG_BYTES) toast(TOO_BIG); // checked before the file is read
+      else void f.text().then((svg) => importText(svg, f.name.replace(/\.svg$/i, ''), at)).catch(report);
     }
   };
 

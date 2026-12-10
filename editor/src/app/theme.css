@@ -59,3 +59,4 @@ button.chevron.closed::before { content: '▸'; }
 .paint-item > .remove { order: -1; }
 .paint .add-stop { flex: 1 1 100%; text-align: left; }
 .toast { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); max-width: 80%; padding: 8px 12px; border-radius: 6px; background: var(--bg-panel); border: 1px solid var(--border); color: var(--text); box-shadow: 0 2px 8px rgb(0 0 0 / 40%); pointer-events: none; }
+.toast:empty { padding: 0; border: 0; box-shadow: none; }
