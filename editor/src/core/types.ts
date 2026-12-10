@@ -41,6 +41,7 @@ export interface ShapeInfo {
   strokes: StrokeInfo[];
 }
 export interface VertexInfo { id: number; x: number; y: number; inX: number; inY: number; outX: number; outY: number; cubic: boolean }
+export interface ImportReport { width: number; height: number; paths: number; skipped: Record<string, number> }
 export interface PathInfo { world: Matrix | null; paths: { id: number; closed: boolean; vertices: VertexInfo[] }[] }
 export interface TreeNode { id: number; type: string; name: string; children: TreeNode[] }
 export interface ArtboardInfo { id: number; name: string; width: number; height: number }

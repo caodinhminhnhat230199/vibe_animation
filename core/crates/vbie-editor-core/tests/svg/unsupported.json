@@ -1,0 +1,281 @@
+{
+  "commands": [
+    {
+      "object": {
+        "children": [
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "children": [
+                      {
+                        "id": 6,
+                        "props": {
+                          "x": -50.0,
+                          "y": -50.0
+                        },
+                        "type": "Vertex"
+                      },
+                      {
+                        "id": 7,
+                        "props": {
+                          "x": 50.0,
+                          "y": -50.0
+                        },
+                        "type": "Vertex"
+                      },
+                      {
+                        "id": 8,
+                        "props": {
+                          "x": 50.0,
+                          "y": 50.0
+                        },
+                        "type": "Vertex"
+                      },
+                      {
+                        "id": 9,
+                        "props": {
+                          "x": -50.0,
+                          "y": 50.0
+                        },
+                        "type": "Vertex"
+                      }
+                    ],
+                    "id": 5,
+                    "props": {
+                      "closed": true
+                    },
+                    "type": "PointsPath"
+                  },
+                  {
+                    "children": [
+                      {
+                        "id": 11,
+                        "props": {
+                          "color": "#FF3B5BDB"
+                        },
+                        "type": "SolidColor"
+                      }
+                    ],
+                    "id": 10,
+                    "type": "Fill"
+                  }
+                ],
+                "id": 4,
+                "props": {
+                  "name": "Vector",
+                  "x": 50.0,
+                  "y": 50.0
+                },
+                "type": "Shape"
+              }
+            ],
+            "id": 3,
+            "props": {
+              "name": "Masked"
+            },
+            "type": "Group"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "children": [
+                      {
+                        "id": 15,
+                        "props": {
+                          "inX": -2.209,
+                          "vertexKind": "cubic",
+                          "x": -36.0,
+                          "y": -40.0
+                        },
+                        "type": "Vertex"
+                      },
+                      {
+                        "id": 16,
+                        "props": {
+                          "outX": 2.209,
+                          "vertexKind": "cubic",
+                          "x": 36.0,
+                          "y": -40.0
+                        },
+                        "type": "Vertex"
+                      },
+                      {
+                        "id": 17,
+                        "props": {
+                          "inY": -2.209,
+                          "vertexKind": "cubic",
+                          "x": 40.0,
+                          "y": -36.0
+                        },
+                        "type": "Vertex"
+                      },
+                      {
+                        "id": 18,
+                        "props": {
+                          "outY": 2.209,
+                          "vertexKind": "cubic",
+                          "x": 40.0,
+                          "y": 36.0
+                        },
+                        "type": "Vertex"
+                      },
+                      {
+                        "id": 19,
+                        "props": {
+                          "inX": 2.209,
+                          "vertexKind": "cubic",
+                          "x": 36.0,
+                          "y": 40.0
+                        },
+                        "type": "Vertex"
+                      },
+                      {
+                        "id": 20,
+                        "props": {
+                          "outX": -2.209,
+                          "vertexKind": "cubic",
+                          "x": -36.0,
+                          "y": 40.0
+                        },
+                        "type": "Vertex"
+                      },
+                      {
+                        "id": 21,
+                        "props": {
+                          "inY": 2.209,
+                          "vertexKind": "cubic",
+                          "x": -40.0,
+                          "y": 36.0
+                        },
+                        "type": "Vertex"
+                      },
+                      {
+                        "id": 22,
+                        "props": {
+                          "outY": -2.209,
+                          "vertexKind": "cubic",
+                          "x": -40.0,
+                          "y": -36.0
+                        },
+                        "type": "Vertex"
+                      }
+                    ],
+                    "id": 14,
+                    "props": {
+                      "closed": true
+                    },
+                    "type": "PointsPath"
+                  },
+                  {
+                    "children": [
+                      {
+                        "id": 24,
+                        "props": {
+                          "color": "#FFFFFFFF"
+                        },
+                        "type": "SolidColor"
+                      }
+                    ],
+                    "id": 23,
+                    "type": "Fill"
+                  }
+                ],
+                "id": 13,
+                "props": {
+                  "name": "Vector",
+                  "x": 150.0,
+                  "y": 50.0
+                },
+                "type": "Shape"
+              }
+            ],
+            "id": 12,
+            "props": {
+              "name": "Shadow"
+            },
+            "type": "Group"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "id": 27,
+                    "props": {
+                      "x": -40.0,
+                      "y": -40.0
+                    },
+                    "type": "Vertex"
+                  },
+                  {
+                    "id": 28,
+                    "props": {
+                      "x": 40.0,
+                      "y": -40.0
+                    },
+                    "type": "Vertex"
+                  },
+                  {
+                    "id": 29,
+                    "props": {
+                      "x": 40.0,
+                      "y": 40.0
+                    },
+                    "type": "Vertex"
+                  },
+                  {
+                    "id": 30,
+                    "props": {
+                      "x": -40.0,
+                      "y": 40.0
+                    },
+                    "type": "Vertex"
+                  }
+                ],
+                "id": 26,
+                "props": {
+                  "closed": true
+                },
+                "type": "PointsPath"
+              },
+              {
+                "id": 31,
+                "type": "Fill"
+              }
+            ],
+            "id": 25,
+            "props": {
+              "name": "Pattern",
+              "x": 50.0,
+              "y": 150.0
+            },
+            "type": "Shape"
+          }
+        ],
+        "id": 2,
+        "parentId": 1,
+        "props": {
+          "name": "unsupported"
+        },
+        "type": "Group"
+      },
+      "op": "create"
+    }
+  ],
+  "report": {
+    "height": 200.0,
+    "paths": 3,
+    "skipped": {
+      "filter": 1,
+      "image": 1,
+      "mask": 1,
+      "pattern": 1,
+      "text": 1
+    },
+    "width": 200.0
+  }
+}

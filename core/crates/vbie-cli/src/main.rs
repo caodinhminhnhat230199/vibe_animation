@@ -1,15 +1,16 @@
-//! `vbie` command line tool: validate, convert, dump and render animation files.
+//! `vbie` command line tool: validate, convert, dump and render animation files, import SVG.
 
 use std::io::Read;
 use std::process::ExitCode;
 use std::sync::Arc;
 
 use vbie_draw::{Encoder, debug_dump, decode};
+use vbie_editor_core::{Command, Editor, Key};
 use vbie_format::{FormatError, LoadReport, MAX_BYTES, from_bytes, write_binary, write_json};
 use vbie_raster::{MAX_SIDE, render};
 use vbie_runtime::{File, Fit, Instance, Viewport};
 
-const USAGE: &str = "usage: vbie validate <file> | convert <in> <out> | dump <file> --time <s> [--size WxH] | render-png <file> --time <s> --size WxH --out <png>";
+const USAGE: &str = "usage: vbie validate <file> | convert <in> <out> | dump <file> --time <s> [--size WxH] | render-png <file> --time <s> --size WxH --out <png> | import-svg <in.svg> <out.vbie.json>";
 
 enum Failure {
     Usage,
@@ -91,8 +92,34 @@ fn run(args: &[String]) -> Result<String, Failure> {
             "--out",
             out,
         ] => render_png(path, time, size, out),
+        ["import-svg", input, output] => import_svg(input, output),
         _ => Err(Failure::Usage),
     }
+}
+
+/// A new document whose artboard is named after the file stem and sized to the SVG.
+fn import_svg(input: &str, output: &str) -> Result<String, Failure> {
+    let svg = String::from_utf8(read(input)?)?;
+    let stem = std::path::Path::new(input)
+        .file_stem()
+        .map_or_else(|| "SVG".into(), |s| s.to_string_lossy());
+    let mut editor = Editor::new();
+    let (_, report) = editor.import_svg(&svg, &stem, [0.0, 0.0])?;
+    let set = |key: &str, value: serde_json::Value| Command::Set {
+        id: 1,
+        key: Key::Name(key.into()),
+        value,
+    };
+    editor.apply(&[
+        set("name", stem.as_ref().into()),
+        set("width", report.width.into()),
+        set("height", report.height.into()),
+    ])?;
+    std::fs::write(output, editor.save_json())?;
+    for (key, n) in &report.skipped {
+        eprintln!("warning: skipped {n} {key}");
+    }
+    Ok(String::new())
 }
 
 /// Reads at most `MAX_BYTES + 1` bytes, so a huge file or an endless stream is refused

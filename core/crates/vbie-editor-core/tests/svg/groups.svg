@@ -1,0 +1,14 @@
+<svg width="200" height="200" viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="Frame" clip-path="url(#clip0_1_2)">
+<g id="Faded" opacity="0.5">
+<rect id="Tilted" x="40" y="40" width="60" height="30" transform="rotate(30 70 55)" fill="#2B8A3E"/>
+</g>
+<use xlink:href="#dot" x="100" y="20"/>
+</g>
+<defs>
+<circle id="dot" cx="20" cy="20" r="10" fill="#E8590C"/>
+<clipPath id="clip0_1_2">
+<rect width="160" height="160" fill="white"/>
+</clipPath>
+</defs>
+</svg>

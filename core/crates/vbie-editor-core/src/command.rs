@@ -11,7 +11,7 @@ use vbie_schema::{Kind, PropDef, TypeDef, prop_by_name, prop_def, props, type_by
 pub enum Command {
     Create {
         object: NewObject,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         index: Option<usize>,
     },
     Delete {

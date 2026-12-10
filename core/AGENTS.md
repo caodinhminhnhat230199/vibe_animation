@@ -7,9 +7,9 @@ Rust workspace. Layers from lowest to highest; a crate may only depend on crates
 2. `vbie-format` - binary + JSON v1 read/write, P0 migration, registry-driven validation; depends on `vbie-schema` only. Independent of `vbie-draw`.
 3. `vbie-runtime` - scene graph, geometry and path effects, animation, draw-list emitter. Depends on `vbie-draw`, `vbie-format` and `vbie-schema`.
 4. `vbie-raster` - reference renderer: replays a draw list to RGBA with tiny-skia (layers, images via PNG / jpeg-decoder) per the ADR-0004 replay rules; its pixels are the image goldens. Depends on `vbie-draw` only.
-5. `vbie-ffi` / `vbie-wasm` / `vbie-cli` - C ABI and WASM bindings and the `vbie` command line tool (`validate`, `convert`, `dump`, `render-png`) over `vbie-runtime`; `vbie-ffi` and `vbie-cli` also use `vbie-format` and `vbie-draw`, `vbie-cli` also `vbie-raster`, `vbie-wasm` uses `vbie-draw`. `vbie-ffi` is the only crate allowed `unsafe`.
-6. `vbie-editor-core` - the editor's document, commands, history and queries. Depends on `vbie-format`, `vbie-schema`, `vbie-runtime` and `vbie-draw`; no runtime crate depends on it.
-7. `vbie-editor-wasm` - wasm-bindgen bindings over `vbie-editor-core` (JSON commands and queries, zero-copy draw list). Depends on `vbie-editor-core` only.
+5. `vbie-ffi` / `vbie-wasm` - C ABI and WASM bindings over `vbie-runtime`; `vbie-ffi` also uses `vbie-format` and `vbie-draw`, `vbie-wasm` uses `vbie-draw`. `vbie-ffi` is the only crate allowed `unsafe`.
+6. `vbie-editor-core` - the editor's document, commands, history, queries and SVG import (`svg.rs`, `svg_paint.rs`). Depends on `vbie-format`, `vbie-schema`, `vbie-runtime`, `vbie-draw` and `usvg` (default features off: no text, fonts or svgz); no runtime crate depends on it.
+7. `vbie-editor-wasm` / `vbie-cli` - wasm-bindgen bindings over `vbie-editor-core` (JSON commands and queries, zero-copy draw list; depends on `vbie-editor-core` only) and the `vbie` command line tool (`validate`, `convert`, `dump`, `render-png` over `vbie-runtime`, `vbie-format`, `vbie-draw`, `vbie-raster`; `import-svg` over `vbie-editor-core`).
 
 ### vbie-editor-core invariants (adding a command)
 

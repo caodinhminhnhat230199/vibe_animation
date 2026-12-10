@@ -1,0 +1,5 @@
+<svg width="200" height="120" viewBox="0 0 200 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect id="Card" x="10" y="10" width="80" height="60" rx="8" fill="#3B5BDB"/>
+<ellipse id="Dot" cx="140" cy="40" rx="30" ry="20" fill="#F59F00" fill-opacity="0.5" stroke="#000000" stroke-width="2" stroke-linejoin="round" paint-order="stroke"/>
+<path id="Line" d="M20 100C60 80 100 120 180 100" stroke="black" stroke-width="4" stroke-linecap="round" stroke-dasharray="8 4" stroke-dashoffset="2"/>
+</svg>

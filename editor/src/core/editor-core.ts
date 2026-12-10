@@ -1,8 +1,8 @@
 import init, { WasmEditor, type InitInput, type InitOutput } from '../wasm/vbie_editor_wasm.js';
 import {
   EditorError,
-  type ArtboardInfo, type Bounds, type Clip, type Command, type EditorBlock, type PathInfo, type PropInfo, type Rect,
-  type ShapeInfo, type TreeNode,
+  type ArtboardInfo, type Bounds, type Clip, type Command, type EditorBlock, type ImportReport, type PathInfo, type PropInfo,
+  type Pt2, type Rect, type ShapeInfo, type TreeNode,
 } from './types';
 
 let ready: Promise<InitOutput> | undefined;
@@ -93,6 +93,10 @@ export class EditorCore {
   apply(cmds: Command[]): number[] {
     const r: { created: number[] } = JSON.parse(this.run(() => this.wasm.apply(JSON.stringify(cmds))));
     return r.created;
+  }
+  /** Imports SVG text as one Group on top of the first artboard (one undo step). */
+  importSvg(svg: string, name: string, at: Pt2 = [0, 0]): { id: number; report: ImportReport } {
+    return JSON.parse(this.run(() => this.wasm.import_svg(svg, name, at[0], at[1])));
   }
   begin(): void { this.run(() => this.wasm.begin()); }
   commit(): void { this.run(() => this.wasm.commit()); }

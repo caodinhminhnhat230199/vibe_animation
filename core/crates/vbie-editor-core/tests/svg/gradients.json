@@ -1,0 +1,206 @@
+{
+  "commands": [
+    {
+      "object": {
+        "children": [
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "id": 5,
+                    "props": {
+                      "x": -50.0,
+                      "y": -50.0
+                    },
+                    "type": "Vertex"
+                  },
+                  {
+                    "id": 6,
+                    "props": {
+                      "x": 50.0,
+                      "y": -50.0
+                    },
+                    "type": "Vertex"
+                  },
+                  {
+                    "id": 7,
+                    "props": {
+                      "x": 50.0,
+                      "y": 50.0
+                    },
+                    "type": "Vertex"
+                  },
+                  {
+                    "id": 8,
+                    "props": {
+                      "x": -50.0,
+                      "y": 50.0
+                    },
+                    "type": "Vertex"
+                  }
+                ],
+                "id": 4,
+                "props": {
+                  "closed": true
+                },
+                "type": "PointsPath"
+              },
+              {
+                "children": [
+                  {
+                    "children": [
+                      {
+                        "id": 11,
+                        "props": {
+                          "color": "#FFF59F00",
+                          "position": 0.0
+                        },
+                        "type": "GradientStop"
+                      },
+                      {
+                        "id": 12,
+                        "props": {
+                          "color": "#801C7ED6",
+                          "position": 1.0
+                        },
+                        "type": "GradientStop"
+                      }
+                    ],
+                    "id": 10,
+                    "props": {
+                      "endX": 50.0,
+                      "endY": 0.0,
+                      "startX": -50.0,
+                      "startY": 0.0
+                    },
+                    "type": "LinearGradient"
+                  }
+                ],
+                "id": 9,
+                "type": "Fill"
+              }
+            ],
+            "id": 3,
+            "props": {
+              "name": "Vector",
+              "x": 50.0,
+              "y": 50.0
+            },
+            "type": "Shape"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "id": 15,
+                    "props": {
+                      "inY": -22.091,
+                      "outY": 22.091,
+                      "vertexKind": "cubic",
+                      "x": 40.0,
+                      "y": 0.0
+                    },
+                    "type": "Vertex"
+                  },
+                  {
+                    "id": 16,
+                    "props": {
+                      "inX": 22.091,
+                      "outX": -22.091,
+                      "vertexKind": "cubic",
+                      "x": 0.0,
+                      "y": 40.0
+                    },
+                    "type": "Vertex"
+                  },
+                  {
+                    "id": 17,
+                    "props": {
+                      "inY": 22.091,
+                      "outY": -22.091,
+                      "vertexKind": "cubic",
+                      "x": -40.0,
+                      "y": 0.0
+                    },
+                    "type": "Vertex"
+                  },
+                  {
+                    "id": 18,
+                    "props": {
+                      "inX": -22.091,
+                      "outX": 22.091,
+                      "vertexKind": "cubic",
+                      "x": 0.0,
+                      "y": -40.0
+                    },
+                    "type": "Vertex"
+                  }
+                ],
+                "id": 14,
+                "props": {
+                  "closed": true
+                },
+                "type": "PointsPath"
+              },
+              {
+                "children": [
+                  {
+                    "children": [
+                      {
+                        "id": 21,
+                        "props": {
+                          "color": "#FFFFFFFF",
+                          "position": 0.0
+                        },
+                        "type": "GradientStop"
+                      },
+                      {
+                        "id": 22,
+                        "props": {
+                          "color": "#00364FC7",
+                          "position": 1.0
+                        },
+                        "type": "GradientStop"
+                      }
+                    ],
+                    "id": 20,
+                    "props": {
+                      "centerX": 0.0,
+                      "centerY": 0.0,
+                      "radius": 40.0
+                    },
+                    "type": "RadialGradient"
+                  }
+                ],
+                "id": 19,
+                "type": "Fill"
+              }
+            ],
+            "id": 13,
+            "props": {
+              "name": "Vector",
+              "x": 150.0,
+              "y": 50.0
+            },
+            "type": "Shape"
+          }
+        ],
+        "id": 2,
+        "parentId": 1,
+        "props": {
+          "name": "gradients"
+        },
+        "type": "Group"
+      },
+      "op": "create"
+    }
+  ],
+  "report": {
+    "height": 100.0,
+    "paths": 2,
+    "skipped": {},
+    "width": 200.0
+  }
+}

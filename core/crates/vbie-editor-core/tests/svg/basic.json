@@ -1,0 +1,309 @@
+{
+  "commands": [
+    {
+      "object": {
+        "children": [
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "id": 5,
+                    "props": {
+                      "inX": -4.418,
+                      "vertexKind": "cubic",
+                      "x": -32.0,
+                      "y": -30.0
+                    },
+                    "type": "Vertex"
+                  },
+                  {
+                    "id": 6,
+                    "props": {
+                      "outX": 4.418,
+                      "vertexKind": "cubic",
+                      "x": 32.0,
+                      "y": -30.0
+                    },
+                    "type": "Vertex"
+                  },
+                  {
+                    "id": 7,
+                    "props": {
+                      "inY": -4.418,
+                      "vertexKind": "cubic",
+                      "x": 40.0,
+                      "y": -22.0
+                    },
+                    "type": "Vertex"
+                  },
+                  {
+                    "id": 8,
+                    "props": {
+                      "outY": 4.418,
+                      "vertexKind": "cubic",
+                      "x": 40.0,
+                      "y": 22.0
+                    },
+                    "type": "Vertex"
+                  },
+                  {
+                    "id": 9,
+                    "props": {
+                      "inX": 4.418,
+                      "vertexKind": "cubic",
+                      "x": 32.0,
+                      "y": 30.0
+                    },
+                    "type": "Vertex"
+                  },
+                  {
+                    "id": 10,
+                    "props": {
+                      "outX": -4.418,
+                      "vertexKind": "cubic",
+                      "x": -32.0,
+                      "y": 30.0
+                    },
+                    "type": "Vertex"
+                  },
+                  {
+                    "id": 11,
+                    "props": {
+                      "inY": 4.418,
+                      "vertexKind": "cubic",
+                      "x": -40.0,
+                      "y": 22.0
+                    },
+                    "type": "Vertex"
+                  },
+                  {
+                    "id": 12,
+                    "props": {
+                      "outY": -4.418,
+                      "vertexKind": "cubic",
+                      "x": -40.0,
+                      "y": -22.0
+                    },
+                    "type": "Vertex"
+                  }
+                ],
+                "id": 4,
+                "props": {
+                  "closed": true
+                },
+                "type": "PointsPath"
+              },
+              {
+                "children": [
+                  {
+                    "id": 14,
+                    "props": {
+                      "color": "#FF3B5BDB"
+                    },
+                    "type": "SolidColor"
+                  }
+                ],
+                "id": 13,
+                "type": "Fill"
+              }
+            ],
+            "id": 3,
+            "props": {
+              "name": "Card",
+              "x": 50.0,
+              "y": 40.0
+            },
+            "type": "Shape"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "id": 17,
+                    "props": {
+                      "inY": -11.046,
+                      "outY": 11.046,
+                      "vertexKind": "cubic",
+                      "x": 30.0,
+                      "y": 0.0
+                    },
+                    "type": "Vertex"
+                  },
+                  {
+                    "id": 18,
+                    "props": {
+                      "inX": 16.569,
+                      "outX": -16.569,
+                      "vertexKind": "cubic",
+                      "x": 0.0,
+                      "y": 20.0
+                    },
+                    "type": "Vertex"
+                  },
+                  {
+                    "id": 19,
+                    "props": {
+                      "inY": 11.046,
+                      "outY": -11.046,
+                      "vertexKind": "cubic",
+                      "x": -30.0,
+                      "y": 0.0
+                    },
+                    "type": "Vertex"
+                  },
+                  {
+                    "id": 20,
+                    "props": {
+                      "inX": -16.569,
+                      "outX": 16.569,
+                      "vertexKind": "cubic",
+                      "x": 0.0,
+                      "y": -20.0
+                    },
+                    "type": "Vertex"
+                  }
+                ],
+                "id": 16,
+                "props": {
+                  "closed": true
+                },
+                "type": "PointsPath"
+              },
+              {
+                "children": [
+                  {
+                    "id": 22,
+                    "props": {
+                      "color": "#FF000000"
+                    },
+                    "type": "SolidColor"
+                  }
+                ],
+                "id": 21,
+                "props": {
+                  "join": "round",
+                  "thickness": 2.0
+                },
+                "type": "Stroke"
+              },
+              {
+                "children": [
+                  {
+                    "id": 24,
+                    "props": {
+                      "color": "#80F59F00"
+                    },
+                    "type": "SolidColor"
+                  }
+                ],
+                "id": 23,
+                "type": "Fill"
+              }
+            ],
+            "id": 15,
+            "props": {
+              "name": "Dot",
+              "x": 140.0,
+              "y": 40.0
+            },
+            "type": "Shape"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "id": 27,
+                    "props": {
+                      "outX": 40.0,
+                      "outY": -20.0,
+                      "vertexKind": "cubic",
+                      "x": -80.0,
+                      "y": 0.0
+                    },
+                    "type": "Vertex"
+                  },
+                  {
+                    "id": 28,
+                    "props": {
+                      "inX": -80.0,
+                      "inY": 20.0,
+                      "vertexKind": "cubic",
+                      "x": 80.0,
+                      "y": 0.0
+                    },
+                    "type": "Vertex"
+                  }
+                ],
+                "id": 26,
+                "type": "PointsPath"
+              },
+              {
+                "children": [
+                  {
+                    "id": 30,
+                    "props": {
+                      "color": "#FF000000"
+                    },
+                    "type": "SolidColor"
+                  },
+                  {
+                    "children": [
+                      {
+                        "id": 32,
+                        "props": {
+                          "length": 8.0
+                        },
+                        "type": "DashSegment"
+                      },
+                      {
+                        "id": 33,
+                        "props": {
+                          "length": 4.0
+                        },
+                        "type": "DashSegment"
+                      }
+                    ],
+                    "id": 31,
+                    "props": {
+                      "offset": 2.0
+                    },
+                    "type": "Dash"
+                  }
+                ],
+                "id": 29,
+                "props": {
+                  "cap": "round",
+                  "thickness": 4.0
+                },
+                "type": "Stroke"
+              }
+            ],
+            "id": 25,
+            "props": {
+              "name": "Line",
+              "x": 100.0,
+              "y": 100.0
+            },
+            "type": "Shape"
+          }
+        ],
+        "id": 2,
+        "parentId": 1,
+        "props": {
+          "name": "basic"
+        },
+        "type": "Group"
+      },
+      "op": "create"
+    }
+  ],
+  "report": {
+    "height": 120.0,
+    "paths": 3,
+    "skipped": {},
+    "width": 200.0
+  }
+}

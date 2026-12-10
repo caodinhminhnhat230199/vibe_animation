@@ -299,3 +299,42 @@ fn render_png_rejects_bad_size() {
         assert!(String::from_utf8_lossy(&o.stderr).starts_with("usage: "));
     }
 }
+
+fn svg(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../vbie-editor-core/tests/svg")
+        .join(name)
+}
+
+#[test]
+fn import_svg_writes_a_valid_document() {
+    let out = tmp("svg", ".vbie.json");
+    let o = run(&[
+        "import-svg".as_ref(),
+        svg("basic.svg").as_os_str(),
+        out.as_os_str(),
+    ]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(o.stdout.is_empty());
+    assert!(o.stderr.is_empty());
+    let v = run(&["validate".as_ref(), out.as_os_str()]);
+    assert!(v.status.success());
+    assert!(String::from_utf8_lossy(&v.stdout).starts_with("ok: "));
+    let text = std::fs::read_to_string(&out).unwrap();
+    let board = r#"{ "type": "Artboard", "id": 1, "name": "basic", "width": 200, "height": 120 }"#;
+    assert!(text.contains(board), "{text}");
+}
+
+#[test]
+fn import_svg_warns_on_skipped() {
+    let out = tmp("svg-skip", ".vbie.json");
+    let o = run(&[
+        "import-svg".as_ref(),
+        svg("unsupported.svg").as_os_str(),
+        out.as_os_str(),
+    ]);
+    assert!(o.status.success());
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(err.contains("warning: skipped 1 mask\n"), "{err}");
+    assert!(err.contains("warning: skipped 1 text\n"), "{err}");
+}

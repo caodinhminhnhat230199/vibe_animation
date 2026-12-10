@@ -6,7 +6,8 @@ use crate::edit::{Undo, apply, revert_step};
 use crate::history::{History, Transaction};
 use crate::io::read_block;
 use crate::preview::Preview;
-use crate::query::{Query, run};
+use crate::query::{Query, first_artboard, run};
+use crate::svg::{ImportReport, svg_commands};
 use crate::{Command, EditDocument, EditError, compound, transform};
 use vbie_draw::Encoder;
 use vbie_format::{Document, Object, Property, Value, Version, from_bytes, validate};
@@ -148,6 +149,24 @@ impl Editor {
         }
         created.extend(x.roots);
         Ok(())
+    }
+
+    /// Imports `svg` as one Group named `name` on top of the first artboard, at `at`, as one
+    /// `apply` (one undo step outside a transaction). Returns the Group id (Calls 13, 21).
+    pub fn import_svg(
+        &mut self,
+        svg: &str,
+        name: &str,
+        at: [f32; 2],
+    ) -> Result<(u32, ImportReport), EditError> {
+        let board = first_artboard(&self.doc).ok_or(EditError::NoArtboard)?.id();
+        let id = self.doc.next_id();
+        let (cmds, report) = svg_commands(svg, name, id, board, at)?;
+        // Values the bake let through but the document refuses (e.g. a gradient transform
+        // overflowing f32) are still the SVG's fault.
+        self.apply(&cmds)
+            .map_err(|e| EditError::BadSvg(e.to_string()))?;
+        Ok((id, report))
     }
 
     pub fn begin(&mut self) -> Result<(), EditError> {

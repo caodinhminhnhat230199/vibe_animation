@@ -127,6 +127,17 @@ describe.skipIf(!built && !process.env.CI)('EditorCore', () => {
     expect(core.apply([{ op: 'addPath', parentId: 1, vertices: [{ x: 0, y: 0 }, { x: 5, y: 5, outX: 1 }], closed: true }])).toHaveLength(1);
   });
 
+  it('import_svg_notifies_and_reports', () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><rect x="10" y="10" width="20" height="10" fill="#ff0000"/></svg>';
+    let n = 0;
+    core.subscribe(() => n++);
+    expect(core.importSvg(svg, 'Test', [5, 6])).toEqual({ id: 2, report: { width: 100, height: 50, paths: 1, skipped: {} } });
+    expect(n).toBe(1);
+    expect(core.props([2]).x.value).toBe(5);
+    expect(core.undo()).toBe(true);
+    expect(() => core.importSvg('<svg', 'Bad')).toThrow(EditorError);
+  });
+
   it('failed_init_is_not_cached', async () => {
     vi.resetModules(); // a fresh bridge and wasm-bindgen module, nothing initialised yet
     const { EditorCore: Fresh } = await import('../src/core/editor-core');

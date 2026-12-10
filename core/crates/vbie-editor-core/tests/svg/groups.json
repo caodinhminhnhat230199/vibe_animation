@@ -1,0 +1,255 @@
+{
+  "commands": [
+    {
+      "object": {
+        "children": [
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "children": [
+                      {
+                        "id": 6,
+                        "props": {
+                          "x": -80.0,
+                          "y": -80.0
+                        },
+                        "type": "Vertex"
+                      },
+                      {
+                        "id": 7,
+                        "props": {
+                          "x": 80.0,
+                          "y": -80.0
+                        },
+                        "type": "Vertex"
+                      },
+                      {
+                        "id": 8,
+                        "props": {
+                          "x": 80.0,
+                          "y": 80.0
+                        },
+                        "type": "Vertex"
+                      },
+                      {
+                        "id": 9,
+                        "props": {
+                          "x": -80.0,
+                          "y": 80.0
+                        },
+                        "type": "Vertex"
+                      }
+                    ],
+                    "id": 5,
+                    "props": {
+                      "closed": true
+                    },
+                    "type": "PointsPath"
+                  }
+                ],
+                "id": 4,
+                "props": {
+                  "name": "Clip",
+                  "x": 80.0,
+                  "y": 80.0
+                },
+                "type": "Shape"
+              },
+              {
+                "id": 10,
+                "props": {
+                  "sourceId": 4
+                },
+                "type": "ClipPath"
+              },
+              {
+                "children": [
+                  {
+                    "children": [
+                      {
+                        "children": [
+                          {
+                            "children": [
+                              {
+                                "id": 15,
+                                "props": {
+                                  "x": -18.481,
+                                  "y": -27.99
+                                },
+                                "type": "Vertex"
+                              },
+                              {
+                                "id": 16,
+                                "props": {
+                                  "x": 33.481,
+                                  "y": 2.01
+                                },
+                                "type": "Vertex"
+                              },
+                              {
+                                "id": 17,
+                                "props": {
+                                  "x": 18.481,
+                                  "y": 27.99
+                                },
+                                "type": "Vertex"
+                              },
+                              {
+                                "id": 18,
+                                "props": {
+                                  "x": -33.481,
+                                  "y": -2.01
+                                },
+                                "type": "Vertex"
+                              }
+                            ],
+                            "id": 14,
+                            "props": {
+                              "closed": true
+                            },
+                            "type": "PointsPath"
+                          },
+                          {
+                            "children": [
+                              {
+                                "id": 20,
+                                "props": {
+                                  "color": "#FF2B8A3E"
+                                },
+                                "type": "SolidColor"
+                              }
+                            ],
+                            "id": 19,
+                            "type": "Fill"
+                          }
+                        ],
+                        "id": 13,
+                        "props": {
+                          "name": "Tilted",
+                          "x": 70.0,
+                          "y": 55.0
+                        },
+                        "type": "Shape"
+                      }
+                    ],
+                    "id": 12,
+                    "type": "Group"
+                  }
+                ],
+                "id": 11,
+                "props": {
+                  "name": "Faded",
+                  "opacity": 0.5
+                },
+                "type": "Group"
+              },
+              {
+                "children": [
+                  {
+                    "children": [
+                      {
+                        "children": [
+                          {
+                            "id": 24,
+                            "props": {
+                              "inY": -5.523,
+                              "outY": 5.523,
+                              "vertexKind": "cubic",
+                              "x": 10.0,
+                              "y": 0.0
+                            },
+                            "type": "Vertex"
+                          },
+                          {
+                            "id": 25,
+                            "props": {
+                              "inX": 5.523,
+                              "outX": -5.523,
+                              "vertexKind": "cubic",
+                              "x": 0.0,
+                              "y": 10.0
+                            },
+                            "type": "Vertex"
+                          },
+                          {
+                            "id": 26,
+                            "props": {
+                              "inY": 5.523,
+                              "outY": -5.523,
+                              "vertexKind": "cubic",
+                              "x": -10.0,
+                              "y": 0.0
+                            },
+                            "type": "Vertex"
+                          },
+                          {
+                            "id": 27,
+                            "props": {
+                              "inX": -5.523,
+                              "outX": 5.523,
+                              "vertexKind": "cubic",
+                              "x": 0.0,
+                              "y": -10.0
+                            },
+                            "type": "Vertex"
+                          }
+                        ],
+                        "id": 23,
+                        "props": {
+                          "closed": true
+                        },
+                        "type": "PointsPath"
+                      },
+                      {
+                        "children": [
+                          {
+                            "id": 29,
+                            "props": {
+                              "color": "#FFE8590C"
+                            },
+                            "type": "SolidColor"
+                          }
+                        ],
+                        "id": 28,
+                        "type": "Fill"
+                      }
+                    ],
+                    "id": 22,
+                    "props": {
+                      "name": "Vector",
+                      "x": 120.0,
+                      "y": 40.0
+                    },
+                    "type": "Shape"
+                  }
+                ],
+                "id": 21,
+                "type": "Group"
+              }
+            ],
+            "id": 3,
+            "props": {
+              "name": "Frame"
+            },
+            "type": "Group"
+          }
+        ],
+        "id": 2,
+        "parentId": 1,
+        "props": {
+          "name": "groups"
+        },
+        "type": "Group"
+      },
+      "op": "create"
+    }
+  ],
+  "report": {
+    "height": 200.0,
+    "paths": 2,
+    "skipped": {},
+    "width": 200.0
+  }
+}

@@ -44,6 +44,10 @@ pub enum EditError {
     NotTransformable(u32),
     #[error("object {0} is not a Shape")]
     NotShape(u32),
+    #[error("cannot read SVG: {0}")]
+    BadSvg(String),
+    #[error("the document has no artboard")]
+    NoArtboard,
     #[error("a transaction is already open")]
     TransactionOpen,
     #[error("no transaction is open")]
@@ -75,6 +79,8 @@ impl EditError {
             Self::Cycle { .. } => "cycle",
             Self::NotTransformable(_) => "notTransformable",
             Self::NotShape(_) => "notShape",
+            Self::BadSvg(_) => "badSvg",
+            Self::NoArtboard => "noArtboard",
             Self::TransactionOpen => "transactionOpen",
             Self::NoTransaction => "noTransaction",
             Self::Invalid(_) => "invalid",

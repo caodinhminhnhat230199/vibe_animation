@@ -17,6 +17,8 @@ mod preview;
 mod query;
 mod size;
 mod structure;
+mod svg;
+mod svg_paint;
 mod transform;
 
 pub use command::{Command, Key, NewObject, ShapeKind, VertexIn, parse_commands};
@@ -24,3 +26,4 @@ pub use doc::EditDocument;
 pub use editor::Editor;
 pub use error::EditError;
 pub use query::{Query, parse_query};
+pub use svg::{ImportReport, svg_commands};

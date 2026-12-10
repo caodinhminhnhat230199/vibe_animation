@@ -39,6 +39,17 @@ impl WasmEditor {
         Ok(self.0.query(&parse_query(query)?)?.to_string())
     }
 
+    fn import_svg_json(
+        &mut self,
+        svg: &str,
+        name: &str,
+        x: f32,
+        y: f32,
+    ) -> Result<String, EditError> {
+        let (id, report) = self.0.import_svg(svg, name, [x, y])?;
+        Ok(serde_json::json!({ "id": id, "report": report }).to_string())
+    }
+
     fn set_editor_block_json(&mut self, json: &str) -> Result<(), EditError> {
         let value = serde_json::from_str(json).map_err(|_| EditError::BadEditorBlock)?;
         self.0.set_editor_block(value)
@@ -125,6 +136,11 @@ impl WasmEditor {
     pub fn set_editor_block(&mut self, json: &str) -> Result<(), JsError> {
         self.set_editor_block_json(json).map_err(js)
     }
+    /// `{"id":2,"report":{"width":…,"height":…,"paths":…,"skipped":{…}}}`; one undo step.
+    pub fn import_svg(&mut self, svg: &str, name: &str, x: f32, y: f32) -> Result<String, JsError> {
+        self.import_svg_json(svg, name, x, y).map_err(js)
+    }
+
     /// Tags this document's clips (`copy` `source`); see `Editor::set_clip_source`.
     pub fn set_clip_source(&mut self, source: &str) {
         self.0.set_clip_source(source);
@@ -172,6 +188,25 @@ mod tests {
         assert!(n > 0);
         assert_eq!(n, e.0.draw_list().len());
         assert_eq!(e.draw_list_ptr(), e.0.draw_list().as_ptr() as usize);
+    }
+
+    #[test]
+    fn import_svg_reports() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><rect x="10" y="10" width="20" height="10" fill="#ff0000"/></svg>"##;
+        let mut e = WasmEditor::new();
+        let out: serde_json::Value =
+            serde_json::from_str(&e.import_svg_json(svg, "Test", 0.0, 0.0).unwrap()).unwrap();
+        let want = r#"{"id":2,"report":{"width":100.0,"height":50.0,"paths":1,"skipped":{}}}"#;
+        assert_eq!(
+            out,
+            serde_json::from_str::<serde_json::Value>(want).unwrap()
+        );
+        assert_eq!(
+            e.import_svg_json("<svg", "Test", 0.0, 0.0)
+                .unwrap_err()
+                .code(),
+            "badSvg"
+        );
     }
 
     #[test]

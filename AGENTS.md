@@ -17,7 +17,7 @@ Read the ADRs in `docs/adr/` before changing the design.
 
 ## Layer rules
 
-- Dependencies only point down: `vbie-format` -> `vbie-schema`; `vbie-runtime` -> `vbie-draw`, `vbie-format`, `vbie-schema`; `vbie-raster` -> `vbie-draw`; `vbie-ffi` -> `vbie-runtime`, `vbie-format`, `vbie-draw`; `vbie-cli` -> `vbie-runtime`, `vbie-format`, `vbie-draw`, `vbie-raster`; `vbie-wasm` -> `vbie-runtime`, `vbie-draw`; `vbie-editor-core` -> `vbie-format`, `vbie-schema`, `vbie-runtime`, `vbie-draw`; `vbie-editor-wasm` -> `vbie-editor-core`. No runtime crate depends on an editor crate. `vbie-draw` and `vbie-format` do not depend on each other.
+- Dependencies only point down: `vbie-format` -> `vbie-schema`; `vbie-runtime` -> `vbie-draw`, `vbie-format`, `vbie-schema`; `vbie-raster` -> `vbie-draw`; `vbie-ffi` -> `vbie-runtime`, `vbie-format`, `vbie-draw`; `vbie-cli` -> `vbie-runtime`, `vbie-format`, `vbie-draw`, `vbie-raster`, `vbie-editor-core` (for `import-svg`); `vbie-wasm` -> `vbie-runtime`, `vbie-draw`; `vbie-editor-core` -> `vbie-format`, `vbie-schema`, `vbie-runtime`, `vbie-draw`, `usvg` (SVG import, default features off); `vbie-editor-wasm` -> `vbie-editor-core`. No runtime crate depends on an editor crate: `cargo tree -i vbie-editor-core --workspace -e normal` lists only `vbie-editor-core`, `vbie-editor-wasm` and `vbie-cli`. `vbie-draw` and `vbie-format` do not depend on each other.
 - `#![forbid(unsafe_code)]` in every crate except `vbie-ffi`; each `unsafe` block there carries a `// SAFETY:` comment.
 - No panic across the FFI boundary: every `extern "C"` function wraps `std::panic::catch_unwind`.
 - Core errors are `thiserror` enums; no `unwrap()` / `expect()` outside tests.
@@ -40,6 +40,7 @@ cargo run -p vbie-cli -- validate <file>
 cargo run -p vbie-cli -- convert <in> <out.vbie|out.vbie.json>
 cargo run -p vbie-cli -- dump <file> --time <s> [--size WxH]
 cargo run -p vbie-cli -- render-png <file> --time <s> --size WxH --out <png>
+cargo run -p vbie-cli -- import-svg <in.svg> <out.vbie.json>
 ```
 
 ```bash
