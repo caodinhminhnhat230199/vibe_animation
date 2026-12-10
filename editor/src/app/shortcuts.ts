@@ -1,9 +1,11 @@
 import type { KeyIn } from '../tools/tool';
 
-export type Action = 'undo' | 'redo' | 'zoomFit' | 'zoom100' | 'zoomSelection' | 'toolSelect' | 'toolHand' | 'open' | 'save' | 'export';
+export type Action = 'undo' | 'redo' | 'zoomFit' | 'zoom100' | 'zoomSelection' | 'toolSelect' | 'toolHand' | 'toolRect' | 'toolEllipse' | 'open' | 'save' | 'export';
 
 // Letters by `key.toLowerCase()`, digits by `code` (layout independent under Shift).
-const PLAIN = new Map<string, Action>([['v', 'toolSelect'], ['h', 'toolHand']]);
+const PLAIN = new Map<string, Action>([
+  ['v', 'toolSelect'], ['h', 'toolHand'], ['r', 'toolRect'], ['o', 'toolEllipse'],
+]);
 const SHIFT = new Map<string, Action>([['Digit1', 'zoomFit'], ['Digit0', 'zoom100'], ['Digit2', 'zoomSelection']]);
 const MOD = new Map<string, Action>([['z', 'undo'], ['o', 'open'], ['s', 'save']]);
 const MOD_SHIFT = new Map<string, Action>([['z', 'redo'], ['e', 'export']]);

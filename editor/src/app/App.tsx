@@ -6,8 +6,10 @@ import { restoreView } from '../io/view';
 import { DesignPanel } from '../panels/DesignPanel';
 import { LayersPanel } from '../panels/LayersPanel';
 import { useStore, type Store } from '../store/store';
-import type { UiState } from '../store/ui';
+import type { ToolName, UiState } from '../store/ui';
 import { SelectTool } from '../tools/select';
+import { ShapeTool } from '../tools/shape';
+import type { Tool } from '../tools/tool';
 import { Viewport, type Actions } from '../viewport/Viewport';
 import { pruneSelection } from './selection';
 import { Toolbar, type FileActions } from './Toolbar';
@@ -36,7 +38,14 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   // A fresh clip source per document: pastes bind outside references only within the copied document.
   useEffect(() => core.setClipSource(crypto.randomUUID()), [core]); // the core's initial new document
   const handle = useRef<FileSystemFileHandle | undefined>(undefined);
-  const select = useMemo(() => new SelectTool(core, ui), [core, ui]);
+  // The Viewport runs the hand itself (also under Space); the pen comes with Task 6.
+  const tools = useMemo<Partial<Record<ToolName, Tool>>>(() => ({
+    select: new SelectTool(core, ui),
+    rect: new ShapeTool(core, ui, 'rect'),
+    ellipse: new ShapeTool(core, ui, 'ellipse'),
+    polygon: new ShapeTool(core, ui, 'polygon'),
+    star: new ShapeTool(core, ui, 'star'),
+  }), [core, ui]);
   const files = useMemo<FileActions>(() => {
     // A cancelled picker is silent; any other failure goes to the status line.
     const guard = (f: () => Promise<void>) => () =>
@@ -81,7 +90,10 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
       step();
       pruneSelection(ui, core);
     };
-    return { undo: history(() => core.undo()), redo: history(() => core.redo()), ...files };
+    return {
+      undo: history(() => core.undo()), redo: history(() => core.redo()), ...files,
+      toolRect: () => ui.set({ tool: 'rect' }), toolEllipse: () => ui.set({ tool: 'ellipse' }),
+    };
   }, [core, ui, files]);
 
   return (
@@ -91,7 +103,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         <LayersPanel tree={tree} selection={selection} onSelect={(ids) => ui.set({ selection: ids.filter((id) => id !== tree?.id) })} />
       </div>
       <div className="canvas">
-        <Viewport core={core} ui={ui} tool={tool === 'select' ? select : null} actions={actions} />
+        <Viewport core={core} ui={ui} tool={tools[tool] ?? null} actions={actions} />
       </div>
       <div className="design">
         <DesignPanel bounds={bounds} />

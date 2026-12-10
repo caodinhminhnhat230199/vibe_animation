@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+import type { Command, Rect } from '../src/core/types';
+import { createStore } from '../src/store/store';
+import { initialUi, type UiState } from '../src/store/ui';
+import { dragRect, ShapeTool } from '../src/tools/shape';
+
+const p = (x: number, y: number) => ({ x, y, shift: false, alt: false, mod: false, down: true });
+
+/** Records begin/apply/commit/rollback in order; apply creates id 7 in artboard 1. */
+function setup() {
+  const calls: unknown[][] = [];
+  const core = {
+    artboard: () => ({ id: 1, name: 'A', width: 400, height: 300 }),
+    apply: (cmds: Command[]) => (calls.push(['apply', cmds]), [7]),
+    begin: () => void calls.push(['begin']),
+    commit: () => void calls.push(['commit']),
+    rollback: () => void calls.push(['rollback']),
+  };
+  const ui = createStore<UiState>({ ...initialUi, tool: 'rect', camera: { x: 0, y: 0, zoom: 2 } });
+  return { calls, ui, tool: new ShapeTool(core, ui, 'rect') };
+}
+
+const add = (rect: Rect) => ['apply', [{ op: 'addShape', parentId: 1, kind: 'rect', rect }]];
+
+describe('dragRect', () => {
+  it('drag_rect_squares_and_centers', () => {
+    const none = { square: false, fromCenter: false };
+    expect(dragRect([10, 10], [110, 60], { square: true, fromCenter: false })).toEqual([10, 10, 100, 100]);
+    expect(dragRect([10, 10], [-90, 60], { square: true, fromCenter: false })).toEqual([-90, 10, 100, 100]);
+    expect(dragRect([50, 50], [80, 60], { square: false, fromCenter: true })).toEqual([20, 40, 60, 20]);
+    expect(dragRect([50, 50], [80, 60], { square: true, fromCenter: true })).toEqual([20, 20, 60, 60]);
+    expect(dragRect([10, 10], [0, 5], none)).toEqual([0, 5, 10, 5]);
+  });
+});
+
+describe('ShapeTool', () => {
+  it('drag_creates_in_one_transaction', () => {
+    const t = setup();
+    t.tool.down(p(20, 20));
+    t.tool.move(p(60, 40));
+    t.tool.move(p(220, 120));
+    t.tool.up();
+    expect(t.calls).toEqual([['begin'], add([10, 10, 20, 10]), ['rollback'], ['begin'], add([10, 10, 100, 50]), ['commit']]);
+    expect(t.ui.get().selection).toEqual([7]);
+    expect(t.ui.get().tool).toBe('select');
+  });
+
+  it('click_creates_a_100_square', () => {
+    const t = setup();
+    t.tool.down(p(20, 20));
+    t.tool.up();
+    expect(t.calls).toEqual([add([10, 10, 100, 100])]);
+    expect(t.ui.get().selection).toEqual([7]);
+    expect(t.ui.get().tool).toBe('select');
+  });
+
+  it('escape_cancels_the_drag', () => {
+    const t = setup();
+    t.tool.down(p(20, 20));
+    t.tool.move(p(60, 40));
+    expect(t.tool.key({ key: 'Escape', code: 'Escape', shift: false, alt: false, mod: false })).toBe(true);
+    t.tool.up(); // the pointer-up after Esc creates nothing
+    expect(t.calls).toEqual([['begin'], add([10, 10, 20, 10]), ['rollback']]);
+    expect(t.ui.get().tool).toBe('rect');
+    expect(t.ui.get().selection).toEqual([]);
+  });
+});
