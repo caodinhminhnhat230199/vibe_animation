@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest';
+import { shortcut, type Action } from '../src/app/shortcuts';
+
+const k = (key: string, code: string, mods: { shift?: boolean; alt?: boolean; mod?: boolean } = {}) =>
+  ({ key, code, shift: false, alt: false, mod: false, ...mods });
+
+describe('shortcut', () => {
+  it('maps_figma_shortcuts', () => {
+    const rows: [ReturnType<typeof k>, Action | null][] = [
+      [k('z', 'KeyZ', { mod: true }), 'undo'],
+      [k('Z', 'KeyZ', { mod: true, shift: true }), 'redo'],
+      [k('!', 'Digit1', { shift: true }), 'zoomFit'],
+      [k(')', 'Digit0', { shift: true }), 'zoom100'],
+      [k('@', 'Digit2', { shift: true }), 'zoomSelection'],
+      [k('v', 'KeyV'), 'toolSelect'],
+      [k('V', 'KeyV'), 'toolSelect'],
+      [k('h', 'KeyH'), 'toolHand'],
+      [k('o', 'KeyO', { mod: true }), 'open'],
+      [k('s', 'KeyS', { mod: true }), 'save'],
+      [k('E', 'KeyE', { mod: true, shift: true }), 'export'],
+      [k('v', 'KeyV', { mod: true }), null],
+      [k('1', 'Digit1'), null],
+      [k('h', 'KeyH', { alt: true }), null],
+      [k('constructor', ''), null],
+    ];
+    for (const [input, action] of rows) expect([input, shortcut(input)]).toEqual([input, action]);
+  });
+});

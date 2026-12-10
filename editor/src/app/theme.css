@@ -18,4 +18,5 @@ body { background: var(--bg-panel); color: var(--text); font: var(--font); }
 .toolbar .file-name { margin: 0 auto; color: var(--text-dim); }
 .layers { grid-area: layers; border-right: 1px solid var(--border); }
 .design { grid-area: design; border-left: 1px solid var(--border); }
-.canvas { grid-area: canvas; background: var(--bg-canvas); }
+.canvas { grid-area: canvas; position: relative; overflow: hidden; background: var(--bg-canvas); }
+.viewport { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
