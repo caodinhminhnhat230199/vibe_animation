@@ -363,7 +363,8 @@ pub(crate) fn top_boxes(doc: &EditDocument, nodes: &[NodeView]) -> HashMap<u32, 
     boxes
 }
 
-/// Top-level nodes whose box, clipped to the artboard, touches the rect.
+/// Top-level nodes whose box, clipped to the artboard, touches the rect. A box that only touches the artboard's
+/// edge from outside is clipped away; a flat box (a line) inside it is kept.
 fn in_rect(doc: &EditDocument, nodes: &[NodeView], board: &Object, [x, y, w, h]: Box4) -> Vec<u32> {
     let (rx0, rx1) = (x.min(x + w), x.max(x + w));
     let (ry0, ry1) = (y.min(y + h), y.max(y + h));
@@ -371,7 +372,14 @@ fn in_rect(doc: &EditDocument, nodes: &[NodeView], board: &Object, [x, y, w, h]:
     let boxes = top_boxes(doc, nodes);
     let touches = |b: &Box4| {
         let [x0, y0, x1, y1] = [b[0].max(0.0), b[1].max(0.0), b[2].min(bw), b[3].min(bh)];
-        x0 <= x1 && y0 <= y1 && x0 <= rx1 && x1 >= rx0 && y0 <= ry1 && y1 >= ry0
+        // Per axis: a positive overlap with the artboard, or a flat box lying within it.
+        let kept = |lo: f32, hi: f32, flat: bool| lo < hi || (flat && lo == hi);
+        kept(x0, x1, b[0] == b[2])
+            && kept(y0, y1, b[1] == b[3])
+            && x0 <= rx1
+            && x1 >= rx0
+            && y0 <= ry1
+            && y1 >= ry0
     };
     let top = doc.children(Some(board.id()));
     top.into_iter()

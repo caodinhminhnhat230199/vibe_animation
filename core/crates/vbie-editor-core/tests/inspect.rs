@@ -247,4 +247,13 @@ fn hit_test_and_in_rect_are_clipped_to_the_artboard() {
     let in_rect = |e: &mut Editor, r: &str| q(e, &format!(r#"{{"query":"inRect","rect":{r}}}"#));
     assert_eq!(in_rect(&mut e, "[-60, -60, 55, 55]"), json!([]));
     assert_eq!(in_rect(&mut e, "[5, 5, 5, 5]"), json!([6]));
+    // A box touching the artboard's left edge from outside shares no area with it; a flat line inside does count.
+    let add = r#"[{"op":"addShape","parentId":1,"kind":"rect","rect":[-40,100,40,40]},
+        {"op":"addPath","parentId":1,"vertices":[{"x":100,"y":300},{"x":200,"y":300}],"closed":false}]"#;
+    let [_, line] = run(&mut e, add).unwrap()[..] else {
+        panic!()
+    };
+    assert_eq!(in_rect(&mut e, "[0, 90, 10, 60]"), json!([]));
+    assert_eq!(in_rect(&mut e, "[-50, 90, 60, 60]"), json!([]));
+    assert_eq!(in_rect(&mut e, "[150, 290, 10, 20]"), json!([line]));
 }
