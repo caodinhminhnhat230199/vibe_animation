@@ -40,6 +40,58 @@ pub enum Command {
         ids: Vec<u32>,
         matrix: [f32; 6],
     },
+    /// A Shape with centered geometry and a default Fill (Call 4); see `compound.rs`.
+    AddShape {
+        #[serde(rename = "parentId")]
+        parent_id: u32,
+        kind: ShapeKind,
+        rect: [f32; 4],
+        #[serde(default)]
+        index: Option<usize>,
+    },
+    /// A Shape with one PointsPath and a default Stroke (Call 5); see `compound.rs`.
+    AddPath {
+        #[serde(rename = "parentId")]
+        parent_id: u32,
+        vertices: Vec<VertexIn>,
+        #[serde(default)]
+        closed: bool,
+        #[serde(default)]
+        index: Option<usize>,
+    },
+    /// Reparents keeping world transforms (Call 7); see `place.rs`.
+    Place {
+        ids: Vec<u32>,
+        #[serde(rename = "parentId")]
+        parent_id: u32,
+        #[serde(default)]
+        index: Option<usize>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ShapeKind {
+    Rect,
+    Ellipse,
+    Polygon,
+    Star,
+}
+
+/// A path vertex in the parent's space; handles are relative to the anchor.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VertexIn {
+    pub x: f32,
+    pub y: f32,
+    #[serde(default)]
+    pub in_x: f32,
+    #[serde(default)]
+    pub in_y: f32,
+    #[serde(default)]
+    pub out_x: f32,
+    #[serde(default)]
+    pub out_y: f32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -47,10 +99,15 @@ pub enum Command {
 pub struct NewObject {
     #[serde(rename = "type")]
     pub type_name: Key,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent_id: Option<u32>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "serde_json::Map::is_empty")]
     pub props: serde_json::Map<String, serde_json::Value>,
+    /// Created right after this object, under it (Call 2); see `compound.rs`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub children: Vec<NewObject>,
 }
 
 /// A registry name or number.
@@ -170,8 +227,11 @@ pub(crate) fn resolve(doc: &EditDocument, cmd: &Command) -> Result<Resolved, Edi
                 index: *index,
             })
         }
-        // Expanded by `Editor::apply`, which owns the preview it needs.
-        Command::Transform { .. } => Err(EditError::BadCommand("transform is compound".into())),
+        // Expanded by `Editor::apply`, which owns the preview they need.
+        Command::Transform { .. }
+        | Command::AddShape { .. }
+        | Command::AddPath { .. }
+        | Command::Place { .. } => Err(EditError::BadCommand("compound command".into())),
     }
 }
 

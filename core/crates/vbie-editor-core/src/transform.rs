@@ -10,7 +10,8 @@ use vbie_format::{Object, Value};
 use vbie_runtime::NodeView;
 use vbie_schema::{prop_def, props, types};
 
-type M = [f64; 6];
+pub(crate) type M = [f64; 6];
+pub(crate) const IDENTITY: M = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
 
 pub(crate) fn expand(
     doc: &EditDocument,
@@ -21,6 +22,39 @@ pub(crate) fn expand(
     if !m.iter().all(|v| v.is_finite()) {
         return Err(EditError::NonFinite { key: "matrix" });
     }
+    let m = m.map(f64::from);
+    let mut out = Vec::new();
+    for id in roots(doc, ids)? {
+        let Some(o) = doc.get(id) else { continue };
+        // A parent that is not posed (not in `nodes()`) or is singular: no change.
+        let Some(p) = world(doc, nodes, o.parent_id()) else {
+            continue;
+        };
+        let Some(pinv) = inverse(p) else { continue };
+        let pure = m[..4] == IDENTITY[..4];
+        let r = if pure {
+            let [a, b, c, d, ..] = pinv;
+            let [.., tx, ty] = m;
+            [1.0, 0.0, 0.0, 1.0, a * tx + c * ty, b * tx + d * ty]
+        } else {
+            mul(pinv, mul(m, p))
+        };
+        out.extend(
+            changes(o, r, pure)?
+                .into_iter()
+                .map(|(key, v)| Resolved::Put {
+                    id,
+                    key,
+                    value: Some(Value::Float(v)),
+                }),
+        );
+    }
+    Ok(out)
+}
+
+/// `ids` without duplicates and ids under another listed id, in the given order. Every id
+/// must be a Group, Shape or Image.
+pub(crate) fn roots(doc: &EditDocument, ids: &[u32]) -> Result<Vec<u32>, EditError> {
     for &id in ids {
         if !matches!(
             existing(doc, id)?.type_key,
@@ -29,69 +63,57 @@ pub(crate) fn expand(
             return Err(EditError::NotTransformable(id));
         }
     }
-    let m = m.map(f64::from);
     let selected: HashSet<u32> = ids.iter().copied().collect();
     let mut seen = HashSet::new();
+    let under = |id| doc.ancestors(id).any(|p| selected.contains(&p.id()));
+    Ok(ids
+        .iter()
+        .copied()
+        .filter(|&id| seen.insert(id) && !under(id))
+        .collect())
+}
+
+/// The changed `(key, value)`s of `o` for `L' = R·L`, where `R = Pn⁻¹·M·Po`; `pure`: `R` is
+/// a translation, which never rewrites rotation or scale with float noise.
+pub(crate) fn changes(o: &Object, r: M, pure: bool) -> Result<Vec<(u16, f32)>, EditError> {
     let mut out = Vec::new();
-    for &id in ids {
-        if !seen.insert(id) || under(doc, id, &selected) {
-            continue;
+    for (key, v) in decompose(o, r, pure) {
+        let v = v as f32 + 0.0; // +0.0 turns -0.0 into 0.0
+        if !v.is_finite() {
+            let key = prop_def(key).map_or("", |d| d.name);
+            return Err(EditError::NonFinite { key });
         }
-        let Some(o) = doc.get(id) else { continue };
-        // A parent that is not posed (not in `nodes()`) or is singular: no change.
-        let Some(p) = parent_world(doc, nodes, o) else {
-            continue;
-        };
-        let Some(pinv) = inverse(p) else { continue };
-        for (key, v) in decompose(o, m, p, pinv) {
-            let v = v as f32 + 0.0; // +0.0 turns -0.0 into 0.0
-            let def_name = prop_def(key).map_or("", |d| d.name);
-            if !v.is_finite() {
-                return Err(EditError::NonFinite { key: def_name });
-            }
-            if v.to_bits() != float(o, key).to_bits() {
-                out.push(Resolved::Put {
-                    id,
-                    key,
-                    value: Some(Value::Float(v)),
-                });
-            }
+        if v.to_bits() != float(o, key).to_bits() {
+            out.push((key, v));
         }
     }
     Ok(out)
 }
 
-/// New `(key, value)`s of `o` for `L' = P⁻¹·M·P·L`.
-fn decompose(o: &Object, m: M, p: M, pinv: M) -> Vec<(u16, f64)> {
+fn decompose(o: &Object, r: M, pure: bool) -> Vec<(u16, f64)> {
     let get = |key| f64::from(float(o, key));
-    let (x, y, r) = (get(props::X), get(props::Y), get(props::ROTATION));
-    let [a, b, c, d, tx, ty] = m;
-    if [a, b, c, d] == [1.0, 0.0, 0.0, 1.0] {
-        // A pure move never rewrites rotation or scale with float noise.
-        let [a, b, c, d, ..] = pinv;
-        return vec![
-            (props::X, x + a * tx + c * ty),
-            (props::Y, y + b * tx + d * ty),
-        ];
+    let (x, y, rot) = (get(props::X), get(props::Y), get(props::ROTATION));
+    if pure {
+        return vec![(props::X, x + r[4]), (props::Y, y + r[5])];
     }
     let (ox, oy) = (get(props::ORIGIN_X), get(props::ORIGIN_Y));
-    let (sin, cos) = r.sin_cos();
+    let (sin, cos) = rot.sin_cos();
     let (sx, sy) = (get(props::SCALE_X), get(props::SCALE_Y));
     let local = mul(
         [cos * sx, sin * sx, -sin * sy, cos * sy, x, y],
         [1.0, 0.0, 0.0, 1.0, -ox, -oy],
     );
-    let [a, b, c, d, tx, ty] = mul(mul(pinv, mul(m, p)), local);
-    let r = if a == 0.0 && b == 0.0 {
-        r
+    let [a, b, c, d, tx, ty] = mul(r, local);
+    let rot = if a == 0.0 && b == 0.0 {
+        rot
     } else {
-        nearest(r, b.atan2(a), (-b).atan2(-a))
+        nearest(rot, b.atan2(a), (-b).atan2(-a))
     };
-    let (sin, cos) = r.sin_cos();
+    let (sin, cos) = rot.sin_cos();
     vec![
         (props::X, a * ox + c * oy + tx),
         (props::Y, b * ox + d * oy + ty),
-        (props::ROTATION, r),
+        (props::ROTATION, rot),
         (props::SCALE_X, a * cos + b * sin),
         (props::SCALE_Y, -c * sin + d * cos),
     ]
@@ -108,27 +130,20 @@ fn nearest(old: f64, r1: f64, r2: f64) -> f64 {
     }
 }
 
-/// True when an ancestor of `id` is selected.
-fn under(doc: &EditDocument, id: u32, selected: &HashSet<u32>) -> bool {
-    doc.ancestors(id).any(|p| selected.contains(&p.id()))
-}
-
-/// The parent's world matrix: identity without a parent or under an artboard, else from
-/// the posed nodes (`None` when the parent is not posed).
-fn parent_world(doc: &EditDocument, nodes: &[NodeView], o: &Object) -> Option<M> {
-    const IDENTITY: M = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
-    let Some(pid) = o.parent_id() else {
+/// The world matrix of `parent`: identity without one or for an artboard, else from the
+/// posed nodes (`None` when the parent is not posed).
+pub(crate) fn world(doc: &EditDocument, nodes: &[NodeView], parent: Option<u32>) -> Option<M> {
+    let Some(pid) = parent else {
         return Some(IDENTITY);
     };
-    let parent = doc.get(pid)?;
-    if parent.type_key == types::ARTBOARD {
+    if doc.get(pid)?.type_key == types::ARTBOARD {
         return Some(IDENTITY);
     }
-    let n = nodes.iter().find(|n| n.id == parent.id())?;
+    let n = nodes.iter().find(|n| n.id == pid)?;
     Some(n.world.0.map(f64::from))
 }
 
-fn mul(l: M, r: M) -> M {
+pub(crate) fn mul(l: M, r: M) -> M {
     [
         l[0] * r[0] + l[2] * r[1],
         l[1] * r[0] + l[3] * r[1],
@@ -139,7 +154,7 @@ fn mul(l: M, r: M) -> M {
     ]
 }
 
-fn inverse([a, b, c, d, tx, ty]: M) -> Option<M> {
+pub(crate) fn inverse([a, b, c, d, tx, ty]: M) -> Option<M> {
     let det = a * d - b * c;
     if det == 0.0 || !det.is_finite() {
         return None;

@@ -7,8 +7,7 @@ use crate::history::{History, Transaction};
 use crate::io::read_block;
 use crate::preview::Preview;
 use crate::query::{Query, run};
-use crate::transform::expand;
-use crate::{Command, EditDocument, EditError};
+use crate::{Command, EditDocument, EditError, compound, transform};
 use vbie_draw::Encoder;
 use vbie_format::{Document, Object, Property, Value, Version, from_bytes, validate};
 use vbie_schema::{props, types};
@@ -86,27 +85,9 @@ impl Editor {
         let mut created = Vec::new();
         let mut records = Vec::new();
         for cmd in cmds {
-            let resolved = match cmd {
-                Command::Transform { ids, matrix } => {
-                    if !records.is_empty() {
-                        self.preview.mark_dirty(); // earlier commands of this batch moved things
-                    }
-                    let inst = self.preview.instance(self.doc.document(), 0.0);
-                    let nodes = inst.map(|i| i.nodes()).unwrap_or_default();
-                    expand(&self.doc, &nodes, ids, *matrix)
-                }
-                _ => resolve(&self.doc, cmd).map(|r| vec![r]),
-            };
-            match resolved {
-                Ok(rs) => {
-                    for r in rs {
-                        records.extend(apply(&mut self.doc, r, &mut created));
-                    }
-                }
-                Err(e) => {
-                    self.discard(records);
-                    return Err(e);
-                }
+            if let Err(e) = self.apply_one(cmd, &mut created, &mut records) {
+                self.discard(records);
+                return Err(e);
             }
         }
         if records.is_empty() {
@@ -126,6 +107,41 @@ impl Editor {
         }
         self.bump();
         Ok(created)
+    }
+
+    /// Expands `cmd` when compound (Call 1) and applies it, one resolved command at a time,
+    /// so later commands see earlier ones; `created` gets the roots (Call 3).
+    fn apply_one(
+        &mut self,
+        cmd: &Command,
+        created: &mut Vec<u32>,
+        records: &mut Vec<Undo>,
+    ) -> Result<(), EditError> {
+        let mut nodes = Vec::new();
+        if matches!(cmd, Command::Transform { .. } | Command::Place { .. }) {
+            if !records.is_empty() {
+                self.preview.mark_dirty(); // earlier commands of this batch moved things
+            }
+            let inst = self.preview.instance(self.doc.document(), 0.0);
+            nodes = inst.map(|i| i.nodes()).unwrap_or_default();
+        }
+        if let Command::Transform { ids, matrix } = cmd {
+            for r in transform::expand(&self.doc, &nodes, ids, *matrix)? {
+                records.extend(apply(&mut self.doc, r, created));
+            }
+            return Ok(());
+        }
+        let Some(x) = compound::expand(&self.doc, &nodes, cmd)? else {
+            let r = resolve(&self.doc, cmd)?;
+            records.extend(apply(&mut self.doc, r, created));
+            return Ok(());
+        };
+        for c in &x.cmds {
+            let r = resolve(&self.doc, c)?;
+            records.extend(apply(&mut self.doc, r, &mut Vec::new()));
+        }
+        created.extend(x.roots);
+        Ok(())
     }
 
     pub fn begin(&mut self) -> Result<(), EditError> {

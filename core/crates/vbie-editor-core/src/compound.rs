@@ -1,0 +1,227 @@
+//! Compound commands that `Editor::apply` expands into primitive ones (Calls 1–5): nested
+//! `create`, `addShape`, `addPath`, and `place` (`place.rs`).
+
+use crate::command::{Command, Key, NewObject, ShapeKind, VertexIn};
+use crate::{EditDocument, EditError};
+use serde_json::{Map, Value as Json, json};
+use vbie_format::Value;
+use vbie_runtime::NodeView;
+use vbie_schema::props;
+
+/// Primitive commands to resolve and apply in order, and the ids `created` reports.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Expansion {
+    pub cmds: Vec<Command>,
+    pub roots: Vec<u32>,
+}
+
+/// `None` for a primitive command. `nodes` are the posed preview nodes (`place` only).
+pub(crate) fn expand(
+    doc: &EditDocument,
+    nodes: &[NodeView],
+    cmd: &Command,
+) -> Result<Option<Expansion>, EditError> {
+    Ok(Some(match cmd {
+        Command::Create { object, index } if !object.children.is_empty() => {
+            flatten(doc, object, *index)?
+        }
+        Command::AddShape {
+            parent_id,
+            kind,
+            rect,
+            index,
+        } => add_shape(doc, *parent_id, *kind, *rect, *index)?,
+        Command::AddPath {
+            parent_id,
+            vertices,
+            closed,
+            index,
+        } => add_path(doc, *parent_id, vertices, *closed, *index)?,
+        Command::Place {
+            ids,
+            parent_id,
+            index,
+        } => crate::place::expand(doc, nodes, ids, *parent_id, *index)?,
+        _ => return Ok(None),
+    }))
+}
+
+/// `<base> N`, N = 1 + the largest `k` among objects named `<base> k` (Call 4).
+pub(crate) fn next_name(doc: &EditDocument, base: &str) -> String {
+    let taken = doc
+        .document()
+        .objects
+        .iter()
+        .filter_map(|o| match o.get(props::NAME) {
+            Some(Value::String(s)) => s.strip_prefix(base)?.strip_prefix(' ')?.parse::<u64>().ok(),
+            _ => None,
+        });
+    format!("{base} {}", taken.max().unwrap_or(0).saturating_add(1))
+}
+
+/// A nested create as flat creates with explicit ids, depth-first in file order; an omitted
+/// id is the next free id at that moment (Call 2).
+fn flatten(
+    doc: &EditDocument,
+    root: &NewObject,
+    index: Option<usize>,
+) -> Result<Expansion, EditError> {
+    fn walk(
+        o: &NewObject,
+        parent: Option<u32>,
+        index: Option<usize>,
+        next: &mut u32,
+        cmds: &mut Vec<Command>,
+    ) -> Result<u32, EditError> {
+        let id = o.id.unwrap_or(*next);
+        *next = (*next).max(id.saturating_add(1));
+        let object = NewObject {
+            id: Some(id),
+            parent_id: parent,
+            children: Vec::new(),
+            ..o.clone()
+        };
+        cmds.push(Command::Create { object, index });
+        for child in &o.children {
+            if child.parent_id.is_some() {
+                return Err(EditError::BadCommand(
+                    "a child object takes its parent from the tree".into(),
+                ));
+            }
+            walk(child, Some(id), None, next, cmds)?;
+        }
+        Ok(id)
+    }
+    let mut cmds = Vec::new();
+    let id = walk(root, root.parent_id, index, &mut doc.next_id(), &mut cmds)?;
+    Ok(Expansion {
+        cmds,
+        roots: vec![id],
+    })
+}
+
+fn node(type_name: &str, props: Json, children: Vec<NewObject>) -> NewObject {
+    NewObject {
+        type_name: Key::Name(type_name.into()),
+        id: None,
+        parent_id: None,
+        props: match props {
+            Json::Object(m) => m,
+            _ => Map::new(),
+        },
+        children,
+    }
+}
+
+/// A Shape at `(x, y)` in `parent`, named `<base> N`, holding `children`.
+fn shape(
+    doc: &EditDocument,
+    parent: u32,
+    base: &str,
+    [x, y]: [f32; 2],
+    children: Vec<NewObject>,
+    index: Option<usize>,
+) -> Result<Expansion, EditError> {
+    let name = next_name(doc, base);
+    let mut s = node("Shape", json!({"name": name, "x": x, "y": y}), children);
+    s.parent_id = Some(parent);
+    flatten(doc, &s, index)
+}
+
+fn paint(type_name: &str, props: Json, color: &str) -> NewObject {
+    let solid = node("SolidColor", json!({ "color": color }), Vec::new());
+    node(type_name, props, vec![solid])
+}
+
+fn add_shape(
+    doc: &EditDocument,
+    parent: u32,
+    kind: ShapeKind,
+    rect: [f32; 4],
+    index: Option<usize>,
+) -> Result<Expansion, EditError> {
+    let [x, y, w, h] = rect.map(f64::from);
+    let box4 = [x + w / 2.0, y + h / 2.0, w.abs(), h.abs()].map(|v| v as f32);
+    if !box4.iter().all(|v| v.is_finite()) {
+        return Err(EditError::NonFinite { key: "rect" });
+    }
+    let [cx, cy, w, h] = box4;
+    let (type_name, base, geometry) = match kind {
+        ShapeKind::Rect => ("Rect", "Rectangle", json!({"width": w, "height": h})),
+        ShapeKind::Ellipse => ("Ellipse", "Ellipse", json!({"width": w, "height": h})),
+        ShapeKind::Polygon => (
+            "Polygon",
+            "Polygon",
+            json!({"width": w, "height": h, "points": 3}),
+        ),
+        ShapeKind::Star => (
+            "Star",
+            "Star",
+            json!({"width": w, "height": h, "innerRadius": 0.382}),
+        ),
+    };
+    let children = vec![
+        node(type_name, geometry, Vec::new()),
+        paint("Fill", json!({}), "#FFD9D9D9"),
+    ];
+    shape(doc, parent, base, [cx, cy], children, index)
+}
+
+fn add_path(
+    doc: &EditDocument,
+    parent: u32,
+    vertices: &[VertexIn],
+    closed: bool,
+    index: Option<usize>,
+) -> Result<Expansion, EditError> {
+    if vertices.len() < 2 {
+        return Err(EditError::BadCommand(
+            "a path needs at least two vertices".into(),
+        ));
+    }
+    let finite = |v: f64| {
+        let v = v as f32;
+        v.is_finite()
+            .then_some(v)
+            .ok_or(EditError::NonFinite { key: "vertices" })
+    };
+    let span = |f: fn(&VertexIn) -> f32| {
+        let it = vertices.iter().map(|v| f64::from(f(v)));
+        (it.clone().fold(f64::INFINITY, f64::min) + it.fold(f64::NEG_INFINITY, f64::max)) / 2.0
+    };
+    let (cx, cy) = (span(|v| v.x), span(|v| v.y));
+    let mut kids = Vec::new();
+    for v in vertices {
+        let mut p = Map::new();
+        p.insert("x".into(), json!(finite(f64::from(v.x) - cx)?));
+        p.insert("y".into(), json!(finite(f64::from(v.y) - cy)?));
+        let handles = [
+            ("inX", v.in_x),
+            ("inY", v.in_y),
+            ("outX", v.out_x),
+            ("outY", v.out_y),
+        ];
+        for (key, h) in handles.into_iter().filter(|(_, h)| *h != 0.0) {
+            p.insert(key.into(), json!(finite(f64::from(h))?));
+            p.insert("vertexKind".into(), json!("cubic"));
+        }
+        kids.push(node("Vertex", Json::Object(p), Vec::new()));
+    }
+    let path_props = if closed {
+        json!({"closed": true})
+    } else {
+        json!({})
+    };
+    let children = vec![
+        node("PointsPath", path_props, kids),
+        paint("Stroke", json!({"thickness": 1}), "#FF000000"),
+    ];
+    shape(
+        doc,
+        parent,
+        "Vector",
+        [finite(cx)?, finite(cy)?],
+        children,
+        index,
+    )
+}
