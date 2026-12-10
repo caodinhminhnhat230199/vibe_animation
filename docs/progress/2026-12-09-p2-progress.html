@@ -112,12 +112,12 @@
 <script>
 // ===== DATA: the controller edits only this block =====
 const DATA = {
-  updated: "2026-12-10 — P2b Task 4",
+  updated: "2026-12-11 — P2b Task 5",
   kpis: [
-    { v: "42", l: "commit trên feat/p2-editor" },
-    { v: "417", l: "test Rust (tất cả xanh)" },
-    { v: "62", l: "test editor (TS)" },
-    { v: "93,2%", l: "coverage vbie-editor-core" }
+    { v: "55", l: "commit trên feat/p2-editor" },
+    { v: "464", l: "test Rust (tất cả xanh)" },
+    { v: "63", l: "test editor (TS)" },
+    { v: "95,3%", l: "coverage vbie-editor-core" }
   ],
   parts: [
     { key: "P2a", title: "Editor core + khung", desc: "Document + command + undo trong Rust, WASM, khung editor, viewport, chọn và kéo/xoay/scale, mở/lưu/xuất file.",
@@ -139,8 +139,8 @@ const DATA = {
         { n: 1, t: "Core: create lồng nhau, addShape, addPath, place (đổi cha giữ vị trí)", s: "done", note: "Mỗi lệnh ghép là 1 bước undo, trả về đúng file gốc; place giữ nguyên vị trí trên canvas." },
         { n: 2, t: "Core: group, ungroup, duplicate, copy, paste", s: "done", note: "Review bắt 2 lỗi (duplicate không nối lại mask, paste đảo thứ tự lớp) + chặn dán nhầm tham chiếu sang file khác; đã sửa." },
         { n: 3, t: "Core: truy vấn shape/path/snapTargets, setSize, hitTest giới hạn trong artboard", s: "done", note: "Truy vấn shape/path/snapTargets, setSize (undo chính xác), click/marquee chỉ trong artboard; cầu nối TS đủ lệnh mới." },
-        { n: 4, t: "Core: import SVG (usvg), lệnh CLI vbie import-svg, WASM importSvg", s: "doing" },
-        { n: 5, t: "Editor: công cụ Rect (R), Ellipse (O), Polygon, Star", s: "todo" },
+        { n: 4, t: "Core: import SVG (usvg), lệnh CLI vbie import-svg, WASM importSvg", s: "done", note: "Dán SVG từ Figma thành layer (1 bước undo). Review bắt 2 lỗi nghiêm trọng (SVG lồng sâu làm tràn stack, SVG 'bom' 1–3 KB ăn 1–3 GB RAM); đã chặn bằng giới hạn độ sâu/số object/số điểm." },
+        { n: 5, t: "Editor: công cụ Rect (R), Ellipse (O), Polygon, Star", s: "doing" },
         { n: 6, t: "Editor: Pen tool (P) — click thẳng, kéo cong, đóng path", s: "todo" },
         { n: 7, t: "Editor: sửa điểm path, chọn kiểu Figma (click thu hẹp, ⇧ khoá trục), theo dõi DPR", s: "todo" },
         { n: 8, t: "Editor: snapping lưới pixel + cạnh/tâm vật, đường gióng", s: "todo" },
@@ -153,6 +153,7 @@ const DATA = {
       tasks: [] }
   ],
   log: [
+    { at: "12-09", m: "P2b Task 4 xong (20ed75d, 1204152, 38a7690): import SVG bằng usvg trong core, lệnh vbie import-svg, cầu nối web. Bắt đầu Task 5 — công cụ vẽ Rect/Ellipse/Polygon/Star." },
     { at: "12-09", m: "P2b Task 3 xong (f659467): truy vấn cho tool vẽ, setSize, cầu nối TS. Bắt đầu Task 4 — import SVG (usvg) + lệnh vbie import-svg." },
     { at: "12-09", m: "P2b Task 2 xong (010b748, 4b6251b): group/ungroup giữ nguyên vị trí, duplicate, copy/paste. Bắt đầu Task 3 — truy vấn cho tool vẽ + cầu nối TS." },
     { at: "12-09", m: "P2b Task 1 xong (be432e0): lệnh addShape, addPath, create lồng nhau, place. Bắt đầu Task 2 — group/ungroup/duplicate/copy/paste." },
