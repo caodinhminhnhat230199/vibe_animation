@@ -11,6 +11,7 @@ import { SelectTool } from '../tools/select';
 import { PenTool } from '../tools/pen';
 import { ShapeTool } from '../tools/shape';
 import type { Tool } from '../tools/tool';
+import { VertexTool } from '../tools/vertex';
 import { Viewport, type Actions } from '../viewport/Viewport';
 import { pruneSelection } from './selection';
 import { Toolbar, type FileActions } from './Toolbar';
@@ -26,6 +27,7 @@ function selectable(core: EditorCore): Set<number> {
 export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   const tool = useStore(ui, (s) => s.tool);
   const selection = useStore(ui, (s) => s.selection);
+  const editing = useStore(ui, (s) => s.editing);
   const subscribe = useMemo(() => (l: () => void) => core.subscribe(l), [core]);
   const revision = useSyncExternalStore(subscribe, () => core.revision);
   // ponytail: tree and bounds re-queried per revision (twice per drag move); cache in the core if large files lag.
@@ -48,6 +50,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
     star: new ShapeTool(core, ui, 'star'),
     pen: new PenTool(core, ui),
   }), [core, ui]);
+  const vertex = useMemo(() => new VertexTool(core, ui), [core, ui]);
   const files = useMemo<FileActions>(() => {
     // A cancelled picker is silent; any other failure goes to the status line.
     const guard = (f: () => Promise<void>) => () => {
@@ -69,7 +72,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         // Without a restored view the viewport zooms to fit (new core generation). The camera must be set
         // synchronously right after core.open: setting it is what cancels the viewport's pending fit.
         const view = restoreView(core.editorBlock(), selectable(core));
-        ui.set({ fileName: f.name, status: '', selection: view?.selection ?? [], ...(view && { camera: view.camera }) });
+        ui.set({ fileName: f.name, status: '', selection: view?.selection ?? [], editing: null, ...(view && { camera: view.camera }) });
       }),
       save: guard(async () => {
         pruneSelection(ui, core);
@@ -108,7 +111,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         <LayersPanel tree={tree} selection={selection} onSelect={(ids) => ui.set({ selection: ids.filter((id) => id !== tree?.id) })} />
       </div>
       <div className="canvas">
-        <Viewport core={core} ui={ui} tool={tools[tool] ?? null} actions={actions} />
+        <Viewport core={core} ui={ui} tool={tool === 'select' && editing !== null ? vertex : tools[tool] ?? null} actions={actions} />
       </div>
       <div className="design">
         <DesignPanel bounds={bounds} />

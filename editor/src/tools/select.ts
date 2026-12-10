@@ -7,7 +7,7 @@ import { drawMarquee, drawSelection } from '../viewport/overlay';
 import { insideBox, pickHandle, resizeMatrix, rotateMatrix, translate, type Box, type Handle } from './handles';
 import type { KeyIn, PointerIn, Tool } from './tool';
 
-type Core = Pick<EditorCore, 'hitTest' | 'inRect' | 'bounds' | 'apply' | 'begin' | 'commit' | 'rollback'>;
+type Core = Pick<EditorCore, 'hitTest' | 'inRect' | 'bounds' | 'path' | 'apply' | 'begin' | 'commit' | 'rollback'>;
 
 type Drag =
   | { kind: 'move'; ids: number[] }
@@ -19,6 +19,7 @@ interface Gesture {
   screen: Pt2; // pointer-down, screen
   from: Pt2; // pointer-down, artboard
   started: boolean; // moved past the 3 px threshold
+  narrow: boolean; // a plain press inside a multi-selection's box: a click narrows to the object under it
   open: boolean; // a transaction is open
   last?: Matrix; // the last matrix that applied
 }
@@ -74,6 +75,7 @@ export class SelectTool implements Tool {
     const { camera, selection } = this.#ui.get();
     const a = toArtboard(camera, [p.x, p.y]);
     let drag = this.#grab(a, camera.zoom);
+    const narrow = drag?.kind === 'move' && !p.shift && !p.mod && selection.length > 1;
     // Shift/mod inside the box still reach the object under the pointer (toggle, deep select).
     if (!drag || (drag.kind === 'move' && (p.shift || p.mod))) {
       const hit = this.#core.hitTest(a[0], a[1], 4 / camera.zoom);
@@ -87,7 +89,7 @@ export class SelectTool implements Tool {
         if (!p.shift) this.#ui.set({ selection: [] });
       }
     }
-    this.#g = { drag, screen: [p.x, p.y], from: a, started: false, open: false };
+    this.#g = { drag, screen: [p.x, p.y], from: a, started: false, narrow, open: false };
   }
 
   move(p: PointerIn): void {
@@ -99,8 +101,10 @@ export class SelectTool implements Tool {
     const to = toArtboard(camera, [p.x, p.y]);
     const d = g.drag;
     if (d.kind === 'marquee') return this.#marqueeTo(g.from, to, p, camera, d.base);
+    let [dx, dy] = [to[0] - g.from[0], to[1] - g.from[1]];
+    if (p.shift) [dx, dy] = Math.abs(dx) < Math.abs(dy) ? [0, dy] : [dx, 0]; // axis lock
     const matrix =
-      d.kind === 'move' ? translate(to[0] - g.from[0], to[1] - g.from[1])
+      d.kind === 'move' ? translate(dx, dy)
       : d.kind === 'resize' ? resizeMatrix(d.box, d.handle, g.from, to, { proportional: p.shift, fromCenter: p.alt })
       : rotateMatrix(d.box, g.from, to, p.shift);
     if (!matrix.every(Number.isFinite)) return; // keep the last valid pose
@@ -133,7 +137,28 @@ export class SelectTool implements Tool {
   }
 
   up(): void {
-    if (this.#end()?.open) this.#core.commit();
+    const g = this.#end();
+    if (g?.open) this.#core.commit();
+    if (!g?.narrow || g.started) return;
+    const { camera, selection } = this.#ui.get();
+    const top = this.#core.hitTest(g.from[0], g.from[1], 4 / camera.zoom)?.at(-1);
+    if (top !== undefined && selection.includes(top)) this.#ui.set({ selection: [top] });
+  }
+
+  /** One level deeper in the hit chain `[leaf, …, top-level]`; on a selected leaf with paths, path edit mode. */
+  dblclick(p: PointerIn): void {
+    const { camera, selection } = this.#ui.get();
+    const a = toArtboard(camera, [p.x, p.y]);
+    const hit = this.#core.hitTest(a[0], a[1], 4 / camera.zoom);
+    if (!hit) return;
+    const k = hit.findIndex((id, i) => i > 0 && selection.includes(id));
+    if (k > 0) return this.#ui.set({ selection: [hit[k - 1]] });
+    if (selection.length !== 1 || selection[0] !== hit[0]) return;
+    try {
+      if (this.#core.path(hit[0]).paths.length > 0) this.#ui.set({ editing: hit[0] });
+    } catch (e) {
+      if (!(e instanceof EditorError)) throw e; // notShape (an Image): nothing to edit
+    }
   }
 
   /** Rolls a drag back; a marquee restores the selection from before pointer-down. */

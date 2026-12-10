@@ -1,0 +1,188 @@
+import type { EditorCore } from '../core/editor-core';
+import { EditorError, type Command, type Matrix, type PathInfo, type Pt2, type VertexInfo } from '../core/types';
+import type { Store } from '../store/store';
+import type { Camera, UiState } from '../store/ui';
+import { toArtboard, toScreen } from '../viewport/camera';
+import { drawVertices } from '../viewport/overlay';
+import { invert, mapPoint } from './handles';
+import type { KeyIn, PointerIn, Tool } from './tool';
+
+type Core = Pick<EditorCore, 'path' | 'apply' | 'begin' | 'commit' | 'rollback'>;
+
+const PICK = 6; // screen px
+const DRAG = 3; // screen px before a press becomes a drag
+
+/** An anchor or a handle end of a vertex, in screen space. */
+interface Point { vertex: VertexInfo; part: 'anchor' | 'in' | 'out'; at: Pt2 }
+
+interface Drag {
+  point: Point;
+  inv: Matrix | null; // artboard → shape-local; null: the shape cannot be dragged
+  screen: Pt2; // pointer-down
+  from: Pt2; // pointer-down, artboard
+  started: boolean;
+  open: boolean; // a transaction is open
+  last?: Command[]; // the last commands that applied
+}
+
+const sub = (a: Pt2, b: Pt2): Pt2 => [a[0] - b[0], a[1] - b[1]];
+const set = (id: number, values: Record<string, number>): Command[] =>
+  Object.entries(values).map(([key, value]) => ({ op: 'set', id, key, value }));
+
+/**
+ * Path edit mode (Call 16) on `ui.editing`: drag anchors and the handles of cubic vertices, ⌥ breaks the mirror,
+ * ⌫/Delete removes the selected anchor. Each drag is one transaction (P2a Call 13). Enter, Esc or an empty press leave.
+ */
+export class VertexTool implements Tool {
+  readonly #core: Core;
+  readonly #ui: Store<UiState>;
+  #d: Drag | null = null;
+  #selected: number | null = null; // vertex id, tool-local
+
+  constructor(core: Core, ui: Store<UiState>) {
+    this.#core = core;
+    this.#ui = ui;
+  }
+
+  #info(): PathInfo | null {
+    const id = this.#ui.get().editing;
+    if (id === null) return null;
+    try {
+      return this.#core.path(id);
+    } catch (e) {
+      if (e instanceof EditorError) return null; // gone or no longer a Shape
+      throw e;
+    }
+  }
+
+  /** Handles first (they win ties), then anchors. Zero-length handles are not shown: they would hide their anchor. */
+  #points(info: PathInfo | null, camera: Camera): { handles: Point[]; anchors: Point[] } {
+    const handles: Point[] = [];
+    const anchors: Point[] = [];
+    const world = info?.world;
+    if (!world) return { handles, anchors };
+    const at = (x: number, y: number) => toScreen(camera, mapPoint(world, [x, y]));
+    for (const { vertices } of info.paths) {
+      for (const v of vertices) {
+        anchors.push({ vertex: v, part: 'anchor', at: at(v.x, v.y) });
+        if (!v.cubic) continue;
+        if (v.inX !== 0 || v.inY !== 0) handles.push({ vertex: v, part: 'in', at: at(v.x + v.inX, v.y + v.inY) });
+        if (v.outX !== 0 || v.outY !== 0) handles.push({ vertex: v, part: 'out', at: at(v.x + v.outX, v.y + v.outY) });
+      }
+    }
+    return { handles, anchors };
+  }
+
+  #pick(p: Pt2, info: PathInfo | null): Point | null {
+    const { handles, anchors } = this.#points(info, this.#ui.get().camera);
+    for (const list of [handles, anchors]) {
+      let best: Point | null = null;
+      let bestD = PICK;
+      for (const q of list) {
+        const d = Math.hypot(q.at[0] - p[0], q.at[1] - p[1]);
+        if (d < bestD || (!best && d === bestD)) [best, bestD] = [q, d];
+      }
+      if (best) return best;
+    }
+    return null;
+  }
+
+  down(p: PointerIn): void {
+    if (this.#d) this.cancel(); // a drag that never saw its pointer-up
+    const info = this.#info();
+    const point = this.#pick([p.x, p.y], info);
+    if (!point) {
+      this.#selected = null;
+      return this.#ui.set({ editing: null });
+    }
+    if (point.part === 'anchor') this.#selected = point.vertex.id;
+    const inv = info?.world ? invert(info.world) : null;
+    this.#d = { point, inv, screen: [p.x, p.y], from: toArtboard(this.#ui.get().camera, [p.x, p.y]), started: false, open: false };
+  }
+
+  /** The vertex's new properties for the pointer at artboard point `to`. */
+  #commands(d: Drag, to: Pt2, alt: boolean): Command[] {
+    const inv = d.inv as Matrix;
+    const { vertex: v, part } = d.point;
+    if (part === 'anchor') {
+      const [dx, dy] = sub(to, d.from);
+      return set(v.id, { x: v.x + inv[0] * dx + inv[2] * dy, y: v.y + inv[1] * dx + inv[3] * dy });
+    }
+    const [hx, hy] = sub(mapPoint(inv, to), [v.x, v.y]);
+    const other = part === 'out' ? 'in' : 'out';
+    return set(v.id, { [`${part}X`]: hx, [`${part}Y`]: hy, ...(!alt && { [`${other}X`]: -hx, [`${other}Y`]: -hy }) });
+  }
+
+  move(p: PointerIn): void {
+    const d = this.#d;
+    if (!d?.inv) return;
+    if (!d.started && Math.hypot(p.x - d.screen[0], p.y - d.screen[1]) < DRAG) return;
+    d.started = true;
+    const cmds = this.#commands(d, toArtboard(this.#ui.get().camera, [p.x, p.y]), p.alt);
+    if (!cmds.every((c) => c.op === 'set' && Number.isFinite(c.value))) return; // keep the last valid pose
+    if (d.open) this.#core.rollback();
+    this.#core.begin();
+    d.open = true;
+    try {
+      this.#core.apply(cmds);
+      d.last = cmds;
+    } catch (e) {
+      if (!(e instanceof EditorError)) throw e;
+      if (d.last) this.#core.apply(d.last); // the rollback undid it: keep the last valid pose
+    }
+  }
+
+  up(): void {
+    const d = this.#d;
+    this.#d = null;
+    if (d?.open) this.#core.commit();
+  }
+
+  cancel(): void {
+    const d = this.#d;
+    this.#d = null;
+    if (d?.open) this.#core.rollback();
+  }
+
+  /** Deletes the selected anchor; a path left with fewer than 2 vertices takes its Shape with it. */
+  #delete(): void {
+    const id = this.#ui.get().editing;
+    const vertex = this.#selected;
+    this.#selected = null;
+    const path = this.#info()?.paths.find((q) => q.vertices.some((v) => v.id === vertex));
+    if (id === null || vertex === null || !path) return;
+    if (path.vertices.length > 2) return void this.#core.apply([{ op: 'delete', id: vertex }]);
+    this.#core.apply([{ op: 'delete', id }]);
+    this.#ui.set({ editing: null, selection: [] });
+  }
+
+  key(k: KeyIn): boolean {
+    if (this.#d) {
+      if (k.key !== 'Escape') return false;
+      this.cancel();
+      return true;
+    }
+    if (k.key === 'Enter' || k.key === 'Escape') {
+      this.#ui.set({ editing: null });
+      return true;
+    }
+    const lower = k.key.toLowerCase();
+    if ((lower !== 'backspace' && lower !== 'delete') || k.mod || k.alt || k.shift) return false;
+    this.#delete();
+    return true; // also with no anchor selected: ⌫ never deletes the Shape being edited
+  }
+
+  cursor(p: PointerIn): string {
+    return this.#d?.started || this.#pick([p.x, p.y], this.#info()) ? 'move' : 'default';
+  }
+
+  overlay(ctx: CanvasRenderingContext2D, camera: Camera): void {
+    const { handles, anchors } = this.#points(this.#info(), camera);
+    const anchorOf = (v: VertexInfo) => anchors.find((a) => a.vertex === v)?.at ?? [0, 0];
+    drawVertices(ctx, {
+      anchors: anchors.map((a) => a.at),
+      handles: handles.map((h) => [anchorOf(h.vertex), h.at] as [Pt2, Pt2]),
+      selected: anchors.findIndex((a) => a.vertex.id === this.#selected),
+    });
+  }
+}

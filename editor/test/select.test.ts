@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { rotateMatrix } from '../src/tools/handles';
 import { pruneSelection } from '../src/app/selection';
-import { EditorError, type Bounds, type Command, type Rect, type TreeNode } from '../src/core/types';
+import { EditorError, type Bounds, type Command, type PathInfo, type Rect, type TreeNode } from '../src/core/types';
 import { createStore } from '../src/store/store';
 import { initialUi, type UiState } from '../src/store/ui';
 import { SelectTool } from '../src/tools/select';
@@ -18,7 +18,9 @@ function setup(selection: number[] = []) {
     hit: null as number[] | null,
     found: [7] as number[],
     box: null as Bounds | null,
+    info: { world: null, paths: [] } as PathInfo,
     hitTest: () => fake.hit,
+    path: () => fake.info,
     inRect: (r: Rect) => (rects.push(r), fake.found),
     bounds: () => fake.box,
     apply: (cmds: Command[]) => (calls.push(['apply', cmds]), []),
@@ -218,5 +220,37 @@ describe('SelectTool', () => {
     expect(ui.get().selection).toEqual([2]);
     pruneSelection(ui, { tree: () => null });
     expect(ui.get().selection).toEqual([]);
+  });
+
+  it('click_inside_a_multi_selection_narrows', () => {
+    const t = setup([2, 8]);
+    t.fake.box = B0;
+    t.fake.hit = [8];
+    t.click(200, 80);
+    expect(t.sel()).toEqual([8]);
+    expect(t.calls).toEqual([]);
+  });
+
+  it('shift_drag_locks_to_one_axis', () => {
+    const t = setup();
+    t.fake.hit = [2];
+    t.tool.down(p(10, 10));
+    t.tool.move(p(30, 14, { shift: true }));
+    t.tool.up();
+    expect(t.calls).toEqual([['begin'], transform([2], 10, 0), ['commit']]);
+  });
+
+  it('double_click_goes_one_level_deeper_or_edits_the_path', () => {
+    const t = setup([2]);
+    t.fake.hit = [4, 3, 2];
+    t.tool.dblclick(p(10, 10));
+    expect(t.sel()).toEqual([3]);
+    expect(t.ui.get().editing).toBeNull();
+    const leaf = setup([4]);
+    leaf.fake.hit = [4, 3, 2];
+    leaf.fake.info = { world: [1, 0, 0, 1, 0, 0], paths: [{ id: 5, closed: false, vertices: [] }] };
+    leaf.tool.dblclick(p(10, 10));
+    expect(leaf.ui.get().editing).toBe(4);
+    expect(leaf.sel()).toEqual([4]);
   });
 });

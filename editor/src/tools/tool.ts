@@ -12,6 +12,7 @@ export interface Tool {
   cancel(): void;
   key?(k: KeyIn): boolean; // true = handled
   finish?(): void; // ends a multi-gesture session (pen path), committing its work
+  dblclick?(p: PointerIn): void;
   cursor(p: PointerIn): string;
   overlay?(ctx: CanvasRenderingContext2D, camera: Camera): void; // screen space, CSS px
 }

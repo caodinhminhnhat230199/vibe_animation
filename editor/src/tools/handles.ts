@@ -118,3 +118,12 @@ export function rotateMatrix(box: Box, from: Pt2, to: Pt2, snap: boolean): Matri
   const [cos, sin] = [Math.cos(delta), Math.sin(delta)];
   return [cos, sin, -sin, cos, c[0] - cos * c[0] + sin * c[1], c[1] - sin * c[0] - cos * c[1]];
 }
+
+/** The inverse transform, or null when `m` is singular or not finite. */
+export function invert([a, b, c, d, e, f]: Matrix): Matrix | null {
+  const det = a * d - b * c;
+  if (det === 0 || !Number.isFinite(det)) return null;
+  return [d / det, -b / det, -c / det, a / det, (c * f - d * e) / det, (b * e - a * f) / det];
+}
+
+export const mapPoint = ([a, b, c, d, e, f]: Matrix, [x, y]: Pt2): Pt2 => [a * x + c * y + e, b * x + d * y + f];

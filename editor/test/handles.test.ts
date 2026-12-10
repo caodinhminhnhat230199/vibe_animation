@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Matrix, Pt2 } from '../src/core/types';
-import { pickHandle, resizeMatrix, rotateMatrix, type Box } from '../src/tools/handles';
+import { invert, mapPoint, pickHandle, resizeMatrix, rotateMatrix, type Box } from '../src/tools/handles';
 
 const B0: Box = [[50, 15], [150, 15], [150, 65], [50, 65]];
 
@@ -53,5 +53,11 @@ describe('handles', () => {
     expect(pickHandle(B0, [100, 40], 1)).toBeNull();
     expect(pickHandle(B0, [46, 15], 2)).toEqual({ kind: 'rotate', handle: 'nw' });
     expect(pickHandle(B0, [40, 15], 2)).toBeNull();
+  });
+
+  it('invert_and_map', () => {
+    near(invert([2, 0, 0, 4, 10, 20]) as Matrix, [0.5, 0, 0, 0.25, -5, -5]);
+    expect(invert([0, 0, 0, 1, 0, 0])).toBeNull();
+    expect(mapPoint([0, 1, -1, 0, 5, 0], [1, 2])).toEqual([3, 1]);
   });
 });

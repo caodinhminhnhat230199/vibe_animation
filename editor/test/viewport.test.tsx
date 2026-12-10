@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EditorCore } from '../src/core/editor-core';
 import { createStore } from '../src/store/store';
@@ -13,6 +13,7 @@ describe('Viewport', () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('finishes_the_previous_tool_on_change_and_unmount', () => {
@@ -27,5 +28,23 @@ describe('Viewport', () => {
     view.unmount();
     expect(other.finish).toHaveBeenCalledOnce();
     expect(pen.finish).toHaveBeenCalledOnce();
+  });
+
+  it('offers_keys_to_the_tool_first_and_forwards_dblclick', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as CanvasRenderingContext2D);
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
+    const core = { generation: 0, subscribe: () => () => {} } as unknown as EditorCore;
+    const tool = { ...fake(), key: vi.fn(() => true), dblclick: vi.fn() };
+    const undo = vi.fn();
+    const view = render(<Viewport core={core} ui={createStore(initialUi)} tool={tool} actions={{ undo }} />);
+    fireEvent.keyDown(window, { key: 'z', code: 'KeyZ', metaKey: true });
+    expect(tool.key).toHaveBeenCalledOnce();
+    expect(undo).not.toHaveBeenCalled();
+    tool.key.mockReturnValue(false);
+    fireEvent.keyDown(window, { key: 'z', code: 'KeyZ', metaKey: true });
+    expect(undo).toHaveBeenCalledOnce();
+    fireEvent.doubleClick(view.container.querySelector('canvas') as HTMLCanvasElement, { clientX: 5, clientY: 6 });
+    expect(tool.dblclick).toHaveBeenCalledWith(expect.objectContaining({ x: 5, y: 6 }));
   });
 });

@@ -29,6 +29,7 @@ describe.skipIf(!built && !process.env.CI)('App', () => {
 
   it('sets_a_fresh_clip_source_for_the_new_document_and_after_open', async () => {
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} })); // not in jsdom
     core = await EditorCore.create(readFileSync(wasmUrl));
     const tag = vi.spyOn(core, 'setClipSource');
     render(<App core={core} ui={createStore(initialUi)} />);

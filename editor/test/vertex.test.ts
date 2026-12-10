@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest';
+import type { Command, PathInfo, VertexInfo } from '../src/core/types';
+import { createStore } from '../src/store/store';
+import { initialUi, type UiState } from '../src/store/ui';
+import { VertexTool } from '../src/tools/vertex';
+
+const p = (x: number, y: number, mods: { alt?: boolean } = {}, down = true) =>
+  ({ x, y, shift: false, alt: false, mod: false, down, ...mods });
+const key = (k: string) => ({ key: k, code: k, shift: false, alt: false, mod: false });
+const v = (id: number, x: number, y: number, h: Partial<VertexInfo> = {}): VertexInfo =>
+  ({ id, x, y, inX: 0, inY: 0, outX: 0, outY: 0, cubic: false, ...h });
+
+const V4 = v(4, 0, 0);
+const V5 = v(5, 10, 0, { inX: -5, outX: 5, cubic: true });
+const V6 = v(6, 20, 10);
+
+/** Shape 2 at world [2,0,0,2,100,100]: screen = 100 + 2·local at zoom 1. Records begin/apply/commit/rollback. */
+function setup(vertices: VertexInfo[] = [V4, V5, V6]) {
+  const calls: unknown[][] = [];
+  const info: PathInfo = { world: [2, 0, 0, 2, 100, 100], paths: [{ id: 3, closed: false, vertices }] };
+  const core = {
+    path: () => info,
+    apply: (cmds: Command[]) => (calls.push(['apply', cmds]), []),
+    begin: () => void calls.push(['begin']),
+    commit: () => void calls.push(['commit']),
+    rollback: () => void calls.push(['rollback']),
+  };
+  const ui = createStore<UiState>({ ...initialUi, selection: [2], editing: 2 });
+  const tool = new VertexTool(core, ui);
+  const click = (x: number, y: number) => (tool.down(p(x, y)), tool.up());
+  return { calls, ui, tool, click };
+}
+
+const set = (id: number, values: Record<string, number>) =>
+  Object.entries(values).map(([key, value]) => ({ op: 'set', id, key, value }));
+
+describe('VertexTool', () => {
+  it('drag_anchor_moves_the_vertex', () => {
+    const t = setup();
+    t.tool.down(p(100, 100));
+    t.tool.move(p(110, 104));
+    t.tool.up();
+    expect(t.calls).toEqual([['begin'], ['apply', set(4, { x: 5, y: 2 })], ['commit']]);
+  });
+
+  it('drag_handle_mirrors_unless_alt', () => {
+    const t = setup();
+    t.tool.down(p(130, 100));
+    t.tool.move(p(130, 110));
+    expect(t.calls).toEqual([['begin'], ['apply', set(5, { outX: 5, outY: 5, inX: -5, inY: -5 })]]);
+    const alt = setup();
+    alt.tool.down(p(130, 100, { alt: true }));
+    alt.tool.move(p(130, 110, { alt: true }));
+    expect(alt.calls).toEqual([['begin'], ['apply', set(5, { outX: 5, outY: 5 })]]);
+  });
+
+  it('delete_removes_the_selected_vertex', () => {
+    const t = setup();
+    t.click(140, 120);
+    expect(t.calls).toEqual([]);
+    expect(t.tool.key(key('Backspace'))).toBe(true);
+    expect(t.calls).toEqual([['apply', [{ op: 'delete', id: 6 }]]]);
+    expect(t.ui.get().editing).toBe(2);
+  });
+
+  it('delete_on_a_two_vertex_path_deletes_the_shape', () => {
+    const t = setup([V4, V6]);
+    t.click(140, 120);
+    expect(t.tool.key(key('Delete'))).toBe(true);
+    expect(t.calls).toEqual([['apply', [{ op: 'delete', id: 2 }]]]);
+    expect(t.ui.get().editing).toBeNull();
+    expect(t.ui.get().selection).toEqual([]);
+  });
+
+  it('escape_and_empty_click_leave', () => {
+    const t = setup();
+    expect(t.tool.key(key('Escape'))).toBe(true);
+    expect(t.ui.get().editing).toBeNull();
+    const fresh = setup();
+    fresh.click(0, 0);
+    expect(fresh.ui.get().editing).toBeNull();
+    expect(fresh.ui.get().selection).toEqual([2]);
+  });
+
+  it('escape_mid_drag_rolls_back_and_stays_in_edit_mode', () => {
+    const t = setup();
+    t.tool.down(p(100, 100));
+    t.tool.move(p(110, 104));
+    expect(t.tool.key(key('Escape'))).toBe(true);
+    expect(t.tool.key(key('Backspace'))).toBe(true); // the anchor pressed is selected: deleting it is one step
+    expect(t.calls).toEqual([['begin'], ['apply', set(4, { x: 5, y: 2 })], ['rollback'], ['apply', [{ op: 'delete', id: 4 }]]]);
+    expect(t.ui.get().editing).toBe(2);
+  });
+});

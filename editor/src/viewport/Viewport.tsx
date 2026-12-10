@@ -9,6 +9,7 @@ import type { UiState } from '../store/ui';
 import { HandTool } from '../tools/hand';
 import type { PointerIn, Tool } from '../tools/tool';
 import { wheel, zoom100, zoomToRect } from './camera';
+import { watchDpr } from './dpr';
 import { renderFrame } from './render';
 
 /** Decodes at once (ADR-0005); a damaged list draws what decoded before the error. */
@@ -66,7 +67,7 @@ export function Viewport({ core, ui, tool, actions: appActions }: { core: Editor
     };
     const replayer = new Replayer(browserHost, requestRender);
     const hand = new HandTool(ui);
-    const routed = () => (spaceHeld || ui.get().tool === 'hand' ? hand : toolRef.current);
+    const routed = (): Tool | null => (spaceHeld || ui.get().tool === 'hand' ? hand : toolRef.current);
     const setCursor = () => {
       canvas.style.cursor = (active ?? routed())?.cursor(last) ?? 'default';
     };
@@ -164,6 +165,15 @@ export function Viewport({ core, ui, tool, actions: appActions }: { core: Editor
     const ownCancel = (e: PointerEvent) => e.pointerId === activePointer && cancelDrag();
     on(canvas, 'pointercancel', ownCancel);
     on(canvas, 'lostpointercapture', ownCancel); // after pointerup nothing is active: a no-op
+    on(canvas, 'dblclick', (e) => {
+      if (active) return;
+      const t = routed();
+      try {
+        t?.dblclick?.(pointer(e));
+      } finally {
+        after(t);
+      }
+    });
     on(canvas, 'contextmenu', (e) => e.preventDefault()); // macOS Ctrl+click would swallow the pointer-up
     on(canvas, 'wheel', (e) => {
       e.preventDefault();
@@ -178,14 +188,17 @@ export function Viewport({ core, ui, tool, actions: appActions }: { core: Editor
         return setCursor();
       }
       const k = { key: e.key, code: e.code, shift: e.shiftKey, alt: e.altKey, mod: e.metaKey || e.ctrlKey };
+      // The tool first: Esc mid-drag reaches the dragging tool, ⌫ deletes a vertex in path edit mode.
+      if ((active ?? toolRef.current)?.key?.(k)) {
+        e.preventDefault();
+        return requestRender();
+      }
       const action = shortcut(k);
       const run = action && (active ? allowedWhileDragging(action) && actions[action] : actions[action] ?? actionsRef.current?.[action]);
-      if (run) {
-        if (!allowedWhileDragging(action)) toolRef.current?.finish?.(); // e.g. ⌘Z mid-path: commit the path, then undo it
-        run();
-      } else if (action) return e.preventDefault(); // blocked mid-drag: still keep the browser's own ⌘S/⌘O dialogs away
-      else if (!(active ?? toolRef.current)?.key?.(k)) return; // Esc mid-drag reaches the dragging tool
-      e.preventDefault();
+      if (action) e.preventDefault(); // even blocked mid-drag: keep the browser's own ⌘S/⌘O dialogs away
+      if (!run) return;
+      if (!allowedWhileDragging(action)) toolRef.current?.finish?.(); // e.g. ⌘Z mid-path: commit the path, then undo it
+      run();
       requestRender();
     });
     on(window, 'keyup', (e) => {
@@ -199,15 +212,15 @@ export function Viewport({ core, ui, tool, actions: appActions }: { core: Editor
       cancelDrag(); // also refreshes the cursor
     });
 
-    const observer = new ResizeObserver(([entry]) => {
-      view.w = entry.contentRect.width;
-      view.h = entry.contentRect.height;
-      view.dpr = window.devicePixelRatio || 1;
+    const resize = (w: number, h: number) => {
+      [view.w, view.h, view.dpr] = [w, h, window.devicePixelRatio || 1];
       canvas.width = Math.round(view.w * view.dpr);
       canvas.height = Math.round(view.h * view.dpr);
       frame(); // resizing clears the canvas: repaint now, not a frame later
-    });
+    };
+    const observer = new ResizeObserver(([entry]) => resize(entry.contentRect.width, entry.contentRect.height));
     observer.observe(canvas);
+    const unwatchDpr = watchDpr(() => resize(view.w, view.h)); // another display or browser zoom: keep the backing store sharp
     let prev = ui.get();
     const unsubUi = ui.subscribe(() => {
       const s = ui.get();
@@ -232,6 +245,7 @@ export function Viewport({ core, ui, tool, actions: appActions }: { core: Editor
       cancelAnimationFrame(raf);
       ac.abort();
       observer.disconnect();
+      unwatchDpr();
       unsubUi();
       unsubCore();
       active?.cancel();

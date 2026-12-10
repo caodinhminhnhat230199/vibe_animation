@@ -47,12 +47,37 @@ export function drawPen(
     ctx.arc(x, y, DOT, 0, 2 * Math.PI);
     ctx.fill();
   }
-  vertices.forEach(([x, y], i) => {
-    const [vx, vy] = [Math.round(x) - VERTEX / 2, Math.round(y) - VERTEX / 2];
-    ctx.fillStyle = i === 0 && closing ? ACCENT : '#ffffff';
-    ctx.fillRect(vx, vy, VERTEX, VERTEX);
-    ctx.strokeRect(vx + 0.5, vy + 0.5, VERTEX - 1, VERTEX - 1);
-  });
+  vertices.forEach((v, i) => drawVertex(ctx, v, i === 0 && closing));
+}
+
+/** A 6 px vertex square, white or filled accent, on the pixel grid. */
+function drawVertex(ctx: CanvasRenderingContext2D, [x, y]: Pt2, filled: boolean): void {
+  const [vx, vy] = [Math.round(x) - VERTEX / 2, Math.round(y) - VERTEX / 2];
+  ctx.fillStyle = filled ? ACCENT : '#ffffff';
+  ctx.fillRect(vx, vy, VERTEX, VERTEX);
+  ctx.strokeRect(vx + 0.5, vy + 0.5, VERTEX - 1, VERTEX - 1);
+}
+
+/** Path edit mode, screen space: handles as accent lines with 5 px dots, then the anchors (`selected` filled accent). */
+export function drawVertices(
+  ctx: CanvasRenderingContext2D,
+  { anchors, handles, selected }: { anchors: Pt2[]; handles: [Pt2, Pt2][]; selected: number },
+): void {
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = ACCENT;
+  ctx.fillStyle = ACCENT;
+  ctx.beginPath();
+  for (const [[ax, ay], [hx, hy]] of handles) {
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(hx, hy);
+  }
+  ctx.stroke();
+  for (const [, [x, y]] of handles) {
+    ctx.beginPath();
+    ctx.arc(x, y, DOT, 0, 2 * Math.PI);
+    ctx.fill();
+  }
+  anchors.forEach((a, i) => drawVertex(ctx, a, i === selected));
 }
 
 /** Marquee: accent stroke + 10 % accent fill, screen space. */
