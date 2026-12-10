@@ -170,6 +170,7 @@ export function Viewport({ core, ui, tool, actions: appActions }: { core: Editor
       const action = shortcut(k);
       const run = action && (active ? allowedWhileDragging(action) && actions[action] : actions[action] ?? actionsRef.current?.[action]);
       if (run) run();
+      else if (action) return e.preventDefault(); // blocked mid-drag: still keep the browser's own ⌘S/⌘O dialogs away
       else if (!(active ?? toolRef.current)?.key?.(k)) return; // Esc mid-drag reaches the dragging tool
       e.preventDefault();
       requestRender();

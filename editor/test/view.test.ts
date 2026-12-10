@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { restoreView } from '../src/io/view';
+import { MAX_ZOOM, MIN_ZOOM } from '../src/viewport/camera';
 
 describe('restoreView', () => {
   it('restore_ignores_unknown_editor_block', () => {
@@ -15,6 +16,14 @@ describe('restoreView', () => {
   it('open_restores_or_clears_selection', () => {
     const block = { version: 1, selection: [2, 99], view: { x: 1, y: 2, zoom: 3 } };
     expect(restoreView(block, new Set([1, 2]))).toEqual({ selection: [2], camera: { x: 1, y: 2, zoom: 3 } });
+    expect(restoreView({ ...block, selection: [2, 2, 1, 2] }, new Set([1, 2]))!.selection).toEqual([2, 1]);
     expect(restoreView({ version: 1, selection: 'x', view: { x: 1, y: 2, zoom: 3 } }, new Set([1]))).toEqual({ selection: [], camera: { x: 1, y: 2, zoom: 3 } });
+  });
+
+  it('restore_clamps_the_zoom', () => {
+    const at = (zoom: number) => restoreView({ version: 1, selection: [], view: { x: 0, y: 0, zoom } }, new Set())!.camera.zoom;
+    expect(at(1e-9)).toBe(MIN_ZOOM);
+    expect(at(1e9)).toBe(MAX_ZOOM);
+    expect(at(3)).toBe(3);
   });
 });

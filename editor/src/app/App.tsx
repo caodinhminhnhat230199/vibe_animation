@@ -1,7 +1,7 @@
 import { useMemo, useRef, useSyncExternalStore } from 'react';
 import type { EditorCore } from '../core/editor-core';
 import { EditorError, treeIds } from '../core/types';
-import { exportName, isAbort, openFile, saveFile, saveName } from '../io/files';
+import { exportName, isAbort, openFile, saveFile, saveName, SOURCE_TYPES } from '../io/files';
 import { restoreView } from '../io/view';
 import { DesignPanel } from '../panels/DesignPanel';
 import { LayersPanel } from '../panels/LayersPanel';
@@ -50,7 +50,8 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
           throw e;
         }
         handle.current = f.name.endsWith('.vbie.json') ? f.handle : undefined; // ⌘S never writes JSON into a .vbie
-        // Without a restored view the viewport zooms to fit (new core generation).
+        // Without a restored view the viewport zooms to fit (new core generation). The camera must be set
+        // synchronously right after core.open: setting it is what cancels the viewport's pending fit.
         const view = restoreView(core.editorBlock(), selectable(core));
         ui.set({ fileName: f.name, status: '', selection: view?.selection ?? [], ...(view && { camera: view.camera }) });
       }),
@@ -59,8 +60,9 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         const s = ui.get();
         const name = saveName(s.fileName);
         const json = core.saveJson({ version: 1, selection: s.selection, view: s.camera });
-        handle.current = await saveFile(json, name, handle.current);
-        const saved = handle.current?.name ?? name;
+        const h = await saveFile(json, name, handle.current, undefined, SOURCE_TYPES);
+        handle.current = h?.name.endsWith('.vbie.json') ? h : undefined; // as on open: ⌘S only rewrites a source file
+        const saved = h?.name ?? name;
         ui.set({ fileName: saved, status: `Saved ${saved}` });
       }),
       export: guard(async () => {

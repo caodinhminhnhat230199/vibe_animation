@@ -29,8 +29,10 @@ export const browserEnv: FileEnv = {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = name;
+    document.body.append(a); // some browsers ignore clicks on detached anchors
     a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href));
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000); // the download may start after the click returns
   },
 };
 
@@ -57,11 +59,13 @@ export async function openFile(env: FileEnv = browserEnv): Promise<OpenedFile | 
   return file && { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) };
 }
 
-/** Writes through `handle`, else a save picker (its handle is returned), else a download. */
+export const SOURCE_TYPES = [{ description: 'vbie source', accept: { 'application/json': ['.vbie.json'] } }];
+
+/** Writes through `handle`, else a save picker (its handle is returned), else a download. `types` filters the picker. */
 export async function saveFile(
-  data: BlobPart, name: string, handle: FileSystemFileHandle | undefined, env: FileEnv = browserEnv,
+  data: BlobPart, name: string, handle: FileSystemFileHandle | undefined, env: FileEnv = browserEnv, types?: object[],
 ): Promise<FileSystemFileHandle | undefined> {
-  const target = handle ?? (await env.showSaveFilePicker?.({ suggestedName: name }));
+  const target = handle ?? (await env.showSaveFilePicker?.({ suggestedName: name, ...(types && { types }) }));
   if (!target) {
     env.download(new Blob([data]), name);
     return undefined;

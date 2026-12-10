@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { displayName, exportName, openFile, saveFile, saveName, type FileEnv } from '../src/io/files';
+import { displayName, exportName, openFile, saveFile, saveName, SOURCE_TYPES, type FileEnv } from '../src/io/files';
 
 /** A handle whose writable records every call. */
 function fakeHandle(file?: File) {
@@ -43,8 +43,10 @@ describe('saveFile', () => {
     const { handle, calls } = fakeHandle();
     const picker = vi.fn(async () => handle);
     expect(await saveFile('{}', 'a.vbie.json', undefined, env({ showSaveFilePicker: picker }))).toBe(handle);
-    expect(picker).toHaveBeenCalledWith(expect.objectContaining({ suggestedName: 'a.vbie.json' }));
+    expect(picker).toHaveBeenCalledWith({ suggestedName: 'a.vbie.json' });
     expect(calls).toEqual([['write', '{}'], ['close']]);
+    await saveFile('{}', 'a.vbie.json', undefined, env({ showSaveFilePicker: picker }), SOURCE_TYPES);
+    expect(picker).toHaveBeenLastCalledWith({ suggestedName: 'a.vbie.json', types: SOURCE_TYPES });
 
     const plain = env();
     expect(await saveFile('{}', 'a.vbie', undefined, plain)).toBeUndefined();

@@ -5,7 +5,7 @@ import type { Camera } from '../store/ui';
 export const MIN_ZOOM = 0.02;
 export const MAX_ZOOM = 256;
 
-const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
+export const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
 
 export const toScreen = (c: Camera, [x, y]: Pt2): Pt2 => [x * c.zoom + c.x, y * c.zoom + c.y];
 export const toArtboard = (c: Camera, [x, y]: Pt2): Pt2 => [(x - c.x) / c.zoom, (y - c.y) / c.zoom];
