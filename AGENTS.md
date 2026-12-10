@@ -1,6 +1,6 @@
 # vbie
 
-Cross-platform animation system (in the spirit of Rive). One shared Rust core computes animation and emits a binary draw list; the Web and Flutter runtimes replay it on their canvas. Status: P1c: runtime parity on Web and Flutter, reference renderer and image conformance.
+Cross-platform animation system (in the spirit of Rive). One shared Rust core computes animation and emits a binary draw list; the Web and Flutter runtimes replay it on their canvas. Status: P2: editor (P2a done: core + shell).
 
 Read the ADRs in `docs/adr/` before changing the design.
 
@@ -23,7 +23,7 @@ Read the ADRs in `docs/adr/` before changing the design.
 - Core errors are `thiserror` enums; no `unwrap()` / `expect()` outside tests.
 - Draw list: little-endian, no padding, one FFI/WASM call per frame.
 - One concept per module; split files beyond ~400 lines.
-- Core line coverage (`vbie-schema`, `vbie-draw`, `vbie-format`, `vbie-runtime`, `vbie-raster`, `vbie-editor-core`) must stay at or above 90%.
+- Core line coverage (`vbie-schema`, `vbie-draw`, `vbie-format`, `vbie-runtime`, `vbie-raster`, `vbie-editor-core`) must stay at or above 90%, in aggregate and for `vbie-editor-core` on its own.
 
 ## Commands
 
@@ -33,6 +33,7 @@ cargo test --workspace
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 cargo llvm-cov --package vbie-schema --package vbie-draw --package vbie-format --package vbie-runtime --package vbie-raster --package vbie-editor-core --fail-under-lines 90
+cargo llvm-cov -p vbie-editor-core --fail-under-lines 90
 
 # CLI (run in core/)
 cargo run -p vbie-cli -- validate <file>

@@ -11,6 +11,16 @@ Rust workspace. Layers from lowest to highest; a crate may only depend on crates
 6. `vbie-editor-core` - the editor's document, commands, history and queries. Depends on `vbie-format`, `vbie-schema`, `vbie-runtime` and `vbie-draw`; no runtime crate depends on it.
 7. `vbie-editor-wasm` - wasm-bindgen bindings over `vbie-editor-core` (JSON commands and queries, zero-copy draw list). Depends on `vbie-editor-core` only.
 
+### vbie-editor-core invariants (adding a command)
+
+- A simple op goes `Command` -> `resolve` (`command.rs`) -> `Resolved` -> `edit::apply`, which returns the exact `Undo` records (flat-list `Insert` / `Remove` / `Prop`). The document is mutated nowhere else.
+- A compound op expands into `Resolved` ops in `Editor::apply`, as `transform` does (`transform.rs`).
+- Coalescing inside a transaction may drop only in-place `Prop` records (`Undo::prop_key`); any other record moves indices that later records depend on.
+- `transform` on an object whose parent is not posed (not in the preview's `nodes()`) leaves it unchanged.
+- `editor/src/core/types.ts` mirrors the Command / Query JSON by hand: change both sides together.
+- Shared helpers live on `EditDocument` (`doc.rs`): `ancestors`, `children`, `float_or_default`; reuse them.
+- Full contracts (Command/Query JSON, errors, APIs): `docs/superpowers/plans/2026-12-09-vbie-p2a-editor-core.md`, sections "Calls" and "Contracts".
+
 `tools/codegen` (`vbie-codegen`) is a build tool outside the layers: it reads `spec/registry.json` and writes `vbie-schema/src/generated.rs` and the TS and Dart schema files. Run it with `cargo run -p vbie-codegen` after every registry edit.
 
 Lints are set at workspace level (`unsafe_code = "forbid"`, clippy `unwrap_used` / `expect_used` = deny; allowed in tests via `clippy.toml`). Crates use `[lints] workspace = true`, except `vbie-ffi`, which declares its own `[lints]` with `unsafe_code = "deny"`; each item that contains `unsafe` carries its own `#[allow(unsafe_code)]` (no crate-wide allow).
