@@ -1,42 +1,96 @@
-import { useMemo } from 'react';
+import { useMemo, useRef, useSyncExternalStore } from 'react';
 import type { EditorCore } from '../core/editor-core';
+import { EditorError, treeIds } from '../core/types';
+import { exportName, isAbort, openFile, saveFile, saveName } from '../io/files';
+import { restoreView } from '../io/view';
+import { DesignPanel } from '../panels/DesignPanel';
+import { LayersPanel } from '../panels/LayersPanel';
 import { useStore, type Store } from '../store/store';
-import type { ToolName, UiState } from '../store/ui';
+import type { UiState } from '../store/ui';
 import { SelectTool } from '../tools/select';
 import { Viewport, type Actions } from '../viewport/Viewport';
 import { pruneSelection } from './selection';
+import { Toolbar, type FileActions } from './Toolbar';
 
-const TOOLS: { name: ToolName; label: string; key: string }[] = [
-  { name: 'select', label: '▸ Move', key: 'V' },
-  { name: 'hand', label: '✋ Hand', key: 'H' },
-];
+/** Selectable ids: the tree without its artboard (not transformable). */
+function selectable(core: EditorCore): Set<number> {
+  const tree = core.tree();
+  const ids = treeIds(tree);
+  if (tree) ids.delete(tree.id);
+  return ids;
+}
 
 export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   const tool = useStore(ui, (s) => s.tool);
-  const fileName = useStore(ui, (s) => s.fileName);
+  const selection = useStore(ui, (s) => s.selection);
+  const subscribe = useMemo(() => (l: () => void) => core.subscribe(l), [core]);
+  const revision = useSyncExternalStore(subscribe, () => core.revision);
+  // ponytail: tree and bounds re-queried per revision (twice per drag move); cache in the core if large files lag.
+  const tree = useMemo(() => core.tree(), [core, revision]); // revision: re-query on every document change
+  const bounds = useMemo(() => {
+    const ids = treeIds(tree);
+    const live = selection.filter((id) => ids.has(id)); // undo may have removed some before the prune
+    return live.length > 0 ? core.bounds(live) : null;
+  }, [core, tree, selection]);
+
+  const handle = useRef<FileSystemFileHandle | undefined>(undefined);
   const select = useMemo(() => new SelectTool(core, ui), [core, ui]);
+  const files = useMemo<FileActions>(() => {
+    // A cancelled picker is silent; any other failure goes to the status line.
+    const guard = (f: () => Promise<void>) => () =>
+      void f().catch((e: unknown) => isAbort(e) || ui.set({ status: e instanceof Error ? e.message : String(e) }));
+    return {
+      open: guard(async () => {
+        const f = await openFile();
+        if (!f) return;
+        try {
+          core.open(f.bytes);
+        } catch (e) {
+          if (e instanceof EditorError) return ui.set({ status: e.message }); // the document is untouched
+          throw e;
+        }
+        handle.current = f.name.endsWith('.vbie.json') ? f.handle : undefined; // ⌘S never writes JSON into a .vbie
+        // Without a restored view the viewport zooms to fit (new core generation).
+        const view = restoreView(core.editorBlock(), selectable(core));
+        ui.set({ fileName: f.name, status: '', selection: view?.selection ?? [], ...(view && { camera: view.camera }) });
+      }),
+      save: guard(async () => {
+        pruneSelection(ui, core);
+        const s = ui.get();
+        const name = saveName(s.fileName);
+        const json = core.saveJson({ version: 1, selection: s.selection, view: s.camera });
+        handle.current = await saveFile(json, name, handle.current);
+        const saved = handle.current?.name ?? name;
+        ui.set({ fileName: saved, status: `Saved ${saved}` });
+      }),
+      export: guard(async () => {
+        const name = exportName(ui.get().fileName);
+        const bytes = core.exportBinary() as Uint8Array<ArrayBuffer>; // wasm-bindgen copies into a fresh ArrayBuffer
+        const h = await saveFile(bytes, name, undefined);
+        ui.set({ status: `Exported ${h?.name ?? name}` });
+      }),
+    };
+  }, [core, ui]);
   const actions = useMemo<Actions>(() => {
     const history = (step: () => boolean) => () => {
       step();
       pruneSelection(ui, core);
     };
-    return { undo: history(() => core.undo()), redo: history(() => core.redo()) };
-  }, [core, ui]);
+    return { undo: history(() => core.undo()), redo: history(() => core.redo()), ...files };
+  }, [core, ui, files]);
+
   return (
     <div className="app">
-      <div className="toolbar">
-        {TOOLS.map((t) => (
-          <button key={t.name} aria-pressed={tool === t.name} title={`${t.label} (${t.key})`} onClick={() => ui.set({ tool: t.name })}>
-            {t.label} ({t.key})
-          </button>
-        ))}
-        <span className="file-name">{fileName}</span>
+      <Toolbar ui={ui} files={files} />
+      <div className="layers">
+        <LayersPanel tree={tree} selection={selection} onSelect={(ids) => ui.set({ selection: ids.filter((id) => id !== tree?.id) })} />
       </div>
-      <div className="layers" />
       <div className="canvas">
         <Viewport core={core} ui={ui} tool={tool === 'select' ? select : null} actions={actions} />
       </div>
-      <div className="design" />
+      <div className="design">
+        <DesignPanel bounds={bounds} />
+      </div>
     </div>
   );
 }

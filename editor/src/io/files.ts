@@ -1,0 +1,77 @@
+// File System Access pickers are not in lib.dom: declared here, used when the browser has them.
+export interface FileEnv {
+  showOpenFilePicker?: (o?: object) => Promise<FileSystemFileHandle[]>;
+  showSaveFilePicker?: (o?: object) => Promise<FileSystemFileHandle>;
+  pickFile(): Promise<File | null>; // <input type=file accept=".vbie,.json">
+  download(blob: Blob, name: string): void; // <a download>
+}
+
+type Pickers = Pick<FileEnv, 'showOpenFilePicker' | 'showSaveFilePicker'>;
+const pickers = () => globalThis as unknown as Pickers;
+
+export const browserEnv: FileEnv = {
+  get showOpenFilePicker() {
+    return pickers().showOpenFilePicker?.bind(globalThis);
+  },
+  get showSaveFilePicker() {
+    return pickers().showSaveFilePicker?.bind(globalThis);
+  },
+  pickFile: () =>
+    new Promise((resolve) => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.vbie,.json';
+      input.onchange = () => resolve(input.files?.[0] ?? null);
+      input.oncancel = () => resolve(null);
+      input.click();
+    }),
+  download(blob, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href));
+  },
+};
+
+export interface OpenedFile { name: string; bytes: Uint8Array; handle?: FileSystemFileHandle }
+
+export const isAbort = (e: unknown) => e instanceof DOMException && e.name === 'AbortError';
+
+const OPEN_TYPES = [{ description: 'vbie file', accept: { 'application/json': ['.json'], 'application/octet-stream': ['.vbie'] } }];
+
+/** The picker when present, else a file input. A dismissed picker is null. */
+export async function openFile(env: FileEnv = browserEnv): Promise<OpenedFile | null> {
+  if (env.showOpenFilePicker) {
+    let handle: FileSystemFileHandle;
+    try {
+      [handle] = await env.showOpenFilePicker({ types: OPEN_TYPES });
+    } catch (e) {
+      if (isAbort(e)) return null;
+      throw e;
+    }
+    const file = await handle.getFile();
+    return { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()), handle };
+  }
+  const file = await env.pickFile();
+  return file && { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) };
+}
+
+/** Writes through `handle`, else a save picker (its handle is returned), else a download. */
+export async function saveFile(
+  data: BlobPart, name: string, handle: FileSystemFileHandle | undefined, env: FileEnv = browserEnv,
+): Promise<FileSystemFileHandle | undefined> {
+  const target = handle ?? (await env.showSaveFilePicker?.({ suggestedName: name }));
+  if (!target) {
+    env.download(new Blob([data]), name);
+    return undefined;
+  }
+  const w = await target.createWritable();
+  await w.write(data);
+  await w.close();
+  return target;
+}
+
+export const displayName = (fileName: string) => fileName.replace(/(\.vbie\.json|\.vbie|\.json)$/, '');
+export const saveName = (fileName: string) => `${displayName(fileName)}.vbie.json`;
+export const exportName = (fileName: string) => `${displayName(fileName)}.vbie`;

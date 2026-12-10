@@ -49,7 +49,9 @@ export function Viewport({ core, ui, tool, actions: appActions }: { core: Editor
     let docDirty = true;
     let cmds: Command[] = [];
     let artboard: ArtboardInfo | null = null;
-    let fitted = -1; // core.generation last fitted
+    // Zoom to fit on mount and after every open/reset, unless a camera is set first (a restored editor view).
+    let fitPending = true;
+    let generation = core.generation;
     let spaceHeld = false;
     let active: Tool | null = null; // receives the current drag
     let activePointer = -1; // its pointerId
@@ -75,8 +77,8 @@ export function Viewport({ core, ui, tool, actions: appActions }: { core: Editor
         cmds = decodeNow(core.drawList(0));
         artboard = core.artboard();
       }
-      if (fitted !== core.generation) {
-        fitted = core.generation;
+      if (fitPending) {
+        fitPending = false;
         if (artboard) fit([0, 0, artboard.width, artboard.height]);
       }
       const camera = ui.get().camera;
@@ -195,12 +197,17 @@ export function Viewport({ core, ui, tool, actions: appActions }: { core: Editor
     let prev = ui.get();
     const unsubUi = ui.subscribe(() => {
       const s = ui.get();
+      if (s.camera !== prev.camera) fitPending = false;
       if (s.camera !== prev.camera || s.selection !== prev.selection) requestRender();
       if (s.tool !== prev.tool) setCursor();
       prev = s;
     });
     const unsubCore = core.subscribe(() => {
       docDirty = true;
+      if (generation !== core.generation) {
+        generation = core.generation;
+        fitPending = true;
+      }
       requestRender();
     });
     setCursor();
