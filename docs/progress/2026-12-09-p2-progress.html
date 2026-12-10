@@ -112,11 +112,11 @@
 <script>
 // ===== DATA: the controller edits only this block =====
 const DATA = {
-  updated: "2026-12-12 — P2b Task 10",
+  updated: "2026-12-12 — P2b Task 11",
   kpis: [
     { v: "69", l: "commit trên feat/p2-editor" },
     { v: "465", l: "test Rust (tất cả xanh)" },
-    { v: "128", l: "test editor (TS)" },
+    { v: "161", l: "test editor (TS)" },
     { v: "95,3%", l: "coverage vbie-editor-core" }
   ],
   parts: [
@@ -145,14 +145,15 @@ const DATA = {
         { n: 7, t: "Editor: sửa điểm path, chọn kiểu Figma (click thu hẹp, ⇧ khoá trục), theo dõi DPR", s: "done", note: "Double-click path để sửa điểm/handle (⌥ tách handle, ⌫ xoá điểm); click thu hẹp, ⇧ khoá trục, double-click vào group. Review bắt 2 lỗi thao tác (chế độ sửa điểm còn sót, ⇧ giữ trước bị bỏ chọn); đã sửa." },
         { n: 8, t: "Editor: snapping lưới pixel + cạnh/tâm vật, đường gióng", s: "done", note: "Hút về cạnh/tâm vật thể và lưới pixel khi kéo/resize/vẽ, có đường gióng đỏ; giữ ⌘ để tắt." },
         { n: 9, t: "Editor: sửa cây layer (đổi tên, kéo sắp xếp, ⌘G, ⇧⌘G, ⌘D, ⌫)", s: "done", note: "Đổi tên, kéo sắp xếp/đưa vào group (giữ vị trí trên canvas), thu gọn, ⌘G/⇧⌘G/⌘D/⌫; mỗi thao tác là 1 bước undo. Review bắt lỗi thao tác panel bị nuốt khi đang vẽ pen; đã sửa bằng 1 quy tắc chung." },
-        { n: 10, t: "Editor: ô số kéo-để-chỉnh kiểu Figma — X/Y/W/H/xoay, opacity, blend, bo góc", s: "doing" },
-        { n: 11, t: "Editor: Fill/Stroke — màu, gradient + stop, độ dày, cap, join", s: "todo" },
+        { n: 10, t: "Editor: ô số kéo-để-chỉnh kiểu Figma — X/Y/W/H/xoay, opacity, blend, bo góc", s: "done", note: "Gõ số hoặc kéo nhãn để chỉnh X/Y/W/H/xoay/opacity/bo góc, chọn blend; mỗi lần kéo là 1 bước undo, Esc huỷ; 'Mixed' kéo theo giá trị riêng từng vật như Figma. Review bắt 3 lỗi thao tác; đã sửa." },
+        { n: 11, t: "Editor: Fill/Stroke — màu, gradient + stop, độ dày, cap, join", s: "doing" },
         { n: 12, t: "Editor: Effects (trim, dash), ⌘C/⌘V, import SVG (file, kéo thả, dán từ Figma)", s: "todo" }
       ] },
     { key: "P2c", title: "Animation + nền AI", desc: "Danh sách animation, chế độ Animate, timeline keyframe, graph easing, play/scrub, render PNG headless, file mẫu loading/success chạy trên 3 runtime.",
       tasks: [] }
   ],
   log: [
+    { at: "12-09", m: "P2b Task 10 xong (2d269df, 23209d7): ô số kiểu Figma trong Design panel. Bắt đầu Task 11 — Fill/Stroke, màu, gradient." },
     { at: "12-09", m: "P2b Task 9 xong (0f37d00, 341a312): sửa cây layer. Bắt đầu Task 10 — Design panel: ô số kéo-để-chỉnh, X/Y/W/H/xoay, opacity, blend, bo góc." },
     { at: "12-09", m: "P2b Task 8 xong (569d20e): snapping + đường gióng; kéo vẽ thả lại điểm đầu không còn tạo hình 0×0. Bắt đầu Task 9 — sửa cây layer." },
     { at: "12-09", m: "P2b Task 7 xong (a1b2803, c3ec083): sửa điểm path + chọn kiểu Figma. Bắt đầu Task 8 — snapping." },
