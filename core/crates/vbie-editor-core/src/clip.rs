@@ -84,27 +84,7 @@ pub(crate) fn paste(
     slot: impl Fn(usize, usize) -> (u32, Option<usize>),
 ) -> Result<Expansion, EditError> {
     let bound = |t: u32| outside && doc.get(t).is_some();
-    // Local ids that survive; skipping a holder can orphan references to it, so repeat.
-    // ponytail: passes until stable, O(n * chain length); clips usually settle in one
-    let mut live: HashSet<u32> = HashSet::new();
-    walk(objects, None, &mut |o, _| {
-        live.extend(o.id);
-        Ok(Some(0))
-    })?;
-    loop {
-        let mut kept = HashSet::new();
-        walk(objects, None, &mut |o, _| {
-            let keep = keeps(o, |t| live.contains(&t) || bound(t));
-            if keep {
-                kept.extend(o.id);
-            }
-            Ok(keep.then_some(0))
-        })?;
-        if kept.len() == live.len() {
-            break;
-        }
-        live = kept;
-    }
+    let live = survivors(objects, &bound)?;
     let mut next = doc.next_id();
     let mut map = HashMap::new();
     let mut list = Vec::new();
@@ -153,6 +133,72 @@ pub(crate) fn paste(
         out.cmds.push(Command::Create { object, index });
     }
     Ok(out)
+}
+
+/// The local ids that survive paste: a holder of a required reference to an id that is neither
+/// `bound` nor surviving is skipped with its subtree, which can orphan more holders. A worklist
+/// over `dependents` settles this in O(n), even for a crafted chain (untrusted clip text).
+fn survivors(
+    objects: &[NewObject],
+    bound: &impl Fn(u32) -> bool,
+) -> Result<HashSet<u32>, EditError> {
+    // Pre-order: the subtree of `flat[i]` is `i..end[i]`.
+    let mut flat: Vec<(&NewObject, Option<usize>)> = Vec::new();
+    walk(objects, None, &mut |o, up| {
+        flat.push((o, up.map(|u| u as usize)));
+        Ok(Some((flat.len() - 1) as u32))
+    })?;
+    let mut end: Vec<usize> = (1..=flat.len()).collect();
+    for i in (0..flat.len()).rev() {
+        if let Some(p) = flat[i].1 {
+            end[p] = end[p].max(end[i]);
+        }
+    }
+    // An id dies when every object holding it is dead (a clip may repeat an id).
+    let mut holders: HashMap<u32, usize> = HashMap::new();
+    for (o, _) in &flat {
+        if let Some(id) = o.id {
+            *holders.entry(id).or_default() += 1;
+        }
+    }
+    let mut dependents: HashMap<u32, Vec<usize>> = HashMap::new();
+    let mut queue = Vec::new();
+    for (i, (o, _)) in flat.iter().enumerate() {
+        for (name, v) in &o.props {
+            let required = prop_by_name(name).is_some_and(|d| d.required);
+            match reference(name, v) {
+                Some(t) if required && !bound(t) && holders.contains_key(&t) => {
+                    dependents.entry(t).or_default().push(i)
+                }
+                Some(t) if required && !bound(t) => queue.push(i),
+                _ => {}
+            }
+        }
+    }
+    let mut dead = vec![false; flat.len()];
+    while let Some(i) = queue.pop() {
+        let mut j = i;
+        while j < end[i] {
+            if dead[j] {
+                j = end[j]; // its subtree is already dead
+                continue;
+            }
+            dead[j] = true;
+            if let Some(id) = flat[j].0.id {
+                let n = holders.entry(id).or_default();
+                *n -= 1;
+                if *n == 0 {
+                    queue.extend(dependents.remove(&id).unwrap_or_default());
+                }
+            }
+            j += 1;
+        }
+    }
+    Ok(holders
+        .into_iter()
+        .filter(|&(_, n)| n > 0)
+        .map(|(id, _)| id)
+        .collect())
 }
 
 /// Depth-first over the clip; `f(object, parent's new id)` returns the object's new id to

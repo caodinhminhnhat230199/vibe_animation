@@ -325,3 +325,25 @@ fn paste_index_and_bad_clips() {
     let child = r#"[{"op":"paste","parentId":1,"objects":[{"type":"Shape","children":[{"type":"Rect","parentId":2}]}]}]"#;
     assert_eq!(run(&mut e, child).unwrap_err().code(), "badCommand");
 }
+
+#[test]
+fn paste_prunes_a_long_reference_chain_in_linear_time() {
+    // ClipPath i needs i+1; the last one needs an id outside the clip, so the whole chain drops.
+    let n = 10_000u32;
+    let mut kids: Vec<Value> = (1..=n)
+        .map(|i| {
+            let t = if i == n { 99_999 } else { i + 1 };
+            json!({"type": "ClipPath", "id": i, "props": {"sourceId": t}})
+        })
+        .collect();
+    kids.push(json!({"type": "ClipPath", "id": n + 1, "props": {"sourceId": 0}}));
+    let clip = json!({"objects": [{"type": "Shape", "id": 0, "children": kids}], "source": ""});
+    let mut e = Editor::new();
+    let start = std::time::Instant::now();
+    let roots = paste(&mut e, &clip).unwrap();
+    assert!(start.elapsed().as_secs_f64() < 1.0, "{:?}", start.elapsed());
+    assert_eq!(roots.len(), 1);
+    let kids = children(&e, roots[0]);
+    assert_eq!(kids.len(), 1);
+    assert_eq!(prop(&mut e, kids[0], "sourceId"), json!(roots[0]));
+}
