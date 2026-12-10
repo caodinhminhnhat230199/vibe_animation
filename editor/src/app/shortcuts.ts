@@ -8,6 +8,11 @@ const SHIFT = new Map<string, Action>([['Digit1', 'zoomFit'], ['Digit0', 'zoom10
 const MOD = new Map<string, Action>([['z', 'undo'], ['o', 'open'], ['s', 'save']]);
 const MOD_SHIFT = new Map<string, Action>([['z', 'redo'], ['e', 'export']]);
 
+const CAMERA: ReadonlySet<Action> = new Set(['zoomFit', 'zoom100', 'zoomSelection']);
+
+/** While a pointer drag is active only camera actions run: the rest would pull the tool or the document out from under it. */
+export const allowedWhileDragging = (a: Action): boolean => CAMERA.has(a);
+
 /** Figma's shortcut for a key press, or null. */
 export function shortcut(k: KeyIn): Action | null {
   if (k.alt) return null;

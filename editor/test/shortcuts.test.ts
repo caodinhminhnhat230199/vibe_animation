@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { shortcut, type Action } from '../src/app/shortcuts';
+import { allowedWhileDragging, shortcut, type Action } from '../src/app/shortcuts';
 
 const k = (key: string, code: string, mods: { shift?: boolean; alt?: boolean; mod?: boolean } = {}) =>
   ({ key, code, shift: false, alt: false, mod: false, ...mods });
@@ -24,5 +24,10 @@ describe('shortcut', () => {
       [k('constructor', ''), null],
     ];
     for (const [input, action] of rows) expect([input, shortcut(input)]).toEqual([input, action]);
+  });
+
+  it('only_camera_actions_run_while_dragging', () => {
+    const all: Action[] = ['undo', 'redo', 'zoomFit', 'zoom100', 'zoomSelection', 'toolSelect', 'toolHand', 'open', 'save', 'export'];
+    expect(all.filter(allowedWhileDragging)).toEqual(['zoomFit', 'zoom100', 'zoomSelection']);
   });
 });

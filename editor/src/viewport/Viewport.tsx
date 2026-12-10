@@ -1,7 +1,7 @@
 import { browserHost, decode, DecodeError, Replayer, type Command } from '@vbie/web/render';
 import { useEffect, useRef } from 'react';
 import { pruneSelection } from '../app/selection';
-import { shortcut, type Action } from '../app/shortcuts';
+import { allowedWhileDragging, shortcut, type Action } from '../app/shortcuts';
 import type { EditorCore } from '../core/editor-core';
 import type { ArtboardInfo } from '../core/types';
 import type { Store } from '../store/store';
@@ -29,7 +29,7 @@ const editable = (t: EventTarget | null) =>
 
 /**
  * Canvas filling its cell. Redraws on requestAnimationFrame only; listeners just mark it dirty.
- * `actions` (from the app) are ignored while a pointer drag is active.
+ * While a pointer drag is active only camera shortcuts run; a drag that loses its pointer-up is cancelled.
  */
 export function Viewport({ core, ui, tool, actions: appActions }: { core: EditorCore; ui: Store<UiState>; tool: Tool | null; actions?: Actions }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -52,6 +52,7 @@ export function Viewport({ core, ui, tool, actions: appActions }: { core: Editor
     let fitted = -1; // core.generation last fitted
     let spaceHeld = false;
     let active: Tool | null = null; // receives the current drag
+    let activePointer = -1; // its pointerId
     let last: PointerIn = { x: 0, y: 0, shift: false, alt: false, mod: false, down: false };
 
     const requestRender = () => {
@@ -110,34 +111,47 @@ export function Viewport({ core, ui, tool, actions: appActions }: { core: Editor
     const endDrag = (f: (t: Tool) => void) => {
       const t = active;
       active = null;
-      if (t) f(t);
-      after(t);
+      try {
+        if (t) f(t);
+      } finally {
+        after(t);
+      }
     };
+    const cancelDrag = () => endDrag((t) => t.cancel());
     const ac = new AbortController();
     const on = <K extends keyof HTMLElementEventMap>(
       target: HTMLElement | Window, type: K, f: (e: HTMLElementEventMap[K]) => void, passive?: boolean,
     ) => target.addEventListener(type, f as EventListener, { signal: ac.signal, passive });
 
     on(canvas, 'pointerdown', (e) => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || !e.isPrimary) return;
+      if (active) cancelDrag(); // its pointer-up never came
       last = pointer(e);
       active = routed();
       if (!active) return;
+      activePointer = e.pointerId;
       canvas.setPointerCapture(e.pointerId);
       active.down(last);
       after(active);
     });
     on(canvas, 'pointermove', (e) => {
+      if (!e.isPrimary) return;
       last = pointer(e);
+      if (active && !last.down) return cancelDrag(); // the button was released where we could not see it
       const t = active ?? routed();
       t?.move(last);
       after(t);
     });
     on(canvas, 'pointerup', (e) => {
+      if (!e.isPrimary) return;
       last = pointer(e);
       endDrag((t) => t.up(last));
     });
-    on(canvas, 'pointercancel', () => endDrag((t) => t.cancel()));
+    // Only for the drag's own pointer: a stale capture loss must not cancel a newer drag.
+    const ownCancel = (e: PointerEvent) => e.pointerId === activePointer && cancelDrag();
+    on(canvas, 'pointercancel', ownCancel);
+    on(canvas, 'lostpointercapture', ownCancel); // after pointerup nothing is active: a no-op
+    on(canvas, 'contextmenu', (e) => e.preventDefault()); // macOS Ctrl+click would swallow the pointer-up
     on(canvas, 'wheel', (e) => {
       e.preventDefault();
       const p = pointer(e);
@@ -152,9 +166,9 @@ export function Viewport({ core, ui, tool, actions: appActions }: { core: Editor
       }
       const k = { key: e.key, code: e.code, shift: e.shiftKey, alt: e.altKey, mod: e.metaKey || e.ctrlKey };
       const action = shortcut(k);
-      const run = action && (actions[action] ?? (active ? undefined : actionsRef.current?.[action]));
+      const run = action && (active ? allowedWhileDragging(action) && actions[action] : actions[action] ?? actionsRef.current?.[action]);
       if (run) run();
-      else if (!toolRef.current?.key?.(k)) return;
+      else if (!(active ?? toolRef.current)?.key?.(k)) return; // Esc mid-drag reaches the dragging tool
       e.preventDefault();
       requestRender();
     });
@@ -166,7 +180,7 @@ export function Viewport({ core, ui, tool, actions: appActions }: { core: Editor
     });
     on(window, 'blur', () => {
       spaceHeld = false;
-      setCursor();
+      cancelDrag(); // also refreshes the cursor
     });
 
     const observer = new ResizeObserver(([entry]) => {

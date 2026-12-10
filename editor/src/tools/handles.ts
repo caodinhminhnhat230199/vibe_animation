@@ -85,7 +85,7 @@ export function resizeMatrix(
   const q = local(box[0], [u, v], to);
   const h = UNIT[handle];
   const a: Pt2 = o.fromCenter ? [0.5, 0.5] : [1 - h[0], 1 - h[1]];
-  const axis = (i: 0 | 1) => (h[i] === 0.5 || f[i] === a[i] ? 1 : (q[i] - a[i]) / (f[i] - a[i]));
+  const axis = (i: 0 | 1) => (h[i] === 0.5 || Math.abs(f[i] - a[i]) < 1e-9 ? 1 : (q[i] - a[i]) / (f[i] - a[i]));
   let [sx, sy] = [axis(0), axis(1)];
   if (o.proportional) {
     // Edges: the other axis scales by |s| about its center (an edge's anchor is already centered on it).

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { rotateMatrix } from '../src/tools/handles';
 import { pruneSelection } from '../src/app/selection';
 import type { Bounds, Command, Rect, TreeNode } from '../src/core/types';
 import { createStore } from '../src/store/store';
@@ -34,6 +35,8 @@ function setup(selection: number[] = []) {
   };
   return { calls, rects, fake, ui, tool, sel, click };
 }
+
+const B0: Bounds = { aabb: [50, 15, 100, 50], obb: { corners: [[50, 15], [150, 15], [150, 65], [50, 65]], width: 100, height: 50, rotation: 0 } };
 
 const transform = (ids: number[], tx: number, ty: number) =>
   ['apply', [{ op: 'transform', ids, matrix: [1, 0, 0, 1, tx, ty] }]];
@@ -123,12 +126,74 @@ describe('SelectTool', () => {
 
   it('resize_handle_drag_scales_the_selection', () => {
     const t = setup([2]);
-    t.fake.box = { aabb: [50, 15, 100, 50], obb: { corners: [[50, 15], [150, 15], [150, 65], [50, 65]], width: 100, height: 50, rotation: 0 } };
+    t.fake.box = B0;
     expect(t.tool.cursor(p(300, 130, {}, false))).toBe('nwse-resize');
     expect(t.tool.cursor(p(200, 80, {}, false))).toBe('move');
     t.tool.down(p(300, 130));
     t.tool.move(p(500, 230));
     expect(t.calls).toEqual([['begin'], ['apply', [{ op: 'transform', ids: [2], matrix: [2, 0, 0, 2, -50, -15] }]]]);
+  });
+
+  it('a_down_without_up_rolls_back_first', () => {
+    const t = setup();
+    t.fake.hit = [2];
+    t.tool.down(p(10, 10));
+    t.tool.move(p(20, 10));
+    t.tool.down(p(40, 40));
+    expect(t.calls).toEqual([['begin'], transform([2], 5, 0), ['rollback']]);
+    t.tool.move(p(50, 40));
+    expect(t.calls.slice(3)).toEqual([['begin'], transform([2], 5, 0)]);
+  });
+
+  it('escape_key_mid_drag_rolls_back', () => {
+    const t = setup();
+    t.fake.hit = [2];
+    t.tool.down(p(10, 10));
+    t.tool.move(p(20, 10));
+    expect(t.tool.key(key('Escape'))).toBe(true);
+    expect(t.calls).toEqual([['begin'], transform([2], 5, 0), ['rollback']]);
+    expect(t.sel()).toEqual([2]);
+  });
+
+  it('escape_restores_the_selection_before_a_marquee', () => {
+    const t = setup([3]);
+    t.tool.down(p(0, 0));
+    t.tool.move(p(100, 60));
+    expect(t.sel()).toEqual([7]);
+    t.tool.cancel();
+    expect(t.sel()).toEqual([3]);
+    expect(t.tool.marquee).toBeNull();
+  });
+
+  it('shift_or_mod_inside_the_box_picks_through_hit_test', () => {
+    const t = setup([2, 8]);
+    t.fake.box = B0;
+    t.fake.hit = [8];
+    t.click(200, 80, { shift: true });
+    expect(t.sel()).toEqual([2]);
+    t.fake.hit = [4, 3, 2];
+    t.click(200, 80, { mod: true });
+    expect(t.sel()).toEqual([4]);
+  });
+
+  it('shift_click_emptying_the_selection_starts_no_drag', () => {
+    const t = setup([8]);
+    t.fake.hit = [8];
+    t.tool.down(p(10, 10, { shift: true }));
+    t.tool.move(p(40, 10, { shift: true }));
+    t.tool.up();
+    expect(t.sel()).toEqual([]);
+    expect(t.calls).toEqual([]);
+  });
+
+  it('rotate_drag_turns_about_the_center', () => {
+    const t = setup([2]);
+    t.fake.box = B0;
+    expect(t.tool.cursor(p(90, 20, {}, false))).toBe('grab'); // artboard (45, 10): 7 units off the nw corner
+    t.tool.down(p(90, 20));
+    t.tool.move(p(200, 0));
+    t.tool.up();
+    expect(t.calls).toEqual([['begin'], ['apply', [{ op: 'transform', ids: [2], matrix: rotateMatrix(B0.obb.corners, [45, 10], [100, 0], false) }]], ['commit']]);
   });
 
   it('undo_prunes_selection', () => {

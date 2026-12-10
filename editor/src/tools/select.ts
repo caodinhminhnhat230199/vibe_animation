@@ -12,7 +12,7 @@ type Core = Pick<EditorCore, 'hitTest' | 'inRect' | 'bounds' | 'apply' | 'begin'
 type Drag =
   | { kind: 'move'; ids: number[] }
   | { kind: 'resize' | 'rotate'; ids: number[]; box: Box; handle: Handle }
-  | { kind: 'marquee'; base: number[] };
+  | { kind: 'marquee'; base: number[]; before: number[] }; // before: the selection at pointer-down, restored by cancel
 
 interface Gesture {
   drag: Drag;
@@ -30,127 +30,139 @@ const cursorOf = (d: Drag) => (d.kind === 'move' ? 'move' : d.kind === 'resize' 
 
 /** Figma's Move tool: select, marquee, and move/resize/rotate drags as one transaction (Call 13). */
 export class SelectTool implements Tool {
-  private g: Gesture | null = null;
+  readonly #core: Core;
+  readonly #ui: Store<UiState>;
+  #g: Gesture | null = null;
   #marquee: Rect | null = null;
 
-  constructor(private readonly core: Core, private readonly ui: Store<UiState>) {}
+  constructor(core: Core, ui: Store<UiState>) {
+    this.#core = core;
+    this.#ui = ui;
+  }
 
   /** Screen rect of the marquee being dragged. */
   get marquee(): Rect | null {
     return this.#marquee;
   }
 
-  private box(): Box | null {
-    const sel = this.ui.get().selection;
-    return sel.length > 0 ? (this.core.bounds(sel)?.obb.corners ?? null) : null;
+  #box(): Box | null {
+    const sel = this.#ui.get().selection;
+    return sel.length > 0 ? (this.#core.bounds(sel)?.obb.corners ?? null) : null;
   }
 
   /** What a press at artboard point `a` grabs on the selection box. */
-  private grab(a: Pt2, zoom: number): Drag | null {
-    const box = this.box();
+  #grab(a: Pt2, zoom: number): Drag | null {
+    const box = this.#box();
     if (!box) return null;
-    const ids = this.ui.get().selection;
+    const ids = this.#ui.get().selection;
     const h = pickHandle(box, a, zoom);
     if (h) return { kind: h.kind, ids, box, handle: h.handle };
     return insideBox(box, a) ? { kind: 'move', ids } : null;
   }
 
   /** Click on a hit chain `[leaf, …, top-level]`: top-level, or the leaf with mod; shift toggles. */
-  private pick(hit: number[], p: PointerIn): void {
+  #pick(hit: number[], p: PointerIn): void {
     const id = hit[p.mod ? 0 : hit.length - 1];
-    const sel = this.ui.get().selection;
-    if (p.shift) this.ui.set({ selection: sel.includes(id) ? sel.filter((s) => s !== id) : [...sel, id] });
-    else if (!sel.includes(id)) this.ui.set({ selection: [id] });
+    const sel = this.#ui.get().selection;
+    if (p.shift) this.#ui.set({ selection: sel.includes(id) ? sel.filter((s) => s !== id) : [...sel, id] });
+    else if (!sel.includes(id)) this.#ui.set({ selection: [id] });
   }
 
   down(p: PointerIn): void {
-    const { camera, selection } = this.ui.get();
+    if (this.#g) this.cancel(); // a gesture that never saw its pointer-up
+    const { camera, selection } = this.#ui.get();
     const a = toArtboard(camera, [p.x, p.y]);
-    let drag = this.grab(a, camera.zoom);
+    let drag = this.#grab(a, camera.zoom);
     // Shift/mod inside the box still reach the object under the pointer (toggle, deep select).
     if (!drag || (drag.kind === 'move' && (p.shift || p.mod))) {
-      const hit = this.core.hitTest(a[0], a[1], 4 / camera.zoom);
+      const hit = this.#core.hitTest(a[0], a[1], 4 / camera.zoom);
       if (hit) {
-        this.pick(hit, p);
-        drag = { kind: 'move', ids: this.ui.get().selection };
+        this.#pick(hit, p);
+        const ids = this.#ui.get().selection;
+        if (ids.length === 0) return; // shift-click emptied the selection: nothing to move
+        drag = { kind: 'move', ids };
       } else if (!drag) {
-        drag = { kind: 'marquee', base: p.shift ? selection : [] };
-        if (!p.shift) this.ui.set({ selection: [] });
+        drag = { kind: 'marquee', base: p.shift ? selection : [], before: selection };
+        if (!p.shift) this.#ui.set({ selection: [] });
       }
     }
-    this.g = { drag, screen: [p.x, p.y], from: a, started: false, open: false };
+    this.#g = { drag, screen: [p.x, p.y], from: a, started: false, open: false };
   }
 
   move(p: PointerIn): void {
-    const g = this.g;
+    const g = this.#g;
     if (!g) return;
     if (!g.started && Math.hypot(p.x - g.screen[0], p.y - g.screen[1]) < 3) return;
     g.started = true;
-    const { camera } = this.ui.get();
+    const { camera } = this.#ui.get();
     const to = toArtboard(camera, [p.x, p.y]);
     const d = g.drag;
-    if (d.kind === 'marquee') return this.marqueeTo(g.from, to, p, camera, d.base);
+    if (d.kind === 'marquee') return this.#marqueeTo(g.from, to, p, camera, d.base);
     const matrix =
       d.kind === 'move' ? translate(to[0] - g.from[0], to[1] - g.from[1])
       : d.kind === 'resize' ? resizeMatrix(d.box, d.handle, g.from, to, { proportional: p.shift, fromCenter: p.alt })
       : rotateMatrix(d.box, g.from, to, p.shift);
-    if (g.open) this.core.rollback();
-    this.core.begin();
+    if (!matrix.every(Number.isFinite)) return; // keep the last valid pose
+    if (g.open) this.#core.rollback();
+    this.#core.begin();
     g.open = true;
-    this.core.apply([{ op: 'transform', ids: d.ids, matrix }]);
+    this.#core.apply([{ op: 'transform', ids: d.ids, matrix }]);
   }
 
-  private marqueeTo(from: Pt2, to: Pt2, p: PointerIn, camera: Camera, base: number[]): void {
+  #marqueeTo(from: Pt2, to: Pt2, p: PointerIn, camera: Camera, base: number[]): void {
     const s = toScreen(camera, from); // the start stays on its artboard point if the camera moves
     this.#marquee = [Math.min(s[0], p.x), Math.min(s[1], p.y), Math.abs(p.x - s[0]), Math.abs(p.y - s[1])];
-    const found = this.core.inRect([Math.min(from[0], to[0]), Math.min(from[1], to[1]), Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1])]);
-    this.ui.set({ selection: [...base, ...found.filter((id) => !base.includes(id))] });
+    const found = this.#core.inRect([Math.min(from[0], to[0]), Math.min(from[1], to[1]), Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1])]);
+    this.#ui.set({ selection: [...base, ...found.filter((id) => !base.includes(id))] });
   }
 
-  /** Ends the gesture; returns whether a transaction was open. */
-  private end(): boolean {
-    const open = this.g?.open ?? false;
-    this.g = null;
+  /** Ends the gesture and returns it. */
+  #end(): Gesture | null {
+    const g = this.#g;
+    this.#g = null;
     this.#marquee = null;
-    return open;
+    return g;
   }
 
   up(): void {
-    if (this.end()) this.core.commit();
+    if (this.#end()?.open) this.#core.commit();
   }
 
+  /** Rolls a drag back; a marquee restores the selection from before pointer-down. */
   cancel(): void {
-    if (this.end()) this.core.rollback();
+    const g = this.#end();
+    if (g?.open) this.#core.rollback();
+    if (g?.drag.kind === 'marquee') this.#ui.set({ selection: g.drag.before });
   }
 
   key(k: KeyIn): boolean {
-    if (this.g) {
+    if (this.#g) {
       if (k.key !== 'Escape') return false;
       this.cancel();
       return true;
     }
-    const sel = this.ui.get().selection;
+    const sel = this.#ui.get().selection;
     if (sel.length === 0) return false;
     if (k.key === 'Escape') {
-      this.ui.set({ selection: [] });
+      this.#ui.set({ selection: [] });
       return true;
     }
     const n = NUDGE.get(k.key);
     if (!n) return false;
     const step = k.shift ? 10 : 1;
-    this.core.apply([{ op: 'transform', ids: sel, matrix: translate(n[0] * step, n[1] * step) }]);
+    this.#core.apply([{ op: 'transform', ids: sel, matrix: translate(n[0] * step, n[1] * step) }]);
     return true;
   }
 
   cursor(p: PointerIn): string {
-    if (this.g) return cursorOf(this.g.drag);
-    const { camera } = this.ui.get();
-    const d = this.grab(toArtboard(camera, [p.x, p.y]), camera.zoom);
+    if (this.#g) return cursorOf(this.#g.drag);
+    const { camera } = this.#ui.get();
+    const d = this.#grab(toArtboard(camera, [p.x, p.y]), camera.zoom);
     return d ? cursorOf(d) : 'default';
   }
 
   overlay(ctx: CanvasRenderingContext2D, camera: Camera): void {
-    const box = this.box();
+    const box = this.#box();
     if (box) drawSelection(ctx, box.map((c) => toScreen(camera, c)) as Box);
     if (this.#marquee) drawMarquee(ctx, this.#marquee);
   }
