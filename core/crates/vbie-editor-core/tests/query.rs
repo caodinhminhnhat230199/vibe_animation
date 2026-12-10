@@ -255,12 +255,12 @@ fn no_artboard_draws_nothing_and_queries_are_empty() {
 
 #[test]
 fn bad_query() {
-    assert!(matches!(
-        parse_query(r#"{"query":"nope"}"#),
-        Err(EditError::BadQuery(_))
-    ));
-    assert_eq!(
-        parse_query(r#"{"query":"nope"}"#).unwrap_err().code(),
-        "badQuery"
-    );
+    for text in [
+        r#"{"query":"nope"}"#,
+        r#"{"query":"hitTest","x":0,"y":0,"tolerence":4}"#, // typo field
+    ] {
+        let err = parse_query(text).unwrap_err();
+        assert!(matches!(err, EditError::BadQuery(_)), "{text}");
+        assert_eq!(err.code(), "badQuery");
+    }
 }

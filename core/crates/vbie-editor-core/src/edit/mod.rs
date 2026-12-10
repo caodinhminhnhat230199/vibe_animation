@@ -53,7 +53,9 @@ pub(crate) fn apply(doc: &mut EditDocument, r: Resolved, created: &mut Vec<u32>)
             let Some(from) = doc.position(id) else {
                 return Vec::new();
             };
-            let original = doc.remove(from);
+            let Some(original) = doc.remove(from) else {
+                return Vec::new();
+            };
             let mut moved = original.clone();
             set_parent(&mut moved, parent);
             let to = place(doc, parent, index);
@@ -76,9 +78,9 @@ pub(crate) fn revert(doc: &mut EditDocument, u: Undo) -> Undo {
             doc.insert(at, object);
             Undo::Remove { at }
         }
-        Undo::Remove { at } => Undo::Insert {
-            at,
-            object: doc.remove(at),
+        Undo::Remove { at } => match doc.remove(at) {
+            Some(object) => Undo::Insert { at, object },
+            None => Undo::Remove { at },
         },
         Undo::Prop {
             id,
@@ -218,10 +220,9 @@ fn delete(doc: &mut EditDocument, id: u32) -> Vec<Undo> {
         .map(|(oid, key)| put(doc, oid, key, None))
         .collect();
     for at in (0..gone.len()).rev().filter(|&i| gone[i]) {
-        undo.push(Undo::Insert {
-            at,
-            object: doc.remove(at),
-        });
+        if let Some(object) = doc.remove(at) {
+            undo.push(Undo::Insert { at, object });
+        }
     }
     undo
 }

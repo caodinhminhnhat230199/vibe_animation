@@ -1,5 +1,6 @@
 use std::collections::HashMap;
-use vbie_format::{Document, Object};
+use vbie_format::{Document, Object, Value};
+use vbie_schema::{DefaultValue, prop_def};
 
 /// A `Document` plus an id -> flat position map, so commands find objects without scanning.
 #[derive(Debug, Clone)]
@@ -46,6 +47,17 @@ impl EditDocument {
             .collect()
     }
 
+    /// Ancestors of `id` that exist, nearest first. At most one per object, so a (never
+    /// expected) cyclic document cannot loop forever.
+    pub fn ancestors(&self, id: u32) -> impl Iterator<Item = &Object> + '_ {
+        let mut at = self.get(id);
+        std::iter::from_fn(move || {
+            at = self.get(at?.parent_id()?);
+            at
+        })
+        .take(self.doc.objects.len())
+    }
+
     // ponytail: insert/remove reindex the tail, O(n) per structural edit; fine below ~10^5 objects
     pub(crate) fn insert(&mut self, at: usize, object: Object) {
         let at = at.min(self.doc.objects.len());
@@ -53,11 +65,18 @@ impl EditDocument {
         self.reindex(at);
     }
 
-    pub(crate) fn remove(&mut self, at: usize) -> Object {
+    /// `None` (no change) when `at` is out of range.
+    // ponytail: only a wrong inverse record reaches out of range; debug builds stop there,
+    // release builds skip the record instead of trapping the WASM editor.
+    pub(crate) fn remove(&mut self, at: usize) -> Option<Object> {
+        debug_assert!(at < self.doc.objects.len(), "remove {at} out of range");
+        if at >= self.doc.objects.len() {
+            return None;
+        }
         let object = self.doc.objects.remove(at);
         self.index.remove(&object.id());
         self.reindex(at);
-        object
+        Some(object)
     }
 
     pub(crate) fn object_mut(&mut self, id: u32) -> Option<&mut Object> {
@@ -69,6 +88,15 @@ impl EditDocument {
         for (i, o) in self.doc.objects.iter().enumerate().skip(from) {
             self.index.insert(o.id(), i);
         }
+    }
+}
+
+/// The stored float, else the registry default, else 0.
+pub(crate) fn float_or_default(o: &Object, key: u16) -> f32 {
+    match (o.get(key), prop_def(key).map(|d| &d.default)) {
+        (Some(Value::Float(v)), _) => *v,
+        (_, Some(DefaultValue::Float(v))) => *v,
+        _ => 0.0,
     }
 }
 

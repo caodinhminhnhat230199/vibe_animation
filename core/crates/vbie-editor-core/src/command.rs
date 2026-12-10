@@ -243,16 +243,7 @@ fn check_parent(doc: &EditDocument, td: &TypeDef, parent: Option<u32>) -> Result
 
 /// True when `target` is `id` or one of its descendants.
 fn is_in_subtree(doc: &EditDocument, id: u32, target: Option<u32>) -> bool {
-    let mut at = target;
-    // The bound keeps a (never expected) cyclic document from looping forever.
-    for _ in 0..=doc.document().objects.len() {
-        match at {
-            Some(x) if x == id => return true,
-            Some(x) => at = doc.get(x).and_then(Object::parent_id),
-            None => return false,
-        }
-    }
-    true
+    target.is_some_and(|t| t == id || doc.ancestors(t).any(|a| a.id() == id))
 }
 
 fn parse_value(def: &'static PropDef, json: &serde_json::Value) -> Result<Value, EditError> {

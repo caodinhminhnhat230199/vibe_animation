@@ -2,12 +2,13 @@
 //! becomes `set`s of `x`, `y`, `rotation`, `scaleX`, `scaleY` per object, origin kept.
 
 use crate::command::{Resolved, existing};
+use crate::doc::float_or_default as float;
 use crate::{EditDocument, EditError};
 use std::collections::HashSet;
 use std::f64::consts::TAU;
 use vbie_format::{Object, Value};
 use vbie_runtime::NodeView;
-use vbie_schema::{DefaultValue, prop_def, props, types};
+use vbie_schema::{prop_def, props, types};
 
 type M = [f64; 6];
 
@@ -109,16 +110,7 @@ fn nearest(old: f64, r1: f64, r2: f64) -> f64 {
 
 /// True when an ancestor of `id` is selected.
 fn under(doc: &EditDocument, id: u32, selected: &HashSet<u32>) -> bool {
-    let mut at = doc.get(id).and_then(Object::parent_id);
-    // The bound keeps a (never expected) cyclic document from looping forever.
-    for _ in 0..doc.document().objects.len() {
-        match at {
-            Some(p) if selected.contains(&p) => return true,
-            Some(p) => at = doc.get(p).and_then(Object::parent_id),
-            None => return false,
-        }
-    }
-    false
+    doc.ancestors(id).any(|p| selected.contains(&p.id()))
 }
 
 /// The parent's world matrix: identity without a parent or under an artboard, else from
@@ -134,15 +126,6 @@ fn parent_world(doc: &EditDocument, nodes: &[NodeView], o: &Object) -> Option<M>
     }
     let n = nodes.iter().find(|n| n.id == parent.id())?;
     Some(n.world.0.map(f64::from))
-}
-
-/// The stored float, else the registry default, else 0.
-fn float(o: &Object, key: u16) -> f32 {
-    match (o.get(key), prop_def(key).map(|d| &d.default)) {
-        (Some(Value::Float(v)), _) => *v,
-        (_, Some(DefaultValue::Float(v))) => *v,
-        _ => 0.0,
-    }
 }
 
 fn mul(l: M, r: M) -> M {

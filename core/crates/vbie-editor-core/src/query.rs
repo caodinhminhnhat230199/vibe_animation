@@ -1,5 +1,7 @@
 //! Read-only queries: tree, artboard, props, and geometry (bounds, hitTest, inRect) on the preview.
 
+use crate::command::existing;
+use crate::doc::float_or_default as float;
 use crate::geom::{contains, distance, flatten, path_aabb};
 use crate::preview::Preview;
 use crate::{EditDocument, EditError};
@@ -12,7 +14,7 @@ use vbie_runtime::NodeView;
 use vbie_schema::{DefaultValue, PROPS, PropDef, props, type_def, types};
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(tag = "query", rename_all = "camelCase")]
+#[serde(tag = "query", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Query {
     Tree,
     Artboard,
@@ -56,7 +58,9 @@ pub(crate) fn run(doc: &EditDocument, preview: &mut Preview, q: &Query) -> Resul
         }),
         Query::Props { ids } => props_of(doc, ids)?,
         Query::Bounds { ids, time } => {
-            existing(doc, ids)?;
+            for &id in ids {
+                existing(doc, id)?;
+            }
             let set: HashSet<u32> = ids.iter().copied().collect();
             preview.instance(d, *time).map_or(Json::Null, |inst| {
                 bounds(doc, &inst.nodes(), &set, (ids.len() == 1).then(|| ids[0]))
@@ -71,7 +75,7 @@ pub(crate) fn run(doc: &EditDocument, preview: &mut Preview, q: &Query) -> Resul
             hit(doc, &inst.nodes(), [*x, *y], *tolerance).map_or(Json::Null, |c| json!(c))
         }),
         Query::InRect { rect, time } => {
-            let top = first_artboard(doc).map(|b| nodes_under(doc, b.id()));
+            let top = first_artboard(doc).map(|b| doc.children(Some(b.id())));
             match (top, preview.instance(d, *time)) {
                 (Some(top), Some(inst)) => json!(in_rect(doc, &inst.nodes(), &top, *rect)),
                 _ => json!([]),
@@ -96,19 +100,6 @@ fn name(o: &Object) -> &str {
     }
 }
 
-fn float(o: &Object, key: u16) -> f32 {
-    match o.get(key) {
-        Some(Value::Float(v)) => *v,
-        _ => 0.0,
-    }
-}
-
-fn existing<'a>(doc: &'a EditDocument, ids: &[u32]) -> Result<Vec<&'a Object>, EditError> {
-    ids.iter()
-        .map(|&id| doc.get(id).ok_or(EditError::UnknownId(id)))
-        .collect()
-}
-
 /// Node children per parent id, in file order.
 fn children(doc: &EditDocument) -> HashMap<u32, Vec<&Object>> {
     let mut map: HashMap<u32, Vec<&Object>> = HashMap::new();
@@ -129,14 +120,6 @@ fn tree(kids: &HashMap<u32, Vec<&Object>>, o: &Object, depth: usize) -> Json {
     json!({"id": o.id(), "type": type_name, "name": name(o), "children": children})
 }
 
-fn nodes_under(doc: &EditDocument, parent: u32) -> Vec<u32> {
-    let objects = &doc.document().objects;
-    let top = objects
-        .iter()
-        .filter(|o| is_node(o) && o.parent_id() == Some(parent));
-    top.map(Object::id).collect()
-}
-
 fn default_value(def: &PropDef) -> Option<Value> {
     Some(match def.default {
         DefaultValue::None => return None,
@@ -150,7 +133,10 @@ fn default_value(def: &PropDef) -> Option<Value> {
 }
 
 fn props_of(doc: &EditDocument, ids: &[u32]) -> Result<Json, EditError> {
-    let objs = existing(doc, ids)?;
+    let objs: Vec<&Object> = ids
+        .iter()
+        .map(|&id| existing(doc, id))
+        .collect::<Result<_, _>>()?;
     let keyed: HashSet<(u32, u32)> = doc
         .document()
         .objects
@@ -189,16 +175,8 @@ fn props_of(doc: &EditDocument, ids: &[u32]) -> Result<Json, EditError> {
 
 /// `[leaf, …, top-level]` up to (excluding) the artboard.
 fn chain(doc: &EditDocument, id: u32) -> Vec<u32> {
-    let mut out = vec![id];
-    let mut at = doc.get(id).and_then(Object::parent_id);
-    while let Some(p) = at.filter(|_| out.len() <= MAX_DEPTH) {
-        match doc.get(p) {
-            Some(o) if is_node(o) => out.push(p),
-            _ => break,
-        }
-        at = doc.get(p).and_then(Object::parent_id);
-    }
-    out
+    let up = doc.ancestors(id).take_while(|o| is_node(o)).take(MAX_DEPTH);
+    std::iter::once(id).chain(up.map(Object::id)).collect()
 }
 
 type Box4 = [f32; 4];
