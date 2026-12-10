@@ -11,3 +11,12 @@ export function pruneSelection(ui: Store<UiState>, core: Pick<EditorCore, 'tree'
   const lost = editing !== null && !ids.has(editing);
   if (kept.length !== selection.length || lost) ui.set({ selection: kept, ...(lost && { editing: null }) });
 }
+
+/** Path edit mode lasts while the Move tool is active and the edited Shape is exactly the selection. */
+export function watchEditing(ui: Store<UiState>): () => void {
+  return ui.subscribe(() => {
+    const { tool, selection, editing } = ui.get();
+    // Setting null re-enters this listener once, which then sees `editing === null`: no loop.
+    if (editing !== null && (tool !== 'select' || selection.length !== 1 || selection[0] !== editing)) ui.set({ editing: null });
+  });
+}

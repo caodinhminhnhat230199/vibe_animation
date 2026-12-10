@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { rotateMatrix } from '../src/tools/handles';
-import { pruneSelection } from '../src/app/selection';
+import { pruneSelection, watchEditing } from '../src/app/selection';
 import { EditorError, type Bounds, type Command, type PathInfo, type Rect, type TreeNode } from '../src/core/types';
 import { createStore } from '../src/store/store';
 import { initialUi, type UiState } from '../src/store/ui';
@@ -193,14 +193,24 @@ describe('SelectTool', () => {
     expect(t.sel()).toEqual([4]);
   });
 
-  it('shift_click_emptying_the_selection_starts_no_drag', () => {
+  it('shift_click_on_a_selected_object_deselects_it', () => {
     const t = setup([8]);
     t.fake.hit = [8];
     t.tool.down(p(10, 10, { shift: true }));
-    t.tool.move(p(40, 10, { shift: true }));
+    t.tool.move(p(11, 10, { shift: true }));
     t.tool.up();
     expect(t.sel()).toEqual([]);
     expect(t.calls).toEqual([]);
+  });
+
+  it('shift_drag_on_a_selected_object_moves_it_axis_locked', () => {
+    const t = setup([2, 8]);
+    t.fake.hit = [8];
+    t.tool.down(p(10, 10, { shift: true }));
+    t.tool.move(p(30, 14, { shift: true }));
+    t.tool.up();
+    expect(t.calls).toEqual([['begin'], transform([2, 8], 10, 0), ['commit']]);
+    expect(t.sel()).toEqual([2, 8]);
   });
 
   it('rotate_drag_turns_about_the_center', () => {
@@ -211,6 +221,28 @@ describe('SelectTool', () => {
     t.tool.move(p(200, 0));
     t.tool.up();
     expect(t.calls).toEqual([['begin'], ['apply', [{ op: 'transform', ids: [2], matrix: rotateMatrix(B0.obb.corners, [45, 10], [100, 0], false) }]], ['commit']]);
+  });
+
+  it('click_inside_a_nested_multi_selection_narrows_to_the_selected_node', () => {
+    const t = setup([3, 9]);
+    t.fake.box = B0;
+    t.fake.hit = [4, 3, 2];
+    t.click(200, 80);
+    expect(t.sel()).toEqual([3]);
+  });
+
+  it('editing_ends_on_a_tool_switch_or_another_selection', () => {
+    const ui = createStore<UiState>({ ...initialUi, selection: [2], editing: 2 });
+    const stop = watchEditing(ui);
+    ui.set({ camera: { x: 5, y: 0, zoom: 1 } });
+    expect(ui.get().editing).toBe(2);
+    ui.set({ tool: 'rect' });
+    expect(ui.get().editing).toBeNull();
+    ui.set({ tool: 'select', editing: 2 });
+    expect(ui.get().editing).toBe(2);
+    ui.set({ selection: [8] }); // a Layers panel click
+    expect(ui.get().editing).toBeNull();
+    stop();
   });
 
   it('undo_prunes_selection', () => {

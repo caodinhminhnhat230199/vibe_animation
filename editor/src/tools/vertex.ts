@@ -7,13 +7,13 @@ import { drawVertices } from '../viewport/overlay';
 import { invert, mapPoint } from './handles';
 import type { KeyIn, PointerIn, Tool } from './tool';
 
-type Core = Pick<EditorCore, 'path' | 'apply' | 'begin' | 'commit' | 'rollback'>;
+type Core = Pick<EditorCore, 'path' | 'apply' | 'begin' | 'commit' | 'rollback' | 'revision'>;
 
 const PICK = 6; // screen px
 const DRAG = 3; // screen px before a press becomes a drag
 
-/** An anchor or a handle end of a vertex, in screen space. */
-interface Point { vertex: VertexInfo; part: 'anchor' | 'in' | 'out'; at: Pt2 }
+/** An anchor or a handle end of a vertex, in screen space; `anchor` is its vertex's anchor. */
+interface Point { vertex: VertexInfo; part: 'anchor' | 'in' | 'out'; at: Pt2; anchor: Pt2 }
 
 interface Drag {
   point: Point;
@@ -37,22 +37,33 @@ export class VertexTool implements Tool {
   readonly #core: Core;
   readonly #ui: Store<UiState>;
   #d: Drag | null = null;
-  #selected: number | null = null; // vertex id, tool-local
+  #selected: { shape: number; vertex: number } | null = null; // tool-local, valid for that Shape only
+  #cache: { revision: number; id: number; info: PathInfo | null } | null = null; // hover moves do not re-query
 
   constructor(core: Core, ui: Store<UiState>) {
     this.#core = core;
     this.#ui = ui;
   }
 
+  /** The selected anchor's vertex id, when it belongs to the Shape being edited. */
+  #vertex(): number | null {
+    const s = this.#selected;
+    return s && s.shape === this.#ui.get().editing ? s.vertex : null;
+  }
+
   #info(): PathInfo | null {
     const id = this.#ui.get().editing;
     if (id === null) return null;
+    const { revision } = this.#core;
+    if (this.#cache?.revision === revision && this.#cache.id === id) return this.#cache.info;
+    let info: PathInfo | null = null;
     try {
-      return this.#core.path(id);
+      info = this.#core.path(id);
     } catch (e) {
-      if (e instanceof EditorError) return null; // gone or no longer a Shape
-      throw e;
+      if (!(e instanceof EditorError)) throw e; // else gone or no longer a Shape
     }
+    this.#cache = { revision, id, info };
+    return info;
   }
 
   /** Handles first (they win ties), then anchors. Zero-length handles are not shown: they would hide their anchor. */
@@ -64,10 +75,11 @@ export class VertexTool implements Tool {
     const at = (x: number, y: number) => toScreen(camera, mapPoint(world, [x, y]));
     for (const { vertices } of info.paths) {
       for (const v of vertices) {
-        anchors.push({ vertex: v, part: 'anchor', at: at(v.x, v.y) });
+        const anchor = at(v.x, v.y);
+        anchors.push({ vertex: v, part: 'anchor', at: anchor, anchor });
         if (!v.cubic) continue;
-        if (v.inX !== 0 || v.inY !== 0) handles.push({ vertex: v, part: 'in', at: at(v.x + v.inX, v.y + v.inY) });
-        if (v.outX !== 0 || v.outY !== 0) handles.push({ vertex: v, part: 'out', at: at(v.x + v.outX, v.y + v.outY) });
+        if (v.inX !== 0 || v.inY !== 0) handles.push({ vertex: v, part: 'in', at: at(v.x + v.inX, v.y + v.inY), anchor });
+        if (v.outX !== 0 || v.outY !== 0) handles.push({ vertex: v, part: 'out', at: at(v.x + v.outX, v.y + v.outY), anchor });
       }
     }
     return { handles, anchors };
@@ -95,7 +107,8 @@ export class VertexTool implements Tool {
       this.#selected = null;
       return this.#ui.set({ editing: null });
     }
-    if (point.part === 'anchor') this.#selected = point.vertex.id;
+    const shape = this.#ui.get().editing;
+    if (point.part === 'anchor' && shape !== null) this.#selected = { shape, vertex: point.vertex.id };
     const inv = info?.world ? invert(info.world) : null;
     this.#d = { point, inv, screen: [p.x, p.y], from: toArtboard(this.#ui.get().camera, [p.x, p.y]), started: false, open: false };
   }
@@ -104,11 +117,10 @@ export class VertexTool implements Tool {
   #commands(d: Drag, to: Pt2, alt: boolean): Command[] {
     const inv = d.inv as Matrix;
     const { vertex: v, part } = d.point;
-    if (part === 'anchor') {
-      const [dx, dy] = sub(to, d.from);
-      return set(v.id, { x: v.x + inv[0] * dx + inv[2] * dy, y: v.y + inv[1] * dx + inv[3] * dy });
-    }
-    const [hx, hy] = sub(mapPoint(inv, to), [v.x, v.y]);
+    const [dx, dy] = sub(to, d.from);
+    const [lx, ly] = [inv[0] * dx + inv[2] * dy, inv[1] * dx + inv[3] * dy]; // the delta in shape-local space
+    if (part === 'anchor') return set(v.id, { x: v.x + lx, y: v.y + ly });
+    const [hx, hy] = part === 'out' ? [v.outX + lx, v.outY + ly] : [v.inX + lx, v.inY + ly];
     const other = part === 'out' ? 'in' : 'out';
     return set(v.id, { [`${part}X`]: hx, [`${part}Y`]: hy, ...(!alt && { [`${other}X`]: -hx, [`${other}Y`]: -hy }) });
   }
@@ -147,13 +159,18 @@ export class VertexTool implements Tool {
   /** Deletes the selected anchor; a path left with fewer than 2 vertices takes its Shape with it. */
   #delete(): void {
     const id = this.#ui.get().editing;
-    const vertex = this.#selected;
+    const vertex = this.#vertex();
     this.#selected = null;
     const path = this.#info()?.paths.find((q) => q.vertices.some((v) => v.id === vertex));
     if (id === null || vertex === null || !path) return;
-    if (path.vertices.length > 2) return void this.#core.apply([{ op: 'delete', id: vertex }]);
-    this.#core.apply([{ op: 'delete', id }]);
-    this.#ui.set({ editing: null, selection: [] });
+    try {
+      if (path.vertices.length > 2) return void this.#core.apply([{ op: 'delete', id: vertex }]);
+      this.#core.apply([{ op: 'delete', id }]);
+      this.#ui.set({ editing: null, selection: [] });
+    } catch (e) {
+      if (!(e instanceof EditorError)) throw e;
+      this.#ui.set({ status: e.message }); // the document is unchanged
+    }
   }
 
   key(k: KeyIn): boolean {
@@ -178,11 +195,11 @@ export class VertexTool implements Tool {
 
   overlay(ctx: CanvasRenderingContext2D, camera: Camera): void {
     const { handles, anchors } = this.#points(this.#info(), camera);
-    const anchorOf = (v: VertexInfo) => anchors.find((a) => a.vertex === v)?.at ?? [0, 0];
+    const selected = this.#vertex();
     drawVertices(ctx, {
       anchors: anchors.map((a) => a.at),
-      handles: handles.map((h) => [anchorOf(h.vertex), h.at] as [Pt2, Pt2]),
-      selected: anchors.findIndex((a) => a.vertex.id === this.#selected),
+      handles: handles.map((h) => [h.anchor, h.at] as [Pt2, Pt2]),
+      selected: anchors.findIndex((a) => a.vertex.id === selected),
     });
   }
 }

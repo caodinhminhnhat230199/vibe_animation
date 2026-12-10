@@ -20,6 +20,7 @@ interface Gesture {
   from: Pt2; // pointer-down, artboard
   started: boolean; // moved past the 3 px threshold
   narrow: boolean; // a plain press inside a multi-selection's box: a click narrows to the object under it
+  toggle?: number; // a ⇧-press on a selected object: deselected on a click, kept for a drag
   open: boolean; // a transaction is open
   last?: Matrix; // the last matrix that applied
 }
@@ -62,12 +63,12 @@ export class SelectTool implements Tool {
     return insideBox(box, a) ? { kind: 'move', ids } : null;
   }
 
-  /** Click on a hit chain `[leaf, …, top-level]`: top-level, or the leaf with mod; shift toggles. */
-  #pick(hit: number[], p: PointerIn): void {
+  /** Press on a hit chain `[leaf, …, top-level]`: top-level, or the leaf with mod; shift adds. Returns a selected id ⇧ pressed. */
+  #pick(hit: number[], p: PointerIn): number | undefined {
     const id = hit[p.mod ? 0 : hit.length - 1];
     const sel = this.#ui.get().selection;
-    if (p.shift) this.#ui.set({ selection: sel.includes(id) ? sel.filter((s) => s !== id) : [...sel, id] });
-    else if (!sel.includes(id)) this.#ui.set({ selection: [id] });
+    if (sel.includes(id)) return p.shift ? id : undefined; // the toggle waits for the pointer-up: a ⇧-drag moves it
+    this.#ui.set({ selection: p.shift ? [...sel, id] : [id] });
   }
 
   down(p: PointerIn): void {
@@ -75,21 +76,20 @@ export class SelectTool implements Tool {
     const { camera, selection } = this.#ui.get();
     const a = toArtboard(camera, [p.x, p.y]);
     let drag = this.#grab(a, camera.zoom);
+    let toggle: number | undefined;
     const narrow = drag?.kind === 'move' && !p.shift && !p.mod && selection.length > 1;
     // Shift/mod inside the box still reach the object under the pointer (toggle, deep select).
     if (!drag || (drag.kind === 'move' && (p.shift || p.mod))) {
       const hit = this.#core.hitTest(a[0], a[1], 4 / camera.zoom);
       if (hit) {
-        this.#pick(hit, p);
-        const ids = this.#ui.get().selection;
-        if (ids.length === 0) return; // shift-click emptied the selection: nothing to move
-        drag = { kind: 'move', ids };
+        toggle = this.#pick(hit, p);
+        drag = { kind: 'move', ids: this.#ui.get().selection };
       } else if (!drag) {
         drag = { kind: 'marquee', base: p.shift ? selection : [], before: selection };
         if (!p.shift) this.#ui.set({ selection: [] });
       }
     }
-    this.#g = { drag, screen: [p.x, p.y], from: a, started: false, narrow, open: false };
+    this.#g = { drag, screen: [p.x, p.y], from: a, started: false, narrow, toggle, open: false };
   }
 
   move(p: PointerIn): void {
@@ -139,10 +139,13 @@ export class SelectTool implements Tool {
   up(): void {
     const g = this.#end();
     if (g?.open) this.#core.commit();
-    if (!g?.narrow || g.started) return;
+    if (!g || g.started) return;
     const { camera, selection } = this.#ui.get();
-    const top = this.#core.hitTest(g.from[0], g.from[1], 4 / camera.zoom)?.at(-1);
-    if (top !== undefined && selection.includes(top)) this.#ui.set({ selection: [top] });
+    if (g.toggle !== undefined) this.#ui.set({ selection: selection.filter((id) => id !== g.toggle) });
+    if (!g.narrow) return;
+    // The deepest node of the chain in the selection: nested multi-selections narrow too.
+    const hit = this.#core.hitTest(g.from[0], g.from[1], 4 / camera.zoom)?.find((id) => selection.includes(id));
+    if (hit !== undefined) this.#ui.set({ selection: [hit] });
   }
 
   /** One level deeper in the hit chain `[leaf, …, top-level]`; on a selected leaf with paths, path edit mode. */

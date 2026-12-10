@@ -13,7 +13,7 @@ import { ShapeTool } from '../tools/shape';
 import type { Tool } from '../tools/tool';
 import { VertexTool } from '../tools/vertex';
 import { Viewport, type Actions } from '../viewport/Viewport';
-import { pruneSelection } from './selection';
+import { pruneSelection, watchEditing } from './selection';
 import { Toolbar, type FileActions } from './Toolbar';
 
 /** Selectable ids: the tree without its artboard (not transformable). */
@@ -40,6 +40,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
 
   // A fresh clip source per document: pastes bind outside references only within the copied document.
   useEffect(() => core.setClipSource(crypto.randomUUID()), [core]); // the core's initial new document
+  useEffect(() => watchEditing(ui), [ui]); // a tool switch or another selection leaves path edit mode
   const handle = useRef<FileSystemFileHandle | undefined>(undefined);
   // The Viewport runs the hand itself (also under Space).
   const tools = useMemo<Partial<Record<ToolName, Tool>>>(() => ({

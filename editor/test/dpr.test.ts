@@ -33,4 +33,14 @@ describe('watchDpr', () => {
     dispose();
     expect(queries[1].listeners.size).toBe(0);
   });
+
+  it('a_throwing_on_change_still_rewatches', () => {
+    const { win, queries } = fakeWin();
+    watchDpr(() => {
+      throw new Error('boom');
+    }, win);
+    win.devicePixelRatio = 2;
+    expect(() => [...queries[0].listeners][0]()).toThrow('boom');
+    expect(queries[1].listeners.size).toBe(1);
+  });
 });

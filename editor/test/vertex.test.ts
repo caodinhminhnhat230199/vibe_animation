@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Command, PathInfo, VertexInfo } from '../src/core/types';
+import { EditorError, type Command, type PathInfo, type VertexInfo } from '../src/core/types';
 import { createStore } from '../src/store/store';
 import { initialUi, type UiState } from '../src/store/ui';
 import { VertexTool } from '../src/tools/vertex';
@@ -19,7 +19,9 @@ function setup(vertices: VertexInfo[] = [V4, V5, V6]) {
   const calls: unknown[][] = [];
   const info: PathInfo = { world: [2, 0, 0, 2, 100, 100], paths: [{ id: 3, closed: false, vertices }] };
   const core = {
-    path: () => info,
+    revision: 0,
+    paths: 0, // path queries
+    path: () => (core.paths++, info),
     apply: (cmds: Command[]) => (calls.push(['apply', cmds]), []),
     begin: () => void calls.push(['begin']),
     commit: () => void calls.push(['commit']),
@@ -28,7 +30,7 @@ function setup(vertices: VertexInfo[] = [V4, V5, V6]) {
   const ui = createStore<UiState>({ ...initialUi, selection: [2], editing: 2 });
   const tool = new VertexTool(core, ui);
   const click = (x: number, y: number) => (tool.down(p(x, y)), tool.up());
-  return { calls, ui, tool, click };
+  return { calls, core, ui, tool, click };
 }
 
 const set = (id: number, values: Record<string, number>) =>
@@ -90,5 +92,41 @@ describe('VertexTool', () => {
     expect(t.tool.key(key('Backspace'))).toBe(true); // the anchor pressed is selected: deleting it is one step
     expect(t.calls).toEqual([['begin'], ['apply', set(4, { x: 5, y: 2 })], ['rollback'], ['apply', [{ op: 'delete', id: 4 }]]]);
     expect(t.ui.get().editing).toBe(2);
+  });
+
+  it('a_handle_pressed_off_its_dot_does_not_jump', () => {
+    const t = setup();
+    t.tool.down(p(132, 101));
+    t.tool.move(p(132, 111));
+    expect(t.calls).toEqual([['begin'], ['apply', set(5, { outX: 5, outY: 5, inX: -5, inY: -5 })]]);
+  });
+
+  it('the_selected_anchor_belongs_to_its_shape', () => {
+    const t = setup();
+    t.click(140, 120);
+    t.ui.set({ editing: 7, selection: [7] }); // another Shape (the fake reports the same path)
+    expect(t.tool.key(key('Backspace'))).toBe(true);
+    expect(t.calls).toEqual([]);
+  });
+
+  it('a_failing_delete_reports_in_the_status', () => {
+    const t = setup();
+    t.click(140, 120);
+    t.core.apply = () => {
+      throw new EditorError('badCommand', 'nope');
+    };
+    expect(t.tool.key(key('Backspace'))).toBe(true);
+    expect(t.ui.get().status).toBe('nope');
+    expect(t.ui.get().editing).toBe(2);
+  });
+
+  it('hover_reuses_the_path_until_the_revision_moves', () => {
+    const t = setup();
+    t.tool.cursor(p(0, 0, {}, false));
+    t.tool.cursor(p(5, 5, {}, false));
+    expect(t.core.paths).toBe(1);
+    t.core.revision++;
+    t.tool.cursor(p(5, 5, {}, false));
+    expect(t.core.paths).toBe(2);
   });
 });

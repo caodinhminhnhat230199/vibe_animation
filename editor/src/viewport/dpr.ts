@@ -3,8 +3,11 @@ export function watchDpr(onChange: () => void, win: Pick<Window, 'devicePixelRat
   let mq: MediaQueryList;
   const fire = () => {
     mq.removeEventListener('change', fire);
-    onChange();
-    listen(); // the query matched the old ratio only
+    try {
+      onChange();
+    } finally {
+      listen(); // the query matched the old ratio only
+    }
   };
   const listen = () => {
     mq = win.matchMedia(`(resolution: ${win.devicePixelRatio}dppx)`);
