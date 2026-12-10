@@ -6,6 +6,7 @@ import type { ToolName, UiState } from '../store/ui';
 type Button = { name: ToolName; icon: string; label: string; key: string };
 const button = (name: ToolName, icon: string, label: string, key: string): Button => ({ name, icon, label, key });
 const SHAPES = [button('select', '▸', 'Move', 'V'), button('rect', '▭', 'Rectangle', 'R'), button('ellipse', '◯', 'Ellipse', 'O')];
+const PEN = button('pen', '✒', 'Pen', 'P');
 const HAND = button('hand', '✋', 'Hand', 'H');
 
 function ToolButton({ ui, tool, b }: { ui: Store<UiState>; tool: ToolName; b: Button }) {
@@ -29,11 +30,15 @@ export function Toolbar({ ui, files }: { ui: Store<UiState>; files: FileActions 
       {SHAPES.map((b) => <ToolButton key={b.name} ui={ui} tool={tool} b={b} />)}
       {/* No key, as in Figma. Another tool shows Polygon through a hidden option, so picking Polygon is still a change. */}
       <select aria-label="Polygon or star" className={shape ? 'active' : undefined}
-        value={shape ? tool : ''} onChange={(e) => ui.set({ tool: e.target.value as ToolName })}>
+        value={shape ? tool : ''} onChange={(e) => {
+          ui.set({ tool: e.target.value as ToolName });
+          e.currentTarget.blur(); // keys go back to the canvas: shortcuts ignore a focused select
+        }}>
         <option value="" hidden>⬠ Polygon</option>
         <option value="polygon">⬠ Polygon</option>
         <option value="star">☆ Star</option>
       </select>
+      <ToolButton ui={ui} tool={tool} b={PEN} />
       <ToolButton ui={ui} tool={tool} b={HAND} />
       <span className="file-name">{displayName(fileName)}</span>
       <span className="status">{status}</span>

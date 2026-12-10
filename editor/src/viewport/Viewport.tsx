@@ -30,6 +30,7 @@ const editable = (t: EventTarget | null) =>
 /**
  * Canvas filling its cell. Redraws on requestAnimationFrame only; listeners just mark it dirty.
  * While a pointer drag is active only camera shortcuts run; a drag that loses its pointer-up is cancelled.
+ * A multi-gesture session (pen) is finished before any non-camera action, on a tool change and on unmount.
  */
 export function Viewport({ core, ui, tool, actions: appActions }: { core: EditorCore; ui: Store<UiState>; tool: Tool | null; actions?: Actions }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -37,8 +38,11 @@ export function Viewport({ core, ui, tool, actions: appActions }: { core: Editor
   const actionsRef = useRef(appActions);
   useEffect(() => {
     toolRef.current = tool;
+    return () => tool?.finish?.(); // on a tool change (the previous tool) and on unmount: no open session is left
+  }, [tool]);
+  useEffect(() => {
     actionsRef.current = appActions;
-  }, [tool, appActions]);
+  }, [appActions]);
 
   useEffect(() => {
     const canvas = ref.current;
@@ -176,8 +180,10 @@ export function Viewport({ core, ui, tool, actions: appActions }: { core: Editor
       const k = { key: e.key, code: e.code, shift: e.shiftKey, alt: e.altKey, mod: e.metaKey || e.ctrlKey };
       const action = shortcut(k);
       const run = action && (active ? allowedWhileDragging(action) && actions[action] : actions[action] ?? actionsRef.current?.[action]);
-      if (run) run();
-      else if (action) return e.preventDefault(); // blocked mid-drag: still keep the browser's own ⌘S/⌘O dialogs away
+      if (run) {
+        if (!allowedWhileDragging(action)) toolRef.current?.finish?.(); // e.g. ⌘Z mid-path: commit the path, then undo it
+        run();
+      } else if (action) return e.preventDefault(); // blocked mid-drag: still keep the browser's own ⌘S/⌘O dialogs away
       else if (!(active ?? toolRef.current)?.key?.(k)) return; // Esc mid-drag reaches the dragging tool
       e.preventDefault();
       requestRender();
@@ -207,7 +213,10 @@ export function Viewport({ core, ui, tool, actions: appActions }: { core: Editor
       const s = ui.get();
       if (s.camera !== prev.camera) fitPending = false;
       if (s.camera !== prev.camera || s.selection !== prev.selection) requestRender();
-      if (s.tool !== prev.tool) setCursor();
+      if (s.tool !== prev.tool) {
+        setCursor();
+        requestRender(); // the new tool's overlay
+      }
       prev = s;
     });
     const unsubCore = core.subscribe(() => {

@@ -7,10 +7,10 @@ import { dragRect, ShapeTool } from '../src/tools/shape';
 const p = (x: number, y: number) => ({ x, y, shift: false, alt: false, mod: false, down: true });
 
 /** Records begin/apply/commit/rollback in order; apply creates id 7 in artboard 1. */
-function setup() {
+function setup(board = true) {
   const calls: unknown[][] = [];
   const core = {
-    artboard: () => ({ id: 1, name: 'A', width: 400, height: 300 }),
+    artboard: () => (board ? { id: 1, name: 'A', width: 400, height: 300 } : null),
     apply: (cmds: Command[]) => (calls.push(['apply', cmds]), [7]),
     begin: () => void calls.push(['begin']),
     commit: () => void calls.push(['commit']),
@@ -63,5 +63,31 @@ describe('ShapeTool', () => {
     expect(t.calls).toEqual([['begin'], add([10, 10, 20, 10]), ['rollback']]);
     expect(t.ui.get().tool).toBe('rect');
     expect(t.ui.get().selection).toEqual([]);
+  });
+
+  it('shift_and_alt_reach_the_tool', () => {
+    const t = setup();
+    t.tool.down(p(20, 20));
+    t.tool.move({ ...p(220, 120), shift: true, alt: true });
+    expect(t.calls).toEqual([['begin'], add([-90, -90, 200, 200])]);
+  });
+
+  it('cancel_rolls_back_an_open_drag', () => {
+    const t = setup();
+    t.tool.down(p(20, 20));
+    t.tool.move(p(60, 40));
+    t.tool.cancel();
+    t.tool.up();
+    expect(t.calls).toEqual([['begin'], add([10, 10, 20, 10]), ['rollback']]);
+    expect(t.ui.get().tool).toBe('rect');
+  });
+
+  it('no_artboard_calls_nothing', () => {
+    const t = setup(false);
+    t.tool.down(p(20, 20));
+    t.tool.move(p(60, 40));
+    t.tool.up();
+    expect(t.calls).toEqual([]);
+    expect(t.ui.get().tool).toBe('rect');
   });
 });

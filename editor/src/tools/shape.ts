@@ -62,6 +62,7 @@ export class ShapeTool implements Tool {
     const rect = dragRect(g.from, to, { square: p.shift, fromCenter: p.alt });
     if (!rect.every(Number.isFinite)) return; // keep the last valid box
     if (g.open) this.#core.rollback();
+    g.created = null; // rolled back with it
     this.#core.begin();
     g.open = true;
     this.#add(g, rect);

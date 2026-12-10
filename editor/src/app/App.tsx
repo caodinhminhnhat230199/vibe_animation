@@ -8,6 +8,7 @@ import { LayersPanel } from '../panels/LayersPanel';
 import { useStore, type Store } from '../store/store';
 import type { ToolName, UiState } from '../store/ui';
 import { SelectTool } from '../tools/select';
+import { PenTool } from '../tools/pen';
 import { ShapeTool } from '../tools/shape';
 import type { Tool } from '../tools/tool';
 import { Viewport, type Actions } from '../viewport/Viewport';
@@ -38,18 +39,21 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   // A fresh clip source per document: pastes bind outside references only within the copied document.
   useEffect(() => core.setClipSource(crypto.randomUUID()), [core]); // the core's initial new document
   const handle = useRef<FileSystemFileHandle | undefined>(undefined);
-  // The Viewport runs the hand itself (also under Space); the pen comes with Task 6.
+  // The Viewport runs the hand itself (also under Space).
   const tools = useMemo<Partial<Record<ToolName, Tool>>>(() => ({
     select: new SelectTool(core, ui),
     rect: new ShapeTool(core, ui, 'rect'),
     ellipse: new ShapeTool(core, ui, 'ellipse'),
     polygon: new ShapeTool(core, ui, 'polygon'),
     star: new ShapeTool(core, ui, 'star'),
+    pen: new PenTool(core, ui),
   }), [core, ui]);
   const files = useMemo<FileActions>(() => {
     // A cancelled picker is silent; any other failure goes to the status line.
-    const guard = (f: () => Promise<void>) => () =>
+    const guard = (f: () => Promise<void>) => () => {
+      tools[ui.get().tool]?.finish?.(); // toolbar buttons bypass the Viewport: close a pen session as a shortcut would
       void f().catch((e: unknown) => isAbort(e) || ui.set({ status: e instanceof Error ? e.message : String(e) }));
+    };
     return {
       open: guard(async () => {
         const f = await openFile();
@@ -84,7 +88,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         ui.set({ status: `Exported ${h?.name ?? name}` });
       }),
     };
-  }, [core, ui]);
+  }, [core, ui, tools]);
   const actions = useMemo<Actions>(() => {
     const history = (step: () => boolean) => () => {
       step();
@@ -93,6 +97,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
     return {
       undo: history(() => core.undo()), redo: history(() => core.redo()), ...files,
       toolRect: () => ui.set({ tool: 'rect' }), toolEllipse: () => ui.set({ tool: 'ellipse' }),
+      toolPen: () => ui.set({ tool: 'pen' }),
     };
   }, [core, ui, files]);
 

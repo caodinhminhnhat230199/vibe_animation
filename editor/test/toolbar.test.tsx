@@ -24,4 +24,15 @@ describe('Toolbar', () => {
     fireEvent.change(select, { target: { value: 'polygon' } });
     expect(ui.get().tool).toBe('polygon');
   });
+
+  it('blurs_the_select_after_a_pick', () => {
+    const ui = createStore(initialUi);
+    render(<Toolbar ui={ui} files={files} />);
+    const select = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Polygon or star' });
+    select.focus();
+    fireEvent.change(select, { target: { value: 'star' } });
+    expect(document.activeElement).not.toBe(select); // shortcuts ignore a focused select
+    fireEvent.click(screen.getByRole('button', { name: 'Pen (P)' }));
+    expect(ui.get().tool).toBe('pen');
+  });
 });
