@@ -114,12 +114,20 @@ fn version_rules() {
 fn skips_unknown_type_field_and_root_field() {
     let text = wrap(
         r#"{"major":1,"minor":0}"#,
-        r#""editor":{},"#,
+        r#""zzRoot":{},"#,
         r#"{"type":"Artboard","id":1,"width":10,"height":10,"zz":1},{"type":"Bone","id":7}"#,
     );
     let (d, r) = read_json(text.as_bytes()).unwrap();
     assert_eq!(d.objects.len(), 1);
     assert_eq!((r.unknown_types, r.unknown_properties), (1, 2));
+}
+
+#[test]
+fn root_editor_block_is_known_and_ignored() {
+    let text = wrap(r#"{"major":1,"minor":0}"#, r#""editor":{"a":[1]},"#, ART);
+    let (d, r) = read_json(text.as_bytes()).unwrap();
+    assert_eq!(d.objects.len(), 1);
+    assert_eq!(r.unknown_properties, 0);
 }
 
 #[test]

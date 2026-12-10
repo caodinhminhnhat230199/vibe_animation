@@ -41,6 +41,8 @@ varuint is unsigned LEB128 of a u32: at most 5 bytes, canonical only. Values: ui
 
 Canonical form written by `write_json`: two-space root indent, one object per line, `\n` line ends, trailing `\n`, `"objects": []` when empty. `null` means the property is absent. Floats are written with Rust's shortest round-trip text and parsed from the raw number text as f32 (never through f64). Colors are `"#AARRGGBB"` (reader also accepts `#RRGGBB`). Bytes are base64 (RFC 4648, with padding). Enums and the keyed `property` use names. The P0 spellings are kept, so migrating a P0 (`0.1`) file only changes the versions: the reader maps `version` 0.1 to 1.0, sets `minRuntime` to 1.0 and records `source_version` = 0.1 in `LoadReport` (the P0 object schema is a subset of v1).
 
+The root `editor` key is editor-only data: runtimes ignore it (not counted in `unknown_properties`), and the editor strips it on export.
+
 Reader leniency: root fields may come in any order; unknown root fields are ignored and unknown or not-owned object fields are ignored, both counted in `unknown_properties`; `minRuntime` is optional (default 1.0); colors accept `#RRGGBB` (alpha `ff`) as well as `#AARRGGBB`. A known property name repeated in one object is an error even when the object's type does not own it.
 
 The JSON reader reads `format`, `version` and `minRuntime` first (objects skipped unparsed) and applies the version gate before parsing any object, as the binary reader does with its header.

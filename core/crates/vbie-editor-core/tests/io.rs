@@ -39,7 +39,9 @@ fn saved_json_loads_in_runtime() {
     e.set_editor_block(block()).unwrap();
     let text = e.save_json();
     assert!(vbie_runtime::File::from_bytes(text.as_bytes()).is_ok());
-    assert_eq!(&read_json(text.as_bytes()).unwrap().0, e.document());
+    let (doc, report) = read_json(text.as_bytes()).unwrap();
+    assert_eq!(&doc, e.document());
+    assert_eq!(report.unknown_properties, 0);
 }
 
 #[test]

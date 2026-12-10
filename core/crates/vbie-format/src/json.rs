@@ -164,6 +164,10 @@ impl<'de> Visitor<'de> for Root<'_> {
                         map.next_value_seed(ObjectsSeed(st))?;
                     }
                 }
+                // Editor-only data (ADR-0003): known, never read by runtimes.
+                "editor" => {
+                    map.next_value::<IgnoredAny>()?;
+                }
                 _ => {
                     map.next_value::<IgnoredAny>()?;
                     st.report.unknown_properties += 1;
