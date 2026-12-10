@@ -112,11 +112,11 @@
 <script>
 // ===== DATA: the controller edits only this block =====
 const DATA = {
-  updated: "2026-12-11 — P2b Task 8",
+  updated: "2026-12-11 — P2b Task 9",
   kpis: [
     { v: "64", l: "commit trên feat/p2-editor" },
     { v: "465", l: "test Rust (tất cả xanh)" },
-    { v: "103", l: "test editor (TS)" },
+    { v: "112", l: "test editor (TS)" },
     { v: "95,3%", l: "coverage vbie-editor-core" }
   ],
   parts: [
@@ -143,8 +143,8 @@ const DATA = {
         { n: 5, t: "Editor: công cụ Rect (R), Ellipse (O), Polygon, Star", s: "done", note: "R, O, Polygon/Star; ⇧ vuông, ⌥ từ tâm, click = 100×100; mỗi hình là 1 bước undo." },
         { n: 6, t: "Editor: Pen tool (P) — click thẳng, kéo cong, đóng path", s: "done", note: "Click = điểm thẳng, kéo = điểm cong (handle đối xứng), click điểm đầu để đóng, Enter/Esc kết thúc; mỗi path là 1 bước undo." },
         { n: 7, t: "Editor: sửa điểm path, chọn kiểu Figma (click thu hẹp, ⇧ khoá trục), theo dõi DPR", s: "done", note: "Double-click path để sửa điểm/handle (⌥ tách handle, ⌫ xoá điểm); click thu hẹp, ⇧ khoá trục, double-click vào group. Review bắt 2 lỗi thao tác (chế độ sửa điểm còn sót, ⇧ giữ trước bị bỏ chọn); đã sửa." },
-        { n: 8, t: "Editor: snapping lưới pixel + cạnh/tâm vật, đường gióng", s: "doing" },
-        { n: 9, t: "Editor: sửa cây layer (đổi tên, kéo sắp xếp, ⌘G, ⇧⌘G, ⌘D, ⌫)", s: "todo" },
+        { n: 8, t: "Editor: snapping lưới pixel + cạnh/tâm vật, đường gióng", s: "done", note: "Hút về cạnh/tâm vật thể và lưới pixel khi kéo/resize/vẽ, có đường gióng đỏ; giữ ⌘ để tắt." },
+        { n: 9, t: "Editor: sửa cây layer (đổi tên, kéo sắp xếp, ⌘G, ⇧⌘G, ⌘D, ⌫)", s: "doing" },
         { n: 10, t: "Editor: ô số kéo-để-chỉnh kiểu Figma — X/Y/W/H/xoay, opacity, blend, bo góc", s: "todo" },
         { n: 11, t: "Editor: Fill/Stroke — màu, gradient + stop, độ dày, cap, join", s: "todo" },
         { n: 12, t: "Editor: Effects (trim, dash), ⌘C/⌘V, import SVG (file, kéo thả, dán từ Figma)", s: "todo" }
@@ -153,6 +153,7 @@ const DATA = {
       tasks: [] }
   ],
   log: [
+    { at: "12-09", m: "P2b Task 8 xong (569d20e): snapping + đường gióng; kéo vẽ thả lại điểm đầu không còn tạo hình 0×0. Bắt đầu Task 9 — sửa cây layer." },
     { at: "12-09", m: "P2b Task 7 xong (a1b2803, c3ec083): sửa điểm path + chọn kiểu Figma. Bắt đầu Task 8 — snapping." },
     { at: "12-09", m: "P2b Task 6 xong (8315a9b, 16540f9): Pen tool. Bắt đầu Task 7 — sửa điểm path, chọn kiểu Figma (click thu hẹp, ⇧ khoá trục)." },
     { at: "12-09", m: "P2b Task 5 xong (5498675): công cụ vẽ Rect/Ellipse/Polygon/Star. Task 4 vá thêm (8d74aea): đếm dash/stop vào ngân sách import. Bắt đầu Task 6 — Pen tool." },
