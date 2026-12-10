@@ -8,15 +8,14 @@ let ready: Promise<InitOutput> | undefined;
 
 /** Turns the `{"code","message"}` JsError of the WASM side into an EditorError. */
 function rethrow(e: unknown): never {
-  if (e instanceof Error) {
-    try {
-      const j: unknown = JSON.parse(e.message);
-      if (typeof j === 'object' && j !== null && 'code' in j && 'message' in j) {
-        throw new EditorError(String(j.code), String(j.message));
-      }
-    } catch (inner) {
-      if (inner instanceof EditorError) throw inner;
-    }
+  let j: unknown;
+  try {
+    j = e instanceof Error ? JSON.parse(e.message) : undefined;
+  } catch {
+    throw e;
+  }
+  if (typeof j === 'object' && j !== null && 'code' in j && 'message' in j) {
+    throw new EditorError(String(j.code), String(j.message));
   }
   throw e;
 }
@@ -26,8 +25,8 @@ export class EditorCore {
   private wasm: WasmEditor;
   private lastWasmRevision: number;
   private listeners = new Set<() => void>();
-  revision = 0;
-  generation = 0;
+  #revision = 0;
+  #generation = 0;
 
   private constructor(private readonly memory: WebAssembly.Memory) {
     this.wasm = new WasmEditor();
@@ -35,10 +34,15 @@ export class EditorCore {
   }
 
   static async create(wasm?: InitInput): Promise<EditorCore> {
-    ready ??= init(wasm === undefined ? undefined : { module_or_path: wasm });
+    ready ??= init(wasm === undefined ? undefined : { module_or_path: wasm }).catch((e: unknown) => {
+      ready = undefined; // a failed init is retried by the next create
+      throw e;
+    });
     return new EditorCore((await ready).memory);
   }
 
+  get revision(): number { return this.#revision; }
+  get generation(): number { return this.#generation; }
   get canUndo(): boolean { return this.wasm.can_undo(); }
   get canRedo(): boolean { return this.wasm.can_redo(); }
 
@@ -62,9 +66,16 @@ export class EditorCore {
     this.bump();
   }
 
+  /** A throwing listener is logged: it must not escape after the document changed or mask an EditorError. */
   private bump(): void {
-    this.revision++;
-    for (const l of [...this.listeners]) l();
+    this.#revision++;
+    for (const l of [...this.listeners]) {
+      try {
+        l();
+      } catch (e) {
+        console.error(e);
+      }
+    }
   }
 
   private replace(next: () => WasmEditor): void {
@@ -72,7 +83,7 @@ export class EditorCore {
     this.wasm.free();
     this.wasm = fresh;
     this.lastWasmRevision = fresh.revision();
-    this.generation++;
+    this.#generation++;
     this.bump();
   }
 

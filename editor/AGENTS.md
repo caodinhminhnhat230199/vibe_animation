@@ -20,6 +20,7 @@ src/
 - React holds only UI state and read-only snapshots. Tools and panels change the document only through `src/core/`.
 - TS geometry is limited to camera/screen transforms and handle math.
 - No state library, router or UI kit. Plain CSS with variables from `src/app/theme.css`.
+- The viewport only marks itself dirty in `subscribe` and redraws on `requestAnimationFrame`: a drag move fires two notifications (rollback, then apply), so never redraw synchronously inside a listener.
 - Pure modules are tested with Vitest; React Testing Library (jsdom) only where a component holds logic.
 
 ## WASM

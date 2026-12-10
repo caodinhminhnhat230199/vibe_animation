@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EditorCore } from '../src/core/editor-core';
 import { EditorError } from '../src/core/types';
 
@@ -10,8 +10,13 @@ const bounce = () => new Uint8Array(readFileSync(new URL('bounce.vbie.json', fix
 const make = () => EditorCore.create(readFileSync(wasmUrl));
 
 describe.skipIf(!built)('EditorCore', () => {
-  it('queries_and_undo_through_the_bridge', async () => {
-    const core = await make();
+  let core: EditorCore;
+  beforeEach(async () => {
+    core = await make();
+  });
+  afterEach(() => core.free());
+
+  it('queries_and_undo_through_the_bridge', () => {
     core.open(bounce());
     expect(core.tree()).toEqual({ id: 1, type: 'Artboard', name: 'Main', children: [{ id: 2, type: 'Shape', name: 'Box', children: [] }] });
     expect(core.bounds([2])!.aabb).toEqual([50, 15, 100, 50]);
@@ -22,8 +27,7 @@ describe.skipIf(!built)('EditorCore', () => {
     expect(core.undo()).toBe(true);
   });
 
-  it('errors_carry_code_and_message', async () => {
-    const core = await make();
+  it('errors_carry_code_and_message', () => {
     core.open(bounce());
     let err: unknown;
     try {
@@ -36,14 +40,12 @@ describe.skipIf(!built)('EditorCore', () => {
     expect((err as EditorError).message).toBe('unknown object 99');
   });
 
-  it('draw_list_matches_the_golden', async () => {
-    const core = await make();
+  it('draw_list_matches_the_golden', () => {
     core.open(bounce());
-    expect(Buffer.from(core.drawList(0)).equals(readFileSync(new URL('golden/bounce/t0000.bin', fixtures)))).toBe(true);
+    expect(Buffer.from(core.drawList(0))).toEqual(readFileSync(new URL('golden/bounce/t0000.bin', fixtures)));
   });
 
-  it('subscribe_fires_on_document_change_only', async () => {
-    const core = await make();
+  it('subscribe_fires_on_document_change_only', () => {
     core.open(bounce());
     let n = 0;
     core.subscribe(() => n++);
@@ -60,13 +62,26 @@ describe.skipIf(!built)('EditorCore', () => {
     expect(core.generation).toBeGreaterThan(gen);
   });
 
-  it('save_json_carries_the_block', async () => {
-    const core = await make();
+  it('save_json_carries_the_block', () => {
     core.open(bounce());
     const block = { version: 1 as const, selection: [2], view: { x: 1, y: 2, zoom: 3 } };
     const text = core.saveJson(block);
     expect(text).toContain('"editor": {"selection":[2],"version":1,"view":{"x":1,"y":2,"zoom":3}}');
     core.open(new TextEncoder().encode(text));
     expect(core.editorBlock()).toEqual(block);
+  });
+
+  it('throwing_listener_is_logged_not_rethrown', () => {
+    core.open(bounce());
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let n = 0;
+    core.subscribe(() => {
+      throw new Error('boom');
+    });
+    core.subscribe(() => n++);
+    expect(core.apply([{ op: 'set', id: 2, key: 'x', value: 110 }])).toEqual([]);
+    expect(n).toBe(1);
+    expect(log).toHaveBeenCalledOnce();
+    log.mockRestore();
   });
 });
