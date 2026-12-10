@@ -1,6 +1,6 @@
 //! Compound commands that `Editor::apply` expands into primitive ones (Calls 1–5): nested
 //! `create`, `addShape`, `addPath`, `place` (`place.rs`), `group`/`ungroup`/`duplicate`
-//! (`structure.rs`) and `paste` (`clip.rs`).
+//! (`structure.rs`), `paste` (`clip.rs`) and `setSize` (`size.rs`).
 
 use crate::command::{Command, Key, NewObject, ShapeKind, VertexIn};
 use crate::{EditDocument, EditError, clip, structure};
@@ -17,7 +17,7 @@ pub(crate) struct Expansion {
     pub roots: Vec<u32>,
 }
 
-/// `None` for a primitive command. `nodes` are the posed preview nodes (`place` only);
+/// `None` for a primitive command. `nodes` are the posed preview nodes (`place`, `setSize`);
 /// `clip_source` is the editor's (`paste` only).
 pub(crate) fn expand(
     doc: &EditDocument,
@@ -59,6 +59,9 @@ pub(crate) fn expand(
             clip::paste(doc, objects, outside, |_, n| {
                 (*parent_id, index.map(|i| i.saturating_add(n)))
             })?
+        }
+        Command::SetSize { ids, width, height } => {
+            crate::size::expand(doc, nodes, ids, *width, *height)?
         }
         _ => return Ok(None),
     }))

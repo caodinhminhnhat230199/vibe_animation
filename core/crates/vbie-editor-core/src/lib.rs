@@ -10,10 +10,12 @@ mod editor;
 mod error;
 mod geom;
 mod history;
+mod inspect;
 mod io;
 mod place;
 mod preview;
 mod query;
+mod size;
 mod structure;
 mod transform;
 

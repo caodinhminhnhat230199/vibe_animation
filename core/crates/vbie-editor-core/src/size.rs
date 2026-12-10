@@ -1,0 +1,103 @@
+//! `setSize` (Call 10): resizes the displayed `bounds` obb of the nodes.
+
+use crate::command::{Command, Key, existing};
+use crate::compound::Expansion;
+use crate::doc::float_or_default as float;
+use crate::inspect::{GEOMETRY, kids};
+use crate::query::measure;
+use crate::transform::{inverse, mul};
+use crate::{EditDocument, EditError};
+use serde_json::json;
+use std::collections::HashSet;
+use vbie_runtime::NodeView;
+use vbie_schema::{props, types};
+
+const PARAMETRIC: &[u16] = &[types::RECT, types::ELLIPSE, types::POLYGON, types::STAR];
+
+/// One Shape whose only geometry is parametric: that geometry's `width`/`height` scale and
+/// the Shape moves so obb corner 0 stays put. Otherwise: a `transform` scaling along the obb
+/// axes about corner 0. An omitted side, or a zero obb side, keeps factor 1.
+pub(crate) fn expand(
+    doc: &EditDocument,
+    nodes: &[NodeView],
+    ids: &[u32],
+    width: Option<f32>,
+    height: Option<f32>,
+) -> Result<Expansion, EditError> {
+    for (key, v) in [("width", width), ("height", height)] {
+        match v {
+            Some(v) if !v.is_finite() => return Err(EditError::NonFinite { key }),
+            Some(v) if v <= 0.0 => {
+                return Err(EditError::BadCommand("size must be positive".into()));
+            }
+            _ => {}
+        }
+    }
+    for &id in ids {
+        existing(doc, id)?;
+    }
+    let set: HashSet<u32> = ids.iter().copied().collect();
+    let single = (ids.len() == 1).then(|| ids[0]);
+    let m = match measure(doc, nodes, &set, single) {
+        Some(m) if width.is_some() || height.is_some() => m,
+        _ => return Ok(Expansion::default()),
+    };
+    let [ow, oh] = m.size();
+    let factor = |new: Option<f32>, old: f32| match new {
+        Some(n) if old > 0.0 => f64::from(n) / f64::from(old),
+        _ => 1.0,
+    };
+    let (kx, ky) = (factor(width, ow), factor(height, oh));
+    let [a, b, c, d, ..] = m.frame.0.map(f64::from);
+    let [x0, y0, ..] = m.local.map(f64::from);
+    let shape = single.filter(|&id| doc.get(id).is_some_and(|o| o.type_key == types::SHAPE));
+    let geometry = shape.map(|id| kids(doc, id, GEOMETRY));
+    if let (Some(id), Some([g])) = (shape, geometry.as_deref())
+        && PARAMETRIC.contains(&g.type_key)
+    {
+        // Geometry scales about the shape origin: corner 0 moves by W·((1−k)·corner).
+        let (ux, uy) = ((1.0 - kx) * x0, (1.0 - ky) * y0);
+        let shift = [1.0, 0.0, 0.0, 1.0, a * ux + c * uy, b * ux + d * uy];
+        let mut cmds = vec![transform(vec![id], shift)];
+        for (key, k, name) in [(props::WIDTH, kx, "width"), (props::HEIGHT, ky, "height")] {
+            if k != 1.0 {
+                let v = (f64::from(float(g, key)) * k) as f32;
+                if !v.is_finite() {
+                    return Err(EditError::NonFinite { key: name });
+                }
+                let (id, key) = (g.id(), Key::Number(key));
+                cmds.push(Command::Set {
+                    id,
+                    key,
+                    value: json!(v),
+                });
+            }
+        }
+        return Ok(Expansion {
+            cmds,
+            roots: Vec::new(),
+        });
+    }
+    let Some(binv) = inverse([a, b, c, d, 0.0, 0.0]) else {
+        return Ok(Expansion::default());
+    };
+    let s = mul(
+        [a, b, c, d, 0.0, 0.0],
+        mul([kx, 0.0, 0.0, ky, 0.0, 0.0], binv),
+    );
+    // About corner 0: T(c0)·S·T(−c0).
+    let [cx, cy] = m.at(m.local[0], m.local[1]).map(f64::from);
+    let (tx, ty) = (cx - (s[0] * cx + s[2] * cy), cy - (s[1] * cx + s[3] * cy));
+    let matrix = [s[0], s[1], s[2], s[3], tx, ty];
+    Ok(Expansion {
+        cmds: vec![transform(ids.to_vec(), matrix)],
+        roots: Vec::new(),
+    })
+}
+
+fn transform(ids: Vec<u32>, m: [f64; 6]) -> Command {
+    Command::Transform {
+        ids,
+        matrix: m.map(|v| v as f32),
+    }
+}

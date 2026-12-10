@@ -1,4 +1,4 @@
-import { useMemo, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { EditorCore } from '../core/editor-core';
 import { EditorError, treeIds } from '../core/types';
 import { exportName, isAbort, openFile, saveFile, saveName, SOURCE_TYPES } from '../io/files';
@@ -33,6 +33,8 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
     return live.length > 0 ? core.bounds(live) : null;
   }, [core, tree, selection]);
 
+  // A fresh clip source per document: pastes bind outside references only within the copied document.
+  useEffect(() => core.setClipSource(crypto.randomUUID()), [core]); // the core's initial new document
   const handle = useRef<FileSystemFileHandle | undefined>(undefined);
   const select = useMemo(() => new SelectTool(core, ui), [core, ui]);
   const files = useMemo<FileActions>(() => {
@@ -49,6 +51,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
           if (e instanceof EditorError) return ui.set({ status: e.message }); // the document is untouched
           throw e;
         }
+        core.setClipSource(crypto.randomUUID());
         handle.current = f.name.endsWith('.vbie.json') ? f.handle : undefined; // ⌘S never writes JSON into a .vbie
         // Without a restored view the viewport zooms to fit (new core generation). The camera must be set
         // synchronously right after core.open: setting it is what cancels the viewport's pending fit.

@@ -42,6 +42,8 @@ pub enum EditError {
     Cycle { id: u32 },
     #[error("object {0} has no transform")]
     NotTransformable(u32),
+    #[error("object {0} is not a Shape")]
+    NotShape(u32),
     #[error("a transaction is already open")]
     TransactionOpen,
     #[error("no transaction is open")]
@@ -72,6 +74,7 @@ impl EditError {
             Self::RequiredKey(_) => "requiredKey",
             Self::Cycle { .. } => "cycle",
             Self::NotTransformable(_) => "notTransformable",
+            Self::NotShape(_) => "notShape",
             Self::TransactionOpen => "transactionOpen",
             Self::NoTransaction => "noTransaction",
             Self::Invalid(_) => "invalid",

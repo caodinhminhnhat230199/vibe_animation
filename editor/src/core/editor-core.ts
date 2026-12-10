@@ -1,7 +1,8 @@
 import init, { WasmEditor, type InitInput, type InitOutput } from '../wasm/vbie_editor_wasm.js';
 import {
   EditorError,
-  type ArtboardInfo, type Bounds, type Command, type EditorBlock, type PropInfo, type Rect, type TreeNode,
+  type ArtboardInfo, type Bounds, type Clip, type Command, type EditorBlock, type PathInfo, type PropInfo, type Rect,
+  type ShapeInfo, type TreeNode,
 } from './types';
 
 let ready: Promise<InitOutput> | undefined;
@@ -111,6 +112,13 @@ export class EditorCore {
     return this.query({ query: 'hitTest', x, y, tolerance, time });
   }
   inRect(rect: Rect, time = 0): number[] { return this.query({ query: 'inRect', rect, time }); }
+  shape(id: number): ShapeInfo { return this.query({ query: 'shape', id }); }
+  path(id: number): PathInfo { return this.query({ query: 'path', id }); }
+  snapTargets(exclude: number[], time = 0): Rect[] { return this.query({ query: 'snapTargets', exclude, time }); }
+  copy(ids: number[]): Clip { return this.query({ query: 'copy', ids }); }
+
+  /** Tags this document's clips: a paste binds outside references only to a clip with this source. */
+  setClipSource(source: string): void { this.wasm.set_clip_source(source); }
 
   /** Zero-copy view (ADR-0005): valid until the next WASM call, decode it at once. */
   drawList(time: number): Uint8Array {

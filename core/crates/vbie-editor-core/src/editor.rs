@@ -122,7 +122,10 @@ impl Editor {
         records: &mut Vec<Undo>,
     ) -> Result<(), EditError> {
         let mut nodes = Vec::new();
-        if matches!(cmd, Command::Transform { .. } | Command::Place { .. }) {
+        if matches!(
+            cmd,
+            Command::Transform { .. } | Command::Place { .. } | Command::SetSize { .. }
+        ) {
             if !records.is_empty() {
                 self.preview.mark_dirty(); // earlier commands of this batch moved things
             }

@@ -91,6 +91,14 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "String::is_empty")]
         source: String,
     },
+    /// Resizes the displayed `bounds` obb (Call 10); see `size.rs`.
+    SetSize {
+        ids: Vec<u32>,
+        #[serde(default)]
+        width: Option<f32>,
+        #[serde(default)]
+        height: Option<f32>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -259,7 +267,8 @@ pub(crate) fn resolve(doc: &EditDocument, cmd: &Command) -> Result<Resolved, Edi
         | Command::Group { .. }
         | Command::Ungroup { .. }
         | Command::Duplicate { .. }
-        | Command::Paste { .. } => Err(EditError::BadCommand("compound command".into())),
+        | Command::Paste { .. }
+        | Command::SetSize { .. } => Err(EditError::BadCommand("compound command".into())),
     }
 }
 

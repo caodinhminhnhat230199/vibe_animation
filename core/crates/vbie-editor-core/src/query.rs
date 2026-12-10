@@ -1,5 +1,5 @@
 //! Read-only queries: tree, artboard, props, copy, and geometry (bounds, hitTest, inRect)
-//! on the preview.
+//! on the preview; `shape`, `path` and `snapTargets` are in `inspect.rs`.
 
 use crate::command::existing;
 use crate::doc::float_or_default as float;
@@ -12,7 +12,7 @@ use std::collections::{HashMap, HashSet};
 use vbie_draw::{FillRule, Mat2D};
 use vbie_format::{Object, Value, value_to_json};
 use vbie_runtime::NodeView;
-use vbie_schema::{DefaultValue, PROPS, PropDef, props, type_def, types};
+use vbie_schema::{DefaultValue, PROPS, PropDef, prop_def, props, type_def, types};
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "query", rename_all = "camelCase", deny_unknown_fields)]
@@ -43,6 +43,20 @@ pub enum Query {
     /// The clip of the nodes, in artboard space (Call 9); see `clip.rs`.
     Copy {
         ids: Vec<u32>,
+    },
+    /// A Shape's geometry, paints and effects (Call 11).
+    Shape {
+        id: u32,
+    },
+    /// A Shape's world matrix and PointsPaths.
+    Path {
+        id: u32,
+    },
+    /// The artboard rect, then the AABB of each top-level node not in or above `exclude`.
+    SnapTargets {
+        exclude: Vec<u32>,
+        #[serde(default)]
+        time: f32,
     },
 }
 
@@ -81,15 +95,34 @@ pub(crate) fn run(
             y,
             time,
             tolerance,
-        } => preview.instance(d, *time).map_or(Json::Null, |inst| {
-            hit(doc, &inst.nodes(), [*x, *y], *tolerance).map_or(Json::Null, |c| json!(c))
-        }),
+        } => {
+            let [_, _, w, h] = first_artboard(doc).map_or([0.0; 4], board_box);
+            let inside = (0.0..=w).contains(x) && (0.0..=h).contains(y);
+            match preview.instance(d, *time) {
+                Some(inst) if inside => {
+                    hit(doc, &inst.nodes(), [*x, *y], *tolerance).map_or(Json::Null, |c| json!(c))
+                }
+                _ => Json::Null,
+            }
+        }
         Query::InRect { rect, time } => {
-            let top = first_artboard(doc).map(|b| doc.children(Some(b.id())));
-            match (top, preview.instance(d, *time)) {
-                (Some(top), Some(inst)) => json!(in_rect(doc, &inst.nodes(), &top, *rect)),
+            let board = first_artboard(doc);
+            match (board, preview.instance(d, *time)) {
+                (Some(b), Some(inst)) => json!(in_rect(doc, &inst.nodes(), b, *rect)),
                 _ => json!([]),
             }
+        }
+        Query::Shape { id } => {
+            let nodes = preview.instance(d, 0.0).map(|i| i.nodes());
+            crate::inspect::shape(doc, &nodes.unwrap_or_default(), *id)?
+        }
+        Query::Path { id } => {
+            let nodes = preview.instance(d, 0.0).map(|i| i.nodes());
+            crate::inspect::path(doc, &nodes.unwrap_or_default(), *id)?
+        }
+        Query::SnapTargets { exclude, time } => {
+            let nodes = preview.instance(d, *time).map(|i| i.nodes());
+            crate::inspect::snap_targets(doc, &nodes.unwrap_or_default(), exclude)
         }
         Query::Copy { ids } => {
             let nodes = preview.instance(d, 0.0).map(|i| i.nodes());
@@ -99,9 +132,14 @@ pub(crate) fn run(
     })
 }
 
-fn first_artboard(doc: &EditDocument) -> Option<&Object> {
+pub(crate) fn first_artboard(doc: &EditDocument) -> Option<&Object> {
     let objects = &doc.document().objects;
     objects.iter().find(|o| o.type_key == types::ARTBOARD)
+}
+
+/// `[0, 0, width, height]`.
+pub(crate) fn board_box(b: &Object) -> Box4 {
+    [0.0, 0.0, float(b, props::WIDTH), float(b, props::HEIGHT)]
 }
 
 fn is_node(o: &Object) -> bool {
@@ -147,6 +185,21 @@ fn default_value(def: &PropDef) -> Option<Value> {
     })
 }
 
+fn to_json(def: &PropDef, v: &Value) -> Json {
+    serde_json::from_str(&value_to_json(def, v)).unwrap_or_default()
+}
+
+/// `o`'s value for `key` as `props` reports it: stored, else the registry default, else null.
+pub(crate) fn value_json(o: &Object, key: u16) -> Json {
+    let Some(def) = prop_def(key) else {
+        return Json::Null;
+    };
+    o.get(key)
+        .cloned()
+        .or_else(|| default_value(def))
+        .map_or(Json::Null, |v| to_json(def, &v))
+}
+
 fn props_of(doc: &EditDocument, ids: &[u32]) -> Result<Json, EditError> {
     let objs: Vec<&Object> = ids
         .iter()
@@ -175,7 +228,7 @@ fn props_of(doc: &EditDocument, ids: &[u32]) -> Result<Json, EditError> {
         let value = value_of(first);
         let mixed = objs.iter().any(|o| value_of(o) != value);
         let value = match value {
-            Some(v) if !mixed => serde_json::from_str(&value_to_json(def, &v)).unwrap_or_default(),
+            Some(v) if !mixed => to_json(def, &v),
             _ => Json::Null,
         };
         let key = u32::from(def.key);
@@ -189,12 +242,13 @@ fn props_of(doc: &EditDocument, ids: &[u32]) -> Result<Json, EditError> {
 }
 
 /// `[leaf, …, top-level]` up to (excluding) the artboard.
-fn chain(doc: &EditDocument, id: u32) -> Vec<u32> {
+pub(crate) fn chain(doc: &EditDocument, id: u32) -> Vec<u32> {
     let up = doc.ancestors(id).take_while(|o| is_node(o)).take(MAX_DEPTH);
     std::iter::once(id).chain(up.map(Object::id)).collect()
 }
 
-type Box4 = [f32; 4];
+/// `[x0, y0, x1, y1]`.
+pub(crate) type Box4 = [f32; 4];
 
 fn union(a: Option<Box4>, b: Box4) -> Box4 {
     a.map_or(b, |a| {
@@ -207,11 +261,36 @@ fn union(a: Option<Box4>, b: Box4) -> Box4 {
     })
 }
 
-/// `aabb` in artboard space, and `obb`: the single node's local box mapped by its world
-/// matrix (else the AABB with rotation 0). `rotation` is the angle of `corners[1] −
-/// corners[0]`; the box may be mirrored or skewed, so consumers take the axes from the
-/// corners, not from `rotation`.
-fn bounds(doc: &EditDocument, nodes: &[NodeView], ids: &HashSet<u32>, single: Option<u32>) -> Json {
+/// The `bounds` of some nodes: `aabb` in artboard space, and the obb as `local`, a box in
+/// `frame` space. `frame` is the single node's world matrix (else identity, `local` = `aabb`).
+pub(crate) struct Measure {
+    pub aabb: Box4,
+    pub frame: Mat2D,
+    pub local: Box4,
+}
+
+impl Measure {
+    /// `frame` applied to `(x, y)`.
+    pub(crate) fn at(&self, x: f32, y: f32) -> [f32; 2] {
+        let [a, b, c, d, tx, ty] = self.frame.0;
+        [a * x + c * y + tx, b * x + d * y + ty]
+    }
+
+    /// The obb's width and height in artboard units.
+    pub(crate) fn size(&self) -> [f32; 2] {
+        let [a, b, c, d, ..] = self.frame.0;
+        let [x0, y0, x1, y1] = self.local;
+        [(x1 - x0) * a.hypot(b), (y1 - y0) * c.hypot(d)]
+    }
+}
+
+/// `None` when nothing under `ids` has geometry.
+pub(crate) fn measure(
+    doc: &EditDocument,
+    nodes: &[NodeView],
+    ids: &HashSet<u32>,
+    single: Option<u32>,
+) -> Option<Measure> {
     let under: Vec<&NodeView> = nodes
         .iter()
         .filter(|n| chain(doc, n.id).iter().any(|c| ids.contains(c)))
@@ -226,22 +305,29 @@ fn bounds(doc: &EditDocument, nodes: &[NodeView], ids: &HashSet<u32>, single: Op
         }
         Some(acc)
     };
-    let Some(Some(aabb)) = union_in(Mat2D::IDENTITY) else {
-        return Json::Null;
-    };
+    let aabb = union_in(Mat2D::IDENTITY)??;
     let frame = single
         .and_then(|id| under.iter().find(|n| n.id == id))
         .map(|n| n.world);
     let local = frame.and_then(|f| Some((f, union_in(f)??)));
-    let (m, [x0, y0, x1, y1]) = local.unwrap_or((Mat2D::IDENTITY, aabb));
-    let [a, b, c, d, tx, ty] = m.0;
-    let at = |x: f32, y: f32| [a * x + c * y + tx, b * x + d * y + ty];
+    let (frame, local) = local.unwrap_or((Mat2D::IDENTITY, aabb));
+    Some(Measure { aabb, frame, local })
+}
+
+/// `rotation` is the angle of `corners[1] − corners[0]`; the box may be mirrored or skewed,
+/// so consumers take the axes from the corners, not from `rotation`.
+fn bounds(doc: &EditDocument, nodes: &[NodeView], ids: &HashSet<u32>, single: Option<u32>) -> Json {
+    let Some(m) = measure(doc, nodes, ids, single) else {
+        return Json::Null;
+    };
+    let ([x0, y0, x1, y1], [a, b, ..]) = (m.local, m.frame.0);
+    let ([width, height], aabb) = (m.size(), m.aabb);
     json!({
         "aabb": [aabb[0], aabb[1], aabb[2] - aabb[0], aabb[3] - aabb[1]],
         "obb": {
-            "corners": [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)],
-            "width": (x1 - x0) * a.hypot(b),
-            "height": (y1 - y0) * c.hypot(d),
+            "corners": [m.at(x0, y0), m.at(x1, y0), m.at(x1, y1), m.at(x0, y1)],
+            "width": width,
+            "height": height,
             "rotation": b.atan2(a),
         }
     })
@@ -262,9 +348,8 @@ fn hit(doc: &EditDocument, nodes: &[NodeView], p: [f32; 2], tolerance: f32) -> O
     Some(chain(doc, found.id))
 }
 
-fn in_rect(doc: &EditDocument, nodes: &[NodeView], top: &[u32], [x, y, w, h]: Box4) -> Vec<u32> {
-    let (rx0, rx1) = (x.min(x + w), x.max(x + w));
-    let (ry0, ry1) = (y.min(y + h), y.max(y + h));
+/// The artboard-space AABB of each top-level node that has geometry.
+pub(crate) fn top_boxes(doc: &EditDocument, nodes: &[NodeView]) -> HashMap<u32, Box4> {
     let mut boxes: HashMap<u32, Box4> = HashMap::new();
     for n in nodes {
         let (Some(g), Some(&root)) = (&n.geometry, chain(doc, n.id).last()) else {
@@ -275,9 +360,21 @@ fn in_rect(doc: &EditDocument, nodes: &[NodeView], top: &[u32], [x, y, w, h]: Bo
             boxes.insert(root, union(prev, b));
         }
     }
-    let touches = |b: &Box4| b[0] <= rx1 && b[2] >= rx0 && b[1] <= ry1 && b[3] >= ry0;
-    top.iter()
-        .copied()
+    boxes
+}
+
+/// Top-level nodes whose box, clipped to the artboard, touches the rect.
+fn in_rect(doc: &EditDocument, nodes: &[NodeView], board: &Object, [x, y, w, h]: Box4) -> Vec<u32> {
+    let (rx0, rx1) = (x.min(x + w), x.max(x + w));
+    let (ry0, ry1) = (y.min(y + h), y.max(y + h));
+    let [_, _, bw, bh] = board_box(board);
+    let boxes = top_boxes(doc, nodes);
+    let touches = |b: &Box4| {
+        let [x0, y0, x1, y1] = [b[0].max(0.0), b[1].max(0.0), b[2].min(bw), b[3].min(bh)];
+        x0 <= x1 && y0 <= y1 && x0 <= rx1 && x1 >= rx0 && y0 <= ry1 && y1 >= ry0
+    };
+    let top = doc.children(Some(board.id()));
+    top.into_iter()
         .filter(|id| boxes.get(id).is_some_and(touches))
         .collect()
 }

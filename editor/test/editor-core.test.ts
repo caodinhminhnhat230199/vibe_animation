@@ -88,6 +88,45 @@ describe.skipIf(!built && !process.env.CI)('EditorCore', () => {
     expect(log).toHaveBeenCalledOnce();
   });
 
+  it('compound_commands_and_new_queries_through_the_bridge', () => {
+    expect(core.apply([{ op: 'addShape', parentId: 1, kind: 'rect', rect: [10, 20, 100, 50] }])).toEqual([2]);
+    expect(core.shape(2).geometry).toEqual([{ id: 3, type: 'Rect' }]);
+    expect(core.path(2).paths).toEqual([]);
+    expect(core.snapTargets([2])).toEqual([[0, 0, 400, 400]]);
+    expect(core.copy([2]).objects[0].type).toBe('Shape');
+    let err: unknown;
+    try {
+      core.shape(1);
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(EditorError);
+    expect((err as EditorError).code).toBe('notShape');
+  });
+
+  it('clip_source_tags_copies_and_binds_pastes', () => {
+    core.open(new TextEncoder().encode(JSON.stringify({
+      format: 'vbie', version: { major: 1, minor: 0 }, objects: [
+        { type: 'Artboard', id: 1, name: 'A', width: 100, height: 100 },
+        { type: 'Shape', id: 2, parentId: 1 },
+        { type: 'Rect', id: 3, parentId: 2, width: 10, height: 10 },
+        { type: 'Group', id: 4, parentId: 1 },
+        { type: 'ClipPath', id: 5, parentId: 4, sourceId: 2 },
+      ],
+    })));
+    core.setClipSource('doc-a');
+    const clip = core.copy([4]);
+    expect(clip.source).toBe('doc-a');
+    const [group] = core.apply([{ op: 'paste', parentId: 1, objects: clip.objects, source: clip.source }]);
+    expect(core.props([group + 1]).sourceId.value).toBe(2); // the outside reference binds
+    core.setClipSource('doc-b');
+    const [other] = core.apply([{ op: 'paste', parentId: 1, objects: clip.objects, source: clip.source }]);
+    expect(core.tree()!.children.map((c) => c.id)).toEqual([2, 4, group, other]);
+    expect(core.apply([{ op: 'group', ids: [2, 4] }, { op: 'duplicate', ids: [other] }, { op: 'ungroup', ids: [other] }])).toHaveLength(2);
+    expect(core.apply([{ op: 'setSize', ids: [2], width: 20 }, { op: 'place', ids: [2], parentId: 1 }])).toEqual([]);
+    expect(core.apply([{ op: 'addPath', parentId: 1, vertices: [{ x: 0, y: 0 }, { x: 5, y: 5, outX: 1 }], closed: true }])).toHaveLength(1);
+  });
+
   it('failed_init_is_not_cached', async () => {
     vi.resetModules(); // a fresh bridge and wasm-bindgen module, nothing initialised yet
     const { EditorCore: Fresh } = await import('../src/core/editor-core');
