@@ -31,13 +31,13 @@ export type PaintInfo =
 export interface TrimInfo { id: number; start: number; end: number; offset: number; mode: 'sequential' | 'synchronized' }
 export interface DashInfo { id: number; offset: number; segments: { id: number; length: number }[] }
 export interface StrokeInfo {
-  id: number; thickness: number; cap: 'butt' | 'round' | 'square'; join: 'miter' | 'round' | 'bevel'; miterLimit: number;
+  id: number; index: number; thickness: number; cap: 'butt' | 'round' | 'square'; join: 'miter' | 'round' | 'bevel'; miterLimit: number;
   paint: PaintInfo | null; trim: TrimInfo | null; dash: DashInfo | null;
 }
 export interface ShapeInfo {
   box: [number, number, number, number] | null; // x0, y0, x1, y1 in shape-local space
   geometry: { id: number; type: string }[];
-  fills: { id: number; fillRule: 'nonzero' | 'evenodd'; paint: PaintInfo | null }[];
+  fills: { id: number; index: number; fillRule: 'nonzero' | 'evenodd'; paint: PaintInfo | null }[]; // index: among all the Shape's children
   strokes: StrokeInfo[];
 }
 export interface VertexInfo { id: number; x: number; y: number; inX: number; inY: number; outX: number; outY: number; cubic: boolean }

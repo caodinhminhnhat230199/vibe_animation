@@ -91,6 +91,7 @@ describe.skipIf(!built && !process.env.CI)('EditorCore', () => {
   it('compound_commands_and_new_queries_through_the_bridge', () => {
     expect(core.apply([{ op: 'addShape', parentId: 1, kind: 'rect', rect: [10, 20, 100, 50] }])).toEqual([2]);
     expect(core.shape(2).geometry).toEqual([{ id: 3, type: 'Rect' }]);
+    expect(core.shape(2).fills.map((f) => f.index)).toEqual([1]);
     expect(core.path(2).paths).toEqual([]);
     expect(core.snapTargets([2])).toEqual([[0, 0, 400, 400]]);
     expect(core.copy([2]).objects[0].type).toBe('Shape');

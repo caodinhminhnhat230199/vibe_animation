@@ -1,4 +1,4 @@
-import type { Command, NewObject, PaintInfo, ShapeInfo } from '../core/types';
+import type { Command, NewObject, PaintInfo, ShapeInfo, StopInfo } from '../core/types';
 
 const hex2 = (n: number) => n.toString(16).padStart(2, '0');
 
@@ -8,22 +8,34 @@ export const hexOf = (argb: string): string => `#${argb.slice(3, 9).toLowerCase(
 /** '#AARRGGBB' → alpha in percent, rounded. */
 export const alphaOf = (argb: string): number => Math.round((parseInt(argb.slice(1, 3), 16) / 255) * 100);
 
-/** ('#rrggbb', percent) → '#AARRGGBB'. */
+/** ('#rrggbb', percent) → '#AARRGGBB'. `*255/100`, not `*2.55`: 50 × 2.55 is 127.4999… in floating point. */
 export const toArgb = (hex: string, alphaPct: number): string =>
   `#${hex2(Math.round((Math.min(100, Math.max(0, alphaPct)) * 255) / 100))}${hex.slice(1)}`.toUpperCase();
 
-/** Typed hex ('3b5bdb', '#3B5BDB', short 'abc') → '#rrggbb', or null. */
+/**
+ * `argb` with a new '#rrggbb', keeping its alpha byte as is (no percent round trip), or a '#rrggbbaa' with its own.
+ */
+export const withHex = (argb: string, hex: string): string =>
+  `#${hex.slice(7, 9) || argb.slice(1, 3)}${hex.slice(1, 7)}`.toUpperCase();
+
+/** Typed hex ('3b5bdb', '#3B5BDB', short 'abc') → '#rrggbb'; with alpha ('#rrggbbaa', 'rgba') → '#rrggbbaa'; else null. */
 export function parseHex(text: string): string | null {
-  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(text.trim());
+  const m = /^#?([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(text.trim());
   if (!m) return null;
   const h = m[1].toLowerCase();
-  return `#${h.length === 3 ? [...h].map((c) => c + c).join('') : h}`;
+  return `#${h.length <= 4 ? [...h].map((c) => c + c).join('') : h}`;
 }
+
+/** Stops in rendered order: by position clamped to 0–1, stable for ties (file order). */
+export const sortStops = (stops: StopInfo[]): StopInfo[] =>
+  [...stops].sort((a, b) => Math.min(1, Math.max(0, a.position)) - Math.min(1, Math.max(0, b.position)));
 
 const solid = (color: string): NewObject => ({ type: 'SolidColor', props: { color } });
 
-export const newFill = (shape: number): Command =>
-  ({ op: 'create', object: { type: 'Fill', parentId: shape, children: [solid('#FFD9D9D9')] } });
+/** A Fill with the default gray; `index` (the first Stroke's sibling index) keeps it under the strokes. */
+export const newFill = (shape: number, index?: number): Command => ({
+  op: 'create', object: { type: 'Fill', parentId: shape, children: [solid('#FFD9D9D9')] }, ...(index === undefined ? {} : { index }),
+});
 
 export const newStroke = (shape: number): Command =>
   ({ op: 'create', object: { type: 'Stroke', parentId: shape, props: { thickness: 1 }, children: [solid('#FF000000')] } });
@@ -36,18 +48,19 @@ export const newDash = (stroke: number): Command => {
 };
 
 /**
- * Replaces `old` under `owner` with a new paint of `type` in one batch (Call 19). The new paint takes the box
- * defaults (±50 without a box) and the current color: the solid color, or the first stop.
+ * Replaces `old` under `owner` with a new paint of `type` in one batch (Call 19). Gradient geometry takes the box
+ * defaults (±50 without a box). Linear ⇄ radial keeps the stops; from a solid color the stops are [color, color at
+ * alpha 0]. The color is the solid color, the first stop in rendered order, or `fallback` without a paint.
  */
-export function swapPaint(owner: number, old: PaintInfo | null, type: PaintInfo['type'], box: ShapeInfo['box']): Command[] {
+export function swapPaint(owner: number, old: PaintInfo | null, type: PaintInfo['type'], box: ShapeInfo['box'], fallback = '#FFD9D9D9'): Command[] {
   if (old?.type === type) return [];
-  const color = !old ? '#FFD9D9D9' : old.type === 'SolidColor' ? old.color : old.stops[0]?.color ?? '#FF000000';
+  const color = !old ? fallback : old.type === 'SolidColor' ? old.color : sortStops(old.stops)[0]?.color ?? fallback;
   const [x0, y0, x1, y1] = box ?? [-50, -50, 50, 50];
   const [cx, cy] = [(x0 + x1) / 2, (y0 + y1) / 2];
-  const stops: NewObject[] = [
-    { type: 'GradientStop', props: { position: 0, color } },
-    { type: 'GradientStop', props: { position: 1, color: `#00${color.slice(3)}` } },
-  ];
+  const stop = (position: number, c: string): NewObject => ({ type: 'GradientStop', props: { position, color: c } });
+  const stops = old && old.type !== 'SolidColor'
+    ? old.stops.map((s) => stop(s.position, s.color))
+    : [stop(0, color), stop(1, `#00${color.slice(3)}`)];
   const object: NewObject = type === 'SolidColor'
     ? { ...solid(color), parentId: owner }
     : type === 'LinearGradient'

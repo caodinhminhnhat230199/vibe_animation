@@ -62,7 +62,7 @@ fn shape_query_lists_geometry_paints_and_effects() {
     assert_close(
         &shape(&mut b, 2),
         json!({"box": [-50, -25, 50, 25], "geometry": [{"id": 3, "type": "Rect"}],
-            "fills": [{"id": 4, "fillRule": "nonzero",
+            "fills": [{"id": 4, "fillRule": "nonzero", "index": 1,
                 "paint": {"id": 5, "type": "SolidColor", "color": "#FF3B5BDB"}}],
             "strokes": []}),
     );
@@ -70,14 +70,14 @@ fn shape_query_lists_geometry_paints_and_effects() {
     let mut p = open("paint");
     assert_close(
         &shape(&mut p, 30)["fills"],
-        json!([{"id": 32, "fillRule": "nonzero", "paint": {"id": 33, "type": "RadialGradient",
+        json!([{"id": 32, "fillRule": "nonzero", "index": 1, "paint": {"id": 33, "type": "RadialGradient",
             "centerX": 0, "centerY": 0, "radius": 35, "stops": [
                 {"id": 34, "position": 0, "color": "#FFFFFFFF"},
                 {"id": 35, "position": 1, "color": "#FF000000"}]}}]),
     );
     assert_close(
         &shape(&mut p, 36)["strokes"],
-        json!([{"id": 38, "thickness": 6, "cap": "butt", "join": "miter", "miterLimit": 4,
+        json!([{"id": 38, "index": 1, "thickness": 6, "cap": "butt", "join": "miter", "miterLimit": 4,
             "paint": {"id": 39, "type": "LinearGradient", "startX": -35, "startY": 0,
                 "endX": 35, "endY": 0, "stops": [
                     {"id": 40, "position": 0, "color": "#FFF59F00"},
@@ -86,7 +86,7 @@ fn shape_query_lists_geometry_paints_and_effects() {
     );
     assert_close(
         &shape(&mut p, 58)["fills"],
-        json!([{"id": 60, "fillRule": "nonzero", "paint": null}]),
+        json!([{"id": 60, "fillRule": "nonzero", "index": 1, "paint": null}]),
     );
 
     let mut fx = open("effects");
@@ -95,6 +95,7 @@ fn shape_query_lists_geometry_paints_and_effects() {
         &s2["geometry"],
         json!([{"id": 3, "type": "Rect"}, {"id": 4, "type": "Ellipse"}]),
     );
+    assert_close(&s2["strokes"][0]["index"], json!(2)); // counts every child, geometry included
     assert_close(
         &s2["strokes"][0]["trim"],
         json!({"id": 7, "start": 0, "end": 0.6, "offset": 0.5, "mode": "sequential"}),

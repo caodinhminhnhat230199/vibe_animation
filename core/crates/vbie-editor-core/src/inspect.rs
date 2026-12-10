@@ -65,8 +65,9 @@ fn paint(doc: &EditDocument, holder: u32) -> Json {
     Json::Object(m)
 }
 
-fn stroke(doc: &EditDocument, s: &Object) -> Json {
+fn stroke(doc: &EditDocument, s: &Object, index: Json) -> Json {
     let mut m = fields(s, &[p::THICKNESS, p::CAP, p::JOIN, p::MITER_LIMIT]);
+    m.insert("index".into(), index);
     m.insert("paint".into(), paint(doc, s.id()));
     let trim = kids(doc, s.id(), &[t::TRIM_PATH]).into_iter().next();
     let trim = trim.map(|o| fields(o, &[p::START, p::END, p::OFFSET, p::MODE]));
@@ -92,16 +93,20 @@ pub(crate) fn shape(doc: &EditDocument, nodes: &[NodeView], id: u32) -> Result<J
         .into_iter()
         .map(|g| json!({"id": g.id(), "type": type_name(g)}))
         .collect();
+    // Sibling index among all the Shape's children: what `create`'s `index` counts.
+    let siblings = doc.children(Some(id));
+    let index = |o: &Object| json!(siblings.iter().position(|&c| c == o.id()));
     let fills: Vec<Json> = kids(doc, id, &[t::FILL])
         .into_iter()
         .map(|f| {
             let mut m = fields(f, &[p::FILL_RULE]);
+            m.insert("index".into(), index(f));
             m.insert("paint".into(), paint(doc, f.id()));
             Json::Object(m)
         })
         .collect();
     let strokes = kids(doc, id, &[t::STROKE]).into_iter();
-    let strokes: Vec<Json> = strokes.map(|s| stroke(doc, s)).collect();
+    let strokes: Vec<Json> = strokes.map(|s| stroke(doc, s, index(s))).collect();
     Ok(json!({"box": bx, "geometry": geometry, "fills": fills, "strokes": strokes}))
 }
 

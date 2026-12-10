@@ -3,7 +3,7 @@ import type { Command, JsonValue, PaintInfo, ShapeInfo } from '../core/types';
 import { ColorField } from './ColorField';
 import type { LiveEdit, Phase } from './live';
 import { NumberField } from './NumberField';
-import { newFill, newStroke, swapPaint } from './paint';
+import { newFill, newStroke, sortStops, swapPaint } from './paint';
 
 const TYPES: [PaintInfo['type'], string][] = [['SolidColor', 'Solid'], ['LinearGradient', 'Linear'], ['RadialGradient', 'Radial']];
 const CAPS = ['butt', 'round', 'square'];
@@ -29,32 +29,37 @@ function Select({ label, value, options, pick }: { label: string; value: string;
 }
 
 /** The paint of one Fill or Stroke: its type, then a color or one row per gradient stop. */
-function PaintRow({ owner, paint, box, change, cancel }: {
-  owner: number; paint: PaintInfo | null; box: ShapeInfo['box']; change: Change; cancel(): void;
+function PaintRow({ owner, paint, fallback, box, change, cancel }: {
+  owner: number; paint: PaintInfo | null; fallback: string; box: ShapeInfo['box']; change: Change; cancel(): void;
 }) {
   const commit = (cmds: Command[]) => change(() => cmds, 'commit');
+  const gradient = paint && paint.type !== 'SolidColor' ? paint : null;
+  const stops = gradient && sortStops(gradient.stops); // rendered order
   const color = (id: number, c: string) => (
     <ColorField color={c} onCancel={cancel} onChange={(argb, phase) => change(() => set(id, 'color', argb), phase)} />
   );
   return (
     <>
-      <Select label="Paint type" value={paint?.type ?? ''} options={TYPES} pick={(t) => commit(swapPaint(owner, paint, t as PaintInfo['type'], box))} />
+      <Select
+        label="Paint type" value={paint?.type ?? ''} options={TYPES}
+        pick={(t) => commit(swapPaint(owner, paint, t as PaintInfo['type'], box, fallback))}
+      />
       {paint?.type === 'SolidColor' && color(paint.id, paint.color)}
-      {paint && paint.type !== 'SolidColor' && <>
-        {paint.stops.map((s, i) => (
+      {gradient && stops && <>
+        {stops.map((s, i) => (
           <div key={s.id} role="group" aria-label={`Stop ${i + 1}`} className="paint-stop">
             <NumberField
-              label="Position" value={s.position * 100} min={0} max={100} suffix="%" onCancel={cancel}
+              label="Position" value={Math.round(s.position * 1e4) / 100} min={0} max={100} suffix="%" onCancel={cancel}
               onChange={(v, phase) => change(() => set(s.id, 'position', v / 100), phase)}
             />
-            <button type="button" aria-label="Remove stop" onClick={() => commit([{ op: 'delete', id: s.id }])}>−</button>
+            <button type="button" aria-label="Remove stop" disabled={stops.length <= 2} onClick={() => commit([{ op: 'delete', id: s.id }])}>−</button>
             {color(s.id, s.color)}
           </div>
         ))}
         <button
           type="button" aria-label="Add stop" className="add-stop"
           onClick={() => commit([{ op: 'create', object: {
-            type: 'GradientStop', parentId: paint.id, props: { position: 0.5, color: paint.stops.at(-1)?.color ?? '#FF000000' },
+            type: 'GradientStop', parentId: gradient.id, props: { position: 0.5, color: stops.at(-1)?.color ?? fallback },
           } }])}
         >
           + stop
@@ -84,17 +89,17 @@ export function PaintSection({ live, edit, info, shapeId }: { live: LiveEdit; ed
 
   return (
     <div className="paint">
-      {header('Fill', newFill(shapeId))}
+      {header('Fill', newFill(shapeId, info.strokes[0]?.index))}
       {fills.map((f, i) => (
         <div key={f.id} role="group" aria-label={`Fill ${i + 1}`} className="paint-item">
-          <PaintRow owner={f.id} paint={f.paint} box={info.box} change={change} cancel={cancel} />
+          <PaintRow owner={f.id} paint={f.paint} fallback="#FFD9D9D9" box={info.box} change={change} cancel={cancel} />
           {remove(f.id)}
         </div>
       ))}
       {header('Stroke', newStroke(shapeId))}
       {strokes.map((s, i) => (
         <div key={s.id} role="group" aria-label={`Stroke ${i + 1}`} className="paint-item">
-          <PaintRow owner={s.id} paint={s.paint} box={info.box} change={change} cancel={cancel} />
+          <PaintRow owner={s.id} paint={s.paint} fallback="#FF000000" box={info.box} change={change} cancel={cancel} />
           <NumberField
             label="Thickness" value={s.thickness} min={0} onCancel={cancel}
             onChange={(v, phase) => change(() => set(s.id, 'thickness', v), phase)}

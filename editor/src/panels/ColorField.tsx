@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Phase } from './live';
 import { NumberField } from './NumberField';
-import { alphaOf, hexOf, parseHex, toArgb } from './paint';
+import { alphaOf, hexOf, parseHex, toArgb, withHex } from './paint';
 
 type OnChange = (argb: string, phase: Phase) => void;
 
 /**
- * A '#AARRGGBB' color: a native swatch (dragging in the picker previews, closing it commits; back at the start
- * color cancels), a hex input (Enter or blur commits, bad text or Esc reverts) and an alpha field in percent.
+ * A '#AARRGGBB' color: a native swatch (picker moves preview, the drag ends on `change`, a blur, or the next press
+ * or key anywhere: it commits, or cancels when back at the start color), a hex input (Enter or blur commits, bad
+ * text or Esc reverts; `#RRGGBBAA` also sets the alpha) and an alpha field in percent. Hex and swatch edits keep
+ * the alpha byte.
  */
 export function ColorField({ color, onChange, onCancel }: { color: string; onChange: OnChange; onCancel(): void }) {
   const swatch = useRef<HTMLInputElement>(null);
@@ -22,25 +24,46 @@ export function ColorField({ color, onChange, onCancel }: { color: string; onCha
   useEffect(() => {
     const el = swatch.current;
     if (!el) return;
+    // Chromium sends no `change` when the picker is dismissed with Esc or the color ends back at the start, and
+    // Safari's color panel is non-modal: any later press or key (seen first, in the capture phase) ends the drag.
+    const outside = (on: boolean) => {
+      const add = on ? window.addEventListener : window.removeEventListener;
+      add('pointerdown', finish, true);
+      add('keydown', finish, true);
+    };
+    const finish = () => {
+      const from = start.current;
+      if (from === null) return;
+      start.current = null;
+      outside(false);
+      const p = props.current;
+      if (el.value === hexOf(from)) p.onCancel(); // no undo step for a round trip
+      else p.onChange(withHex(from, el.value), 'commit');
+    };
     // React's onChange fires on `input` for color inputs; the picker's final `change` needs a native listener.
     const input = () => {
       const p = props.current;
-      start.current ??= p.color;
-      p.onChange(toArgb(el.value, alphaOf(p.color)), 'preview');
+      if (start.current === null) {
+        start.current = p.color;
+        outside(true);
+      }
+      p.onChange(withHex(start.current, el.value), 'preview');
     };
     const change = () => {
-      const p = props.current;
-      const from = start.current ?? p.color;
-      start.current = null;
-      if (el.value === hexOf(from)) p.onCancel(); // no undo step for a round trip
-      else p.onChange(toArgb(el.value, alphaOf(from)), 'commit');
+      start.current ??= props.current.color; // a `change` without `input`: compare with the shown color
+      finish();
     };
     el.addEventListener('input', input);
     el.addEventListener('change', change);
+    el.addEventListener('blur', finish);
     return () => {
       el.removeEventListener('input', input);
       el.removeEventListener('change', change);
-      if (start.current !== null) props.current.onCancel(); // unmounted mid-drag
+      el.removeEventListener('blur', finish);
+      if (start.current === null) return;
+      start.current = null; // unmounted mid-drag: drop the previews
+      outside(false);
+      props.current.onCancel();
     };
   }, []);
 
@@ -66,7 +89,8 @@ function HexInput({ color, onCommit }: { color: string; onCommit(argb: string): 
     latched.current = null;
     const hex = draft === null ? null : parseHex(draft);
     setDraft(null);
-    if (hex && hex !== hexOf(target.color)) target.onCommit(toArgb(hex, alphaOf(target.color)));
+    const argb = hex && withHex(target.color, hex);
+    if (argb && argb !== target.color.toUpperCase()) target.onCommit(argb);
   };
   return (
     <input
