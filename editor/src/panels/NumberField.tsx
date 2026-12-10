@@ -2,18 +2,28 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } fr
 import { fmt } from './design';
 import type { Phase } from './live';
 
-interface Scrub { pointer: number; x0: number; start: number; last: number | null; stop: () => void }
+/** A scrub of a Mixed field reports a relative `delta`: the caller applies it to each object's own value and clamps. */
+export type Relative = { delta: number };
+type OnChange = (v: number, phase: Phase, rel?: Relative) => void;
+
+/** `last`: the last preview (absolute, or the delta when `mixed`), null before the first move. */
+interface Scrub { pointer: number; x0: number; start: number; mixed: boolean; last: number | null; stop: () => void }
 
 /**
  * A numeric field: type and press Enter (or leave) to commit, Esc to revert. Dragging the label scrubs the value
- * (`step` per px, ×10 with ⇧) as previews, committed on release; pointer-cancel or Esc calls `onCancel`.
+ * (`step` per px, ×10 with ⇧) as previews, committed on release; pointer-cancel, a lost button, window blur or Esc
+ * calls `onCancel`. A value equal to the current one is not committed (no no-op undo step).
  */
 export function NumberField({ label, value, onChange, onCancel, step = 1, min = -Infinity, max = Infinity, suffix = '' }: {
-  label: string; value: number | null; onChange(v: number, phase: Phase): void; onCancel(): void;
+  label: string; value: number | null; onChange: OnChange; onCancel(): void;
   step?: number; min?: number; max?: number; suffix?: string;
 }) {
   const [draft, setDraft] = useState<string | null>(null); // null: show the value
   const reverted = useRef(false);
+  // Typing targets what the field showed when editing began: clicking another shape changes the selection on
+  // pointerdown, before this field's blur commits.
+  const latched = useRef<{ onChange: OnChange; value: number | null } | null>(null);
+  const latch = () => void (latched.current ??= { onChange, value });
   const scrub = useRef<Scrub | null>(null);
   const clamp = (v: number) => Math.min(max, Math.max(min, v));
 
@@ -30,14 +40,17 @@ export function NumberField({ label, value, onChange, onCancel, step = 1, min = 
   useEffect(() => cancel, []); // mount/unmount only
 
   const commitDraft = () => {
-    const text = draft;
+    const text = draft?.replace(suffix, '').trim();
+    const target = latched.current ?? { onChange, value };
+    latched.current = null;
     setDraft(null);
-    const v = text === null ? NaN : parseFloat(text);
-    if (Number.isFinite(v)) onChange(clamp(v), 'commit');
+    const v = text ? Number(text) : NaN; // '' and trailing junk ('12px') revert
+    if (Number.isFinite(v) && clamp(v) !== target.value) target.onChange(clamp(v), 'commit');
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') commitDraft();
     if (e.key === 'Escape') {
+      latched.current = null;
       setDraft(null);
       reverted.current = true;
       e.currentTarget.blur();
@@ -56,23 +69,32 @@ export function NumberField({ label, value, onChange, onCancel, step = 1, min = 
       if (k.key === 'Escape') cancel();
     };
     window.addEventListener('keydown', key, true);
+    window.addEventListener('blur', cancel); // a release outside the window may never arrive
     const stop = () => {
       window.removeEventListener('keydown', key, true);
+      window.removeEventListener('blur', cancel);
       if (el.hasPointerCapture?.(e.pointerId)) el.releasePointerCapture(e.pointerId);
     };
-    scrub.current = { pointer: e.pointerId, x0: e.clientX, start: value ?? 0, last: null, stop };
+    scrub.current = { pointer: e.pointerId, x0: e.clientX, start: value ?? 0, mixed: value === null, last: null, stop };
   };
+  const ours = (e: PointerEvent<HTMLSpanElement>) => scrub.current?.pointer === e.pointerId;
+  const emit = (s: Scrub, v: number, phase: Phase) => (s.mixed ? onChange(v, phase, { delta: v }) : onChange(v, phase));
   const move = (e: PointerEvent<HTMLSpanElement>) => {
     const s = scrub.current;
-    if (!s || s.pointer !== e.pointerId) return;
-    s.last = clamp(s.start + (e.clientX - s.x0) * step * (e.shiftKey ? 10 : 1));
-    onChange(s.last, 'preview');
+    if (!s || !ours(e)) return;
+    if ((e.buttons & 1) === 0) return cancel(); // the pointer-up was lost
+    const d = (e.clientX - s.x0) * step * (e.shiftKey ? 10 : 1);
+    s.last = s.mixed ? d : clamp(s.start + d);
+    emit(s, s.last, 'preview');
   };
   const up = (e: PointerEvent<HTMLSpanElement>) => {
-    if (scrub.current?.pointer !== e.pointerId) return;
-    const last = end()?.last;
-    if (last != null) onChange(last, 'commit');
+    if (!ours(e)) return;
+    const s = end();
+    if (!s || s.last === null) return; // a click without a move
+    if (s.last === (s.mixed ? 0 : s.start)) onCancel(); // back at the start: drop the previews, no undo step
+    else emit(s, s.last, 'commit');
   };
+  const lost = (e: PointerEvent<HTMLSpanElement>) => void (ours(e) && cancel());
 
   return (
     <div className="field">
@@ -81,8 +103,8 @@ export function NumberField({ label, value, onChange, onCancel, step = 1, min = 
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}
-        onPointerCancel={cancel}
-        onLostPointerCapture={cancel}
+        onPointerCancel={lost}
+        onLostPointerCapture={lost}
       >
         {label}
       </span>
@@ -90,9 +112,13 @@ export function NumberField({ label, value, onChange, onCancel, step = 1, min = 
         aria-label={label}
         placeholder={value === null ? 'Mixed' : undefined}
         value={draft ?? (value === null ? '' : fmt(value) + suffix)}
-        onChange={(e) => setDraft(e.target.value)}
+        onChange={(e) => (latch(), setDraft(e.target.value))}
         onKeyDown={onKeyDown}
-        onFocus={() => (reverted.current = false)}
+        onFocus={() => {
+          reverted.current = false;
+          latched.current = null;
+          latch();
+        }}
         onBlur={() => (reverted.current ? setDraft(null) : commitDraft())}
       />
     </div>

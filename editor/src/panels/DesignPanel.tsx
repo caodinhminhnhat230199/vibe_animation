@@ -4,7 +4,7 @@ import type { EditorCore } from '../core/editor-core';
 import type { Bounds, Command, JsonValue, Matrix, PropInfo } from '../core/types';
 import { designFields, positionMatrix, rotationMatrix } from './design';
 import { LiveEdit, type Phase } from './live';
-import { NumberField } from './NumberField';
+import { NumberField, type Relative } from './NumberField';
 
 export type DesignCore = Pick<EditorCore, 'bounds' | 'props' | 'shape' | 'apply' | 'begin' | 'commit' | 'rollback'>;
 
@@ -47,7 +47,12 @@ export function DesignPanel({ core, selection, revision, edit }: { core: DesignC
   const { fields, props, radius, radiusValue } = view;
   const opacity = num(props.opacity);
   const set = (targets: number[], key: string, value: JsonValue): Command[] => targets.map((id) => ({ op: 'set', id, key, value }));
-  const change = (build: (v: number) => Command[]) => (v: number, phase: Phase) => edit(() => live.change(() => build(v), phase));
+  const change = (build: (v: number, rel?: Relative) => Command[]) => (v: number, phase: Phase, rel?: Relative) =>
+    edit(() => live.change(() => build(v, rel), phase));
+  // Mixed scrub (controller ruling): each id moves by the delta from its own start value, clamped to 0–100 %.
+  const opacityOf = (id: number) => (num(core.props([id]).opacity) ?? 1) * 100;
+  const setOpacity = (v: number, rel?: Relative) => ids.flatMap((id) =>
+    set([id], 'opacity', (rel ? Math.min(100, Math.max(0, opacityOf(id) + rel.delta)) : v) / 100));
   const withBounds = (f: (b: Bounds, v: number) => Command[]) => (v: number) => {
     const b = core.bounds(ids);
     return b ? f(b, v) : [];
@@ -61,14 +66,14 @@ export function DesignPanel({ core, selection, revision, edit }: { core: DesignC
       {fields && <>
         <NumberField label="X" value={fields.x} onCancel={cancel} onChange={change(transform((b, v) => positionMatrix(b, 'x', v)))} />
         <NumberField label="Y" value={fields.y} onCancel={cancel} onChange={change(transform((b, v) => positionMatrix(b, 'y', v)))} />
-        <NumberField label="W" value={fields.w} onCancel={cancel} onChange={change((width) => [{ op: 'setSize', ids, width }])} />
-        <NumberField label="H" value={fields.h} onCancel={cancel} onChange={change((height) => [{ op: 'setSize', ids, height }])} />
+        <NumberField label="W" value={fields.w} min={0.01} onCancel={cancel} onChange={change((width) => [{ op: 'setSize', ids, width }])} />
+        <NumberField label="H" value={fields.h} min={0.01} onCancel={cancel} onChange={change((height) => [{ op: 'setSize', ids, height }])} />
         <NumberField label="⟳" value={fields.rotation} suffix="°" onCancel={cancel} onChange={change(transform(rotationMatrix))} />
       </>}
       {props.opacity && (
         <NumberField
           label="Opacity" value={opacity === null ? null : opacity * 100}
-          min={0} max={100} suffix="%" onCancel={cancel} onChange={change((v) => set(ids, 'opacity', v / 100))}
+          min={0} max={100} suffix="%" onCancel={cancel} onChange={change(setOpacity)}
         />
       )}
       {radius !== null && (
@@ -82,7 +87,11 @@ export function DesignPanel({ core, selection, revision, edit }: { core: DesignC
           <span>Blend</span>
           <select
             aria-label="Blend" value={props.blendMode.mixed ? '' : String(props.blendMode.value)}
-            onChange={(e) => edit(() => live.change(() => set(ids, 'blendMode', e.target.value), 'commit'))}
+            onChange={(e) => {
+              const mode = e.target.value;
+              edit(() => live.change(() => set(ids, 'blendMode', mode), 'commit'));
+              e.currentTarget.blur(); // a focused select would take the next letter key as a new mode
+            }}
           >
             {props.blendMode.mixed && <option value="" disabled>Mixed</option>}
             {BLEND_MODES.map((m) => <option key={m} value={m}>{m}</option>)}

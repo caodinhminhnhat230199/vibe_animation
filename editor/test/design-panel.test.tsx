@@ -74,8 +74,8 @@ describe('DesignPanel', () => {
     const { apply, core } = setup();
     const label = screen.getByText('X');
     fireEvent.pointerDown(label, { clientX: 0, pointerId: 1, button: 0 });
-    fireEvent.pointerMove(label, { clientX: 5, pointerId: 1 });
-    fireEvent.pointerMove(label, { clientX: 8, pointerId: 1 });
+    fireEvent.pointerMove(label, { clientX: 5, pointerId: 1, buttons: 1 });
+    fireEvent.pointerMove(label, { clientX: 8, pointerId: 1, buttons: 1 });
     fireEvent.pointerUp(label, { clientX: 8, pointerId: 1 });
     expect(apply).toHaveBeenLastCalledWith([{ op: 'transform', ids: [2], matrix: [1, 0, 0, 1, 8, 0] }]);
     expect(core.begin).toHaveBeenCalledTimes(3);
@@ -87,10 +87,31 @@ describe('DesignPanel', () => {
     const { apply, reselect } = setup();
     const label = screen.getByText('Opacity');
     fireEvent.pointerDown(label, { clientX: 0, pointerId: 1, button: 0 });
-    fireEvent.pointerMove(label, { clientX: -10, pointerId: 1 });
+    fireEvent.pointerMove(label, { clientX: -10, pointerId: 1, buttons: 1 });
     reselect([7]); // e.g. the first preview finished a pen session, which selected its path
     fireEvent.pointerUp(label, { clientX: -10, pointerId: 1 });
     expect(apply).toHaveBeenLastCalledWith([{ op: 'set', id: 2, key: 'opacity', value: 0.9 }]);
+  });
+
+  it('a_mixed_opacity_scrub_moves_each_object_from_its_own_value', () => {
+    const { apply, core } = setup([2, 5], { opacity: info(null, true) });
+    const own: Record<number, number> = { 2: 0.05, 5: 0.5 };
+    core.props = (ids) => (ids.length === 1 ? { opacity: info(own[ids[0]]) } : { opacity: info(null, true) });
+    const label = screen.getByText('Opacity');
+    fireEvent.pointerDown(label, { clientX: 0, pointerId: 1, button: 0 });
+    fireEvent.pointerMove(label, { clientX: -10, pointerId: 1, buttons: 1 });
+    fireEvent.pointerUp(label, { clientX: -10, pointerId: 1 });
+    expect(apply).toHaveBeenLastCalledWith([
+      { op: 'set', id: 2, key: 'opacity', value: 0 }, { op: 'set', id: 5, key: 'opacity', value: 0.4 },
+    ]);
+  });
+
+  it('blend_select_gives_keys_back_after_a_pick', () => {
+    setup();
+    const select = screen.getByRole('combobox', { name: 'Blend' });
+    select.focus();
+    fireEvent.change(select, { target: { value: 'screen' } });
+    expect(document.activeElement).not.toBe(select);
   });
 
   it('empty_selection_renders_nothing', () => {

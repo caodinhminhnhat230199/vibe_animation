@@ -63,14 +63,14 @@ describe('NumberField', () => {
     const { onChange, label } = setup(10, { min: 0 });
     expect(label.style.cursor).toBe('ew-resize');
     fireEvent.pointerDown(label, { clientX: 100, pointerId: 1, button: 0 });
-    fireEvent.pointerMove(label, { clientX: 110, pointerId: 1 });
+    fireEvent.pointerMove(label, { clientX: 110, pointerId: 1, buttons: 1 });
     expect(onChange).toHaveBeenLastCalledWith(20, 'preview');
-    fireEvent.pointerMove(label, { clientX: 103, pointerId: 1, shiftKey: true });
+    fireEvent.pointerMove(label, { clientX: 103, pointerId: 1, shiftKey: true, buttons: 1 });
     expect(onChange).toHaveBeenLastCalledWith(40, 'preview');
     fireEvent.pointerUp(label, { clientX: 103, pointerId: 1 });
     expect(onChange).toHaveBeenLastCalledWith(40, 'commit');
     fireEvent.pointerDown(label, { clientX: 100, pointerId: 1, button: 0 });
-    fireEvent.pointerMove(label, { clientX: 50, pointerId: 1 });
+    fireEvent.pointerMove(label, { clientX: 50, pointerId: 1, buttons: 1 });
     expect(onChange).toHaveBeenLastCalledWith(0, 'preview');
   });
 
@@ -86,7 +86,7 @@ describe('NumberField', () => {
   it('scrub_cancel_rolls_back', () => {
     const { onChange, onCancel, label } = setup();
     fireEvent.pointerDown(label, { clientX: 100, pointerId: 1, button: 0 });
-    fireEvent.pointerMove(label, { clientX: 110, pointerId: 1 });
+    fireEvent.pointerMove(label, { clientX: 110, pointerId: 1, buttons: 1 });
     fireEvent.pointerCancel(label, { pointerId: 1 });
     fireEvent(label, new Event('lostpointercapture'));
     fireEvent.pointerUp(label, { pointerId: 1 });
@@ -99,7 +99,7 @@ describe('NumberField', () => {
     const shortcut = vi.fn();
     window.addEventListener('keydown', shortcut);
     fireEvent.pointerDown(label, { clientX: 100, pointerId: 1, button: 0 });
-    fireEvent.pointerMove(label, { clientX: 110, pointerId: 1 });
+    fireEvent.pointerMove(label, { clientX: 110, pointerId: 1, buttons: 1 });
     fireEvent.keyDown(document.body, { key: 'z', metaKey: true });
     fireEvent.keyDown(document.body, { key: 'Escape' });
     fireEvent.pointerUp(label, { pointerId: 1 });
@@ -107,5 +107,78 @@ describe('NumberField', () => {
     expect(shortcut).not.toHaveBeenCalled();
     expect(onCancel).toHaveBeenCalledTimes(1);
     expect(onChange).not.toHaveBeenCalledWith(expect.anything(), 'commit');
+  });
+
+  it('typing_targets_what_the_field_showed_when_editing_began', () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    const { rerender } = render(<NumberField label="X" value={10} onChange={first} onCancel={() => {}} />);
+    const input = screen.getByRole('textbox', { name: 'X' });
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: '300' } });
+    rerender(<NumberField label="X" value={50} onChange={second} onCancel={() => {}} />); // another shape got selected
+    fireEvent.blur(input);
+    expect(first).toHaveBeenCalledWith(300, 'commit');
+    expect(second).not.toHaveBeenCalled();
+  });
+
+  it('an_unchanged_value_is_not_committed', () => {
+    const { onChange, onCancel, input, label } = setup();
+    fireEvent.change(input, { target: { value: '10' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.pointerDown(label, { clientX: 100, pointerId: 1, button: 0 });
+    fireEvent.pointerMove(label, { clientX: 110, pointerId: 1, buttons: 1 });
+    fireEvent.pointerMove(label, { clientX: 100, pointerId: 1, buttons: 1 });
+    fireEvent.pointerUp(label, { clientX: 100, pointerId: 1 });
+    expect(onChange).not.toHaveBeenCalledWith(expect.anything(), 'commit');
+    expect(onCancel).toHaveBeenCalledOnce(); // the previews roll back
+  });
+
+  it('trailing_junk_reverts', () => {
+    const { onChange, input } = setup(10, { suffix: '%' });
+    fireEvent.change(input, { target: { value: '12px' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(input.value).toBe('10%');
+    fireEvent.change(input, { target: { value: ' 12 % ' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onChange).toHaveBeenCalledWith(12, 'commit');
+  });
+
+  it('a_lost_button_or_window_blur_cancels_the_scrub', () => {
+    const { onChange, onCancel, label } = setup();
+    fireEvent.pointerDown(label, { clientX: 100, pointerId: 1, button: 0 });
+    fireEvent.pointerMove(label, { clientX: 110, pointerId: 1, buttons: 1 });
+    fireEvent.pointerMove(label, { clientX: 120, pointerId: 1, buttons: 0 }); // released outside the window
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    fireEvent.pointerDown(label, { clientX: 100, pointerId: 1, button: 0 });
+    fireEvent.pointerMove(label, { clientX: 110, pointerId: 1, buttons: 1 });
+    fireEvent.blur(window);
+    expect(onCancel).toHaveBeenCalledTimes(2);
+    fireEvent.pointerUp(label, { clientX: 110, pointerId: 1 });
+    fireEvent.blur(window); // the listener is gone with the scrub
+    expect(onCancel).toHaveBeenCalledTimes(2);
+    expect(onChange).not.toHaveBeenCalledWith(expect.anything(), 'commit');
+  });
+
+  it('another_pointer_does_not_cancel', () => {
+    const { onChange, onCancel, label } = setup();
+    fireEvent.pointerDown(label, { clientX: 100, pointerId: 1, button: 0 });
+    fireEvent.pointerMove(label, { clientX: 110, pointerId: 1, buttons: 1 });
+    fireEvent.pointerCancel(label, { pointerId: 2 });
+    fireEvent(label, Object.assign(new Event('lostpointercapture'), { pointerId: 2 }));
+    fireEvent.pointerUp(label, { clientX: 110, pointerId: 1 });
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(onChange).toHaveBeenLastCalledWith(20, 'commit');
+  });
+
+  it('a_mixed_scrub_reports_a_delta', () => {
+    const { onChange, label } = setup(null, { min: 0 });
+    fireEvent.pointerDown(label, { clientX: 100, pointerId: 1, button: 0 });
+    fireEvent.pointerMove(label, { clientX: 90, pointerId: 1, buttons: 1 });
+    expect(onChange).toHaveBeenLastCalledWith(-10, 'preview', { delta: -10 }); // unclamped: each object clamps its own
+    fireEvent.pointerUp(label, { clientX: 90, pointerId: 1 });
+    expect(onChange).toHaveBeenLastCalledWith(-10, 'commit', { delta: -10 });
   });
 });
