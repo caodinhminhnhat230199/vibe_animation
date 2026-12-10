@@ -1,10 +1,11 @@
 import { useMemo, useRef } from 'react';
 import type { Edit } from '../app/edit';
 import type { EditorCore } from '../core/editor-core';
-import type { Bounds, Command, JsonValue, Matrix, PropInfo } from '../core/types';
+import type { Bounds, Command, JsonValue, Matrix, PropInfo, ShapeInfo } from '../core/types';
 import { designFields, positionMatrix, rotationMatrix } from './design';
 import { LiveEdit, type Phase } from './live';
 import { NumberField, type Relative } from './NumberField';
+import { PaintSection } from './PaintSection';
 
 export type DesignCore = Pick<EditorCore, 'bounds' | 'props' | 'shape' | 'apply' | 'begin' | 'commit' | 'rollback'>;
 
@@ -15,9 +16,8 @@ const BLEND_MODES = [
 const RADIUS_GEOMETRY = new Set(['Rect', 'Polygon', 'Star']);
 
 /** The one geometry id whose corner radius the panel edits, or null (Call 18: one Shape, one Rect/Polygon/Star). */
-function radiusTarget(core: DesignCore, selection: number[], isShape: boolean): number | null {
-  if (selection.length !== 1 || !isShape) return null;
-  const { geometry } = core.shape(selection[0]);
+function radiusTarget(shape: ShapeInfo | null): number | null {
+  const geometry = shape?.geometry ?? [];
   return geometry.length === 1 && RADIUS_GEOMETRY.has(geometry[0].type) ? geometry[0].id : null;
 }
 
@@ -25,9 +25,9 @@ function radiusTarget(core: DesignCore, selection: number[], isShape: boolean): 
 const num = (p: PropInfo | undefined) => (typeof p?.value === 'number' ? p.value : null);
 
 /**
- * Transform, opacity, blend and corner radius of the selection (Call 18). Every change runs through `edit` (it
- * finishes the active tool first) and one LiveEdit, whose builders read the document at call time: a scrub
- * rebuilds from the start state after each rollback.
+ * Transform, opacity, blend and corner radius of the selection (Call 18), then fills and strokes of one Shape
+ * (Call 19). Every change runs through `edit` (it finishes the active tool first) and one LiveEdit, whose builders
+ * read the document at call time: a scrub rebuilds from the start state after each rollback.
  */
 export function DesignPanel({ core, selection, revision, edit }: { core: DesignCore; selection: number[]; revision: number; edit: Edit }) {
   const live = useMemo(() => new LiveEdit(core), [core]);
@@ -38,13 +38,15 @@ export function DesignPanel({ core, selection, revision, edit }: { core: DesignC
   const view = useMemo(() => {
     if (ids.length === 0) return null;
     const props = core.props(ids);
-    const radius = radiusTarget(core, ids, 'blendMode' in props); // blendMode: every id is a Shape
+    // Paint and corner radius need exactly one Shape (blendMode: every id is a Shape).
+    const shape = ids.length === 1 && 'blendMode' in props ? core.shape(ids[0]) : null;
+    const radius = radiusTarget(shape);
     const radiusValue = radius === null ? null : num(core.props([radius]).cornerRadius);
-    return { fields: designFields(core.bounds(ids)), props, radius, radiusValue };
+    return { fields: designFields(core.bounds(ids)), props, radius, radiusValue, shape };
   }, [core, ids, revision]); // revision: re-query on every document change
   if (!view) return null;
 
-  const { fields, props, radius, radiusValue } = view;
+  const { fields, props, radius, radiusValue, shape } = view;
   const opacity = num(props.opacity);
   const set = (targets: number[], key: string, value: JsonValue): Command[] => targets.map((id) => ({ op: 'set', id, key, value }));
   const change = (build: (v: number, rel?: Relative) => Command[]) => (v: number, phase: Phase, rel?: Relative) =>
@@ -98,6 +100,7 @@ export function DesignPanel({ core, selection, revision, edit }: { core: DesignC
           </select>
         </label>
       )}
+      {shape && <PaintSection live={live} edit={edit} info={shape} shapeId={ids[0]} />}
     </div>
   );
 }

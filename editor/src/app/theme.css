@@ -41,3 +41,20 @@ button.chevron.closed::before { content: '▸'; }
 .field input:focus, .field select:focus { border-color: var(--accent); outline: none; }
 .field > span { flex: none; user-select: none; }
 .field.blend { grid-column: 1 / -1; }
+.paint { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; }
+.paint header { display: flex; justify-content: space-between; align-items: center; padding-top: 8px; border-top: 1px solid var(--border); font-weight: 600; }
+.paint button { background: none; border: 0; border-radius: 2px; color: var(--text-dim); font: inherit; padding: 2px 6px; cursor: pointer; }
+.paint button:hover { background: var(--bg-hover); color: var(--text); }
+.paint-item, .paint-stop { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.paint-item > select, .paint-item > .field { flex: 1 1 40%; }
+.paint-item > select, .color-field input { min-width: 0; background: var(--bg-hover); border: 1px solid transparent; border-radius: 2px; color: var(--text); font: inherit; padding: 4px 6px; }
+.paint-item > select:focus, .color-field input:focus { border-color: var(--accent); outline: none; }
+.paint-stop { flex: 1 1 100%; padding-left: 8px; }
+.paint-stop > .field { flex: 1; }
+.color-field { display: flex; align-items: center; gap: 6px; flex: 1 1 100%; }
+.color-field input[type='color'] { flex: none; width: 24px; height: 22px; padding: 0; }
+.color-field > input:not([type='color']) { flex: 1; width: 0; }
+.color-field > .field { flex: 0 0 92px; }
+.paint-item > select:first-child { order: -2; flex: 1 1 60%; }
+.paint-item > .remove { order: -1; }
+.paint .add-stop { flex: 1 1 100%; text-align: left; }

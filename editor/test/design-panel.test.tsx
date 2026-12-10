@@ -114,6 +114,17 @@ describe('DesignPanel', () => {
     expect(document.activeElement).not.toBe(select);
   });
 
+  it('paint_section_only_for_one_shape', () => {
+    setup();
+    expect(screen.getByRole('button', { name: 'Add fill' })).toBeTruthy();
+    cleanup();
+    setup([2, 5]);
+    expect(screen.queryByRole('button', { name: 'Add fill' })).toBeNull();
+    cleanup();
+    setup([2], { opacity: info(1) }); // a Group
+    expect(screen.queryByRole('button', { name: 'Add fill' })).toBeNull();
+  });
+
   it('empty_selection_renders_nothing', () => {
     setup([]);
     expect(screen.queryByRole('textbox')).toBeNull();
