@@ -34,3 +34,10 @@ export function dropTarget(tree: TreeNode, drag: number[], over: number, zone: Z
   const i = parent.children.filter((c) => !drag.includes(c.id)).findIndex((c) => c.id === over);
   return { parentId: parent.id, index: zone === 'above' ? i + 1 : i };
 }
+
+/** The bottom row of `node`'s visible subtree: rows list children top first, so it follows each first child in file order. */
+export function lastRow(node: TreeNode, collapsed: ReadonlySet<number>): number {
+  let n = node;
+  while (n.children.length > 0 && !collapsed.has(n.id)) n = n.children[0];
+  return n.id;
+}

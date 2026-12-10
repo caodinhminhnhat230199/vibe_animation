@@ -1,6 +1,6 @@
 import { useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import type { TreeNode } from '../core/types';
-import { dropTarget, rows, zoneAt, type Zone } from './layers';
+import { dropTarget, lastRow, rows, zoneAt, type Zone } from './layers';
 
 export type PlaceTarget = { parentId: number; index?: number };
 
@@ -41,7 +41,8 @@ export function LayersPanel({ tree, selection, onSelect, onRename, onPlace }: Pr
   };
   const rename = (node: TreeNode, value: string) => {
     setRenaming(null);
-    if (value !== '' && value !== node.name) onRename(node.id, value);
+    const name = value.trim();
+    if (name !== '' && name !== node.name) onRename(node.id, name);
   };
   // The zone and `place` target under the pointer; the artboard row is all "into".
   const target = (node: TreeNode, root: boolean, e: DragEvent) => {
@@ -54,7 +55,9 @@ export function LayersPanel({ tree, selection, onSelect, onRename, onPlace }: Pr
   const dragOver = (node: TreeNode, root: boolean, e: DragEvent) => {
     const d = target(node, root, e);
     if (d) e.preventDefault(); // allows the drop
-    setDrop((prev) => (d ? (prev?.id === node.id && prev.zone === d.zone ? prev : { id: node.id, zone: d.zone }) : null));
+    // "Below" an expanded group lands under its whole subtree: draw the line under its last visible row.
+    const id = d?.zone === 'below' ? lastRow(node, collapsed) : node.id;
+    setDrop((prev) => (d ? (prev?.id === id && prev.zone === d.zone ? prev : { id, zone: d.zone }) : null));
   };
   const dropOn = (node: TreeNode, root: boolean, e: DragEvent) => {
     const d = target(node, root, e);
@@ -65,7 +68,11 @@ export function LayersPanel({ tree, selection, onSelect, onRename, onPlace }: Pr
   };
 
   return (
-    <div role="tree" className="layer-tree">
+    <div
+      role="tree"
+      className="layer-tree"
+      onDragLeave={(e) => e.currentTarget.contains(e.relatedTarget as Node | null) || setDrop(null)}
+    >
       {rows(tree, collapsed).map(({ node, depth }) => (
         <div
           key={node.id}
@@ -93,7 +100,16 @@ export function LayersPanel({ tree, selection, onSelect, onRename, onPlace }: Pr
             ? <button className={collapsed.has(node.id) ? 'chevron closed' : 'chevron'} aria-label={collapsed.has(node.id) ? 'Expand' : 'Collapse'} onClick={(e) => toggle(node.id, e)} onDoubleClick={(e) => e.stopPropagation()} />
             : <span className="chevron" />}
           {renaming === node.id
-            ? <input defaultValue={node.name} autoFocus onFocus={(e) => e.currentTarget.select()} onKeyDown={(e) => renameKey(node.name, e)} onBlur={(e) => rename(node, e.currentTarget.value)} />
+            ? (
+              <input
+                defaultValue={node.name}
+                autoFocus
+                onFocus={(e) => e.currentTarget.select()}
+                onKeyDown={(e) => renameKey(node.name, e)}
+                onBlur={(e) => rename(node, e.currentTarget.value)}
+                onClick={(e) => e.stopPropagation()} // not a row click
+              />
+            )
             : node.name || node.type}
         </div>
       ))}

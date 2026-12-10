@@ -21,12 +21,18 @@ const dataTransfer = { setData: vi.fn(), effectAllowed: '', dropEffect: '' };
 
 /** Drags the row named `from` onto the row named `to` at `clientY` (rows are 20 px tall at top 0). */
 function drag(row: (name: string) => Element, from: string, to: string, clientY: number) {
+  hover(row, from, to, clientY);
+  fireEvent(row(to), at(createEvent.drop(row(to), { dataTransfer }), clientY));
+}
+
+// jsdom has no DragEvent: the generic Event it falls back to drops `clientY`, so set it by hand.
+const at = (e: Event, clientY: number) => Object.defineProperty(e, 'clientY', { value: clientY });
+
+/** Starts dragging `from` and holds it over `to` at `clientY`. */
+function hover(row: (name: string) => Element, from: string, to: string, clientY: number) {
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ top: 0, height: 20 } as DOMRect);
-  // jsdom has no DragEvent: the generic Event it falls back to drops `clientY`, so set it by hand.
-  const at = (e: Event) => Object.defineProperty(e, 'clientY', { value: clientY });
   fireEvent.dragStart(row(from), { dataTransfer });
-  fireEvent(row(to), at(createEvent.dragOver(row(to), { dataTransfer })));
-  fireEvent(row(to), at(createEvent.drop(row(to), { dataTransfer })));
+  fireEvent(row(to), at(createEvent.dragOver(row(to), { dataTransfer }), clientY));
 }
 
 describe('LayersPanel', () => {
@@ -70,12 +76,38 @@ describe('LayersPanel', () => {
       fireEvent.keyDown(input, { key });
       expect(screen.queryByRole('textbox')).toBeNull();
     };
-    rename('Enter', 'Box');
+    rename('Enter', ' Box ');
     expect(onRename).toHaveBeenCalledWith(2, 'Box');
     onRename.mockClear();
     rename('Escape', 'Box');
     rename('Enter', '');
+    rename('Enter', '   ');
     expect(onRename).not.toHaveBeenCalled();
+  });
+
+  it('a_click_in_the_rename_input_does_not_select', () => {
+    const { onSelect, row } = setup();
+    fireEvent.doubleClick(row('Outer'));
+    onSelect.mockClear();
+    fireEvent.click(screen.getByRole('textbox'));
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('leaving_the_tree_clears_the_indicator', () => {
+    const { row } = setup();
+    hover(row, 'Red', 'Green', 4);
+    expect(row('Green').className).toContain('drop-above');
+    fireEvent.dragLeave(screen.getByRole('tree'), { relatedTarget: null });
+    expect(document.querySelector('[class*="drop-"]')).toBeNull();
+  });
+
+  it('below_an_expanded_group_marks_its_last_visible_row', () => {
+    const { onPlace, row } = setup();
+    hover(row, 'Outer', 'Layered', 18);
+    expect(row('Red').className).toContain('drop-below');
+    expect(row('Layered').className).not.toContain('drop-');
+    fireEvent(row('Layered'), at(createEvent.drop(row('Layered'), { dataTransfer }), 18));
+    expect(onPlace).toHaveBeenCalledWith([2], { parentId: 1, index: 0 });
   });
 
   it('drop_places_the_dragged_row', () => {

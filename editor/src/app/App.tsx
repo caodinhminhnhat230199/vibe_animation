@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { EditorCore } from '../core/editor-core';
-import { EditorError, treeIds, type Command, type TreeNode } from '../core/types';
+import { EditorError, treeIds } from '../core/types';
 import { exportName, isAbort, openFile, saveFile, saveName, SOURCE_TYPES } from '../io/files';
 import { restoreView } from '../io/view';
 import { DesignPanel } from '../panels/DesignPanel';
@@ -13,21 +13,11 @@ import { ShapeTool } from '../tools/shape';
 import type { Tool } from '../tools/tool';
 import { VertexTool } from '../tools/vertex';
 import { Viewport, type Actions } from '../viewport/Viewport';
-import { pruneSelection, topmost, watchEditing } from './selection';
+import { makeEdit, structuralActions } from './edit';
+import { pruneSelection, watchEditing } from './selection';
 import { Toolbar, type FileActions } from './Toolbar';
 
 /** Selectable ids: the tree without its artboard (not transformable). */
-/** The node `id` in `tree`, or null. */
-function find(tree: TreeNode | null, id: number): TreeNode | null {
-  if (!tree) return null;
-  if (tree.id === id) return tree;
-  for (const c of tree.children) {
-    const hit = find(c, id);
-    if (hit) return hit;
-  }
-  return null;
-}
-
 function selectable(core: EditorCore): Set<number> {
   const tree = core.tree();
   const ids = treeIds(tree);
@@ -63,12 +53,13 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
     pen: new PenTool(core, ui),
   }), [core, ui]);
   const vertex = useMemo(() => new VertexTool(core, ui), [core, ui]);
+  // Every UI document change outside the canvas tools goes through `edit` (it closes a pen session first).
+  const edit = useMemo(() => makeEdit(ui, () => tools[ui.get().tool]?.finish?.()), [ui, tools]);
   const files = useMemo<FileActions>(() => {
     // A cancelled picker is silent; any other failure goes to the status line.
-    const guard = (f: () => Promise<void>) => () => {
-      tools[ui.get().tool]?.finish?.(); // toolbar buttons bypass the Viewport: close a pen session as a shortcut would
+    const guard = (f: () => Promise<void>) => () => edit(() => {
       void f().catch((e: unknown) => isAbort(e) || ui.set({ status: e instanceof Error ? e.message : String(e) }));
-    };
+    });
     return {
       open: guard(async () => {
         const f = await openFile();
@@ -103,50 +94,31 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         ui.set({ status: `Exported ${h?.name ?? name}` });
       }),
     };
-  }, [core, ui, tools]);
+  }, [core, ui, edit]);
   const actions = useMemo<Actions>(() => {
     const history = (step: () => boolean) => () => {
       step();
       pruneSelection(ui, core);
     };
-    // Structural actions take the selection without ids nested under other selected ids; an empty one is a no-op.
-    const structural = (f: (ids: number[], tree: TreeNode | null) => number[]) => () => {
-      const tree = core.tree();
-      const ids = topmost(tree, ui.get().selection);
-      if (ids.length > 0) ui.set({ selection: f(ids, tree) });
-    };
     return {
       undo: history(() => core.undo()), redo: history(() => core.redo()), ...files,
       toolRect: () => ui.set({ tool: 'rect' }), toolEllipse: () => ui.set({ tool: 'ellipse' }),
       toolPen: () => ui.set({ tool: 'pen' }),
-      group: structural((ids) => core.apply([{ op: 'group', ids }])),
-      ungroup: structural((ids, tree) => {
-        // The groups' children (read before they move) replace the groups; other ids stay selected.
-        const next = ids.flatMap((id) => {
-          const n = find(tree, id);
-          return n?.type === 'Group' ? n.children.map((c) => c.id) : [id];
-        });
-        core.apply([{ op: 'ungroup', ids }]);
-        return next;
-      }),
-      duplicate: structural((ids) => core.apply([{ op: 'duplicate', ids }])),
-      delete: structural((ids) => {
-        core.apply(ids.map((id): Command => ({ op: 'delete', id })));
-        return [];
-      }),
+      ...structuralActions(core, ui, edit),
     };
-  }, [core, ui, files]);
+  }, [core, ui, files, edit]);
 
   return (
     <div className="app">
       <Toolbar ui={ui} files={files} />
       <div className="layers">
         <LayersPanel
+          key={core.generation} // a new document starts fully expanded
           tree={tree}
           selection={selection}
           onSelect={(ids) => ui.set({ selection: ids.filter((id) => id !== tree?.id) })}
-          onRename={(id, value) => core.apply([{ op: 'set', id, key: 'name', value }])}
-          onPlace={(ids, target) => core.apply([{ op: 'place', ids, ...target }])}
+          onRename={(id, value) => edit(() => core.apply([{ op: 'set', id, key: 'name', value }]))}
+          onPlace={(ids, target) => edit(() => core.apply([{ op: 'place', ids, ...target }]))}
         />
       </div>
       <div className="canvas">
