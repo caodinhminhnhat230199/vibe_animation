@@ -1,5 +1,8 @@
 import type { Pt2, Rect } from '../core/types';
+import type { Camera } from '../store/ui';
 import { handlePoints, type Box } from '../tools/handles';
+import type { Guide } from '../tools/snap';
+import { toScreen } from './camera';
 
 const ACCENT = '#0d99ff';
 const HANDLE = 7; // px
@@ -87,4 +90,20 @@ export function drawMarquee(ctx: CanvasRenderingContext2D, [x, y, w, h]: Rect): 
   ctx.lineWidth = 1;
   ctx.strokeStyle = ACCENT;
   ctx.strokeRect(x, y, w, h);
+}
+
+/** Snap guides: 1 px `#f24822` lines, screen space, on the pixel grid. */
+export function drawGuides(ctx: CanvasRenderingContext2D, guides: Guide[], camera: Camera): void {
+  if (guides.length === 0) return;
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = '#f24822';
+  ctx.beginPath();
+  for (const g of guides) {
+    const v = g.axis === 'x';
+    const [a, b] = ([[g.at, g.from], [g.at, g.to]] as Pt2[]).map((q) => toScreen(camera, v ? q : [q[1], q[0]]));
+    const c = Math.round(v ? a[0] : a[1]) + 0.5; // crisp across the line
+    ctx.moveTo(v ? c : a[0], v ? a[1] : c);
+    ctx.lineTo(v ? c : b[0], v ? b[1] : c);
+  }
+  ctx.stroke();
 }

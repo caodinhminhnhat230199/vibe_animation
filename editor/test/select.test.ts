@@ -18,11 +18,13 @@ function setup(selection: number[] = []) {
     hit: null as number[] | null,
     found: [7] as number[],
     box: null as Bounds | null,
+    targets: [] as Rect[],
     info: { world: null, paths: [] } as PathInfo,
     hitTest: () => fake.hit,
     path: () => fake.info,
     inRect: (r: Rect) => (rects.push(r), fake.found),
     bounds: () => fake.box,
+    snapTargets: () => fake.targets,
     apply: (cmds: Command[]) => (calls.push(['apply', cmds]), []),
     begin: () => void calls.push(['begin']),
     commit: () => void calls.push(['commit']),
@@ -284,5 +286,33 @@ describe('SelectTool', () => {
     leaf.tool.dblclick(p(10, 10));
     expect(leaf.ui.get().editing).toBe(4);
     expect(leaf.sel()).toEqual([4]);
+  });
+
+  it('move_snaps_and_mod_disables', () => {
+    for (const mod of [false, true]) {
+      const t = setup([2]);
+      t.ui.set({ camera: { x: 0, y: 0, zoom: 1 } });
+      t.fake.box = B0;
+      t.fake.targets = [[0, 0, 400, 400]];
+      t.tool.down(p(60, 20, { mod }));
+      t.tool.move(p(64.4, 20, { mod }));
+      t.tool.up();
+      const [, [cmd]] = t.calls.at(-2) as [string, { matrix: number[] }[]];
+      [1, 0, 0, 1, mod ? 4.4 : 4, 0].forEach((v, i) => expect(cmd.matrix[i]).toBeCloseTo(v, 9));
+    }
+  });
+
+  it('resize_snaps_the_grabbed_edge', () => {
+    for (const mod of [false, true]) {
+      const t = setup([2]);
+      t.ui.set({ camera: { x: 0, y: 0, zoom: 1 } });
+      t.fake.box = B0;
+      t.fake.targets = [[0, 0, 400, 400], [200, 0, 50, 50]];
+      t.tool.down(p(151, 40, { mod })); // 1 px right of the e handle at (150, 40)
+      t.tool.move(p(199, 40, { mod })); // the edge lands at 198, 2 px from the target's x0
+      t.tool.up();
+      const [, [cmd]] = t.calls.at(-2) as [string, { matrix: number[] }[]];
+      (mod ? [1.48, 0, 0, 1, -24, 0] : [1.5, 0, 0, 1, -25, 0]).forEach((v, i) => expect(cmd.matrix[i]).toBeCloseTo(v, 9));
+    }
   });
 });

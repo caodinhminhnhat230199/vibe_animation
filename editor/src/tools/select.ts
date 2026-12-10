@@ -3,11 +3,12 @@ import { EditorError, type Matrix, type Pt2, type Rect } from '../core/types';
 import type { Store } from '../store/store';
 import type { Camera, UiState } from '../store/ui';
 import { toArtboard, toScreen } from '../viewport/camera';
-import { drawMarquee, drawSelection } from '../viewport/overlay';
-import { insideBox, pickHandle, resizeMatrix, rotateMatrix, translate, type Box, type Handle } from './handles';
+import { drawGuides, drawMarquee, drawSelection } from '../viewport/overlay';
+import { handlePoints, insideBox, pickHandle, resizeMatrix, rotateMatrix, translate, type Box, type Handle } from './handles';
+import { snapBox, snapPoint, type Guide } from './snap';
 import type { KeyIn, PointerIn, Tool } from './tool';
 
-type Core = Pick<EditorCore, 'hitTest' | 'inRect' | 'bounds' | 'path' | 'apply' | 'begin' | 'commit' | 'rollback'>;
+type Core = Pick<EditorCore, 'hitTest' | 'inRect' | 'bounds' | 'path' | 'snapTargets' | 'apply' | 'begin' | 'commit' | 'rollback'>;
 
 type Drag =
   | { kind: 'move'; ids: number[] }
@@ -23,6 +24,7 @@ interface Gesture {
   toggle?: number; // a ⇧-press on a selected object: deselected on a click, kept for a drag
   open: boolean; // a transaction is open
   last?: Matrix; // the last matrix that applied
+  snap?: { targets: Rect[]; start: Rect | null }; // read once when a move or resize drag starts
 }
 
 const NUDGE = new Map<string, Pt2>([['ArrowLeft', [-1, 0]], ['ArrowRight', [1, 0]], ['ArrowUp', [0, -1]], ['ArrowDown', [0, 1]]]);
@@ -37,6 +39,7 @@ export class SelectTool implements Tool {
   readonly #ui: Store<UiState>;
   #g: Gesture | null = null;
   #marquee: Rect | null = null;
+  #guides: Guide[] = [];
 
   constructor(core: Core, ui: Store<UiState>) {
     this.#core = core;
@@ -96,16 +99,41 @@ export class SelectTool implements Tool {
     const g = this.#g;
     if (!g) return;
     if (!g.started && Math.hypot(p.x - g.screen[0], p.y - g.screen[1]) < 3) return;
+    const d = g.drag;
+    if (!g.started && (d.kind === 'move' || d.kind === 'resize')) {
+      g.snap = { targets: this.#core.snapTargets(d.ids), start: this.#core.bounds(d.ids)?.aabb ?? null };
+    }
     g.started = true;
     const { camera } = this.#ui.get();
-    const to = toArtboard(camera, [p.x, p.y]);
-    const d = g.drag;
+    let to = toArtboard(camera, [p.x, p.y]);
     if (d.kind === 'marquee') return this.#marqueeTo(g.from, to, p, camera, d.base);
     let [dx, dy] = [to[0] - g.from[0], to[1] - g.from[1]];
-    if (p.shift) [dx, dy] = Math.abs(dx) < Math.abs(dy) ? [0, dy] : [dx, 0]; // axis lock
+    const lock = !p.shift ? null : Math.abs(dx) < Math.abs(dy) ? 'x' : 'y'; // the axis ⇧ holds still
+    if (lock) [dx, dy] = lock === 'x' ? [0, dy] : [dx, 0];
+    this.#guides = [];
+    const snap = p.mod ? undefined : g.snap;
+    const t = 4 / camera.zoom;
+    let from = g.from;
+    if (d.kind === 'move' && snap?.start) {
+      const [x, y, w, h] = snap.start;
+      const s = snapBox([x + dx, y + dy, w, h], snap.targets, t);
+      if (lock !== 'x') dx += s.dx;
+      if (lock !== 'y') dy += s.dy;
+      this.#guides = s.guides.filter((gd) => gd.axis !== lock);
+    } else if (d.kind === 'resize') {
+      // The grabbed handle moves by the pointer's delta, so the box edge (not the pointer) is what snaps.
+      from = handlePoints(d.box)[d.handle];
+      to = [from[0] + to[0] - g.from[0], from[1] + to[1] - g.from[1]];
+      if (snap && d.box[0][1] === d.box[1][1] && d.box[0][0] === d.box[3][0]) {
+        const s = snapPoint(to, snap.targets, t);
+        to = s.p;
+        const only = d.handle === 'e' || d.handle === 'w' ? 'x' : d.handle === 'n' || d.handle === 's' ? 'y' : null;
+        this.#guides = s.guides.filter((gd) => !only || gd.axis === only);
+      }
+    }
     const matrix =
       d.kind === 'move' ? translate(dx, dy)
-      : d.kind === 'resize' ? resizeMatrix(d.box, d.handle, g.from, to, { proportional: p.shift, fromCenter: p.alt })
+      : d.kind === 'resize' ? resizeMatrix(d.box, d.handle, from, to, { proportional: p.shift, fromCenter: p.alt })
       : rotateMatrix(d.box, g.from, to, p.shift);
     if (!matrix.every(Number.isFinite)) return; // keep the last valid pose
     if (g.open) this.#core.rollback();
@@ -133,6 +161,7 @@ export class SelectTool implements Tool {
     const g = this.#g;
     this.#g = null;
     this.#marquee = null;
+    this.#guides = [];
     return g;
   }
 
@@ -201,5 +230,6 @@ export class SelectTool implements Tool {
     const box = this.#box();
     if (box) drawSelection(ctx, box.map((c) => toScreen(camera, c)) as Box);
     if (this.#marquee) drawMarquee(ctx, this.#marquee);
+    drawGuides(ctx, this.#guides, camera);
   }
 }

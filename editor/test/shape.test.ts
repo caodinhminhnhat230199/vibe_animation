@@ -15,6 +15,7 @@ function setup(board = true) {
     begin: () => void calls.push(['begin']),
     commit: () => void calls.push(['commit']),
     rollback: () => void calls.push(['rollback']),
+    snapTargets: () => [],
   };
   const ui = createStore<UiState>({ ...initialUi, tool: 'rect', camera: { x: 0, y: 0, zoom: 2 } });
   return { calls, ui, tool: new ShapeTool(core, ui, 'rect') };
@@ -89,5 +90,25 @@ describe('ShapeTool', () => {
     t.tool.up();
     expect(t.calls).toEqual([]);
     expect(t.ui.get().tool).toBe('rect');
+  });
+
+  it('creation_snaps_to_pixels', () => {
+    const t = setup();
+    t.tool.down(p(21, 21));
+    t.tool.move(p(221, 121));
+    t.tool.up();
+    expect(t.calls).toEqual([['begin'], add([11, 11, 100, 50]), ['commit']]);
+  });
+
+  it('a_drag_back_to_zero_area_creates_nothing', () => {
+    const t = setup();
+    t.tool.down(p(20, 20));
+    t.tool.move(p(60, 40));
+    t.tool.move(p(60, 20)); // zero height
+    t.tool.move(p(20, 20)); // back at the start
+    t.tool.up();
+    expect(t.calls).toEqual([['begin'], add([10, 10, 20, 10]), ['rollback']]);
+    expect(t.ui.get().tool).toBe('rect');
+    expect(t.ui.get().selection).toEqual([]);
   });
 });
