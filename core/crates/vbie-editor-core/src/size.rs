@@ -1,11 +1,11 @@
 //! `setSize` (Call 10): resizes the displayed `bounds` obb of the nodes.
 
-use crate::command::{Command, Key, existing};
+use crate::command::{Command, Key};
 use crate::compound::Expansion;
 use crate::doc::float_or_default as float;
 use crate::inspect::{GEOMETRY, kids};
 use crate::query::measure;
-use crate::transform::{inverse, mul};
+use crate::transform::{inverse, mul, roots};
 use crate::{EditDocument, EditError};
 use serde_json::json;
 use std::collections::HashSet;
@@ -14,8 +14,8 @@ use vbie_schema::{props, types};
 
 const PARAMETRIC: &[u16] = &[types::RECT, types::ELLIPSE, types::POLYGON, types::STAR];
 
-/// One Shape whose only geometry is parametric: that geometry's `width`/`height` scale and
-/// the Shape moves so obb corner 0 stays put. Otherwise: a `transform` scaling along the obb
+/// One Shape whose only geometry is parametric, measured in its own (invertible) world:
+/// that geometry's `width`/`height` scale and the Shape moves so obb corner 0 stays put. Otherwise: a `transform` scaling along the obb
 /// axes about corner 0. An omitted side, or a zero obb side, keeps factor 1.
 pub(crate) fn expand(
     doc: &EditDocument,
@@ -33,9 +33,7 @@ pub(crate) fn expand(
             _ => {}
         }
     }
-    for &id in ids {
-        existing(doc, id)?;
-    }
+    roots(doc, ids)?; // only checks: every id is a Group, Shape or Image
     let set: HashSet<u32> = ids.iter().copied().collect();
     let single = (ids.len() == 1).then(|| ids[0]);
     let m = match measure(doc, nodes, &set, single) {
@@ -50,7 +48,11 @@ pub(crate) fn expand(
     let (kx, ky) = (factor(width, ow), factor(height, oh));
     let [a, b, c, d, ..] = m.frame.0.map(f64::from);
     let [x0, y0, ..] = m.local.map(f64::from);
-    let shape = single.filter(|&id| doc.get(id).is_some_and(|o| o.type_key == types::SHAPE));
+    // Case 1 needs the obb in the Shape's own space: a singular world falls back to an
+    // artboard-space frame, so it takes case 2.
+    let own = |id| nodes.iter().any(|n| n.id == id && n.world == m.frame);
+    let shape =
+        single.filter(|&id| doc.get(id).is_some_and(|o| o.type_key == types::SHAPE) && own(id));
     let geometry = shape.map(|id| kids(doc, id, GEOMETRY));
     if let (Some(id), Some([g])) = (shape, geometry.as_deref())
         && PARAMETRIC.contains(&g.type_key)

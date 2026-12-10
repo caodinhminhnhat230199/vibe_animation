@@ -174,7 +174,18 @@ fn set_size_scales_parametric_geometry() {
     assert_close(&prop(&mut b, 3, "height"), json!(50));
     assert!(b.undo().unwrap());
     assert_close(&prop(&mut b, 3, "width"), json!(100));
+    assert_close(&prop(&mut b, 2, "x"), json!(100));
+    assert_close(&prop(&mut b, 2, "y"), json!(40));
     assert!(!b.can_undo());
+}
+
+#[test]
+fn set_size_of_a_singular_shape_scales_its_transform() {
+    let mut b = open("bounce");
+    run(&mut b, r#"[{"op":"set","id":2,"key":"scaleX","value":0}]"#).unwrap();
+    run(&mut b, r#"[{"op":"setSize","ids":[2],"height":100}]"#).unwrap();
+    assert_close(&prop(&mut b, 3, "height"), json!(50));
+    assert_close(&aabb(&mut b, "[2]"), json!([100, 15, 0, 100]));
 }
 
 #[test]
@@ -210,6 +221,8 @@ fn set_size_rejects_bad_sizes() {
     assert!(!b.can_undo());
     let e = run(&mut b, r#"[{"op":"setSize","ids":[99],"width":5}]"#).unwrap_err();
     assert_eq!(e.code(), "unknownId");
+    let e = run(&mut b, r#"[{"op":"setSize","ids":[4],"width":5}]"#).unwrap_err();
+    assert_eq!(e, EditError::NotTransformable(4));
 }
 
 #[test]
@@ -223,6 +236,13 @@ fn hit_test_and_in_rect_are_clipped_to_the_artboard() {
     assert_eq!(hit(&mut e, -30.0, -30.0), Value::Null);
     assert_eq!(hit(&mut e, -10.0, -10.0), Value::Null);
     assert_eq!(hit(&mut e, 10.0, 10.0), json!([6]));
+    run(
+        &mut e,
+        r#"[{"op":"addShape","parentId":1,"kind":"rect","rect":[380,0,40,40]}]"#,
+    )
+    .unwrap();
+    assert_eq!(hit(&mut e, 400.0, 20.0), json!([10]));
+    assert_eq!(hit(&mut e, 400.5, 20.0), Value::Null);
     let in_rect = |e: &mut Editor, r: &str| q(e, &format!(r#"{{"query":"inRect","rect":{r}}}"#));
     assert_eq!(in_rect(&mut e, "[-60, -60, 55, 55]"), json!([]));
     assert_eq!(in_rect(&mut e, "[5, 5, 5, 5]"), json!([6]));

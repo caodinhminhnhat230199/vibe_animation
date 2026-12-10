@@ -19,11 +19,17 @@ const wasmUrl = join(import.meta.dirname, '../src/wasm/vbie_editor_wasm_bg.wasm'
 const built = existsSync(wasmUrl);
 
 describe.skipIf(!built && !process.env.CI)('App', () => {
-  afterEach(cleanup);
+  let core: EditorCore | undefined;
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    core?.free();
+    core = undefined;
+  });
 
   it('sets_a_fresh_clip_source_for_the_new_document_and_after_open', async () => {
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
-    const core = await EditorCore.create(readFileSync(wasmUrl));
+    core = await EditorCore.create(readFileSync(wasmUrl));
     const tag = vi.spyOn(core, 'setClipSource');
     render(<App core={core} ui={createStore(initialUi)} />);
     expect(tag).toHaveBeenCalledOnce();
@@ -32,7 +38,5 @@ describe.skipIf(!built && !process.env.CI)('App', () => {
     const [[first], [second]] = tag.mock.calls;
     expect(second).not.toBe(first);
     expect(core.copy([2]).source).toBe(second);
-    vi.unstubAllGlobals();
-    core.free();
   });
 });
