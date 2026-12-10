@@ -2,7 +2,7 @@
 export interface FileEnv {
   showOpenFilePicker?: (o?: object) => Promise<FileSystemFileHandle[]>;
   showSaveFilePicker?: (o?: object) => Promise<FileSystemFileHandle>;
-  pickFile(): Promise<File | null>; // <input type=file accept=".vbie,.json">
+  pickFile(accept: string): Promise<File | null>; // <input type=file accept=…>
   download(blob: Blob, name: string): void; // <a download>
 }
 
@@ -16,11 +16,11 @@ export const browserEnv: FileEnv = {
   get showSaveFilePicker() {
     return pickers().showSaveFilePicker?.bind(globalThis);
   },
-  pickFile: () =>
+  pickFile: (accept) =>
     new Promise((resolve) => {
       const input = document.createElement('input');
       input.type = 'file';
-      input.accept = '.vbie,.json';
+      input.accept = accept;
       input.onchange = () => resolve(input.files?.[0] ?? null);
       input.oncancel = () => resolve(null);
       input.click();
@@ -40,14 +40,17 @@ export interface OpenedFile { name: string; bytes: Uint8Array; handle?: FileSyst
 
 export const isAbort = (e: unknown) => e instanceof DOMException && e.name === 'AbortError';
 
-const OPEN_TYPES = [{ description: 'vbie file', accept: { 'application/json': ['.json'], 'application/octet-stream': ['.vbie'] } }];
+const OPEN = {
+  vbie: { accept: '.vbie,.json', types: [{ description: 'vbie file', accept: { 'application/json': ['.json'], 'application/octet-stream': ['.vbie'] } }] },
+  svg: { accept: '.svg', types: [{ description: 'SVG', accept: { 'image/svg+xml': ['.svg'] } }] },
+};
 
 /** The picker when present, else a file input. A dismissed picker is null. */
-export async function openFile(env: FileEnv = browserEnv): Promise<OpenedFile | null> {
+export async function openFile(env: FileEnv = browserEnv, kind: 'vbie' | 'svg' = 'vbie'): Promise<OpenedFile | null> {
   if (env.showOpenFilePicker) {
     let handle: FileSystemFileHandle;
     try {
-      [handle] = await env.showOpenFilePicker({ types: OPEN_TYPES });
+      [handle] = await env.showOpenFilePicker({ types: OPEN[kind].types });
     } catch (e) {
       if (isAbort(e)) return null;
       throw e;
@@ -55,7 +58,7 @@ export async function openFile(env: FileEnv = browserEnv): Promise<OpenedFile | 
     const file = await handle.getFile();
     return { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()), handle };
   }
-  const file = await env.pickFile();
+  const file = await env.pickFile(OPEN[kind].accept);
   return file && { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) };
 }
 

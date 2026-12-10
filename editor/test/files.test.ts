@@ -67,4 +67,15 @@ describe('openFile', () => {
     expect(await openFile(aborted)).toBeNull();
     expect(await openFile(env())).toBeNull(); // the input was dismissed
   });
+
+  it('open_svg_uses_svg_accept', async () => {
+    const input = env();
+    await openFile(input, 'svg');
+    expect(input.pickFile).toHaveBeenCalledWith('.svg');
+    await openFile(input);
+    expect(input.pickFile).toHaveBeenLastCalledWith('.vbie,.json');
+    const picker = vi.fn(async () => Promise.reject(new DOMException('', 'AbortError')));
+    await openFile(env({ showOpenFilePicker: picker }), 'svg');
+    expect(picker).toHaveBeenCalledWith({ types: [{ description: 'SVG', accept: { 'image/svg+xml': ['.svg'] } }] });
+  });
 });

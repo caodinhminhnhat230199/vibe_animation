@@ -1,0 +1,81 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Command, ShapeInfo, StrokeInfo } from '../src/core/types';
+import { EffectsSection } from '../src/panels/EffectsSection';
+import { LiveEdit } from '../src/panels/live';
+import { newDash, newTrim } from '../src/panels/paint';
+
+const STROKE: StrokeInfo = {
+  id: 9, index: 2, thickness: 2, cap: 'butt', join: 'miter', miterLimit: 4,
+  paint: { id: 10, type: 'SolidColor', color: '#FF000000' }, trim: null, dash: null,
+};
+const INFO: ShapeInfo = { box: [-50, -25, 50, 25], geometry: [{ id: 3, type: 'Ellipse' }], fills: [], strokes: [STROKE] };
+const EFFECTS: ShapeInfo = {
+  ...INFO,
+  strokes: [{
+    ...STROKE,
+    trim: { id: 11, start: 0, end: 0.6, offset: 0.5, mode: 'sequential' },
+    dash: { id: 12, offset: 0, segments: [{ id: 13, length: 20 }, { id: 14, length: 10 }] },
+  }],
+};
+
+function setup(info: ShapeInfo) {
+  const core = { apply: vi.fn((cmds: Command[]) => cmds.map(() => 0)), begin: vi.fn(), commit: vi.fn(), rollback: vi.fn() };
+  const finish = vi.fn();
+  const edit = (run: () => void) => (finish(), run());
+  render(<EffectsSection live={new LiveEdit(core)} edit={edit} info={info} />);
+  return { core, finish };
+}
+
+const type = (name: string, group: string, text: string) => {
+  const input = screen.getByRole('group', { name: group }).querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)!;
+  fireEvent.change(input, { target: { value: text } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+};
+
+describe('EffectsSection', () => {
+  afterEach(cleanup);
+
+  it('adds_trim_and_dash', () => {
+    const { core, finish } = setup(INFO);
+    fireEvent.click(screen.getByRole('button', { name: 'Add trim path' }));
+    expect(core.apply).toHaveBeenLastCalledWith([newTrim(9)]);
+    fireEvent.click(screen.getByRole('button', { name: 'Add dash' }));
+    expect(core.apply).toHaveBeenLastCalledWith([newDash(9)]);
+    expect(finish).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('group', { name: 'Trim path' })).toBeNull();
+  });
+
+  it('edits_trim_and_dash', () => {
+    const { core } = setup(EFFECTS);
+    const trim = screen.getByRole('group', { name: 'Trim path' });
+    expect(trim.querySelector<HTMLInputElement>('input[aria-label="Offset"]')!.value).toBe('50%');
+    type('End', 'Trim path', '30');
+    expect(core.apply).toHaveBeenLastCalledWith([{ op: 'set', id: 11, key: 'end', value: 0.3 }]);
+    fireEvent.change(trim.querySelector('select')!, { target: { value: 'synchronized' } });
+    expect(core.apply).toHaveBeenLastCalledWith([{ op: 'set', id: 11, key: 'mode', value: 'synchronized' }]);
+    type('Gap', 'Dash', '5');
+    expect(core.apply).toHaveBeenLastCalledWith([{ op: 'set', id: 14, key: 'length', value: 5 }]);
+    type('Dash', 'Dash', '-4'); // min 0
+    expect(core.apply).toHaveBeenLastCalledWith([{ op: 'set', id: 13, key: 'length', value: 0 }]);
+    type('Offset', 'Dash', '-3'); // offset may be negative
+    expect(core.apply).toHaveBeenLastCalledWith([{ op: 'set', id: 12, key: 'offset', value: -3 }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove trim path' }));
+    expect(core.apply).toHaveBeenLastCalledWith([{ op: 'delete', id: 11 }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove dash' }));
+    expect(core.apply).toHaveBeenLastCalledWith([{ op: 'delete', id: 12 }]);
+  });
+
+  it('gap_hidden_with_one_segment', () => {
+    setup({ ...INFO, strokes: [{ ...STROKE, dash: { id: 12, offset: 0, segments: [{ id: 13, length: 20 }] } }] });
+    const dash = screen.getByRole('group', { name: 'Dash' });
+    expect(dash.querySelector('input[aria-label="Dash"]')).not.toBeNull();
+    expect(dash.querySelector('input[aria-label="Gap"]')).toBeNull();
+  });
+
+  it('hidden_without_a_stroke', () => {
+    setup({ ...INFO, strokes: [] });
+    expect(screen.queryByText('Trim path')).toBeNull();
+  });
+});

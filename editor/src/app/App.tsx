@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { EditorCore } from '../core/editor-core';
-import { EditorError, treeIds } from '../core/types';
+import { EditorError, treeIds, type Pt2 } from '../core/types';
+import { clipText, importMessage, MAX_SVG_BYTES, readClip } from '../io/clipboard';
 import { exportName, isAbort, openFile, saveFile, saveName, SOURCE_TYPES } from '../io/files';
 import { restoreView } from '../io/view';
 import { DesignPanel } from '../panels/DesignPanel';
@@ -12,9 +13,10 @@ import { PenTool } from '../tools/pen';
 import { ShapeTool } from '../tools/shape';
 import type { Tool } from '../tools/tool';
 import { VertexTool } from '../tools/vertex';
-import { Viewport, type Actions } from '../viewport/Viewport';
+import { editable, Viewport, type Actions } from '../viewport/Viewport';
 import { makeEdit, structuralActions } from './edit';
-import { pruneSelection, watchEditing } from './selection';
+import { pruneSelection, topmost, watchEditing } from './selection';
+import { Toast } from './Toast';
 import { Toolbar, type FileActions } from './Toolbar';
 
 /** Selectable ids: the tree without its artboard (not transformable). */
@@ -54,6 +56,27 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   const vertex = useMemo(() => new VertexTool(core, ui), [core, ui]);
   // Every UI document change outside the canvas tools goes through `edit` (it closes a pen session first).
   const edit = useMemo(() => makeEdit(ui, () => tools[ui.get().tool]?.finish?.()), [ui, tools]);
+  const toastTimer = useRef(0);
+  useEffect(() => () => clearTimeout(toastTimer.current), []);
+  /** Imports SVG text as one undo step, selects it and reports in a toast; a bad SVG's error goes to the toast too. */
+  const importText = useMemo(() => {
+    const toast = (text: string) => {
+      clearTimeout(toastTimer.current); // a newer toast restarts the 4 s
+      ui.set({ toast: text });
+      toastTimer.current = window.setTimeout(() => ui.set({ toast: '' }), 4000);
+    };
+    return (svg: string, name: string, at?: Pt2) => edit(() => {
+      if (svg.length > MAX_SVG_BYTES) return toast('the file is over 16 MiB'); // the core would refuse it after the copy
+      try {
+        const { id, report } = core.importSvg(svg, name, at);
+        ui.set({ selection: [id] });
+        toast(importMessage(report));
+      } catch (e) {
+        if (!(e instanceof EditorError)) throw e;
+        toast(e.message);
+      }
+    });
+  }, [core, ui, edit]);
   const files = useMemo<FileActions>(() => {
     // A cancelled picker is silent; any other failure goes to the status line.
     const guard = (f: () => Promise<void>) => () => edit(() => {
@@ -86,6 +109,10 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         const saved = h?.name ?? name;
         ui.set({ fileName: saved, status: `Saved ${saved}` });
       }),
+      importSvg: guard(async () => {
+        const f = await openFile(undefined, 'svg');
+        if (f) importText(new TextDecoder().decode(f.bytes), f.name.replace(/\.svg$/i, ''));
+      }),
       export: guard(async () => {
         const name = exportName(ui.get().fileName);
         const bytes = core.exportBinary() as Uint8Array<ArrayBuffer>; // wasm-bindgen copies into a fresh ArrayBuffer
@@ -93,7 +120,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         ui.set({ status: `Exported ${h?.name ?? name}` });
       }),
     };
-  }, [core, ui, edit]);
+  }, [core, ui, edit, importText]);
   const actions = useMemo<Actions>(() => {
     const history = (step: () => boolean) => () => {
       step();
@@ -106,6 +133,47 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
       ...structuralActions(core, ui, edit),
     };
   }, [core, ui, files, edit]);
+
+  // ⌘C/⌘V through the DOM clipboard events (Call 22); a focused field keeps the browser's own text copy/paste.
+  useEffect(() => {
+    const ac = new AbortController();
+    const report = (e: unknown) => ui.set({ status: e instanceof Error ? e.message : String(e) }); // never throw from a key
+    window.addEventListener('copy', (e) => {
+      if (editable(e.target) || !e.clipboardData) return;
+      try {
+        edit(() => {
+          pruneSelection(ui, core); // an undo may have removed some
+          const ids = topmost(core.tree(), ui.get().selection);
+          if (ids.length === 0) return;
+          e.clipboardData?.setData('text/plain', clipText(core.copy(ids)));
+          e.preventDefault();
+        });
+      } catch (err) {
+        report(err);
+      }
+    }, { signal: ac.signal });
+    window.addEventListener('paste', (e) => {
+      if (editable(e.target) || !e.clipboardData) return;
+      const clip = readClip(e.clipboardData.getData('text/plain'));
+      if (!clip) return; // not ours: ignored
+      e.preventDefault();
+      try {
+        if (clip.kind === 'svg') return importText(clip.svg, 'SVG');
+        edit(() => {
+          const board = core.artboard();
+          if (board) ui.set({ selection: core.apply([{ op: 'paste', parentId: board.id, objects: clip.objects, source: clip.source }]) });
+        });
+      } catch (err) {
+        report(err);
+      }
+    }, { signal: ac.signal });
+    return () => ac.abort();
+  }, [core, ui, edit, importText]);
+  const drop = (files: File[], at: Pt2) => {
+    for (const f of files.filter((f) => /\.svg$/i.test(f.name) || f.type === 'image/svg+xml')) {
+      void f.text().then((svg) => importText(svg, f.name.replace(/\.svg$/i, ''), at)).catch((e: unknown) => ui.set({ status: String(e) }));
+    }
+  };
 
   return (
     <div className="app">
@@ -121,7 +189,8 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         />
       </div>
       <div className="canvas">
-        <Viewport core={core} ui={ui} tool={tool === 'select' && editing !== null ? vertex : tools[tool] ?? null} actions={actions} />
+        <Viewport core={core} ui={ui} tool={tool === 'select' && editing !== null ? vertex : tools[tool] ?? null} actions={actions} onDropFiles={drop} />
+        <Toast ui={ui} />
       </div>
       <div className="design">
         <DesignPanel core={core} selection={live} revision={revision} edit={edit} />

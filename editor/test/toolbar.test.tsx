@@ -5,7 +5,7 @@ import { Toolbar } from '../src/app/Toolbar';
 import { createStore } from '../src/store/store';
 import { initialUi } from '../src/store/ui';
 
-const files = { open() {}, save() {}, export() {} };
+const files = { open() {}, save() {}, export() {}, importSvg() {} };
 
 describe('Toolbar', () => {
   afterEach(cleanup);

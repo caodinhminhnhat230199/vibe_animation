@@ -5,6 +5,7 @@ import type { Bounds, Command, JsonValue, Matrix, PropInfo, ShapeInfo } from '..
 import { designFields, positionMatrix, rotationMatrix } from './design';
 import { LiveEdit, type Phase } from './live';
 import { NumberField, type Relative } from './NumberField';
+import { EffectsSection } from './EffectsSection';
 import { PaintSection } from './PaintSection';
 
 export type DesignCore = Pick<EditorCore, 'bounds' | 'props' | 'shape' | 'apply' | 'begin' | 'commit' | 'rollback'>;
@@ -101,6 +102,7 @@ export function DesignPanel({ core, selection, revision, edit }: { core: DesignC
         </label>
       )}
       {shape && <PaintSection live={live} edit={edit} info={shape} shapeId={ids[0]} />}
+      {shape && <EffectsSection live={live} edit={edit} info={shape} />}
     </div>
   );
 }

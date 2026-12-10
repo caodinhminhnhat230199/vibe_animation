@@ -18,7 +18,7 @@ function ToolButton({ ui, tool, b }: { ui: Store<UiState>; tool: ToolName; b: Bu
   );
 }
 
-export interface FileActions { open(): void; save(): void; export(): void }
+export interface FileActions { open(): void; save(): void; export(): void; importSvg(): void }
 
 export function Toolbar({ ui, files }: { ui: Store<UiState>; files: FileActions }) {
   const tool = useStore(ui, (s) => s.tool);
@@ -45,6 +45,7 @@ export function Toolbar({ ui, files }: { ui: Store<UiState>; files: FileActions 
       <button title="Open (⌘O)" onClick={files.open}>Open</button>
       <button title="Save (⌘S)" onClick={files.save}>Save</button>
       <button title="Export .vbie (⇧⌘E)" onClick={files.export}>Export</button>
+      <button title="Import SVG (⇧⌘K)" onClick={files.importSvg}>Import SVG</button>
     </div>
   );
 }

@@ -3,12 +3,12 @@ import { useEffect, useRef } from 'react';
 import { pruneSelection } from '../app/selection';
 import { allowedWhileDragging, shortcut, type Action } from '../app/shortcuts';
 import type { EditorCore } from '../core/editor-core';
-import type { ArtboardInfo } from '../core/types';
+import type { ArtboardInfo, Pt2 } from '../core/types';
 import type { Store } from '../store/store';
 import type { UiState } from '../store/ui';
 import { HandTool } from '../tools/hand';
 import type { PointerIn, Tool } from '../tools/tool';
-import { wheel, zoom100, zoomToRect } from './camera';
+import { toArtboard, wheel, zoom100, zoomToRect } from './camera';
 import { watchDpr } from './dpr';
 import { renderFrame } from './render';
 
@@ -25,7 +25,7 @@ function decodeNow(bytes: Uint8Array): Command[] {
 export type Actions = Partial<Record<Action, () => void>>;
 
 /** Typing in a field must not trigger shortcuts, Space panning or tool keys. */
-const editable = (t: EventTarget | null) =>
+export const editable = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.isContentEditable || t.matches('input, textarea, select'));
 
 /**
@@ -33,17 +33,22 @@ const editable = (t: EventTarget | null) =>
  * While a pointer drag is active only camera shortcuts run; a drag that loses its pointer-up is cancelled.
  * A multi-gesture session (pen) is finished before any non-camera action, on a tool change and on unmount.
  */
-export function Viewport({ core, ui, tool, actions: appActions }: { core: EditorCore; ui: Store<UiState>; tool: Tool | null; actions?: Actions }) {
+export function Viewport({ core, ui, tool, actions: appActions, onDropFiles }: {
+  core: EditorCore; ui: Store<UiState>; tool: Tool | null; actions?: Actions;
+  onDropFiles?: (files: File[], at: Pt2) => void; // `at`: the drop point in artboard units
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
   const toolRef = useRef(tool);
   const actionsRef = useRef(appActions);
+  const dropRef = useRef(onDropFiles);
   useEffect(() => {
     toolRef.current = tool;
     return () => tool?.finish?.(); // on a tool change (the previous tool) and on unmount: no open session is left
   }, [tool]);
   useEffect(() => {
     actionsRef.current = appActions;
-  }, [appActions]);
+    dropRef.current = onDropFiles;
+  }, [appActions, onDropFiles]);
 
   useEffect(() => {
     const canvas = ref.current;
@@ -173,6 +178,15 @@ export function Viewport({ core, ui, tool, actions: appActions }: { core: Editor
       } finally {
         after(t);
       }
+    });
+    // Files dragged in: accept the drop (else the browser opens the file) and hand them over at the artboard point.
+    const files = (e: DragEvent) => e.dataTransfer?.types.includes('Files') ?? false;
+    on(canvas, 'dragover', (e) => files(e) && e.preventDefault());
+    on(canvas, 'drop', (e) => {
+      if (!files(e)) return;
+      e.preventDefault();
+      const p = pointer(e);
+      dropRef.current?.([...(e.dataTransfer?.files ?? [])], toArtboard(ui.get().camera, [p.x, p.y]));
     });
     on(canvas, 'contextmenu', (e) => e.preventDefault()); // macOS Ctrl+click would swallow the pointer-up
     on(canvas, 'wheel', (e) => {

@@ -9,11 +9,11 @@ const TYPES: [PaintInfo['type'], string][] = [['SolidColor', 'Solid'], ['LinearG
 const CAPS = ['butt', 'round', 'square'];
 const JOINS = ['miter', 'round', 'bevel'];
 
-type Change = (build: () => Command[], phase: Phase) => void;
+export type Change = (build: () => Command[], phase: Phase) => void;
 const set = (id: number, key: string, value: JsonValue): Command[] => [{ op: 'set', id, key, value }];
 
 /** A `<select>` that commits through `pick` and then blurs, so the next letter key reaches the shortcuts. */
-function Select({ label, value, options, pick }: { label: string; value: string; options: [string, string][]; pick(v: string): void }) {
+export function Select({ label, value, options, pick }: { label: string; value: string; options: [string, string][]; pick(v: string): void }) {
   return (
     <select
       aria-label={label} value={value}
