@@ -47,11 +47,16 @@ export class PenTool implements Tool {
     s.created = this.#core.apply([{ op: 'addPath', parentId: s.parentId, vertices: s.vertices, closed }])[0] ?? null;
   }
 
+  /** `p` (screen) is within CLOSE px of vertex `i` (negative counts from the end). */
+  #near(p: Pt2, i: number): boolean {
+    const v = this.#s?.vertices.at(i);
+    if (!v) return false;
+    const [vx, vy] = toScreen(this.#ui.get().camera, [v.x, v.y]);
+    return Math.hypot(p[0] - vx, p[1] - vy) <= CLOSE;
+  }
+
   #nearFirst(p: Pt2): boolean {
-    const s = this.#s;
-    if (!s || s.vertices.length < 2) return false;
-    const [fx, fy] = toScreen(this.#ui.get().camera, [s.vertices[0].x, s.vertices[0].y]);
-    return Math.hypot(p[0] - fx, p[1] - fy) <= CLOSE;
+    return (this.#s?.vertices.length ?? 0) >= 2 && this.#near(p, 0);
   }
 
   down(p: PointerIn): void {
@@ -61,6 +66,7 @@ export class PenTool implements Tool {
       this.#preview(true);
       return this.finish();
     }
+    if (this.#near([p.x, p.y], -1)) return; // a double-click or re-click on the last vertex adds no duplicate
     if (!this.#s) {
       const board = this.#core.artboard();
       if (!board) return;

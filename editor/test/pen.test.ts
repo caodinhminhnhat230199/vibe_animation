@@ -8,7 +8,7 @@ const p = (x: number, y: number, down = true) => ({ x, y, shift: false, alt: fal
 const key = (k: string) => ({ key: k, code: k, shift: false, alt: false, mod: false });
 
 /** Records begin/apply/commit/rollback in order; apply creates id 7 in artboard 1. Camera zoom 1 at 0, 0. */
-function setup(board = true) {
+function setup(board = true, zoom = 1) {
   const calls: unknown[][] = [];
   const core = {
     artboard: () => (board ? { id: 1, name: 'A', width: 400, height: 300 } : null),
@@ -17,7 +17,7 @@ function setup(board = true) {
     commit: () => void calls.push(['commit']),
     rollback: () => void calls.push(['rollback']),
   };
-  const ui = createStore<UiState>({ ...initialUi, tool: 'pen', camera: { x: 0, y: 0, zoom: 1 } });
+  const ui = createStore<UiState>({ ...initialUi, tool: 'pen', camera: { x: 0, y: 0, zoom } });
   const tool = new PenTool(core, ui);
   const click = (x: number, y: number) => (tool.down(p(x, y)), tool.up());
   return { calls, ui, tool, click };
@@ -105,5 +105,28 @@ describe('PenTool', () => {
     t.click(110, 10);
     expect(t.tool.key(key('Enter'))).toBe(false);
     expect(t.calls).toEqual([]);
+  });
+
+  it('click_on_the_last_vertex_adds_nothing', () => {
+    const t = setup();
+    t.click(10, 10);
+    t.click(11, 10); // a double-click
+    expect(t.tool.key(key('Enter'))).toBe(true);
+    expect(t.calls).toEqual([]);
+    expect(t.ui.get().tool).toBe('select');
+  });
+
+  it('measures_screen_px_at_zoom_2', () => {
+    const t = setup(true, 2);
+    t.click(20, 20);
+    t.click(220, 20);
+    expect(lastApply(t.calls)).toEqual(path([{ x: 10, y: 10 }, { x: 110, y: 10 }]));
+    t.tool.down(p(32, 20)); // 12 screen px (6 artboard px) from the first vertex: no close
+    t.tool.move(p(72, 60)); // a 40 screen px drag
+    t.tool.up();
+    expect(lastApply(t.calls)).toEqual(
+      path([{ x: 10, y: 10 }, { x: 110, y: 10 }, { x: 16, y: 10, inX: -20, inY: -20, outX: 20, outY: 20 }]),
+    );
+    expect(t.calls.filter((c) => c[0] === 'commit')).toEqual([]);
   });
 });
