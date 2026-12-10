@@ -1,5 +1,6 @@
 import { browserHost, decode, DecodeError, Replayer, type Command } from '@vbie/web/render';
 import { useEffect, useRef } from 'react';
+import { pruneSelection } from '../app/selection';
 import { shortcut, type Action } from '../app/shortcuts';
 import type { EditorCore } from '../core/editor-core';
 import type { ArtboardInfo } from '../core/types';
@@ -21,6 +22,10 @@ function decodeNow(bytes: Uint8Array): Command[] {
 }
 
 export type Actions = Partial<Record<Action, () => void>>;
+
+/** Typing in a field must not trigger shortcuts, Space panning or tool keys. */
+const editable = (t: EventTarget | null) =>
+  t instanceof HTMLElement && (t.isContentEditable || t.matches('input, textarea, select'));
 
 /**
  * Canvas filling its cell. Redraws on requestAnimationFrame only; listeners just mark it dirty.
@@ -84,6 +89,7 @@ export function Viewport({ core, ui, tool, actions: appActions }: { core: Editor
       zoomFit: () => artboard && fit([0, 0, artboard.width, artboard.height]),
       zoom100: () => ui.set((s) => ({ camera: zoom100(s.camera, view.w, view.h) })),
       zoomSelection: () => {
+        pruneSelection(ui, core); // a stale id would make bounds throw
         const sel = ui.get().selection;
         const b = sel.length > 0 ? core.bounds(sel) : null;
         if (b) fit(b.aabb);
@@ -138,6 +144,7 @@ export function Viewport({ core, ui, tool, actions: appActions }: { core: Editor
       ui.set((s) => ({ camera: wheel(s.camera, { deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode, mod: p.mod, x: p.x, y: p.y }) }));
     }, false);
     on(window, 'keydown', (e) => {
+      if (editable(e.target)) return;
       if (e.code === 'Space') {
         e.preventDefault();
         spaceHeld = true;
@@ -190,6 +197,7 @@ export function Viewport({ core, ui, tool, actions: appActions }: { core: Editor
       unsubUi();
       unsubCore();
       active?.cancel();
+      replayer.clear();
     };
   }, [core, ui]);
 

@@ -14,7 +14,10 @@ describe.skipIf(!built)('EditorCore', () => {
   beforeEach(async () => {
     core = await make();
   });
-  afterEach(() => core.free());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    core.free();
+  });
 
   it('queries_and_undo_through_the_bridge', () => {
     core.open(bounce());
@@ -82,6 +85,14 @@ describe.skipIf(!built)('EditorCore', () => {
     expect(core.apply([{ op: 'set', id: 2, key: 'x', value: 110 }])).toEqual([]);
     expect(n).toBe(1);
     expect(log).toHaveBeenCalledOnce();
-    log.mockRestore();
+  });
+
+  it('failed_init_is_not_cached', async () => {
+    vi.resetModules(); // a fresh bridge and wasm-bindgen module, nothing initialised yet
+    const { EditorCore: Fresh } = await import('../src/core/editor-core');
+    await expect(Fresh.create(new Uint8Array([0, 1, 2, 3]))).rejects.toThrow();
+    const fresh = await Fresh.create(readFileSync(wasmUrl));
+    expect(fresh.tree()?.type).toBe('Artboard');
+    fresh.free();
   });
 });

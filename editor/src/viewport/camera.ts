@@ -30,7 +30,9 @@ export function wheel(c: Camera, e: { deltaX: number; deltaY: number; deltaMode:
 
 /** Fits `rect` (artboard units) in the view, centered, with `padding` CSS px on each side. */
 export function zoomToRect([x, y, w, h]: Rect, viewW: number, viewH: number, padding = 48): Camera {
-  const zoom = clampZoom(Math.min((viewW - 2 * padding) / w, (viewH - 2 * padding) / h));
+  let zoom = Math.min((viewW - 2 * padding) / w, (viewH - 2 * padding) / h);
+  if (!(zoom > 0)) zoom = 1; // NaN (empty rect in an empty view) or a view smaller than the padding
+  zoom = clampZoom(zoom);
   return { x: viewW / 2 - (x + w / 2) * zoom, y: viewH / 2 - (y + h / 2) * zoom, zoom };
 }
 

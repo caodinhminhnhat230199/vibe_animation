@@ -43,4 +43,10 @@ describe('camera', () => {
     near(zoomToRect([0, 0, 400, 400], 1000, 600), { x: 248, y: 48, zoom: 1.26 });
     near(zoom100({ x: 248, y: 48, zoom: 1.26 }, 1000, 600), { x: 300, y: 100, zoom: 1 });
   });
+
+  it('zoom_to_rect_falls_back_to_100_percent_when_undefined', () => {
+    expect(zoomToRect([10, 10, 0, 0], 96, 96).zoom).toBe(1); // 0 / 0
+    expect(zoomToRect([0, 0, 100, 100], 50, 50).zoom).toBe(1); // view smaller than the padding
+    expect(zoomToRect([0, 0, 0, 0], 1000, 600).zoom).toBe(256); // a point zooms in as far as it goes
+  });
 });
