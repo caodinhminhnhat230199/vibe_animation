@@ -20,13 +20,20 @@ function decodeNow(bytes: Uint8Array): Command[] {
   }
 }
 
-/** Canvas filling its cell. Redraws on requestAnimationFrame only; listeners just mark it dirty. */
-export function Viewport({ core, ui, tool }: { core: EditorCore; ui: Store<UiState>; tool: Tool | null }) {
+export type Actions = Partial<Record<Action, () => void>>;
+
+/**
+ * Canvas filling its cell. Redraws on requestAnimationFrame only; listeners just mark it dirty.
+ * `actions` (from the app) are ignored while a pointer drag is active.
+ */
+export function Viewport({ core, ui, tool, actions: appActions }: { core: EditorCore; ui: Store<UiState>; tool: Tool | null; actions?: Actions }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const toolRef = useRef(tool);
+  const actionsRef = useRef(appActions);
   useEffect(() => {
     toolRef.current = tool;
-  }, [tool]);
+    actionsRef.current = appActions;
+  }, [tool, appActions]);
 
   useEffect(() => {
     const canvas = ref.current;
@@ -73,7 +80,7 @@ export function Viewport({ core, ui, tool }: { core: EditorCore; ui: Store<UiSta
       });
     };
 
-    const actions: Partial<Record<Action, () => void>> = {
+    const actions: Actions = {
       zoomFit: () => artboard && fit([0, 0, artboard.width, artboard.height]),
       zoom100: () => ui.set((s) => ({ camera: zoom100(s.camera, view.w, view.h) })),
       zoomSelection: () => {
@@ -138,7 +145,7 @@ export function Viewport({ core, ui, tool }: { core: EditorCore; ui: Store<UiSta
       }
       const k = { key: e.key, code: e.code, shift: e.shiftKey, alt: e.altKey, mod: e.metaKey || e.ctrlKey };
       const action = shortcut(k);
-      const run = action && actions[action]; // undo/redo/open/save/export are wired by later tasks
+      const run = action && (actions[action] ?? (active ? undefined : actionsRef.current?.[action]));
       if (run) run();
       else if (!toolRef.current?.key?.(k)) return;
       e.preventDefault();
