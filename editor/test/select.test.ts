@@ -42,6 +42,10 @@ function setup(selection: number[] = []) {
 
 const B0: Bounds = { aabb: [50, 15, 100, 50], obb: { corners: [[50, 15], [150, 15], [150, 65], [50, 65]], width: 100, height: 50, rotation: 0 } };
 
+/** A 2D context that only counts `moveTo` calls: one per guide or box line drawn. */
+let lines = 0;
+const ctx = new Proxy({}, { get: (_, k) => (k === 'moveTo' ? () => lines++ : () => undefined), set: () => true });
+
 const transform = (ids: number[], tx: number, ty: number) =>
   ['apply', [{ op: 'transform', ids, matrix: [1, 0, 0, 1, tx, ty] }]];
 
@@ -134,6 +138,15 @@ describe('SelectTool', () => {
     const empty = setup();
     expect(empty.tool.key(key('ArrowRight'))).toBe(false);
     expect(empty.calls).toEqual([]);
+  });
+
+  it('a_rejected_nudge_reports_in_the_status', () => {
+    const t = setup([2]);
+    t.fake.apply = () => {
+      throw new EditorError('notFound', 'gone');
+    };
+    expect(t.tool.key(key('ArrowRight'))).toBe(true);
+    expect(t.ui.get().status).toBe('gone');
   });
 
   it('escape_clears_the_selection_when_idle', () => {
@@ -300,6 +313,48 @@ describe('SelectTool', () => {
       const [, [cmd]] = t.calls.at(-2) as [string, { matrix: number[] }[]];
       [1, 0, 0, 1, mod ? 4.4 : 4, 0].forEach((v, i) => expect(cmd.matrix[i]).toBeCloseTo(v, 9));
     }
+  });
+
+  it('guides_show_during_a_snapping_drag_only', () => {
+    const camera = { x: 0, y: 0, zoom: 1 };
+    const guides = (t: ReturnType<typeof setup>) => { // moveTo calls: the selection box's, plus one per guide
+      lines = 0;
+      t.tool.overlay(ctx as CanvasRenderingContext2D, camera);
+      return lines;
+    };
+    const drag = (shift: boolean, end: 'up' | 'cancel') => {
+      const t = setup([2]);
+      t.ui.set({ camera });
+      t.fake.box = B0;
+      t.fake.targets = [[0, 0, 400, 400]];
+      const base = guides(t);
+      t.tool.down(p(60, 20, { shift }));
+      t.tool.move(p(108.5, shift ? 80 : 20, { shift })); // x1 lands at 198.5, 1.5 from the artboard center
+      const during = guides(t) - base;
+      t.tool[end]();
+      return [during, guides(t) - base];
+    };
+    expect(drag(false, 'up')).toEqual([1, 0]);
+    expect(drag(false, 'cancel')).toEqual([1, 0]);
+    expect(drag(true, 'up')).toEqual([0, 0]); // ⇧ holds x still (the drag is mostly vertical): no x guide
+  });
+
+  it('a_shift_corner_resize_guides_only_its_dominant_axis', () => {
+    const count = (shift: boolean) => {
+      const t = setup([2]);
+      t.ui.set({ camera: { x: 0, y: 0, zoom: 1 } });
+      t.fake.box = B0;
+      t.fake.targets = [[0, 0, 400, 400], [0, 0, 198, 99]];
+      lines = 0;
+      t.tool.overlay(ctx as CanvasRenderingContext2D, t.ui.get().camera);
+      const base = lines;
+      t.tool.down(p(151, 66, { shift })); // 1 px off the se handle at (150, 65)
+      t.tool.move(p(200, 100.5, { shift })); // the corner at (199, 99.5): x snaps to 200, y to 99; y scales more
+      lines = 0;
+      t.tool.overlay(ctx as CanvasRenderingContext2D, t.ui.get().camera);
+      return lines - base;
+    };
+    expect([count(false), count(true)]).toEqual([2, 1]);
   });
 
   it('resize_snaps_the_grabbed_edge', () => {

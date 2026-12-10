@@ -1,12 +1,13 @@
 import type { EditorCore } from '../core/editor-core';
-import { EditorError, type Matrix, type Pt2, type Rect } from '../core/types';
+import { LiveEdit } from '../core/live';
+import { EditorError, type Pt2, type Rect } from '../core/types';
 import type { Store } from '../store/store';
 import type { Camera, UiState } from '../store/ui';
 import { toArtboard, toScreen } from '../viewport/camera';
 import { drawGuides, drawMarquee, drawSelection } from '../viewport/overlay';
 import { handlePoints, insideBox, pickHandle, resizeMatrix, rotateMatrix, translate, type Box, type Handle } from './handles';
 import { snapBox, snapPoint, type Guide } from './snap';
-import type { KeyIn, PointerIn, Tool } from './tool';
+import { DRAG, tolerance, type KeyIn, type PointerIn, type Tool } from './tool';
 
 type Core = Pick<EditorCore, 'hitTest' | 'inRect' | 'bounds' | 'path' | 'snapTargets' | 'apply' | 'begin' | 'commit' | 'rollback'>;
 
@@ -22,8 +23,6 @@ interface Gesture {
   started: boolean; // moved past the 3 px threshold
   narrow: boolean; // a plain press inside a multi-selection's box: a click narrows to the object under it
   toggle?: number; // a ⇧-press on a selected object: deselected on a click, kept for a drag
-  open: boolean; // a transaction is open
-  last?: Matrix; // the last matrix that applied
   snap?: { targets: Rect[]; start: Rect | null }; // read once when a move or resize drag starts
 }
 
@@ -37,6 +36,7 @@ const cursorOf = (d: Drag) => (d.kind === 'move' ? 'move' : d.kind === 'resize' 
 export class SelectTool implements Tool {
   readonly #core: Core;
   readonly #ui: Store<UiState>;
+  readonly #live: LiveEdit;
   #g: Gesture | null = null;
   #marquee: Rect | null = null;
   #guides: Guide[] = [];
@@ -44,6 +44,7 @@ export class SelectTool implements Tool {
   constructor(core: Core, ui: Store<UiState>) {
     this.#core = core;
     this.#ui = ui;
+    this.#live = new LiveEdit(core);
   }
 
   /** Screen rect of the marquee being dragged. */
@@ -83,7 +84,7 @@ export class SelectTool implements Tool {
     const narrow = drag?.kind === 'move' && !p.shift && !p.mod && selection.length > 1;
     // Shift/mod inside the box still reach the object under the pointer (toggle, deep select).
     if (!drag || (drag.kind === 'move' && (p.shift || p.mod))) {
-      const hit = this.#core.hitTest(a[0], a[1], 4 / camera.zoom);
+      const hit = this.#core.hitTest(a[0], a[1], tolerance(camera.zoom));
       if (hit) {
         toggle = this.#pick(hit, p);
         drag = { kind: 'move', ids: this.#ui.get().selection };
@@ -92,13 +93,13 @@ export class SelectTool implements Tool {
         if (!p.shift) this.#ui.set({ selection: [] });
       }
     }
-    this.#g = { drag, screen: [p.x, p.y], from: a, started: false, narrow, toggle, open: false };
+    this.#g = { drag, screen: [p.x, p.y], from: a, started: false, narrow, toggle };
   }
 
   move(p: PointerIn): void {
     const g = this.#g;
     if (!g) return;
-    if (!g.started && Math.hypot(p.x - g.screen[0], p.y - g.screen[1]) < 3) return;
+    if (!g.started && Math.hypot(p.x - g.screen[0], p.y - g.screen[1]) < DRAG) return;
     const d = g.drag;
     if (!g.started && (d.kind === 'move' || d.kind === 'resize')) {
       g.snap = { targets: this.#core.snapTargets(d.ids), start: this.#core.bounds(d.ids)?.aabb ?? null };
@@ -112,14 +113,14 @@ export class SelectTool implements Tool {
     if (lock) [dx, dy] = lock === 'x' ? [0, dy] : [dx, 0];
     this.#guides = [];
     const snap = p.mod ? undefined : g.snap;
-    const t = 4 / camera.zoom;
+    const t = tolerance(camera.zoom);
     let from = g.from;
     if (d.kind === 'move' && snap?.start) {
       const [x, y, w, h] = snap.start;
-      const s = snapBox([x + dx, y + dy, w, h], snap.targets, t);
-      if (lock !== 'x') dx += s.dx;
-      if (lock !== 'y') dy += s.dy;
-      this.#guides = s.guides.filter((gd) => gd.axis !== lock);
+      const s = snapBox([x + dx, y + dy, w, h], snap.targets, t, lock);
+      dx += s.dx;
+      dy += s.dy;
+      this.#guides = s.guides;
     } else if (d.kind === 'resize') {
       // The grabbed handle moves by the pointer's delta, so the box edge (not the pointer) is what snaps.
       from = handlePoints(d.box)[d.handle];
@@ -127,7 +128,12 @@ export class SelectTool implements Tool {
       if (snap && d.box[0][1] === d.box[1][1] && d.box[0][0] === d.box[3][0]) {
         const s = snapPoint(to, snap.targets, t);
         to = s.p;
-        const only = d.handle === 'e' || d.handle === 'w' ? 'x' : d.handle === 'n' || d.handle === 's' ? 'y' : null;
+        // An edge handle, or the dominant axis of a ⇧ corner resize: the other axis does not follow the pointer.
+        let only = d.handle === 'e' || d.handle === 'w' ? 'x' : d.handle === 'n' || d.handle === 's' ? 'y' : null;
+        if (!only && p.shift) {
+          const raw = resizeMatrix(d.box, d.handle, from, to, { fromCenter: p.alt }); // axis-aligned: [sx, 0, 0, sy]
+          only = Math.abs(raw[0]) >= Math.abs(raw[3]) ? 'x' : 'y';
+        }
         this.#guides = s.guides.filter((gd) => !only || gd.axis === only);
       }
     }
@@ -136,17 +142,7 @@ export class SelectTool implements Tool {
       : d.kind === 'resize' ? resizeMatrix(d.box, d.handle, from, to, { proportional: p.shift, fromCenter: p.alt })
       : rotateMatrix(d.box, g.from, to, p.shift);
     if (!matrix.every(Number.isFinite)) return; // keep the last valid pose
-    if (g.open) this.#core.rollback();
-    this.#core.begin();
-    g.open = true;
-    const apply = (m: Matrix) => this.#core.apply([{ op: 'transform', ids: d.ids, matrix: m }]);
-    try {
-      apply(matrix);
-      g.last = matrix;
-    } catch (e) {
-      if (!(e instanceof EditorError)) throw e;
-      if (g.last) apply(g.last); // the rollback undid it: keep the last valid pose
-    }
+    this.#live.drag([{ op: 'transform', ids: d.ids, matrix }]);
   }
 
   #marqueeTo(from: Pt2, to: Pt2, p: PointerIn, camera: Camera, base: number[]): void {
@@ -167,13 +163,13 @@ export class SelectTool implements Tool {
 
   up(): void {
     const g = this.#end();
-    if (g?.open) this.#core.commit();
+    this.#live.commit();
     if (!g || g.started) return;
     const { camera, selection } = this.#ui.get();
     if (g.toggle !== undefined) this.#ui.set({ selection: selection.filter((id) => id !== g.toggle) });
     if (!g.narrow) return;
     // The deepest node of the chain in the selection: nested multi-selections narrow too.
-    const hit = this.#core.hitTest(g.from[0], g.from[1], 4 / camera.zoom)?.find((id) => selection.includes(id));
+    const hit = this.#core.hitTest(g.from[0], g.from[1], tolerance(camera.zoom))?.find((id) => selection.includes(id));
     if (hit !== undefined) this.#ui.set({ selection: [hit] });
   }
 
@@ -181,7 +177,7 @@ export class SelectTool implements Tool {
   dblclick(p: PointerIn): void {
     const { camera, selection } = this.#ui.get();
     const a = toArtboard(camera, [p.x, p.y]);
-    const hit = this.#core.hitTest(a[0], a[1], 4 / camera.zoom);
+    const hit = this.#core.hitTest(a[0], a[1], tolerance(camera.zoom));
     if (!hit) return;
     const k = hit.findIndex((id, i) => i > 0 && selection.includes(id));
     if (k > 0) return this.#ui.set({ selection: [hit[k - 1]] });
@@ -196,7 +192,7 @@ export class SelectTool implements Tool {
   /** Rolls a drag back; a marquee restores the selection from before pointer-down. */
   cancel(): void {
     const g = this.#end();
-    if (g?.open) this.#core.rollback();
+    this.#live.cancel();
     if (g?.drag.kind === 'marquee') this.#ui.set({ selection: g.drag.before });
   }
 
@@ -215,7 +211,12 @@ export class SelectTool implements Tool {
     const n = NUDGE.get(k.key);
     if (!n) return false;
     const step = k.shift ? 10 : 1;
-    this.#core.apply([{ op: 'transform', ids: sel, matrix: translate(n[0] * step, n[1] * step) }]);
+    try {
+      this.#core.apply([{ op: 'transform', ids: sel, matrix: translate(n[0] * step, n[1] * step) }]);
+    } catch (e) {
+      if (!(e instanceof EditorError)) throw e;
+      this.#ui.set({ status: e.message }); // the document is unchanged
+    }
     return true;
   }
 

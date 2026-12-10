@@ -7,7 +7,7 @@ import { dragRect, ShapeTool } from '../src/tools/shape';
 const p = (x: number, y: number) => ({ x, y, shift: false, alt: false, mod: false, down: true });
 
 /** Records begin/apply/commit/rollback in order; apply creates id 7 in artboard 1. */
-function setup(board = true) {
+function setup(board = true, targets: Rect[] = []) {
   const calls: unknown[][] = [];
   const core = {
     artboard: () => (board ? { id: 1, name: 'A', width: 400, height: 300 } : null),
@@ -15,7 +15,7 @@ function setup(board = true) {
     begin: () => void calls.push(['begin']),
     commit: () => void calls.push(['commit']),
     rollback: () => void calls.push(['rollback']),
-    snapTargets: () => [],
+    snapTargets: () => targets,
   };
   const ui = createStore<UiState>({ ...initialUi, tool: 'rect', camera: { x: 0, y: 0, zoom: 2 } });
   return { calls, ui, tool: new ShapeTool(core, ui, 'rect') };
@@ -98,6 +98,19 @@ describe('ShapeTool', () => {
     t.tool.move(p(221, 121));
     t.tool.up();
     expect(t.calls).toEqual([['begin'], add([11, 11, 100, 50]), ['commit']]);
+  });
+
+  it('shift_square_keeps_only_the_dominant_axis_guide', () => {
+    let lines = 0;
+    const ctx = new Proxy({}, { get: (_, k) => (k === 'moveTo' ? () => lines++ : () => undefined), set: () => true });
+    for (const [shift, want] of [[false, 2], [true, 1]] as const) {
+      const t = setup(true, [[0, 0, 400, 300]]);
+      t.tool.down(p(21, 21));
+      t.tool.move({ ...p(398, 298), shift }); // (199, 149): x snaps to 200, y to 150; x is the dominant axis
+      lines = 0;
+      t.tool.overlay(ctx as CanvasRenderingContext2D, t.ui.get().camera);
+      expect(lines).toBe(want);
+    }
   });
 
   it('a_drag_back_to_zero_area_creates_nothing', () => {

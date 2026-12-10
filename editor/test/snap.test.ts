@@ -27,6 +27,17 @@ describe('snap', () => {
     expect(snapBox([10, 0, 2, 2], [[0, 0, 9, 100], [0, 0, 13, 100]], 4).dx).toBeCloseTo(-1, 9);
   });
 
+  it('a_locked_axis_neither_moves_nor_guides', () => {
+    const targets: [number, number, number, number][] = [[0, 0, 400, 400], [100, 100, 50, 50]];
+    const free = snapBox([147.3, 98, 30, 30], targets, 4);
+    expect(free.guides.map((g) => g.axis)).toEqual(['x', 'y']);
+    const locked = snapBox([147.3, 98, 30, 30], targets, 4, 'x');
+    expect(locked.dx).toBe(0);
+    expect(locked.dy).toBeCloseTo(2, 9);
+    // The y guide spans the box where it stays (x 147.3–177.3), not where an x snap would have put it.
+    expect(locked.guides).toEqual([{ axis: 'y', at: 100, from: 100, to: 177.3 }]);
+  });
+
   it('snap_point', () => {
     const s = snapPoint([99, 203.5], [[0, 0, 400, 400]], 4);
     expect(s.p[0]).toBeCloseTo(99, 9);

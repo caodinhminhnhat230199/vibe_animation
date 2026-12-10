@@ -15,9 +15,9 @@ const V5 = v(5, 10, 0, { inX: -5, outX: 5, cubic: true });
 const V6 = v(6, 20, 10);
 
 /** Shape 2 at world [2,0,0,2,100,100]: screen = 100 + 2·local at zoom 1. Records begin/apply/commit/rollback. */
-function setup(vertices: VertexInfo[] = [V4, V5, V6]) {
+function setup(vertices: VertexInfo[] = [V4, V5, V6], more: PathInfo['paths'] = []) {
   const calls: unknown[][] = [];
-  const info: PathInfo = { world: [2, 0, 0, 2, 100, 100], paths: [{ id: 3, closed: false, vertices }] };
+  const info: PathInfo = { world: [2, 0, 0, 2, 100, 100], paths: [{ id: 3, closed: false, vertices }, ...more] };
   const core = {
     revision: 0,
     paths: 0, // path queries
@@ -72,6 +72,15 @@ describe('VertexTool', () => {
     expect(t.calls).toEqual([['apply', [{ op: 'delete', id: 2 }]]]);
     expect(t.ui.get().editing).toBeNull();
     expect(t.ui.get().selection).toEqual([]);
+  });
+
+  it('delete_on_a_two_vertex_subpath_deletes_only_that_subpath', () => {
+    const t = setup([V4, V6], [{ id: 7, closed: true, vertices: [v(8, 0, 20), v(9, 10, 20), v(10, 10, 30)] }]);
+    t.click(140, 120);
+    expect(t.tool.key(key('Delete'))).toBe(true);
+    expect(t.calls).toEqual([['apply', [{ op: 'delete', id: 3 }]]]);
+    expect(t.ui.get().editing).toBe(2);
+    expect(t.ui.get().selection).toEqual([2]);
   });
 
   it('escape_and_empty_click_leave', () => {

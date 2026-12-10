@@ -1,20 +1,19 @@
 import type { EditorCore } from '../core/editor-core';
+import { LiveEdit } from '../core/live';
 import type { Pt2, VertexIn } from '../core/types';
 import type { Store } from '../store/store';
 import type { Camera, UiState } from '../store/ui';
 import { toArtboard, toScreen } from '../viewport/camera';
 import { drawPen } from '../viewport/overlay';
-import type { KeyIn, PointerIn, Tool } from './tool';
+import { DRAG, type KeyIn, type PointerIn, type Tool } from './tool';
 
 type Core = Pick<EditorCore, 'apply' | 'begin' | 'commit' | 'rollback' | 'artboard'>;
 
 const CLOSE = 6; // screen px around the first vertex
-const DRAG = 3; // screen px before a press becomes a handle drag
 
 interface Session {
   parentId: number;
   vertices: VertexIn[]; // artboard space
-  open: boolean; // the path's transaction is open
   created: number | null; // the Shape of the last apply
 }
 
@@ -25,6 +24,7 @@ interface Session {
 export class PenTool implements Tool {
   readonly #core: Core;
   readonly #ui: Store<UiState>;
+  readonly #live: LiveEdit; // the path's transaction
   #s: Session | null = null;
   #drag: { screen: Pt2; moved: boolean } | null = null; // pulls the last vertex's handles
   #hover: Pt2 | null = null; // screen
@@ -32,19 +32,17 @@ export class PenTool implements Tool {
   constructor(core: Core, ui: Store<UiState>) {
     this.#core = core;
     this.#ui = ui;
+    this.#live = new LiveEdit(core);
   }
 
   /** `rollback(); begin(); apply([addPath{…all vertices}])`, only once there is a path to show. */
   #preview(closed = false): void {
     const s = this.#s;
     if (!s) return;
-    if (s.open) this.#core.rollback();
-    s.open = false;
-    s.created = null;
-    if (s.vertices.length < 2) return;
-    this.#core.begin();
-    s.open = true;
-    s.created = this.#core.apply([{ op: 'addPath', parentId: s.parentId, vertices: s.vertices, closed }])[0] ?? null;
+    s.created = null; // rolled back with the transaction
+    if (s.vertices.length < 2) return this.#live.cancel();
+    const add = { op: 'addPath', parentId: s.parentId, vertices: s.vertices, closed } as const;
+    s.created = this.#live.change(() => [add], 'preview')[0] ?? null;
   }
 
   /** `p` (screen) is within CLOSE px of vertex `i` (negative counts from the end). */
@@ -70,7 +68,7 @@ export class PenTool implements Tool {
     if (!this.#s) {
       const board = this.#core.artboard();
       if (!board) return;
-      this.#s = { parentId: board.id, vertices: [], open: false, created: null };
+      this.#s = { parentId: board.id, vertices: [], created: null };
     }
     const [x, y] = toArtboard(this.#ui.get().camera, [p.x, p.y]);
     this.#s.vertices.push({ x, y });
@@ -106,9 +104,9 @@ export class PenTool implements Tool {
     this.#s = null;
     this.#drag = null;
     if (!s) return;
-    const id = s.open ? s.created : null;
-    if (id !== null) this.#core.commit();
-    else if (s.open) this.#core.rollback();
+    const id = this.#live.open ? s.created : null;
+    if (id !== null) this.#live.commit();
+    else this.#live.cancel();
     const tool = this.#ui.get().tool === 'pen' ? { tool: 'select' as const } : {};
     this.#ui.set(id === null ? tool : { selection: [id], ...tool });
   }

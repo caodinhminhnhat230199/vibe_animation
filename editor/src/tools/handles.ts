@@ -11,7 +11,7 @@ const UNIT: Record<Handle, Pt2> = {
 const HANDLES = Object.keys(UNIT) as Handle[];
 const CORNERS: Handle[] = ['nw', 'ne', 'se', 'sw'];
 
-const sub = (a: Pt2, b: Pt2): Pt2 => [a[0] - b[0], a[1] - b[1]];
+export const sub = (a: Pt2, b: Pt2): Pt2 => [a[0] - b[0], a[1] - b[1]];
 const cross = (a: Pt2, b: Pt2) => a[0] * b[1] - a[1] * b[0];
 const dist = (a: Pt2, b: Pt2) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const axes = (box: Box): [Pt2, Pt2] => [sub(box[1], box[0]), sub(box[3], box[0])];

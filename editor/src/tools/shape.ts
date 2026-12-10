@@ -1,11 +1,12 @@
 import type { EditorCore } from '../core/editor-core';
+import { LiveEdit } from '../core/live';
 import type { Pt2, Rect, ShapeKind } from '../core/types';
 import type { Store } from '../store/store';
 import type { Camera, UiState } from '../store/ui';
 import { toArtboard } from '../viewport/camera';
 import { drawGuides } from '../viewport/overlay';
 import { snapPoint, type Guide } from './snap';
-import type { KeyIn, PointerIn, Tool } from './tool';
+import { DRAG, tolerance, type KeyIn, type PointerIn, type Tool } from './tool';
 
 type Core = Pick<EditorCore, 'apply' | 'begin' | 'commit' | 'rollback' | 'artboard' | 'snapTargets'>;
 
@@ -15,7 +16,6 @@ interface Gesture {
   from: Pt2; // pointer-down, artboard
   targets: Rect[]; // snap targets, read at pointer-down
   started: boolean; // moved past the 3 px threshold
-  open: boolean; // a drag transaction is open
   created: number | null; // the Shape of the last apply
 }
 
@@ -41,6 +41,7 @@ export class ShapeTool implements Tool {
   readonly #core: Core;
   readonly #ui: Store<UiState>;
   readonly #kind: ShapeKind;
+  readonly #live: LiveEdit;
   #g: Gesture | null = null;
   #guides: Guide[] = [];
 
@@ -48,10 +49,7 @@ export class ShapeTool implements Tool {
     this.#core = core;
     this.#ui = ui;
     this.#kind = kind;
-  }
-
-  #add(g: Gesture, rect: Rect): void {
-    g.created = this.#core.apply([{ op: 'addShape', parentId: g.parentId, kind: this.#kind, rect }])[0] ?? null;
+    this.#live = new LiveEdit(core);
   }
 
   down(p: PointerIn): void {
@@ -60,7 +58,7 @@ export class ShapeTool implements Tool {
     if (!board) return;
     const targets = this.#core.snapTargets([]);
     const from = this.#snap(toArtboard(this.#ui.get().camera, [p.x, p.y]), targets, p);
-    this.#g = { parentId: board.id, screen: [p.x, p.y], from, targets, started: false, open: false, created: null };
+    this.#g = { parentId: board.id, screen: [p.x, p.y], from, targets, started: false, created: null };
   }
 
   /** The point snapped to the targets or the pixel grid (Call 14), unless ⌘/Ctrl is held; sets the guides. */
@@ -69,7 +67,7 @@ export class ShapeTool implements Tool {
       this.#guides = [];
       return a;
     }
-    const s = snapPoint(a, targets, 4 / this.#ui.get().camera.zoom);
+    const s = snapPoint(a, targets, tolerance(this.#ui.get().camera.zoom));
     this.#guides = s.guides;
     return s.p;
   }
@@ -77,30 +75,36 @@ export class ShapeTool implements Tool {
   move(p: PointerIn): void {
     const g = this.#g;
     if (!g) return;
-    if (!g.started && Math.hypot(p.x - g.screen[0], p.y - g.screen[1]) < 3) return;
+    if (!g.started && Math.hypot(p.x - g.screen[0], p.y - g.screen[1]) < DRAG) return;
     g.started = true;
     const to = this.#snap(toArtboard(this.#ui.get().camera, [p.x, p.y]), g.targets, p);
+    if (p.shift) {
+      // ⇧ squares the box to its dominant axis: the other axis does not follow the pointer, so it shows no guide.
+      const axis = Math.abs(to[0] - g.from[0]) >= Math.abs(to[1] - g.from[1]) ? 'x' : 'y';
+      this.#guides = this.#guides.filter((gd) => gd.axis === axis);
+    }
     const rect = dragRect(g.from, to, { square: p.shift, fromCenter: p.alt });
     if (!rect.every(Number.isFinite)) return; // keep the last valid box
-    if (g.open) this.#core.rollback();
-    g.open = false;
-    g.created = null; // rolled back with it
-    if (rect[2] === 0 || rect[3] === 0) return; // a zero-area box creates nothing
-    this.#core.begin();
-    g.open = true;
-    this.#add(g, rect);
+    g.created = null; // rolled back with the transaction
+    if (rect[2] === 0 || rect[3] === 0) return this.#live.cancel(); // a zero-area box creates nothing
+    const add = { op: 'addShape', parentId: g.parentId, kind: this.#kind, rect } as const;
+    g.created = this.#live.change(() => [add], 'preview')[0] ?? null;
   }
 
   up(): void {
     const g = this.#end();
     if (!g) return;
-    if (g.open) this.#core.commit();
-    else if (!g.started) this.#add(g, [g.from[0], g.from[1], 100, 100]);
+    if (this.#live.open) this.#live.commit();
+    else if (!g.started) {
+      const rect: Rect = [g.from[0], g.from[1], 100, 100];
+      g.created = this.#core.apply([{ op: 'addShape', parentId: g.parentId, kind: this.#kind, rect }])[0] ?? null;
+    }
     if (g.created !== null) this.#ui.set({ selection: [g.created], tool: 'select' });
   }
 
   cancel(): void {
-    if (this.#end()?.open) this.#core.rollback();
+    this.#end();
+    this.#live.cancel();
   }
 
   #end(): Gesture | null {

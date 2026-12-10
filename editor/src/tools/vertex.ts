@@ -1,16 +1,16 @@
 import type { EditorCore } from '../core/editor-core';
+import { LiveEdit } from '../core/live';
 import { EditorError, type Command, type Matrix, type PathInfo, type Pt2, type VertexInfo } from '../core/types';
 import type { Store } from '../store/store';
 import type { Camera, UiState } from '../store/ui';
 import { toArtboard, toScreen } from '../viewport/camera';
 import { drawVertices } from '../viewport/overlay';
-import { invert, mapPoint } from './handles';
-import type { KeyIn, PointerIn, Tool } from './tool';
+import { invert, mapPoint, sub } from './handles';
+import { DRAG, type KeyIn, type PointerIn, type Tool } from './tool';
 
 type Core = Pick<EditorCore, 'path' | 'apply' | 'begin' | 'commit' | 'rollback' | 'revision'>;
 
 const PICK = 6; // screen px
-const DRAG = 3; // screen px before a press becomes a drag
 
 /** An anchor or a handle end of a vertex, in screen space; `anchor` is its vertex's anchor. */
 interface Point { vertex: VertexInfo; part: 'anchor' | 'in' | 'out'; at: Pt2; anchor: Pt2 }
@@ -21,11 +21,8 @@ interface Drag {
   screen: Pt2; // pointer-down
   from: Pt2; // pointer-down, artboard
   started: boolean;
-  open: boolean; // a transaction is open
-  last?: Command[]; // the last commands that applied
 }
 
-const sub = (a: Pt2, b: Pt2): Pt2 => [a[0] - b[0], a[1] - b[1]];
 const set = (id: number, values: Record<string, number>): Command[] =>
   Object.entries(values).map(([key, value]) => ({ op: 'set', id, key, value }));
 
@@ -36,6 +33,7 @@ const set = (id: number, values: Record<string, number>): Command[] =>
 export class VertexTool implements Tool {
   readonly #core: Core;
   readonly #ui: Store<UiState>;
+  readonly #live: LiveEdit;
   #d: Drag | null = null;
   #selected: { shape: number; vertex: number } | null = null; // tool-local, valid for that Shape only
   #cache: { revision: number; id: number; info: PathInfo | null } | null = null; // hover moves do not re-query
@@ -43,6 +41,7 @@ export class VertexTool implements Tool {
   constructor(core: Core, ui: Store<UiState>) {
     this.#core = core;
     this.#ui = ui;
+    this.#live = new LiveEdit(core);
   }
 
   /** The selected anchor's vertex id, when it belongs to the Shape being edited. */
@@ -110,7 +109,7 @@ export class VertexTool implements Tool {
     const shape = this.#ui.get().editing;
     if (point.part === 'anchor' && shape !== null) this.#selected = { shape, vertex: point.vertex.id };
     const inv = info?.world ? invert(info.world) : null;
-    this.#d = { point, inv, screen: [p.x, p.y], from: toArtboard(this.#ui.get().camera, [p.x, p.y]), started: false, open: false };
+    this.#d = { point, inv, screen: [p.x, p.y], from: toArtboard(this.#ui.get().camera, [p.x, p.y]), started: false };
   }
 
   /** The vertex's new properties for the pointer at artboard point `to`. */
@@ -132,39 +131,33 @@ export class VertexTool implements Tool {
     d.started = true;
     const cmds = this.#commands(d, toArtboard(this.#ui.get().camera, [p.x, p.y]), p.alt);
     if (!cmds.every((c) => c.op === 'set' && Number.isFinite(c.value))) return; // keep the last valid pose
-    if (d.open) this.#core.rollback();
-    this.#core.begin();
-    d.open = true;
-    try {
-      this.#core.apply(cmds);
-      d.last = cmds;
-    } catch (e) {
-      if (!(e instanceof EditorError)) throw e;
-      if (d.last) this.#core.apply(d.last); // the rollback undid it: keep the last valid pose
-    }
+    this.#live.drag(cmds);
   }
 
   up(): void {
-    const d = this.#d;
     this.#d = null;
-    if (d?.open) this.#core.commit();
+    this.#live.commit();
   }
 
   cancel(): void {
-    const d = this.#d;
     this.#d = null;
-    if (d?.open) this.#core.rollback();
+    this.#live.cancel();
   }
 
-  /** Deletes the selected anchor; a path left with fewer than 2 vertices takes its Shape with it. */
+  /**
+   * Deletes the selected anchor. A subpath left with fewer than 2 vertices is deleted; the Shape goes with its last
+   * subpath.
+   */
   #delete(): void {
     const id = this.#ui.get().editing;
     const vertex = this.#vertex();
     this.#selected = null;
-    const path = this.#info()?.paths.find((q) => q.vertices.some((v) => v.id === vertex));
+    const paths = this.#info()?.paths ?? [];
+    const path = paths.find((q) => q.vertices.some((v) => v.id === vertex));
     if (id === null || vertex === null || !path) return;
     try {
       if (path.vertices.length > 2) return void this.#core.apply([{ op: 'delete', id: vertex }]);
+      if (paths.length > 1) return void this.#core.apply([{ op: 'delete', id: path.id }]);
       this.#core.apply([{ op: 'delete', id }]);
       this.#ui.set({ editing: null, selection: [] });
     } catch (e) {

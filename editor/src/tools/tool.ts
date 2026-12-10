@@ -1,5 +1,10 @@
 import type { Camera } from '../store/ui';
 
+/** Screen px a press moves before it becomes a drag. */
+export const DRAG = 3;
+/** Hit and snap tolerance in artboard units: 4 screen px. */
+export const tolerance = (zoom: number) => 4 / zoom;
+
 /** Canvas CSS px; `mod` = ⌘ or Ctrl. */
 export interface PointerIn { x: number; y: number; shift: boolean; alt: boolean; mod: boolean; down: boolean }
 export interface KeyIn { key: string; code: string; shift: boolean; alt: boolean; mod: boolean }
