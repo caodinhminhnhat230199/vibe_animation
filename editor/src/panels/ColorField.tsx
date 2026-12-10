@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Phase } from './live';
+import type { Phase } from '../core/live';
 import { NumberField } from './NumberField';
 import { alphaOf, hexOf, parseHex, toArgb, withHex } from './paint';
 
@@ -39,6 +39,7 @@ export function ColorField({ color, onChange, onCancel }: { color: string; onCha
       const p = props.current;
       if (el.value === hexOf(from)) p.onCancel(); // no undo step for a round trip
       else p.onChange(withHex(from, el.value), 'commit');
+      el.blur(); // as selects do: a focused swatch would keep the shortcuts from the canvas
     };
     // React's onChange fires on `input` for color inputs; the picker's final `change` needs a native listener.
     const input = () => {

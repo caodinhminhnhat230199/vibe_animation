@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { makeEdit, structuralActions } from '../src/app/edit';
 import { EditorCore } from '../src/core/editor-core';
+import { LiveEdit } from '../src/core/live';
 import type { TreeNode } from '../src/core/types';
 import { createStore } from '../src/store/store';
 import { initialUi, type UiState } from '../src/store/ui';
@@ -49,6 +50,25 @@ describe.skipIf(!built && !process.env.CI)('app edits', () => {
     core.undo(); // the rename alone
     expect(find(core.tree(), 2)?.name).toBe('Outer');
     expect(find(core.tree(), path)).toBeDefined();
+  });
+
+  it('a_paste_during_a_color_drag_commits_the_drag_first', async () => {
+    const { core, edit } = await setup();
+    const live = new LiveEdit(core);
+    const color = () => core.props([12]).color?.value;
+    const drag = (c: string) => edit(() => live.change(() => [{ op: 'set', id: 12, key: 'color', value: c }], 'preview'), live);
+    drag('#FF00FF00');
+    drag('#FF0000FF'); // the same open step
+    const clip = core.copy([9]);
+    let pasted: number[] = [];
+    edit(() => (pasted = core.apply([{ op: 'paste', parentId: 1, objects: clip.objects, source: clip.source }])));
+    expect(live.open).toBe(false);
+    expect(color()).toBe('#FF0000FF');
+    core.undo(); // the paste alone
+    expect(find(core.tree(), pasted[0])).toBeUndefined();
+    expect(color()).toBe('#FF0000FF');
+    core.undo(); // the drag, one step
+    expect(color()).toBe('#FFE03131');
   });
 
   it('a_rejected_command_goes_to_the_status_line', async () => {

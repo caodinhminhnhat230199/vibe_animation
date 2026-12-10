@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { fmt } from './design';
-import type { Phase } from './live';
+import type { Phase } from '../core/live';
 
 /** A scrub of a Mixed field reports a relative `delta`: the caller applies it to each object's own value and clamps. */
 export type Relative = { delta: number };

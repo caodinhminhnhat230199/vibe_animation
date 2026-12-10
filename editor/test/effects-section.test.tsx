@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Command, ShapeInfo, StrokeInfo } from '../src/core/types';
 import { EffectsSection } from '../src/panels/EffectsSection';
-import { LiveEdit } from '../src/panels/live';
+import { LiveEdit } from '../src/core/live';
 import { newDash, newTrim } from '../src/panels/paint';
 
 const STROKE: StrokeInfo = {

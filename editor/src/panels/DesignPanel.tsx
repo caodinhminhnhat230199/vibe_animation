@@ -3,10 +3,10 @@ import type { Edit } from '../app/edit';
 import type { EditorCore } from '../core/editor-core';
 import type { Bounds, Command, JsonValue, Matrix, PropInfo, ShapeInfo } from '../core/types';
 import { designFields, positionMatrix, rotationMatrix } from './design';
-import { LiveEdit, type Phase } from './live';
+import { LiveEdit, type Phase } from '../core/live';
 import { NumberField, type Relative } from './NumberField';
 import { EffectsSection } from './EffectsSection';
-import { PaintSection } from './PaintSection';
+import { liveChange, PaintSection } from './PaintSection';
 
 export type DesignCore = Pick<EditorCore, 'bounds' | 'props' | 'shape' | 'apply' | 'begin' | 'commit' | 'rollback'>;
 
@@ -50,8 +50,9 @@ export function DesignPanel({ core, selection, revision, edit }: { core: DesignC
   const { fields, props, radius, radiusValue, shape } = view;
   const opacity = num(props.opacity);
   const set = (targets: number[], key: string, value: JsonValue): Command[] => targets.map((id) => ({ op: 'set', id, key, value }));
+  const panelChange = liveChange(edit, live);
   const change = (build: (v: number, rel?: Relative) => Command[]) => (v: number, phase: Phase, rel?: Relative) =>
-    edit(() => live.change(() => build(v, rel), phase));
+    panelChange(() => build(v, rel), phase);
   // Mixed scrub (controller ruling): each id moves by the delta from its own start value, clamped to 0–100 %.
   const opacityOf = (id: number) => (num(core.props([id]).opacity) ?? 1) * 100;
   const setOpacity = (v: number, rel?: Relative) => ids.flatMap((id) =>
@@ -92,7 +93,7 @@ export function DesignPanel({ core, selection, revision, edit }: { core: DesignC
             aria-label="Blend" value={props.blendMode.mixed ? '' : String(props.blendMode.value)}
             onChange={(e) => {
               const mode = e.target.value;
-              edit(() => live.change(() => set(ids, 'blendMode', mode), 'commit'));
+              panelChange(() => set(ids, 'blendMode', mode), 'commit');
               e.currentTarget.blur(); // a focused select would take the next letter key as a new mode
             }}
           >

@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Command, ShapeInfo } from '../src/core/types';
-import { LiveEdit } from '../src/panels/live';
+import { LiveEdit } from '../src/core/live';
 import { newFill, newStroke, swapPaint } from '../src/panels/paint';
 import { PaintSection } from '../src/panels/PaintSection';
 
@@ -136,8 +136,10 @@ describe('PaintSection', () => {
   it('swatch_drag_is_one_live_edit', () => {
     const { core, finish, live } = setup();
     const swatch = within(fill()).field('Color');
+    swatch.focus();
     drag(swatch, '#ff0000', '#00ff00');
     swatch.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(document.activeElement).not.toBe(swatch); // a focused swatch would swallow the shortcuts
     expect(core.begin).toHaveBeenCalledTimes(3);
     expect(core.rollback).toHaveBeenCalledTimes(2);
     expect(core.commit).toHaveBeenCalledOnce();
@@ -149,9 +151,11 @@ describe('PaintSection', () => {
   it('swatch_back_at_start_cancels', () => {
     const { core } = setup();
     const swatch = within(fill()).field('Color');
+    swatch.focus();
     drag(swatch, '#ff0000');
     swatch.value = '#3b5bdb';
     swatch.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(document.activeElement).not.toBe(swatch);
     expect(core.commit).not.toHaveBeenCalled();
     expect(core.rollback).toHaveBeenCalledOnce();
   });

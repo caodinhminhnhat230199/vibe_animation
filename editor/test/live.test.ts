@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Command } from '../src/core/types';
-import { LiveEdit } from '../src/panels/live';
+import { commitOpen, LiveEdit } from '../src/core/live';
+import { EditorError } from '../src/core/types';
 
 function setup() {
   const calls: string[] = [];
@@ -58,5 +59,34 @@ describe('LiveEdit', () => {
     expect(() => live.change(() => [], 'commit')).toThrow('rejected');
     expect(calls).toEqual(['rollback', 'begin', 'rollback']);
     expect(live.open).toBe(false);
+  });
+
+  it('drag_keeps_the_last_valid_batch', () => {
+    const { calls, live, core } = setup();
+    const ok: Command[] = [{ op: 'delete', id: 1 }];
+    const bad: Command[] = [{ op: 'delete', id: 2 }];
+    core.apply = (...args: Command[][]) => {
+      if (args[0] === bad) throw new EditorError('notFound', 'x');
+      calls.push('apply');
+      return [];
+    };
+    live.drag(bad); // nothing valid yet: closed at the start state
+    expect(live.open).toBe(false);
+    live.drag(ok);
+    live.drag(bad);
+    expect(live.open).toBe(true);
+    live.commit();
+    expect(calls).toEqual(['begin', 'rollback', 'begin', 'apply', 'rollback', 'begin', 'apply', 'commit']);
+  });
+
+  it('commit_open_commits_all_but_the_kept_one', () => {
+    const a = setup();
+    const b = setup();
+    a.live.change(a.build, 'preview');
+    b.live.change(b.build, 'preview');
+    commitOpen(b.live);
+    expect([a.live.open, b.live.open]).toEqual([false, true]);
+    expect(a.calls.at(-1)).toBe('commit');
+    b.live.cancel();
   });
 });

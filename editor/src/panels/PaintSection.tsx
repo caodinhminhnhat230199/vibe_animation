@@ -1,15 +1,17 @@
 import type { Edit } from '../app/edit';
 import type { Command, JsonValue, PaintInfo, ShapeInfo } from '../core/types';
 import { ColorField } from './ColorField';
-import type { LiveEdit, Phase } from './live';
+import type { LiveEdit, Phase } from '../core/live';
 import { NumberField } from './NumberField';
-import { newFill, newStroke, sortStops, swapPaint } from './paint';
+import { newFill, newStroke, pct, sortStops, swapPaint } from './paint';
 
 const TYPES: [PaintInfo['type'], string][] = [['SolidColor', 'Solid'], ['LinearGradient', 'Linear'], ['RadialGradient', 'Radial']];
 const CAPS = ['butt', 'round', 'square'];
 const JOINS = ['miter', 'round', 'bevel'];
 
 export type Change = (build: () => Command[], phase: Phase) => void;
+/** A panel change: through `edit` (it finishes the active tool), inside the panel's one LiveEdit. */
+export const liveChange = (edit: Edit, live: LiveEdit): Change => (build, phase) => edit(() => live.change(build, phase), live);
 const set = (id: number, key: string, value: JsonValue): Command[] => [{ op: 'set', id, key, value }];
 
 /** A `<select>` that commits through `pick` and then blurs, so the next letter key reaches the shortcuts. */
@@ -49,7 +51,7 @@ function PaintRow({ owner, paint, fallback, box, change, cancel }: {
         {stops.map((s, i) => (
           <div key={s.id} role="group" aria-label={`Stop ${i + 1}`} className="paint-stop">
             <NumberField
-              label="Position" value={Math.round(s.position * 1e4) / 100} min={0} max={100} suffix="%" onCancel={cancel}
+              label="Position" value={pct(s.position)} min={0} max={100} suffix="%" onCancel={cancel}
               onChange={(v, phase) => change(() => set(s.id, 'position', v / 100), phase)}
             />
             <button type="button" aria-label="Remove stop" disabled={stops.length <= 2} onClick={() => commit([{ op: 'delete', id: s.id }])}>−</button>
@@ -74,7 +76,7 @@ function PaintRow({ owner, paint, fallback, box, change, cancel }: {
  * tool) and the panel's LiveEdit, so a scrub or a color-picker drag is one undo step.
  */
 export function PaintSection({ live, edit, info, shapeId }: { live: LiveEdit; edit: Edit; info: ShapeInfo; shapeId: number }) {
-  const change: Change = (build, phase) => edit(() => live.change(build, phase));
+  const change = liveChange(edit, live);
   const cancel = () => live.cancel();
   const commit = (cmds: Command[]) => change(() => cmds, 'commit');
   const header = (title: string, add: Command) => (

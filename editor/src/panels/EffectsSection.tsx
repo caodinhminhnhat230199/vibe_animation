@@ -1,12 +1,11 @@
 import type { Edit } from '../app/edit';
 import type { Command, ShapeInfo } from '../core/types';
-import type { LiveEdit, Phase } from './live';
+import type { LiveEdit, Phase } from '../core/live';
 import { NumberField } from './NumberField';
-import { newDash, newTrim } from './paint';
-import { Select, type Change } from './PaintSection';
+import { newDash, newTrim, pct } from './paint';
+import { liveChange, Select } from './PaintSection';
 
 const MODES: [string, string][] = [['sequential', 'Sequential'], ['synchronized', 'Synchronized']];
-const pct = (v: number) => Math.round(v * 1e4) / 100;
 
 /**
  * Trim path and dash of the Shape's first Stroke (Call 19); hidden without a stroke. Trim start/end/offset are in %,
@@ -16,7 +15,7 @@ export function EffectsSection({ live, edit, info }: { live: LiveEdit; edit: Edi
   const stroke = info.strokes[0];
   if (!stroke) return null;
   const { trim, dash } = stroke;
-  const change: Change = (build, phase) => edit(() => live.change(build, phase));
+  const change = liveChange(edit, live);
   const cancel = () => live.cancel();
   const commit = (cmds: Command[]) => change(() => cmds, 'commit');
   const field = (label: string, id: number, key: string, value: number, scale = 1, min = -Infinity, max = Infinity) => (

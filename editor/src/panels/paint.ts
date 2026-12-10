@@ -5,6 +5,9 @@ const hex2 = (n: number) => n.toString(16).padStart(2, '0');
 /** '#AARRGGBB' → '#rrggbb'. */
 export const hexOf = (argb: string): string => `#${argb.slice(3, 9).toLowerCase()}`;
 
+/** A 0–1 fraction in percent, to two decimals. */
+export const pct = (v: number): number => Math.round(v * 1e4) / 100;
+
 /** '#AARRGGBB' → alpha in percent, rounded. */
 export const alphaOf = (argb: string): number => Math.round((parseInt(argb.slice(1, 3), 16) / 255) * 100);
 
