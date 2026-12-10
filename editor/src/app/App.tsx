@@ -31,13 +31,12 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   const editing = useStore(ui, (s) => s.editing);
   const subscribe = useMemo(() => (l: () => void) => core.subscribe(l), [core]);
   const revision = useSyncExternalStore(subscribe, () => core.revision);
-  // ponytail: tree and bounds re-queried per revision (twice per drag move); cache in the core if large files lag.
+  // ponytail: tree and design props re-queried per revision (twice per drag move); cache in the core if large files lag.
   const tree = useMemo(() => core.tree(), [core, revision]); // revision: re-query on every document change
-  const bounds = useMemo(() => {
+  const live = useMemo(() => {
     const ids = treeIds(tree);
-    const live = selection.filter((id) => ids.has(id)); // undo may have removed some before the prune
-    return live.length > 0 ? core.bounds(live) : null;
-  }, [core, tree, selection]);
+    return selection.filter((id) => ids.has(id)); // undo may have removed some before the prune
+  }, [tree, selection]);
 
   // A fresh clip source per document: pastes bind outside references only within the copied document.
   useEffect(() => core.setClipSource(crypto.randomUUID()), [core]); // the core's initial new document
@@ -125,7 +124,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         <Viewport core={core} ui={ui} tool={tool === 'select' && editing !== null ? vertex : tools[tool] ?? null} actions={actions} />
       </div>
       <div className="design">
-        <DesignPanel bounds={bounds} />
+        <DesignPanel core={core} selection={live} revision={revision} edit={edit} />
       </div>
     </div>
   );

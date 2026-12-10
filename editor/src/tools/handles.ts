@@ -115,8 +115,7 @@ export function rotateMatrix(box: Box, from: Pt2, to: Pt2, snap: boolean): Matri
     const step = Math.PI / 12;
     delta = Math.round((r0 + delta) / step) * step - r0;
   }
-  const [cos, sin] = [Math.cos(delta), Math.sin(delta)];
-  return [cos, sin, -sin, cos, c[0] - cos * c[0] + sin * c[1], c[1] - sin * c[0] - cos * c[1]];
+  return rotateAbout(c, delta);
 }
 
 /** The inverse transform, or null when `m` is singular or not finite. */
@@ -127,3 +126,9 @@ export function invert([a, b, c, d, e, f]: Matrix): Matrix | null {
 }
 
 export const mapPoint = ([a, b, c, d, e, f]: Matrix, [x, y]: Pt2): Pt2 => [a * x + c * y + e, b * x + d * y + f];
+
+/** Rotation by `angle` radians about `c`; positive turns clockwise on screen (our rotation sign). */
+export function rotateAbout([cx, cy]: Pt2, angle: number): Matrix {
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+  return [cos, sin, -sin, cos, cx - cos * cx + sin * cy, cy - sin * cx - cos * cy];
+}

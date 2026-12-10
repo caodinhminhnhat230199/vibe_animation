@@ -1,19 +1,94 @@
-import type { Bounds } from '../core/types';
-import { designFields, type DesignFields } from './design';
+import { useMemo, useRef } from 'react';
+import type { Edit } from '../app/edit';
+import type { EditorCore } from '../core/editor-core';
+import type { Bounds, Command, JsonValue, Matrix, PropInfo } from '../core/types';
+import { designFields, positionMatrix, rotationMatrix } from './design';
+import { LiveEdit, type Phase } from './live';
+import { NumberField } from './NumberField';
 
-const FIELDS: [keyof DesignFields, string][] = [['x', 'X'], ['y', 'Y'], ['w', 'W'], ['h', 'H'], ['rotation', '⟳']];
+export type DesignCore = Pick<EditorCore, 'bounds' | 'props' | 'shape' | 'apply' | 'begin' | 'commit' | 'rollback'>;
 
-/** Read-only in P2a: the fields follow the selection, edits come in P2b. */
-export function DesignPanel({ bounds }: { bounds: Bounds | null }) {
-  const f = designFields(bounds);
+const BLEND_MODES = [
+  'normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten',
+  'colorDodge', 'colorBurn', 'hardLight', 'softLight', 'difference', 'exclusion',
+];
+const RADIUS_GEOMETRY = new Set(['Rect', 'Polygon', 'Star']);
+
+/** The one geometry id whose corner radius the panel edits, or null (Call 18: one Shape, one Rect/Polygon/Star). */
+function radiusTarget(core: DesignCore, selection: number[], isShape: boolean): number | null {
+  if (selection.length !== 1 || !isShape) return null;
+  const { geometry } = core.shape(selection[0]);
+  return geometry.length === 1 && RADIUS_GEOMETRY.has(geometry[0].type) ? geometry[0].id : null;
+}
+
+/** A numeric prop's value, null when mixed (the core sends null then) or absent. */
+const num = (p: PropInfo | undefined) => (typeof p?.value === 'number' ? p.value : null);
+
+/**
+ * Transform, opacity, blend and corner radius of the selection (Call 18). Every change runs through `edit` (it
+ * finishes the active tool first) and one LiveEdit, whose builders read the document at call time: a scrub
+ * rebuilds from the start state after each rollback.
+ */
+export function DesignPanel({ core, selection, revision, edit }: { core: DesignCore; selection: number[]; revision: number; edit: Edit }) {
+  const live = useMemo(() => new LiveEdit(core), [core]);
+  // A live edit keeps its targets: finishing a pen session on the first preview selects the new path.
+  const held = useRef(selection);
+  if (!live.open) held.current = selection;
+  const ids = held.current;
+  const view = useMemo(() => {
+    if (ids.length === 0) return null;
+    const props = core.props(ids);
+    const radius = radiusTarget(core, ids, 'blendMode' in props); // blendMode: every id is a Shape
+    const radiusValue = radius === null ? null : num(core.props([radius]).cornerRadius);
+    return { fields: designFields(core.bounds(ids)), props, radius, radiusValue };
+  }, [core, ids, revision]); // revision: re-query on every document change
+  if (!view) return null;
+
+  const { fields, props, radius, radiusValue } = view;
+  const opacity = num(props.opacity);
+  const set = (targets: number[], key: string, value: JsonValue): Command[] => targets.map((id) => ({ op: 'set', id, key, value }));
+  const change = (build: (v: number) => Command[]) => (v: number, phase: Phase) => edit(() => live.change(() => build(v), phase));
+  const withBounds = (f: (b: Bounds, v: number) => Command[]) => (v: number) => {
+    const b = core.bounds(ids);
+    return b ? f(b, v) : [];
+  };
+  const transform = (m: (b: Bounds, v: number) => Matrix) =>
+    withBounds((b, v): Command[] => [{ op: 'transform', ids, matrix: m(b, v) }]);
+  const cancel = () => live.cancel();
+
   return (
     <div className="design-fields">
-      {FIELDS.map(([key, label]) => (
-        <label key={key} className="field">
-          <span>{label}</span>
-          <input readOnly value={f[key]} aria-label={label} />
+      {fields && <>
+        <NumberField label="X" value={fields.x} onCancel={cancel} onChange={change(transform((b, v) => positionMatrix(b, 'x', v)))} />
+        <NumberField label="Y" value={fields.y} onCancel={cancel} onChange={change(transform((b, v) => positionMatrix(b, 'y', v)))} />
+        <NumberField label="W" value={fields.w} onCancel={cancel} onChange={change((width) => [{ op: 'setSize', ids, width }])} />
+        <NumberField label="H" value={fields.h} onCancel={cancel} onChange={change((height) => [{ op: 'setSize', ids, height }])} />
+        <NumberField label="⟳" value={fields.rotation} suffix="°" onCancel={cancel} onChange={change(transform(rotationMatrix))} />
+      </>}
+      {props.opacity && (
+        <NumberField
+          label="Opacity" value={opacity === null ? null : opacity * 100}
+          min={0} max={100} suffix="%" onCancel={cancel} onChange={change((v) => set(ids, 'opacity', v / 100))}
+        />
+      )}
+      {radius !== null && (
+        <NumberField
+          label="Corner radius" value={radiusValue} min={0} onCancel={cancel}
+          onChange={change((v) => set([radius], 'cornerRadius', v))}
+        />
+      )}
+      {props.blendMode && (
+        <label className="field blend">
+          <span>Blend</span>
+          <select
+            aria-label="Blend" value={props.blendMode.mixed ? '' : String(props.blendMode.value)}
+            onChange={(e) => edit(() => live.change(() => set(ids, 'blendMode', e.target.value), 'commit'))}
+          >
+            {props.blendMode.mixed && <option value="" disabled>Mixed</option>}
+            {BLEND_MODES.map((m) => <option key={m} value={m}>{m}</option>)}
+          </select>
         </label>
-      ))}
+      )}
     </div>
   );
 }

@@ -1,0 +1,100 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Bounds, Command, PropInfo, ShapeInfo } from '../src/core/types';
+import { DesignPanel, type DesignCore } from '../src/panels/DesignPanel';
+
+const B0: Bounds = { aabb: [50, 15, 100, 50], obb: { corners: [[50, 15], [150, 15], [150, 65], [50, 65]], width: 100, height: 50, rotation: 0 } };
+const info = (value: PropInfo['value'], mixed = false): PropInfo => ({ value, mixed, animated: false });
+
+function setup(selection = [2], shapeProps: Record<string, PropInfo> = { opacity: info(1), blendMode: info('normal') }) {
+  const apply = vi.fn((cmds: Command[]) => cmds.map(() => 0));
+  const core: DesignCore = {
+    bounds: () => B0,
+    props: (ids) => (ids[0] === 3 ? { cornerRadius: info(0) } : shapeProps),
+    shape: (): ShapeInfo => ({ box: [0, 0, 100, 50], geometry: [{ id: 3, type: 'Rect' }], fills: [], strokes: [] }),
+    apply, begin: vi.fn(), commit: vi.fn(), rollback: vi.fn(),
+  };
+  const finish = vi.fn();
+  const edit = (run: () => void) => (finish(), run());
+  const { rerender } = render(<DesignPanel core={core} selection={selection} revision={0} edit={edit} />);
+  const reselect = (ids: number[]) => rerender(<DesignPanel core={core} selection={ids} revision={1} edit={edit} />);
+  const type = (name: string, text: string) => {
+    const input = screen.getByRole('textbox', { name });
+    fireEvent.change(input, { target: { value: text } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+  };
+  return { apply, core, finish, type, reselect };
+}
+
+describe('DesignPanel', () => {
+  afterEach(cleanup);
+
+  it('typing_x_applies_a_transform', () => {
+    const { apply, finish, type } = setup();
+    type('X', '60');
+    expect(apply).toHaveBeenCalledWith([{ op: 'transform', ids: [2], matrix: [1, 0, 0, 1, 10, 0] }]);
+    expect(finish).toHaveBeenCalledOnce();
+  });
+
+  it('typing_w_sets_size', () => {
+    const { apply, type } = setup();
+    type('W', '120');
+    expect(apply).toHaveBeenCalledWith([{ op: 'setSize', ids: [2], width: 120 }]);
+  });
+
+  it('opacity_and_radius_and_blend', () => {
+    const { apply, type } = setup();
+    type('Opacity', '50');
+    expect(apply).toHaveBeenLastCalledWith([{ op: 'set', id: 2, key: 'opacity', value: 0.5 }]);
+    type('Corner radius', '8');
+    expect(apply).toHaveBeenLastCalledWith([{ op: 'set', id: 3, key: 'cornerRadius', value: 8 }]);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Blend' }), { target: { value: 'multiply' } });
+    expect(apply).toHaveBeenLastCalledWith([{ op: 'set', id: 2, key: 'blendMode', value: 'multiply' }]);
+  });
+
+  it('multi_selection_shows_mixed_and_hides_radius', () => {
+    const { apply, type } = setup([2, 5], { opacity: info(null, true), blendMode: info(null, true) });
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Opacity' }).placeholder).toBe('Mixed');
+    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Blend' }).value).toBe('');
+    expect(screen.queryByRole('textbox', { name: 'Corner radius' })).toBeNull();
+    type('Opacity', '20');
+    expect(apply).toHaveBeenLastCalledWith([
+      { op: 'set', id: 2, key: 'opacity', value: 0.2 }, { op: 'set', id: 5, key: 'opacity', value: 0.2 },
+    ]);
+  });
+
+  it('a_group_has_no_blend_or_radius', () => {
+    setup([2], { opacity: info(1) });
+    expect(screen.queryByRole('combobox', { name: 'Blend' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Corner radius' })).toBeNull();
+  });
+
+  it('scrub_rebuilds_from_the_start_state', () => {
+    const { apply, core } = setup();
+    const label = screen.getByText('X');
+    fireEvent.pointerDown(label, { clientX: 0, pointerId: 1, button: 0 });
+    fireEvent.pointerMove(label, { clientX: 5, pointerId: 1 });
+    fireEvent.pointerMove(label, { clientX: 8, pointerId: 1 });
+    fireEvent.pointerUp(label, { clientX: 8, pointerId: 1 });
+    expect(apply).toHaveBeenLastCalledWith([{ op: 'transform', ids: [2], matrix: [1, 0, 0, 1, 8, 0] }]);
+    expect(core.begin).toHaveBeenCalledTimes(3);
+    expect(core.rollback).toHaveBeenCalledTimes(2);
+    expect(core.commit).toHaveBeenCalledOnce();
+  });
+
+  it('a_scrub_keeps_its_targets_when_the_selection_changes', () => {
+    const { apply, reselect } = setup();
+    const label = screen.getByText('Opacity');
+    fireEvent.pointerDown(label, { clientX: 0, pointerId: 1, button: 0 });
+    fireEvent.pointerMove(label, { clientX: -10, pointerId: 1 });
+    reselect([7]); // e.g. the first preview finished a pen session, which selected its path
+    fireEvent.pointerUp(label, { clientX: -10, pointerId: 1 });
+    expect(apply).toHaveBeenLastCalledWith([{ op: 'set', id: 2, key: 'opacity', value: 0.9 }]);
+  });
+
+  it('empty_selection_renders_nothing', () => {
+    setup([]);
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+});

@@ -10,7 +10,7 @@ src/
   store/     UI store (useSyncExternalStore: tool, selection, camera, ...) - no document data
   viewport/  camera math, Canvas2D replay of the core draw list (@vbie/web Replayer), overlay drawing
   tools/     one pointer state machine per tool
-  panels/    layers tree (top first, click/shift/mod select) and read-only design fields (X, Y, W, H, rotation)
+  panels/    layers tree (top first, click/shift/mod select) and design fields (X, Y, W, H, rotation, opacity, blend, corner radius; type or scrub, one LiveEdit undo step)
   io/        file open/save/export (File System Access pickers, else input/download) and editor-block view restore
   app/       layout, theme.css, shortcuts, App.tsx
 ```
