@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { EditorCore } from '../core/editor-core';
-import { EditorError, treeIds } from '../core/types';
+import { EditorError, treeIds, type Command, type TreeNode } from '../core/types';
 import { exportName, isAbort, openFile, saveFile, saveName, SOURCE_TYPES } from '../io/files';
 import { restoreView } from '../io/view';
 import { DesignPanel } from '../panels/DesignPanel';
@@ -13,10 +13,21 @@ import { ShapeTool } from '../tools/shape';
 import type { Tool } from '../tools/tool';
 import { VertexTool } from '../tools/vertex';
 import { Viewport, type Actions } from '../viewport/Viewport';
-import { pruneSelection, watchEditing } from './selection';
+import { pruneSelection, topmost, watchEditing } from './selection';
 import { Toolbar, type FileActions } from './Toolbar';
 
 /** Selectable ids: the tree without its artboard (not transformable). */
+/** The node `id` in `tree`, or null. */
+function find(tree: TreeNode | null, id: number): TreeNode | null {
+  if (!tree) return null;
+  if (tree.id === id) return tree;
+  for (const c of tree.children) {
+    const hit = find(c, id);
+    if (hit) return hit;
+  }
+  return null;
+}
+
 function selectable(core: EditorCore): Set<number> {
   const tree = core.tree();
   const ids = treeIds(tree);
@@ -98,10 +109,31 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
       step();
       pruneSelection(ui, core);
     };
+    // Structural actions take the selection without ids nested under other selected ids; an empty one is a no-op.
+    const structural = (f: (ids: number[], tree: TreeNode | null) => number[]) => () => {
+      const tree = core.tree();
+      const ids = topmost(tree, ui.get().selection);
+      if (ids.length > 0) ui.set({ selection: f(ids, tree) });
+    };
     return {
       undo: history(() => core.undo()), redo: history(() => core.redo()), ...files,
       toolRect: () => ui.set({ tool: 'rect' }), toolEllipse: () => ui.set({ tool: 'ellipse' }),
       toolPen: () => ui.set({ tool: 'pen' }),
+      group: structural((ids) => core.apply([{ op: 'group', ids }])),
+      ungroup: structural((ids, tree) => {
+        // The groups' children (read before they move) replace the groups; other ids stay selected.
+        const next = ids.flatMap((id) => {
+          const n = find(tree, id);
+          return n?.type === 'Group' ? n.children.map((c) => c.id) : [id];
+        });
+        core.apply([{ op: 'ungroup', ids }]);
+        return next;
+      }),
+      duplicate: structural((ids) => core.apply([{ op: 'duplicate', ids }])),
+      delete: structural((ids) => {
+        core.apply(ids.map((id): Command => ({ op: 'delete', id })));
+        return [];
+      }),
     };
   }, [core, ui, files]);
 
@@ -109,7 +141,13 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
     <div className="app">
       <Toolbar ui={ui} files={files} />
       <div className="layers">
-        <LayersPanel tree={tree} selection={selection} onSelect={(ids) => ui.set({ selection: ids.filter((id) => id !== tree?.id) })} />
+        <LayersPanel
+          tree={tree}
+          selection={selection}
+          onSelect={(ids) => ui.set({ selection: ids.filter((id) => id !== tree?.id) })}
+          onRename={(id, value) => core.apply([{ op: 'set', id, key: 'name', value }])}
+          onPlace={(ids, target) => core.apply([{ op: 'place', ids, ...target }])}
+        />
       </div>
       <div className="canvas">
         <Viewport core={core} ui={ui} tool={tool === 'select' && editing !== null ? vertex : tools[tool] ?? null} actions={actions} />

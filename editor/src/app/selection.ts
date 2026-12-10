@@ -1,5 +1,5 @@
 import type { EditorCore } from '../core/editor-core';
-import { treeIds } from '../core/types';
+import { treeIds, type TreeNode } from '../core/types';
 import type { Store } from '../store/store';
 import type { UiState } from '../store/ui';
 
@@ -19,4 +19,15 @@ export function watchEditing(ui: Store<UiState>): () => void {
     // Setting null re-enters this listener once, which then sees `editing === null`: no loop.
     if (editing !== null && (tool !== 'select' || selection.length !== 1 || selection[0] !== editing)) ui.set({ editing: null });
   });
+}
+
+/** `ids` without those that have a selected ancestor, in their order. */
+export function topmost(tree: TreeNode | null, ids: number[]): number[] {
+  const nested = new Set<number>();
+  const walk = (n: TreeNode, under: boolean) => {
+    if (under) nested.add(n.id);
+    n.children.forEach((c) => walk(c, under || ids.includes(n.id)));
+  };
+  if (tree) walk(tree, false);
+  return ids.filter((id) => !nested.has(id));
 }

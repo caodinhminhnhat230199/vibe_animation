@@ -22,6 +22,12 @@ describe('shortcut', () => {
       [k('o', 'KeyO', { mod: true }), 'open'],
       [k('s', 'KeyS', { mod: true }), 'save'],
       [k('E', 'KeyE', { mod: true, shift: true }), 'export'],
+      [k('g', 'KeyG', { mod: true }), 'group'],
+      [k('G', 'KeyG', { mod: true, shift: true }), 'ungroup'],
+      [k('d', 'KeyD', { mod: true }), 'duplicate'],
+      [k('Backspace', 'Backspace'), 'delete'],
+      [k('Delete', 'Delete'), 'delete'],
+      [k('Backspace', 'Backspace', { mod: true }), null],
       [k('v', 'KeyV', { mod: true }), null],
       [k('1', 'Digit1'), null],
       [k('h', 'KeyH', { alt: true }), null],
@@ -31,7 +37,7 @@ describe('shortcut', () => {
   });
 
   it('only_camera_actions_run_while_dragging', () => {
-    const all: Action[] = ['undo', 'redo', 'zoomFit', 'zoom100', 'zoomSelection', 'toolSelect', 'toolHand', 'toolRect', 'toolEllipse', 'toolPen', 'open', 'save', 'export'];
+    const all: Action[] = ['undo', 'redo', 'zoomFit', 'zoom100', 'zoomSelection', 'toolSelect', 'toolHand', 'toolRect', 'toolEllipse', 'toolPen', 'open', 'save', 'export', 'group', 'ungroup', 'duplicate', 'delete'];
     expect(all.filter(allowedWhileDragging)).toEqual(['zoomFit', 'zoom100', 'zoomSelection']);
   });
 });
