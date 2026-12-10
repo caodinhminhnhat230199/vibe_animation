@@ -112,12 +112,12 @@
 <script>
 // ===== DATA: the controller edits only this block =====
 const DATA = {
-  updated: "2026-12-10 — P2a xong 11/11, đang review toàn bộ P2a; plan P2b đang viết",
+  updated: "2026-12-10 — P2a xong + review tổng; plan P2b đang viết",
   kpis: [
-    { v: "33", l: "commit trên feat/p2-editor" },
-    { v: "414", l: "test Rust (tất cả xanh)" },
-    { v: "58", l: "test editor (TS)" },
-    { v: "97,5%", l: "coverage vbie-editor-core" }
+    { v: "42", l: "commit trên feat/p2-editor" },
+    { v: "417", l: "test Rust (tất cả xanh)" },
+    { v: "59", l: "test editor (TS)" },
+    { v: "93,2%", l: "coverage vbie-editor-core" }
   ],
   parts: [
     { key: "P2a", title: "Editor core + khung", desc: "Document + command + undo trong Rust, WASM, khung editor, viewport, chọn và kéo/xoay/scale, mở/lưu/xuất file.",
@@ -140,6 +140,7 @@ const DATA = {
       tasks: [] }
   ],
   log: [
+    { at: "12-09", m: "Review tổng P2a: không có lỗi nghiêm trọng. Đợt sửa cuối: CI chạy build/test editor + cổng coverage riêng cho vbie-editor-core (93,2%), file lưu từ editor không còn cảnh báo 'unknown property', gộp helper trùng, AGENTS.md cho người bảo trì sau." },
     { at: "12-09", m: "Task 11 xong (6589083, c6d8617): editor mở file, chọn/kéo/xoay, lưu và xuất. Cả 11 task P2a xong; đang review tổng P2a và viết plan P2b." },
     { at: "12-09", m: "Task 10 xong (da8a82a, 05d6283, 831a271): công cụ chọn + kéo/resize/xoay, mỗi lần kéo là 1 bước undo. Bắt đầu Task 11 — panel Layers/Design, mở/lưu/xuất file." },
     { at: "12-09", m: "Task 9 xong (d7c18af, 884b845): viewport + camera, @vbie/web/render dùng chung code replay với runtime. Bắt đầu Task 10 — công cụ chọn, kéo/resize/xoay, undo/redo." },
