@@ -112,11 +112,11 @@
 <script>
 // ===== DATA: the controller edits only this block =====
 const DATA = {
-  updated: "2026-12-11 — P2b Task 6",
+  updated: "2026-12-11 — P2b Task 7",
   kpis: [
     { v: "55", l: "commit trên feat/p2-editor" },
     { v: "465", l: "test Rust (tất cả xanh)" },
-    { v: "68", l: "test editor (TS)" },
+    { v: "83", l: "test editor (TS)" },
     { v: "95,3%", l: "coverage vbie-editor-core" }
   ],
   parts: [
@@ -141,8 +141,8 @@ const DATA = {
         { n: 3, t: "Core: truy vấn shape/path/snapTargets, setSize, hitTest giới hạn trong artboard", s: "done", note: "Truy vấn shape/path/snapTargets, setSize (undo chính xác), click/marquee chỉ trong artboard; cầu nối TS đủ lệnh mới." },
         { n: 4, t: "Core: import SVG (usvg), lệnh CLI vbie import-svg, WASM importSvg", s: "done", note: "Dán SVG từ Figma thành layer (1 bước undo). Review bắt các 'bom' SVG (lồng sâu, <use>, dash dài, nhiều stop) có thể làm sập editor; đã chặn hết, mỗi case < 1,5 s và < 200 MB." },
         { n: 5, t: "Editor: công cụ Rect (R), Ellipse (O), Polygon, Star", s: "done", note: "R, O, Polygon/Star; ⇧ vuông, ⌥ từ tâm, click = 100×100; mỗi hình là 1 bước undo." },
-        { n: 6, t: "Editor: Pen tool (P) — click thẳng, kéo cong, đóng path", s: "doing" },
-        { n: 7, t: "Editor: sửa điểm path, chọn kiểu Figma (click thu hẹp, ⇧ khoá trục), theo dõi DPR", s: "todo" },
+        { n: 6, t: "Editor: Pen tool (P) — click thẳng, kéo cong, đóng path", s: "done", note: "Click = điểm thẳng, kéo = điểm cong (handle đối xứng), click điểm đầu để đóng, Enter/Esc kết thúc; mỗi path là 1 bước undo." },
+        { n: 7, t: "Editor: sửa điểm path, chọn kiểu Figma (click thu hẹp, ⇧ khoá trục), theo dõi DPR", s: "doing" },
         { n: 8, t: "Editor: snapping lưới pixel + cạnh/tâm vật, đường gióng", s: "todo" },
         { n: 9, t: "Editor: sửa cây layer (đổi tên, kéo sắp xếp, ⌘G, ⇧⌘G, ⌘D, ⌫)", s: "todo" },
         { n: 10, t: "Editor: ô số kéo-để-chỉnh kiểu Figma — X/Y/W/H/xoay, opacity, blend, bo góc", s: "todo" },
@@ -153,6 +153,7 @@ const DATA = {
       tasks: [] }
   ],
   log: [
+    { at: "12-09", m: "P2b Task 6 xong (8315a9b, 16540f9): Pen tool. Bắt đầu Task 7 — sửa điểm path, chọn kiểu Figma (click thu hẹp, ⇧ khoá trục)." },
     { at: "12-09", m: "P2b Task 5 xong (5498675): công cụ vẽ Rect/Ellipse/Polygon/Star. Task 4 vá thêm (8d74aea): đếm dash/stop vào ngân sách import. Bắt đầu Task 6 — Pen tool." },
     { at: "12-09", m: "P2b Task 4 xong (20ed75d, 1204152, 38a7690): import SVG bằng usvg trong core, lệnh vbie import-svg, cầu nối web. Bắt đầu Task 5 — công cụ vẽ Rect/Ellipse/Polygon/Star." },
     { at: "12-09", m: "P2b Task 3 xong (f659467): truy vấn cho tool vẽ, setSize, cầu nối TS. Bắt đầu Task 4 — import SVG (usvg) + lệnh vbie import-svg." },
