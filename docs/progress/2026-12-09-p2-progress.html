@@ -112,11 +112,11 @@
 <script>
 // ===== DATA: the controller edits only this block =====
 const DATA = {
-  updated: "2026-12-10 — P2a Task 10",
+  updated: "2026-12-10 — P2a Task 11 (cuối P2a)",
   kpis: [
-    { v: "21", l: "commit trên feat/p2-editor" },
+    { v: "33", l: "commit trên feat/p2-editor" },
     { v: "414", l: "test Rust (tất cả xanh)" },
-    { v: "18", l: "test editor (TS)" },
+    { v: "43", l: "test editor (TS)" },
     { v: "97,5%", l: "coverage vbie-editor-core" }
   ],
   parts: [
@@ -131,8 +131,8 @@ const DATA = {
         { n: 7, t: "vbie-editor-wasm + script build", s: "done", note: "Gói WASM riêng cho editor (724 KB); WASM runtime cho app không phình." },
         { n: 8, t: "Khung app editor/ (Vite + React), bố cục 4 panel kiểu Figma", s: "done", note: "App chạy trong trình duyệt: toolbar + 3 panel + canvas, theme tối kiểu Figma." },
         { n: 9, t: "Viewport: camera, vẽ draw list của core, pan/zoom kiểu Figma", s: "done", note: "Pan/zoom giống Figma (scroll, ⌘+scroll, Space/H kéo, ⇧1, ⇧0); vẽ bằng chính draw list của core." },
-        { n: 10, t: "Công cụ chọn: click, marquee, kéo/resize/xoay, nudge, undo/redo", s: "doing" },
-        { n: 11, t: "Panel Layers + Design (chỉ đọc), mở / lưu / xuất file, chạy thử", s: "todo" }
+        { n: 10, t: "Công cụ chọn: click, marquee, kéo/resize/xoay, nudge, undo/redo", s: "done", note: "Chọn, marquee, kéo/resize/xoay (⇧ giữ tỉ lệ, ⌥ từ tâm, ⇧ xoay 15°), mũi tên, ⌘Z. Review bắt được lỗi kẹt transaction khi mất pointer-up; đã sửa." },
+        { n: 11, t: "Panel Layers + Design (chỉ đọc), mở / lưu / xuất file, chạy thử", s: "doing" }
       ] },
     { key: "P2b", title: "Vẽ và thuộc tính", desc: "Rect/ellipse/polygon/star, pen tool, sửa cây layer, Design panel (fill/stroke/gradient…), import SVG từ Figma, copy/paste, snapping.",
       tasks: [] },
@@ -140,6 +140,7 @@ const DATA = {
       tasks: [] }
   ],
   log: [
+    { at: "12-09", m: "Task 10 xong (da8a82a, 05d6283, 831a271): công cụ chọn + kéo/resize/xoay, mỗi lần kéo là 1 bước undo. Bắt đầu Task 11 — panel Layers/Design, mở/lưu/xuất file." },
     { at: "12-09", m: "Task 9 xong (d7c18af, 884b845): viewport + camera, @vbie/web/render dùng chung code replay với runtime. Bắt đầu Task 10 — công cụ chọn, kéo/resize/xoay, undo/redo." },
     { at: "12-09", m: "Task 8 xong (0b08242): khung app editor/ (Vite + React 19), cầu nối EditorCore tới WASM, UI store. Bắt đầu Task 9 — viewport vẽ draw list của core, pan/zoom kiểu Figma." },
     { at: "12-09", m: "Task 7 xong (58c7853): vbie-editor-wasm + scripts/build-editor-wasm.sh, draw list đọc thẳng từ bộ nhớ WASM. Đang làm Task 8 — khung app editor." },
