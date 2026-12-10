@@ -112,11 +112,11 @@
 <script>
 // ===== DATA: the controller edits only this block =====
 const DATA = {
-  updated: "2026-12-10 — P2a Task 11 (cuối P2a)",
+  updated: "2026-12-10 — P2a xong 11/11, đang review toàn bộ P2a; plan P2b đang viết",
   kpis: [
     { v: "33", l: "commit trên feat/p2-editor" },
     { v: "414", l: "test Rust (tất cả xanh)" },
-    { v: "43", l: "test editor (TS)" },
+    { v: "58", l: "test editor (TS)" },
     { v: "97,5%", l: "coverage vbie-editor-core" }
   ],
   parts: [
@@ -132,7 +132,7 @@ const DATA = {
         { n: 8, t: "Khung app editor/ (Vite + React), bố cục 4 panel kiểu Figma", s: "done", note: "App chạy trong trình duyệt: toolbar + 3 panel + canvas, theme tối kiểu Figma." },
         { n: 9, t: "Viewport: camera, vẽ draw list của core, pan/zoom kiểu Figma", s: "done", note: "Pan/zoom giống Figma (scroll, ⌘+scroll, Space/H kéo, ⇧1, ⇧0); vẽ bằng chính draw list của core." },
         { n: 10, t: "Công cụ chọn: click, marquee, kéo/resize/xoay, nudge, undo/redo", s: "done", note: "Chọn, marquee, kéo/resize/xoay (⇧ giữ tỉ lệ, ⌥ từ tâm, ⇧ xoay 15°), mũi tên, ⌘Z. Review bắt được lỗi kẹt transaction khi mất pointer-up; đã sửa." },
-        { n: 11, t: "Panel Layers + Design (chỉ đọc), mở / lưu / xuất file, chạy thử", s: "doing" }
+        { n: 11, t: "Panel Layers + Design (chỉ đọc), mở / lưu / xuất file, chạy thử", s: "done", note: "Panel Layers + Design, mở/lưu (giữ selection + camera)/xuất .vbie; file xuất chạy được trong web gallery." }
       ] },
     { key: "P2b", title: "Vẽ và thuộc tính", desc: "Rect/ellipse/polygon/star, pen tool, sửa cây layer, Design panel (fill/stroke/gradient…), import SVG từ Figma, copy/paste, snapping.",
       tasks: [] },
@@ -140,6 +140,7 @@ const DATA = {
       tasks: [] }
   ],
   log: [
+    { at: "12-09", m: "Task 11 xong (6589083, c6d8617): editor mở file, chọn/kéo/xoay, lưu và xuất. Cả 11 task P2a xong; đang review tổng P2a và viết plan P2b." },
     { at: "12-09", m: "Task 10 xong (da8a82a, 05d6283, 831a271): công cụ chọn + kéo/resize/xoay, mỗi lần kéo là 1 bước undo. Bắt đầu Task 11 — panel Layers/Design, mở/lưu/xuất file." },
     { at: "12-09", m: "Task 9 xong (d7c18af, 884b845): viewport + camera, @vbie/web/render dùng chung code replay với runtime. Bắt đầu Task 10 — công cụ chọn, kéo/resize/xoay, undo/redo." },
     { at: "12-09", m: "Task 8 xong (0b08242): khung app editor/ (Vite + React 19), cầu nối EditorCore tới WASM, UI store. Bắt đầu Task 9 — viewport vẽ draw list của core, pan/zoom kiểu Figma." },
@@ -153,7 +154,12 @@ const DATA = {
     { at: "12-09", m: "Plan P2a xong: 11 task (docs/superpowers/plans/2026-12-09-vbie-p2a-editor-core.md). Bắt đầu Task 1." },
     { at: "12-09", m: "Viết design P2 (docs/superpowers/specs/2026-12-09-vbie-p2-design.md), tạo branch feat/p2-editor. Đang viết plan P2a." }
   ],
-  shots: [],
+  shots: [
+    { src: "img/p2a-layers-select.png", cap: "Mở kitchen-sink: cây layer bên trái đồng bộ với vùng chọn trên canvas, Design panel bên phải hiện X/Y/W/H." },
+    { src: "img/p2a-rotate.png", cap: "Xoay một hình bằng handle (giữ ⇧ để bước 15°)." },
+    { src: "img/p2a-reopen-restored.png", cap: "Lưu ⌘S rồi mở lại: vùng chọn và camera được khôi phục từ khối editor." },
+    { src: "img/p2a-export-gallery.png", cap: "File .vbie xuất từ editor chạy trong web gallery." }
+  ],
   decisions: [
     "Giao diện và phím tắt theo Figma (designer đang dùng Figma); timeline, keyframe, easing học theo Rive/After Effects.",
     "Document nằm trong Rust (WASM). React chỉ giữ trạng thái giao diện. Mọi thay đổi là command dạng JSON, có undo, gom nhóm được (transaction) — cũng là API cho AI agent ở P6.",
@@ -191,7 +197,7 @@ $("parts").innerHTML = DATA.parts.map(p => {
     <div class="bar"><i style="width:${ts.length ? 100 * d / ts.length : 0}%"></i></div><ol class="tasks">${items}</ol></div>`;
 }).join("");
 $("log").innerHTML = DATA.log.map(l => `<li><time>${esc(l.at)}</time><span>${esc(l.m)}</span></li>`).join("");
-$("shots").innerHTML = DATA.shots.length ? DATA.shots.map(s => `<figure><img src="${esc(s.src)}" alt="${esc(s.cap)}"><figcaption>${esc(s.cap)}</figcaption></figure>`).join("") : `<p class="empty">Sẽ có khi editor chạy được (cuối P2a).</p>`;
+$("shots").innerHTML = DATA.shots.length ? DATA.shots.map(s => `<figure><img src="${esc(s.src)}" alt="${esc(s.cap)}"><figcaption>${esc(s.cap)}</figcaption></figure>`).join("") : `<p class="empty">Chưa có ảnh.</p>`;
 $("decisions").innerHTML = DATA.decisions.map(d => `<li>${esc(d)}</li>`).join("");
 $("docs").innerHTML = DATA.docs.map(([t, h]) => `<li><a href="${esc(h)}">${esc(t)}</a> — <code>${esc(h)}</code></li>`).join("");
 </script>
