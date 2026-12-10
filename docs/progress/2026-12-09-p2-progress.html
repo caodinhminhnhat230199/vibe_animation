@@ -112,11 +112,11 @@
 <script>
 // ===== DATA: the controller edits only this block =====
 const DATA = {
-  updated: "2026-12-12 — P2b Task 12 (cuối P2b)",
+  updated: "2026-12-12 — P2b xong 12/12, đang review tổng P2b; plan P2c đang viết",
   kpis: [
     { v: "75", l: "commit trên feat/p2-editor" },
     { v: "465", l: "test Rust (tất cả xanh)" },
-    { v: "183", l: "test editor (TS)" },
+    { v: "195", l: "test editor (TS)" },
     { v: "95,3%", l: "coverage vbie-editor-core" }
   ],
   parts: [
@@ -147,12 +147,13 @@ const DATA = {
         { n: 9, t: "Editor: sửa cây layer (đổi tên, kéo sắp xếp, ⌘G, ⇧⌘G, ⌘D, ⌫)", s: "done", note: "Đổi tên, kéo sắp xếp/đưa vào group (giữ vị trí trên canvas), thu gọn, ⌘G/⇧⌘G/⌘D/⌫; mỗi thao tác là 1 bước undo. Review bắt lỗi thao tác panel bị nuốt khi đang vẽ pen; đã sửa bằng 1 quy tắc chung." },
         { n: 10, t: "Editor: ô số kéo-để-chỉnh kiểu Figma — X/Y/W/H/xoay, opacity, blend, bo góc", s: "done", note: "Gõ số hoặc kéo nhãn để chỉnh X/Y/W/H/xoay/opacity/bo góc, chọn blend; mỗi lần kéo là 1 bước undo, Esc huỷ; 'Mixed' kéo theo giá trị riêng từng vật như Figma. Review bắt 3 lỗi thao tác; đã sửa." },
         { n: 11, t: "Editor: Fill/Stroke — màu, gradient + stop, độ dày, cap, join", s: "done", note: "Thêm/xoá Fill, Stroke; chọn màu, hex, alpha; gradient linear/radial + stop; độ dày, cap, join. Fill mới nằm dưới stroke như Figma. Review bắt lỗi kéo màu kẹt transaction; đã sửa." },
-        { n: 12, t: "Editor: Effects (trim, dash), ⌘C/⌘V, import SVG (file, kéo thả, dán từ Figma)", s: "doing" }
+        { n: 12, t: "Editor: Effects (trim, dash), ⌘C/⌘V, import SVG (file, kéo thả, dán từ Figma)", s: "done", note: "Trim/dash; ⌘C/⌘V layer; dán/kéo thả/chọn file SVG kèm thông báo đã import gì. Review bắt ⌘V khi đang kéo và file SVG quá lớn đọc hết vào RAM; đã sửa." }
       ] },
     { key: "P2c", title: "Animation + nền AI", desc: "Danh sách animation, chế độ Animate, timeline keyframe, graph easing, play/scrub, render PNG headless, file mẫu loading/success chạy trên 3 runtime.",
       tasks: [] }
   ],
   log: [
+    { at: "12-09", m: "P2b Task 12 xong (81d0620, c009eca): effects, clipboard, import SVG trên UI. Cả 12 task P2b xong; đang review tổng P2b và viết plan P2c." },
     { at: "12-09", m: "P2b Task 11 xong (e98bd8f, c0428cd): Fill/Stroke/gradient. Bắt đầu Task 12 — Effects (trim, dash), ⌘C/⌘V, import SVG trên UI." },
     { at: "12-09", m: "P2b Task 10 xong (2d269df, 23209d7): ô số kiểu Figma trong Design panel. Bắt đầu Task 11 — Fill/Stroke, màu, gradient." },
     { at: "12-09", m: "P2b Task 9 xong (0f37d00, 341a312): sửa cây layer. Bắt đầu Task 10 — Design panel: ô số kéo-để-chỉnh, X/Y/W/H/xoay, opacity, blend, bo góc." },
@@ -181,6 +182,9 @@ const DATA = {
     { at: "12-09", m: "Viết design P2 (docs/superpowers/specs/2026-12-09-vbie-p2-design.md), tạo branch feat/p2-editor. Đang viết plan P2a." }
   ],
   shots: [
+    { src: "img/p2b-shapes-pen-edit.png", cap: "P2b: vẽ hình bằng R/O/Polygon/Star và Pen; double-click path để sửa điểm và handle." },
+    { src: "img/p2b-design-gradient-trim-dash.png", cap: "P2b: Design panel đầy đủ — ellipse gradient linear, stroke dash + trim path, chỉnh từng stop màu." },
+    { src: "img/p2b-import-svg-toast.png", cap: "P2b: dán/kéo thả SVG (copy từ Figma) thành layer, kèm thông báo đã import gì." },
     { src: "img/p2a-layers-select.png", cap: "Mở kitchen-sink: cây layer bên trái đồng bộ với vùng chọn trên canvas, Design panel bên phải hiện X/Y/W/H." },
     { src: "img/p2a-rotate.png", cap: "Xoay một hình bằng handle (giữ ⇧ để bước 15°)." },
     { src: "img/p2a-reopen-restored.png", cap: "Lưu ⌘S rồi mở lại: vùng chọn và camera được khôi phục từ khối editor." },
