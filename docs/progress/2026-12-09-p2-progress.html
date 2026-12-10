@@ -112,7 +112,7 @@
 <script>
 // ===== DATA: the controller edits only this block =====
 const DATA = {
-  updated: "2026-12-10 — P2b Task 2",
+  updated: "2026-12-10 — P2b Task 3",
   kpis: [
     { v: "42", l: "commit trên feat/p2-editor" },
     { v: "417", l: "test Rust (tất cả xanh)" },
@@ -137,8 +137,8 @@ const DATA = {
     { key: "P2b", title: "Vẽ và thuộc tính", desc: "Rect/ellipse/polygon/star, pen tool, sửa cây layer, Design panel (fill/stroke/gradient…), import SVG từ Figma, copy/paste, snapping.",
       tasks: [
         { n: 1, t: "Core: create lồng nhau, addShape, addPath, place (đổi cha giữ vị trí)", s: "done", note: "Mỗi lệnh ghép là 1 bước undo, trả về đúng file gốc; place giữ nguyên vị trí trên canvas." },
-        { n: 2, t: "Core: group, ungroup, duplicate, copy, paste", s: "doing" },
-        { n: 3, t: "Core: truy vấn shape/path/snapTargets, setSize, hitTest giới hạn trong artboard", s: "todo" },
+        { n: 2, t: "Core: group, ungroup, duplicate, copy, paste", s: "done", note: "Review bắt 2 lỗi (duplicate không nối lại mask, paste đảo thứ tự lớp) + chặn dán nhầm tham chiếu sang file khác; đã sửa." },
+        { n: 3, t: "Core: truy vấn shape/path/snapTargets, setSize, hitTest giới hạn trong artboard", s: "doing" },
         { n: 4, t: "Core: import SVG (usvg), lệnh CLI vbie import-svg, WASM importSvg", s: "todo" },
         { n: 5, t: "Editor: công cụ Rect (R), Ellipse (O), Polygon, Star", s: "todo" },
         { n: 6, t: "Editor: Pen tool (P) — click thẳng, kéo cong, đóng path", s: "todo" },
@@ -153,6 +153,7 @@ const DATA = {
       tasks: [] }
   ],
   log: [
+    { at: "12-09", m: "P2b Task 2 xong (010b748, 4b6251b): group/ungroup giữ nguyên vị trí, duplicate, copy/paste. Bắt đầu Task 3 — truy vấn cho tool vẽ + cầu nối TS." },
     { at: "12-09", m: "P2b Task 1 xong (be432e0): lệnh addShape, addPath, create lồng nhau, place. Bắt đầu Task 2 — group/ungroup/duplicate/copy/paste." },
     { at: "12-09", m: "Plan P2b xong: 12 task (vẽ hình, pen tool, sửa layer, Design panel, import SVG từ Figma). Bắt đầu Task 1." },
     { at: "12-09", m: "Review tổng P2a: không có lỗi nghiêm trọng. Đợt sửa cuối: CI chạy build/test editor + cổng coverage riêng cho vbie-editor-core (93,2%), file lưu từ editor không còn cảnh báo 'unknown property', gộp helper trùng, AGENTS.md cho người bảo trì sau." },
