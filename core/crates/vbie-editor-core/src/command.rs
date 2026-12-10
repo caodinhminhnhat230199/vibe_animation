@@ -67,6 +67,26 @@ pub enum Command {
         #[serde(default)]
         index: Option<usize>,
     },
+    /// Wraps the nodes in a new Group at the topmost one's slot (Call 8); see `structure.rs`.
+    Group {
+        ids: Vec<u32>,
+    },
+    /// Lifts each Group's nodes into its parent and deletes it (Call 8).
+    Ungroup {
+        ids: Vec<u32>,
+    },
+    /// Copies each subtree right above its original (Call 9).
+    Duplicate {
+        ids: Vec<u32>,
+    },
+    /// Creates a clip's objects with fresh ids (Call 9); see `clip.rs`.
+    Paste {
+        #[serde(rename = "parentId")]
+        parent_id: u32,
+        objects: Vec<NewObject>,
+        #[serde(default)]
+        index: Option<usize>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -231,7 +251,11 @@ pub(crate) fn resolve(doc: &EditDocument, cmd: &Command) -> Result<Resolved, Edi
         Command::Transform { .. }
         | Command::AddShape { .. }
         | Command::AddPath { .. }
-        | Command::Place { .. } => Err(EditError::BadCommand("compound command".into())),
+        | Command::Place { .. }
+        | Command::Group { .. }
+        | Command::Ungroup { .. }
+        | Command::Duplicate { .. }
+        | Command::Paste { .. } => Err(EditError::BadCommand("compound command".into())),
     }
 }
 

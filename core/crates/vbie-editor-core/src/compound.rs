@@ -1,15 +1,17 @@
 //! Compound commands that `Editor::apply` expands into primitive ones (Calls 1–5): nested
-//! `create`, `addShape`, `addPath`, and `place` (`place.rs`).
+//! `create`, `addShape`, `addPath`, `place` (`place.rs`), `group`/`ungroup`/`duplicate`
+//! (`structure.rs`) and `paste` (`clip.rs`).
 
 use crate::command::{Command, Key, NewObject, ShapeKind, VertexIn};
-use crate::{EditDocument, EditError};
+use crate::{EditDocument, EditError, clip, structure};
 use serde_json::{Map, Value as Json, json};
 use vbie_format::Value;
 use vbie_runtime::NodeView;
 use vbie_schema::props;
 
-/// Primitive commands to resolve and apply in order, and the ids `created` reports.
-#[derive(Debug, Clone, PartialEq)]
+/// Commands to apply in order (compound ones expand in turn, against the live document),
+/// and the ids `created` reports.
+#[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Expansion {
     pub cmds: Vec<Command>,
     pub roots: Vec<u32>,
@@ -42,18 +44,32 @@ pub(crate) fn expand(
             parent_id,
             index,
         } => crate::place::expand(doc, nodes, ids, *parent_id, *index)?,
+        Command::Group { ids } => structure::group(doc, ids)?,
+        Command::Ungroup { ids } => structure::ungroup(doc, ids)?,
+        Command::Duplicate { ids } => structure::duplicate(doc, ids)?,
+        Command::Paste {
+            parent_id,
+            objects,
+            index,
+        } => clip::paste(doc, *parent_id, objects, *index)?,
         _ => return Ok(None),
     }))
 }
 
-/// `<base> N`, N = 1 + the largest `k` among objects named `<base> k` (Call 4).
+/// `<base> N`, N = 1 + the largest `k` among objects named `<base> k` (Call 4). `k` is
+/// ASCII digits only (`007` reads as 7; `+7` and ` 7` are not numbers).
 pub(crate) fn next_name(doc: &EditDocument, base: &str) -> String {
     let taken = doc
         .document()
         .objects
         .iter()
         .filter_map(|o| match o.get(props::NAME) {
-            Some(Value::String(s)) => s.strip_prefix(base)?.strip_prefix(' ')?.parse::<u64>().ok(),
+            Some(Value::String(s)) => {
+                let k = s.strip_prefix(base)?.strip_prefix(' ')?;
+                k.bytes()
+                    .all(|b| b.is_ascii_digit())
+                    .then(|| k.parse::<u64>().ok())?
+            }
             _ => None,
         });
     format!("{base} {}", taken.max().unwrap_or(0).saturating_add(1))
@@ -76,10 +92,11 @@ fn flatten(
         let id = o.id.unwrap_or(*next);
         *next = (*next).max(id.saturating_add(1));
         let object = NewObject {
+            type_name: o.type_name.clone(),
             id: Some(id),
             parent_id: parent,
+            props: o.props.clone(),
             children: Vec::new(),
-            ..o.clone()
         };
         cmds.push(Command::Create { object, index });
         for child in &o.children {

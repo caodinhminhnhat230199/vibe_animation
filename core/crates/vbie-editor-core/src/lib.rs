@@ -1,6 +1,7 @@
 //! Editor core: the edit document, its validated commands, transactions, history,
 //! preview draw list and queries.
 
+mod clip;
 mod command;
 mod compound;
 mod doc;
@@ -13,6 +14,7 @@ mod io;
 mod place;
 mod preview;
 mod query;
+mod structure;
 mod transform;
 
 pub use command::{Command, Key, NewObject, ShapeKind, VertexIn, parse_commands};

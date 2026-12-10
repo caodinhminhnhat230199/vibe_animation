@@ -280,3 +280,68 @@ fn place_errors() {
         "notTransformable"
     );
 }
+
+#[test]
+fn add_path_open_stores_no_closed_key_and_undoes_exactly() {
+    let mut e = Editor::new();
+    let c = r#"[{"op":"addPath","parentId":1,"vertices":[{"x":0,"y":0},{"x":10,"y":5}]}]"#;
+    assert_eq!(run(&mut e, c), Ok(vec![2]));
+    assert_eq!(stored(&e, 3).0, "PointsPath");
+    assert!(!keys(&e, 3).contains(&"closed"));
+    assert_eq!(e.undo(), Ok(true));
+    assert_eq!(e.document(), Editor::new().document());
+}
+
+#[test]
+fn add_shape_with_index() {
+    let mut e = open("bounce");
+    let c = r#"[{"op":"addShape","parentId":1,"kind":"rect","rect":[0,0,10,10],"index":0}]"#;
+    assert_eq!(run(&mut e, c), Ok(vec![14]));
+    assert_eq!(children(&e, 1), [14, 2]);
+}
+
+#[test]
+fn next_name_reads_digit_suffixes_only() {
+    let mut e = Editor::new();
+    let r1 = run(&mut e, &add_shape("rect", "[0,0,10,10]")).unwrap()[0];
+    let rename = |n: &str| format!(r#"[{{"op":"set","id":{r1},"key":"name","value":"{n}"}}]"#);
+    run(&mut e, &rename("Rectangle +7")).unwrap();
+    let r2 = run(&mut e, &add_shape("rect", "[0,0,10,10]")).unwrap()[0];
+    assert_eq!(prop(&mut e, r2, "name"), json!("Rectangle 1"));
+    run(&mut e, &rename("Rectangle 007")).unwrap();
+    let r3 = run(&mut e, &add_shape("rect", "[0,0,10,10]")).unwrap()[0];
+    assert_eq!(prop(&mut e, r3, "name"), json!("Rectangle 8"));
+}
+
+#[test]
+fn place_in_place_makes_no_step() {
+    let mut e = open("groups");
+    let place = r#"[{"op":"place","ids":[2],"parentId":1,"index":0},{"op":"place","ids":[26],"parentId":1}]"#;
+    assert_eq!(run(&mut e, place), Ok(vec![]));
+    assert!(!e.can_undo());
+}
+
+#[test]
+fn place_mid_batch_sees_earlier_commands() {
+    let mut e = open("groups");
+    let c = r#"[{"op":"set","id":2,"key":"x","value":150},{"op":"place","ids":[4],"parentId":1}]"#;
+    run(&mut e, c).unwrap();
+    near(&prop(&mut e, 4, "x"), 163.402);
+    near(&prop(&mut e, 4, "y"), 87.491);
+}
+
+#[test]
+fn place_with_an_unposed_parent_only_moves() {
+    let mut e = Editor::new();
+    let board = r#"[{"op":"create","object":{"type":"Artboard","props":{"name":"B","width":50,"height":50},"children":[{"type":"Group","props":{"x":50}}]}}]"#;
+    assert_eq!(run(&mut e, board), Ok(vec![2]));
+    let s = run(&mut e, &add_shape("rect", "[0,0,10,10]")).unwrap()[0];
+    let k = keys(&e, s);
+    for parent in [3, 1] {
+        let c = format!(r#"[{{"op":"place","ids":[{s}],"parentId":{parent}}}]"#);
+        run(&mut e, &c).unwrap();
+        assert_eq!(children(&e, parent), [s]);
+        near(&prop(&mut e, s, "x"), 5.0);
+        assert_eq!(keys(&e, s), k);
+    }
+}

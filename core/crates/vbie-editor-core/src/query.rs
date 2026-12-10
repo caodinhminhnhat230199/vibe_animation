@@ -1,4 +1,5 @@
-//! Read-only queries: tree, artboard, props, and geometry (bounds, hitTest, inRect) on the preview.
+//! Read-only queries: tree, artboard, props, copy, and geometry (bounds, hitTest, inRect)
+//! on the preview.
 
 use crate::command::existing;
 use crate::doc::float_or_default as float;
@@ -39,6 +40,10 @@ pub enum Query {
         #[serde(default)]
         time: f32,
     },
+    /// The clip of the nodes, in artboard space (Call 9); see `clip.rs`.
+    Copy {
+        ids: Vec<u32>,
+    },
 }
 
 pub fn parse_query(json: &str) -> Result<Query, EditError> {
@@ -46,7 +51,7 @@ pub fn parse_query(json: &str) -> Result<Query, EditError> {
 }
 
 /// Same cap as the runtime's scene builder: deeper nodes are never drawn.
-const MAX_DEPTH: usize = 256;
+pub(crate) const MAX_DEPTH: usize = 256;
 
 pub(crate) fn run(doc: &EditDocument, preview: &mut Preview, q: &Query) -> Result<Json, EditError> {
     let d = doc.document();
@@ -80,6 +85,11 @@ pub(crate) fn run(doc: &EditDocument, preview: &mut Preview, q: &Query) -> Resul
                 (Some(top), Some(inst)) => json!(in_rect(doc, &inst.nodes(), &top, *rect)),
                 _ => json!([]),
             }
+        }
+        Query::Copy { ids } => {
+            let nodes = preview.instance(d, 0.0).map(|i| i.nodes());
+            let objects = crate::clip::copy(doc, &nodes.unwrap_or_default(), ids, true)?;
+            json!({"vbie": "nodes", "version": 1, "objects": objects})
         }
     })
 }

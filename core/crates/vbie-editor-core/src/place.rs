@@ -29,14 +29,19 @@ pub(crate) fn expand(
     let pn_inv = world(doc, nodes, Some(parent)).and_then(inverse);
     let (mut cmds, mut sets) = (Vec::new(), Vec::new());
     for &id in &ids {
+        let was = siblings.iter().position(|&c| c == id);
         siblings.retain(|&c| c != id);
         let at = anchor.and_then(|a| siblings.iter().position(|&c| c == a));
-        siblings.insert(at.unwrap_or(siblings.len()), id);
-        cmds.push(Command::Move {
-            id,
-            parent_id: Some(parent),
-            index: at,
-        });
+        let to = at.unwrap_or(siblings.len());
+        siblings.insert(to, id);
+        // Already in its slot: no move, so dropping a layer in place makes no undo step.
+        if was != Some(to) {
+            cmds.push(Command::Move {
+                id,
+                parent_id: Some(parent),
+                index: at,
+            });
+        }
         let Some(o) = doc.get(id).filter(|o| o.parent_id() != Some(parent)) else {
             continue;
         };

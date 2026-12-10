@@ -109,8 +109,9 @@ impl Editor {
         Ok(created)
     }
 
-    /// Expands `cmd` when compound (Call 1) and applies it, one resolved command at a time,
-    /// so later commands see earlier ones; `created` gets the roots (Call 3).
+    /// Expands `cmd` when compound (Call 1) and applies it one command at a time, so later
+    /// commands see earlier ones (an expanded compound command expands in turn, e.g. the
+    /// `place` of `group` sees the new Group); `created` gets the roots (Call 3).
     fn apply_one(
         &mut self,
         cmd: &Command,
@@ -137,8 +138,7 @@ impl Editor {
             return Ok(());
         };
         for c in &x.cmds {
-            let r = resolve(&self.doc, c)?;
-            records.extend(apply(&mut self.doc, r, &mut Vec::new()));
+            self.apply_one(c, &mut Vec::new(), records)?;
         }
         created.extend(x.roots);
         Ok(())
