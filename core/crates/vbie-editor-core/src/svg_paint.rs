@@ -2,7 +2,8 @@
 //! mapped into shape-local space. Focal points and spread methods are ignored.
 
 use crate::command::NewObject;
-use crate::svg::{Baked, Import, finite, map, num, obj, scale};
+use crate::svg::{Import, MAX_DASHES, num, obj};
+use crate::svg_bake::{Baked, finite, map, scale};
 use serde_json::{Map, Value as Json, json};
 use usvg::{
     Color, Fill, FillRule, LineCap, LineJoin, Paint, PaintOrder, Path, Stop, Stroke, Transform,
@@ -59,13 +60,16 @@ impl Import {
             .paint(s.paint(), s.opacity().get(), b)
             .into_iter()
             .collect();
-        if let Some(segments) = s.dasharray() {
+        let dashes = s.dasharray().unwrap_or_default();
+        if dashes.len() > MAX_DASHES {
+            self.skip("dash");
+        } else if !dashes.is_empty() && self.fits(dashes.len() + 1) {
             let dash_id = self.id();
             let mut dash = Map::new();
             if s.dashoffset() != 0.0 {
                 dash.insert("offset".into(), num(f64::from(s.dashoffset()) * k));
             }
-            let segs = segments
+            let segs = dashes
                 .iter()
                 .map(|&len| {
                     let mut p = Map::new();
@@ -113,6 +117,9 @@ impl Import {
                 return None;
             }
         };
+        if !self.fits(stops.len() + 1) {
+            return None;
+        }
         let id = self.id();
         let stops = stops.iter().map(|s| self.stop(s, opacity)).collect();
         Some(obj(kind, id, props, stops))

@@ -18,6 +18,7 @@ mod query;
 mod size;
 mod structure;
 mod svg;
+mod svg_bake;
 mod svg_paint;
 mod transform;
 

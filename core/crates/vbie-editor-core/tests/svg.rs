@@ -245,3 +245,31 @@ fn import_fails_in_a_transaction_or_keeps_document_errors() {
         "invalid"
     );
 }
+
+#[test]
+fn long_dash_arrays_are_skipped_and_stop_floods_refused() {
+    let dashed = |n: usize| {
+        let dashes = vec!["1"; n].join(" ");
+        format!(
+            r#"<svg {NS} width="10" height="10"><path d="M0 0L9 9" stroke="red" stroke-dasharray="{dashes}"/></svg>"#
+        )
+    };
+    for n in [20_000, 4_000_000] {
+        let start = std::time::Instant::now();
+        let mut e = Editor::new();
+        let (id, r) = e.import_svg(&dashed(n), "Dash", [0.0, 0.0]).unwrap();
+        assert!(
+            start.elapsed().as_secs_f32() < 3.0,
+            "{n}: {:?}",
+            start.elapsed()
+        );
+        assert_eq!((r.paths, r.skipped.get("dash")), (1, Some(&1)), "{n}");
+        let s = e.query(&parse_query(&format!(r#"{{"query":"shape","id":{}}}"#, id + 1)).unwrap());
+        assert_eq!(s.unwrap()["strokes"][0]["dash"], Value::Null);
+    }
+    let stops = "<stop/>".repeat(10_001);
+    let flood = format!(
+        r##"<svg {NS} width="10" height="10"><rect width="5" height="5" fill="url(#g)"/><linearGradient id="g">{stops}</linearGradient></svg>"##
+    );
+    assert_bad(&flood, "too many gradient stops");
+}

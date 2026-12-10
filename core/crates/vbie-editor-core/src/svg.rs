@@ -4,15 +4,20 @@
 
 use crate::EditError;
 use crate::command::{Command, Key, NewObject};
+use crate::svg_bake::{Baked, Sub, V, bake};
 use serde::Serialize;
 use serde_json::{Map, Value as Json, json};
 use std::collections::BTreeMap;
-use usvg::tiny_skia_path::{self, PathSegment, Point};
+use usvg::tiny_skia_path::{self, PathSegment};
 use usvg::{ClipPath, FillRule, Group, ImageHrefResolver, Node, Options, Path, Transform, Tree};
 use vbie_format::MAX_OBJECTS;
 
 /// Baked anchors per import, as the runtime's points-per-artboard limit.
 const MAX_POINTS: usize = 2_000_000;
+/// Dashes and gradient stops the runtime draws at most (its `MAX_DASHES`); a longer dash
+/// array is skipped, more `<stop>` tags fail the import before parsing.
+pub(crate) const MAX_DASHES: usize = 10_000;
+const MAX_STOPS: u32 = 10_000;
 /// Deeper SVGs overflow usvg's recursive converter on small (1 MiB) stacks.
 const MAX_DEPTH: u32 = 128;
 
@@ -34,6 +39,9 @@ pub fn svg_commands(
     parent: u32,
     at: [f32; 2],
 ) -> Result<(Vec<Command>, ImportReport), EditError> {
+    if count_tags(svg, "<stop") > MAX_STOPS {
+        return Err(EditError::BadSvg("too many gradient stops".into()));
+    }
     let opt = Options {
         image_href_resolver: ImageHrefResolver {
             resolve_data: Box::new(|_, _, _| None),
@@ -246,35 +254,6 @@ impl Import {
     }
 }
 
-/// A path in root space: the anchors' AABB center and its subpaths with ≥ 2 vertices.
-pub(crate) struct Baked {
-    pub center: [f64; 2],
-    pub ts: Transform,
-    subs: Vec<Sub>,
-}
-
-struct Sub {
-    closed: bool,
-    verts: Vec<V>,
-}
-
-/// An anchor and its absolute handle points (equal to the anchor when straight).
-struct V {
-    at: [f64; 2],
-    inh: [f64; 2],
-    out: [f64; 2],
-}
-
-impl V {
-    fn at(p: [f64; 2]) -> V {
-        V {
-            at: p,
-            inh: p,
-            out: p,
-        }
-    }
-}
-
 impl Import {
     /// `None` when nothing drawable is left, a coordinate (also relative to the center) is
     /// not finite as f32, or the anchors would exceed `MAX_POINTS` or, as Vertices, `MAX_OBJECTS`
@@ -284,102 +263,18 @@ impl Import {
         self.points = self.points.saturating_add(n);
         if self.points > MAX_POINTS {
             self.over.get_or_insert("too many points");
-        } else if self.made.saturating_add(n) > MAX_OBJECTS {
+        }
+        (self.over.is_none() && self.fits(n)).then(|| bake(data, ts))?
+    }
+
+    /// Whether `n` more objects stay within `MAX_OBJECTS`; else `over` is set. Checked
+    /// before creating vertices, dash segments and gradient stops.
+    pub(crate) fn fits(&mut self, n: usize) -> bool {
+        if self.made.saturating_add(n) > MAX_OBJECTS {
             self.over.get_or_insert("too many objects");
         }
-        if self.over.is_some() {
-            return None;
-        }
-        bake(data, ts)
+        self.over.is_none()
     }
-}
-
-fn bake(data: &tiny_skia_path::Path, ts: Transform) -> Option<Baked> {
-    let pt = |p: Point| map(ts, p.x, p.y);
-    let mut subs: Vec<Sub> = Vec::new();
-    for seg in data.segments() {
-        if let PathSegment::MoveTo(p) = seg {
-            let verts = vec![V::at(pt(p))];
-            subs.push(Sub {
-                closed: false,
-                verts,
-            });
-            continue;
-        }
-        match (seg, subs.last_mut().filter(|s| !s.closed)) {
-            (PathSegment::LineTo(p), Some(s)) => s.verts.push(V::at(pt(p))),
-            (PathSegment::QuadTo(c, p), Some(s)) => {
-                // Raised to a cubic: c1 = p0 + 2/3(c − p0), c2 = p + 2/3(c − p).
-                let (c, p) = (pt(c), pt(p));
-                let lerp = |a: [f64; 2]| {
-                    [
-                        a[0] + (c[0] - a[0]) * 2.0 / 3.0,
-                        a[1] + (c[1] - a[1]) * 2.0 / 3.0,
-                    ]
-                };
-                cubic(s, lerp(s.verts.last()?.at), lerp(p), p);
-            }
-            (PathSegment::CubicTo(c1, c2, p), Some(s)) => cubic(s, pt(c1), pt(c2), pt(p)),
-            (PathSegment::Close, Some(s)) => {
-                s.closed = true;
-                let same = |a: [f64; 2], b: [f64; 2]| a.map(round) == b.map(round);
-                if s.verts.len() > 1 && same(s.verts[0].at, s.verts[s.verts.len() - 1].at) {
-                    let last = s.verts.pop()?;
-                    s.verts[0].inh = last.inh;
-                }
-            }
-            _ => {}
-        }
-    }
-    subs.retain(|s| s.verts.len() >= 2);
-    let anchors = || subs.iter().flat_map(|s| &s.verts).map(|v| v.at);
-    let all = || {
-        subs.iter()
-            .flat_map(|s| &s.verts)
-            .flat_map(|v| [v.at, v.inh, v.out])
-    };
-    // Documents store f32: anything beyond its range counts as not finite.
-    if subs.is_empty() || !all().flatten().all(|v| (v as f32).is_finite()) {
-        return None;
-    }
-    let fold = |i: usize, f: fn(f64, f64) -> f64| anchors().map(|a| a[i]).reduce(f);
-    let mid = |i| Some(round((fold(i, f64::min)? + fold(i, f64::max)?) / 2.0));
-    let center = [mid(0)?, mid(1)?];
-    let fits = |v: &V| finite(v.at, center) && finite(v.inh, v.at) && finite(v.out, v.at);
-    if !subs.iter().flat_map(|s| &s.verts).all(fits) {
-        return None;
-    }
-    Some(Baked { center, ts, subs })
-}
-
-fn cubic(s: &mut Sub, c1: [f64; 2], c2: [f64; 2], p: [f64; 2]) {
-    if let Some(last) = s.verts.last_mut() {
-        last.out = c1;
-    }
-    s.verts.push(V {
-        at: p,
-        inh: c2,
-        out: p,
-    });
-}
-
-/// `p − c` fits f32 (documents store f32): vertices relative to the center, handles to
-/// their anchor, gradient points to the center.
-pub(crate) fn finite(p: [f64; 2], c: [f64; 2]) -> bool {
-    ((p[0] - c[0]) as f32).is_finite() && ((p[1] - c[1]) as f32).is_finite()
-}
-
-/// `ts` applied to `(x, y)`, in f64.
-pub(crate) fn map(ts: Transform, x: f32, y: f32) -> [f64; 2] {
-    let [a, b, c, d, e, f] = [ts.sx, ts.ky, ts.kx, ts.sy, ts.tx, ts.ty].map(f64::from);
-    let (x, y) = (f64::from(x), f64::from(y));
-    [a * x + c * y + e, b * x + d * y + f]
-}
-
-/// `√|det|`: how lengths (stroke widths, dashes, radii) scale under `ts`.
-pub(crate) fn scale(ts: Transform) -> f64 {
-    let [a, b, c, d] = [ts.sx, ts.ky, ts.kx, ts.sy].map(f64::from);
-    (a * d - b * c).abs().sqrt()
 }
 
 /// Rounded to 1/1000 (and `-0` to `0`), so goldens are stable.
