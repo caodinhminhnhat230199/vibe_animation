@@ -10,7 +10,7 @@ use crate::query::{Query, first_artboard, run};
 use crate::svg::{ImportReport, svg_commands};
 use crate::{Command, EditDocument, EditError, compound, transform};
 use vbie_draw::Encoder;
-use vbie_format::{Document, Object, Property, Value, Version, from_bytes, validate};
+use vbie_format::{Document, MAX_BYTES, Object, Property, Value, Version, from_bytes, validate};
 use vbie_schema::{props, types};
 
 #[derive(Debug)]
@@ -152,20 +152,28 @@ impl Editor {
     }
 
     /// Imports `svg` as one Group named `name` on top of the first artboard, at `at`, as one
-    /// `apply` (one undo step outside a transaction). Returns the Group id (Calls 13, 21).
+    /// undo step. Returns the Group id (Calls 13, 21). Not inside a transaction.
     pub fn import_svg(
         &mut self,
         svg: &str,
         name: &str,
         at: [f32; 2],
     ) -> Result<(u32, ImportReport), EditError> {
+        self.closed()?;
+        if svg.len() > MAX_BYTES {
+            return Err(EditError::BadSvg("the file is over 16 MiB".into()));
+        }
         let board = first_artboard(&self.doc).ok_or(EditError::NoArtboard)?.id();
         let id = self.doc.next_id();
         let (cmds, report) = svg_commands(svg, name, id, board, at)?;
-        // Values the bake let through but the document refuses (e.g. a gradient transform
-        // overflowing f32) are still the SVG's fault.
-        self.apply(&cmds)
-            .map_err(|e| EditError::BadSvg(e.to_string()))?;
+        // A value the bake let through but a property refuses (e.g. a stroke width scaled
+        // past f32) is the SVG's fault; other errors (e.g. a full document) keep their code.
+        self.apply(&cmds).map_err(|e| match e {
+            EditError::NonFinite { .. } | EditError::WrongKind { .. } => {
+                EditError::BadSvg(e.to_string())
+            }
+            e => e,
+        })?;
         Ok((id, report))
     }
 

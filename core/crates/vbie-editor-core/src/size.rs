@@ -15,8 +15,9 @@ use vbie_schema::{props, types};
 const PARAMETRIC: &[u16] = &[types::RECT, types::ELLIPSE, types::POLYGON, types::STAR];
 
 /// One Shape whose only geometry is parametric, measured in its own (invertible) world:
-/// that geometry's `width`/`height` scale and the Shape moves so obb corner 0 stays put. Otherwise: a `transform` scaling along the obb
-/// axes about corner 0. An omitted side, or a zero obb side, keeps factor 1.
+/// that geometry's `width`/`height` scale and the Shape moves so obb corner 0 stays put.
+/// Otherwise: a `transform` scaling along the obb axes about corner 0. An omitted side, or a
+/// zero obb side, keeps factor 1.
 pub(crate) fn expand(
     doc: &EditDocument,
     nodes: &[NodeView],

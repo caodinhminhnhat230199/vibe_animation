@@ -2,7 +2,7 @@
 //! mapped into shape-local space. Focal points and spread methods are ignored.
 
 use crate::command::NewObject;
-use crate::svg::{Baked, Import, map, num, obj, scale};
+use crate::svg::{Baked, Import, finite, map, num, obj, scale};
 use serde_json::{Map, Value as Json, json};
 use usvg::{
     Color, Fill, FillRule, LineCap, LineJoin, Paint, PaintOrder, Path, Stop, Stroke, Transform,
@@ -81,9 +81,10 @@ impl Import {
     /// `None` for a pattern (counted as skipped). Gradient points go through the baked
     /// transform and the gradient's own, then relative to the shape center.
     fn paint(&mut self, paint: &Paint, opacity: f32, b: &Baked) -> Option<NewObject> {
+        // A point that does not fit f32 drops the paint silently, as `bake` drops paths.
         let local = |m: Transform, x: f32, y: f32| {
             let [px, py] = map(m, x, y);
-            (num(px - b.center[0]), num(py - b.center[1]))
+            finite([px, py], b.center).then(|| (num(px - b.center[0]), num(py - b.center[1])))
         };
         let mut props = Map::new();
         let (kind, stops) = match paint {
@@ -94,15 +95,16 @@ impl Import {
             }
             Paint::LinearGradient(g) => {
                 let m = b.ts.pre_concat(g.transform());
-                let (sx, sy) = local(m, g.x1(), g.y1());
-                let (ex, ey) = local(m, g.x2(), g.y2());
+                let (sx, sy) = local(m, g.x1(), g.y1())?;
+                let (ex, ey) = local(m, g.x2(), g.y2())?;
                 props.extend([("startX", sx), ("startY", sy), ("endX", ex), ("endY", ey)].map(own));
                 ("LinearGradient", g.stops())
             }
             Paint::RadialGradient(g) => {
                 let m = b.ts.pre_concat(g.transform());
-                let (cx, cy) = local(m, g.cx(), g.cy());
-                let r = num(f64::from(g.r().get()) * scale(m));
+                let (cx, cy) = local(m, g.cx(), g.cy())?;
+                let r = f64::from(g.r().get()) * scale(m);
+                let r = finite([r, 0.0], [0.0, 0.0]).then(|| num(r))?;
                 props.extend([("centerX", cx), ("centerY", cy), ("radius", r)].map(own));
                 ("RadialGradient", g.stops())
             }

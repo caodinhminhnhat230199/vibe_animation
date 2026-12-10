@@ -122,6 +122,22 @@ fn odd_svgs_import_or_fail_cleanly() {
     );
     assert_eq!(import(&mut e, &far).unwrap().paths, 0);
 
+    // Each value fits f32, but a handle relative to its anchor does not: skipped silently.
+    let wide = format!(
+        r#"<svg {ns} width="10" height="10"><g transform="scale(1.1)"><path d="M0 1.6e38C0 -1.6e38 0 -1.6e38 0 -1.6e38" stroke="red"/></g></svg>"#
+    );
+    assert_eq!(import(&mut e, &wide).unwrap().paths, 0);
+    // A gradient point beyond f32 drops the paint, not the path.
+    let far_paint = format!(
+        r##"<svg {ns} width="10" height="10"><rect width="5" height="5" fill="url(#g)"/><defs><linearGradient id="g" x2="1e30" gradientUnits="userSpaceOnUse" gradientTransform="scale(1e30)"><stop stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient></defs></svg>"##
+    );
+    let (id, r) = e.import_svg(&far_paint, "SVG", [0.0, 0.0]).unwrap();
+    let fill = e.query(&parse_query(&format!(r#"{{"query":"shape","id":{}}}"#, id + 1)).unwrap());
+    assert_eq!(
+        (r.paths, &fill.unwrap()["fills"][0]["paint"]),
+        (1, &Value::Null)
+    );
+
     let huge = format!(
         r#"<svg {ns} viewBox="0 0 1 1" width="100000" height="100000"><rect x="0.25" y="0.25" width="0.5" height="0.5" fill="red"/></svg>"#
     );
@@ -139,5 +155,93 @@ fn odd_svgs_import_or_fail_cleanly() {
     assert_eq!(
         (err.code(), err.to_string()),
         ("noArtboard", "the document has no artboard".into())
+    );
+}
+
+const NS: &str = r#"xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink""#;
+
+/// `levels` of `<g>`s that each `<use>` the level below twice: 2^levels copies of `body`.
+fn doubling(body: &str, levels: usize) -> String {
+    let mut s = format!(r#"<svg {NS} width="10" height="10"><defs><g id="l0">{body}</g>"#);
+    for i in 1..=levels {
+        let p = i - 1;
+        s += &format!(r##"<g id="l{i}"><use xlink:href="#l{p}"/><use xlink:href="#l{p}"/></g>"##);
+    }
+    s + &format!(r##"</defs><use xlink:href="#l{levels}"/></svg>"##)
+}
+
+/// Fails with `badSvg: message` within 3 s (debug build; usvg's own parse is most of it).
+#[track_caller]
+fn assert_bad(svg: &str, message: &str) {
+    let start = std::time::Instant::now();
+    let err = Editor::new()
+        .import_svg(svg, "Bomb", [0.0, 0.0])
+        .unwrap_err();
+    assert_eq!(err.to_string(), format!("cannot read SVG: {message}"));
+    assert!(start.elapsed().as_secs_f32() < 3.0, "{:?}", start.elapsed());
+}
+
+#[test]
+fn deep_nesting_fails_cleanly_on_a_small_stack() {
+    let n = 1000;
+    let svg = format!(
+        r#"<svg {NS} width="10" height="10">{}<rect width="5" height="5" fill="red"/>{}</svg>"#,
+        r#"<g opacity="0.9">"#.repeat(n),
+        "</g>".repeat(n)
+    );
+    let worker = std::thread::Builder::new().stack_size(1 << 20);
+    let code = worker
+        .spawn(move || {
+            Editor::new()
+                .import_svg(&svg, "Deep", [0.0, 0.0])
+                .unwrap_err()
+                .code()
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+    assert_eq!(code, "badSvg");
+}
+
+#[test]
+fn bombs_fail_fast_with_bad_svg() {
+    // 128 copies of a 1000-vertex path; of a stroke with 1000 dash segments.
+    let long = format!(r#"<path d="M0 0{}" stroke="red"/>"#, "l1 1".repeat(1000));
+    assert_bad(&doubling(&long, 7), "too many objects");
+    let dashes = vec!["1"; 1000].join(" ");
+    let dashed = format!(r#"<path d="M0 0L1 1" stroke="red" stroke-dasharray="{dashes}"/>"#);
+    assert_bad(&doubling(&dashed, 7), "too many objects");
+    // 1024 × 2000 anchors in subpaths that collapse to one vertex: nothing is created, but
+    // the points still count.
+    let dots: String = (0..1000).map(|i| format!("M{i} 0L{i} 0Z")).collect();
+    assert_bad(
+        &doubling(&format!(r#"<path d="{dots}" fill="red"/>"#), 10),
+        "too many points",
+    );
+    let big = format!("<svg {NS}>{}</svg>", " ".repeat(vbie_format::MAX_BYTES));
+    assert_bad(&big, "the file is over 16 MiB");
+}
+
+#[test]
+fn import_fails_in_a_transaction_or_keeps_document_errors() {
+    let mut e = Editor::new();
+    e.begin().unwrap();
+    assert_eq!(
+        e.import_svg(RECT, "T", [0.0, 0.0]),
+        Err(EditError::TransactionOpen)
+    );
+    e.rollback().unwrap();
+
+    // A full document refuses the import with its own error, not badSvg.
+    let mut json = String::from(
+        r#"{"format":"vbie","version":{"major":1,"minor":0},"objects":[{"type":"Artboard","id":1,"width":10,"height":10}"#,
+    );
+    for id in 2..=vbie_format::MAX_OBJECTS {
+        json += &format!(r#",{{"type":"Group","id":{id},"parentId":1}}"#);
+    }
+    let mut full = Editor::open((json + "]}").as_bytes()).unwrap();
+    assert_eq!(
+        full.import_svg(RECT, "T", [0.0, 0.0]).unwrap_err().code(),
+        "invalid"
     );
 }
