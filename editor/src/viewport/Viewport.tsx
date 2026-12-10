@@ -49,7 +49,7 @@ export function Viewport({ core, ui, tool, actions: appActions }: { core: Editor
     let docDirty = true;
     let cmds: Command[] = [];
     let artboard: ArtboardInfo | null = null;
-    // Zoom to fit on mount and after every open/reset, unless a camera is set first (a restored editor view).
+    // Zoom to fit on mount and after every open, unless a camera is set first (a restored editor view).
     let fitPending = true;
     let generation = core.generation;
     let spaceHeld = false;
@@ -133,16 +133,23 @@ export function Viewport({ core, ui, tool, actions: appActions }: { core: Editor
       if (!active) return;
       activePointer = e.pointerId;
       canvas.setPointerCapture(e.pointerId);
-      active.down(last);
-      after(active);
+      const t = active;
+      try {
+        t.down(last);
+      } finally {
+        after(t);
+      }
     });
     on(canvas, 'pointermove', (e) => {
       if (!e.isPrimary) return;
       last = pointer(e);
       if (active && !last.down) return cancelDrag(); // the button was released where we could not see it
       const t = active ?? routed();
-      t?.move(last);
-      after(t);
+      try {
+        t?.move(last);
+      } finally {
+        after(t);
+      }
     });
     on(canvas, 'pointerup', (e) => {
       if (!e.isPrimary) return;

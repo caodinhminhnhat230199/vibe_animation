@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { rotateMatrix } from '../src/tools/handles';
 import { pruneSelection } from '../src/app/selection';
-import type { Bounds, Command, Rect, TreeNode } from '../src/core/types';
+import { EditorError, type Bounds, type Command, type Rect, type TreeNode } from '../src/core/types';
 import { createStore } from '../src/store/store';
 import { initialUi, type UiState } from '../src/store/ui';
 import { SelectTool } from '../src/tools/select';
@@ -69,6 +69,21 @@ describe('SelectTool', () => {
     t.tool.move(p(30, 10));
     t.tool.up();
     expect(t.calls).toEqual([['begin'], transform([2], 5, 0), ['rollback'], ['begin'], transform([2], 10, 0), ['commit']]);
+  });
+
+  it('a_failing_apply_keeps_the_last_valid_pose', () => {
+    const t = setup();
+    t.fake.hit = [2];
+    const apply = t.fake.apply;
+    t.tool.down(p(10, 10));
+    t.tool.move(p(20, 10));
+    t.fake.apply = (cmds: Command[]) => {
+      if ((cmds[0] as { matrix: number[] }).matrix[4] === 10) throw new EditorError('nonFinite', 'x');
+      return apply(cmds);
+    };
+    t.tool.move(p(30, 10));
+    t.tool.up();
+    expect(t.calls).toEqual([['begin'], transform([2], 5, 0), ['rollback'], ['begin'], transform([2], 5, 0), ['commit']]);
   });
 
   it('small_moves_are_clicks', () => {

@@ -88,7 +88,6 @@ export class EditorCore {
   }
 
   open(bytes: Uint8Array): void { this.replace(() => WasmEditor.open(bytes)); }
-  reset(): void { this.replace(() => new WasmEditor()); }
 
   apply(cmds: Command[]): number[] {
     const r: { created: number[] } = JSON.parse(this.run(() => this.wasm.apply(JSON.stringify(cmds))));

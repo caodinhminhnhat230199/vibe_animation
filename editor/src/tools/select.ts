@@ -1,5 +1,5 @@
 import type { EditorCore } from '../core/editor-core';
-import type { Pt2, Rect } from '../core/types';
+import { EditorError, type Matrix, type Pt2, type Rect } from '../core/types';
 import type { Store } from '../store/store';
 import type { Camera, UiState } from '../store/ui';
 import { toArtboard, toScreen } from '../viewport/camera';
@@ -20,6 +20,7 @@ interface Gesture {
   from: Pt2; // pointer-down, artboard
   started: boolean; // moved past the 3 px threshold
   open: boolean; // a transaction is open
+  last?: Matrix; // the last matrix that applied
 }
 
 const NUDGE = new Map<string, Pt2>([['ArrowLeft', [-1, 0]], ['ArrowRight', [1, 0]], ['ArrowUp', [0, -1]], ['ArrowDown', [0, 1]]]);
@@ -106,7 +107,14 @@ export class SelectTool implements Tool {
     if (g.open) this.#core.rollback();
     this.#core.begin();
     g.open = true;
-    this.#core.apply([{ op: 'transform', ids: d.ids, matrix }]);
+    const apply = (m: Matrix) => this.#core.apply([{ op: 'transform', ids: d.ids, matrix: m }]);
+    try {
+      apply(matrix);
+      g.last = matrix;
+    } catch (e) {
+      if (!(e instanceof EditorError)) throw e;
+      if (g.last) apply(g.last); // the rollback undid it: keep the last valid pose
+    }
   }
 
   #marqueeTo(from: Pt2, to: Pt2, p: PointerIn, camera: Camera, base: number[]): void {
