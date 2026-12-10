@@ -13,7 +13,7 @@ use vbie_format::{Object, value_to_json};
 use vbie_runtime::NodeView;
 use vbie_schema::{Kind, prop_by_name, prop_def, props, type_def};
 
-/// One tree per root of `ids` (normalized as in `transform`). `to_artboard`: each root's
+/// One tree per root of `ids` (normalized as in `transform`), in file order. `to_artboard`: each root's
 /// transform is re-expressed in artboard space, as `place` into the first artboard sets it.
 pub(crate) fn copy(
     doc: &EditDocument,
@@ -27,8 +27,10 @@ pub(crate) fn copy(
             kids.entry(p).or_default().push(o);
         }
     }
+    let mut ids = roots(doc, ids)?;
+    ids.sort_by_key(|&id| doc.position(id)); // file order keeps the z-order on paste
     let mut out = Vec::new();
-    for id in roots(doc, ids)? {
+    for id in ids {
         let o = existing(doc, id)?;
         let mut tree = tree(o, &kids, 0);
         let po = world(doc, nodes, o.parent_id()).filter(|_| to_artboard);
@@ -68,26 +70,20 @@ fn tree(o: &Object, kids: &HashMap<u32, Vec<&Object>>, depth: usize) -> NewObjec
     }
 }
 
+/// Creates the clip's objects with fresh ids, depth-first from `doc.next_id()`, and returns
+/// the root ids. `slot(k, n)` places the root `objects[k]`, the `n`-th kept root: its parent
+/// and sibling index. An id reference into the clip is remapped. One to an outside object
+/// is kept when `outside` (the clip comes from this document) and that object exists.
+/// Otherwise it is dropped when optional, and its holder is skipped with its subtree when
+/// required.
+// ponytail: within one session, an outside id reused after a delete still binds (accepted).
 pub(crate) fn paste(
     doc: &EditDocument,
-    parent: u32,
     objects: &[NewObject],
-    index: Option<usize>,
+    outside: bool,
+    slot: impl Fn(usize, usize) -> (u32, Option<usize>),
 ) -> Result<Expansion, EditError> {
-    paste_from(doc, parent, objects, index, &mut doc.next_id())
-}
-
-/// Creates the objects under `parent` (roots at `index`, `index + 1`, …, else on top) with
-/// fresh ids from `next`, depth-first. An id reference into the clip is remapped, one to an
-/// object of the document is kept; otherwise it is dropped when optional, and its holder
-/// is skipped with its subtree when required.
-pub(crate) fn paste_from(
-    doc: &EditDocument,
-    parent: u32,
-    objects: &[NewObject],
-    index: Option<usize>,
-    next: &mut u32,
-) -> Result<Expansion, EditError> {
+    let bound = |t: u32| outside && doc.get(t).is_some();
     // Local ids that survive; skipping a holder can orphan references to it, so repeat.
     // ponytail: passes until stable, O(n * chain length); clips usually settle in one
     let mut live: HashSet<u32> = HashSet::new();
@@ -98,7 +94,7 @@ pub(crate) fn paste_from(
     loop {
         let mut kept = HashSet::new();
         walk(objects, None, &mut |o, _| {
-            let keep = keeps(doc, &live, o);
+            let keep = keeps(o, |t| live.contains(&t) || bound(t));
             if keep {
                 kept.extend(o.id);
             }
@@ -109,49 +105,51 @@ pub(crate) fn paste_from(
         }
         live = kept;
     }
+    let mut next = doc.next_id();
     let mut map = HashMap::new();
     let mut list = Vec::new();
-    walk(objects, None, &mut |o, up| {
-        if !keeps(doc, &live, o) {
-            return Ok(None);
-        }
-        let id = *next;
-        *next = next.saturating_add(1);
-        if let Some(local) = o.id {
-            map.insert(local, id);
-        }
-        list.push((o, id, up));
-        Ok(Some(id))
-    })?;
+    for (k, root) in objects.iter().enumerate() {
+        walk(std::slice::from_ref(root), None, &mut |o, up| {
+            if !keeps(o, |t| live.contains(&t) || bound(t)) {
+                return Ok(None);
+            }
+            let id = next;
+            next = next.saturating_add(1);
+            if let Some(local) = o.id {
+                map.insert(local, id);
+            }
+            list.push((o, id, up, k));
+            Ok(Some(id))
+        })?;
+    }
     let mut out = Expansion::default();
-    for (o, id, up) in list {
+    for (o, id, up, k) in list {
         let mut props = Map::new();
         for (name, v) in &o.props {
-            let target = reference(name, v);
-            let v = match target {
+            let v = match reference(name, v) {
                 None => v.clone(),
                 Some(t) => match map.get(&t) {
                     Some(&new) => json!(new),
-                    None if doc.get(t).is_some() => v.clone(),
+                    None if bound(t) => v.clone(),
                     None => continue,
                 },
             };
             props.insert(name.clone(), v);
         }
+        let (parent_id, index) = match up {
+            Some(up) => (up, None),
+            None => {
+                out.roots.push(id);
+                slot(k, out.roots.len() - 1)
+            }
+        };
         let object = NewObject {
             type_name: o.type_name.clone(),
             id: Some(id),
-            parent_id: Some(up.unwrap_or(parent)),
+            parent_id: Some(parent_id),
             props,
             children: Vec::new(),
         };
-        let index = match up {
-            None => index.map(|i| i.saturating_add(out.roots.len())),
-            Some(_) => None,
-        };
-        if up.is_none() {
-            out.roots.push(id);
-        }
         out.cmds.push(Command::Create { object, index });
     }
     Ok(out)
@@ -185,12 +183,12 @@ fn reference(name: &str, v: &Json) -> Option<u32> {
     is_ref.then(|| v.as_u64().and_then(|t| u32::try_from(t).ok()))?
 }
 
-/// True when every required reference of `o` points into the live clip or the document.
-fn keeps(doc: &EditDocument, live: &HashSet<u32>, o: &NewObject) -> bool {
+/// True when every required reference of `o` is `bound`.
+fn keeps(o: &NewObject, bound: impl Fn(u32) -> bool) -> bool {
     o.props.iter().all(|(name, v)| {
         let required = prop_by_name(name).is_some_and(|d| d.required);
         match reference(name, v) {
-            Some(t) if required => live.contains(&t) || doc.get(t).is_some(),
+            Some(t) if required => bound(t),
             _ => true,
         }
     })

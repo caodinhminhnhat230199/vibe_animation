@@ -125,6 +125,10 @@ impl WasmEditor {
     pub fn set_editor_block(&mut self, json: &str) -> Result<(), JsError> {
         self.set_editor_block_json(json).map_err(js)
     }
+    /// Tags this document's clips (`copy` `source`); see `Editor::set_clip_source`.
+    pub fn set_clip_source(&mut self, source: &str) {
+        self.0.set_clip_source(source);
+    }
 }
 
 #[cfg(test)]
@@ -155,6 +159,10 @@ mod tests {
             serde_json::json!({"id":1,"name":"Main","width":200.0,"height":200.0})
         );
         assert!(e.0.undo().unwrap());
+        e.set_clip_source("doc-1");
+        let c: serde_json::Value =
+            serde_json::from_str(&e.query_json(r#"{"query":"copy","ids":[2]}"#).unwrap()).unwrap();
+        assert_eq!(c["source"], "doc-1");
     }
 
     #[test]

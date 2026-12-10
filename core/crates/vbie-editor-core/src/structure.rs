@@ -47,13 +47,14 @@ pub(crate) fn group(doc: &EditDocument, ids: &[u32]) -> Result<Expansion, EditEr
 }
 
 /// One `ungroup` per distinct id; for a single Group, its nodes are `place`d right before
-/// it in its parent and it is deleted (with its ClipPath and keyframes). Other ids: nothing.
+/// it in its parent and it is deleted (with its ClipPath and keyframes). Other or unknown
+/// ids: nothing (Call 8).
 pub(crate) fn ungroup(doc: &EditDocument, ids: &[u32]) -> Result<Expansion, EditError> {
     let mut seen = HashSet::new();
     let mut cmds = Vec::new();
     if let [id] = ids {
-        let o = existing(doc, *id)?;
-        if o.type_key == types::GROUP {
+        // A missing id (e.g. removed by an earlier ungroup of the same command) is ignored.
+        if let Some(o) = doc.get(*id).filter(|o| o.type_key == types::GROUP) {
             if let Some(parent) = o.parent_id() {
                 let nodes = doc.children(Some(*id)).into_iter().filter(|&c| {
                     doc.get(c).is_some_and(|c| {
@@ -71,7 +72,6 @@ pub(crate) fn ungroup(doc: &EditDocument, ids: &[u32]) -> Result<Expansion, Edit
     } else {
         // Expanded one at a time: an earlier ungroup may have lifted a later group.
         for &id in ids.iter().filter(|&&id| seen.insert(id)) {
-            existing(doc, id)?;
             cmds.push(Command::Ungroup { ids: vec![id] });
         }
     }
@@ -82,24 +82,21 @@ pub(crate) fn ungroup(doc: &EditDocument, ids: &[u32]) -> Result<Expansion, Edit
 }
 
 /// Each normalized root, copied without re-expression and pasted into its own parent right
-/// above it (sibling index + 1), with fresh ids shared across the roots.
+/// above it (sibling index + 1), as one clip so references between the roots are remapped.
 pub(crate) fn duplicate(doc: &EditDocument, ids: &[u32]) -> Result<Expansion, EditError> {
     let objects = clip::copy(doc, &[], ids, false)?;
-    let mut next = doc.next_id();
-    let mut done: Vec<(u32, usize)> = Vec::new();
-    let mut out = Expansion::default();
+    let mut slots: Vec<(u32, usize)> = Vec::new();
     for o in &objects {
         let parent = o.id.and_then(|id| doc.get(id)).and_then(|o| o.parent_id());
-        let Some(parent) = parent else { continue };
+        let parent = parent.unwrap_or_default(); // a node always has one
         let siblings = doc.children(Some(parent));
         let at = siblings.iter().position(|&c| Some(c) == o.id).unwrap_or(0);
-        // Each copy made earlier below this root in the same parent shifts its slot by one.
-        let shift = done.iter().filter(|&&(p, i)| p == parent && i < at).count();
-        done.push((parent, at));
-        let one = std::slice::from_ref(o);
-        let x = clip::paste_from(doc, parent, one, Some(at + shift + 1), &mut next)?;
-        out.cmds.extend(x.cmds);
-        out.roots.extend(x.roots);
+        // Roots are in file order: each copy made earlier in the same parent sits below.
+        let shift = slots.iter().filter(|&&(p, _)| p == parent).count();
+        slots.push((parent, at + shift + 1));
     }
-    Ok(out)
+    clip::paste(doc, &objects, true, |k, _| {
+        let (parent, index) = slots.get(k).copied().unwrap_or_default();
+        (parent, Some(index))
+    })
 }

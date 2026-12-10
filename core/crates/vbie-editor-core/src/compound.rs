@@ -17,11 +17,13 @@ pub(crate) struct Expansion {
     pub roots: Vec<u32>,
 }
 
-/// `None` for a primitive command. `nodes` are the posed preview nodes (`place` only).
+/// `None` for a primitive command. `nodes` are the posed preview nodes (`place` only);
+/// `clip_source` is the editor's (`paste` only).
 pub(crate) fn expand(
     doc: &EditDocument,
     nodes: &[NodeView],
     cmd: &Command,
+    clip_source: &str,
 ) -> Result<Option<Expansion>, EditError> {
     Ok(Some(match cmd {
         Command::Create { object, index } if !object.children.is_empty() => {
@@ -51,7 +53,13 @@ pub(crate) fn expand(
             parent_id,
             objects,
             index,
-        } => clip::paste(doc, *parent_id, objects, *index)?,
+            source,
+        } => {
+            let outside = !source.is_empty() && source == clip_source;
+            clip::paste(doc, objects, outside, |_, n| {
+                (*parent_id, index.map(|i| i.saturating_add(n)))
+            })?
+        }
         _ => return Ok(None),
     }))
 }

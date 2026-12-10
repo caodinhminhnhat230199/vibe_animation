@@ -86,6 +86,10 @@ pub enum Command {
         objects: Vec<NewObject>,
         #[serde(default)]
         index: Option<usize>,
+        /// The clip's `source`: outside references bind only when it is the editor's
+        /// non-empty clip source (`Editor::set_clip_source`).
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        source: String,
     },
 }
 

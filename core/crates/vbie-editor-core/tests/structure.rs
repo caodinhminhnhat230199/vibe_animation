@@ -30,7 +30,7 @@ fn copy(e: &mut Editor, id: u32) -> Value {
 }
 
 fn paste(e: &mut Editor, clip: &Value) -> Result<Vec<u32>, EditError> {
-    let c = json!([{"op": "paste", "parentId": 1, "objects": clip["objects"]}]);
+    let c = json!([{"op": "paste", "parentId": 1, "objects": clip["objects"], "source": clip["source"]}]);
     run(e, &c.to_string())
 }
 
@@ -148,6 +148,7 @@ fn ungroup_lifts_children_keeping_world() {
 
     let mut fresh = open("groups");
     assert_eq!(op(&mut fresh, "ungroup", "[9]"), Ok(vec![]));
+    assert_eq!(op(&mut fresh, "ungroup", "[999]"), Ok(vec![]));
     assert!(!fresh.can_undo());
 }
 
@@ -166,6 +167,7 @@ fn ungroup_nested_and_repeated_ids() {
 #[test]
 fn duplicate_copies_subtrees_above_originals() {
     let mut e = open("bounce");
+    let before = e.document().clone();
     assert_eq!(op(&mut e, "duplicate", "[2]"), Ok(vec![14]));
     assert_eq!(ty(&e, 14), "Shape");
     assert_eq!(parent(&e, 14), Some(1));
@@ -179,6 +181,8 @@ fn duplicate_copies_subtrees_above_originals() {
     assert_eq!(prop(&mut e, 17, "color"), json!("#FF3B5BDB"));
     assert_eq!(children(&e, 1), [2, 14]);
     assert_eq!(e.document().objects.len(), 17);
+    assert_eq!(e.undo(), Ok(true));
+    assert_eq!(e.document(), &before);
 
     let mut g = open("groups");
     assert_eq!(op(&mut g, "duplicate", "[2]"), Ok(vec![41]));
@@ -193,9 +197,19 @@ fn duplicate_copies_subtrees_above_originals() {
 #[test]
 fn duplicate_several_keeps_each_copy_above_its_original() {
     let mut g = open("groups");
-    assert_eq!(op(&mut g, "duplicate", "[22, 2, 9]"), Ok(vec![41, 45, 51]));
-    assert_eq!(children(&g, 1), [2, 45, 8, 17, 22, 41, 26]);
-    assert_eq!(children(&g, 8), [9, 51, 13]);
+    assert_eq!(op(&mut g, "duplicate", "[22, 2, 9]"), Ok(vec![41, 47, 51]));
+    assert_eq!(children(&g, 1), [2, 41, 8, 17, 22, 51, 26]);
+    assert_eq!(children(&g, 8), [9, 47, 13]);
+}
+
+#[test]
+fn duplicate_remaps_references_between_roots() {
+    let mut e = open("clip");
+    assert_eq!(op(&mut e, "duplicate", "[119, 117]"), Ok(vec![134, 136]));
+    let clip = children(&e, 136)
+        .into_iter()
+        .find(|&k| ty(&e, k) == "ClipPath");
+    assert_eq!(prop(&mut e, clip.unwrap(), "sourceId"), json!(134));
 }
 
 #[test]
@@ -227,20 +241,42 @@ fn copy_query_shape() {
 #[test]
 fn copy_and_paste_keep_world_position() {
     let mut e = open("groups");
+    let before = e.document().clone();
     let clip = copy(&mut e, 4);
     assert_eq!(paste(&mut e, &clip), Ok(vec![41]));
     assert_eq!(parent(&e, 41), Some(1));
     let (b4, b41) = (bounds(&mut e, 4), bounds(&mut e, 41));
     same(&b41, &b4);
+    assert_eq!(e.undo(), Ok(true));
+    assert_eq!(e.document(), &before);
+}
+
+#[test]
+fn copy_and_paste_keep_the_z_order() {
+    let mut e = Editor::new();
+    let add = |r: &str| format!(r#"[{{"op":"addShape","parentId":1,"kind":"rect","rect":{r}}}]"#);
+    assert_eq!(run(&mut e, &add("[0,0,50,50]")), Ok(vec![2]));
+    assert_eq!(run(&mut e, &add("[25,25,50,50]")), Ok(vec![6]));
+    let clip = q(&mut e, r#"{"query":"copy","ids":[6, 2]}"#);
+    assert_eq!(clip["objects"][0]["id"], json!(2));
+    assert_eq!(paste(&mut e, &clip), Ok(vec![10, 14]));
+    let hit = q(&mut e, r#"{"query":"hitTest","x":40,"y":40}"#);
+    assert_eq!(hit, json!([14]));
 }
 
 #[test]
 fn paste_remaps_keeps_or_drops_references() {
     let mut e = open("clip");
+    e.set_clip_source("clip-doc");
+    let before = e.document().clone();
     let c112 = copy(&mut e, 112);
+    assert_eq!(c112["source"], json!("clip-doc"));
     assert_eq!(paste(&mut e, &c112), Ok(vec![134]));
     assert_eq!(ty(&e, 136), "ClipPath");
     assert_eq!(prop(&mut e, 136, "sourceId"), json!(134));
+    assert_eq!(e.undo(), Ok(true));
+    assert_eq!(e.document(), &before);
+    assert_eq!(paste(&mut e, &c112), Ok(vec![134]));
 
     let c119 = copy(&mut e, 119);
     let g = paste(&mut e, &c119).unwrap()[0];
@@ -257,6 +293,25 @@ fn paste_remaps_keeps_or_drops_references() {
 
     let bad = r#"[{"op":"paste","parentId":1,"objects":[{"type":"Shape","colour":1}]}]"#;
     assert_eq!(parse_commands(bad).unwrap_err().code(), "badCommand");
+}
+
+#[test]
+fn paste_binds_outside_references_only_from_the_same_source() {
+    let clip_path = |e: &mut Editor, source: &str| {
+        let mut c = copy(e, 119);
+        c["source"] = json!(source);
+        let g = paste(e, &c).unwrap()[0];
+        children(e, g).into_iter().find(|&k| ty(e, k) == "ClipPath")
+    };
+    let mut e = open("clip");
+    let c = clip_path(&mut e, "");
+    assert_eq!(c, None);
+    e.set_clip_source("a");
+    let c = clip_path(&mut e, "a").unwrap();
+    assert_eq!(prop(&mut e, c, "sourceId"), json!(117));
+    assert_eq!(clip_path(&mut e, "b"), None);
+    e.set_clip_source("");
+    assert_eq!(clip_path(&mut e, ""), None);
 }
 
 #[test]

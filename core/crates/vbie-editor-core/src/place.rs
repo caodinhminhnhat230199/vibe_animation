@@ -23,7 +23,8 @@ pub(crate) fn expand(
     ids.sort_by_key(|&id| doc.position(id));
     let placed: HashSet<u32> = ids.iter().copied().collect();
     // `siblings` tracks the children of `parent` as each move applies.
-    let mut siblings = doc.children(Some(parent));
+    let initial = doc.children(Some(parent));
+    let mut siblings = initial.clone();
     let mut rest = siblings.iter().filter(|c| !placed.contains(c));
     let anchor = index.and_then(|i| rest.nth(i).copied());
     let pn_inv = world(doc, nodes, Some(parent)).and_then(inverse);
@@ -57,6 +58,10 @@ pub(crate) fn expand(
                 value: json!(v),
             });
         }
+    }
+    if siblings == initial {
+        // Every id kept its parent and the order is unchanged: nothing to record.
+        return Ok(Expansion::default());
     }
     cmds.extend(sets);
     Ok(Expansion {

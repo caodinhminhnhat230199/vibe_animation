@@ -53,7 +53,12 @@ pub fn parse_query(json: &str) -> Result<Query, EditError> {
 /// Same cap as the runtime's scene builder: deeper nodes are never drawn.
 pub(crate) const MAX_DEPTH: usize = 256;
 
-pub(crate) fn run(doc: &EditDocument, preview: &mut Preview, q: &Query) -> Result<Json, EditError> {
+pub(crate) fn run(
+    doc: &EditDocument,
+    preview: &mut Preview,
+    q: &Query,
+    clip_source: &str,
+) -> Result<Json, EditError> {
     let d = doc.document();
     Ok(match q {
         Query::Tree => first_artboard(doc).map_or(Json::Null, |b| tree(&children(doc), b, 0)),
@@ -89,7 +94,7 @@ pub(crate) fn run(doc: &EditDocument, preview: &mut Preview, q: &Query) -> Resul
         Query::Copy { ids } => {
             let nodes = preview.instance(d, 0.0).map(|i| i.nodes());
             let objects = crate::clip::copy(doc, &nodes.unwrap_or_default(), ids, true)?;
-            json!({"vbie": "nodes", "version": 1, "objects": objects})
+            json!({"vbie": "nodes", "version": 1, "source": clip_source, "objects": objects})
         }
     })
 }

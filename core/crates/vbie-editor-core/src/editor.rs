@@ -22,6 +22,8 @@ pub struct Editor {
     out: Encoder,
     /// The root `"editor"` object of the opened file (see `io.rs`).
     pub(crate) block: Option<serde_json::Value>,
+    /// Tags this document's clips; a paste binds outside references only to a matching one.
+    clip_source: String,
 }
 
 impl Default for Editor {
@@ -66,6 +68,7 @@ impl Editor {
             preview: Preview::new(),
             out: Encoder::new(),
             block: None,
+            clip_source: String::new(),
         }
     }
 
@@ -132,7 +135,7 @@ impl Editor {
             }
             return Ok(());
         }
-        let Some(x) = compound::expand(&self.doc, &nodes, cmd)? else {
+        let Some(x) = compound::expand(&self.doc, &nodes, cmd, &self.clip_source)? else {
             let r = resolve(&self.doc, cmd)?;
             records.extend(apply(&mut self.doc, r, created));
             return Ok(());
@@ -196,7 +199,13 @@ impl Editor {
     }
 
     pub fn query(&mut self, q: &Query) -> Result<serde_json::Value, EditError> {
-        run(&self.doc, &mut self.preview, q)
+        run(&self.doc, &mut self.preview, q, &self.clip_source)
+    }
+
+    /// The `source` of the clips `copy` returns; a `paste` keeps references to objects
+    /// outside its clip only when its `source` is this non-empty value. Empty by default.
+    pub fn set_clip_source(&mut self, source: &str) {
+        self.clip_source = source.to_owned();
     }
 
     /// Draws the first artboard at `time` in artboard units; returns `draw_list().len()`

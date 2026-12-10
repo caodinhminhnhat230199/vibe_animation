@@ -316,7 +316,8 @@ fn next_name_reads_digit_suffixes_only() {
 #[test]
 fn place_in_place_makes_no_step() {
     let mut e = open("groups");
-    let place = r#"[{"op":"place","ids":[2],"parentId":1,"index":0},{"op":"place","ids":[26],"parentId":1}]"#;
+    let place = r#"[{"op":"place","ids":[2],"parentId":1,"index":0},{"op":"place","ids":[26],"parentId":1},
+        {"op":"place","ids":[17,8],"parentId":1,"index":1}]"#;
     assert_eq!(run(&mut e, place), Ok(vec![]));
     assert!(!e.can_undo());
 }
