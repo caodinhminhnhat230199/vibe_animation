@@ -25,7 +25,9 @@ jobs:
           test -z "$(git status --porcelain -- crates/vbie-schema/src/generated.rs ../runtimes/web/src/generated ../runtimes/flutter/lib/src/generated)"
       - name: Fixtures validate
         run: for f in ../fixtures/*.vbie.json ../fixtures/*.vbie; do cargo run -q -p vbie-cli -- validate "$f" || exit 1; done
-      - run: cargo llvm-cov --package vbie-schema --package vbie-draw --package vbie-format --package vbie-runtime --package vbie-raster --fail-under-lines 90
+      - run: cargo llvm-cov --package vbie-schema --package vbie-draw --package vbie-format --package vbie-runtime --package vbie-raster --package vbie-editor-core --fail-under-lines 90
+      - name: Editor core coverage on its own
+        run: cargo llvm-cov -p vbie-editor-core --fail-under-lines 90
       - run: cargo install cbindgen --version 0.29.4 --locked
       - name: Header is up to date
         run: |
@@ -64,6 +66,11 @@ jobs:
       - run: pnpm --filter web-gallery exec tsc --noEmit
       - run: pnpm --filter web-gallery lint
       - run: pnpm --filter web-gallery build
+      - run: scripts/build-editor-wasm.sh
+      - run: pnpm --filter @vbie/editor test
+      - run: pnpm --filter @vbie/editor exec tsc --noEmit
+      - run: pnpm --filter @vbie/editor lint
+      - run: pnpm --filter @vbie/editor build
 
   flutter:
     runs-on: macos-latest

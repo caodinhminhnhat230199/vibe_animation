@@ -9,7 +9,8 @@ const built = existsSync(wasmUrl) && existsSync(new URL('../src/wasm/vbie_editor
 const bounce = () => new Uint8Array(readFileSync(new URL('bounce.vbie.json', fixtures)));
 const make = () => EditorCore.create(readFileSync(wasmUrl));
 
-describe.skipIf(!built)('EditorCore', () => {
+// Without the WASM build the suite skips locally but runs (and fails) in CI.
+describe.skipIf(!built && !process.env.CI)('EditorCore', () => {
   let core: EditorCore;
   beforeEach(async () => {
     core = await make();
