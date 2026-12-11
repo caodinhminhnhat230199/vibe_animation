@@ -11,6 +11,18 @@ export const snap = (t: number): number => Math.round(t * FPS) / FPS;
 export const stepFrame = (time: number, frames: number, duration: number): number =>
   Math.min(duration, Math.max(0, (Math.round(time * FPS) + frames) / FPS));
 
+/**
+ * Stops playback with the playhead on the 60 fps grid and within the selected animation's duration (Call 9), so
+ * later keys land on frames. `anims` is read only when playing; without the animation only the grid applies.
+ * Every site that stops playback goes through here.
+ */
+export function pause(ui: Store<UiState>, anims: () => AnimationInfo[] = () => []): void {
+  const s = ui.get();
+  if (!s.playing) return;
+  const duration = anims().find((a) => a.id === s.animation)?.duration ?? Infinity;
+  ui.set({ playing: false, time: Math.min(snap(s.time), duration) });
+}
+
 /** The core pose for the UI state: Animate mode with an animation selected, else base values. */
 export const poseOf = (s: UiState): Pose | null =>
   s.mode === 'animate' && s.animation !== null ? { animation: s.animation, time: s.time } : null;

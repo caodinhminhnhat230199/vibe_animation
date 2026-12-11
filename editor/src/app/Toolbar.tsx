@@ -25,8 +25,12 @@ function ModeSwitch({ ui, onMode }: { ui: Store<UiState>; onMode: (mode: Mode) =
   const mode = useStore(ui, (s) => s.mode);
   return (
     <div role="group" aria-label="Mode" className="mode">
-      <button aria-pressed={mode === 'design'} onClick={() => onMode('design')}>Design</button>
-      <button aria-pressed={mode === 'animate'} onClick={() => onMode('animate')}>Animate</button>
+      {(['design', 'animate'] as const).map((m) => (
+        <button key={m} aria-pressed={mode === m} onClick={(e) => {
+          e.currentTarget.blur(); // Enter plays afterwards instead of clicking the button again
+          onMode(m);
+        }}>{m === 'design' ? 'Design' : 'Animate'}</button>
+      ))}
     </div>
   );
 }

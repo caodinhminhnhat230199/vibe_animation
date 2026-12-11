@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { poseOf, pruneAnimation, snap, stepFrame } from '../src/app/animate';
+import { pause, poseOf, pruneAnimation, snap, stepFrame } from '../src/app/animate';
 import type { AnimationInfo } from '../src/core/types';
 import { createStore } from '../src/store/store';
 import { initialUi, type UiState } from '../src/store/ui';
@@ -33,5 +33,21 @@ describe('animate', () => {
     expect(stepFrame(0.004, -1, 1)).toBe(0);
     expect(stepFrame(0.99, 1, 1)).toBe(1);
     expect(snap(0.0085)).toBeCloseTo(1 / 60, 9);
+  });
+
+  it('pause_snaps_the_playhead_to_the_grid', () => {
+    const ui = createStore<UiState>({ ...initialUi, mode: 'animate', animation: 6, time: 0.4873, playing: true });
+    pause(ui, () => [anim(6, 1, [])]);
+    expect(ui.get()).toMatchObject({ playing: false, time: 29 / 60 });
+    ui.set({ time: 0.998, playing: true });
+    pause(ui, () => [anim(6, 0.999, [])]); // snaps to 1 s, past the end
+    expect(ui.get().time).toBe(0.999);
+    ui.set({ time: 0.4873 });
+    const before = ui.get();
+    pause(ui, () => { throw new Error('not asked when not playing'); });
+    expect(ui.get()).toBe(before);
+    ui.set({ playing: true });
+    pause(ui); // no animations known: on the grid only
+    expect(ui.get().time).toBe(29 / 60);
   });
 });

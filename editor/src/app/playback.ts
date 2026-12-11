@@ -1,6 +1,7 @@
 import type { AnimationInfo } from '../core/types';
 import type { Store } from '../store/store';
 import type { UiState } from '../store/ui';
+import { pause } from './animate';
 
 /** The playhead and, for ping-pong, its direction. */
 export interface Clock { time: number; dir: 1 | -1 }
@@ -17,6 +18,7 @@ export function advance(c: Clock, dt: number, a: Pick<AnimationInfo, 'duration' 
     const m = ((((u + step) % (2 * d)) + 2 * d) % (2 * d));
     return m <= d ? { time: m, dir: 1, done: false } : { time: 2 * d - m, dir: -1, done: false };
   }
+  // One-shot: a negative speed runs toward 0 and stops there, so at 0 it is done at once.
   const t = c.time + step;
   return t >= d ? { time: d, dir: c.dir, done: true } : t <= 0 ? { time: 0, dir: c.dir, done: true } : { time: t, dir: c.dir, done: false };
 }
@@ -24,7 +26,8 @@ export function advance(c: Clock, dt: number, a: Pick<AnimationInfo, 'duration' 
 /**
  * Moves `ui.time` on every animation frame while `ui.playing`, in Animate mode, and while `anim()` (the selected
  * animation) exists. Anything else, a one-shot's end and a window blur set `playing: false`. Returns stop.
- * The playhead runs free between frames: only stepping and scrubbing snap it to the 60 fps grid.
+ * The playhead runs free between frames; `pause` puts it back on the 60 fps grid. Ping-pong restarts forward on every
+ * resume (the direction is not kept across a pause).
  */
 export function startPlayback(ui: Store<UiState>, anim: () => AnimationInfo | undefined): () => void {
   let clock: Clock = { time: ui.get().time, dir: 1 };
@@ -47,7 +50,7 @@ export function startPlayback(ui: Store<UiState>, anim: () => AnimationInfo | un
     last = now;
     raf = requestAnimationFrame(tick);
   };
-  const blur = () => ui.set({ playing: false });
+  const blur = () => pause(ui, () => { const a = anim(); return a ? [a] : []; });
   window.addEventListener('blur', blur);
   raf = requestAnimationFrame(tick);
   return () => {

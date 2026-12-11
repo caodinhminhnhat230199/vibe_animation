@@ -41,6 +41,7 @@ describe('shortcut', () => {
       [k('.', 'Period'), 'nextFrame'],
       [k('б', 'Comma'), 'prevFrame'], // by code: layout independent
       [k('<', 'Comma', { shift: true }), null],
+      [k('v', 'Period'), 'toolSelect'], // Dvorak V sits on the Period key: the letter wins
       [k('ArrowLeft', 'ArrowLeft'), null], // the tool nudges
       [k('ArrowRight', 'ArrowRight'), null],
     ];

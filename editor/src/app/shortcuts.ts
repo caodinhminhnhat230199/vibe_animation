@@ -24,7 +24,8 @@ export function shortcut(k: KeyIn): Action | null {
   if (k.alt) return null;
   const key = k.key.toLowerCase();
   if (k.mod) return (k.shift ? MOD_SHIFT : MOD).get(key) ?? null;
-  return (k.shift ? SHIFT.get(k.code) : PLAIN_CODE.get(k.code) ?? PLAIN.get(key)) ?? null;
+  // The letter first: Dvorak V sits on the Period key and stays Move.
+  return (k.shift ? SHIFT.get(k.code) : PLAIN.get(key) ?? PLAIN_CODE.get(k.code)) ?? null;
 }
 
 const MODIFIERS: ReadonlySet<string> = new Set(['Shift', 'Meta', 'Control', 'Alt']);

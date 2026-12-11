@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/app/App';
 import { EditorCore } from '../src/core/editor-core';
-import { treeIds, type TreeNode } from '../src/core/types';
+import { EditorError, treeIds, type TreeNode } from '../src/core/types';
 import { FileTooLarge } from '../src/io/files';
 import { createStore } from '../src/store/store';
 import { initialUi } from '../src/store/ui';
@@ -187,6 +187,31 @@ describe.skipIf(!built && !process.env.CI)('App modes', () => {
     expect(ui.get().playing).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Animate' }));
     expect(core.animations()).toHaveLength(1); // the existing one is reused
+  });
+
+  it('a_pointerdown_anywhere_pauses_first', async () => {
+    const { ui } = await mount();
+    ui.set({ time: 0.4873, playing: true });
+    const field = document.body.appendChild(document.createElement('input'));
+    const seen: [boolean, number][] = [];
+    field.addEventListener('pointerdown', () => seen.push([ui.get().playing, ui.get().time])); // a scrub latches here
+    try {
+      fireEvent.pointerDown(field);
+      expect(seen).toEqual([[false, 29 / 60]]);
+    } finally {
+      field.remove();
+    }
+  });
+
+  it('a_rejected_first_animation_stays_in_design', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
+    core = await EditorCore.create(readFileSync(wasmUrl));
+    vi.spyOn(core, 'apply').mockImplementation(() => { throw new EditorError('badCommand', 'no'); });
+    const ui = createStore(initialUi);
+    render(<App core={core} ui={ui} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Animate' }));
+    expect(ui.get()).toMatchObject({ mode: 'design', status: 'no' });
   });
 
   it('undo_of_the_first_animation_leaves_a_clean_pose', async () => {

@@ -1,6 +1,7 @@
 import type { EditorCore } from '../core/editor-core';
+import { pause } from './animate';
 import { commitOpen, type LiveEdit } from '../core/live';
-import { EditorError, type Command, type TreeNode } from '../core/types';
+import { EditorError, type AnimationInfo, type Command, type TreeNode } from '../core/types';
 import type { Store } from '../store/store';
 import type { UiState } from '../store/ui';
 import { topmost } from './selection';
@@ -12,11 +13,12 @@ export type Edit = (run: () => void, own?: LiveEdit) => void;
  * The single path for document changes that come from the UI outside the canvas tools (panels, toolbar, shortcuts).
  * It finishes the active tool's session and commits every other open LiveEdit first, because an open transaction
  * would otherwise absorb the change or roll it back. A rejected command goes to the status line; any other error is
- * rethrown. Playback pauses first, so no edit keys a moving playhead.
+ * rethrown. Playback pauses first (`anims`: the document's animations, for the duration clamp), so no edit keys a
+ * moving playhead.
  */
-export function makeEdit(ui: Store<UiState>, finish: () => void): Edit {
+export function makeEdit(ui: Store<UiState>, finish: () => void, anims?: () => AnimationInfo[]): Edit {
   return (run, own) => {
-    if (ui.get().playing) ui.set({ playing: false });
+    pause(ui, anims);
     finish();
     commitOpen(own);
     try {

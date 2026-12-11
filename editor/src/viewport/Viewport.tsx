@@ -1,5 +1,6 @@
 import { browserHost, decode, DecodeError, Replayer, type Command } from '@vbie/web/render';
 import { useEffect, useRef } from 'react';
+import { pause as pausePlayback } from '../app/animate';
 import { editable } from '../app/dom';
 import { pruneSelection } from '../app/selection';
 import { allowedWhileDragging, keepsPlaying, shortcut, type Action } from '../app/shortcuts';
@@ -134,7 +135,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles }: {
     ) => target.addEventListener(type, f as EventListener, { signal: ac.signal, passive });
 
     // A press or an editing key pauses playback first: no edit keys a moving playhead.
-    const pause = () => ui.get().playing && ui.set({ playing: false });
+    const pause = () => pausePlayback(ui, () => core.animations());
     on(canvas, 'pointerdown', (e) => {
       if (e.button !== 0 || !e.isPrimary) return;
       pause();
@@ -208,6 +209,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles }: {
     }, false);
     on(window, 'keydown', (e) => {
       if (editable(e.target)) return;
+      if (e.key === 'Enter' && e.target instanceof Element && e.target.closest('button')) return; // the button's own click
       if (e.code === 'Space') {
         e.preventDefault();
         spaceHeld = true;

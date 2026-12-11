@@ -14,7 +14,7 @@ import { ShapeTool } from '../tools/shape';
 import type { Tool } from '../tools/tool';
 import { VertexTool } from '../tools/vertex';
 import { Viewport, type Actions } from '../viewport/Viewport';
-import { poseOf, pruneAnimation, stepFrame } from './animate';
+import { pause, poseOf, pruneAnimation, stepFrame } from './animate';
 import { editable } from './dom';
 import { makeEdit, structuralActions } from './edit';
 import { startPlayback } from './playback';
@@ -40,7 +40,10 @@ function playbackActions(ui: Store<UiState>, selected: () => AnimationInfo | und
   const step = (frames: number) => animating((a, s) => ui.set({ time: stepFrame(s.time, frames, a.duration), playing: false }));
   return {
     // A one-shot at its end restarts from 0.
-    play: animating((a, s) => ui.set(s.playing ? { playing: false } : { playing: true, ...(a.loop === 'oneShot' && s.time >= a.duration && { time: 0 }) })),
+    play: animating((a, s) => {
+      if (s.playing) pause(ui, () => [a]);
+      else ui.set({ playing: true, ...(a.loop === 'oneShot' && s.time >= a.duration && { time: 0 }) });
+    }),
     prevFrame: step(-1),
     nextFrame: step(1),
   };
@@ -84,6 +87,12 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   }, [core, ui]);
   const selected = useMemo(() => () => core.animations().find((a) => a.id === ui.get().animation), [core, ui]);
   useEffect(() => (playing ? startPlayback(ui, selected) : undefined), [ui, playing, selected]);
+  // Any press anywhere pauses first, in the capture phase: a field scrub latches its start value at the paused frame.
+  useEffect(() => {
+    const ac = new AbortController();
+    window.addEventListener('pointerdown', () => pause(ui, () => core.animations()), { capture: true, signal: ac.signal });
+    return () => ac.abort();
+  }, [core, ui]);
   const handle = useRef<FileSystemFileHandle | undefined>(undefined);
   // The Viewport runs the hand itself (also under Space).
   const tools = useMemo<Partial<Record<ToolName, Tool>>>(() => ({
@@ -96,7 +105,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   }), [core, ui]);
   const vertex = useMemo(() => new VertexTool(core, ui), [core, ui]);
   // Every UI document change outside the canvas tools goes through `edit` (it closes a pen session first).
-  const edit = useMemo(() => makeEdit(ui, () => tools[ui.get().tool]?.finish?.()), [ui, tools]);
+  const edit = useMemo(() => makeEdit(ui, () => tools[ui.get().tool]?.finish?.(), () => core.animations()), [core, ui, tools]);
   // Errors outside `edit` (a clipboard or drop handler) go to the status line: nothing throws out of an event handler.
   const report = useMemo(() => (e: unknown) => ui.set({ status: e instanceof Error ? e.message : String(e) }), [ui]);
   const toastTimer = useRef(0);
@@ -183,15 +192,20 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
       ...playbackActions(ui, selected),
     };
   }, [core, ui, files, edit, selected]);
-  /** Entering Animate on a document without animations creates "Animation 1" first, as one undo step (Call 8). */
+  /**
+   * Entering Animate on a document without animations creates "Animation 1" first, as one undo step (Call 8).
+   * A rejected create (its message on the status line) leaves the mode as it was.
+   */
   const onMode = (next: Mode) => {
+    pause(ui, () => core.animations());
     if (next === 'animate' && core.animations().length === 0) {
       edit(() => {
         const [id] = core.apply([{ op: 'addAnimation', duration: 1 }]);
         ui.set({ animation: id });
       });
+      if (core.animations().length === 0) return;
     }
-    ui.set({ mode: next, playing: false });
+    ui.set({ mode: next });
   };
 
   // ⌘C/⌘V through the DOM clipboard events (Call 22); a focused field keeps the browser's own text copy/paste.

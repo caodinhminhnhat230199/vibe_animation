@@ -117,8 +117,8 @@ describe('Viewport', () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as CanvasRenderingContext2D);
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
-    const core = { generation: 0, subscribe: () => () => {}, invalidateDraw: () => {} } as unknown as EditorCore;
-    const ui = createStore<UiState>({ ...initialUi, mode: 'animate', animation: 6, playing: true });
+    const core = { generation: 0, subscribe: () => () => {}, invalidateDraw: () => {}, animations: () => [{ id: 6, duration: 1 }] } as unknown as EditorCore;
+    const ui = createStore<UiState>({ ...initialUi, mode: 'animate', animation: 6, time: 0.4873, playing: true });
     const playing: boolean[] = [];
     const tool = { ...fake(), down: vi.fn(() => void playing.push(ui.get().playing)) };
     const view = render(<Viewport core={core} ui={ui} tool={tool} />);
@@ -128,11 +128,31 @@ describe('Viewport', () => {
     Object.defineProperties(e, { isPrimary: { value: true }, pointerId: { value: 1 } });
     canvas.dispatchEvent(e);
     expect(playing).toEqual([false]); // paused before the tool sees the press
+    expect(ui.get().time).toBe(29 / 60); // on the frame grid
     ui.set({ playing: true });
     fireEvent.keyDown(window, { key: 'ArrowLeft', code: 'ArrowLeft' }); // a nudge is an edit too
     expect(ui.get().playing).toBe(false);
     ui.set({ playing: true });
     fireEvent.keyDown(window, { key: 'Shift', code: 'ShiftLeft', shiftKey: true }); // a bare modifier keeps playing
     expect(ui.get().playing).toBe(true);
+  });
+
+  it('enter_on_a_focused_button_clicks_it', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as CanvasRenderingContext2D);
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
+    const core = { generation: 0, subscribe: () => () => {}, invalidateDraw: () => {} } as unknown as EditorCore;
+    const play = vi.fn();
+    render(<Viewport core={core} ui={createStore(initialUi)} tool={fake()} actions={{ play }} />);
+    const button = document.body.appendChild(document.createElement('button'));
+    try {
+      const e = new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true });
+      button.dispatchEvent(e);
+      expect([play.mock.calls.length, e.defaultPrevented]).toEqual([0, false]);
+      fireEvent.keyDown(window, { key: 'Enter', code: 'Enter' });
+      expect(play).toHaveBeenCalledOnce();
+    } finally {
+      button.remove();
+    }
   });
 });

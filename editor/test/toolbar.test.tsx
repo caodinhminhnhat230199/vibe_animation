@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { act } from 'react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Toolbar } from '../src/app/Toolbar';
 import { createStore } from '../src/store/store';
@@ -46,8 +45,10 @@ describe('Toolbar', () => {
     const animate = screen.getByRole('button', { name: 'Animate' });
     expect(group.contains(design) && group.contains(animate)).toBe(true);
     expect([design.getAttribute('aria-pressed'), animate.getAttribute('aria-pressed')]).toEqual(['true', 'false']);
+    animate.focus();
     fireEvent.click(animate);
     expect(onMode).toHaveBeenCalledWith('animate');
+    expect(document.activeElement).not.toBe(animate); // Enter goes back to play
     expect(animate.getAttribute('aria-pressed')).toBe('false'); // App decides
     act(() => ui.set({ mode: 'animate' }));
     expect([design.getAttribute('aria-pressed'), animate.getAttribute('aria-pressed')]).toEqual(['false', 'true']);
