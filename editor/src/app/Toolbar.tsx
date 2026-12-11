@@ -1,7 +1,7 @@
 import { displayName } from '../io/files';
 import type { Store } from '../store/store';
 import { useStore } from '../store/store';
-import type { ToolName, UiState } from '../store/ui';
+import type { Mode, ToolName, UiState } from '../store/ui';
 
 type Button = { name: ToolName; icon: string; label: string; key: string };
 const button = (name: ToolName, icon: string, label: string, key: string): Button => ({ name, icon, label, key });
@@ -20,7 +20,18 @@ function ToolButton({ ui, tool, b }: { ui: Store<UiState>; tool: ToolName; b: Bu
 
 export interface FileActions { open(): void; save(): void; export(): void; importSvg(): void }
 
-export function Toolbar({ ui, files }: { ui: Store<UiState>; files: FileActions }) {
+/** Design | Animate (Call 8, no key). App switches the mode: entering Animate may first create an animation. */
+function ModeSwitch({ ui, onMode }: { ui: Store<UiState>; onMode: (mode: Mode) => void }) {
+  const mode = useStore(ui, (s) => s.mode);
+  return (
+    <div role="group" aria-label="Mode" className="mode">
+      <button aria-pressed={mode === 'design'} onClick={() => onMode('design')}>Design</button>
+      <button aria-pressed={mode === 'animate'} onClick={() => onMode('animate')}>Animate</button>
+    </div>
+  );
+}
+
+export function Toolbar({ ui, files, onMode }: { ui: Store<UiState>; files: FileActions; onMode: (mode: Mode) => void }) {
   const tool = useStore(ui, (s) => s.tool);
   const fileName = useStore(ui, (s) => s.fileName);
   const status = useStore(ui, (s) => s.status);
@@ -40,6 +51,7 @@ export function Toolbar({ ui, files }: { ui: Store<UiState>; files: FileActions 
       </select>
       <ToolButton ui={ui} tool={tool} b={PEN} />
       <ToolButton ui={ui} tool={tool} b={HAND} />
+      <ModeSwitch ui={ui} onMode={onMode} />
       <span className="file-name">{displayName(fileName)}</span>
       <span className="status">{status}</span>
       <button title="Open (⌘O)" onClick={files.open}>Open</button>

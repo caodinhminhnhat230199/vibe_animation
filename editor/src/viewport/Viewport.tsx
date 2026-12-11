@@ -2,7 +2,7 @@ import { browserHost, decode, DecodeError, Replayer, type Command } from '@vbie/
 import { useEffect, useRef } from 'react';
 import { editable } from '../app/dom';
 import { pruneSelection } from '../app/selection';
-import { allowedWhileDragging, shortcut, type Action } from '../app/shortcuts';
+import { allowedWhileDragging, keepsPlaying, shortcut, type Action } from '../app/shortcuts';
 import type { EditorCore } from '../core/editor-core';
 import type { ArtboardInfo, Pt2 } from '../core/types';
 import type { Store } from '../store/store';
@@ -133,8 +133,11 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles }: {
       target: HTMLElement | Window, type: K, f: (e: HTMLElementEventMap[K]) => void, passive?: boolean,
     ) => target.addEventListener(type, f as EventListener, { signal: ac.signal, passive });
 
+    // A press or an editing key pauses playback first: no edit keys a moving playhead.
+    const pause = () => ui.get().playing && ui.set({ playing: false });
     on(canvas, 'pointerdown', (e) => {
       if (e.button !== 0 || !e.isPrimary) return;
+      pause();
       if (active) cancelDrag(); // its pointer-up never came
       last = pointer(e);
       active = routed();
@@ -211,6 +214,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles }: {
         return setCursor();
       }
       const k = { key: e.key, code: e.code, shift: e.shiftKey, alt: e.altKey, mod: e.metaKey || e.ctrlKey };
+      if (!keepsPlaying(k)) pause(); // e.g. a nudge
       // The tool first: Esc mid-drag reaches the dragging tool, ⌫ deletes a vertex in path edit mode.
       if ((active ?? toolRef.current)?.key?.(k)) {
         e.preventDefault();

@@ -1,21 +1,23 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { EditorCore } from '../core/editor-core';
-import { EditorError, treeIds, type Pt2 } from '../core/types';
+import { EditorError, treeIds, type AnimationInfo, type Pt2 } from '../core/types';
 import { clipText, importMessage, MAX_SVG_BYTES, readClip, TOO_BIG } from '../io/clipboard';
 import { exportName, FileTooLarge, isAbort, openFile, saveFile, saveName, SOURCE_TYPES } from '../io/files';
 import { restoreView } from '../io/view';
 import { DesignPanel } from '../panels/DesignPanel';
 import { LayersPanel } from '../panels/LayersPanel';
 import { useStore, type Store } from '../store/store';
-import type { ToolName, UiState } from '../store/ui';
+import type { Mode, ToolName, UiState } from '../store/ui';
 import { SelectTool } from '../tools/select';
 import { PenTool } from '../tools/pen';
 import { ShapeTool } from '../tools/shape';
 import type { Tool } from '../tools/tool';
 import { VertexTool } from '../tools/vertex';
 import { Viewport, type Actions } from '../viewport/Viewport';
+import { poseOf, pruneAnimation, stepFrame } from './animate';
 import { editable } from './dom';
 import { makeEdit, structuralActions } from './edit';
+import { startPlayback } from './playback';
 import { pruneSelection, topmost, watchEditing } from './selection';
 import { Toast } from './Toast';
 import { Toolbar, type FileActions } from './Toolbar';
@@ -28,10 +30,28 @@ function selectable(core: EditorCore): Set<number> {
   return ids;
 }
 
+/** Enter/K play or pause, `,`/`.` step a frame (Call 9); no-ops in Design mode or without an animation. */
+function playbackActions(ui: Store<UiState>, selected: () => AnimationInfo | undefined): Actions {
+  const animating = (f: (a: AnimationInfo, s: UiState) => void) => () => {
+    const s = ui.get();
+    const a = s.mode === 'animate' ? selected() : undefined;
+    if (a) f(a, s);
+  };
+  const step = (frames: number) => animating((a, s) => ui.set({ time: stepFrame(s.time, frames, a.duration), playing: false }));
+  return {
+    // A one-shot at its end restarts from 0.
+    play: animating((a, s) => ui.set(s.playing ? { playing: false } : { playing: true, ...(a.loop === 'oneShot' && s.time >= a.duration && { time: 0 }) })),
+    prevFrame: step(-1),
+    nextFrame: step(1),
+  };
+}
+
 export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   const tool = useStore(ui, (s) => s.tool);
   const selection = useStore(ui, (s) => s.selection);
   const editing = useStore(ui, (s) => s.editing);
+  const mode = useStore(ui, (s) => s.mode);
+  const playing = useStore(ui, (s) => s.playing);
   const subscribe = useMemo(() => (l: () => void) => core.subscribe(l), [core]);
   const revision = useSyncExternalStore(subscribe, () => core.revision);
   // ponytail: tree and design props re-queried per revision (twice per drag move); cache in the core if large files lag.
@@ -44,6 +64,26 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   // A fresh clip source per document: pastes bind outside references only within the copied document.
   useEffect(() => core.setClipSource(crypto.randomUUID()), [core]); // the core's initial new document
   useEffect(() => watchEditing(ui), [ui]); // a tool switch or another selection leaves path edit mode
+  // The pose follows the UI (Call 8). Every core notification first prunes the UI against the document, in the
+  // same call stack: the core drops a pose whose animation went away (undo, open), and no later UI change may set
+  // it back. setPose is a no-op when equal, so the nested notifications settle.
+  useEffect(() => {
+    const sync = () => core.setPose(poseOf(ui.get()));
+    const unsubUi = ui.subscribe(sync);
+    const unsubCore = core.subscribe(() => {
+      // ponytail: one animations query per notification (each playback frame); cache per revision if it shows.
+      pruneAnimation(ui, core.animations());
+      sync();
+    });
+    pruneAnimation(ui, core.animations());
+    sync();
+    return () => {
+      unsubUi();
+      unsubCore();
+    };
+  }, [core, ui]);
+  const selected = useMemo(() => () => core.animations().find((a) => a.id === ui.get().animation), [core, ui]);
+  useEffect(() => (playing ? startPlayback(ui, selected) : undefined), [ui, playing, selected]);
   const handle = useRef<FileSystemFileHandle | undefined>(undefined);
   // The Viewport runs the hand itself (also under Space).
   const tools = useMemo<Partial<Record<ToolName, Tool>>>(() => ({
@@ -140,8 +180,19 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
       toolRect: () => ui.set({ tool: 'rect' }), toolEllipse: () => ui.set({ tool: 'ellipse' }),
       toolPen: () => ui.set({ tool: 'pen' }),
       ...structuralActions(core, ui, edit),
+      ...playbackActions(ui, selected),
     };
-  }, [core, ui, files, edit]);
+  }, [core, ui, files, edit, selected]);
+  /** Entering Animate on a document without animations creates "Animation 1" first, as one undo step (Call 8). */
+  const onMode = (next: Mode) => {
+    if (next === 'animate' && core.animations().length === 0) {
+      edit(() => {
+        const [id] = core.apply([{ op: 'addAnimation', duration: 1 }]);
+        ui.set({ animation: id });
+      });
+    }
+    ui.set({ mode: next, playing: false });
+  };
 
   // ⌘C/⌘V through the DOM clipboard events (Call 22); a focused field keeps the browser's own text copy/paste.
   useEffect(() => {
@@ -186,7 +237,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
 
   return (
     <div className="app">
-      <Toolbar ui={ui} files={files} />
+      <Toolbar ui={ui} files={files} onMode={onMode} />
       <div className="layers">
         <LayersPanel
           key={core.generation} // a new document starts fully expanded
@@ -197,7 +248,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
           onPlace={(ids, target) => edit(() => core.apply([{ op: 'place', ids, ...target }]))}
         />
       </div>
-      <div className="canvas">
+      <div className={mode === 'animate' ? 'canvas animate' : 'canvas'}>
         <Viewport core={core} ui={ui} tool={tool === 'select' && editing !== null ? vertex : tools[tool] ?? null} actions={actions} onDropFiles={drop} />
         <Toast ui={ui} />
       </div>

@@ -140,3 +140,62 @@ describe.skipIf(!built && !process.env.CI)('App clipboard and SVG import', () =>
     expect(core.revision).toBe(rev);
   });
 });
+
+describe.skipIf(!built && !process.env.CI)('App modes', () => {
+  let core: EditorCore | undefined;
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    core?.free();
+    core = undefined;
+  });
+
+  async function mount() {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as CanvasRenderingContext2D); // Viewport keys on
+    core = await EditorCore.create(readFileSync(wasmUrl));
+    const ui = createStore(initialUi);
+    const view = render(<App core={core} ui={ui} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Animate' }));
+    return { core, ui, cell: view.container.querySelector('.canvas') as HTMLElement };
+  }
+
+  it('entering_animate_creates_the_first_animation', async () => {
+    const { core, ui, cell } = await mount();
+    const anims = core.animations();
+    expect(anims.map((a) => a.name)).toEqual(['Animation 1']);
+    expect(ui.get()).toMatchObject({ mode: 'animate', animation: anims[0].id });
+    expect(cell.classList.contains('animate')).toBe(true);
+    expect(core.pose).toEqual({ animation: anims[0].id, time: 0 });
+
+    fireEvent.keyDown(window, { key: '.', code: 'Period' });
+    expect(ui.get().time).toBeCloseTo(1 / 60, 9);
+    expect(core.pose?.time).toBe(ui.get().time);
+    fireEvent.keyDown(window, { key: ',', code: 'Comma' });
+    expect(ui.get().time).toBe(0);
+    fireEvent.keyDown(window, { key: 'Enter', code: 'Enter' });
+    expect(ui.get().playing).toBe(true);
+    fireEvent.keyDown(window, { key: 'k', code: 'KeyK' });
+    expect(ui.get().playing).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Design' }));
+    expect(cell.classList.contains('animate')).toBe(false);
+    expect(core.pose).toBeNull();
+    fireEvent.keyDown(window, { key: 'Enter', code: 'Enter' }); // no play in Design mode
+    expect(ui.get().playing).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Animate' }));
+    expect(core.animations()).toHaveLength(1); // the existing one is reused
+  });
+
+  it('undo_of_the_first_animation_leaves_a_clean_pose', async () => {
+    const { core, ui } = await mount();
+    fireEvent.keyDown(window, { key: 'z', code: 'KeyZ', metaKey: true });
+    expect(core.animations()).toEqual([]);
+    expect(ui.get()).toMatchObject({ mode: 'animate', animation: null, time: 0 });
+    expect(core.pose).toBeNull();
+    fireEvent.keyDown(window, { key: 'Z', code: 'KeyZ', metaKey: true, shiftKey: true }); // redo brings it back
+    expect(core.pose).toEqual({ animation: core.animations()[0].id, time: 0 });
+  });
+});

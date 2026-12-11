@@ -12,7 +12,7 @@ src/
   tools/     one pointer state machine per tool
   panels/    layers tree (top first, click/shift/mod select) and design fields (X, Y, W, H, rotation, opacity, blend, corner radius, fills, strokes, gradients, trim, dash; type or scrub, one LiveEdit undo step)
   io/        file open/save/export (File System Access pickers, else input/download), editor-block view restore, clipboard (node clips, SVG text) and import messages
-  app/       layout, theme.css, shortcuts, App.tsx
+  app/       layout, theme.css, shortcuts, App.tsx, modes and playback (animate.ts, playback.ts)
 ```
 
 ## Rules
@@ -33,6 +33,15 @@ src/
 - `ui.editing` (path edit mode) is kept valid in one place: `watchEditing` and `pruneSelection` (`app/selection.ts`).
 - Selects and the color swatch blur after a change, so the next letter key reaches the shortcuts. Typed drafts (NumberField, hex) latch their target on focus: a blur commit goes to what the field showed.
 - A tool's `key()` runs before the shortcuts. Shortcuts, Space panning and the clipboard handlers ignore editable targets (`editable`, `app/dom.ts`).
+
+## Modes, pose and playback
+
+- `ui.mode` is `design` or `animate` (toolbar Design | Animate, no key). App keeps `core.setPose(poseOf(ui))` in sync: Design or no animation → pose `null` (base values); Animate → `{ animation: ui.animation, time: ui.time }`. The canvas cell gets class `animate` (orange frame).
+- With a pose, `EditorCore.apply` wraps every non-empty batch in one `keyed` command, so tools, LiveEdit and panels key at the playhead unchanged. Never send `keyed` yourself while a pose is set (keyed cannot nest).
+- The pose may become `null` at any revision: the core drops it when its animation leaves the document (undo, delete, rollback, open). On every core notification App runs `pruneAnimation` first, in the same call stack (missing animation → first one or `null`, time clamped to the duration, `ui.keys` kept to existing keyframes), so no UI change sets a stale pose back. Read `ui.animation` as possibly null in Animate mode.
+- Entering Animate on a document without animations creates "Animation 1" (1 s) through `edit()`: one undo step.
+- Keys: Enter or K plays/pauses (Animate mode with an animation; a pen or vertex session sees Enter first; blocked mid-drag); `,`/`.` (by `code`) step one frame and pause; ←/→ nudge on the canvas and step frames only while the timeline has focus (its `keydown` stops propagation). A one-shot at its end restarts from 0.
+- Playback (`startPlayback`, requestAnimationFrame) runs while `ui.playing`. It stops on a one-shot's end, when the animation or Animate mode goes away, on window blur and unmount. `edit()`, any canvas pointer-down and any key that may edit (not a playback key, camera action or bare modifier) set `playing: false` first: no edit keys a moving playhead.
 
 ## WASM
 

@@ -107,4 +107,15 @@ describe.skipIf(!built && !process.env.CI)('app edits', () => {
     expect(ui.get().selection).toEqual([]);
     expect(core.canUndo).toBe(false);
   });
+
+  it('edit_pauses_playback', async () => {
+    const { ui, edit } = await setup();
+    ui.set({ playing: true });
+    let ran = false;
+    edit(() => {
+      expect(ui.get().playing).toBe(false); // before run: nothing keys a moving playhead
+      ran = true;
+    });
+    expect([ran, ui.get().playing]).toEqual([true, false]);
+  });
 });

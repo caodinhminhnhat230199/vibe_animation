@@ -1,13 +1,15 @@
 import type { KeyIn } from '../tools/tool';
 
 export type Action = 'undo' | 'redo' | 'zoomFit' | 'zoom100' | 'zoomSelection' | 'toolSelect' | 'toolHand' | 'toolRect' | 'toolEllipse' | 'toolPen' | 'open' | 'save' | 'export'
-  | 'group' | 'ungroup' | 'duplicate' | 'delete' | 'importSvg';
+  | 'group' | 'ungroup' | 'duplicate' | 'delete' | 'importSvg' | 'play' | 'prevFrame' | 'nextFrame';
 
 // Letters by `key.toLowerCase()`, digits by `code` (layout independent under Shift).
 const PLAIN = new Map<string, Action>([
   ['v', 'toolSelect'], ['h', 'toolHand'], ['r', 'toolRect'], ['o', 'toolEllipse'], ['p', 'toolPen'],
-  ['backspace', 'delete'], ['delete', 'delete'],
+  ['backspace', 'delete'], ['delete', 'delete'], ['enter', 'play'], ['k', 'play'],
 ]);
+// ←/→ are not here: on the canvas the tool nudges with them; they step frames only while the timeline has focus.
+const PLAIN_CODE = new Map<string, Action>([['Comma', 'prevFrame'], ['Period', 'nextFrame']]);
 const SHIFT = new Map<string, Action>([['Digit1', 'zoomFit'], ['Digit0', 'zoom100'], ['Digit2', 'zoomSelection']]);
 const MOD = new Map<string, Action>([['z', 'undo'], ['o', 'open'], ['s', 'save'], ['g', 'group'], ['d', 'duplicate']]);
 const MOD_SHIFT = new Map<string, Action>([['z', 'redo'], ['e', 'export'], ['g', 'ungroup'], ['k', 'importSvg']]);
@@ -22,5 +24,13 @@ export function shortcut(k: KeyIn): Action | null {
   if (k.alt) return null;
   const key = k.key.toLowerCase();
   if (k.mod) return (k.shift ? MOD_SHIFT : MOD).get(key) ?? null;
-  return (k.shift ? SHIFT.get(k.code) : PLAIN.get(key)) ?? null;
+  return (k.shift ? SHIFT.get(k.code) : PLAIN_CODE.get(k.code) ?? PLAIN.get(key)) ?? null;
+}
+
+const MODIFIERS: ReadonlySet<string> = new Set(['Shift', 'Meta', 'Control', 'Alt']);
+
+/** Keys that leave playback running: the playback keys, camera actions and bare modifiers. Any other key may edit. */
+export function keepsPlaying(k: KeyIn): boolean {
+  const a = shortcut(k);
+  return MODIFIERS.has(k.key) || (a !== null && (a === 'play' || a === 'prevFrame' || a === 'nextFrame' || CAMERA.has(a)));
 }

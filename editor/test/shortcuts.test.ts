@@ -34,12 +34,27 @@ describe('shortcut', () => {
       [k('1', 'Digit1'), null],
       [k('h', 'KeyH', { alt: true }), null],
       [k('constructor', ''), null],
+      [k('Enter', 'Enter'), 'play'],
+      [k('k', 'KeyK'), 'play'],
+      [k('K', 'KeyK'), 'play'],
+      [k(',', 'Comma'), 'prevFrame'],
+      [k('.', 'Period'), 'nextFrame'],
+      [k('б', 'Comma'), 'prevFrame'], // by code: layout independent
+      [k('<', 'Comma', { shift: true }), null],
+      [k('ArrowLeft', 'ArrowLeft'), null], // the tool nudges
+      [k('ArrowRight', 'ArrowRight'), null],
     ];
     for (const [input, action] of rows) expect([input, shortcut(input)]).toEqual([input, action]);
   });
 
   it('only_camera_actions_run_while_dragging', () => {
-    const all: Action[] = ['undo', 'redo', 'zoomFit', 'zoom100', 'zoomSelection', 'toolSelect', 'toolHand', 'toolRect', 'toolEllipse', 'toolPen', 'open', 'save', 'export', 'group', 'ungroup', 'duplicate', 'delete', 'importSvg'];
+    const all: Action[] = ['undo', 'redo', 'zoomFit', 'zoom100', 'zoomSelection', 'toolSelect', 'toolHand', 'toolRect', 'toolEllipse', 'toolPen', 'open', 'save', 'export', 'group', 'ungroup', 'duplicate', 'delete', 'importSvg', 'play', 'prevFrame', 'nextFrame'];
     expect(all.filter(allowedWhileDragging)).toEqual(['zoomFit', 'zoom100', 'zoomSelection']);
+  });
+
+  it('play_is_blocked_while_dragging', () => {
+    expect(allowedWhileDragging('play')).toBe(false);
+    expect(allowedWhileDragging('prevFrame')).toBe(false);
+    expect(allowedWhileDragging('nextFrame')).toBe(false);
   });
 });

@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EditorCore } from '../src/core/editor-core';
 import { createStore } from '../src/store/store';
-import { initialUi } from '../src/store/ui';
+import { initialUi, type UiState } from '../src/store/ui';
 import type { Tool } from '../src/tools/tool';
 import { Viewport } from '../src/viewport/Viewport';
 
@@ -111,5 +111,28 @@ describe('Viewport', () => {
     expect(onDropFiles).toHaveBeenCalledOnce(); // no SVG: nothing handed over
     expect(drop(document.body, [svg])).toBe(true); // outside the canvas: the browser must not open the file
     expect(onDropFiles).toHaveBeenCalledOnce();
+  });
+
+  it('pointer_down_pauses_playback', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as CanvasRenderingContext2D);
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
+    const core = { generation: 0, subscribe: () => () => {}, invalidateDraw: () => {} } as unknown as EditorCore;
+    const ui = createStore<UiState>({ ...initialUi, mode: 'animate', animation: 6, playing: true });
+    const playing: boolean[] = [];
+    const tool = { ...fake(), down: vi.fn(() => void playing.push(ui.get().playing)) };
+    const view = render(<Viewport core={core} ui={ui} tool={tool} />);
+    const canvas = view.container.querySelector('canvas') as HTMLCanvasElement;
+    canvas.setPointerCapture = vi.fn();
+    const e = new MouseEvent('pointerdown', { bubbles: true, button: 0, buttons: 1 });
+    Object.defineProperties(e, { isPrimary: { value: true }, pointerId: { value: 1 } });
+    canvas.dispatchEvent(e);
+    expect(playing).toEqual([false]); // paused before the tool sees the press
+    ui.set({ playing: true });
+    fireEvent.keyDown(window, { key: 'ArrowLeft', code: 'ArrowLeft' }); // a nudge is an edit too
+    expect(ui.get().playing).toBe(false);
+    ui.set({ playing: true });
+    fireEvent.keyDown(window, { key: 'Shift', code: 'ShiftLeft', shiftKey: true }); // a bare modifier keeps playing
+    expect(ui.get().playing).toBe(true);
   });
 });
