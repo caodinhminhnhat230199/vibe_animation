@@ -11,7 +11,7 @@ src/
   viewport/  camera math, Canvas2D replay of the core draw list (@vbie/web Replayer), overlay drawing
   tools/     one pointer state machine per tool
   panels/    layers tree (top first, click/shift/mod select) and design fields (X, Y, W, H, rotation, opacity, blend, corner radius, fills, strokes, gradients, trim, dash; type or scrub, one LiveEdit undo step)
-             timeline (Animate mode: animation tabs, play, Duration/Loop/Speed, ruler and playhead; model in timeline-model.ts)
+             timeline (Animate mode: animation tabs, play, Duration/Loop/Speed, ruler, playhead and keyframe rows in TimelineRows.tsx; model in timeline-model.ts)
   io/        file open/save/export (File System Access pickers, else input/download), editor-block view restore, clipboard (node clips, SVG text) and import messages
   app/       layout, theme.css, shortcuts, App.tsx, modes and playback (animate.ts, playback.ts)
 ```
@@ -46,7 +46,12 @@ src/
 - Every stop goes through `pause(ui, anims)` (`app/animate.ts`): the playhead lands on the 60 fps grid, within the duration, so later keys sit on frames. Pause sites: K/Enter, the mode switch, `edit()`, window blur, a capture-phase `pointerdown` on window (App: any press anywhere, before a field latches its start value), and in the Viewport a canvas press and any key that may edit (not a playback key, camera action or bare modifier). No edit keys a moving playhead.
 - The capture-phase pause skips presses on `[data-play]` (the timeline's play button), so the button toggles from the state before the press (`togglePlay`).
 - Timeline (`panels/Timeline.tsx`, Call 10): tabs (click selects, double-click renames, × deletes, + adds), settings through one LiveEdit, and the ruler: a press or drag sets `ui.time` (snapped, pointer capture, pauses). Moving the playhead is UI state only: no document edit, no undo step; a lost button (move with `buttons` 0) or window blur ends the drag. The track width comes from a ResizeObserver (600 px while it reads 0). Duration commits on the frame grid (min 1/60 s).
-- Timeline keys: tabs use a roving tabIndex (the selected tab is in the tab order). With focus on a tab, ←/→ move to the previous/next tab and select it; anywhere else in the timeline (outside editable fields) ←/→ step frames. Both stop propagation, also with no animation selected, so the canvas never nudges from the timeline.
+- Timeline keys: tabs use a roving tabIndex for keyboard users (the selected tab is in the tab order). With focus on a tab, ←/→ move to the previous/next tab and select it; anywhere else in the timeline (outside editable fields) ←/→ step frames. A mouse click on a tab (`detail > 0`) moves focus to the timeline root, so ←/→ then step frames. Both stop propagation, also with no animation selected, so the canvas never nudges from the timeline.
+- Keyframe rows (`panels/TimelineRows.tsx`, Call 10): one row per KeyedProperty on the selected nodes and their descendants (App passes the node set; all rows when nothing is selected), a 96 px label column (`LABEL_W`) and 24 px rows (`ROW_H`). The ruler cell sits after the same column, and its width sets the scale.
+- Key selection (`ui.keys`): click selects, ⇧-click toggles, a segment selects its start key, a click on empty track clears, a drag on empty track marquee-selects (⇧ adds). A press on an unselected ◆ selects it first (so its click does nothing more); the click after a drag or a marquee keeps the selection.
+- Key drag: a press on a ◆ captures the pointer; moves preview `moveKeyframe { ids: keys, delta }` (delta snapped so the grabbed key lands on a frame) through `edit(…, live)` on the timeline's one LiveEdit, and pointer-up commits it: one undo step. Esc (timeline keydown), pointer-cancel, lost capture, a lost pointer-up, window blur, a second pointer and unmount roll it back; a drag whose LiveEdit was closed elsewhere stops previewing. A drag back to zero delta rolls back, so no empty undo step.
+- With the timeline focused (outside editable fields), ⌫/Delete deletes the selected keys through `edit()` and clears `ui.keys`; the event never reaches the canvas, so nodes are deleted only with focus elsewhere.
+- Keys past a shrunk duration are drawn at the track end, marked `past` (hollow, dashed), and stay selectable, draggable (from where they are drawn) and deletable.
 - Deleting (or undoing) the last animation returns to Design mode: `pruneAnimation` sets `mode: 'design'` in the same `ui.set` that clears the animation.
 ## WASM
 

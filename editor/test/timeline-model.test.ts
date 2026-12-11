@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { labelEvery, ticks, timeOf, xOf } from '../src/panels/timeline-model';
+import type { AnimationInfo } from '../src/core/types';
+import { keysAt, keysIn, labelEvery, rows, snapDelta, ticks, timeOf, xOf } from '../src/panels/timeline-model';
+
+const linear = { type: 'linear' } as const;
+// bounce.vbie.json's animation, plus a Rect width row on the Box (id 2).
+const BOUNCE: AnimationInfo = {
+  id: 6, name: 'Bounce', duration: 1, loop: 'pingPong', speed: 1,
+  properties: [
+    { id: 8, objectId: 2, nodeId: 2, objectType: 'Shape', key: 'y', keyframes: [
+      { id: 9, time: 0, value: 40, interpolation: linear }, { id: 10, time: 1, value: 160, interpolation: linear }] },
+    { id: 11, objectId: 2, nodeId: 2, objectType: 'Shape', key: 'rotation', keyframes: [
+      { id: 12, time: 0, value: 0, interpolation: linear }, { id: 13, time: 1, value: 3.14, interpolation: linear }] },
+  ],
+};
+const WIDTH = { id: 14, objectId: 3, nodeId: 2, objectType: 'Rect', key: 'width', keyframes: [] };
 
 describe('timeline model', () => {
   it('ticks_follow_the_60fps_grid', () => {
@@ -26,5 +40,33 @@ describe('timeline model', () => {
     expect(ticks(1, 0)).toEqual([]);
     expect(labelEvery(600)).toBe(1);
     expect(labelEvery(10)).toBe(3); // a 60 s animation on 600 px: every third second
+  });
+
+  it('rows_for_the_selection', () => {
+    const keys = (r: { keys: unknown[] }) => r.keys;
+    const two = rows(BOUNCE, new Set([2]));
+    expect(two.map(({ id, label }) => ({ id, label }))).toEqual([{ id: 8, label: 'y' }, { id: 11, label: 'rotation' }]);
+    expect(keys(two[0])).toEqual([{ id: 9, time: 0 }, { id: 10, time: 1 }]);
+    expect(rows(BOUNCE, new Set())).toHaveLength(2);
+    expect(rows(BOUNCE, new Set([99]))).toEqual([]);
+    expect(rows({ ...BOUNCE, properties: [WIDTH] }, new Set([2]))[0].label).toBe('Rect width');
+  });
+
+  it('snap_delta_lands_on_a_frame', () => {
+    expect(snapDelta(0.5, 0.123)).toBeCloseTo(0.116667, 6);
+    expect(snapDelta(0, -0.001) === 0).toBe(true);
+  });
+
+  it('keys_at', () => {
+    expect(keysAt(BOUNCE, [2], 'y', 1.00005)).toEqual([10]);
+    expect(keysAt(BOUNCE, [2], 'y', 0.5)).toEqual([]);
+  });
+
+  it('keys_in_a_marquee_clamp_past_keys_to_the_end', () => {
+    const r = rows(BOUNCE, new Set());
+    // Row 0 (y) centre at 12, row 1 (rotation) at 36; at 600 px/s, t 0 is x 8 and t 1 is x 608.
+    expect(keysIn(r, 600, 1, { x0: 0, y0: 0, x1: 20, y1: 40 })).toEqual([9, 12]);
+    expect(keysIn(r, 600, 1, { x0: 620, y0: 20, x1: 500, y1: 2 })).toEqual([10]); // any corner order
+    expect(keysIn(r, 600, 0.5, { x0: 300, y0: 0, x1: 310, y1: 20 })).toEqual([10]); // t 1 past a 0.5 s end: at x 308
   });
 });

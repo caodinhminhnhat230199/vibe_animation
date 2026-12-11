@@ -82,7 +82,22 @@ button.chevron.closed::before { content: '▸'; }
 .timeline-settings { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: center; }
 .timeline .play { grid-column: 1 / -1; justify-self: start; color: var(--text); }
 .timeline-settings .loop { grid-column: 1 / -1; }
-.timeline-track { position: relative; min-width: 0; overflow: hidden; background: var(--bg-canvas); }
+.timeline-track { position: relative; display: flex; flex-direction: column; min-width: 0; overflow: hidden; background: var(--bg-canvas); }
+/* The row label column is LABEL_W (96 px) and a row ROW_H (24 px) in timeline-model.ts. */
+.ruler-row { display: flex; flex: none; height: 25px; }
+.ruler-row::before { content: ''; flex: 0 0 96px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); box-sizing: border-box; }
+.ruler-cell { flex: 1; min-width: 0; }
+.rows { position: relative; flex: 1; min-height: 0; overflow-y: auto; }
+.row { display: flex; height: 24px; }
+.row:hover { background: var(--bg-panel); }
+.row-label { flex: 0 0 96px; box-sizing: border-box; padding: 0 8px; line-height: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); border-right: 1px solid var(--border); }
+.row-track { position: relative; flex: 1; min-width: 0; }
+.segment { position: absolute; top: 8px; height: 8px; background: linear-gradient(transparent 3px, var(--text-dim) 3px 5px, transparent 5px); cursor: pointer; }
+.key { position: absolute; top: 7px; width: 10px; height: 10px; margin-left: -5px; box-sizing: border-box; transform: rotate(45deg); background: var(--text-dim); cursor: pointer; }
+.key.selected { background: var(--accent); }
+.key.past { background: var(--bg-canvas); border: 1px dashed var(--text-dim); } /* past a shrunk duration: drawn at its end */
+.key.past.selected { border: 1px dashed var(--accent); }
+.marquee { position: absolute; border: 1px solid var(--accent); background: rgb(13 153 255 / 15%); pointer-events: none; }
 .ruler { display: block; border-bottom: 1px solid var(--border); cursor: pointer; }
 .ruler line { stroke: var(--border); }
 .ruler .major line { stroke: var(--text-dim); }

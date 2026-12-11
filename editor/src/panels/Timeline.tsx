@@ -9,10 +9,12 @@ import { useStore, type Store } from '../store/store';
 import type { UiState } from '../store/ui';
 import { NumberField } from './NumberField';
 import { liveChange, Select } from './PaintSection';
-import { labelEvery, PAD, ticks, timeOf, xOf } from './timeline-model';
+import { LABEL_W, labelEvery, PAD, ticks, timeOf, xOf } from './timeline-model';
+import { TimelineRows } from './TimelineRows';
 
 const LOOPS: [string, string][] = [['oneShot', 'One shot'], ['loop', 'Loop'], ['pingPong', 'Ping-pong']];
 const RULER_HEIGHT = 24;
+const NONE: ReadonlySet<number> = new Set();
 
 /** The element's content width from a ResizeObserver; 600 px while it reads 0 (jsdom, before layout). */
 function useWidth() {
@@ -29,7 +31,8 @@ function useWidth() {
 
 /**
  * Animation tabs: click selects, double-click renames inline (Enter/blur commits, Esc cancels), × deletes. Roving
- * tabIndex: with focus on a tab, ←/→ move to the previous/next tab and select it (they do not step frames).
+ * tabIndex for keyboard users: with focus on a tab, ←/→ move to the previous/next tab and select it (they do not step
+ * frames). A mouse click hands focus to the timeline, so ←/→ step frames after it.
  */
 function Tabs({ anims, current, onSelect, onRename, onDelete }: {
   anims: AnimationInfo[]; current: number | null;
@@ -63,7 +66,11 @@ function Tabs({ anims, current, onSelect, onRename, onDelete }: {
       {anims.map((a) => (
         <div key={a.id} role="presentation" className={a.id === current ? 'tab-row selected' : 'tab-row'}>
           <div role="tab" aria-selected={a.id === current} tabIndex={a.id === focusable ? 0 : -1} className="tab"
-            onClick={() => onSelect(a)} onDoubleClick={() => setRenaming(a.id)}>
+            onClick={(e) => {
+              onSelect(a);
+              if (e.detail > 0) e.currentTarget.closest<HTMLElement>('.timeline')?.focus(); // a mouse click
+            }}
+            onDoubleClick={() => setRenaming(a.id)}>
             {renaming === a.id
               ? (
                 <input
@@ -130,12 +137,14 @@ function Ruler({ duration, scale, width, onTime }: { duration: number; scale: nu
 }
 
 /**
- * The Animate-mode timeline (Call 10): animation tabs and settings on the left, the ruler and playhead on the right.
- * Document changes go through `edit` (settings through one LiveEdit, so a scrub is one undo step); the playhead is UI
- * state only. With the timeline focused, ←/→ step frames and do not reach the canvas shortcuts.
+ * The Animate-mode timeline (Call 10): animation tabs and settings on the left; the ruler, keyframe rows of `nodes`
+ * (all rows when empty) and playhead on the right. Document changes go through `edit` (settings and key drags through
+ * one LiveEdit, so a scrub is one undo step); the playhead is UI state only. With the timeline focused, ←/→ step
+ * frames, ⌫/Delete delete the selected keys, Esc rolls back a key drag, and none reach the canvas shortcuts.
  */
-export function Timeline({ core, ui, edit, anims }: {
+export function Timeline({ core, ui, edit, anims, nodes = NONE }: {
   core: Pick<EditorCore, 'apply' | 'begin' | 'commit' | 'rollback'>; ui: Store<UiState>; edit: Edit; anims: AnimationInfo[];
+  nodes?: ReadonlySet<number>;
 }) {
   const current = useStore(ui, (s) => s.animation);
   const time = useStore(ui, (s) => s.time);
@@ -158,8 +167,23 @@ export function Timeline({ core, ui, edit, anims }: {
     anim && change((): Command[] => [{ op: 'set', id: anim.id, key, value }], phase);
   const cancel = () => live.cancel();
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (editable(e.target)) return;
+    if (e.key === 'Escape' && live.open) {
+      e.stopPropagation();
+      return live.cancel();
+    }
+    if (e.key === 'Backspace' || e.key === 'Delete') {
+      e.preventDefault();
+      e.stopPropagation(); // keys, never nodes, while the timeline has focus
+      return edit(() => {
+        const ids = ui.get().keys;
+        if (ids.length === 0) return;
+        core.apply([{ op: 'deleteKeyframe', ids }]);
+        ui.set({ keys: [] });
+      });
+    }
     const frames = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-    if (!frames || editable(e.target)) return;
+    if (!frames) return;
     e.preventDefault();
     e.stopPropagation(); // the canvas would nudge the selection too, even with no animation to step
     if (!anim) return;
@@ -198,13 +222,20 @@ export function Timeline({ core, ui, edit, anims }: {
           </div>
         )}
       </div>
-      <div className="timeline-track" ref={track}>
+      <div className="timeline-track">
+        <div className="ruler-row">
+          <div className="ruler-cell" ref={track}>
+            {anim && scale !== null && (
+              <Ruler duration={anim.duration} scale={scale} width={width} onTime={(t, start) => {
+                if (start) stop();
+                ui.set({ time: t });
+              }} />
+            )}
+          </div>
+        </div>
         {anim && scale !== null && <>
-          <Ruler duration={anim.duration} scale={scale} width={width} onTime={(t, start) => {
-            if (start) stop();
-            ui.set({ time: t });
-          }} />
-          <div className="playhead" style={{ left: Math.round(xOf(time, scale)) }} />
+          <TimelineRows anim={anim} scale={scale} nodes={nodes} ui={ui} live={live} edit={edit} />
+          <div className="playhead" style={{ left: LABEL_W + Math.round(xOf(time, scale)) }} />
         </>}
       </div>
     </div>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { EditorCore } from '../core/editor-core';
-import { EditorError, treeIds, type AnimationInfo, type Pt2 } from '../core/types';
+import { EditorError, treeIds, type AnimationInfo, type Pt2, type TreeNode } from '../core/types';
 import { clipText, importMessage, MAX_SVG_BYTES, readClip, TOO_BIG } from '../io/clipboard';
 import { exportName, FileTooLarge, isAbort, openFile, saveFile, saveName, SOURCE_TYPES } from '../io/files';
 import { restoreView } from '../io/view';
@@ -31,6 +31,18 @@ function selectable(core: EditorCore): Set<number> {
   return ids;
 }
 
+/** The selected nodes and everything under them: the timeline shows their keyframe rows. */
+function selectedNodes(tree: TreeNode | null, selection: number[]): Set<number> {
+  const out = new Set<number>();
+  const top = new Set(topmost(tree, selection));
+  const walk = (n: TreeNode, under: boolean) => {
+    if (under || top.has(n.id)) out.add(n.id);
+    n.children.forEach((c) => walk(c, under || top.has(n.id)));
+  };
+  if (tree) walk(tree, false);
+  return out;
+}
+
 /** Enter/K play or pause, `,`/`.` step a frame (Call 9); no-ops in Design mode or without an animation. */
 function playbackActions(ui: Store<UiState>, selected: () => AnimationInfo | undefined): Actions {
   const animating = (f: (a: AnimationInfo, s: UiState) => void) => () => {
@@ -57,6 +69,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   // ponytail: tree and design props re-queried per revision (twice per drag move); cache in the core if large files lag.
   const tree = useMemo(() => core.tree(), [core, revision]); // revision: re-query on every document change
   const anims = useMemo(() => core.animations(), [core, revision]);
+  const nodes = useMemo(() => selectedNodes(tree, selection), [tree, selection]);
   const live = useMemo(() => {
     const ids = treeIds(tree);
     return selection.filter((id) => ids.has(id)); // undo may have removed some before the prune
@@ -270,7 +283,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
       <div className="design">
         <DesignPanel core={core} selection={live} revision={revision} edit={edit} />
       </div>
-      {mode === 'animate' && <Timeline core={core} ui={ui} edit={edit} anims={anims} />}
+      {mode === 'animate' && <Timeline core={core} ui={ui} edit={edit} anims={anims} nodes={nodes} />}
     </div>
   );
 }
