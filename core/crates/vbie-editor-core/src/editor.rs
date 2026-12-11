@@ -252,6 +252,12 @@ impl Editor {
         self.out.as_bytes()
     }
 
+    /// Makes the next `draw` stand alone, with every `DEFINE_PATH` and `DEFINE_IMAGE`
+    /// (e.g. for a fresh replayer); the preview is rebuilt.
+    pub fn invalidate_draw(&mut self) {
+        self.preview.mark_dirty();
+    }
+
     fn closed(&self) -> Result<(), EditError> {
         match self.tx {
             Some(_) => Err(EditError::TransactionOpen),

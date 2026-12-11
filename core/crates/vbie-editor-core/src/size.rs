@@ -4,7 +4,7 @@ use crate::command::{Command, Key};
 use crate::compound::Expansion;
 use crate::doc::float_or_default as float;
 use crate::inspect::{GEOMETRY, kids};
-use crate::query::measure;
+use crate::measure::measure;
 use crate::transform::{inverse, mul, roots};
 use crate::{EditDocument, EditError};
 use serde_json::json;

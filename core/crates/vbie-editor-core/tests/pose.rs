@@ -118,3 +118,42 @@ fn draws_are_deltas_after_the_first() {
     let c = draw(&mut e, 0.25);
     assert!(has(&c, image) && has(&c, define));
 }
+
+#[test]
+fn path_reports_posed_vertices() {
+    let mut e = open("animation");
+    let posed = q(
+        &mut e,
+        r#"{"query":"path","id":18,"animation":35,"time":0.75}"#,
+    );
+    near(&posed["paths"][0]["vertices"][1]["y"], -30.0);
+    let base = q(&mut e, r#"{"query":"path","id":18}"#);
+    near(&base["paths"][0]["vertices"][1]["y"], 0.0);
+}
+
+fn defines(e: &mut Editor) -> (bool, bool) {
+    e.draw(Some(209), 0.25).unwrap();
+    let c = decode(e.draw_list()).unwrap();
+    let path = c.iter().any(|c| matches!(c, Command::DefinePath { .. }));
+    let image = c.iter().any(|c| matches!(c, Command::DefineImage { .. }));
+    (path, image)
+}
+
+#[test]
+fn a_base_query_between_posed_draws_redefines_paths() {
+    let mut e = open("kitchen-sink");
+    assert_eq!(defines(&mut e), (true, true));
+    assert_eq!(defines(&mut e), (false, false));
+    q(&mut e, r#"{"query":"bounds","ids":[2]}"#);
+    assert_eq!(defines(&mut e), (true, false));
+}
+
+#[test]
+fn invalidate_draw_makes_the_next_draw_stand_alone() {
+    let mut e = open("kitchen-sink");
+    assert_eq!(defines(&mut e), (true, true));
+    assert_eq!(defines(&mut e), (false, false));
+    e.invalidate_draw();
+    assert_eq!(defines(&mut e), (true, true));
+    assert_eq!(defines(&mut e), (false, false));
+}

@@ -12,6 +12,7 @@ mod geom;
 mod history;
 mod inspect;
 mod io;
+mod measure;
 mod place;
 mod preview;
 mod props;

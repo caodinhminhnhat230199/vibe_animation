@@ -112,6 +112,11 @@ impl WasmEditor {
         self.0.draw(None, time).unwrap_or_default()
     }
 
+    /// Makes the next `draw` define every path and image again (a fresh replayer).
+    pub fn invalidate_draw(&mut self) {
+        self.0.invalidate_draw();
+    }
+
     /// Address of the draw list in WASM linear memory. Valid only until the next call into
     /// WASM of any kind (ADR-0005); safe Rust, the JS side builds the view.
     pub fn draw_list_ptr(&self) -> usize {
@@ -188,6 +193,9 @@ mod tests {
         assert!(n > 0);
         assert_eq!(n, e.0.draw_list().len());
         assert_eq!(e.draw_list_ptr(), e.0.draw_list().as_ptr() as usize);
+        assert!(e.draw(0.0) < n, "later draws are deltas");
+        e.invalidate_draw();
+        assert_eq!(e.draw(0.0), n);
     }
 
     #[test]
