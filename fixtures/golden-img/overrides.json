@@ -23,5 +23,10 @@
     "maxChannelDiff": 28,
     "maxBeyondPermille": 5,
     "reason": "Skia (@napi-rs/canvas) bilinear sampling is quantized (about 1/16 weight steps) while tiny-skia's f32 bilinear is smooth, so interior pixels of the 20-40x upscaled 2x2 PNGs differ by up to 26 (premultiplied, alpha identical, independent of imageSmoothingQuality; ADR-0004). maxChannelDiff 28 absorbs that with the default 5 permille, so a missing image (even the 40x40 JPEG, 31 permille) fails. Worst frame at 28: 0 permille (Web), 2.3 permille (Flutter t0250)."
+  },
+  "loading-success": {
+    "maxChannelDiff": 8,
+    "maxBeyondPermille": 7,
+    "reason": "Anti-aliased edge coverage only: Skia (@napi-rs/canvas, Flutter) and tiny-skia quantize edge coverage differently; no pixel opaque in both images differs. Thick round-capped strokes (the trimmed spinner arc, the check); worst frame 6.35 permille (t1000, Web and Flutter)."
   }
 }

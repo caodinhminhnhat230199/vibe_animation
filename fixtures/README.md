@@ -15,8 +15,17 @@ Both galleries (`examples/web-gallery`, `examples/flutter-gallery`) list every `
 | `groups.vbie.json` | `Groups` | 400 × 400 |
 | `images.vbie.json` | `Images` | 320 × 160 |
 | `kitchen-sink.vbie.json`, `kitchen-sink.vbie` | `Main`, `B` | 400 × 400, 200 × 200 |
+| `loading-success.vbie.json`, `loading-success.vbie` | `LoadingSuccess` | 200 × 200 |
 | `paint.vbie.json` | `Paint` | 320 × 320 |
 | `shapes.vbie.json` | `Shapes` | 320 × 320 |
+
+`loading-success.*` is built by a script of editor-core commands (`core/crates/vbie-editor-core/tests/loading-success.commands.json`), never by hand. Rewrite it first, then its draw-list and image goldens (in `core/`):
+
+```bash
+VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-editor-core --test loading_success
+VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-runtime --test golden
+VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-raster --test golden_img
+```
 
 `legacy/bounce-0.1.vbie.json` is the P0 format (migration test). `decode-errors.txt` and `debug-num-vectors.txt` are shared decoder and debug-text vectors; Rust is the oracle.
 
@@ -31,7 +40,7 @@ VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-draw --test contract   # contract only
 
 ## Image goldens
 
-`golden-img/<dir>/t{0000,0250,0500,1000}.png`: the reference renderer (`vbie-raster`, tiny-skia) replaying each `t####.bin` at the artboard size it was drawn for (10 dirs × 4 = 40 PNGs, all ≤ 400 × 400). `contract` has no image golden, and `s####` frames draw the same picture as their `t####` and are skipped. The Rust check is exact pixel equality. Written with (in `core/`):
+`golden-img/<dir>/t{0000,0250,0500,1000}.png`: the reference renderer (`vbie-raster`, tiny-skia) replaying each `t####.bin` at the artboard size it was drawn for (11 dirs × 4 = 44 PNGs, all ≤ 400 × 400). `contract` has no image golden, and `s####` frames draw the same picture as their `t####` and are skipped. The Rust check is exact pixel equality. Written with (in `core/`):
 
 ```bash
 VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-raster --test golden_img
@@ -54,3 +63,4 @@ Per-dir overrides live in `golden-img/overrides.json` as `{"<dir>": {"maxChannel
 - `effects`: maxBeyondPermille 10 (maxChannelDiff stays 8). Anti-aliased edge coverage only: Skia (@napi-rs/canvas) and tiny-skia quantize edge coverage differently; no interior pixel differs. Dashed and thin strokes; worst frame 8.3 permille.
 - `kitchen-sink`: maxBeyondPermille 16 (maxChannelDiff stays 8). The rotated image 1 border inside the 0.7 layer: tiny-skia draw_pixmap draws image edges aliased (reference alpha only 0 or 178, ADR-0004), Canvas2D smooths them (about 28 px per frame, diff 64-123); plus 2 isolated Skia anti-aliasing overshoot pixels on a curved fill and a round join, and ordinary edge coverage differences. Worst frame 13.9 permille.
 - `images`: maxChannelDiff 28 (maxBeyondPermille stays 5). Skia (@napi-rs/canvas) bilinear sampling is quantized (about 1/16 weight steps) while tiny-skia's f32 bilinear is smooth, so interior pixels of the 20-40x upscaled 2x2 PNGs differ by up to 26 (premultiplied, alpha identical, independent of imageSmoothingQuality; ADR-0004). maxChannelDiff 28 absorbs that with the default 5 permille, so a missing image (even the 40x40 JPEG, 31 permille) fails. Worst frame at 28: 0 permille (Web), 2.3 permille (Flutter t0250).
+- `loading-success`: maxBeyondPermille 7 (maxChannelDiff stays 8). Anti-aliased edge coverage only: Skia (@napi-rs/canvas, Flutter) and tiny-skia quantize edge coverage differently along the thick round-capped strokes (the trimmed spinner arc, the check); no pixel that is opaque in both images differs (largest edge difference 61 on the near-horizontal top and bottom of the arc). t0250 and t1000 exceed the default: 6.3 / 6.35 permille (Web), 6.25 / 6.35 permille (Flutter).

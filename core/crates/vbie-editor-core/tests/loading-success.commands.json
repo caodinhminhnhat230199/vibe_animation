@@ -1,0 +1,125 @@
+[
+  {
+    "commands": [
+      { "op": "set", "id": 1, "key": "name", "value": "LoadingSuccess" },
+      { "op": "set", "id": 1, "key": "width", "value": 200 },
+      { "op": "set", "id": 1, "key": "height", "value": 200 }
+    ],
+    "created": []
+  },
+  {
+    "commands": [
+      { "op": "addShape", "parentId": 1, "kind": "ellipse", "rect": [50, 50, 100, 100] },
+      { "op": "delete", "id": 4 },
+      { "op": "set", "id": 2, "key": "name", "value": "Spinner" }
+    ],
+    "created": [2]
+  },
+  {
+    "commands": [
+      {
+        "op": "create",
+        "object": {
+          "type": "Stroke",
+          "parentId": 2,
+          "props": { "thickness": 10, "cap": "round" },
+          "children": [
+            { "type": "SolidColor", "props": { "color": "#FF0D99FF" } },
+            { "type": "TrimPath", "props": { "end": 0.25 } }
+          ]
+        }
+      }
+    ],
+    "created": [4]
+  },
+  {
+    "commands": [
+      {
+        "op": "addPath",
+        "parentId": 1,
+        "vertices": [{ "x": 70, "y": 102 }, { "x": 90, "y": 122 }, { "x": 132, "y": 80 }]
+      },
+      { "op": "set", "id": 7, "key": "name", "value": "Check" },
+      { "op": "set", "id": 12, "key": "thickness", "value": 12 },
+      { "op": "set", "id": 12, "key": "cap", "value": "round" },
+      { "op": "set", "id": 12, "key": "join", "value": "round" },
+      { "op": "set", "id": 13, "key": "color", "value": "#FF2FB344" },
+      { "op": "create", "object": { "type": "TrimPath", "parentId": 12, "props": { "end": 0 } } }
+    ],
+    "created": [7, 14]
+  },
+  {
+    "commands": [{ "op": "addAnimation", "name": "LoadingSuccess", "duration": 1 }],
+    "created": [15]
+  },
+  {
+    "commands": [
+      { "op": "setKeyframe", "animationId": 15, "id": 2, "key": "rotation", "time": 0, "value": 0 },
+      { "op": "setKeyframe", "animationId": 15, "id": 2, "key": "rotation", "time": 0.35, "value": 4.1887903 },
+      { "op": "setInterpolation", "ids": [17], "interpolation": { "type": "linear" } }
+    ],
+    "created": [17, 18]
+  },
+  {
+    "commands": [
+      { "op": "setKeyframe", "animationId": 15, "id": 6, "key": "end", "time": 0, "value": 0.05 },
+      { "op": "setKeyframe", "animationId": 15, "id": 6, "key": "end", "time": 0.35, "value": 0.8 },
+      {
+        "op": "setInterpolation",
+        "ids": [20],
+        "interpolation": { "type": "cubic", "x1": 0.42, "y1": 0, "x2": 0.58, "y2": 1 }
+      }
+    ],
+    "created": [20, 21]
+  },
+  {
+    "commands": [
+      { "op": "setKeyframe", "animationId": 15, "id": 6, "key": "offset", "time": 0, "value": 0 },
+      { "op": "setKeyframe", "animationId": 15, "id": 6, "key": "offset", "time": 0.35, "value": 0.5 },
+      { "op": "setInterpolation", "ids": [24], "interpolation": { "type": "linear" } }
+    ],
+    "created": [24, 25]
+  },
+  {
+    "commands": [
+      { "op": "setKeyframe", "animationId": 15, "id": 2, "key": "opacity", "time": 0, "value": 1 },
+      { "op": "setKeyframe", "animationId": 15, "id": 2, "key": "opacity", "time": 0.35, "value": 0 },
+      { "op": "setInterpolation", "ids": [27], "interpolation": { "type": "hold" } }
+    ],
+    "created": [27, 28]
+  },
+  {
+    "commands": [
+      { "op": "setKeyframe", "animationId": 15, "id": 7, "key": "opacity", "time": 0, "value": 0 },
+      { "op": "setKeyframe", "animationId": 15, "id": 7, "key": "opacity", "time": 0.35, "value": 1 },
+      { "op": "setInterpolation", "ids": [31], "interpolation": { "type": "hold" } }
+    ],
+    "created": [31, 32]
+  },
+  {
+    "commands": [
+      { "op": "setKeyframe", "animationId": 15, "id": 14, "key": "end", "time": 0.35, "value": 0 },
+      { "op": "setKeyframe", "animationId": 15, "id": 14, "key": "end", "time": 0.65, "value": 1 },
+      {
+        "op": "setInterpolation",
+        "ids": [35],
+        "interpolation": { "type": "cubic", "x1": 0, "y1": 0, "x2": 0.58, "y2": 1 }
+      }
+    ],
+    "created": [35, 36]
+  },
+  {
+    "commands": [
+      { "op": "setKeyframe", "animationId": 15, "id": 7, "key": "scaleX", "time": 0.35, "value": 0.6 },
+      { "op": "setKeyframe", "animationId": 15, "id": 7, "key": "scaleX", "time": 1, "value": 1 },
+      { "op": "setKeyframe", "animationId": 15, "id": 7, "key": "scaleY", "time": 0.35, "value": 0.6 },
+      { "op": "setKeyframe", "animationId": 15, "id": 7, "key": "scaleY", "time": 1, "value": 1 },
+      {
+        "op": "setInterpolation",
+        "ids": [39, 42],
+        "interpolation": { "type": "spring", "stiffness": 200, "damping": 12 }
+      }
+    ],
+    "created": [39, 40, 42, 43]
+  }
+]

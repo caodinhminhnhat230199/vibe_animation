@@ -19,6 +19,7 @@ const SIZES: &[(&str, u32, u32)] = &[
     ("images", 320, 160),
     ("kitchen-sink", 400, 400),
     ("kitchen-sink-B", 200, 200),
+    ("loading-success", 200, 200),
     ("paint", 320, 320),
     ("shapes", 320, 320),
 ];

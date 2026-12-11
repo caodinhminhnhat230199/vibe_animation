@@ -13,7 +13,7 @@ void main() {
         if (f.path.endsWith('.vbie') || f.path.endsWith('.vbie.json'))
           'assets/fixtures/${f.uri.pathSegments.last}',
     ]..sort();
-    expect(expected, hasLength(11));
+    expect(expected, hasLength(13));
     expect(await fixtureAssets(rootBundle), expected);
   });
 }
