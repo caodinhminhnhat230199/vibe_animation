@@ -112,11 +112,11 @@
 <script>
 // ===== DATA: the controller edits only this block =====
 const DATA = {
-  updated: "2026-12-12 — P2c Task 9",
+  updated: "2026-12-12 — P2c Task 10",
   kpis: [
     { v: "85", l: "commit trên feat/p2-editor" },
     { v: "509", l: "test Rust (tất cả xanh)" },
-    { v: "223", l: "test editor (TS)" },
+    { v: "237", l: "test editor (TS)" },
     { v: "96,2%", l: "coverage vbie-editor-core" }
   ],
   parts: [
@@ -159,13 +159,14 @@ const DATA = {
         { n: 6, t: "File mẫu loading-success dựng chỉ bằng command, golden trên Rust/Web/Flutter", s: "done", note: "File mẫu loading-success dựng chỉ bằng command (spinner trim + dấu tick vẽ dần, nảy spring); golden chạy trên Rust, Web, Flutter; khung trống bị bắt." },
         { n: 7, t: "Cầu nối WASM/TS, EditorCore giữ playhead", s: "done", note: "Cầu nối TS đủ lệnh animation, render_frame, summary, schema; EditorCore giữ playhead và tự bọc lệnh vào keyed; tự bỏ playhead khi animation biến mất (tránh sập app)." },
         { n: 8, t: "Nút Design/Animate, viền cam, play/pause (Enter/K), bước frame", s: "done", note: "Nút Design/Animate (viền cam), Enter/K play-pause, ,/. bước frame; kéo/nudge trong Animate tạo keyframe; dừng luôn khớp lưới 60 fps." },
-        { n: 9, t: "Timeline I: tab animation, duration/loop/speed, thước 60 fps, playhead", s: "doing" },
-        { n: 10, t: "Timeline II: hàng keyframe, chọn/kéo/xoá keyframe", s: "todo" },
+        { n: 9, t: "Timeline I: tab animation, duration/loop/speed, thước 60 fps, playhead", s: "done", note: "Tab animation (tạo/đổi tên/xoá), duration/loop/speed, thước 60 fps, playhead kéo được, nút play; xoá animation cuối thì về Design." },
+        { n: 10, t: "Timeline II: hàng keyframe, chọn/kéo/xoá keyframe", s: "doing" },
         { n: 11, t: "Graph editor easing: handle bezier, preset, elastic/spring", s: "todo" },
         { n: 12, t: "Nút ◆ trong Design panel, ADR 0006, chạy thử toàn bộ P2", s: "todo" }
       ] }
   ],
   log: [
+    { at: "12-09", m: "P2c Task 9 xong (1abb9e4, 055bf26): Timeline phần 1. Bắt đầu Task 10 — hàng keyframe, chọn/kéo/xoá keyframe." },
     { at: "12-09", m: "P2c Task 8 xong (b3efaf0, 610c616): chế độ Animate + phát. Bắt đầu Task 9 — Timeline I: tab animation, thước 60 fps, playhead." },
     { at: "12-09", m: "P2c Task 7 xong (62c4888, 28409a7): cầu nối WASM/TS cho animation. Bắt đầu Task 8 — nút Design/Animate, viền cam, play/pause." },
     { at: "12-09", m: "P2c Task 6 xong (b133f1a, c9c6d18): file mẫu loading/success khớp trên cả 3 runtime. Bắt đầu Task 7 — cầu nối WASM/TS cho animation." },
