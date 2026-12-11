@@ -22,7 +22,7 @@ describe('animate', () => {
     pruneAnimation(ui, [anim(6, 1, [5])]);
     expect(ui.get()).toMatchObject({ animation: 6, time: 1, keys: [5], playing: true });
     pruneAnimation(ui, []);
-    expect(ui.get()).toMatchObject({ animation: null, time: 0, keys: [], playing: false });
+    expect(ui.get()).toMatchObject({ animation: null, time: 0, keys: [], playing: false, mode: 'design' }); // ruling: back to Design
     const before = ui.get();
     pruneAnimation(ui, []);
     expect(ui.get()).toBe(before); // nothing to prune: no notification

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { FPS, pause, stepFrame, togglePlay } from '../app/animate';
+import { FPS, pause, snap, stepFrame, togglePlay } from '../app/animate';
 import { editable } from '../app/dom';
 import type { Edit } from '../app/edit';
 import type { EditorCore } from '../core/editor-core';
@@ -9,7 +9,7 @@ import { useStore, type Store } from '../store/store';
 import type { UiState } from '../store/ui';
 import { NumberField } from './NumberField';
 import { liveChange, Select } from './PaintSection';
-import { PAD, ticks, timeOf, xOf } from './timeline';
+import { labelEvery, PAD, ticks, timeOf, xOf } from './timeline-model';
 
 const LOOPS: [string, string][] = [['oneShot', 'One shot'], ['loop', 'Loop'], ['pingPong', 'Ping-pong']];
 const RULER_HEIGHT = 24;
@@ -27,7 +27,10 @@ function useWidth() {
   return [ref, width || 600] as const;
 }
 
-/** Animation tabs: click selects, double-click renames inline (Enter/blur commits, Esc cancels), × deletes. */
+/**
+ * Animation tabs: click selects, double-click renames inline (Enter/blur commits, Esc cancels), × deletes. Roving
+ * tabIndex: with focus on a tab, ←/→ move to the previous/next tab and select it (they do not step frames).
+ */
 function Tabs({ anims, current, onSelect, onRename, onDelete }: {
   anims: AnimationInfo[]; current: number | null;
   onSelect(a: AnimationInfo): void; onRename(id: number, name: string): void; onDelete(id: number): void;
@@ -43,27 +46,37 @@ function Tabs({ anims, current, onSelect, onRename, onDelete }: {
     const name = value.trim();
     if (name !== '' && name !== a.name) onRename(a.id, name);
   };
+  const arrows = (e: KeyboardEvent<HTMLDivElement>) => {
+    const by = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!by || !(e.target instanceof HTMLElement) || e.target.getAttribute('role') !== 'tab') return;
+    e.preventDefault();
+    e.stopPropagation(); // not a frame step, nor a canvas nudge
+    const tabs = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')];
+    const i = (tabs.indexOf(e.target) + by + tabs.length) % tabs.length;
+    tabs[i].focus();
+    onSelect(anims[i]);
+  };
+  // No tab selected (none yet): the first one is in the tab order.
+  const focusable = anims.some((a) => a.id === current) ? current : anims[0]?.id;
   return (
-    <div role="tablist" aria-label="Animations" className="tabs">
+    <div role="tablist" aria-label="Animations" className="tabs" onKeyDown={arrows}>
       {anims.map((a) => (
-        <div key={a.id} role="tab" aria-selected={a.id === current} className="tab"
-          onClick={() => onSelect(a)} onDoubleClick={() => setRenaming(a.id)}>
-          {renaming === a.id
-            ? (
-              <input
-                aria-label="Animation name" defaultValue={a.name} autoFocus
-                onFocus={(e) => e.currentTarget.select()}
-                onKeyDown={(e) => key(a.name, e)}
-                onBlur={(e) => rename(a, e.currentTarget.value)}
-                onClick={(e) => e.stopPropagation()} // not a tab click
-              />
-            )
-            : <span>{a.name}</span>}
-          <button aria-label={`Delete animation ${a.name}`} onDoubleClick={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation(); // not a tab click
-              onDelete(a.id);
-            }}>×</button>
+        <div key={a.id} role="presentation" className={a.id === current ? 'tab-row selected' : 'tab-row'}>
+          <div role="tab" aria-selected={a.id === current} tabIndex={a.id === focusable ? 0 : -1} className="tab"
+            onClick={() => onSelect(a)} onDoubleClick={() => setRenaming(a.id)}>
+            {renaming === a.id
+              ? (
+                <input
+                  aria-label="Animation name" defaultValue={a.name} autoFocus
+                  onFocus={(e) => e.currentTarget.select()}
+                  onKeyDown={(e) => key(a.name, e)}
+                  onBlur={(e) => rename(a, e.currentTarget.value)}
+                  onClick={(e) => e.stopPropagation()} // not a tab click
+                />
+              )
+              : a.name}
+          </div>
+          <button aria-label={`Delete animation ${a.name}`} onClick={() => onDelete(a.id)}>×</button>
         </div>
       ))}
     </div>
@@ -73,6 +86,13 @@ function Tabs({ anims, current, onSelect, onRename, onDelete }: {
 /** The ruler: frame ticks, second labels; a press or drag sets the playhead (snapped), with pointer capture. */
 function Ruler({ duration, scale, width, onTime }: { duration: number; scale: number; width: number; onTime(t: number, start: boolean): void }) {
   const drag = useRef<number | null>(null);
+  // A release outside the window may never arrive.
+  useEffect(() => {
+    const blur = () => void (drag.current = null);
+    window.addEventListener('blur', blur);
+    return () => window.removeEventListener('blur', blur);
+  }, []);
+  const every = labelEvery(scale);
   const at = (e: PointerEvent<SVGSVGElement>) => timeOf(e.clientX - e.currentTarget.getBoundingClientRect().left, scale, duration);
   const end = (e: PointerEvent<SVGSVGElement>) => {
     if (drag.current === e.pointerId) drag.current = null;
@@ -86,15 +106,20 @@ function Ruler({ duration, scale, width, onTime }: { duration: number; scale: nu
         drag.current = e.pointerId;
         onTime(at(e), true);
       }}
-      onPointerMove={(e) => drag.current === e.pointerId && onTime(at(e), false)}
+      onPointerMove={(e) => {
+        if (drag.current !== e.pointerId) return;
+        if ((e.buttons & 1) === 0) return void (drag.current = null); // the pointer-up was lost
+        onTime(at(e), false);
+      }}
       onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}
     >
       {ticks(duration, scale).map(({ frame, major }) => {
         const x = Math.round(xOf(frame / FPS, scale)) + 0.5; // crisp 1 px lines
+        const label = major && (frame / FPS) % every === 0;
         return (
           <g key={frame} className={major ? 'major' : undefined}>
             <line x1={x} x2={x} y1={major ? 4 : 16} y2={RULER_HEIGHT} />
-            {major && (x + 24 < width
+            {label && (x + 24 < width
               ? <text x={x + 4} y={12}>{frame / FPS}s</text>
               : <text x={x - 4} y={12} textAnchor="end">{frame / FPS}s</text>)}
           </g>
@@ -118,11 +143,12 @@ export function Timeline({ core, ui, edit, anims }: {
   const live = useMemo(() => new LiveEdit(core), [core]);
   const [track, width] = useWidth();
   const anim = anims.find((a) => a.id === current);
-  const scale = anim ? (width - 2 * PAD) / anim.duration : 1;
+  const scale = anim && anim.duration > 0 ? Math.max(1, width - 2 * PAD) / anim.duration : null;
   const stop = () => pause(ui, () => anims);
 
-  // The playhead stays within the chosen animation; key selection belongs to the previous one.
-  const choose = (id: number, duration: number) => ui.set((s) => ({ animation: id, time: Math.min(s.time, duration), keys: [] }));
+  // The playhead stays within the chosen animation; another animation drops the key selection.
+  const choose = (id: number, duration: number) =>
+    ui.set((s) => ({ animation: id, time: Math.min(s.time, duration), ...(s.animation !== id && { keys: [] }) }));
   const add = () => edit(() => {
     const [id] = core.apply([{ op: 'addAnimation', duration: 1 }]);
     choose(id, 1);
@@ -133,9 +159,10 @@ export function Timeline({ core, ui, edit, anims }: {
   const cancel = () => live.cancel();
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const frames = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-    if (!frames || !anim || editable(e.target)) return;
+    if (!frames || editable(e.target)) return;
     e.preventDefault();
-    e.stopPropagation(); // the canvas would nudge the selection too
+    e.stopPropagation(); // the canvas would nudge the selection too, even with no animation to step
+    if (!anim) return;
     stop();
     ui.set({ time: stepFrame(ui.get().time, frames, anim.duration) });
   };
@@ -159,7 +186,10 @@ export function Timeline({ core, ui, edit, anims }: {
             <button data-play="" className="play" aria-label={playing ? 'Pause' : 'Play'} onClick={() => togglePlay(ui, anim)}>
               {playing ? '❚❚' : '▶'}
             </button>
-            <NumberField label="Duration" value={anim.duration} min={1 / FPS} step={0.01} suffix="s" onCancel={cancel} onChange={set('duration')} />
+            <NumberField
+              label="Duration" value={anim.duration} min={1 / FPS} step={1 / FPS} suffix="s" onCancel={cancel}
+              onChange={(v, phase) => set('duration')(Math.max(1 / FPS, snap(v)), phase)} // on the frame grid
+            />
             <NumberField label="Speed" value={anim.speed} step={0.01} onCancel={cancel} onChange={set('speed')} />
             <label className="field loop">
               <span>Loop</span>
@@ -169,7 +199,7 @@ export function Timeline({ core, ui, edit, anims }: {
         )}
       </div>
       <div className="timeline-track" ref={track}>
-        {anim && <>
+        {anim && scale !== null && <>
           <Ruler duration={anim.duration} scale={scale} width={width} onTime={(t, start) => {
             if (start) stop();
             ui.set({ time: t });

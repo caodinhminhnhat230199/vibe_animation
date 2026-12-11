@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ticks, timeOf, xOf } from '../src/panels/timeline';
+import { labelEvery, ticks, timeOf, xOf } from '../src/panels/timeline-model';
 
 describe('timeline model', () => {
   it('ticks_follow_the_60fps_grid', () => {
@@ -19,5 +19,12 @@ describe('timeline model', () => {
     expect(timeOf(310, 600, 1)).toBe(0.5); // snapped
     expect(timeOf(0, 600, 1)).toBe(0);
     expect(timeOf(10000, 600, 1)).toBe(1);
+  });
+
+  it('ticks_and_labels_stay_bounded', () => {
+    expect(ticks(0, 600)).toEqual([]);
+    expect(ticks(1, 0)).toEqual([]);
+    expect(labelEvery(600)).toBe(1);
+    expect(labelEvery(10)).toBe(3); // a 60 s animation on 600 px: every third second
   });
 });

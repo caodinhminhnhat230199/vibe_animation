@@ -36,7 +36,8 @@ export const poseOf = (s: UiState): Pose | null =>
 
 /**
  * Keeps the UI pointing at what the document has (Call 8): a missing animation becomes the first one (or null),
- * the playhead is clamped to its duration, and the key selection keeps only its keyframes. Sets nothing when all hold.
+ * the playhead is clamped to its duration, and the key selection keeps only its keyframes. Without any animation the
+ * mode returns to Design. Sets nothing when all hold.
  */
 export function pruneAnimation(ui: Store<UiState>, anims: AnimationInfo[]): void {
   const s = ui.get();
@@ -47,6 +48,8 @@ export function pruneAnimation(ui: Store<UiState>, anims: AnimationInfo[]): void
     time: a ? Math.min(Math.max(s.time, 0), a.duration) : 0,
     keys: s.keys.filter((k) => ids.has(k)),
     playing: s.playing && a !== undefined,
+    mode: a ? s.mode : 'design' as const, // no animation left: back to Design (ruling)
   };
-  if (next.animation !== s.animation || next.time !== s.time || next.keys.length !== s.keys.length || next.playing !== s.playing) ui.set(next);
+  if (next.animation !== s.animation || next.time !== s.time || next.keys.length !== s.keys.length || next.playing !== s.playing
+    || next.mode !== s.mode) ui.set(next);
 }

@@ -6,7 +6,7 @@ import { exportName, FileTooLarge, isAbort, openFile, saveFile, saveName, SOURCE
 import { restoreView } from '../io/view';
 import { DesignPanel } from '../panels/DesignPanel';
 import { LayersPanel } from '../panels/LayersPanel';
-import { Timeline } from '../panels/Timeline.tsx'; // .tsx: timeline.ts would match first on a case-insensitive disk
+import { Timeline } from '../panels/Timeline';
 import { useStore, type Store } from '../store/store';
 import type { Mode, ToolName, UiState } from '../store/ui';
 import { SelectTool } from '../tools/select';

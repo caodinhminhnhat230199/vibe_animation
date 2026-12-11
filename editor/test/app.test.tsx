@@ -217,6 +217,14 @@ describe.skipIf(!built && !process.env.CI)('App modes', () => {
     expect(ui.get()).toMatchObject({ playing: false, time: 29 / 60 });
   });
 
+  it('deleting_the_last_animation_returns_to_design', async () => {
+    const { core, ui } = await mount();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete animation Animation 1' }));
+    expect(core.animations()).toEqual([]);
+    expect(ui.get()).toMatchObject({ mode: 'design', animation: null });
+    expect(screen.queryByLabelText('Timeline')).toBeNull();
+  });
+
   it('a_rejected_first_animation_stays_in_design', async () => {
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
@@ -232,9 +240,12 @@ describe.skipIf(!built && !process.env.CI)('App modes', () => {
     const { core, ui } = await mount();
     fireEvent.keyDown(window, { key: 'z', code: 'KeyZ', metaKey: true });
     expect(core.animations()).toEqual([]);
-    expect(ui.get()).toMatchObject({ mode: 'animate', animation: null, time: 0 });
+    expect(ui.get()).toMatchObject({ mode: 'design', animation: null, time: 0 }); // no animation left: Design (ruling)
     expect(core.pose).toBeNull();
     fireEvent.keyDown(window, { key: 'Z', code: 'KeyZ', metaKey: true, shiftKey: true }); // redo brings it back
+    expect(ui.get().animation).toBe(core.animations()[0].id);
+    fireEvent.click(screen.getByRole('button', { name: 'Animate' }));
     expect(core.pose).toEqual({ animation: core.animations()[0].id, time: 0 });
+    expect(core.animations()).toHaveLength(1);
   });
 });

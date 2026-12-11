@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AnimationInfo, Command } from '../src/core/types';
-import { Timeline } from '../src/panels/Timeline.tsx'; // not timeline.ts on a case-insensitive disk
+import { Timeline } from '../src/panels/Timeline';
 import { createStore } from '../src/store/store';
 import { initialUi } from '../src/store/ui';
 
@@ -17,12 +17,14 @@ const BOUNCE: AnimationInfo = {
   }],
 };
 
-function setup(patch: Partial<typeof initialUi> = {}) {
+const SPIN: AnimationInfo = { id: 20, name: 'Spin', duration: 0.5, loop: 'loop', speed: 1, properties: [] };
+
+function setup(patch: Partial<typeof initialUi> = {}, anims = [BOUNCE]) {
   const apply = vi.fn((cmds: Command[]) => cmds.map(() => 12));
   const core = { apply, begin: vi.fn(), commit: vi.fn(), rollback: vi.fn() };
   const ui = createStore({ ...initialUi, mode: 'animate' as const, animation: 6, ...patch });
   const edit = (run: () => void) => run();
-  const view = render(<Timeline core={core} ui={ui} edit={edit} anims={[BOUNCE]} />);
+  const view = render(<Timeline core={core} ui={ui} edit={edit} anims={anims} />);
   const type = (name: string, text: string) => {
     const input = screen.getByRole('textbox', { name });
     fireEvent.focus(input);
@@ -80,6 +82,10 @@ describe('Timeline', () => {
     fireEvent.change(loop, { target: { value: 'loop' } });
     expect(apply).toHaveBeenLastCalledWith([{ op: 'set', id: 6, key: 'loop', value: 'loop' }]);
     expect(document.activeElement).not.toBe(loop);
+    type('Duration', '0.51');
+    expect(apply).toHaveBeenLastCalledWith([{ op: 'set', id: 6, key: 'duration', value: 31 / 60 }]); // on the frame grid
+    type('Duration', '0.001');
+    expect(apply).toHaveBeenLastCalledWith([{ op: 'set', id: 6, key: 'duration', value: 1 / 60 }]);
     type('Speed', '0.5');
     expect(apply).toHaveBeenLastCalledWith([{ op: 'set', id: 6, key: 'speed', value: 0.5 }]);
   });
@@ -95,6 +101,60 @@ describe('Timeline', () => {
     fireEvent.pointerMove(ruler, { clientX: 8, pointerId: 1, buttons: 0 }); // released: no longer scrubs
     expect(ui.get().time).toBe(1);
     expect(apply).not.toHaveBeenCalled(); // the playhead is UI state only
+  });
+
+  it('a_lost_button_or_blur_ends_the_ruler_drag', () => {
+    const { ui } = setup();
+    const ruler = screen.getByLabelText('Ruler');
+    fireEvent.pointerDown(ruler, { clientX: 310, pointerId: 1, button: 0 });
+    fireEvent.pointerMove(ruler, { clientX: 400, pointerId: 1, buttons: 0 }); // the pointer-up was lost
+    expect(ui.get().time).toBe(0.5);
+    fireEvent.pointerMove(ruler, { clientX: 400, pointerId: 1, buttons: 1 });
+    expect(ui.get().time).toBe(0.5);
+    fireEvent.pointerDown(ruler, { clientX: 310, pointerId: 2, button: 0 });
+    fireEvent.blur(window);
+    fireEvent.pointerMove(ruler, { clientX: 400, pointerId: 2, buttons: 1 });
+    expect(ui.get().time).toBe(0.5);
+  });
+
+  it('a_tab_click_selects_clamps_and_keeps_keys_only_on_the_same_tab', () => {
+    const { ui } = setup({ time: 0.8, keys: [9] }, [BOUNCE, SPIN]);
+    fireEvent.click(screen.getByText('Bounce')); // already selected
+    expect(ui.get()).toMatchObject({ animation: 6, time: 0.8, keys: [9] });
+    fireEvent.click(screen.getByText('Spin'));
+    expect(ui.get()).toMatchObject({ animation: 20, time: 0.5, keys: [] });
+  });
+
+  it('tabs_rove_with_arrows_without_stepping_frames', () => {
+    const { ui } = setup({ time: 0.5 }, [BOUNCE, SPIN]);
+    const [bounce, spin] = screen.getAllByRole('tab');
+    expect([bounce.tabIndex, spin.tabIndex]).toEqual([0, -1]);
+    const spy = vi.fn();
+    window.addEventListener('keydown', spy);
+    try {
+      bounce.focus();
+      fireEvent.keyDown(bounce, { key: 'ArrowRight' });
+      expect(ui.get()).toMatchObject({ animation: 20, time: 0.5 });
+      expect(document.activeElement).toBe(spin);
+      fireEvent.keyDown(spin, { key: 'ArrowRight' }); // wraps
+      expect(ui.get().animation).toBe(6);
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('keydown', spy);
+    }
+  });
+
+  it('arrows_never_reach_the_canvas_without_an_animation', () => {
+    const { ui } = setup({ animation: null }, []);
+    const spy = vi.fn();
+    window.addEventListener('keydown', spy);
+    try {
+      fireEvent.keyDown(screen.getByLabelText('Timeline'), { key: 'ArrowRight' });
+      expect(spy).not.toHaveBeenCalled();
+      expect(ui.get().time).toBe(0);
+    } finally {
+      window.removeEventListener('keydown', spy);
+    }
   });
 
   it('play_button_toggles', () => {
