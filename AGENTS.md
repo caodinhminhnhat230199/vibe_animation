@@ -1,6 +1,6 @@
 # vbie
 
-Cross-platform animation system (in the spirit of Rive). One shared Rust core computes animation and emits a binary draw list; the Web and Flutter runtimes replay it on their canvas. Status: P2: editor (P2a done: core + shell; P2b done: drawing and properties).
+Cross-platform animation system (in the spirit of Rive). One shared Rust core computes animation and emits a binary draw list; the Web and Flutter runtimes replay it on their canvas. Status: P2: editor (P2a done: core + shell; P2b done: drawing and properties; P2c in progress: animation and AI foundations).
 
 Read the ADRs in `docs/adr/` before changing the design.
 
@@ -17,7 +17,7 @@ Read the ADRs in `docs/adr/` before changing the design.
 
 ## Layer rules
 
-- Dependencies only point down: `vbie-format` -> `vbie-schema`; `vbie-runtime` -> `vbie-draw`, `vbie-format`, `vbie-schema`; `vbie-raster` -> `vbie-draw`; `vbie-ffi` -> `vbie-runtime`, `vbie-format`, `vbie-draw`; `vbie-cli` -> `vbie-runtime`, `vbie-format`, `vbie-draw`, `vbie-raster`, `vbie-editor-core` (for `import-svg`); `vbie-wasm` -> `vbie-runtime`, `vbie-draw`; `vbie-editor-core` -> `vbie-format`, `vbie-schema`, `vbie-runtime`, `vbie-draw`, `usvg` (SVG import, default features off); `vbie-editor-wasm` -> `vbie-editor-core`. No runtime crate depends on an editor crate: `cargo tree -i vbie-editor-core --workspace -e normal` lists only `vbie-editor-core`, `vbie-editor-wasm` and `vbie-cli`. `vbie-draw` and `vbie-format` do not depend on each other.
+- Dependencies only point down: `vbie-format` -> `vbie-schema`; `vbie-runtime` -> `vbie-draw`, `vbie-format`, `vbie-schema`; `vbie-raster` -> `vbie-draw`; `vbie-ffi` -> `vbie-runtime`, `vbie-format`, `vbie-draw`; `vbie-cli` -> `vbie-runtime`, `vbie-format`, `vbie-draw`, `vbie-raster`, `vbie-editor-core` (for `import-svg`); `vbie-wasm` -> `vbie-runtime`, `vbie-draw`; `vbie-editor-core` -> `vbie-format`, `vbie-schema`, `vbie-runtime`, `vbie-draw`, `vbie-raster` (`render_frame`), `usvg` (SVG import, default features off), `schemars` (`command_schema`); `vbie-editor-wasm` -> `vbie-editor-core`. No runtime crate depends on an editor crate: `cargo tree -i vbie-editor-core --workspace -e normal` lists only `vbie-editor-core`, `vbie-editor-wasm` and `vbie-cli`. `vbie-draw` and `vbie-format` do not depend on each other.
 - `#![forbid(unsafe_code)]` in every crate except `vbie-ffi`; each `unsafe` block there carries a `// SAFETY:` comment.
 - No panic across the FFI boundary: every `extern "C"` function wraps `std::panic::catch_unwind`.
 - Core errors are `thiserror` enums; no `unwrap()` / `expect()` outside tests.

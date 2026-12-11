@@ -50,6 +50,20 @@ impl WasmEditor {
         Ok(serde_json::json!({ "id": id, "report": report }).to_string())
     }
 
+    fn draw_json(&mut self, animation: Option<u32>, time: f32) -> Result<usize, EditError> {
+        self.0.draw(animation, time)
+    }
+
+    fn render_frame_json(
+        &mut self,
+        animation: Option<u32>,
+        time: f32,
+        width: u32,
+        height: u32,
+    ) -> Result<Vec<u8>, EditError> {
+        self.0.render_frame(animation, time, width, height)
+    }
+
     fn set_editor_block_json(&mut self, json: &str) -> Result<(), EditError> {
         let value = serde_json::from_str(json).map_err(|_| EditError::BadEditorBlock)?;
         self.0.set_editor_block(value)
@@ -107,9 +121,22 @@ impl WasmEditor {
         self.query_json(query).map_err(js)
     }
 
-    /// Encodes the frame and returns its length in bytes.
-    pub fn draw(&mut self, time: f32) -> usize {
-        self.0.draw(None, time).unwrap_or_default()
+    /// Encodes the frame at the pose (`animation` id or none, `time`) and returns its length
+    /// in bytes.
+    pub fn draw(&mut self, animation: Option<u32>, time: f32) -> Result<usize, JsError> {
+        self.draw_json(animation, time).map_err(js)
+    }
+
+    /// A PNG of the first artboard at the pose, fitted into `width` × `height`.
+    pub fn render_frame(
+        &mut self,
+        animation: Option<u32>,
+        time: f32,
+        width: u32,
+        height: u32,
+    ) -> Result<Vec<u8>, JsError> {
+        self.render_frame_json(animation, time, width, height)
+            .map_err(js)
     }
 
     /// Makes the next `draw` define every path and image again (a fresh replayer).
@@ -152,6 +179,12 @@ impl WasmEditor {
     }
 }
 
+/// The JSON Schema of one `apply` command.
+#[wasm_bindgen]
+pub fn command_schema() -> String {
+    vbie_editor_core::command_schema().to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -189,13 +222,39 @@ mod tests {
     #[test]
     fn draw_reports_length_and_address() {
         let mut e = WasmEditor::open_inner(BOUNCE).unwrap();
-        let n = e.draw(0.0);
+        let n = e.draw_json(None, 0.0).unwrap();
         assert!(n > 0);
         assert_eq!(n, e.0.draw_list().len());
         assert_eq!(e.draw_list_ptr(), e.0.draw_list().as_ptr() as usize);
-        assert!(e.draw(0.0) < n, "later draws are deltas");
+        assert!(
+            e.draw_json(None, 0.0).unwrap() < n,
+            "later draws are deltas"
+        );
         e.invalidate_draw();
-        assert_eq!(e.draw(0.0), n);
+        assert_eq!(e.draw_json(None, 0.0).unwrap(), n);
+    }
+
+    #[test]
+    fn draw_takes_a_pose() {
+        let mut e = WasmEditor::open_inner(BOUNCE).unwrap();
+        assert!(e.draw_json(Some(6), 0.5).unwrap() > 0);
+        let err = e.draw_json(Some(2), 0.0).unwrap_err();
+        let j: serde_json::Value = serde_json::from_str(&error_json(&err)).unwrap();
+        assert_eq!(j["code"], "notAnimation");
+    }
+
+    #[test]
+    fn render_frame_returns_png() {
+        let mut e = WasmEditor::open_inner(BOUNCE).unwrap();
+        let png = e.render_frame_json(Some(6), 0.5, 20, 20).unwrap();
+        assert_eq!(png[..4], [0x89, b'P', b'N', b'G']);
+    }
+
+    #[test]
+    fn command_schema_is_json() {
+        let text = command_schema();
+        assert!(serde_json::from_str::<serde_json::Value>(&text).is_ok());
+        assert!(text.contains("\"keyed\""));
     }
 
     #[test]

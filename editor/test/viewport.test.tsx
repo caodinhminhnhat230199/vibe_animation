@@ -34,7 +34,7 @@ describe('Viewport', () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as CanvasRenderingContext2D);
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
-    const core = { generation: 0, subscribe: () => () => {} } as unknown as EditorCore;
+    const core = { generation: 0, subscribe: () => () => {}, invalidateDraw: () => {} } as unknown as EditorCore;
     const tool = { ...fake(), key: vi.fn(() => true), dblclick: vi.fn() };
     const undo = vi.fn();
     const view = render(<Viewport core={core} ui={createStore(initialUi)} tool={tool} actions={{ undo }} />);
@@ -52,7 +52,7 @@ describe('Viewport', () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as CanvasRenderingContext2D);
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
-    const core = { generation: 0, subscribe: () => () => {} } as unknown as EditorCore;
+    const core = { generation: 0, subscribe: () => () => {}, invalidateDraw: () => {} } as unknown as EditorCore;
     const tool = fake();
     const view = render(<Viewport core={core} ui={createStore(initialUi)} tool={tool} />);
     const canvas = view.container.querySelector('canvas') as HTMLCanvasElement;
@@ -91,7 +91,7 @@ describe('Viewport', () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as CanvasRenderingContext2D);
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
-    const core = { generation: 0, subscribe: () => () => {} } as unknown as EditorCore;
+    const core = { generation: 0, subscribe: () => () => {}, invalidateDraw: () => {} } as unknown as EditorCore;
     const ui = createStore({ ...initialUi, camera: { x: 10, y: 20, zoom: 2 } });
     const onDropFiles = vi.fn();
     const view = render(<Viewport core={core} ui={ui} tool={fake()} onDropFiles={onDropFiles} />);

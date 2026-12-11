@@ -68,6 +68,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles }: {
       raf ||= requestAnimationFrame(frame);
     };
     const replayer = new Replayer(browserHost, requestRender);
+    core.invalidateDraw(); // draw lists are deltas: the fresh replayer needs every definition first
     const hand = new HandTool(ui);
     const routed = (): Tool | null => (spaceHeld || ui.get().tool === 'hand' ? hand : toolRef.current);
     const setCursor = () => {
@@ -81,7 +82,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles }: {
       if (view.w === 0 || view.h === 0) return;
       if (docDirty) {
         docDirty = false;
-        cmds = decodeNow(core.drawList(0));
+        cmds = decodeNow(core.drawList());
         artboard = core.artboard();
       }
       if (fitPending) {

@@ -21,7 +21,29 @@ export type Command =
   | { op: 'duplicate'; ids: number[] }
   /** `source`: the clip's; outside references bind only when it is the core's clip source. */
   | { op: 'paste'; parentId: number; objects: NewObject[]; index?: number; source?: string }
-  | { op: 'setSize'; ids: number[]; width?: number; height?: number };
+  | { op: 'setSize'; ids: number[]; width?: number; height?: number }
+  | { op: 'addAnimation'; name?: string; duration: number; loop?: LoopMode; speed?: number }
+  | { op: 'deleteAnimation'; id: number }
+  | { op: 'setKeyframe'; animationId: number; id: number; key: string | number; time: number; value: number | string }
+  | { op: 'deleteKeyframe'; ids: number[] }
+  | { op: 'moveKeyframe'; ids: number[]; delta: number }
+  | { op: 'setInterpolation'; ids: number[]; interpolation: Interpolation }
+  /** Animate-mode routing: animatable sets, `transform` and `setSize` become keyframes at `time`. */
+  | { op: 'keyed'; animationId: number; time: number; commands: Command[] };
+export type LoopMode = 'oneShot' | 'loop' | 'pingPong';
+/** The `animations` query fills every elastic/spring parameter; commands may omit them. */
+export type Interpolation =
+  | { type: 'linear' } | { type: 'hold' }
+  | { type: 'cubic'; x1: number; y1: number; x2: number; y2: number }
+  | { type: 'elastic'; amplitude?: number; period?: number; easing?: 'easeIn' | 'easeOut' | 'easeInOut' }
+  | { type: 'spring'; mass?: number; stiffness?: number; damping?: number };
+/** `value`: a number, or `#AARRGGBB` for color keys. */
+export interface KeyframeInfo { id: number; time: number; value: number | string; interpolation: Interpolation }
+/** `nodeId`: the nearest Group/Shape/Image at or above `objectId`, null if none. */
+export interface KeyedInfo { id: number; objectId: number; nodeId: number | null; objectType: string; key: string; keyframes: KeyframeInfo[] }
+export interface AnimationInfo { id: number; name: string; duration: number; loop: LoopMode; speed: number; properties: KeyedInfo[] }
+/** An Animation object id and a time in seconds; null pose = base values. */
+export interface Pose { animation: number; time: number }
 export interface Clip { vbie: 'nodes'; version: 1; source: string; objects: NewObject[] }
 export interface StopInfo { id: number; position: number; color: string }
 export type PaintInfo =
@@ -49,8 +71,15 @@ export interface PropInfo { value: JsonValue | null; mixed: boolean; animated: b
 export interface Bounds { aabb: Rect; obb: { corners: [Pt2, Pt2, Pt2, Pt2]; width: number; height: number; rotation: number } }
 export interface EditorBlock { version: 1; selection: number[]; view: { x: number; y: number; zoom: number } }
 
+/** `EditError::code()` of vbie-editor-core. */
+export type ErrorCode =
+  | 'badCommand' | 'badQuery' | 'unknownId' | 'unknownType' | 'unknownProperty' | 'notOwned' | 'wrongKind' | 'nonFinite'
+  | 'wrongParent' | 'noParentAllowed' | 'duplicateId' | 'readOnlyKey' | 'requiredKey' | 'cycle' | 'notTransformable' | 'notShape'
+  | 'notAnimation' | 'notAnimatable' | 'notKeyframe' | 'badSvg' | 'render' | 'noArtboard' | 'transactionOpen' | 'noTransaction'
+  | 'invalid' | 'badFile' | 'badEditorBlock';
+
 export class EditorError extends Error {
-  constructor(readonly code: string, message: string) {
+  constructor(readonly code: ErrorCode | (string & {}), message: string) {
     super(message);
     this.name = 'EditorError';
   }

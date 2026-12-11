@@ -1,8 +1,8 @@
-import init, { WasmEditor, type InitInput, type InitOutput } from '../wasm/vbie_editor_wasm.js';
+import init, { command_schema, WasmEditor, type InitInput, type InitOutput } from '../wasm/vbie_editor_wasm.js';
 import {
   EditorError,
-  type ArtboardInfo, type Bounds, type Clip, type Command, type EditorBlock, type ImportReport, type PathInfo, type PropInfo,
-  type Pt2, type Rect, type ShapeInfo, type TreeNode,
+  type AnimationInfo, type ArtboardInfo, type Bounds, type Clip, type Command, type EditorBlock, type ImportReport, type PathInfo,
+  type Pose, type PropInfo, type Pt2, type Rect, type ShapeInfo, type TreeNode,
 } from './types';
 
 let ready: Promise<InitOutput> | undefined;
@@ -28,6 +28,7 @@ export class EditorCore {
   private listeners = new Set<() => void>();
   #revision = 0;
   #generation = 0;
+  #pose: Pose | null = null;
 
   private constructor(private readonly memory: WebAssembly.Memory) {
     this.wasm = new WasmEditor();
@@ -46,6 +47,16 @@ export class EditorCore {
   get generation(): number { return this.#generation; }
   get canUndo(): boolean { return this.wasm.can_undo(); }
   get canRedo(): boolean { return this.wasm.can_redo(); }
+  /** Draws and queries read this pose; with one, `apply` keys at it. Null = base values (Design mode). */
+  get pose(): Pose | null { return this.#pose; }
+
+  /** A change notifies subscribers (redraw, panels re-query); an equal pose does nothing. */
+  setPose(p: Pose | null): void {
+    const q = this.#pose;
+    if (p === q || (p && q && p.animation === q.animation && p.time === q.time)) return;
+    this.#pose = p && { animation: p.animation, time: p.time };
+    this.bump();
+  }
 
   /** Runs a WASM call, then notifies subscribers when the document revision moved. */
   private run<T>(f: () => T): T {
@@ -90,8 +101,11 @@ export class EditorCore {
 
   open(bytes: Uint8Array): void { this.replace(() => WasmEditor.open(bytes)); }
 
+  /** With a pose, a non-empty batch goes as one `keyed` command (Animate mode keys at the playhead). */
   apply(cmds: Command[]): number[] {
-    const r: { created: number[] } = JSON.parse(this.run(() => this.wasm.apply(JSON.stringify(cmds))));
+    const p = this.#pose;
+    const batch: Command[] = p && cmds.length > 0 ? [{ op: 'keyed', animationId: p.animation, time: p.time, commands: cmds }] : cmds;
+    const r: { created: number[] } = JSON.parse(this.run(() => this.wasm.apply(JSON.stringify(batch))));
     return r.created;
   }
   /** Imports SVG text as one Group on top of the first artboard (one undo step). */
@@ -110,25 +124,38 @@ export class EditorCore {
 
   tree(): TreeNode | null { return this.query({ query: 'tree' }); }
   artboard(): ArtboardInfo | null { return this.query({ query: 'artboard' }); }
-  props(ids: number[]): Record<string, PropInfo> { return this.query({ query: 'props', ids }); }
-  bounds(ids: number[], time = 0): Bounds | null { return this.query({ query: 'bounds', ids, time }); }
-  hitTest(x: number, y: number, tolerance: number, time = 0): number[] | null {
-    return this.query({ query: 'hitTest', x, y, tolerance, time });
-  }
-  inRect(rect: Rect, time = 0): number[] { return this.query({ query: 'inRect', rect, time }); }
-  shape(id: number): ShapeInfo { return this.query({ query: 'shape', id }); }
-  path(id: number): PathInfo { return this.query({ query: 'path', id }); }
-  snapTargets(exclude: number[], time = 0): Rect[] { return this.query({ query: 'snapTargets', exclude, time }); }
+  /** A query at the pose, when one is set. */
+  private posed<T>(q: object): T { return this.query({ ...q, ...this.#pose }); }
+
+  props(ids: number[]): Record<string, PropInfo> { return this.posed({ query: 'props', ids }); }
+  bounds(ids: number[]): Bounds | null { return this.posed({ query: 'bounds', ids }); }
+  hitTest(x: number, y: number, tolerance: number): number[] | null { return this.posed({ query: 'hitTest', x, y, tolerance }); }
+  inRect(rect: Rect): number[] { return this.posed({ query: 'inRect', rect }); }
+  shape(id: number): ShapeInfo { return this.posed({ query: 'shape', id }); }
+  path(id: number): PathInfo { return this.posed({ query: 'path', id }); }
+  snapTargets(exclude: number[]): Rect[] { return this.posed({ query: 'snapTargets', exclude }); }
+  /** At the base pose, like the structural commands. */
   copy(ids: number[]): Clip { return this.query({ query: 'copy', ids }); }
+  animations(): AnimationInfo[] { return this.query({ query: 'animations' }); }
+  /** Compact document JSON for an LLM. */
+  summary(): Record<string, unknown> { return this.query({ query: 'summary' }); }
 
   /** Tags this document's clips: a paste binds outside references only to a clip with this source. */
   setClipSource(source: string): void { this.wasm.set_clip_source(source); }
 
-  /** Zero-copy view (ADR-0005): valid until the next WASM call, decode it at once. */
-  drawList(time: number): Uint8Array {
-    const len = this.run(() => this.wasm.draw(time));
+  /** Zero-copy view (ADR-0005) at the pose: valid until the next WASM call, decode it at once. */
+  drawList(): Uint8Array {
+    const len = this.run(() => this.wasm.draw(this.#pose?.animation, this.#pose?.time ?? 0));
     const ptr = this.wasm.draw_list_ptr();
     return new Uint8Array(this.memory.buffer, ptr, len); // buffer read after draw: growth detaches the old one
+  }
+
+  /** The next `drawList` defines every path and image again (for a fresh Replayer). */
+  invalidateDraw(): void { this.wasm.invalidate_draw(); }
+
+  /** A PNG of the first artboard at `pose` (default: the current one), fitted into width × height. */
+  renderFrame(width: number, height: number, pose: Pose | null = this.#pose): Uint8Array {
+    return this.run(() => this.wasm.render_frame(pose?.animation, pose?.time ?? 0, width, height));
   }
 
   saveJson(block: EditorBlock): string {
@@ -144,4 +171,9 @@ export class EditorCore {
   }
 
   free(): void { this.wasm.free(); }
+}
+
+/** The JSON Schema of one `apply` command; needs the WASM module initialized (`EditorCore.create`). */
+export function commandSchema(): Record<string, unknown> {
+  return JSON.parse(command_schema());
 }

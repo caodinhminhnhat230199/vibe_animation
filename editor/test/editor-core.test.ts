@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EditorCore } from '../src/core/editor-core';
+import { commandSchema, EditorCore } from '../src/core/editor-core';
 import { EditorError } from '../src/core/types';
 
 const fixtures = new URL('../../fixtures/', import.meta.url);
@@ -46,7 +46,7 @@ describe.skipIf(!built && !process.env.CI)('EditorCore', () => {
 
   it('draw_list_matches_the_golden', () => {
     core.open(bounce());
-    expect(Buffer.from(core.drawList(0))).toEqual(readFileSync(new URL('golden/bounce/t0000.bin', fixtures)));
+    expect(Buffer.from(core.drawList())).toEqual(readFileSync(new URL('golden/bounce/t0000.bin', fixtures)));
   });
 
   it('subscribe_fires_on_document_change_only', () => {
@@ -137,6 +137,34 @@ describe.skipIf(!built && !process.env.CI)('EditorCore', () => {
     expect(core.props([2]).x.value).toBe(5);
     expect(core.undo()).toBe(true);
     expect(() => core.importSvg('<svg', 'Bad')).toThrow(EditorError);
+  });
+
+  it('pose_drives_draws_queries_and_keying', () => {
+    core.open(bounce());
+    let n = 0;
+    core.subscribe(() => n++);
+    const rev = core.revision;
+    core.setPose({ animation: 6, time: 0.5 });
+    expect([core.revision, n]).toEqual([rev + 1, 1]);
+    core.setPose({ animation: 6, time: 0.5 });
+    expect([core.revision, n]).toEqual([rev + 1, 1]);
+    core.bounds([2])!.aabb.forEach((v, i) => expect(v).toBeCloseTo([75, 50, 50, 100][i], 3));
+    expect(core.props([2]).y.value).toBeCloseTo(100, 3);
+    expect(core.drawList().length).toBeGreaterThan(0);
+    core.apply([{ op: 'set', id: 2, key: 'x', value: 150 }]);
+    expect(core.animations()[0].properties.find((p) => p.key === 'x')!.keyframes)
+      .toEqual([{ id: 15, time: 0.5, value: 150, interpolation: { type: 'linear' } }]);
+    core.setPose(null);
+    expect(core.props([2]).x.value).toBe(100);
+  });
+
+  it('ai_bridge', () => {
+    core.open(bounce());
+    expect([...core.renderFrame(200, 200, { animation: 6, time: 0.5 }).slice(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+    expect((core.summary() as { animations: { name: string }[] }).animations[0].name).toBe('Bounce');
+    const schema = commandSchema();
+    expect(typeof schema).toBe('object');
+    expect(JSON.stringify(schema)).toContain('"setKeyframe"');
   });
 
   it('failed_init_is_not_cached', async () => {
