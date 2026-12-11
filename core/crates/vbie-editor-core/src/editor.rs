@@ -295,7 +295,9 @@ impl Editor {
     }
 
     /// A PNG of the first artboard at the pose, fitted (`Contain`) into `width` × `height`
-    /// (Call 13). Drawn from a fresh instance, so the preview and the next `draw` are untouched.
+    /// (Call 13). `time` is animation time, clamped to `[0, duration]`, not looped; it must
+    /// be finite. Each side is in `1..=8192` and the area at most 4096 × 4096 pixels, else
+    /// `render`. Drawn from a fresh instance, so the preview and the next `draw` are untouched.
     pub fn render_frame(
         &mut self,
         animation: Option<u32>,

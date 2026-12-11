@@ -24,7 +24,8 @@ pub(crate) fn same_time(a: f32, b: f32) -> bool {
     (a - b).abs() <= KEY_EPSILON
 }
 
-/// How the segment that starts at a keyframe eases; `linear` = no `interp`.
+/// How the segment that starts at a keyframe eases.
+// Linear = no `interp` reference.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Interpolation {

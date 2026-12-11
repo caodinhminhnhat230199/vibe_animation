@@ -33,14 +33,17 @@ pub enum Command {
         #[serde(default)]
         index: Option<usize>,
     },
-    /// `W' = M·W` in artboard space for each id; expands to `set`s (see `transform.rs`).
-    /// An object whose parent is not posed (not in the preview's `nodes()`, e.g. on another
-    /// artboard) or has a singular world matrix is left unchanged; no parent = identity.
+    /// Applies the affine `matrix` [a, b, c, d, e, f] to each object's world transform in
+    /// artboard space (`W' = M·W`), by setting its local transform. An object not drawn
+    /// on the first artboard, or with a singular world matrix, is left unchanged.
+    // Expands to `set`s in transform.rs.
     Transform {
         ids: Vec<u32>,
         matrix: [f32; 6],
     },
-    /// A Shape with centered geometry and a default Fill (Call 4); see `compound.rs`.
+    /// Creates a Shape filling `rect` [x, y, width, height] (parent space) with centered
+    /// geometry of `kind` and a default Fill.
+    // P2b Call 4; compound.rs.
     AddShape {
         #[serde(rename = "parentId")]
         parent_id: u32,
@@ -49,7 +52,9 @@ pub enum Command {
         #[serde(default)]
         index: Option<usize>,
     },
-    /// A Shape with one PointsPath and a default Stroke (Call 5); see `compound.rs`.
+    /// Creates a Shape holding one path through `vertices` (parent space) and a default
+    /// Stroke.
+    // P2b Call 5; compound.rs.
     AddPath {
         #[serde(rename = "parentId")]
         parent_id: u32,
@@ -59,7 +64,8 @@ pub enum Command {
         #[serde(default)]
         index: Option<usize>,
     },
-    /// Reparents keeping world transforms (Call 7); see `place.rs`.
+    /// Moves the nodes under `parentId`, keeping where they appear on the artboard.
+    // P2b Call 7; place.rs.
     Place {
         ids: Vec<u32>,
         #[serde(rename = "parentId")]
@@ -67,31 +73,35 @@ pub enum Command {
         #[serde(default)]
         index: Option<usize>,
     },
-    /// Wraps the nodes in a new Group at the topmost one's slot (Call 8); see `structure.rs`.
+    /// Wraps the nodes in a new Group placed where the topmost of them was.
+    // P2b Call 8; structure.rs.
     Group {
         ids: Vec<u32>,
     },
-    /// Lifts each Group's nodes into its parent and deletes it (Call 8).
+    /// Moves each Group's nodes into the Group's parent and deletes the Group.
     Ungroup {
         ids: Vec<u32>,
     },
-    /// Copies each subtree right above its original (Call 9).
+    /// Copies each node with everything under it, placing the copy right above the original.
     Duplicate {
         ids: Vec<u32>,
     },
-    /// Creates a clip's objects with fresh ids (Call 9); see `clip.rs`.
+    /// Creates the objects of a clip (the `copy` query's result) under `parentId`, with
+    /// fresh ids.
+    // P2b Call 9; clip.rs.
     Paste {
         #[serde(rename = "parentId")]
         parent_id: u32,
         objects: Vec<NewObject>,
         #[serde(default)]
         index: Option<usize>,
-        /// The clip's `source`: outside references bind only when it is the editor's
-        /// non-empty clip source (`Editor::set_clip_source`).
+        /// The clip's `source`. References to objects outside the clip are kept only
+        /// when it is this document's clip source.
         #[serde(default, skip_serializing_if = "String::is_empty")]
         source: String,
     },
-    /// Resizes the displayed `bounds` obb (Call 10); see `size.rs`.
+    /// Resizes the nodes' displayed bounding box to `width` and/or `height`.
+    // P2b Call 10; size.rs.
     SetSize {
         ids: Vec<u32>,
         #[serde(default)]
@@ -99,7 +109,8 @@ pub enum Command {
         #[serde(default)]
         height: Option<f32>,
     },
-    /// A parentless Animation, named `Animation N` by default (P2c Call 6); see `keyframe.rs`.
+    /// Creates an Animation of `duration` seconds, named `Animation N` by default.
+    // P2c Call 6; keyframe.rs.
     AddAnimation {
         #[serde(default)]
         name: Option<String>,
@@ -109,11 +120,12 @@ pub enum Command {
         #[serde(default)]
         speed: Option<f32>,
     },
-    /// The Animation, its keys and the interpolators only they use.
+    /// Deletes the Animation, its keys and the interpolators only they use.
     DeleteAnimation {
         id: u32,
     },
-    /// Keys `key` of `id` at `time`, creating the KeyedProperty or keyframe as needed.
+    /// Keys property `key` of object `id` to `value` at `time` seconds, replacing a key
+    /// already at that time.
     SetKeyframe {
         #[serde(rename = "animationId")]
         animation_id: u32,
@@ -122,11 +134,14 @@ pub enum Command {
         time: f32,
         value: serde_json::Value,
     },
-    /// The keyframes, their unshared interpolators and emptied KeyedProperties.
+    /// Deletes the keyframes, the interpolators only they use, and properties left without
+    /// keys.
     DeleteKeyframe {
         ids: Vec<u32>,
     },
-    /// Shifts each keyframe by `delta` s, clamped to the animation; see `keyframe_edit.rs`.
+    /// Shifts each keyframe by `delta` seconds, clamped to the animation; a key landing on
+    /// another key's time replaces it.
+    // keyframe_edit.rs.
     MoveKeyframe {
         ids: Vec<u32>,
         delta: f32,
@@ -136,8 +151,10 @@ pub enum Command {
         ids: Vec<u32>,
         interpolation: Interpolation,
     },
-    /// Applies `commands` at `time` of the animation: animatable sets and the floats of
-    /// `transform`/`setSize` become keyframes (P2c Call 7); see `keyed.rs`.
+    /// Applies `commands` at `time` seconds of the animation: a `set` of an animatable
+    /// property, and the values `transform` and `setSize` write, become keyframes; every
+    /// other command applies as usual. `commands` cannot nest another `keyed`.
+    // P2c Call 7; keyed.rs.
     Keyed {
         #[serde(rename = "animationId")]
         animation_id: u32,
@@ -182,7 +199,8 @@ pub struct NewObject {
     pub parent_id: Option<u32>,
     #[serde(default, skip_serializing_if = "serde_json::Map::is_empty")]
     pub props: serde_json::Map<String, serde_json::Value>,
-    /// Created right after this object, under it (Call 2); see `compound.rs`.
+    /// Objects created right after this one, under it.
+    // P2b Call 2; compound.rs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<NewObject>,
 }

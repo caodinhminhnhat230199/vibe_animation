@@ -65,6 +65,20 @@ fn render_frame_errors() {
         e.render_frame(None, 0.0, 9000, 9).unwrap_err().code(),
         "render"
     );
+    // The pixel budget is checked before anything is allocated.
+    let big = e.render_frame(None, 0.0, 8192, 8192).unwrap_err();
+    assert_eq!(
+        big.to_string(),
+        "cannot render: size 8192x8192 is over the 4096x4096 pixel budget"
+    );
+    for t in [f32::NAN, f32::INFINITY] {
+        let time = e.render_frame(Some(6), t, 10, 10).unwrap_err();
+        assert_eq!(time.code(), "render");
+        assert_eq!(
+            time.to_string(),
+            format!("cannot render: time {t} is not finite")
+        );
+    }
     let not = e.render_frame(Some(2), 0.0, 10, 10).unwrap_err();
     assert_eq!(not.code(), "notAnimation");
 
@@ -73,6 +87,16 @@ fn render_frame_errors() {
     empty.apply(&del).unwrap();
     let none = empty.render_frame(None, 0.0, 10, 10).unwrap_err();
     assert_eq!(none.code(), "noArtboard");
+}
+
+#[test]
+fn render_frame_allows_the_whole_budget() {
+    let mut e = open("bounce");
+    for (w, h) in [(4096, 4096), (8192, 1)] {
+        let png = e.render_frame(None, 0.0, w, h).unwrap();
+        let got = Pixmap::decode_png(&png).unwrap();
+        assert_eq!((got.width(), got.height()), (w, h));
+    }
 }
 
 #[test]
@@ -173,4 +197,33 @@ fn command_schema_covers_every_command() {
     ];
     assert_eq!(ops, want.iter().map(|s| s.to_string()).collect());
     assert!(names);
+}
+
+#[test]
+fn command_schema_speaks_to_its_user() {
+    let schema = command_schema();
+    let text = schema.to_string();
+    for note in ["Call ", ".rs", "P2"] {
+        assert!(
+            !text.contains(note),
+            "developer note {note:?} in the schema"
+        );
+    }
+    let variant = |defs: &Value, tag: &str, value: &str| {
+        let list = defs["oneOf"].as_array().unwrap();
+        let v = list.iter().find(|v| v["properties"][tag]["const"] == value);
+        v.unwrap().clone()
+    };
+    let keyed = variant(&schema, "op", "keyed");
+    assert!(
+        keyed["description"]
+            .as_str()
+            .unwrap()
+            .contains("cannot nest")
+    );
+    let elastic = variant(&schema["$defs"]["Interpolation"], "type", "elastic");
+    assert_eq!(
+        elastic["properties"]["easing"]["enum"],
+        json!(["easeIn", "easeOut", "easeInOut", null])
+    );
 }
