@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/app/App';
 import { EditorCore } from '../src/core/editor-core';
+import { LiveEdit } from '../src/core/live';
 import { EditorError, treeIds, type TreeNode } from '../src/core/types';
 import { FileTooLarge } from '../src/io/files';
 import { createStore } from '../src/store/store';
@@ -247,5 +248,27 @@ describe.skipIf(!built && !process.env.CI)('App modes', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Animate' }));
     expect(core.pose).toEqual({ animation: core.animations()[0].id, time: 0 });
     expect(core.animations()).toHaveLength(1);
+  });
+
+  it('open_drops_key_and_animation_ids_of_the_old_document', async () => {
+    const { core, ui } = await mount();
+    core.open(bounce);
+    ui.set({ animation: 6, keys: [9, 12] });
+    fireEvent.click(screen.getByText('Open')); // bounce again: the same ids name new objects
+    await waitFor(() => expect(ui.get().fileName).toBe('bounce.vbie.json'));
+    expect(ui.get()).toMatchObject({ mode: 'animate', animation: 6, keys: [] });
+  });
+
+  it('undo_commits_an_open_live_edit_first', async () => {
+    const { core, ui } = await mount();
+    fireEvent.click(screen.getByRole('button', { name: 'Design' }));
+    core.open(bounce);
+    const name = () => core.tree()?.children.find((n) => n.id === 2)?.name;
+    const live = new LiveEdit(core);
+    live.change(() => [{ op: 'set', id: 2, key: 'name', value: 'Moved' }], 'preview'); // a scrub in progress
+    expect(() => fireEvent.keyDown(window, { key: 'z', code: 'KeyZ', metaKey: true })).not.toThrow();
+    expect(live.open).toBe(false);
+    expect(name()).toBe('Box');
+    expect(ui.get().status).toBe('');
   });
 });

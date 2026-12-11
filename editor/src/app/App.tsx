@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { EditorCore } from '../core/editor-core';
+import { commitOpen } from '../core/live';
 import { EditorError, treeIds, type AnimationInfo, type Pt2, type TreeNode } from '../core/types';
 import { clipText, importMessage, MAX_SVG_BYTES, readClip, TOO_BIG } from '../io/clipboard';
 import { exportName, FileTooLarge, isAbort, openFile, saveFile, saveName, SOURCE_TYPES } from '../io/files';
@@ -69,7 +70,9 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   // ponytail: tree and design props re-queried per revision (twice per drag move); cache in the core if large files lag.
   const tree = useMemo(() => core.tree(), [core, revision]); // revision: re-query on every document change
   const anims = useMemo(() => core.animations(), [core, revision]);
-  const nodes = useMemo(() => selectedNodes(tree, selection), [tree, selection]);
+  // Keyed by the ids, not the tree: the timeline rows (memo) keep one Set while the selected subtree is unchanged.
+  const nodeKey = useMemo(() => [...selectedNodes(tree, selection)].join(','), [tree, selection]);
+  const nodes = useMemo(() => new Set(nodeKey ? nodeKey.split(',').map(Number) : []), [nodeKey]);
   const live = useMemo(() => {
     const ids = treeIds(tree);
     return selection.filter((id) => ids.has(id)); // undo may have removed some before the prune
@@ -163,7 +166,9 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         // Without a restored view the viewport zooms to fit (new core generation). The camera must be set
         // synchronously right after core.open: setting it is what cancels the viewport's pending fit.
         const view = restoreView(core.editorBlock(), selectable(core));
-        ui.set({ fileName: f.name, status: '', selection: view?.selection ?? [], editing: null, ...(view && { camera: view.camera }) });
+        // Ids restart per document: an old key or animation id may name something else now.
+        ui.set({ fileName: f.name, status: '', selection: view?.selection ?? [], editing: null, keys: [], animation: null, ...(view && { camera: view.camera }) });
+        pruneAnimation(ui, core.animations()); // the first animation, or Design mode
       }),
       save: guard(async () => {
         pruneSelection(ui, core);
@@ -194,8 +199,14 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
     };
   }, [core, ui, edit, importText, toast]);
   const actions = useMemo<Actions>(() => {
+    // An open LiveEdit (a key drag, a field scrub) is committed first: undo inside its transaction would fail.
     const history = (step: () => boolean) => () => {
-      step();
+      try {
+        commitOpen();
+        step();
+      } catch (e) {
+        report(e);
+      }
       pruneSelection(ui, core);
     };
     return {
@@ -205,7 +216,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
       ...structuralActions(core, ui, edit),
       ...playbackActions(ui, selected),
     };
-  }, [core, ui, files, edit, selected]);
+  }, [core, ui, files, edit, selected, report]);
   /**
    * Entering Animate on a document without animations creates "Animation 1" first, as one undo step (Call 8).
    * A rejected create (its message on the status line) leaves the mode as it was.

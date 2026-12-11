@@ -35,9 +35,11 @@ function setup(patch: Partial<typeof initialUi> = {}, anim = BOUNCE) {
   const { core, calls } = fakeCore();
   const ui = createStore({ ...initialUi, mode: 'animate' as const, animation: 6, selection: [2], ...patch });
   const live = new LiveEdit(core);
-  render(<TimelineRows anim={anim} scale={600} nodes={new Set([2])} ui={ui} live={live} edit={(run) => run()} />);
+  const edit = (run: () => void) => run();
+  const rows = (nodes: Set<number>) => <TimelineRows anim={anim} scale={600} nodes={nodes} ui={ui} live={live} edit={edit} />;
+  const view = render(rows(new Set([2])));
   const key = (label: string, time: number) => screen.getByLabelText(`Keyframe ${label} ${time}s`);
-  return { ui, calls, key };
+  return { ui, calls, key, live, view, rerender: (nodes: Set<number>) => view.rerender(rows(nodes)) };
 }
 
 describe('TimelineRows', () => {
@@ -96,6 +98,54 @@ describe('TimelineRows', () => {
     drag(3);
     fireEvent.pointerDown(document.body, { pointerId: 4, button: 0 });
     expect(calls.filter((c) => typeof c === 'string')).toEqual(['begin', 'rollback', 'begin', 'rollback', 'begin', 'rollback']);
+  });
+
+  it('a_group_drag_stops_at_the_edges', () => {
+    const { calls, key } = setup({ keys: [9, 10] });
+    fireEvent.pointerDown(key('y', 0), { pointerId: 1, button: 0, clientX: 108 });
+    fireEvent.pointerMove(key('y', 0), { pointerId: 1, buttons: 1, clientX: 108 - 700 });
+    fireEvent.pointerMove(key('y', 0), { pointerId: 1, buttons: 1, clientX: 108 + 30 });
+    fireEvent.pointerUp(key('y', 0), { pointerId: 1 });
+    expect(calls).toEqual([]); // 0 and 1 already fill [0, 1]: nothing can move
+    cleanup();
+
+    const two = setup({ keys: [9, 10] }, { ...BOUNCE, duration: 2 });
+    fireEvent.pointerDown(two.key('y', 0), { pointerId: 2, button: 0, clientX: 108 });
+    fireEvent.pointerMove(two.key('y', 0), { pointerId: 2, buttons: 1, clientX: 108 + 900 }); // 1.5 s wanted
+    fireEvent.pointerUp(two.key('y', 0), { pointerId: 2 });
+    expect(two.calls.at(-2)).toEqual(['apply', [{ op: 'moveKeyframe', ids: [9, 10], delta: 1 }]]); // stops at 2 s, spacing kept
+    expect(two.calls.at(-1)).toBe('commit');
+  });
+
+  it('esc_before_the_first_move_ends_the_drag', () => {
+    const { calls, key } = setup({ keys: [9] });
+    fireEvent.pointerDown(key('y', 0), { pointerId: 1, button: 0, clientX: 108 });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.pointerMove(key('y', 0), { pointerId: 1, buttons: 1, clientX: 138 });
+    fireEvent.pointerUp(key('y', 0), { pointerId: 1 });
+    expect(calls).toEqual([]);
+  });
+
+  it('unmount_rolls_back_a_drag', () => {
+    const { calls, key, live, view } = setup({ keys: [9] });
+    fireEvent.pointerDown(key('y', 0), { pointerId: 1, button: 0, clientX: 108 });
+    fireEvent.pointerMove(key('y', 0), { pointerId: 1, buttons: 1, clientX: 138 });
+    view.unmount();
+    expect(calls.at(-1)).toBe('rollback');
+    expect(live.open).toBe(false);
+  });
+
+  it('a_selection_change_mid_drag_stays_one_gesture', () => {
+    const { ui, calls, key, live, rerender } = setup({ keys: [9] });
+    fireEvent.pointerDown(key('y', 0), { pointerId: 1, button: 0, clientX: 108 });
+    fireEvent.pointerMove(key('y', 0), { pointerId: 1, buttons: 1, clientX: 138 });
+    rerender(new Set([99])); // the grabbed ◆ unmounts; its hidden key leaves the selection
+    expect(ui.get().keys).toEqual([]);
+    fireEvent.pointerMove(window, { pointerId: 1, buttons: 1, clientX: 168 });
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    expect(calls.at(-2)).toEqual(['apply', [{ op: 'moveKeyframe', ids: [9], delta: 0.1 }]]);
+    expect(calls.at(-1)).toBe('commit');
+    expect(live.open).toBe(false);
   });
 
   it('marquee_selects_keys_and_shift_adds', () => {
@@ -162,6 +212,27 @@ describe('Timeline keys', () => {
     } finally {
       window.removeEventListener('keydown', spy);
     }
+  });
+
+  it('hidden_keys_leave_the_selection', () => {
+    const { core } = fakeCore();
+    const ui = createStore<UiState>({ ...initialUi, mode: 'animate', animation: 6 });
+    const other = { id: 20, objectId: 30, nodeId: 30, objectType: 'Shape', key: 'x', keyframes: [
+      { id: 21, time: 0, value: 0, interpolation: linear }, { id: 22, time: 1, value: 9, interpolation: linear }] };
+    const anim = { ...BOUNCE, properties: [BOUNCE.properties[0], other] };
+    const timeline = (nodes: Set<number>) => <Timeline core={core} ui={ui} edit={(run) => run()} anims={[anim]} nodes={nodes} />;
+    const { rerender } = render(timeline(new Set([2, 30]))); // A and B selected
+    const rows = screen.getByLabelText('Keyframe rows');
+    fireEvent.pointerDown(rows, { pointerId: 1, button: 0, clientX: LABEL_W, clientY: 0 });
+    fireEvent.pointerMove(rows, { pointerId: 1, buttons: 1, clientX: LABEL_W + 700, clientY: 48 });
+    fireEvent.pointerUp(rows, { pointerId: 1 });
+    expect(ui.get().keys).toEqual([9, 10, 21, 22]);
+    rerender(timeline(new Set([30]))); // narrowed to B
+    expect(ui.get().keys).toEqual([21, 22]);
+    const root = screen.getByLabelText('Timeline');
+    root.focus();
+    fireEvent.keyDown(root, { key: 'Backspace' });
+    expect(core.apply).toHaveBeenCalledWith([{ op: 'deleteKeyframe', ids: [21, 22] }]);
   });
 
   it('esc_rolls_back_a_key_drag', () => {

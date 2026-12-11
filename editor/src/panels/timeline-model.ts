@@ -33,7 +33,7 @@ export const LABEL_W = 96;
 export const ROW_H = 24;
 
 /** Times within this are one key (Call 6). */
-const SAME_TIME = 1e-4;
+export const SAME_TIME = 1e-4;
 
 export interface Row { id: number; label: string; keys: { id: number; time: number }[] }
 

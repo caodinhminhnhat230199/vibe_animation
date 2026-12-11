@@ -84,10 +84,11 @@ button.chevron.closed::before { content: '▸'; }
 .timeline-settings .loop { grid-column: 1 / -1; }
 .timeline-track { position: relative; display: flex; flex-direction: column; min-width: 0; overflow: hidden; background: var(--bg-canvas); }
 /* The row label column is LABEL_W (96 px) and a row ROW_H (24 px) in timeline-model.ts. */
-.ruler-row { display: flex; flex: none; height: 25px; }
+/* Both reserve the same scrollbar gutter, so the ruler cell and the row tracks share one width (one scale). */
+.ruler-row { display: flex; flex: none; height: 25px; overflow: hidden; scrollbar-gutter: stable; }
 .ruler-row::before { content: ''; flex: 0 0 96px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); box-sizing: border-box; }
 .ruler-cell { flex: 1; min-width: 0; }
-.rows { position: relative; flex: 1; min-height: 0; overflow-y: auto; }
+.rows { position: relative; flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
 .row { display: flex; height: 24px; }
 .row:hover { background: var(--bg-panel); }
 .row-label { flex: 0 0 96px; box-sizing: border-box; padding: 0 8px; line-height: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); border-right: 1px solid var(--border); }
