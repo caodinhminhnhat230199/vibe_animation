@@ -112,12 +112,12 @@
 <script>
 // ===== DATA: the controller edits only this block =====
 const DATA = {
-  updated: "2026-12-12 — P2c Task 3",
+  updated: "2026-12-12 — P2c Task 4",
   kpis: [
     { v: "85", l: "commit trên feat/p2-editor" },
-    { v: "484", l: "test Rust (tất cả xanh)" },
+    { v: "486", l: "test Rust (tất cả xanh)" },
     { v: "204", l: "test editor (TS)" },
-    { v: "95,9%", l: "coverage vbie-editor-core" }
+    { v: "96,0%", l: "coverage vbie-editor-core" }
   ],
   parts: [
     { key: "P2a", title: "Editor core + khung", desc: "Document + command + undo trong Rust, WASM, khung editor, viewport, chọn và kéo/xoay/scale, mở/lưu/xuất file.",
@@ -153,8 +153,8 @@ const DATA = {
       tasks: [
         { n: 1, t: "Runtime + preview theo thời điểm: Instance::value, draw list chỉ gửi phần thay đổi", s: "done", note: "Preview/truy vấn theo thời điểm của animation; draw list chỉ gửi phần thay đổi sau frame đầu. Player Web/Flutter không đổi, golden P1 giữ nguyên." },
         { n: 2, t: "Core: truy vấn animations, addAnimation, deleteAnimation, setKeyframe, deleteKeyframe", s: "done", note: "Tạo/xoá animation, đặt/xoá keyframe (màu và số), mỗi lệnh 1 bước undo; chặn keyframe trên object ngoài artboard đầu." },
-        { n: 3, t: "Core: moveKeyframe, setInterpolation (hold/linear/cubic/elastic/spring)", s: "doing" },
-        { n: 4, t: "Core: lệnh keyed — chế độ Animate (sửa = tạo keyframe tại playhead)", s: "todo" },
+        { n: 3, t: "Core: moveKeyframe, setInterpolation (hold/linear/cubic/elastic/spring)", s: "done", note: "Di chuyển keyframe (gộp khi trùng thời điểm, giữ khoảng cách), đặt easing hold/linear/cubic/elastic/spring; mỗi lệnh 1 bước undo." },
+        { n: 4, t: "Core: lệnh keyed — chế độ Animate (sửa = tạo keyframe tại playhead)", s: "doing" },
         { n: 5, t: "Nền AI: render_frame ra PNG, summary cho LLM, command_schema", s: "todo" },
         { n: 6, t: "File mẫu loading-success dựng chỉ bằng command, golden trên Rust/Web/Flutter", s: "todo" },
         { n: 7, t: "Cầu nối WASM/TS, EditorCore giữ playhead", s: "todo" },
@@ -166,6 +166,7 @@ const DATA = {
       ] }
   ],
   log: [
+    { at: "12-09", m: "P2c Task 3 xong (db461e8): moveKeyframe, setInterpolation. Bắt đầu Task 4 — chế độ Animate trong core (lệnh keyed)." },
     { at: "12-09", m: "P2c Task 2 xong (b83f9cb, 189928c, 495543e): lệnh animation/keyframe + truy vấn animations. Bắt đầu Task 3 — moveKeyframe, setInterpolation." },
     { at: "12-09", m: "P2c Task 1 xong (84fdd2c): pose theo thời gian + draw list dạng delta. Bắt đầu Task 2 — lệnh animation/keyframe trong core." },
     { at: "12-09", m: "Review tổng P2b xong + đợt sửa cuối: dán clipboard độc hại không còn treo tab (10k object 80 s → 0,15 s), quy tắc thao tác ghi vào AGENTS.md. Plan P2c (12 task) xong; bắt đầu Task 1." },
