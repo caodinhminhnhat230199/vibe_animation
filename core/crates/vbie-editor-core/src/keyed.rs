@@ -6,6 +6,7 @@
 use crate::command::{Command, Key, Resolved, prop_of};
 use crate::doc::float_or_default;
 use crate::keyframe::{animatable, animation, check_time};
+use crate::preview::Preview;
 use crate::{EditDocument, EditError};
 use serde_json::json;
 use vbie_format::{Object, Value};
@@ -21,9 +22,16 @@ pub(crate) struct KeyAt {
     pub time: f32,
 }
 
-/// Checks the animation (`unknownId`, `notAnimation`) and the time (`badCommand`, clamped
-/// within `KEY_EPSILON` of either end).
-pub(crate) fn key_at(doc: &EditDocument, id: u32, time: f32) -> Result<KeyAt, EditError> {
+/// Checks the animation as a pose does (`unknownId`, `notAnimation` for anything but an
+/// animation of the first artboard) and the time (`badCommand`, clamped within
+/// `KEY_EPSILON` of either end).
+pub(crate) fn key_at(
+    doc: &EditDocument,
+    preview: &mut Preview,
+    id: u32,
+    time: f32,
+) -> Result<KeyAt, EditError> {
+    preview.pose(doc, Some(id), time)?;
     let duration = float_or_default(animation(doc, id)?, props::DURATION);
     let time = check_time(duration, time)?;
     Ok(KeyAt {

@@ -134,10 +134,13 @@ impl Editor {
             commands,
         } = cmd
         {
-            if key.is_some() {
+            if commands.iter().any(|c| matches!(c, Command::Keyed { .. })) {
                 return Err(keyed::nested());
             }
-            let at = keyed::key_at(&self.doc, *animation_id, *time)?;
+            if !records.is_empty() {
+                self.preview.mark_dirty(); // earlier commands may have added the animation
+            }
+            let at = keyed::key_at(&self.doc, &mut self.preview, *animation_id, *time)?;
             for c in commands {
                 self.apply_one(c, Some(at), created, records)?;
             }

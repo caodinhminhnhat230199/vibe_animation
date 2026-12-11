@@ -170,3 +170,57 @@ fn keyed_passes_structure_through_and_validates() {
         "bad command: keyframe time is outside the animation"
     );
 }
+
+#[test]
+fn keyed_resolves_its_animation_at_each_use() {
+    let mut e = open("bounce");
+    assert_eq!(
+        ok(&mut e, json!({"op": "addAnimation", "duration": 1})),
+        [14]
+    );
+    let cmds = json!([{"op": "deleteAnimation", "id": 6},
+        {"op": "transform", "ids": [2], "matrix": [1, 0, 0, 1, 0, 20]}]);
+    ok(&mut e, keyed(14, 0.5, cmds));
+    assert_eq!(frames(&mut e, 14, 2, "y"), [(0.5, 60.0)]);
+    let all = q(&mut e, json!({"query": "animations"}));
+    assert_eq!(all.as_array().unwrap().len(), 1);
+    assert_eq!(stored(&e, 2, "y").unwrap(), "Float(40.0)");
+}
+
+#[test]
+fn keyed_checks_before_it_applies() {
+    let mut e = open("bounce");
+    let x = json!([{"op": "set", "id": 2, "key": "x", "value": 1}]);
+    assert_eq!(err(&mut e, keyed(2, 0.5, x)).code(), "notAnimation");
+
+    let rev = e.revision();
+    assert!(
+        e.apply(&parse_commands(&json!([keyed(6, 0.5, json!([]))]).to_string()).unwrap())
+            .unwrap()
+            .is_empty()
+    );
+    assert!(!e.can_undo());
+    assert_eq!(e.revision(), rev);
+
+    let shrink = json!([{"op": "set", "id": 6, "key": "duration", "value": 0.5},
+        {"op": "set", "id": 2, "key": "x", "value": 150}]);
+    let late = err(&mut e, keyed(6, 0.8, shrink));
+    assert_eq!(late.code(), "badCommand");
+    assert!(!e.can_undo());
+}
+
+#[test]
+fn keyed_rejects_an_animation_of_another_artboard() {
+    let mut e = Editor::new();
+    let objects = json!([
+        {"op": "create", "object": {"type": "Artboard", "id": 2, "props": {"width": 10, "height": 10}}},
+        {"op": "addShape", "parentId": 2, "kind": "rect", "rect": [0, 0, 5, 5]},
+        {"op": "addAnimation", "duration": 1},
+        {"op": "create", "object": {"type": "KeyedProperty", "id": 20, "parentId": 7,
+            "props": {"objectId": 3, "property": "x"}}},
+        {"op": "create", "object": {"type": "Keyframe", "parentId": 20, "props": {"time": 0, "value": 1}}}]);
+    let created = e.apply(&parse_commands(&objects.to_string()).unwrap());
+    assert_eq!(created.unwrap()[2], 7);
+    let x = json!([{"op": "set", "id": 1, "key": "name", "value": "A"}]);
+    assert_eq!(err(&mut e, keyed(7, 0.5, x)).code(), "notAnimation");
+}
