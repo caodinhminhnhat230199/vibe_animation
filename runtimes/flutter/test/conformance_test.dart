@@ -90,6 +90,16 @@ void main() {
       expect(ok, isFalse, reason: '$id');
     }
   });
+
+  test('a missing stroke fails the loading-success tolerance', () async {
+    // t0000 draws only the short spinner arc (one STROKE); a blank frame must not pass.
+    final (_, ok) = await compare(
+      'loading-success',
+      't0000',
+      (b) => withoutStrokes(b, 'loading-success/t0000'),
+    );
+    expect(ok, isFalse);
+  });
 }
 
 /// Replays `golden/<dir>/<t>.bin` (through [mutate]) per the render protocol and compares
@@ -134,6 +144,31 @@ Uint8List withoutImages(Uint8List list, String name, int? id) {
     final at = _indexOf(out, pattern);
     expect(at, isNonNegative, reason: line);
     out = Uint8List.fromList([...out.sublist(0, at), ...out.sublist(at + 25)]);
+  }
+  return out;
+}
+
+/// [list] without its solid STROKE commands, located from the `STROKE` lines of
+/// `golden/<name>.txt`: opcode 0x0B, path id u32, width f32, cap u8, join u8, miter f32,
+/// paint kind u8 (0 = solid), ARGB u32.
+Uint8List withoutStrokes(Uint8List list, String name) {
+  var out = list;
+  final lines = File('${fixtures.path}/golden/$name.txt').readAsLinesSync();
+  for (final line in lines.where((l) => l.startsWith('STROKE '))) {
+    final f = line.split(' ');
+    expect(f[6], 'solid', reason: line);
+    final cmd = ByteData(20)
+      ..setUint8(0, 0x0b)
+      ..setUint32(1, int.parse(f[1]), Endian.little)
+      ..setFloat32(5, double.parse(f[2]), Endian.little)
+      ..setUint8(9, const ['butt', 'round', 'square'].indexOf(f[3]))
+      ..setUint8(10, const ['miter', 'round', 'bevel'].indexOf(f[4]))
+      ..setFloat32(11, double.parse(f[5]), Endian.little)
+      ..setUint8(15, 0)
+      ..setUint32(16, int.parse(f[7].substring(2), radix: 16), Endian.little);
+    final at = _indexOf(out, cmd.buffer.asUint8List());
+    expect(at, isNonNegative, reason: line);
+    out = Uint8List.fromList([...out.sublist(0, at), ...out.sublist(at + 20)]);
   }
   return out;
 }

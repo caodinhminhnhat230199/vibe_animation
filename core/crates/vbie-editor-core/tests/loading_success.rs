@@ -33,13 +33,20 @@ fn build() -> (Editor, usize) {
     (e, script.len())
 }
 
-/// Writes `bytes` to the fixture `name` under `VBIE_UPDATE_GOLDEN=1`, else compares.
+/// Writes `bytes` to the fixture `name` under `VBIE_UPDATE_GOLDEN=1`, else compares
+/// (`.json` as text, so a mismatch prints a diff).
 fn golden(name: &str, bytes: &[u8]) {
     let path = fixtures().join(name);
     if update() {
         std::fs::write(&path, bytes).unwrap();
+        return;
+    }
+    let want = std::fs::read(&path).unwrap();
+    if name.ends_with(".json") {
+        let text = |b: Vec<u8>| String::from_utf8(b).unwrap();
+        assert_eq!(text(want), text(bytes.to_vec()), "{name}");
     } else {
-        assert!(std::fs::read(&path).unwrap() == bytes, "{name} differs");
+        assert!(want == bytes, "{name} differs");
     }
 }
 

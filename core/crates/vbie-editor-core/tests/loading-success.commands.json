@@ -62,7 +62,7 @@
   },
   {
     "commands": [
-      { "op": "setKeyframe", "animationId": 15, "id": 6, "key": "end", "time": 0, "value": 0.05 },
+      { "op": "setKeyframe", "animationId": 15, "id": 6, "key": "end", "time": 0, "value": 0.1 },
       { "op": "setKeyframe", "animationId": 15, "id": 6, "key": "end", "time": 0.35, "value": 0.8 },
       {
         "op": "setInterpolation",

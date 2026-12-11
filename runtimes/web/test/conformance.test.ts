@@ -94,6 +94,11 @@ describe('conformance', () => {
     // Every IMAGE dropped, then only IMAGE 2 (the 40 x 40 JPEG, the smallest).
     for (const id of [undefined, 2]) expect((await compare('images', 't0000', without(id))).ok, `${id}`).toBe(false);
   });
+
+  it('a_missing_stroke_fails_the_loading_success_tolerance', async () => {
+    // t0000 draws only the short spinner arc (one STROKE); a blank frame must not pass.
+    expect((await compare('loading-success', 't0000', (c) => c.op !== 'stroke')).ok).toBe(false);
+  });
 });
 
 describe('overrides', () => {

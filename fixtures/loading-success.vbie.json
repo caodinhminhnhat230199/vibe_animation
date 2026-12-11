@@ -22,7 +22,7 @@
     { "type": "Keyframe", "id": 17, "parentId": 16, "time": 0, "value": 0 },
     { "type": "Keyframe", "id": 18, "parentId": 16, "time": 0.35, "value": 4.1887903 },
     { "type": "KeyedProperty", "id": 19, "parentId": 15, "objectId": 6, "property": "end" },
-    { "type": "Keyframe", "id": 20, "parentId": 19, "time": 0, "value": 0.05, "interp": 22 },
+    { "type": "Keyframe", "id": 20, "parentId": 19, "time": 0, "value": 0.1, "interp": 22 },
     { "type": "Keyframe", "id": 21, "parentId": 19, "time": 0.35, "value": 0.8 },
     { "type": "CubicInterpolator", "id": 22, "x1": 0.42, "x2": 0.58, "y1": 0, "y2": 1 },
     { "type": "KeyedProperty", "id": 23, "parentId": 15, "objectId": 6, "property": "offset" },
