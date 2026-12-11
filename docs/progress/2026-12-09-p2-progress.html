@@ -112,11 +112,11 @@
 <script>
 // ===== DATA: the controller edits only this block =====
 const DATA = {
-  updated: "2026-12-12 — P2c Task 7",
+  updated: "2026-12-12 — P2c Task 8",
   kpis: [
     { v: "85", l: "commit trên feat/p2-editor" },
-    { v: "506", l: "test Rust (tất cả xanh)" },
-    { v: "204", l: "test editor (TS)" },
+    { v: "509", l: "test Rust (tất cả xanh)" },
+    { v: "208", l: "test editor (TS)" },
     { v: "96,2%", l: "coverage vbie-editor-core" }
   ],
   parts: [
@@ -157,8 +157,8 @@ const DATA = {
         { n: 4, t: "Core: lệnh keyed — chế độ Animate (sửa = tạo keyframe tại playhead)", s: "done", note: "Lệnh keyed: trong chế độ Animate, sửa thuộc tính/kéo/xoay/resize thành keyframe tại playhead, đọc đúng tư thế đang hiển thị; cả lô là 1 bước undo. Dùng chung cho UI và AI agent." },
         { n: 5, t: "Nền AI: render_frame ra PNG, summary cho LLM, command_schema", s: "done", note: "render_frame ra PNG (khớp từng byte với vbie render-png, giới hạn 4096² điểm ảnh), summary gọn cho LLM, command_schema sinh tự động từ kiểu lệnh." },
         { n: 6, t: "File mẫu loading-success dựng chỉ bằng command, golden trên Rust/Web/Flutter", s: "done", note: "File mẫu loading-success dựng chỉ bằng command (spinner trim + dấu tick vẽ dần, nảy spring); golden chạy trên Rust, Web, Flutter; khung trống bị bắt." },
-        { n: 7, t: "Cầu nối WASM/TS, EditorCore giữ playhead", s: "doing" },
-        { n: 8, t: "Nút Design/Animate, viền cam, play/pause (Enter/K), bước frame", s: "todo" },
+        { n: 7, t: "Cầu nối WASM/TS, EditorCore giữ playhead", s: "done", note: "Cầu nối TS đủ lệnh animation, render_frame, summary, schema; EditorCore giữ playhead và tự bọc lệnh vào keyed; tự bỏ playhead khi animation biến mất (tránh sập app)." },
+        { n: 8, t: "Nút Design/Animate, viền cam, play/pause (Enter/K), bước frame", s: "doing" },
         { n: 9, t: "Timeline I: tab animation, duration/loop/speed, thước 60 fps, playhead", s: "todo" },
         { n: 10, t: "Timeline II: hàng keyframe, chọn/kéo/xoá keyframe", s: "todo" },
         { n: 11, t: "Graph editor easing: handle bezier, preset, elastic/spring", s: "todo" },
@@ -166,6 +166,7 @@ const DATA = {
       ] }
   ],
   log: [
+    { at: "12-09", m: "P2c Task 7 xong (62c4888, 28409a7): cầu nối WASM/TS cho animation. Bắt đầu Task 8 — nút Design/Animate, viền cam, play/pause." },
     { at: "12-09", m: "P2c Task 6 xong (b133f1a, c9c6d18): file mẫu loading/success khớp trên cả 3 runtime. Bắt đầu Task 7 — cầu nối WASM/TS cho animation." },
     { at: "12-09", m: "P2c Task 5 xong (79f8718, 8121183, a89a835, 2a2cc66): nền cho AI agent. Bắt đầu Task 6 — file mẫu loading-success dựng chỉ bằng command, golden trên Rust/Web/Flutter." },
     { at: "12-09", m: "P2c Task 4 xong (4686dc8, 1622797): chế độ Animate trong core. Bắt đầu Task 5 — nền AI: render_frame PNG, summary, command_schema." },
