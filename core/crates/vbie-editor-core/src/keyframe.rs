@@ -5,7 +5,7 @@
 use crate::command::{Command, Key, NewObject, existing, prop_of};
 use crate::compound::{Expansion, next_name};
 use crate::doc::float_or_default as float;
-use crate::query::value_json;
+use crate::query::{first_artboard, value_json};
 use crate::value::parse_value;
 use crate::{EditDocument, EditError};
 use serde::{Deserialize, Serialize};
@@ -94,6 +94,29 @@ pub(crate) fn animation(doc: &EditDocument, id: u32) -> Result<&Object, EditErro
     match o.type_key {
         types::ANIMATION => Ok(o),
         _ => Err(EditError::NotAnimation(id)),
+    }
+}
+
+/// `time` clamped to `[0, duration]`; within `KEY_EPSILON` of either end counts as on it
+/// (Call 5). Anything else, a non-finite time included, is `badCommand`.
+pub(crate) fn check_time(duration: f32, time: f32) -> Result<f32, EditError> {
+    match time.is_finite() && (-KEY_EPSILON..=duration + KEY_EPSILON).contains(&time) {
+        true => Ok(time.max(0.0).min(duration)),
+        false => Err(EditError::BadCommand(
+            "keyframe time is outside the animation".into(),
+        )),
+    }
+}
+
+/// `badCommand` unless `id` is under the first artboard: the runtime drops keys that
+/// resolve elsewhere, or moves the whole animation to that artboard.
+fn in_first_artboard(doc: &EditDocument, id: u32) -> Result<(), EditError> {
+    let board = first_artboard(doc).map(Object::id);
+    match doc.ancestors(id).any(|a| Some(a.id()) == board) {
+        true => Ok(()),
+        false => Err(EditError::BadCommand(format!(
+            "object {id} is not in the first artboard"
+        ))),
     }
 }
 
@@ -206,12 +229,19 @@ pub(crate) fn set_keyframe(
             key: def.name,
         });
     }
-    // Within the epsilon of either end counts as on it (Call 5).
-    if !(-KEY_EPSILON..=duration + KEY_EPSILON).contains(&time) {
-        return Err(EditError::BadCommand(
-            "keyframe time is outside the animation".into(),
-        ));
+    in_first_artboard(doc, id)?;
+    // The runtime puts an animation on the artboard its keys resolve to.
+    let targets = doc.children(Some(animation_id)).into_iter();
+    let targets = targets.filter_map(|kp| doc.get(kp)?.reference(props::OBJECT_ID));
+    if targets
+        .filter(|&t| doc.get(t).is_some())
+        .any(|t| in_first_artboard(doc, t).is_err())
+    {
+        return Err(EditError::BadCommand(format!(
+            "object {animation_id} is not in the first artboard"
+        )));
     }
+    let time = check_time(duration, time)?;
     parse_value(def, value)?;
     let value_key = match def.kind {
         Kind::Color => "colorValue",
@@ -246,15 +276,15 @@ pub(crate) fn set_keyframe(
         None => {
             let p = json!({"objectId": id, "property": def.name});
             cmds.push(create("KeyedProperty", next, Some(animation_id), p));
+            let kp = next;
             next = next.saturating_add(1);
-            next - 1
+            kp
         }
     };
     let type_name = match def.kind {
         Kind::Color => "KeyframeColor",
         _ => "Keyframe",
     };
-    let time = time.max(0.0).min(duration); // never outside the animation
     let mut p = Map::new();
     p.insert("time".into(), json!(time));
     p.insert(value_key.into(), value.clone());

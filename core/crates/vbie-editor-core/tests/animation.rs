@@ -69,6 +69,27 @@ fn same(a: &Value, b: &Value) -> bool {
     }
 }
 
+/// The `animations` entry of `animation` keying `key` of `object`.
+fn keyed(all: &Value, animation: u32, object: u32, key: &str) -> Value {
+    let a = all
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["id"] == animation);
+    let props = a.unwrap()["properties"].as_array().unwrap();
+    let p = props
+        .iter()
+        .find(|p| p["objectId"] == object && p["key"] == key);
+    p.unwrap().clone()
+}
+
+/// `(id, time)` of each keyframe, in query order.
+fn frames(p: &Value) -> Vec<(u64, f64)> {
+    let ks = p["keyframes"].as_array().unwrap().iter();
+    ks.map(|k| (k["id"].as_u64().unwrap(), k["time"].as_f64().unwrap()))
+        .collect()
+}
+
 #[track_caller]
 fn assert_same(got: &Value, want: &Value) {
     assert!(same(got, want), "got {got}\nwant {want}");
@@ -115,12 +136,55 @@ fn animations_query_lists_properties_and_keys() {
         assert!(interps.iter().any(|i| same(i, &want)), "missing {want}");
     }
     // nodeId is the nearest node at or above objectId (Vertex 21 → Shape 18).
-    let vertex = &all[0]["properties"][5];
+    let vertex = &keyed(&all, 35, 21, "y");
     assert_eq!(vertex["objectId"], 21);
     assert_eq!(vertex["nodeId"], 18);
     assert_eq!(vertex["objectType"], "Vertex");
-    let color = &all[0]["properties"][7];
+    let color = &keyed(&all, 35, 28, "color");
     assert_eq!(color["keyframes"][1]["value"], "#FF12B886");
+}
+
+#[test]
+fn animations_query_sorts_keys_by_time_ties_in_file_order() {
+    let mut e = open("bounce");
+    let y = json!({"op": "setKeyframe", "animationId": 6, "id": 2, "key": "y", "time": 0.5, "value": 1});
+    assert_eq!(ok(&mut e, y), [14]);
+    let p = keyed(&animations(&mut e), 6, 2, "y");
+    assert_eq!(frames(&p), [(9, 0.0), (14, 0.5), (10, 1.0)]);
+    // A raw key at time 1, first in file order under KeyedProperty 8.
+    let tie = json!({"op": "create", "index": 0, "object": {"type": "Keyframe", "parentId": 8,
+        "props": {"time": 1, "value": 2}}});
+    assert_eq!(ok(&mut e, tie), [15]);
+    let p = keyed(&animations(&mut e), 6, 2, "y");
+    assert_eq!(frames(&p), [(9, 0.0), (14, 0.5), (15, 1.0), (10, 1.0)]);
+}
+
+#[test]
+fn set_keyframe_stays_in_the_first_artboard() {
+    let mut e = open("bounce");
+    let board = json!({"op": "create", "object": {"type": "Artboard", "props": {"width": 10, "height": 10},
+        "children": [{"type": "Shape"}]}});
+    assert_eq!(ok(&mut e, board), [14]);
+    let x = |a: u32, id: u32| json!({"op": "setKeyframe", "animationId": a, "id": id, "key": "x", "time": 0, "value": 1});
+    let out = err(&mut e, x(6, 15));
+    assert_eq!(out.code(), "badCommand");
+    assert_eq!(
+        out.to_string(),
+        "bad command: object 15 is not in the first artboard"
+    );
+    // An animation that keys the second artboard belongs to it.
+    assert_eq!(
+        ok(&mut e, json!({"op": "addAnimation", "duration": 1})),
+        [16]
+    );
+    let kp = json!({"op": "create", "object": {"type": "KeyedProperty", "parentId": 16,
+        "props": {"objectId": 15, "property": "x"}}});
+    ok(&mut e, kp);
+    let out = err(&mut e, x(16, 2));
+    assert_eq!(
+        out.to_string(),
+        "bad command: object 16 is not in the first artboard"
+    );
 }
 
 #[test]
@@ -235,7 +299,7 @@ fn set_keyframe_errors() {
         key(json!({"id": 6, "key": "duration"})).code(),
         "notAnimatable"
     );
-    for t in [1.5, -0.1] {
+    for t in [1.5, -0.1, 1e39] {
         let out = key(json!({ "time": t }));
         assert_eq!(out.code(), "badCommand");
         assert_eq!(
@@ -256,6 +320,10 @@ fn delete_keyframe_cleans_up() {
     assert_eq!(ids(&e), [1, 2, 3, 4, 5, 6, 8, 10, 11, 12, 13]);
     ok(&mut e, json!({"op": "deleteKeyframe", "ids": [12, 13]}));
     assert_eq!(ids(&e), [1, 2, 3, 4, 5, 6, 8, 10]);
+
+    let mut e = open("bounce");
+    ok(&mut e, json!({"op": "deleteKeyframe", "ids": [9, 9]}));
+    assert_eq!(ids(&e), [1, 2, 3, 4, 5, 6, 8, 10, 11, 12, 13]);
 
     let mut e = open("bounce");
     ok(
