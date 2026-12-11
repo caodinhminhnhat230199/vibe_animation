@@ -14,6 +14,7 @@ mod history;
 mod inspect;
 mod io;
 mod keyframe;
+mod keyframe_edit;
 mod measure;
 mod place;
 mod preview;

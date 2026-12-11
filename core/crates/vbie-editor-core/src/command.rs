@@ -1,6 +1,7 @@
 //! Edit commands: JSON syntax, and `resolve`, which validates one command against the
 //! document and turns names into registry keys and values into typed `Value`s.
 
+use crate::keyframe::Interpolation;
 use crate::value::parse_value;
 use crate::{EditDocument, EditError};
 use serde::{Deserialize, Serialize};
@@ -126,6 +127,16 @@ pub enum Command {
     /// The keyframes, their unshared interpolators and emptied KeyedProperties.
     DeleteKeyframe {
         ids: Vec<u32>,
+    },
+    /// Shifts each keyframe by `delta` s, clamped to the animation; see `keyframe_edit.rs`.
+    MoveKeyframe {
+        ids: Vec<u32>,
+        delta: f32,
+    },
+    /// Sets how the segment starting at each keyframe eases.
+    SetInterpolation {
+        ids: Vec<u32>,
+        interpolation: Interpolation,
     },
 }
 
@@ -300,7 +311,9 @@ pub(crate) fn resolve(doc: &EditDocument, cmd: &Command) -> Result<Resolved, Edi
         | Command::AddAnimation { .. }
         | Command::DeleteAnimation { .. }
         | Command::SetKeyframe { .. }
-        | Command::DeleteKeyframe { .. } => Err(EditError::BadCommand("compound command".into())),
+        | Command::DeleteKeyframe { .. }
+        | Command::MoveKeyframe { .. }
+        | Command::SetInterpolation { .. } => Err(EditError::BadCommand("compound command".into())),
     }
 }
 

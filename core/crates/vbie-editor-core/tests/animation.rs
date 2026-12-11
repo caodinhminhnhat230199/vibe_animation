@@ -342,3 +342,7 @@ fn delete_keyframe_cleans_up() {
         "unknownId"
     );
 }
+
+// moveKeyframe and setInterpolation (Call 6).
+#[path = "animation/edit.rs"]
+mod edit;

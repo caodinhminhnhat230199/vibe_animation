@@ -1,6 +1,6 @@
 //! Animation compound commands (Calls 5, 6): `addAnimation`, `deleteAnimation`,
 //! `setKeyframe`, `deleteKeyframe`, each expanded into primitive commands, and the
-//! keyframe helpers they and the `animations` query share.
+//! keyframe helpers they, `keyframe_edit.rs` and the `animations` query share.
 
 use crate::command::{Command, Key, NewObject, existing, prop_of};
 use crate::compound::{Expansion, next_name};
@@ -97,11 +97,16 @@ pub(crate) fn animation(doc: &EditDocument, id: u32) -> Result<&Object, EditErro
     }
 }
 
+/// `time` clamped to `[0, duration]`; never panics, even on a stored non-positive duration.
+pub(crate) fn clamp_time(duration: f32, time: f32) -> f32 {
+    time.max(0.0).min(duration)
+}
+
 /// `time` clamped to `[0, duration]`; within `KEY_EPSILON` of either end counts as on it
 /// (Call 5). Anything else, a non-finite time included, is `badCommand`.
 pub(crate) fn check_time(duration: f32, time: f32) -> Result<f32, EditError> {
     match time.is_finite() && (-KEY_EPSILON..=duration + KEY_EPSILON).contains(&time) {
-        true => Ok(time.max(0.0).min(duration)),
+        true => Ok(clamp_time(duration, time)),
         false => Err(EditError::BadCommand(
             "keyframe time is outside the animation".into(),
         )),
@@ -120,7 +125,7 @@ fn in_first_artboard(doc: &EditDocument, id: u32) -> Result<(), EditError> {
     }
 }
 
-fn create(type_name: &str, id: u32, parent_id: Option<u32>, props: Json) -> Command {
+pub(crate) fn create(type_name: &str, id: u32, parent_id: Option<u32>, props: Json) -> Command {
     let props = match props {
         Json::Object(m) => m,
         _ => Map::new(),
@@ -138,7 +143,7 @@ fn create(type_name: &str, id: u32, parent_id: Option<u32>, props: Json) -> Comm
     }
 }
 
-fn finite(key: &'static str, v: f32) -> Result<Json, EditError> {
+pub(crate) fn finite(key: &'static str, v: f32) -> Result<Json, EditError> {
     match v.is_finite() {
         true => Ok(json!(v)),
         false => Err(EditError::NonFinite { key }),
@@ -174,7 +179,7 @@ pub(crate) fn add_animation(
 
 /// The interpolators that objects in `gone` reference and nothing else does, in order.
 // ponytail: O(gone × objects) scan; index interp references if key counts reach thousands
-fn freed_interpolators(doc: &EditDocument, gone: &HashSet<u32>) -> Vec<u32> {
+pub(crate) fn freed_interpolators(doc: &EditDocument, gone: &HashSet<u32>) -> Vec<u32> {
     let objects = &doc.document().objects;
     let mut out = Vec::new();
     for o in objects.iter().filter(|o| gone.contains(&o.id())) {
@@ -191,7 +196,7 @@ fn freed_interpolators(doc: &EditDocument, gone: &HashSet<u32>) -> Vec<u32> {
     out
 }
 
-fn delete_all(ids: impl IntoIterator<Item = u32>) -> impl Iterator<Item = Command> {
+pub(crate) fn delete_all(ids: impl IntoIterator<Item = u32>) -> impl Iterator<Item = Command> {
     ids.into_iter().map(|id| Command::Delete { id })
 }
 
