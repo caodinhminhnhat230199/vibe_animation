@@ -1,10 +1,11 @@
 //! Edit commands: JSON syntax, and `resolve`, which validates one command against the
 //! document and turns names into registry keys and values into typed `Value`s.
 
+use crate::value::parse_value;
 use crate::{EditDocument, EditError};
 use serde::{Deserialize, Serialize};
-use vbie_format::{FormatError, Object, Property, Value, value_from_json};
-use vbie_schema::{Kind, PropDef, TypeDef, prop_by_name, prop_def, props, type_by_name, type_def};
+use vbie_format::{Object, Property, Value};
+use vbie_schema::{PropDef, TypeDef, prop_by_name, prop_def, props, type_by_name, type_def};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
@@ -98,6 +99,33 @@ pub enum Command {
         width: Option<f32>,
         #[serde(default)]
         height: Option<f32>,
+    },
+    /// A parentless Animation, named `Animation N` by default (P2c Call 6); see `keyframe.rs`.
+    AddAnimation {
+        #[serde(default)]
+        name: Option<String>,
+        duration: f32,
+        #[serde(rename = "loop", default)]
+        loop_mode: Option<String>,
+        #[serde(default)]
+        speed: Option<f32>,
+    },
+    /// The Animation, its keys and the interpolators only they use.
+    DeleteAnimation {
+        id: u32,
+    },
+    /// Keys `key` of `id` at `time`, creating the KeyedProperty or keyframe as needed.
+    SetKeyframe {
+        #[serde(rename = "animationId")]
+        animation_id: u32,
+        id: u32,
+        key: Key,
+        time: f32,
+        value: serde_json::Value,
+    },
+    /// The keyframes, their unshared interpolators and emptied KeyedProperties.
+    DeleteKeyframe {
+        ids: Vec<u32>,
     },
 }
 
@@ -268,7 +296,11 @@ pub(crate) fn resolve(doc: &EditDocument, cmd: &Command) -> Result<Resolved, Edi
         | Command::Ungroup { .. }
         | Command::Duplicate { .. }
         | Command::Paste { .. }
-        | Command::SetSize { .. } => Err(EditError::BadCommand("compound command".into())),
+        | Command::SetSize { .. }
+        | Command::AddAnimation { .. }
+        | Command::DeleteAnimation { .. }
+        | Command::SetKeyframe { .. }
+        | Command::DeleteKeyframe { .. } => Err(EditError::BadCommand("compound command".into())),
     }
 }
 
@@ -287,7 +319,7 @@ fn type_of(key: &Key) -> Result<&'static TypeDef, EditError> {
     }
 }
 
-fn prop_of(key: &Key) -> Result<&'static PropDef, EditError> {
+pub(crate) fn prop_of(key: &Key) -> Result<&'static PropDef, EditError> {
     match key {
         Key::Number(n) => prop_def(*n).ok_or_else(|| EditError::UnknownProperty(n.to_string())),
         Key::Name(s) => prop_by_name(s).ok_or_else(|| EditError::UnknownProperty(s.clone())),
@@ -341,34 +373,6 @@ fn check_parent(doc: &EditDocument, td: &TypeDef, parent: Option<u32>) -> Result
 /// True when `target` is `id` or one of its descendants.
 fn is_in_subtree(doc: &EditDocument, id: u32, target: Option<u32>) -> bool {
     target.is_some_and(|t| t == id || doc.ancestors(t).any(|a| a.id() == id))
-}
-
-fn parse_value(def: &'static PropDef, json: &serde_json::Value) -> Result<Value, EditError> {
-    match value_from_json(def, &json.to_string(), 0) {
-        Ok(Some(v)) => Ok(v),
-        Ok(None) => Err(EditError::UnknownProperty(
-            json.as_str().unwrap_or_default().to_owned(),
-        )),
-        Err(FormatError::InvalidNumber { .. }) => Err(EditError::NonFinite { key: def.name }),
-        Err(_) => Err(EditError::WrongKind {
-            key: def.name,
-            expected: expected(def),
-        }),
-    }
-}
-
-fn expected(def: &PropDef) -> &'static str {
-    match def.kind {
-        Kind::Float => "number",
-        Kind::Uint if def.json_property_name => "property name",
-        Kind::Uint => "integer",
-        Kind::Id => "object id",
-        Kind::Enum => "enum name",
-        Kind::Color => "color",
-        Kind::String => "string",
-        Kind::Bytes => "base64 string",
-        Kind::Bool => "boolean",
-    }
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 //! Read-only queries: the `Query` enum and `run`, plus tree and artboard; geometry
-//! (bounds, hitTest, inRect) is in `measure.rs`, `props` in `props.rs`, and `shape`,
-//! `path` and `snapTargets` in `inspect.rs`.
+//! (bounds, hitTest, inRect) is in `measure.rs`, `props` in `props.rs`, `animations` in
+//! `animations.rs`, and `shape`, `path` and `snapTargets` in `inspect.rs`.
 
 use crate::command::existing;
 use crate::doc::float_or_default as float;
@@ -72,6 +72,8 @@ pub enum Query {
         #[serde(default)]
         time: f32,
     },
+    /// Every Animation with its KeyedProperties and keyframes (P2c Call 6); see `animations.rs`.
+    Animations,
     /// The artboard rect, then the AABB of each top-level node not in or above `exclude`.
     SnapTargets {
         exclude: Vec<u32>,
@@ -183,6 +185,7 @@ pub(crate) fn run(
             let nodes = preview.instance(d, pose).map(|i| i.nodes());
             crate::inspect::snap_targets(doc, &nodes.unwrap_or_default(), exclude)
         }
+        Query::Animations => crate::animations::animations(doc),
         Query::Copy { ids } => {
             let nodes = preview.instance(d, pose).map(|i| i.nodes());
             let objects = crate::clip::copy(doc, &nodes.unwrap_or_default(), ids, true)?;
@@ -201,7 +204,7 @@ pub(crate) fn board_box(b: &Object) -> Box4 {
     [0.0, 0.0, float(b, props::WIDTH), float(b, props::HEIGHT)]
 }
 
-fn is_node(o: &Object) -> bool {
+pub(crate) fn is_node(o: &Object) -> bool {
     matches!(o.type_key, types::GROUP | types::SHAPE | types::IMAGE)
 }
 

@@ -1,6 +1,7 @@
 //! Editor core: the edit document, its validated commands, transactions, history,
 //! preview draw list and queries.
 
+mod animations;
 mod clip;
 mod command;
 mod compound;
@@ -12,6 +13,7 @@ mod geom;
 mod history;
 mod inspect;
 mod io;
+mod keyframe;
 mod measure;
 mod place;
 mod preview;
@@ -23,10 +25,12 @@ mod svg;
 mod svg_bake;
 mod svg_paint;
 mod transform;
+mod value;
 
 pub use command::{Command, Key, NewObject, ShapeKind, VertexIn, parse_commands};
 pub use doc::EditDocument;
 pub use editor::Editor;
 pub use error::EditError;
+pub use keyframe::Interpolation;
 pub use query::{Query, parse_query};
 pub use svg::{ImportReport, svg_commands};

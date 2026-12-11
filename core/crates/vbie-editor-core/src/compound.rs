@@ -1,9 +1,10 @@
 //! Compound commands that `Editor::apply` expands into primitive ones (Calls 1–5): nested
 //! `create`, `addShape`, `addPath`, `place` (`place.rs`), `group`/`ungroup`/`duplicate`
-//! (`structure.rs`), `paste` (`clip.rs`) and `setSize` (`size.rs`).
+//! (`structure.rs`), `paste` (`clip.rs`), `setSize` (`size.rs`) and the animation
+//! commands (`keyframe.rs`).
 
 use crate::command::{Command, Key, NewObject, ShapeKind, VertexIn};
-use crate::{EditDocument, EditError, clip, structure};
+use crate::{EditDocument, EditError, clip, keyframe, structure};
 use serde_json::{Map, Value as Json, json};
 use vbie_format::Value;
 use vbie_runtime::NodeView;
@@ -63,6 +64,27 @@ pub(crate) fn expand(
         Command::SetSize { ids, width, height } => {
             crate::size::expand(doc, nodes, ids, *width, *height)?
         }
+        Command::AddAnimation {
+            name,
+            duration,
+            loop_mode,
+            speed,
+        } => keyframe::add_animation(
+            doc,
+            name.as_deref(),
+            *duration,
+            loop_mode.as_deref(),
+            *speed,
+        )?,
+        Command::DeleteAnimation { id } => keyframe::delete_animation(doc, *id)?,
+        Command::SetKeyframe {
+            animation_id,
+            id,
+            key,
+            time,
+            value,
+        } => keyframe::set_keyframe(doc, *animation_id, *id, key, *time, value)?,
+        Command::DeleteKeyframe { ids } => keyframe::delete_keyframe(doc, ids)?,
         _ => return Ok(None),
     }))
 }

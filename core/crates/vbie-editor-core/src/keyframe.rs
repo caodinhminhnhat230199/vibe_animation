@@ -1,0 +1,293 @@
+//! Animation compound commands (Calls 5, 6): `addAnimation`, `deleteAnimation`,
+//! `setKeyframe`, `deleteKeyframe`, each expanded into primitive commands, and the
+//! keyframe helpers they and the `animations` query share.
+
+use crate::command::{Command, Key, NewObject, existing, prop_of};
+use crate::compound::{Expansion, next_name};
+use crate::doc::float_or_default as float;
+use crate::query::value_json;
+use crate::value::parse_value;
+use crate::{EditDocument, EditError};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value as Json, json};
+use std::collections::HashSet;
+use vbie_format::Object;
+use vbie_schema::{Kind, prop_def, props, type_def, types};
+
+/// Two keyframe times closer than this are the same time (s), far below a 60 fps frame.
+pub(crate) const KEY_EPSILON: f32 = 1e-4;
+
+/// How the segment that starts at a keyframe eases; `linear` = no `interp`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
+pub enum Interpolation {
+    Linear,
+    Hold,
+    Cubic {
+        x1: f32,
+        y1: f32,
+        x2: f32,
+        y2: f32,
+    },
+    Elastic {
+        #[serde(default)]
+        amplitude: Option<f32>,
+        #[serde(default)]
+        period: Option<f32>,
+        #[serde(default)]
+        easing: Option<String>,
+    },
+    Spring {
+        #[serde(default)]
+        mass: Option<f32>,
+        #[serde(default)]
+        stiffness: Option<f32>,
+        #[serde(default)]
+        damping: Option<f32>,
+    },
+}
+
+/// `(type, key)` is one of the runtime's animated slots: a Float or Color property the
+/// type owns, on a type `objectId` may target.
+pub(crate) fn animatable(type_key: u16, key: u16) -> bool {
+    let targets = prop_def(props::OBJECT_ID).map_or(&[][..], |d| d.targets);
+    targets.contains(&type_key)
+        && prop_def(key)
+            .is_some_and(|d| matches!(d.kind, Kind::Float | Kind::Color) && d.owned_by(type_key))
+}
+
+pub(crate) fn is_keyframe(o: &Object) -> bool {
+    matches!(o.type_key, types::KEYFRAME | types::KEYFRAME_COLOR)
+}
+
+/// The keyframe's interpolation, every parameter filled with its default.
+pub(crate) fn interpolation_of(doc: &EditDocument, keyframe: &Object) -> Interpolation {
+    let Some(i) = keyframe.reference(props::INTERP).and_then(|i| doc.get(i)) else {
+        return Interpolation::Linear;
+    };
+    let f = |key| float(i, key);
+    match i.type_key {
+        types::HOLD_INTERPOLATOR => Interpolation::Hold,
+        types::CUBIC_INTERPOLATOR => Interpolation::Cubic {
+            x1: f(props::X1),
+            y1: f(props::Y1),
+            x2: f(props::X2),
+            y2: f(props::Y2),
+        },
+        types::ELASTIC_INTERPOLATOR => Interpolation::Elastic {
+            amplitude: Some(f(props::AMPLITUDE)),
+            period: Some(f(props::PERIOD)),
+            easing: value_json(i, props::EASING).as_str().map(str::to_owned),
+        },
+        types::SPRING_INTERPOLATOR => Interpolation::Spring {
+            mass: Some(f(props::MASS)),
+            stiffness: Some(f(props::STIFFNESS)),
+            damping: Some(f(props::DAMPING)),
+        },
+        _ => Interpolation::Linear,
+    }
+}
+
+/// The Animation `id`; `notAnimation` for any other object.
+pub(crate) fn animation(doc: &EditDocument, id: u32) -> Result<&Object, EditError> {
+    let o = existing(doc, id)?;
+    match o.type_key {
+        types::ANIMATION => Ok(o),
+        _ => Err(EditError::NotAnimation(id)),
+    }
+}
+
+fn create(type_name: &str, id: u32, parent_id: Option<u32>, props: Json) -> Command {
+    let props = match props {
+        Json::Object(m) => m,
+        _ => Map::new(),
+    };
+    let object = NewObject {
+        type_name: Key::Name(type_name.into()),
+        id: Some(id),
+        parent_id,
+        props,
+        children: Vec::new(),
+    };
+    Command::Create {
+        object,
+        index: None,
+    }
+}
+
+fn finite(key: &'static str, v: f32) -> Result<Json, EditError> {
+    match v.is_finite() {
+        true => Ok(json!(v)),
+        false => Err(EditError::NonFinite { key }),
+    }
+}
+
+pub(crate) fn add_animation(
+    doc: &EditDocument,
+    name: Option<&str>,
+    duration: f32,
+    loop_mode: Option<&str>,
+    speed: Option<f32>,
+) -> Result<Expansion, EditError> {
+    let mut p = Map::new();
+    p.insert("duration".into(), finite("duration", duration)?);
+    if duration <= 0.0 {
+        return Err(EditError::BadCommand("duration must be positive".into()));
+    }
+    let name = name.map_or_else(|| next_name(doc, "Animation"), str::to_owned);
+    p.insert("name".into(), json!(name));
+    if let Some(l) = loop_mode {
+        p.insert("loop".into(), json!(l));
+    }
+    if let Some(s) = speed {
+        p.insert("speed".into(), finite("speed", s)?);
+    }
+    let id = doc.next_id();
+    Ok(Expansion {
+        cmds: vec![create("Animation", id, None, Json::Object(p))],
+        roots: vec![id],
+    })
+}
+
+/// The interpolators that objects in `gone` reference and nothing else does, in order.
+// ponytail: O(gone × objects) scan; index interp references if key counts reach thousands
+fn freed_interpolators(doc: &EditDocument, gone: &HashSet<u32>) -> Vec<u32> {
+    let objects = &doc.document().objects;
+    let mut out = Vec::new();
+    for o in objects.iter().filter(|o| gone.contains(&o.id())) {
+        let Some(i) = o.reference(props::INTERP) else {
+            continue;
+        };
+        let shared = objects
+            .iter()
+            .any(|k| !gone.contains(&k.id()) && k.reference(props::INTERP) == Some(i));
+        if !shared && !out.contains(&i) && doc.get(i).is_some() {
+            out.push(i);
+        }
+    }
+    out
+}
+
+fn delete_all(ids: impl IntoIterator<Item = u32>) -> impl Iterator<Item = Command> {
+    ids.into_iter().map(|id| Command::Delete { id })
+}
+
+/// Its unshared interpolators, then the Animation; `delete` cascades the rest.
+pub(crate) fn delete_animation(doc: &EditDocument, id: u32) -> Result<Expansion, EditError> {
+    animation(doc, id)?;
+    let keys: HashSet<u32> = doc
+        .children(Some(id))
+        .into_iter()
+        .flat_map(|kp| doc.children(Some(kp)))
+        .collect();
+    let mut cmds: Vec<Command> = delete_all(freed_interpolators(doc, &keys)).collect();
+    cmds.push(Command::Delete { id });
+    Ok(Expansion {
+        cmds,
+        roots: Vec::new(),
+    })
+}
+
+pub(crate) fn set_keyframe(
+    doc: &EditDocument,
+    animation_id: u32,
+    id: u32,
+    key: &Key,
+    time: f32,
+    value: &Json,
+) -> Result<Expansion, EditError> {
+    let duration = float(animation(doc, animation_id)?, props::DURATION);
+    let target = existing(doc, id)?;
+    let def = prop_of(key)?;
+    if !animatable(target.type_key, def.key) {
+        let type_name = type_def(target.type_key).map_or("", |t| t.name);
+        return Err(EditError::NotAnimatable {
+            type_name,
+            key: def.name,
+        });
+    }
+    // Within the epsilon of either end counts as on it (Call 5).
+    if !(-KEY_EPSILON..=duration + KEY_EPSILON).contains(&time) {
+        return Err(EditError::BadCommand(
+            "keyframe time is outside the animation".into(),
+        ));
+    }
+    parse_value(def, value)?;
+    let value_key = match def.kind {
+        Kind::Color => "colorValue",
+        _ => "value",
+    };
+    let keyed = doc.children(Some(animation_id)).into_iter().find(|&k| {
+        doc.get(k).is_some_and(|o| {
+            o.type_key == types::KEYED_PROPERTY
+                && o.reference(props::OBJECT_ID) == Some(id)
+                && o.get(props::PROPERTY) == Some(&vbie_format::Value::Uint(def.key.into()))
+        })
+    });
+    let at = |k: &u32| {
+        doc.get(*k)
+            .is_some_and(|o| is_keyframe(o) && (float(o, props::TIME) - time).abs() <= KEY_EPSILON)
+    };
+    if let Some(kf) = keyed.and_then(|kp| doc.children(Some(kp)).into_iter().find(at)) {
+        let set = Command::Set {
+            id: kf,
+            key: Key::Name(value_key.into()),
+            value: value.clone(),
+        };
+        return Ok(Expansion {
+            cmds: vec![set],
+            roots: vec![kf],
+        });
+    }
+    let mut next = doc.next_id();
+    let mut cmds = Vec::new();
+    let kp = match keyed {
+        Some(kp) => kp,
+        None => {
+            let p = json!({"objectId": id, "property": def.name});
+            cmds.push(create("KeyedProperty", next, Some(animation_id), p));
+            next = next.saturating_add(1);
+            next - 1
+        }
+    };
+    let type_name = match def.kind {
+        Kind::Color => "KeyframeColor",
+        _ => "Keyframe",
+    };
+    let time = time.max(0.0).min(duration); // never outside the animation
+    let mut p = Map::new();
+    p.insert("time".into(), json!(time));
+    p.insert(value_key.into(), value.clone());
+    cmds.push(create(type_name, next, Some(kp), Json::Object(p)));
+    Ok(Expansion {
+        cmds,
+        roots: vec![next],
+    })
+}
+
+/// The keyframes, then their unshared interpolators, then emptied KeyedProperties.
+pub(crate) fn delete_keyframe(doc: &EditDocument, ids: &[u32]) -> Result<Expansion, EditError> {
+    let (mut keys, mut gone) = (Vec::new(), HashSet::new());
+    for &id in ids {
+        if !is_keyframe(existing(doc, id)?) {
+            return Err(EditError::NotKeyframe(id));
+        }
+        if gone.insert(id) {
+            keys.push(id);
+        }
+    }
+    let mut parents: Vec<u32> = Vec::new();
+    for p in keys.iter().filter_map(|&k| doc.get(k)?.parent_id()) {
+        if !parents.contains(&p) && doc.children(Some(p)).iter().all(|c| gone.contains(c)) {
+            parents.push(p);
+        }
+    }
+    let freed = freed_interpolators(doc, &gone);
+    let cmds = delete_all(keys)
+        .chain(delete_all(freed))
+        .chain(delete_all(parents));
+    Ok(Expansion {
+        cmds: cmds.collect(),
+        roots: Vec::new(),
+    })
+}

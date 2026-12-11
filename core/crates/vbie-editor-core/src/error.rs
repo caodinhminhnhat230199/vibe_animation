@@ -46,6 +46,13 @@ pub enum EditError {
     NotShape(u32),
     #[error("object {0} is not an animation of the first artboard")]
     NotAnimation(u32),
+    #[error("{type_name} property {key:?} cannot be animated")]
+    NotAnimatable {
+        type_name: &'static str,
+        key: &'static str,
+    },
+    #[error("object {0} is not a keyframe")]
+    NotKeyframe(u32),
     #[error("cannot read SVG: {0}")]
     BadSvg(String),
     #[error("the document has no artboard")]
@@ -82,6 +89,8 @@ impl EditError {
             Self::NotTransformable(_) => "notTransformable",
             Self::NotShape(_) => "notShape",
             Self::NotAnimation(_) => "notAnimation",
+            Self::NotAnimatable { .. } => "notAnimatable",
+            Self::NotKeyframe(_) => "notKeyframe",
             Self::BadSvg(_) => "badSvg",
             Self::NoArtboard => "noArtboard",
             Self::TransactionOpen => "transactionOpen",
