@@ -2,13 +2,14 @@
 
 use crate::command::existing;
 use crate::geom::path_aabb;
+use crate::props::posed_json;
 use crate::query::{board_box, chain, first_artboard, top_boxes, value_json};
 use crate::{EditDocument, EditError};
 use serde_json::{Map, Value as Json, json};
 use std::collections::HashSet;
 use vbie_draw::Mat2D;
 use vbie_format::Object;
-use vbie_runtime::NodeView;
+use vbie_runtime::{Instance, NodeView};
 use vbie_schema::{prop_def, props as p, type_def, types as t};
 
 pub(crate) const GEOMETRY: &[u16] = &[t::RECT, t::ELLIPSE, t::POLYGON, t::STAR, t::POINTS_PATH];
@@ -34,19 +35,19 @@ fn type_name(o: &Object) -> &'static str {
     type_def(o.type_key).map_or("", |d| d.name)
 }
 
-/// `{"id", <key name>: value…}`.
-fn fields(o: &Object, keys: &[u16]) -> Map<String, Json> {
+/// `{"id", <key name>: value…}`, posed at `inst` when given.
+fn fields(o: &Object, keys: &[u16], inst: Option<&Instance>) -> Map<String, Json> {
     let mut m = Map::new();
     m.insert("id".into(), json!(o.id()));
     for &key in keys {
         let name = prop_def(key).map_or("", |d| d.name);
-        m.insert(name.into(), value_json(o, key));
+        m.insert(name.into(), posed_json(o, key, inst));
     }
     m
 }
 
 /// The paint the runtime uses: the holder's last paint child.
-fn paint(doc: &EditDocument, holder: u32) -> Json {
+fn paint(doc: &EditDocument, holder: u32, inst: Option<&Instance>) -> Json {
     let Some(&o) = kids(doc, holder, PAINTS).last() else {
         return Json::Null;
     };
@@ -55,27 +56,29 @@ fn paint(doc: &EditDocument, holder: u32) -> Json {
         t::LINEAR_GRADIENT => &[p::START_X, p::START_Y, p::END_X, p::END_Y],
         _ => &[p::CENTER_X, p::CENTER_Y, p::RADIUS],
     };
-    let mut m = fields(o, keys);
+    let mut m = fields(o, keys, inst);
     m.insert("type".into(), json!(type_name(o)));
     if o.type_key != t::SOLID_COLOR {
         let stops = kids(doc, o.id(), &[t::GRADIENT_STOP]).into_iter();
-        let stops: Vec<_> = stops.map(|s| fields(s, &[p::POSITION, p::COLOR])).collect();
+        let stops: Vec<_> = stops
+            .map(|s| fields(s, &[p::POSITION, p::COLOR], inst))
+            .collect();
         m.insert("stops".into(), json!(stops));
     }
     Json::Object(m)
 }
 
-fn stroke(doc: &EditDocument, s: &Object, index: Json) -> Json {
-    let mut m = fields(s, &[p::THICKNESS, p::CAP, p::JOIN, p::MITER_LIMIT]);
+fn stroke(doc: &EditDocument, s: &Object, index: Json, inst: Option<&Instance>) -> Json {
+    let mut m = fields(s, &[p::THICKNESS, p::CAP, p::JOIN, p::MITER_LIMIT], inst);
     m.insert("index".into(), index);
-    m.insert("paint".into(), paint(doc, s.id()));
+    m.insert("paint".into(), paint(doc, s.id(), inst));
     let trim = kids(doc, s.id(), &[t::TRIM_PATH]).into_iter().next();
-    let trim = trim.map(|o| fields(o, &[p::START, p::END, p::OFFSET, p::MODE]));
+    let trim = trim.map(|o| fields(o, &[p::START, p::END, p::OFFSET, p::MODE], inst));
     m.insert("trim".into(), json!(trim));
     let dash = kids(doc, s.id(), &[t::DASH]).into_iter().next().map(|d| {
         let segments = kids(doc, d.id(), &[t::DASH_SEGMENT]).into_iter();
-        let segments: Vec<_> = segments.map(|o| fields(o, &[p::LENGTH])).collect();
-        let mut m = fields(d, &[p::OFFSET]);
+        let segments: Vec<_> = segments.map(|o| fields(o, &[p::LENGTH], inst)).collect();
+        let mut m = fields(d, &[p::OFFSET], inst);
         m.insert("segments".into(), json!(segments));
         m
     });
@@ -83,8 +86,14 @@ fn stroke(doc: &EditDocument, s: &Object, index: Json) -> Json {
     Json::Object(m)
 }
 
-/// `ShapeInfo`; `box` is the posed geometry's bounds in shape-local space.
-pub(crate) fn shape(doc: &EditDocument, nodes: &[NodeView], id: u32) -> Result<Json, EditError> {
+/// `ShapeInfo`; `box` is the posed geometry's bounds in shape-local space. Floats and
+/// colors are posed at `inst` when given.
+pub(crate) fn shape(
+    doc: &EditDocument,
+    nodes: &[NodeView],
+    id: u32,
+    inst: Option<&Instance>,
+) -> Result<Json, EditError> {
     shape_obj(doc, id)?;
     let node = nodes.iter().find(|n| n.id == id);
     let geom = node.and_then(|n| n.geometry.as_ref());
@@ -99,23 +108,29 @@ pub(crate) fn shape(doc: &EditDocument, nodes: &[NodeView], id: u32) -> Result<J
     let fills: Vec<Json> = kids(doc, id, &[t::FILL])
         .into_iter()
         .map(|f| {
-            let mut m = fields(f, &[p::FILL_RULE]);
+            let mut m = fields(f, &[p::FILL_RULE], inst);
             m.insert("index".into(), index(f));
-            m.insert("paint".into(), paint(doc, f.id()));
+            m.insert("paint".into(), paint(doc, f.id(), inst));
             Json::Object(m)
         })
         .collect();
     let strokes = kids(doc, id, &[t::STROKE]).into_iter();
-    let strokes: Vec<Json> = strokes.map(|s| stroke(doc, s, index(s))).collect();
+    let strokes: Vec<Json> = strokes.map(|s| stroke(doc, s, index(s), inst)).collect();
     Ok(json!({"box": bx, "geometry": geometry, "fills": fills, "strokes": strokes}))
 }
 
-/// `PathInfo`: the Shape's world matrix (`null` when not posed) and its PointsPaths.
-pub(crate) fn path(doc: &EditDocument, nodes: &[NodeView], id: u32) -> Result<Json, EditError> {
+/// `PathInfo`: the Shape's world matrix (`null` when not posed) and its PointsPaths,
+/// vertices posed at `inst` when given.
+pub(crate) fn path(
+    doc: &EditDocument,
+    nodes: &[NodeView],
+    id: u32,
+    inst: Option<&Instance>,
+) -> Result<Json, EditError> {
     shape_obj(doc, id)?;
     let world = nodes.iter().find(|n| n.id == id).map(|n| n.world.0);
     let vertex = |v: &Object| {
-        let mut m = fields(v, &[p::X, p::Y, p::IN_X, p::IN_Y, p::OUT_X, p::OUT_Y]);
+        let mut m = fields(v, &[p::X, p::Y, p::IN_X, p::IN_Y, p::OUT_X, p::OUT_Y], inst);
         let cubic = value_json(v, p::VERTEX_KIND) == "cubic";
         m.insert("cubic".into(), json!(cubic));
         Json::Object(m)
@@ -123,7 +138,7 @@ pub(crate) fn path(doc: &EditDocument, nodes: &[NodeView], id: u32) -> Result<Js
     let paths: Vec<Json> = kids(doc, id, &[t::POINTS_PATH])
         .into_iter()
         .map(|pp| {
-            let mut m = fields(pp, &[p::CLOSED]);
+            let mut m = fields(pp, &[p::CLOSED], inst);
             let vs = kids(doc, pp.id(), &[t::VERTEX]).into_iter();
             m.insert("vertices".into(), vs.map(vertex).collect());
             Json::Object(m)

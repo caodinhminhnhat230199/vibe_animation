@@ -1,15 +1,38 @@
 //! The runtime instance the editor draws and queries, rebuilt after document changes.
 
+use crate::command::existing;
+use crate::{EditDocument, EditError};
 use std::sync::Arc;
 use vbie_draw::Encoder;
 use vbie_format::Document;
 use vbie_runtime::{File, Fit, Instance, Viewport};
 
+/// What the instance shows: the base values (`animation` `None`, `time` 0) or
+/// `animation` (the runtime's index on the first artboard) at `time`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Pose {
+    pub animation: Option<usize>,
+    pub time: f32,
+}
+
+impl Pose {
+    pub(crate) const BASE: Pose = Pose {
+        animation: None,
+        time: 0.0,
+    };
+
+    /// Bits, so a NaN time compares equal to itself and never forces a re-seek.
+    fn key(self) -> (Option<usize>, u32) {
+        (self.animation, self.time.to_bits())
+    }
+}
+
 pub(crate) struct Preview {
     dirty: bool,
+    file: Option<Arc<File>>,
     instance: Option<Instance>,
-    /// Bits of the time the instance was last posed at; `None` right after a rebuild.
-    posed: Option<u32>,
+    /// The pose the instance was last seeked to; `None` right after a rebuild.
+    posed: Option<(Option<usize>, u32)>,
     /// The first artboard's own size, so the fit is identity and draws are in artboard units.
     view: Viewport,
 }
@@ -27,6 +50,7 @@ impl Preview {
     pub(crate) fn new() -> Preview {
         Preview {
             dirty: true,
+            file: None,
             instance: None,
             posed: None,
             view: Viewport {
@@ -41,17 +65,36 @@ impl Preview {
         self.dirty = true;
     }
 
-    /// The first artboard posed at its base values; `None` without an artboard. Seeks
-    /// only after a rebuild or when `time` changes.
+    /// Resolves the Animation object `animation` to a pose at `time`; the base pose
+    /// (time 0) for `None`.
+    pub(crate) fn pose(
+        &mut self,
+        doc: &EditDocument,
+        animation: Option<u32>,
+        time: f32,
+    ) -> Result<Pose, EditError> {
+        let Some(id) = animation else {
+            return Ok(Pose::BASE);
+        };
+        existing(doc, id)?;
+        self.refresh(doc.document());
+        let index = self.file.as_ref().and_then(|f| f.animation_index(0, id));
+        let index = index.ok_or(EditError::NotAnimation(id))?;
+        Ok(Pose {
+            animation: Some(index),
+            time,
+        })
+    }
+
+    /// The first artboard at `pose`; `None` without an artboard. Seeks only after a
+    /// rebuild or when the pose changes.
     // ponytail: full rebuild per change; incremental rebuild per artboard if drags on large files lag.
-    // DEFINE_IMAGE bytes are also re-sent on every frame; upgrade path = keep `images_sent`
-    // across rebuilds when the asset list is unchanged.
-    pub(crate) fn instance(&mut self, doc: &Document, time: f32) -> Option<&mut Instance> {
+    pub(crate) fn instance(&mut self, doc: &Document, pose: Pose) -> Option<&mut Instance> {
         self.refresh(doc);
         let inst = self.instance.as_mut()?;
-        if self.posed != Some(time.to_bits()) {
-            inst.seek(None, time);
-            self.posed = Some(time.to_bits());
+        if self.posed != Some(pose.key()) {
+            inst.seek(pose.animation, pose.time);
+            self.posed = Some(pose.key());
         }
         Some(inst)
     }
@@ -65,20 +108,23 @@ impl Preview {
                 height,
                 fit: Fit::Contain,
             };
-            self.instance = Instance::new(file, None, None).ok();
+            self.instance = Instance::new(file.clone(), None, None).ok();
+            self.file = Some(file);
             self.posed = None;
             self.dirty = false;
         }
     }
 
-    /// Replaces `out` with the draw list at `time`; empty without a drawable artboard.
-    pub(crate) fn draw(&mut self, doc: &Document, time: f32, out: &mut Encoder) {
+    /// Replaces `out` with the draw list at `pose`; empty without a drawable artboard.
+    /// The first draw after a rebuild defines every path and image; later ones send
+    /// only what changed (Call 2).
+    // ponytail: images are resent only after a rebuild (every document change); upgrade
+    // path = keep `images_sent` across rebuilds when the asset list is unchanged.
+    pub(crate) fn draw(&mut self, doc: &Document, pose: Pose, out: &mut Encoder) {
         out.clear();
         self.refresh(doc);
         let view = self.view;
-        if let Some(inst) = self.instance(doc, time) {
-            // Resend every DEFINE_PATH (without regenerating the cache) so each list stands alone.
-            inst.invalidate_paths();
+        if let Some(inst) = self.instance(doc, pose) {
             inst.draw(view, out);
         }
     }

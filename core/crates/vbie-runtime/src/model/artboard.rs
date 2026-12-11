@@ -6,6 +6,8 @@ use crate::animation::KeyedProperty;
 use crate::build::slots::Slots;
 
 pub(crate) struct AnimationDef {
+    /// The Animation object id.
+    pub id: u32,
     pub duration: f32,
     pub loop_mode: LoopMode,
     pub speed: f32,

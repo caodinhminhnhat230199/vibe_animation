@@ -45,6 +45,13 @@ impl File {
         self.rejected_images
     }
 
+    /// Index in `artboard`'s animations (what `Instance::seek` takes) of the
+    /// Animation object `id`; `None` when that artboard does not own it.
+    pub fn animation_index(&self, artboard: usize, id: u32) -> Option<usize> {
+        let anims = &self.artboards.get(artboard)?.animations;
+        anims.iter().position(|a| a.id == id)
+    }
+
     pub fn artboard_names(&self) -> Vec<&str> {
         self.artboards.iter().map(|a| a.name.as_str()).collect()
     }

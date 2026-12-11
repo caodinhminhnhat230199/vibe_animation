@@ -5,7 +5,7 @@ use crate::command::resolve;
 use crate::edit::{Undo, apply, revert_step};
 use crate::history::{History, Transaction};
 use crate::io::read_block;
-use crate::preview::Preview;
+use crate::preview::{Pose, Preview};
 use crate::query::{Query, first_artboard, run};
 use crate::svg::{ImportReport, svg_commands};
 use crate::{Command, EditDocument, EditError, compound, transform};
@@ -130,7 +130,7 @@ impl Editor {
             if !records.is_empty() {
                 self.preview.mark_dirty(); // earlier commands of this batch moved things
             }
-            let inst = self.preview.instance(self.doc.document(), 0.0);
+            let inst = self.preview.instance(self.doc.document(), Pose::BASE);
             nodes = inst.map(|i| i.nodes()).unwrap_or_default();
         }
         if let Command::Transform { ids, matrix } = cmd {
@@ -238,11 +238,14 @@ impl Editor {
         self.clip_source = source.to_owned();
     }
 
-    /// Draws the first artboard at `time` in artboard units; returns `draw_list().len()`
-    /// (0 without a drawable artboard).
-    pub fn draw(&mut self, time: f32) -> usize {
-        self.preview.draw(self.doc.document(), time, &mut self.out);
-        self.out.as_bytes().len()
+    /// Draws the first artboard in artboard units at `time` of the Animation object
+    /// `animation`, or at its base values for `None` (Call 1); returns
+    /// `draw_list().len()` (0 without a drawable artboard). The first list after a
+    /// document change stands alone; later ones carry only updates (Call 2).
+    pub fn draw(&mut self, animation: Option<u32>, time: f32) -> Result<usize, EditError> {
+        let pose = self.preview.pose(&self.doc, animation, time)?;
+        self.preview.draw(self.doc.document(), pose, &mut self.out);
+        Ok(self.out.as_bytes().len())
     }
 
     pub fn draw_list(&self) -> &[u8] {

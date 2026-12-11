@@ -65,12 +65,16 @@ fn find(node: &Value, id: u64) -> Option<&Value> {
 fn draw_matches_the_runtime_golden() {
     for name in ["bounce", "shapes", "images"] {
         let mut e = open(name);
-        let n = e.draw(0.0);
+        let n = e.draw(None, 0.0).unwrap();
         assert_eq!(n, e.draw_list().len());
         assert_eq!(e.draw_list(), golden(name), "{name}");
-        // A second draw of the same pose still stands alone.
-        e.draw(0.0);
-        assert_eq!(e.draw_list(), golden(name), "{name} again");
+        // A second draw of the same pose sends no path or image again.
+        e.draw(None, 0.0).unwrap();
+        let resent =
+            |c: &Command| !matches!(c, Command::DefinePath { .. } | Command::DefineImage { .. });
+        let mut want = decode(&golden(name)).unwrap();
+        want.retain(resent);
+        assert_eq!(decode(e.draw_list()).unwrap(), want, "{name} again");
     }
 }
 
@@ -79,7 +83,7 @@ fn draw_follows_edits_and_undo() {
     let mut e = open("bounce");
     e.apply(&parse_commands(r#"[{"op":"set","id":2,"key":"x","value":120}]"#).unwrap())
         .unwrap();
-    e.draw(0.0);
+    e.draw(None, 0.0).unwrap();
     let tx = decode(e.draw_list())
         .unwrap()
         .into_iter()
@@ -90,7 +94,7 @@ fn draw_follows_edits_and_undo() {
         .nth(1);
     assert_eq!(tx, Some(120.0));
     e.undo().unwrap();
-    e.draw(0.0);
+    e.draw(None, 0.0).unwrap();
     assert_eq!(e.draw_list(), golden("bounce"));
 }
 
@@ -231,7 +235,7 @@ fn no_artboard_draws_nothing_and_queries_are_empty() {
     let anim = br#"{"format":"vbie","version":{"major":1,"minor":0},"objects":[
         {"type":"Animation","id":1,"name":"A","duration":1}]}"#;
     let mut e = Editor::open(anim).unwrap();
-    assert_eq!(e.draw(0.0), 0);
+    assert_eq!(e.draw(None, 0.0), Ok(0));
     assert!(e.draw_list().is_empty());
     for query in [
         r#"{"query":"tree"}"#,
@@ -249,7 +253,7 @@ fn no_artboard_draws_nothing_and_queries_are_empty() {
     let zero = br#"{"format":"vbie","version":{"major":1,"minor":0},"objects":[
         {"type":"Artboard","id":1,"name":"Z","width":0,"height":0}]}"#;
     let mut z = Editor::open(zero).unwrap();
-    assert_eq!(z.draw(0.0), 0);
+    assert_eq!(z.draw(None, 0.0), Ok(0));
     assert_eq!(q(&mut z, r#"{"query":"tree"}"#)["name"], "Z");
 }
 

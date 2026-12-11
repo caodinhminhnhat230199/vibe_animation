@@ -5,25 +5,34 @@ use crate::command::existing;
 use crate::doc::float_or_default as float;
 use crate::geom::{contains, distance, flatten, path_aabb};
 use crate::preview::Preview;
+use crate::props::props_of;
 use crate::{EditDocument, EditError};
 use serde::Deserialize;
-use serde_json::{Map, Value as Json, json};
+use serde_json::{Value as Json, json};
 use std::collections::{HashMap, HashSet};
 use vbie_draw::{FillRule, Mat2D};
 use vbie_format::{Object, Value, value_to_json};
 use vbie_runtime::NodeView;
-use vbie_schema::{DefaultValue, PROPS, PropDef, prop_def, props, type_def, types};
+use vbie_schema::{DefaultValue, PropDef, prop_def, props, type_def, types};
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "query", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Query {
     Tree,
     Artboard,
+    // Geometry and props queries take an optional pose: `animation` (an Animation id)
+    // and `time`, ignored without `animation` (Call 1).
     Props {
         ids: Vec<u32>,
+        #[serde(default)]
+        animation: Option<u32>,
+        #[serde(default)]
+        time: f32,
     },
     Bounds {
         ids: Vec<u32>,
+        #[serde(default)]
+        animation: Option<u32>,
         #[serde(default)]
         time: f32,
     },
@@ -31,12 +40,16 @@ pub enum Query {
         x: f32,
         y: f32,
         #[serde(default)]
+        animation: Option<u32>,
+        #[serde(default)]
         time: f32,
         #[serde(default)]
         tolerance: f32,
     },
     InRect {
         rect: [f32; 4],
+        #[serde(default)]
+        animation: Option<u32>,
         #[serde(default)]
         time: f32,
     },
@@ -47,17 +60,57 @@ pub enum Query {
     /// A Shape's geometry, paints and effects (Call 11).
     Shape {
         id: u32,
+        #[serde(default)]
+        animation: Option<u32>,
+        #[serde(default)]
+        time: f32,
     },
     /// A Shape's world matrix and PointsPaths.
     Path {
         id: u32,
+        #[serde(default)]
+        animation: Option<u32>,
+        #[serde(default)]
+        time: f32,
     },
     /// The artboard rect, then the AABB of each top-level node not in or above `exclude`.
     SnapTargets {
         exclude: Vec<u32>,
         #[serde(default)]
+        animation: Option<u32>,
+        #[serde(default)]
         time: f32,
     },
+}
+
+impl Query {
+    /// The pose the query asks for (Call 1); the base pose for the others (`copy` too).
+    fn pose(&self) -> (Option<u32>, f32) {
+        match *self {
+            Query::Props {
+                animation, time, ..
+            }
+            | Query::Bounds {
+                animation, time, ..
+            }
+            | Query::HitTest {
+                animation, time, ..
+            }
+            | Query::InRect {
+                animation, time, ..
+            }
+            | Query::Shape {
+                animation, time, ..
+            }
+            | Query::Path {
+                animation, time, ..
+            }
+            | Query::SnapTargets {
+                animation, time, ..
+            } => (animation, time),
+            _ => (None, 0.0),
+        }
+    }
 }
 
 pub fn parse_query(json: &str) -> Result<Query, EditError> {
@@ -74,58 +127,65 @@ pub(crate) fn run(
     clip_source: &str,
 ) -> Result<Json, EditError> {
     let d = doc.document();
+    let (animation, time) = q.pose();
+    let pose = preview.pose(doc, animation, time)?;
     Ok(match q {
         Query::Tree => first_artboard(doc).map_or(Json::Null, |b| tree(&children(doc), b, 0)),
         Query::Artboard => first_artboard(doc).map_or(Json::Null, |b| {
             json!({"id": b.id(), "name": name(b), "width": float(b, props::WIDTH),
                 "height": float(b, props::HEIGHT)})
         }),
-        Query::Props { ids } => props_of(doc, ids)?,
-        Query::Bounds { ids, time } => {
+        Query::Props { ids, .. } => {
+            let inst = animation.and_then(|_| preview.instance(d, pose));
+            props_of(doc, ids, animation, inst.as_deref())?
+        }
+        Query::Bounds { ids, .. } => {
             for &id in ids {
                 existing(doc, id)?;
             }
             let set: HashSet<u32> = ids.iter().copied().collect();
-            preview.instance(d, *time).map_or(Json::Null, |inst| {
+            preview.instance(d, pose).map_or(Json::Null, |inst| {
                 bounds(doc, &inst.nodes(), &set, (ids.len() == 1).then(|| ids[0]))
             })
         }
         Query::HitTest {
-            x,
-            y,
-            time,
-            tolerance,
+            x, y, tolerance, ..
         } => {
             let [_, _, w, h] = first_artboard(doc).map_or([0.0; 4], board_box);
             let inside = (0.0..=w).contains(x) && (0.0..=h).contains(y);
-            match preview.instance(d, *time) {
+            match preview.instance(d, pose) {
                 Some(inst) if inside => {
                     hit(doc, &inst.nodes(), [*x, *y], *tolerance).map_or(Json::Null, |c| json!(c))
                 }
                 _ => Json::Null,
             }
         }
-        Query::InRect { rect, time } => {
+        Query::InRect { rect, .. } => {
             let board = first_artboard(doc);
-            match (board, preview.instance(d, *time)) {
+            match (board, preview.instance(d, pose)) {
                 (Some(b), Some(inst)) => json!(in_rect(doc, &inst.nodes(), b, *rect)),
                 _ => json!([]),
             }
         }
-        Query::Shape { id } => {
-            let nodes = preview.instance(d, 0.0).map(|i| i.nodes());
-            crate::inspect::shape(doc, &nodes.unwrap_or_default(), *id)?
+        Query::Shape { id, .. } => {
+            let inst = preview.instance(d, pose).map(|i| &*i);
+            let nodes = inst.map(|i| i.nodes()).unwrap_or_default();
+            // Floats and colors are reported posed only at an animation's pose.
+            let posed = inst.filter(|_| animation.is_some());
+            crate::inspect::shape(doc, &nodes, *id, posed)?
         }
-        Query::Path { id } => {
-            let nodes = preview.instance(d, 0.0).map(|i| i.nodes());
-            crate::inspect::path(doc, &nodes.unwrap_or_default(), *id)?
+        Query::Path { id, .. } => {
+            let inst = preview.instance(d, pose).map(|i| &*i);
+            let nodes = inst.map(|i| i.nodes()).unwrap_or_default();
+            let posed = inst.filter(|_| animation.is_some());
+            crate::inspect::path(doc, &nodes, *id, posed)?
         }
-        Query::SnapTargets { exclude, time } => {
-            let nodes = preview.instance(d, *time).map(|i| i.nodes());
+        Query::SnapTargets { exclude, .. } => {
+            let nodes = preview.instance(d, pose).map(|i| i.nodes());
             crate::inspect::snap_targets(doc, &nodes.unwrap_or_default(), exclude)
         }
         Query::Copy { ids } => {
-            let nodes = preview.instance(d, 0.0).map(|i| i.nodes());
+            let nodes = preview.instance(d, pose).map(|i| i.nodes());
             let objects = crate::clip::copy(doc, &nodes.unwrap_or_default(), ids, true)?;
             json!({"vbie": "nodes", "version": 1, "source": clip_source, "objects": objects})
         }
@@ -185,7 +245,7 @@ fn default_value(def: &PropDef) -> Option<Value> {
     })
 }
 
-fn to_json(def: &PropDef, v: &Value) -> Json {
+pub(crate) fn to_json(def: &PropDef, v: &Value) -> Json {
     serde_json::from_str(&value_to_json(def, v)).unwrap_or_default()
 }
 
@@ -198,47 +258,6 @@ pub(crate) fn value_json(o: &Object, key: u16) -> Json {
         .cloned()
         .or_else(|| default_value(def))
         .map_or(Json::Null, |v| to_json(def, &v))
-}
-
-fn props_of(doc: &EditDocument, ids: &[u32]) -> Result<Json, EditError> {
-    let objs: Vec<&Object> = ids
-        .iter()
-        .map(|&id| existing(doc, id))
-        .collect::<Result<_, _>>()?;
-    let keyed: HashSet<(u32, u32)> = doc
-        .document()
-        .objects
-        .iter()
-        .filter(|o| o.type_key == types::KEYED_PROPERTY)
-        .filter_map(|o| match o.get(props::PROPERTY) {
-            Some(Value::Uint(p)) => Some((o.reference(props::OBJECT_ID)?, *p)),
-            _ => None,
-        })
-        .collect();
-    let mut out = Map::new();
-    let Some(first) = objs.first() else {
-        return Ok(Json::Object(out));
-    };
-    let owned = |d: &&PropDef| objs.iter().all(|o| d.owned_by(o.type_key));
-    for def in PROPS.iter().filter(owned) {
-        if def.key == props::ID || def.key == props::PARENT_ID {
-            continue;
-        }
-        let value_of = |o: &Object| o.get(def.key).cloned().or_else(|| default_value(def));
-        let value = value_of(first);
-        let mixed = objs.iter().any(|o| value_of(o) != value);
-        let value = match value {
-            Some(v) if !mixed => to_json(def, &v),
-            _ => Json::Null,
-        };
-        let key = u32::from(def.key);
-        let animated = objs.iter().any(|o| keyed.contains(&(o.id(), key)));
-        out.insert(
-            def.name.to_owned(),
-            json!({"value": value, "mixed": mixed, "animated": animated}),
-        );
-    }
-    Ok(Json::Object(out))
 }
 
 /// `[leaf, …, top-level]` up to (excluding) the artboard.

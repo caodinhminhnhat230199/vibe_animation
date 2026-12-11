@@ -14,6 +14,7 @@ mod inspect;
 mod io;
 mod place;
 mod preview;
+mod props;
 mod query;
 mod size;
 mod structure;

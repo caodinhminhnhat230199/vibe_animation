@@ -53,6 +53,7 @@ pub(crate) fn add_animations(objs: &[Object], boards: &mut [ArtboardDef]) {
         anims.push((
             None,
             AnimationDef {
+                id: o.id(),
                 duration: o.float(props::DURATION),
                 loop_mode: LoopMode::from_u32(o.uint(props::LOOP)).unwrap_or(LoopMode::OneShot),
                 speed: o.float(props::SPEED),

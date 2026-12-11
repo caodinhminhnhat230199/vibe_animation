@@ -129,7 +129,10 @@ impl Instance {
 
     /// Poses the artboard at `time` (clamped to the animation, NaN = 0) of
     /// `animation`, or at the base values for `None`. `false`, with nothing
-    /// changed, when the index is out of range.
+    /// changed, when the index is out of range. Within the current animation
+    /// the next `draw` sends only the paths that changed (`UPDATE_PATH`);
+    /// another animation rebuilds the path cache, so it resends every
+    /// `DEFINE_PATH`. Images are never resent.
     pub fn seek(&mut self, animation: Option<usize>, time: f32) -> bool {
         let board = &self.file.artboards[self.artboard];
         if animation.is_some_and(|a| a >= board.animations.len()) {
@@ -137,18 +140,29 @@ impl Instance {
         }
         self.floats.clone_from(&board.slots.floats);
         self.colors.clone_from(&board.slots.colors);
-        self.animation = animation;
         self.player = animation.map(|a| {
             let d = &board.animations[a];
             let mut p = AnimationPlayer::new(d.duration, d.loop_mode);
             p.seek(time);
             p
         });
-        let props = animation.map_or(&[][..], |a| &board.animations[a].props);
-        self.paths = PathCache::new(&board.paths, &self.floats, props);
-        self.images_sent = false;
+        if animation != self.animation {
+            let props = animation.map_or(&[][..], |a| &board.animations[a].props);
+            self.paths = PathCache::new(&board.paths, &self.floats, props);
+            self.animation = animation;
+        }
         self.apply_animation();
         true
+    }
+
+    /// The posed value of property `key` of object `id`, when the model reads
+    /// it (a float or color slot); `None` otherwise.
+    pub fn value(&self, id: u32, key: u16) -> Option<KeyValue> {
+        let slots = &self.file.artboards[self.artboard].slots;
+        Some(match slots.target(id, u32::from(key))? {
+            Target::Float(i) => KeyValue::Float(self.floats[i]),
+            Target::Color(i) => KeyValue::Color(self.colors[i]),
+        })
     }
 
     /// Group, Shape and Image nodes in draw order (depth-first, file order).

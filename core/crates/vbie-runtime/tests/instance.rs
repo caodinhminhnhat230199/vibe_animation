@@ -278,9 +278,12 @@ fn seek_matches_advance() {
     let mut i = instance();
     assert!(i.seek(Some(0), 0.5));
     assert_eq!(draw_bytes(&mut i), golden("t0500"));
+    // A seek within the animation sends updates only; invalidate for a standalone list.
     assert!(i.seek(Some(0), 5.0));
+    i.invalidate_paths();
     assert_eq!(draw_bytes(&mut i), golden("t1000"));
     assert!(i.seek(Some(0), f32::NAN));
+    i.invalidate_paths();
     assert_eq!(draw_bytes(&mut i), golden("t0000"));
     assert!(!i.seek(Some(1), 0.0));
 }

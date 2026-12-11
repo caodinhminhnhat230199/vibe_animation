@@ -109,7 +109,7 @@ impl WasmEditor {
 
     /// Encodes the frame and returns its length in bytes.
     pub fn draw(&mut self, time: f32) -> usize {
-        self.0.draw(time)
+        self.0.draw(None, time).unwrap_or_default()
     }
 
     /// Address of the draw list in WASM linear memory. Valid only until the next call into
