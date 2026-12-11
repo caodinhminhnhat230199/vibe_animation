@@ -79,7 +79,7 @@ export type ErrorCode =
   | 'invalid' | 'badFile' | 'badEditorBlock';
 
 export class EditorError extends Error {
-  constructor(readonly code: ErrorCode | (string & {}), message: string) {
+  constructor(readonly code: ErrorCode, message: string) {
     super(message);
     this.name = 'EditorError';
   }

@@ -143,7 +143,7 @@ describe('SelectTool', () => {
   it('a_rejected_nudge_reports_in_the_status', () => {
     const t = setup([2]);
     t.fake.apply = () => {
-      throw new EditorError('notFound', 'gone');
+      throw new EditorError('unknownId', 'gone');
     };
     expect(t.tool.key(key('ArrowRight'))).toBe(true);
     expect(t.ui.get().status).toBe('gone');

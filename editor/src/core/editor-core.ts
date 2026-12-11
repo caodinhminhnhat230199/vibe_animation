@@ -1,6 +1,6 @@
 import init, { command_schema, WasmEditor, type InitInput, type InitOutput } from '../wasm/vbie_editor_wasm.js';
 import {
-  EditorError,
+  EditorError, type ErrorCode,
   type AnimationInfo, type ArtboardInfo, type Bounds, type Clip, type Command, type EditorBlock, type ImportReport, type PathInfo,
   type Pose, type PropInfo, type Pt2, type Rect, type ShapeInfo, type TreeNode,
 } from './types';
@@ -16,7 +16,7 @@ function rethrow(e: unknown): never {
     throw e;
   }
   if (typeof j === 'object' && j !== null && 'code' in j && 'message' in j) {
-    throw new EditorError(String(j.code), String(j.message));
+    throw new EditorError(String(j.code) as ErrorCode, String(j.message));
   }
   throw e;
 }
@@ -50,8 +50,12 @@ export class EditorCore {
   /** Draws and queries read this pose; with one, `apply` keys at it. Null = base values (Design mode). */
   get pose(): Pose | null { return this.#pose; }
 
-  /** A change notifies subscribers (redraw, panels re-query); an equal pose does nothing. */
+  /**
+   * A change notifies subscribers (redraw, panels re-query); an equal pose does nothing. A non-finite time throws.
+   * The core drops the pose (null) when its animation leaves the document (undo, delete, rollback, open).
+   */
   setPose(p: Pose | null): void {
+    if (p && !Number.isFinite(p.time)) throw new RangeError(`pose time ${p.time} is not finite`);
     const q = this.#pose;
     if (p === q || (p && q && p.animation === q.animation && p.time === q.time)) return;
     this.#pose = p && { animation: p.animation, time: p.time };
@@ -75,6 +79,11 @@ export class EditorCore {
     const r = this.wasm.revision();
     if (r === this.lastWasmRevision) return;
     this.lastWasmRevision = r;
+    // ponytail: one animations query per revision while posed; an id-only query if it ever shows in profiles.
+    const p = this.#pose;
+    if (p && !(JSON.parse(this.wasm.query('{"query":"animations"}')) as { id: number }[]).some((a) => a.id === p.animation)) {
+      this.#pose = null; // before the bump: one notification
+    }
     this.bump();
   }
 
@@ -96,12 +105,16 @@ export class EditorCore {
     this.wasm = fresh;
     this.lastWasmRevision = fresh.revision();
     this.#generation++;
+    this.#pose = null;
     this.bump();
   }
 
   open(bytes: Uint8Array): void { this.replace(() => WasmEditor.open(bytes)); }
 
-  /** With a pose, a non-empty batch goes as one `keyed` command (Animate mode keys at the playhead). */
+  /**
+   * With a pose, a non-empty batch goes as one `keyed` command (Animate mode keys at the playhead).
+   * Callers never send `keyed` themselves while a pose is set: it would nest, and keyed commands cannot nest.
+   */
   apply(cmds: Command[]): number[] {
     const p = this.#pose;
     const batch: Command[] = p && cmds.length > 0 ? [{ op: 'keyed', animationId: p.animation, time: p.time, commands: cmds }] : cmds;

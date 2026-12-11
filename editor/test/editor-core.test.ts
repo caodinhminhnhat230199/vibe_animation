@@ -158,6 +158,40 @@ describe.skipIf(!built && !process.env.CI)('EditorCore', () => {
     expect(core.props([2]).x.value).toBe(100);
   });
 
+  it('pose_is_dropped_when_its_animation_goes', () => {
+    core.open(bounce());
+    const [anim] = core.apply([{ op: 'addAnimation', duration: 1 }]);
+    core.setPose({ animation: anim, time: 0.5 });
+    let n = 0;
+    core.subscribe(() => n++);
+    expect(core.undo()).toBe(true);
+    expect([core.pose, n]).toEqual([null, 1]);
+    expect(core.drawList().length).toBeGreaterThan(0);
+    expect(core.props([2]).x.value).toBe(100);
+    core.setPose({ animation: 6, time: 0.5 });
+    core.open(bounce());
+    expect(core.pose).toBeNull();
+  });
+
+  it('pose_contract', () => {
+    core.open(bounce());
+    const wasm = (core as unknown as { wasm: { query: (q: string) => string } }).wasm;
+    const sent = vi.spyOn(wasm, 'query');
+    core.props([2]);
+    expect(sent.mock.calls[0][0]).not.toContain('animation');
+    const base = core.copy([2]);
+    core.setPose({ animation: 6, time: 0.5 });
+    expect(core.copy([2])).toEqual(base);
+    const rev = core.revision;
+    expect(core.apply([])).toEqual([]);
+    expect([core.revision, core.canUndo]).toEqual([rev, false]);
+    core.apply([{ op: 'set', id: 2, key: 'x', value: 150 }, { op: 'set', id: 2, key: 'opacity', value: 0.5 }]);
+    expect(core.animations()[0].properties).toHaveLength(4);
+    expect(core.undo()).toBe(true);
+    expect([core.canUndo, core.animations()[0].properties.length]).toEqual([false, 2]);
+    expect(() => core.setPose({ animation: 6, time: NaN })).toThrow(RangeError);
+  });
+
   it('ai_bridge', () => {
     core.open(bounce());
     expect([...core.renderFrame(200, 200, { animation: 6, time: 0.5 }).slice(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);

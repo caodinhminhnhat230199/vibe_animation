@@ -66,7 +66,7 @@ describe('LiveEdit', () => {
     const ok: Command[] = [{ op: 'delete', id: 1 }];
     const bad: Command[] = [{ op: 'delete', id: 2 }];
     core.apply = (...args: Command[][]) => {
-      if (args[0] === bad) throw new EditorError('notFound', 'x');
+      if (args[0] === bad) throw new EditorError('unknownId', 'x');
       calls.push('apply');
       return [];
     };
