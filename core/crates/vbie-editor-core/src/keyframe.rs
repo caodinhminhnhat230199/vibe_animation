@@ -17,6 +17,11 @@ use vbie_schema::{Kind, prop_def, props, type_def, types};
 /// Two keyframe times closer than this are the same time (s), far below a 60 fps frame.
 pub(crate) const KEY_EPSILON: f32 = 1e-4;
 
+/// `a` and `b` are the same keyframe time (Call 5).
+pub(crate) fn same_time(a: f32, b: f32) -> bool {
+    (a - b).abs() <= KEY_EPSILON
+}
+
 /// How the segment that starts at a keyframe eases; `linear` = no `interp`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
@@ -261,7 +266,7 @@ pub(crate) fn set_keyframe(
     });
     let at = |k: &u32| {
         doc.get(*k)
-            .is_some_and(|o| is_keyframe(o) && (float(o, props::TIME) - time).abs() <= KEY_EPSILON)
+            .is_some_and(|o| is_keyframe(o) && same_time(float(o, props::TIME), time))
     };
     if let Some(kf) = keyed.and_then(|kp| doc.children(Some(kp)).into_iter().find(at)) {
         let set = Command::Set {

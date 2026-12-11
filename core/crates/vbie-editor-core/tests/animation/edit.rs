@@ -128,3 +128,90 @@ fn set_interpolation_replaces_per_keyframe() {
         "notKeyframe"
     );
 }
+
+#[test]
+fn move_keyframe_edge_cases() {
+    let mv = |ids: Value, delta: f64| json!({"op": "moveKeyframe", "ids": ids, "delta": delta});
+    // An unmoved key within KEY_EPSILON of the destination is replaced.
+    let mut e = open("bounce");
+    ok(&mut e, mv(json!([10]), -0.99995));
+    assert_eq!(ids(&e), [1, 2, 3, 4, 5, 6, 8, 10, 11, 12, 13]);
+    let y = frames(&keyed(&animations(&mut e), 6, 2, "y"));
+    assert_eq!(y.len(), 1);
+    assert_eq!(y[0].0, 10);
+    assert!((y[0].1 - 0.00005).abs() < 1e-6);
+
+    // A moved key landing on another moved key's original time keeps both.
+    let mut e = open("bounce");
+    let k = json!({"op": "setKeyframe", "animationId": 6, "id": 2, "key": "y", "time": 0.5, "value": 1});
+    assert_eq!(ok(&mut e, k), [14]);
+    ok(&mut e, mv(json!([9, 14]), 0.5));
+    let y = frames(&keyed(&animations(&mut e), 6, 2, "y"));
+    assert_eq!(y, [(9, 0.5), (14, 1.0)]);
+    assert!(!ids(&e).contains(&10));
+
+    // Repeated ids move once.
+    let mut e = open("bounce");
+    ok(&mut e, mv(json!([9, 9]), 0.25));
+    assert_eq!(time(&e, 9), "time: Float(0.25)");
+}
+
+#[test]
+fn set_interpolation_parameters_and_sharing() {
+    let set =
+        |ids: Value, i: Value| json!({"op": "setInterpolation", "ids": ids, "interpolation": i});
+    let mut e = open("bounce");
+    let bad = json!({"type": "cubic", "x1": 0.4, "y1": 1e39, "x2": 0.6, "y2": 1});
+    let out = err(&mut e, set(json!([9]), bad));
+    assert_eq!(out.code(), "nonFinite");
+    assert_eq!(out.to_string(), r#"property "y1" must be a finite number"#);
+
+    let elastic = json!({"type": "elastic", "period": 0.5, "easing": "easeIn"});
+    ok(&mut e, set(json!([10]), elastic));
+    let want = ["easing: Enum(0)", "id: Id(14)", "period: Float(0.5)"];
+    assert_eq!(
+        stored(&e, 14),
+        ("ElasticInterpolator", want.map(String::from).to_vec())
+    );
+    let spring = json!({"type": "spring", "mass": 2, "stiffness": 50, "damping": 4});
+    ok(&mut e, set(json!([10]), spring));
+    let want = [
+        "damping: Float(4.0)",
+        "id: Id(15)",
+        "mass: Float(2.0)",
+        "stiffness: Float(50.0)",
+    ];
+    assert_eq!(
+        stored(&e, 15),
+        ("SpringInterpolator", want.map(String::from).to_vec())
+    );
+
+    // Repeated ids get one interpolator.
+    ok(&mut e, set(json!([12, 12]), json!({"type": "hold"})));
+    assert_eq!(interp_refs(&e, 16), 1);
+    assert!(!ids(&e).contains(&17));
+
+    // An interpolator another keyframe still references survives.
+    let mut e = open("bounce");
+    ok(
+        &mut e,
+        json!({"op": "set", "id": 12, "key": "interp", "value": 7}),
+    );
+    ok(&mut e, set(json!([9]), json!({"type": "hold"})));
+    assert!(ids(&e).contains(&7));
+    assert_eq!(interp_refs(&e, 7), 1);
+}
+
+#[test]
+fn empty_ids_make_no_undo_step() {
+    let mut e = open("bounce");
+    for cmd in [
+        json!({"op": "moveKeyframe", "ids": [], "delta": 0.5}),
+        json!({"op": "setInterpolation", "ids": [], "interpolation": {"type": "hold"}}),
+    ] {
+        let created = e.apply(&parse_commands(&json!([cmd]).to_string()).unwrap());
+        assert!(created.unwrap().is_empty());
+        assert!(!e.can_undo());
+        assert_eq!(e.revision(), 0);
+    }
+}

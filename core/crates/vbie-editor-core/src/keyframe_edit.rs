@@ -5,8 +5,8 @@ use crate::command::{Command, Key, existing};
 use crate::compound::Expansion;
 use crate::doc::float_or_default as float;
 use crate::keyframe::{
-    Interpolation, KEY_EPSILON, clamp_time, create, delete_all, delete_keyframe, finite,
-    freed_interpolators, is_keyframe,
+    Interpolation, clamp_time, create, delete_all, delete_keyframe, finite, freed_interpolators,
+    is_keyframe, same_time,
 };
 use crate::{EditDocument, EditError};
 use serde_json::{Map, Value as Json, json};
@@ -24,10 +24,6 @@ fn keyframes(doc: &EditDocument, ids: &[u32]) -> Result<Vec<u32>, EditError> {
         }
     }
     Ok(out)
-}
-
-fn same_time(a: f32, b: f32) -> bool {
-    (a - b).abs() <= KEY_EPSILON
 }
 
 /// Each key's time becomes `clamp(t + delta, 0, duration)`. A key of the same property at
@@ -48,6 +44,8 @@ pub(crate) fn move_keyframe(
         .map(|o| {
             let mut up = doc.ancestors(o.id());
             let animation = up.find(|a| a.type_key == types::ANIMATION);
+            // ponytail: a keyframe with no Animation ancestor (a hand-built file) clamps
+            // to 0 as if its duration were 0; reject it instead if such files show up.
             let duration = animation.map_or(0.0, |a| float(a, props::DURATION));
             let to = clamp_time(duration, float(o, props::TIME) + delta);
             (o.id(), o.parent_id(), to)
@@ -55,9 +53,8 @@ pub(crate) fn move_keyframe(
         .collect();
     let mut doomed = Vec::new();
     for (i, &(id, kp, to)) in dest.iter().enumerate() {
-        let later = dest.iter().skip(i + 1);
-        if later
-            .into_iter()
+        if dest[i + 1..]
+            .iter()
             .any(|&(_, k, t)| k == kp && same_time(t, to))
         {
             doomed.push(id);
