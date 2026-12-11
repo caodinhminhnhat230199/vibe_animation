@@ -1,6 +1,6 @@
 # vbie
 
-Cross-platform animation system (in the spirit of Rive). One shared Rust core computes animation and emits a binary draw list; the Web and Flutter runtimes replay it on their canvas. Status: P2: editor (P2a done: core + shell).
+Cross-platform animation system (in the spirit of Rive). One shared Rust core computes animation and emits a binary draw list; the Web and Flutter runtimes replay it on their canvas. Status: P2: editor (P2a done: core + shell; P2b done: drawing and properties).
 
 Read the ADRs in `docs/adr/` before changing the design.
 

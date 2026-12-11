@@ -138,8 +138,8 @@ Result: `{ "created": [...] }` per Call 3. Unknown fields are rejected (`badComm
 // ShapeInfo — values are stored or registry defaults; colors "#AARRGGBB"; enums by name
 { "box": [x0, y0, x1, y1] | null,                     // geometry bounds in shape-local space
   "geometry": [ { "id": 3, "type": "Rect" } ],        // Rect/Ellipse/Polygon/Star/PointsPath children, file order
-  "fills":   [ { "id": 4, "fillRule": "nonzero", "paint": Paint | null } ],
-  "strokes": [ { "id": 38, "thickness": 6, "cap": "butt", "join": "miter", "miterLimit": 4, "paint": Paint | null,
+  "fills":   [ { "id": 4, "index": 1, "fillRule": "nonzero", "paint": Paint | null } ],   // index: among all the Shape's children
+  "strokes": [ { "id": 38, "index": 2, "thickness": 6, "cap": "butt", "join": "miter", "miterLimit": 4, "paint": Paint | null,
                  "trim": { "id": 7, "start": 0, "end": 0.6, "offset": 0.5, "mode": "sequential" } | null,
                  "dash": { "id": 18, "offset": 0, "segments": [ { "id": 19, "length": 20 } ] } | null } ] }
 // Paint
@@ -199,9 +199,9 @@ export type Command =
   | { op: 'addPath'; parentId: number; vertices: VertexIn[]; closed?: boolean; index?: number }
   | { op: 'place'; ids: number[]; parentId: number; index?: number }
   | { op: 'group'; ids: number[] } | { op: 'ungroup'; ids: number[] } | { op: 'duplicate'; ids: number[] }
-  | { op: 'paste'; parentId: number; objects: NewObject[]; index?: number }
+  | { op: 'paste'; parentId: number; objects: NewObject[]; index?: number; source?: string }   // source: Controller addendum
   | { op: 'setSize'; ids: number[]; width?: number; height?: number };
-export interface Clip { vbie: 'nodes'; version: 1; objects: NewObject[] }
+export interface Clip { vbie: 'nodes'; version: 1; source: string; objects: NewObject[] }
 export interface StopInfo { id: number; position: number; color: string }
 export type PaintInfo =
   | { id: number; type: 'SolidColor'; color: string }
@@ -209,8 +209,8 @@ export type PaintInfo =
   | { id: number; type: 'RadialGradient'; centerX: number; centerY: number; radius: number; stops: StopInfo[] };
 export interface TrimInfo { id: number; start: number; end: number; offset: number; mode: 'sequential' | 'synchronized' }
 export interface DashInfo { id: number; offset: number; segments: { id: number; length: number }[] }
-export interface StrokeInfo { id: number; thickness: number; cap: 'butt' | 'round' | 'square'; join: 'miter' | 'round' | 'bevel'; miterLimit: number; paint: PaintInfo | null; trim: TrimInfo | null; dash: DashInfo | null }
-export interface ShapeInfo { box: [number, number, number, number] | null; geometry: { id: number; type: string }[]; fills: { id: number; fillRule: 'nonzero' | 'evenodd'; paint: PaintInfo | null }[]; strokes: StrokeInfo[] }
+export interface StrokeInfo { id: number; index: number; thickness: number; cap: 'butt' | 'round' | 'square'; join: 'miter' | 'round' | 'bevel'; miterLimit: number; paint: PaintInfo | null; trim: TrimInfo | null; dash: DashInfo | null }
+export interface ShapeInfo { box: [number, number, number, number] | null; geometry: { id: number; type: string }[]; fills: { id: number; index: number; fillRule: 'nonzero' | 'evenodd'; paint: PaintInfo | null }[]; strokes: StrokeInfo[] }
 export interface VertexInfo { id: number; x: number; y: number; inX: number; inY: number; outX: number; outY: number; cubic: boolean }
 export interface PathInfo { world: Matrix | null; paths: { id: number; closed: boolean; vertices: VertexInfo[] }[] }
 export interface ImportReport { width: number; height: number; paths: number; skipped: Record<string, number> }   // T4
@@ -242,17 +242,30 @@ dblclick?(p: PointerIn): void;   // T7
 export function invert(m: Matrix): Matrix | null;        // T7
 export function mapPoint(m: Matrix, p: Pt2): Pt2;       // T7
 export function rotateAbout(c: Pt2, angle: number): Matrix;  // T10, radians, clockwise on screen (positive = our rotation sign)
-// panels/live.ts (T10)
+// core/live.ts (T10 as panels/live.ts; moved and extended in the final fix wave)
 export type Phase = 'preview' | 'commit';
+export function commitOpen(keep?: LiveEdit): void;     // commits every open LiveEdit but `keep` (edit() calls it)
 export class LiveEdit {
   constructor(core: Pick<EditorCore, 'apply' | 'begin' | 'commit' | 'rollback'>);
   readonly open: boolean;
-  change(build: () => Command[], phase: Phase): void;  // preview: [rollback if open]; begin; apply(build()). commit: open ? (rollback; begin; apply(build()); commit) : apply(build())
-  cancel(): void;                                       // rollback if open
+  change(build: () => Command[], phase: Phase): number[];  // preview: [rollback if open]; begin; apply(build()). commit: open ? (rollback; begin; apply(build()); commit) : apply(build())
+  drag(cmds: Command[]): void;                             // tool drags: as preview, but a rejected batch keeps the last valid one
+  commit(): void;                                          // commit if open
+  cancel(): void;                                          // rollback if open
 }
 ```
 
 Colors: accent `#0d99ff`, snap guides `#f24822`, default fill `#FFD9D9D9`, default stroke `#FF000000`.
+
+### Controller addendum
+
+Rulings made during execution; they bind like the contracts above.
+
+- Clip identity (after Task 2): `Editor` has `clip_source: String` (default ""), set via wasm `set_clip_source(s)` / TS `EditorCore.setClipSource(s)`. The editor app calls it with `crypto.randomUUID()` after every open and new document. The `copy` query output includes `"source"`; the `paste` command takes an optional `"source"` (the clip's). `paste` keeps a reference to an object outside the clip only when the clip's `source` is non-empty and equals the editor's `clip_source`; otherwise such references are dangling (optional ones dropped, a required one skips its holder). Pruning runs in O(n) (final fix wave): clip text is untrusted.
+- Copy roots are emitted in document (z) order, not selection order.
+- UI mutations outside tools (after Task 9): every document mutation started from a panel, toolbar button or App shortcut goes through the App-level `edit(run, own?)` helper (`editor/src/app/edit.ts`, `makeEdit(ui, finish)`), which first calls the current tool's `finish()`, then commits every open LiveEdit but `own` (final fix wave), then runs the mutation, and shows an `EditorError` in `ui.status` (other errors rethrow). Live panel edits pass their LiveEdit as `own`.
+- Mixed numeric fields (after Task 10): scrubbing a field whose value is Mixed (`null`) applies a relative delta per object — `onChange(v, phase, { delta })`, the builder sets each id to `clamp(own_i + delta)` read from the start state; typing a value into a Mixed field sets every object to that value. Applies to every later Mixed field (fill/stroke opacity, thickness, trim, dash).
+- Path edit delete (final fix wave): deleting a vertex of a 2-vertex subpath deletes only that PointsPath when the Shape has other subpaths, and the whole Shape only for its last subpath.
 
 ## Review Focus
 

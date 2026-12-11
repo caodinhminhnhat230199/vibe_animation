@@ -8,7 +8,7 @@ Rust workspace. Layers from lowest to highest; a crate may only depend on crates
 3. `vbie-runtime` - scene graph, geometry and path effects, animation, draw-list emitter. Depends on `vbie-draw`, `vbie-format` and `vbie-schema`.
 4. `vbie-raster` - reference renderer: replays a draw list to RGBA with tiny-skia (layers, images via PNG / jpeg-decoder) per the ADR-0004 replay rules; its pixels are the image goldens. Depends on `vbie-draw` only.
 5. `vbie-ffi` / `vbie-wasm` - C ABI and WASM bindings over `vbie-runtime`; `vbie-ffi` also uses `vbie-format` and `vbie-draw`, `vbie-wasm` uses `vbie-draw`. `vbie-ffi` is the only crate allowed `unsafe`.
-6. `vbie-editor-core` - the editor's document, commands, history, queries and SVG import (`svg.rs`, `svg_paint.rs`). Depends on `vbie-format`, `vbie-schema`, `vbie-runtime`, `vbie-draw` and `usvg` (default features off: no text, fonts or svgz); no runtime crate depends on it.
+6. `vbie-editor-core` - the editor's document, commands, history, queries and SVG import (`svg.rs`, `svg_paint.rs`, `svg_bake.rs`). Depends on `vbie-format`, `vbie-schema`, `vbie-runtime`, `vbie-draw` and `usvg` (default features off: no text, fonts or svgz); no runtime crate depends on it.
 7. `vbie-editor-wasm` / `vbie-cli` - wasm-bindgen bindings over `vbie-editor-core` (JSON commands and queries, zero-copy draw list; depends on `vbie-editor-core` only) and the `vbie` command line tool (`validate`, `convert`, `dump`, `render-png` over `vbie-runtime`, `vbie-format`, `vbie-draw`, `vbie-raster`; `import-svg` over `vbie-editor-core`).
 
 ### vbie-editor-core invariants (adding a command)
@@ -19,7 +19,7 @@ Rust workspace. Layers from lowest to highest; a crate may only depend on crates
 - `transform` on an object whose parent is not posed (not in the preview's `nodes()`) leaves it unchanged.
 - `editor/src/core/types.ts` mirrors the Command / Query JSON by hand: change both sides together.
 - Shared helpers live on `EditDocument` (`doc.rs`): `ancestors`, `children`, `float_or_default`; reuse them.
-- Full contracts (Command/Query JSON, errors, APIs): `docs/superpowers/plans/2026-12-09-vbie-p2a-editor-core.md`, sections "Calls" and "Contracts".
+- Full contracts (Command/Query JSON, errors, APIs), sections "Calls" and "Contracts" of `docs/superpowers/plans/2026-12-09-vbie-p2a-editor-core.md` (P2a) and `docs/superpowers/plans/2026-12-10-vbie-p2b-drawing-properties.md` (P2b: nested `create`, `addShape`, `addPath`, `place`, `group`, `ungroup`, `duplicate`, `copy`/`paste`, `setSize`, `shape`/`path`/`snapTargets`, `import_svg`), including its "Controller addendum" (`clip_source`).
 
 `tools/codegen` (`vbie-codegen`) is a build tool outside the layers: it reads `spec/registry.json` and writes `vbie-schema/src/generated.rs` and the TS and Dart schema files. Run it with `cargo run -p vbie-codegen` after every registry edit.
 

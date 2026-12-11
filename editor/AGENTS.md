@@ -6,7 +6,7 @@ Figma-like web editor for `.vbie` files. A thin shell: the document, commands, u
 
 ```
 src/
-  core/      bridge to vbie-editor-wasm (EditorCore: commands, begin/commit, queries, draw)
+  core/      bridge to vbie-editor-wasm (EditorCore: commands, begin/commit, queries, draw) and LiveEdit (live.ts)
   store/     UI store (useSyncExternalStore: tool, selection, camera, ...) - no document data
   viewport/  camera math, Canvas2D replay of the core draw list (@vbie/web Replayer), overlay drawing
   tools/     one pointer state machine per tool
@@ -18,10 +18,21 @@ src/
 ## Rules
 
 - React holds only UI state and read-only snapshots. Tools and panels change the document only through `src/core/`.
-- TS geometry is limited to camera/screen transforms and handle math.
+- TS geometry works on boxes and paths the core returns: camera/screen transforms, handle and vertex math, snapping (`tools/snap.ts`) and paint defaults. Bounds, hit testing and world transforms come from core queries.
 - No state library, router or UI kit. Plain CSS with variables from `src/app/theme.css`.
 - The viewport only marks itself dirty in `subscribe` and redraws on `requestAnimationFrame`: a drag move fires two notifications (rollback, then apply), so never redraw synchronously inside a listener.
 - Pure modules are tested with Vitest; React Testing Library (jsdom) only where a component holds logic.
+
+## Interaction rules
+
+- Every document change from the UI outside the canvas tools (panels, layers, toolbar, shortcuts, clipboard, import) goes through `edit(run, own?)` (`app/edit.ts`). It finishes the active tool and commits every open LiveEdit but `own` before it mutates.
+- A live gesture (field scrub, color drag, tool drag) is one `LiveEdit` (`core/live.ts`): one undo step; Esc or a cancel rolls it back; every exit path (pointer-up, blur, unmount, the next press or key) commits or cancels it. Builders run after the rollback, so they read the start state. Panels share the DesignPanel's one LiveEdit through `liveChange`.
+- Scrubbing a Mixed (`null`) field sends `{ delta }`: each object moves from its own start value. Typing into it sets every object to that value.
+- `Tool.finish()` runs before non-camera shortcuts, on a tool switch or unmount, and inside `edit()`.
+- While a canvas drag is active, the Viewport runs camera shortcuts only and stops clipboard events in the capture phase; a lost pointer-up or a window blur cancels the drag.
+- `ui.editing` (path edit mode) is kept valid in one place: `watchEditing` and `pruneSelection` (`app/selection.ts`).
+- Selects and the color swatch blur after a change, so the next letter key reaches the shortcuts. Typed drafts (NumberField, hex) latch their target on focus: a blur commit goes to what the field showed.
+- A tool's `key()` runs before the shortcuts. Shortcuts, Space panning and the clipboard handlers ignore editable targets (`editable`, `app/dom.ts`).
 
 ## WASM
 
