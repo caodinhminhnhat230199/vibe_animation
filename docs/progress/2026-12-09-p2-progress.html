@@ -112,12 +112,12 @@
 <script>
 // ===== DATA: the controller edits only this block =====
 const DATA = {
-  updated: "2026-12-12 — P2b xong 12/12, đang review tổng P2b; plan P2c đang viết",
+  updated: "2026-12-12 — P2c Task 1",
   kpis: [
-    { v: "75", l: "commit trên feat/p2-editor" },
-    { v: "465", l: "test Rust (tất cả xanh)" },
-    { v: "195", l: "test editor (TS)" },
-    { v: "95,3%", l: "coverage vbie-editor-core" }
+    { v: "85", l: "commit trên feat/p2-editor" },
+    { v: "466", l: "test Rust (tất cả xanh)" },
+    { v: "204", l: "test editor (TS)" },
+    { v: "95,2%", l: "coverage vbie-editor-core" }
   ],
   parts: [
     { key: "P2a", title: "Editor core + khung", desc: "Document + command + undo trong Rust, WASM, khung editor, viewport, chọn và kéo/xoay/scale, mở/lưu/xuất file.",
@@ -150,9 +150,23 @@ const DATA = {
         { n: 12, t: "Editor: Effects (trim, dash), ⌘C/⌘V, import SVG (file, kéo thả, dán từ Figma)", s: "done", note: "Trim/dash; ⌘C/⌘V layer; dán/kéo thả/chọn file SVG kèm thông báo đã import gì. Review bắt ⌘V khi đang kéo và file SVG quá lớn đọc hết vào RAM; đã sửa." }
       ] },
     { key: "P2c", title: "Animation + nền AI", desc: "Danh sách animation, chế độ Animate, timeline keyframe, graph easing, play/scrub, render PNG headless, file mẫu loading/success chạy trên 3 runtime.",
-      tasks: [] }
+      tasks: [
+        { n: 1, t: "Runtime + preview theo thời điểm: Instance::value, draw list chỉ gửi phần thay đổi", s: "doing" },
+        { n: 2, t: "Core: truy vấn animations, addAnimation, deleteAnimation, setKeyframe, deleteKeyframe", s: "todo" },
+        { n: 3, t: "Core: moveKeyframe, setInterpolation (hold/linear/cubic/elastic/spring)", s: "todo" },
+        { n: 4, t: "Core: lệnh keyed — chế độ Animate (sửa = tạo keyframe tại playhead)", s: "todo" },
+        { n: 5, t: "Nền AI: render_frame ra PNG, summary cho LLM, command_schema", s: "todo" },
+        { n: 6, t: "File mẫu loading-success dựng chỉ bằng command, golden trên Rust/Web/Flutter", s: "todo" },
+        { n: 7, t: "Cầu nối WASM/TS, EditorCore giữ playhead", s: "todo" },
+        { n: 8, t: "Nút Design/Animate, viền cam, play/pause (Enter/K), bước frame", s: "todo" },
+        { n: 9, t: "Timeline I: tab animation, duration/loop/speed, thước 60 fps, playhead", s: "todo" },
+        { n: 10, t: "Timeline II: hàng keyframe, chọn/kéo/xoá keyframe", s: "todo" },
+        { n: 11, t: "Graph editor easing: handle bezier, preset, elastic/spring", s: "todo" },
+        { n: 12, t: "Nút ◆ trong Design panel, ADR 0006, chạy thử toàn bộ P2", s: "todo" }
+      ] }
   ],
   log: [
+    { at: "12-09", m: "Review tổng P2b xong + đợt sửa cuối: dán clipboard độc hại không còn treo tab (10k object 80 s → 0,15 s), quy tắc thao tác ghi vào AGENTS.md. Plan P2c (12 task) xong; bắt đầu Task 1." },
     { at: "12-09", m: "P2b Task 12 xong (81d0620, c009eca): effects, clipboard, import SVG trên UI. Cả 12 task P2b xong; đang review tổng P2b và viết plan P2c." },
     { at: "12-09", m: "P2b Task 11 xong (e98bd8f, c0428cd): Fill/Stroke/gradient. Bắt đầu Task 12 — Effects (trim, dash), ⌘C/⌘V, import SVG trên UI." },
     { at: "12-09", m: "P2b Task 10 xong (2d269df, 23209d7): ô số kiểu Figma trong Design panel. Bắt đầu Task 11 — Fill/Stroke, màu, gradient." },
@@ -203,6 +217,7 @@ const DATA = {
     ["Design P2", "../superpowers/specs/2026-12-09-vbie-p2-design.md"],
     ["Plan P2a", "../superpowers/plans/2026-12-09-vbie-p2a-editor-core.md"],
     ["Plan P2b", "../superpowers/plans/2026-12-10-vbie-p2b-drawing-properties.md"],
+    ["Plan P2c", "../superpowers/plans/2026-12-12-vbie-p2c-animation.md"],
     ["Kiến trúc tổng", "../superpowers/specs/2026-11-30-vbie-architecture-design.html"],
     ["Kết quả P1", "2026-12-09-p1-results.html"]
   ]
