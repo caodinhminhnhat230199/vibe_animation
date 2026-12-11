@@ -12,6 +12,7 @@
 html, body, #root { height: 100%; margin: 0; }
 body { background: var(--bg-panel); color: var(--text); font: var(--font); }
 .app { display: grid; height: 100%; grid-template: 40px 1fr / 240px 1fr 240px; grid-template-areas: 'toolbar toolbar toolbar' 'layers canvas design'; }
+.app.animate { grid-template: 40px 1fr 240px / 240px 1fr 240px; grid-template-areas: 'toolbar toolbar toolbar' 'layers canvas design' 'timeline timeline timeline'; }
 .toolbar { grid-area: toolbar; display: flex; align-items: center; gap: 4px; padding: 0 8px; border-bottom: 1px solid var(--border); }
 .toolbar button { background: none; border: 0; border-radius: 4px; color: var(--text); font: inherit; padding: 6px 8px; cursor: pointer; }
 .toolbar button:hover { background: var(--bg-hover); }
@@ -63,3 +64,25 @@ button.chevron.closed::before { content: '▸'; }
 .paint .add-stop { flex: 1 1 100%; text-align: left; }
 .toast { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); max-width: 80%; padding: 8px 12px; border-radius: 6px; background: var(--bg-panel); border: 1px solid var(--border); color: var(--text); box-shadow: 0 2px 8px rgb(0 0 0 / 40%); pointer-events: none; }
 .toast:empty { padding: 0; border: 0; box-shadow: none; }
+.timeline { grid-area: timeline; display: grid; grid-template-columns: 240px 1fr; min-height: 0; border-top: 1px solid var(--border); user-select: none; }
+.timeline:focus { outline: none; }
+.timeline:focus-visible { box-shadow: inset 0 0 0 1px var(--accent); }
+.timeline-side { display: flex; flex-direction: column; gap: 8px; padding: 8px; overflow: auto; border-right: 1px solid var(--border); }
+.timeline-side header { display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
+.timeline button { background: none; border: 0; border-radius: 2px; color: var(--text-dim); font: inherit; padding: 2px 6px; cursor: pointer; }
+.timeline button:hover { background: var(--bg-hover); color: var(--text); }
+.tab { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 2px 2px 2px 8px; border-radius: 2px; cursor: default; }
+.tab:hover { background: var(--bg-hover); }
+.tab[aria-selected='true'] { background: var(--accent); }
+.tab > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab input { flex: 1; min-width: 0; background: var(--bg-canvas); border: 1px solid var(--accent); color: var(--text); font: inherit; padding: 0 2px; }
+.timeline-settings { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: center; }
+.timeline .play { grid-column: 1 / -1; justify-self: start; color: var(--text); }
+.timeline-settings .loop { grid-column: 1 / -1; }
+.timeline-track { position: relative; min-width: 0; overflow: hidden; background: var(--bg-canvas); }
+.ruler { display: block; border-bottom: 1px solid var(--border); cursor: pointer; }
+.ruler line { stroke: var(--border); }
+.ruler .major line { stroke: var(--text-dim); }
+.ruler text { fill: var(--text-dim); font: 10px Inter, system-ui, sans-serif; }
+.playhead { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--animate); pointer-events: none; }
+.playhead::before { content: ''; position: absolute; top: 0; left: -5px; width: 11px; height: 12px; background: var(--animate); clip-path: polygon(0 0, 100% 0, 100% 60%, 50% 100%, 0 60%); }

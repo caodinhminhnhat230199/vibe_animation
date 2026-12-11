@@ -203,6 +203,20 @@ describe.skipIf(!built && !process.env.CI)('App modes', () => {
     }
   });
 
+  it('the_play_button_toggles_after_the_capture_pause', async () => {
+    const { ui } = await mount();
+    const press = (name: string) => {
+      const b = screen.getByRole('button', { name });
+      fireEvent.pointerDown(b);
+      fireEvent.click(b);
+    };
+    press('Play');
+    expect(ui.get().playing).toBe(true);
+    ui.set({ time: 0.4873 });
+    press('Pause'); // the window capture pause must not run first, or the click would play again
+    expect(ui.get()).toMatchObject({ playing: false, time: 29 / 60 });
+  });
+
   it('a_rejected_first_animation_stays_in_design', async () => {
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));

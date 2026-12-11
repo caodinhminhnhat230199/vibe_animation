@@ -6,6 +6,7 @@ import { exportName, FileTooLarge, isAbort, openFile, saveFile, saveName, SOURCE
 import { restoreView } from '../io/view';
 import { DesignPanel } from '../panels/DesignPanel';
 import { LayersPanel } from '../panels/LayersPanel';
+import { Timeline } from '../panels/Timeline.tsx'; // .tsx: timeline.ts would match first on a case-insensitive disk
 import { useStore, type Store } from '../store/store';
 import type { Mode, ToolName, UiState } from '../store/ui';
 import { SelectTool } from '../tools/select';
@@ -14,7 +15,7 @@ import { ShapeTool } from '../tools/shape';
 import type { Tool } from '../tools/tool';
 import { VertexTool } from '../tools/vertex';
 import { Viewport, type Actions } from '../viewport/Viewport';
-import { pause, poseOf, pruneAnimation, stepFrame } from './animate';
+import { pause, poseOf, pruneAnimation, stepFrame, togglePlay } from './animate';
 import { editable } from './dom';
 import { makeEdit, structuralActions } from './edit';
 import { startPlayback } from './playback';
@@ -39,11 +40,7 @@ function playbackActions(ui: Store<UiState>, selected: () => AnimationInfo | und
   };
   const step = (frames: number) => animating((a, s) => ui.set({ time: stepFrame(s.time, frames, a.duration), playing: false }));
   return {
-    // A one-shot at its end restarts from 0.
-    play: animating((a, s) => {
-      if (s.playing) pause(ui, () => [a]);
-      else ui.set({ playing: true, ...(a.loop === 'oneShot' && s.time >= a.duration && { time: 0 }) });
-    }),
+    play: animating((a) => togglePlay(ui, a)),
     prevFrame: step(-1),
     nextFrame: step(1),
   };
@@ -59,6 +56,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   const revision = useSyncExternalStore(subscribe, () => core.revision);
   // ponytail: tree and design props re-queried per revision (twice per drag move); cache in the core if large files lag.
   const tree = useMemo(() => core.tree(), [core, revision]); // revision: re-query on every document change
+  const anims = useMemo(() => core.animations(), [core, revision]);
   const live = useMemo(() => {
     const ids = treeIds(tree);
     return selection.filter((id) => ids.has(id)); // undo may have removed some before the prune
@@ -90,7 +88,10 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   // Any press anywhere pauses first, in the capture phase: a field scrub latches its start value at the paused frame.
   useEffect(() => {
     const ac = new AbortController();
-    window.addEventListener('pointerdown', () => pause(ui, () => core.animations()), { capture: true, signal: ac.signal });
+    // The play button toggles from the state before the press, so this pause skips it.
+    window.addEventListener('pointerdown', (e) => {
+      if (!(e.target instanceof Element && e.target.closest('[data-play]'))) pause(ui, () => core.animations());
+    }, { capture: true, signal: ac.signal });
     return () => ac.abort();
   }, [core, ui]);
   const handle = useRef<FileSystemFileHandle | undefined>(undefined);
@@ -250,7 +251,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   };
 
   return (
-    <div className="app">
+    <div className={mode === 'animate' ? 'app animate' : 'app'}>
       <Toolbar ui={ui} files={files} onMode={onMode} />
       <div className="layers">
         <LayersPanel
@@ -269,6 +270,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
       <div className="design">
         <DesignPanel core={core} selection={live} revision={revision} edit={edit} />
       </div>
+      {mode === 'animate' && <Timeline core={core} ui={ui} edit={edit} anims={anims} />}
     </div>
   );
 }

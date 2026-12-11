@@ -1,0 +1,182 @@
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { FPS, pause, stepFrame, togglePlay } from '../app/animate';
+import { editable } from '../app/dom';
+import type { Edit } from '../app/edit';
+import type { EditorCore } from '../core/editor-core';
+import { LiveEdit, type Phase } from '../core/live';
+import type { AnimationInfo, Command, JsonValue } from '../core/types';
+import { useStore, type Store } from '../store/store';
+import type { UiState } from '../store/ui';
+import { NumberField } from './NumberField';
+import { liveChange, Select } from './PaintSection';
+import { PAD, ticks, timeOf, xOf } from './timeline';
+
+const LOOPS: [string, string][] = [['oneShot', 'One shot'], ['loop', 'Loop'], ['pingPong', 'Ping-pong']];
+const RULER_HEIGHT = 24;
+
+/** The element's content width from a ResizeObserver; 600 px while it reads 0 (jsdom, before layout). */
+function useWidth() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    if (!ref.current) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width || 600] as const;
+}
+
+/** Animation tabs: click selects, double-click renames inline (Enter/blur commits, Esc cancels), × deletes. */
+function Tabs({ anims, current, onSelect, onRename, onDelete }: {
+  anims: AnimationInfo[]; current: number | null;
+  onSelect(a: AnimationInfo): void; onRename(id: number, name: string): void; onDelete(id: number): void;
+}) {
+  const [renaming, setRenaming] = useState<number | null>(null);
+  // Enter and Esc end through blur, so blur is the single commit point; Esc first restores the old name.
+  const key = (name: string, e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Escape') e.currentTarget.value = name;
+    if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur();
+  };
+  const rename = (a: AnimationInfo, value: string) => {
+    setRenaming(null);
+    const name = value.trim();
+    if (name !== '' && name !== a.name) onRename(a.id, name);
+  };
+  return (
+    <div role="tablist" aria-label="Animations" className="tabs">
+      {anims.map((a) => (
+        <div key={a.id} role="tab" aria-selected={a.id === current} className="tab"
+          onClick={() => onSelect(a)} onDoubleClick={() => setRenaming(a.id)}>
+          {renaming === a.id
+            ? (
+              <input
+                aria-label="Animation name" defaultValue={a.name} autoFocus
+                onFocus={(e) => e.currentTarget.select()}
+                onKeyDown={(e) => key(a.name, e)}
+                onBlur={(e) => rename(a, e.currentTarget.value)}
+                onClick={(e) => e.stopPropagation()} // not a tab click
+              />
+            )
+            : <span>{a.name}</span>}
+          <button aria-label={`Delete animation ${a.name}`} onDoubleClick={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation(); // not a tab click
+              onDelete(a.id);
+            }}>×</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The ruler: frame ticks, second labels; a press or drag sets the playhead (snapped), with pointer capture. */
+function Ruler({ duration, scale, width, onTime }: { duration: number; scale: number; width: number; onTime(t: number, start: boolean): void }) {
+  const drag = useRef<number | null>(null);
+  const at = (e: PointerEvent<SVGSVGElement>) => timeOf(e.clientX - e.currentTarget.getBoundingClientRect().left, scale, duration);
+  const end = (e: PointerEvent<SVGSVGElement>) => {
+    if (drag.current === e.pointerId) drag.current = null;
+  };
+  return (
+    <svg
+      aria-label="Ruler" className="ruler" width={width} height={RULER_HEIGHT}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+        drag.current = e.pointerId;
+        onTime(at(e), true);
+      }}
+      onPointerMove={(e) => drag.current === e.pointerId && onTime(at(e), false)}
+      onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}
+    >
+      {ticks(duration, scale).map(({ frame, major }) => {
+        const x = Math.round(xOf(frame / FPS, scale)) + 0.5; // crisp 1 px lines
+        return (
+          <g key={frame} className={major ? 'major' : undefined}>
+            <line x1={x} x2={x} y1={major ? 4 : 16} y2={RULER_HEIGHT} />
+            {major && (x + 24 < width
+              ? <text x={x + 4} y={12}>{frame / FPS}s</text>
+              : <text x={x - 4} y={12} textAnchor="end">{frame / FPS}s</text>)}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+/**
+ * The Animate-mode timeline (Call 10): animation tabs and settings on the left, the ruler and playhead on the right.
+ * Document changes go through `edit` (settings through one LiveEdit, so a scrub is one undo step); the playhead is UI
+ * state only. With the timeline focused, ←/→ step frames and do not reach the canvas shortcuts.
+ */
+export function Timeline({ core, ui, edit, anims }: {
+  core: Pick<EditorCore, 'apply' | 'begin' | 'commit' | 'rollback'>; ui: Store<UiState>; edit: Edit; anims: AnimationInfo[];
+}) {
+  const current = useStore(ui, (s) => s.animation);
+  const time = useStore(ui, (s) => s.time);
+  const playing = useStore(ui, (s) => s.playing);
+  const live = useMemo(() => new LiveEdit(core), [core]);
+  const [track, width] = useWidth();
+  const anim = anims.find((a) => a.id === current);
+  const scale = anim ? (width - 2 * PAD) / anim.duration : 1;
+  const stop = () => pause(ui, () => anims);
+
+  // The playhead stays within the chosen animation; key selection belongs to the previous one.
+  const choose = (id: number, duration: number) => ui.set((s) => ({ animation: id, time: Math.min(s.time, duration), keys: [] }));
+  const add = () => edit(() => {
+    const [id] = core.apply([{ op: 'addAnimation', duration: 1 }]);
+    choose(id, 1);
+  });
+  const change = liveChange(edit, live);
+  const set = (key: string) => (value: JsonValue, phase: Phase = 'commit') =>
+    anim && change((): Command[] => [{ op: 'set', id: anim.id, key, value }], phase);
+  const cancel = () => live.cancel();
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const frames = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!frames || !anim || editable(e.target)) return;
+    e.preventDefault();
+    e.stopPropagation(); // the canvas would nudge the selection too
+    stop();
+    ui.set({ time: stepFrame(ui.get().time, frames, anim.duration) });
+  };
+
+  return (
+    <div className="timeline" tabIndex={0} aria-label="Timeline" onKeyDown={onKey}>
+      <div className="timeline-side">
+        <header>
+          Animations
+          <button aria-label="Add animation" onClick={add}>+</button>
+        </header>
+        <Tabs
+          anims={anims} current={current}
+          onSelect={(a) => choose(a.id, a.duration)}
+          onRename={(id, value) => edit(() => core.apply([{ op: 'set', id, key: 'name', value }]))}
+          onDelete={(id) => edit(() => core.apply([{ op: 'deleteAnimation', id }]))}
+        />
+        {anim && (
+          <div className="timeline-settings">
+            {/* App's capture-phase pause skips [data-play]: the click toggles from the state before the press. */}
+            <button data-play="" className="play" aria-label={playing ? 'Pause' : 'Play'} onClick={() => togglePlay(ui, anim)}>
+              {playing ? '❚❚' : '▶'}
+            </button>
+            <NumberField label="Duration" value={anim.duration} min={1 / FPS} step={0.01} suffix="s" onCancel={cancel} onChange={set('duration')} />
+            <NumberField label="Speed" value={anim.speed} step={0.01} onCancel={cancel} onChange={set('speed')} />
+            <label className="field loop">
+              <span>Loop</span>
+              <Select label="Loop" value={anim.loop} options={LOOPS} pick={(v) => set('loop')(v)} />
+            </label>
+          </div>
+        )}
+      </div>
+      <div className="timeline-track" ref={track}>
+        {anim && <>
+          <Ruler duration={anim.duration} scale={scale} width={width} onTime={(t, start) => {
+            if (start) stop();
+            ui.set({ time: t });
+          }} />
+          <div className="playhead" style={{ left: Math.round(xOf(time, scale)) }} />
+        </>}
+      </div>
+    </div>
+  );
+}

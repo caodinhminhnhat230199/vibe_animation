@@ -23,6 +23,13 @@ export function pause(ui: Store<UiState>, anims: () => AnimationInfo[] = () => [
   ui.set({ playing: false, time: Math.min(snap(s.time), duration) });
 }
 
+/** Pauses, or plays from the playhead; a one-shot at its end restarts from 0 (Call 9). */
+export function togglePlay(ui: Store<UiState>, a: AnimationInfo): void {
+  const s = ui.get();
+  if (s.playing) pause(ui, () => [a]);
+  else ui.set({ playing: true, ...(a.loop === 'oneShot' && s.time >= a.duration && { time: 0 }) });
+}
+
 /** The core pose for the UI state: Animate mode with an animation selected, else base values. */
 export const poseOf = (s: UiState): Pose | null =>
   s.mode === 'animate' && s.animation !== null ? { animation: s.animation, time: s.time } : null;
