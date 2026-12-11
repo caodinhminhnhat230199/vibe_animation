@@ -1,10 +1,10 @@
 //! The `shape`, `path` and `snapTargets` queries (Call 11, Contracts).
 
-use crate::command::existing;
 use crate::geom::path_aabb;
 use crate::measure::top_boxes;
 use crate::props::posed_json;
 use crate::query::{board_box, chain, first_artboard, value_json};
+use crate::resolve::existing;
 use crate::{EditDocument, EditError};
 use serde_json::{Map, Value as Json, json};
 use std::collections::HashSet;

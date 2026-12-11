@@ -13,7 +13,7 @@ Rust workspace. Layers from lowest to highest; a crate may only depend on crates
 
 ### vbie-editor-core invariants (adding a command)
 
-- A simple op goes `Command` -> `resolve` (`command.rs`) -> `Resolved` -> `edit::apply`, which returns the exact `Undo` records (flat-list `Insert` / `Remove` / `Prop`). The document is mutated nowhere else.
+- A simple op goes `Command` -> `resolve` (`resolve.rs`) -> `Resolved` -> `edit::apply`, which returns the exact `Undo` records (flat-list `Insert` / `Remove` / `Prop`). The document is mutated nowhere else.
 - A compound op expands into `Resolved` ops in `Editor::apply`, as `transform` does (`transform.rs`).
 - Coalescing inside a transaction may drop only in-place `Prop` records (`Undo::prop_key`); any other record moves indices that later records depend on.
 - `transform` on an object whose parent is not posed (not in the preview's `nodes()`) leaves it unchanged.

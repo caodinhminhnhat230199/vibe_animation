@@ -2,11 +2,11 @@
 //! (bounds, hitTest, inRect) is in `measure.rs`, `props` in `props.rs`, `animations` in
 //! `animations.rs`, `summary` in `summary.rs`, and `shape`, `path` and `snapTargets` in `inspect.rs`.
 
-use crate::command::existing;
 use crate::doc::float_or_default as float;
 use crate::measure::{Box4, bounds, hit, in_rect};
 use crate::preview::Preview;
 use crate::props::props_of;
+use crate::resolve::existing;
 use crate::{EditDocument, EditError};
 use serde::Deserialize;
 use serde_json::{Value as Json, json};

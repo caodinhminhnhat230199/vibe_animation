@@ -2,10 +2,11 @@
 //! `{"vbie":"nodes","version":1,"objects":[NewObject…]}`, one tree per normalized root, each
 //! object keyed by its original id, without `parentId`, keyframes or animations.
 
-use crate::command::{Command, Key, NewObject, existing};
+use crate::command::{Command, Key, NewObject};
 use crate::compound::Expansion;
 use crate::doc::float_or_default;
 use crate::query::MAX_DEPTH;
+use crate::resolve::existing;
 use crate::transform::{IDENTITY, changes, roots, world};
 use crate::{EditDocument, EditError};
 use serde_json::{Map, Value as Json, json};

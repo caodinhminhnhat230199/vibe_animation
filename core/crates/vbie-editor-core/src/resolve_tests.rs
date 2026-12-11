@@ -1,4 +1,5 @@
 use super::*;
+use crate::command::parse_commands;
 use vbie_format::{Value, from_bytes};
 
 fn doc(text: &str) -> EditDocument {

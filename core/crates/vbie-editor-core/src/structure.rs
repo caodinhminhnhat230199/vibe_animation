@@ -3,8 +3,9 @@
 //! `place` reads worlds from a preview that holds the commands before it.
 
 use crate::clip;
-use crate::command::{Command, Key, NewObject, existing};
+use crate::command::{Command, Key, NewObject};
 use crate::compound::{Expansion, next_name};
+use crate::resolve::existing;
 use crate::transform::roots;
 use crate::{EditDocument, EditError};
 use serde_json::{Map, json};

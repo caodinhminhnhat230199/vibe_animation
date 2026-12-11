@@ -22,6 +22,7 @@ mod preview;
 mod props;
 mod query;
 mod render;
+mod resolve;
 mod schema;
 mod size;
 mod structure;

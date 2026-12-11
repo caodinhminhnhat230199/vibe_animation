@@ -1,13 +1,13 @@
 //! The `Editor` facade: one document, commands applied in atomic batches, transactions
 //! validated at commit, an undo history, and the preview it draws and queries.
 
-use crate::command::resolve;
 use crate::edit::{Undo, apply, revert_step};
 use crate::history::{History, Transaction};
 use crate::io::read_block;
 use crate::keyed::{self, KeyAt};
 use crate::preview::{Pose, Preview};
 use crate::query::{Query, first_artboard, run};
+use crate::resolve::resolve;
 use crate::svg::{ImportReport, svg_commands};
 use crate::{Command, EditDocument, EditError, compound, transform};
 use vbie_draw::Encoder;

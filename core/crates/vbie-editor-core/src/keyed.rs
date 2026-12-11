@@ -3,10 +3,11 @@
 //! becomes `setKeyframe`, `transform` and `setSize` read the posed preview and key every
 //! float they write, and everything else applies as in Design mode.
 
-use crate::command::{Command, Key, Resolved, prop_of};
+use crate::command::{Command, Key};
 use crate::doc::float_or_default;
 use crate::keyframe::{animatable, animation, check_time};
 use crate::preview::Preview;
+use crate::resolve::{Resolved, prop_of};
 use crate::{EditDocument, EditError};
 use serde_json::json;
 use vbie_format::{Object, Value};

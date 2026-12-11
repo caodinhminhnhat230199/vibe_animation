@@ -2,7 +2,7 @@
 //! becomes `set`s of `x`, `y`, `rotation`, `scaleX`, `scaleY` per object, origin kept.
 //! Local values come from a `Base`: the stored ones, or the posed ones inside `keyed`.
 
-use crate::command::{Resolved, existing};
+use crate::resolve::{Resolved, existing};
 use crate::{EditDocument, EditError};
 use std::collections::HashSet;
 use std::f64::consts::TAU;

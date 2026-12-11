@@ -1,5 +1,6 @@
 use super::*;
-use crate::command::{parse_commands, resolve};
+use crate::command::parse_commands;
+use crate::resolve::resolve;
 use std::collections::BTreeSet;
 use vbie_format::{from_bytes, write_json};
 use vbie_schema::types;

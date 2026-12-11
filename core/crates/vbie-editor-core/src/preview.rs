@@ -1,6 +1,6 @@
 //! The runtime instance the editor draws and queries, rebuilt after document changes.
 
-use crate::command::existing;
+use crate::resolve::existing;
 use crate::{EditDocument, EditError};
 use std::sync::Arc;
 use vbie_draw::Encoder;

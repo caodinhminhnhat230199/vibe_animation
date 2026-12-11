@@ -1,13 +1,14 @@
 //! `moveKeyframe` and `setInterpolation` (P2c Call 6), expanded into primitive commands.
 //! Replaced keys and orphaned interpolators go as in `deleteKeyframe`.
 
-use crate::command::{Command, Key, existing};
+use crate::command::{Command, Key};
 use crate::compound::Expansion;
 use crate::doc::float_or_default as float;
 use crate::keyframe::{
     Interpolation, clamp_time, create, delete_all, delete_keyframe, finite, freed_interpolators,
     is_keyframe, same_time,
 };
+use crate::resolve::existing;
 use crate::{EditDocument, EditError};
 use serde_json::{Map, Value as Json, json};
 use vbie_schema::{props, types};

@@ -2,10 +2,11 @@
 //! `setKeyframe`, `deleteKeyframe`, each expanded into primitive commands, and the
 //! keyframe helpers they, `keyframe_edit.rs` and the `animations` query share.
 
-use crate::command::{Command, Key, NewObject, existing, prop_of};
+use crate::command::{Command, Key, NewObject};
 use crate::compound::{Expansion, next_name};
 use crate::doc::float_or_default as float;
 use crate::query::{first_artboard, value_json};
+use crate::resolve::{existing, prop_of};
 use crate::value::parse_value;
 use crate::{EditDocument, EditError};
 use schemars::JsonSchema;

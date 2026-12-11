@@ -1,8 +1,8 @@
 //! Posed property values (`posed_json`) and the `props` query: each property the objects
 //! share, its value and whether it is keyed.
 
-use crate::command::existing;
 use crate::query::{to_json, value_json};
+use crate::resolve::existing;
 use crate::{EditDocument, EditError};
 use serde_json::{Map, Value as Json, json};
 use std::collections::HashSet;

@@ -2,7 +2,7 @@
 //! as flat-list records (Call 9), so undo restores the `Document` exactly.
 
 use crate::EditDocument;
-use crate::command::Resolved;
+use crate::resolve::Resolved;
 use vbie_format::{Object, Property, Value};
 use vbie_schema::{Kind, prop_def, props};
 
