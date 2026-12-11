@@ -86,6 +86,12 @@ impl Preview {
         })
     }
 
+    /// The file the preview builds its instance from, rebuilt when dirty.
+    pub(crate) fn file(&mut self, doc: &Document) -> Option<Arc<File>> {
+        self.refresh(doc);
+        self.file.clone()
+    }
+
     /// The first artboard at `pose`; `None` without an artboard. Seeks only after a
     /// rebuild or when the pose changes.
     // ponytail: full rebuild per change; incremental rebuild per artboard if drags on large files lag.

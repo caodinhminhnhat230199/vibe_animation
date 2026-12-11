@@ -55,6 +55,8 @@ pub enum EditError {
     NotKeyframe(u32),
     #[error("cannot read SVG: {0}")]
     BadSvg(String),
+    #[error("cannot render: {0}")]
+    Render(String),
     #[error("the document has no artboard")]
     NoArtboard,
     #[error("a transaction is already open")]
@@ -92,6 +94,7 @@ impl EditError {
             Self::NotAnimatable { .. } => "notAnimatable",
             Self::NotKeyframe(_) => "notKeyframe",
             Self::BadSvg(_) => "badSvg",
+            Self::Render(_) => "render",
             Self::NoArtboard => "noArtboard",
             Self::TransactionOpen => "transactionOpen",
             Self::NoTransaction => "noTransaction",

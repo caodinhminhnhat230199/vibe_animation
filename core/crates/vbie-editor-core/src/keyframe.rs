@@ -8,6 +8,7 @@ use crate::doc::float_or_default as float;
 use crate::query::{first_artboard, value_json};
 use crate::value::parse_value;
 use crate::{EditDocument, EditError};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value as Json, json};
 use std::collections::HashSet;
@@ -23,7 +24,7 @@ pub(crate) fn same_time(a: f32, b: f32) -> bool {
 }
 
 /// How the segment that starts at a keyframe eases; `linear` = no `interp`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Interpolation {
     Linear,

@@ -294,6 +294,24 @@ impl Editor {
         Ok(self.out.as_bytes().len())
     }
 
+    /// A PNG of the first artboard at the pose, fitted (`Contain`) into `width` × `height`
+    /// (Call 13). Drawn from a fresh instance, so the preview and the next `draw` are untouched.
+    pub fn render_frame(
+        &mut self,
+        animation: Option<u32>,
+        time: f32,
+        width: u32,
+        height: u32,
+    ) -> Result<Vec<u8>, EditError> {
+        crate::render::frame(
+            &self.doc,
+            &mut self.preview,
+            (animation, time),
+            width,
+            height,
+        )
+    }
+
     pub fn draw_list(&self) -> &[u8] {
         self.out.as_bytes()
     }

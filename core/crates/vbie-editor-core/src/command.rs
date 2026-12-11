@@ -4,11 +4,12 @@
 use crate::keyframe::Interpolation;
 use crate::value::parse_value;
 use crate::{EditDocument, EditError};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use vbie_format::{Object, Property, Value};
 use vbie_schema::{PropDef, TypeDef, prop_by_name, prop_def, props, type_by_name, type_def};
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Command {
     Create {
@@ -148,7 +149,7 @@ pub enum Command {
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum ShapeKind {
     Rect,
@@ -158,7 +159,7 @@ pub enum ShapeKind {
 }
 
 /// A path vertex in the parent's space; handles are relative to the anchor.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct VertexIn {
     pub x: f32,
@@ -173,7 +174,7 @@ pub struct VertexIn {
     pub out_y: f32,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NewObject {
     #[serde(rename = "type")]
@@ -190,7 +191,7 @@ pub struct NewObject {
 }
 
 /// A registry name or number.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum Key {
     Number(u16),

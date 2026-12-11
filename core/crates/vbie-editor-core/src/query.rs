@@ -1,6 +1,6 @@
 //! Read-only queries: the `Query` enum and `run`, plus tree and artboard; geometry
 //! (bounds, hitTest, inRect) is in `measure.rs`, `props` in `props.rs`, `animations` in
-//! `animations.rs`, and `shape`, `path` and `snapTargets` in `inspect.rs`.
+//! `animations.rs`, `summary` in `summary.rs`, and `shape`, `path` and `snapTargets` in `inspect.rs`.
 
 use crate::command::existing;
 use crate::doc::float_or_default as float;
@@ -74,6 +74,8 @@ pub enum Query {
     },
     /// Every Animation with its KeyedProperties and keyframes (P2c Call 6); see `animations.rs`.
     Animations,
+    /// The document as compact JSON for an LLM (P2c Call 14); see `summary.rs`.
+    Summary,
     /// The artboard rect, then the AABB of each top-level node not in or above `exclude`.
     SnapTargets {
         exclude: Vec<u32>,
@@ -186,6 +188,7 @@ pub(crate) fn run(
             crate::inspect::snap_targets(doc, &nodes.unwrap_or_default(), exclude)
         }
         Query::Animations => crate::animations::animations(doc),
+        Query::Summary => crate::summary::summary(doc),
         Query::Copy { ids } => {
             let nodes = preview.instance(d, pose).map(|i| i.nodes());
             let objects = crate::clip::copy(doc, &nodes.unwrap_or_default(), ids, true)?;
