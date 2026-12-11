@@ -13,6 +13,7 @@ mod geom;
 mod history;
 mod inspect;
 mod io;
+mod keyed;
 mod keyframe;
 mod keyframe_edit;
 mod measure;

@@ -2,6 +2,7 @@
 
 use crate::command::{Command, Key};
 use crate::compound::Expansion;
+use crate::doc::float_or_default;
 use crate::transform::{IDENTITY, changes, inverse, mul, roots, world};
 use crate::{EditDocument, EditError};
 use serde_json::json;
@@ -50,7 +51,7 @@ pub(crate) fn expand(
             continue;
         };
         let r = mul(pn_inv, po);
-        for (key, v) in changes(o, r, r[..4] == IDENTITY[..4])? {
+        for (key, v) in changes(o, r, r[..4] == IDENTITY[..4], &float_or_default)? {
             let key = Key::Number(key);
             sets.push(Command::Set {
                 id,

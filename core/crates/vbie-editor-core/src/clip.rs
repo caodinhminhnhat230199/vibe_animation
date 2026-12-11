@@ -4,6 +4,7 @@
 
 use crate::command::{Command, Key, NewObject, existing};
 use crate::compound::Expansion;
+use crate::doc::float_or_default;
 use crate::query::MAX_DEPTH;
 use crate::transform::{IDENTITY, changes, roots, world};
 use crate::{EditDocument, EditError};
@@ -35,7 +36,7 @@ pub(crate) fn copy(
         let mut tree = tree(o, &kids, 0);
         let po = world(doc, nodes, o.parent_id()).filter(|_| to_artboard);
         if let Some(po) = po {
-            for (key, v) in changes(o, po, po[..4] == IDENTITY[..4])? {
+            for (key, v) in changes(o, po, po[..4] == IDENTITY[..4], &float_or_default)? {
                 let name = prop_def(key).map_or("", |d| d.name);
                 tree.props.insert(name.into(), json!(v));
             }

@@ -138,6 +138,14 @@ pub enum Command {
         ids: Vec<u32>,
         interpolation: Interpolation,
     },
+    /// Applies `commands` at `time` of the animation: animatable sets and the floats of
+    /// `transform`/`setSize` become keyframes (P2c Call 7); see `keyed.rs`.
+    Keyed {
+        #[serde(rename = "animationId")]
+        animation_id: u32,
+        time: f32,
+        commands: Vec<Command>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -313,7 +321,8 @@ pub(crate) fn resolve(doc: &EditDocument, cmd: &Command) -> Result<Resolved, Edi
         | Command::SetKeyframe { .. }
         | Command::DeleteKeyframe { .. }
         | Command::MoveKeyframe { .. }
-        | Command::SetInterpolation { .. } => Err(EditError::BadCommand("compound command".into())),
+        | Command::SetInterpolation { .. }
+        | Command::Keyed { .. } => Err(EditError::BadCommand("compound command".into())),
     }
 }
 

@@ -4,6 +4,7 @@
 //! commands (`keyframe.rs`, `keyframe_edit.rs`).
 
 use crate::command::{Command, Key, NewObject, ShapeKind, VertexIn};
+use crate::transform::Base;
 use crate::{EditDocument, EditError, clip, keyframe, keyframe_edit, structure};
 use serde_json::{Map, Value as Json, json};
 use vbie_format::Value;
@@ -19,12 +20,13 @@ pub(crate) struct Expansion {
 }
 
 /// `None` for a primitive command. `nodes` are the posed preview nodes (`place`, `setSize`);
-/// `clip_source` is the editor's (`paste` only).
+/// `base` reads local values (`setSize`); `clip_source` is the editor's (`paste` only).
 pub(crate) fn expand(
     doc: &EditDocument,
     nodes: &[NodeView],
     cmd: &Command,
     clip_source: &str,
+    base: Base,
 ) -> Result<Option<Expansion>, EditError> {
     Ok(Some(match cmd {
         Command::Create { object, index } if !object.children.is_empty() => {
@@ -62,7 +64,7 @@ pub(crate) fn expand(
             })?
         }
         Command::SetSize { ids, width, height } => {
-            crate::size::expand(doc, nodes, ids, *width, *height)?
+            crate::size::expand(doc, nodes, ids, *width, *height, base)?
         }
         Command::AddAnimation {
             name,

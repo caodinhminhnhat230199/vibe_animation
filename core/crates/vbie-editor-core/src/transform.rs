@@ -1,8 +1,8 @@
 //! The compound `transform` command (Call 12): an artboard-space matrix `M` (`W' = M·W`)
 //! becomes `set`s of `x`, `y`, `rotation`, `scaleX`, `scaleY` per object, origin kept.
+//! Local values come from a `Base`: the stored ones, or the posed ones inside `keyed`.
 
 use crate::command::{Resolved, existing};
-use crate::doc::float_or_default as float;
 use crate::{EditDocument, EditError};
 use std::collections::HashSet;
 use std::f64::consts::TAU;
@@ -13,11 +13,15 @@ use vbie_schema::{prop_def, props, types};
 pub(crate) type M = [f64; 6];
 pub(crate) const IDENTITY: M = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
 
+/// Reads an object's local float: `float_or_default` in Design mode, posed inside `keyed`.
+pub(crate) type Base<'a> = &'a dyn Fn(&Object, u16) -> f32;
+
 pub(crate) fn expand(
     doc: &EditDocument,
     nodes: &[NodeView],
     ids: &[u32],
     m: [f32; 6],
+    base: Base,
 ) -> Result<Vec<Resolved>, EditError> {
     if !m.iter().all(|v| v.is_finite()) {
         return Err(EditError::NonFinite { key: "matrix" });
@@ -40,7 +44,7 @@ pub(crate) fn expand(
             mul(pinv, mul(m, p))
         };
         out.extend(
-            changes(o, r, pure)?
+            changes(o, r, pure, base)?
                 .into_iter()
                 .map(|(key, v)| Resolved::Put {
                     id,
@@ -75,23 +79,28 @@ pub(crate) fn roots(doc: &EditDocument, ids: &[u32]) -> Result<Vec<u32>, EditErr
 
 /// The changed `(key, value)`s of `o` for `L' = R·L`, where `R = Pn⁻¹·M·Po`; `pure`: `R` is
 /// a translation, which never rewrites rotation or scale with float noise.
-pub(crate) fn changes(o: &Object, r: M, pure: bool) -> Result<Vec<(u16, f32)>, EditError> {
+pub(crate) fn changes(
+    o: &Object,
+    r: M,
+    pure: bool,
+    base: Base,
+) -> Result<Vec<(u16, f32)>, EditError> {
     let mut out = Vec::new();
-    for (key, v) in decompose(o, r, pure) {
+    for (key, v) in decompose(o, r, pure, base) {
         let v = v as f32 + 0.0; // +0.0 turns -0.0 into 0.0
         if !v.is_finite() {
             let key = prop_def(key).map_or("", |d| d.name);
             return Err(EditError::NonFinite { key });
         }
-        if v.to_bits() != float(o, key).to_bits() {
+        if v.to_bits() != base(o, key).to_bits() {
             out.push((key, v));
         }
     }
     Ok(out)
 }
 
-fn decompose(o: &Object, r: M, pure: bool) -> Vec<(u16, f64)> {
-    let get = |key| f64::from(float(o, key));
+fn decompose(o: &Object, r: M, pure: bool, base: Base) -> Vec<(u16, f64)> {
+    let get = |key| f64::from(base(o, key));
     let (x, y, rot) = (get(props::X), get(props::Y), get(props::ROTATION));
     if pure {
         return vec![(props::X, x + r[4]), (props::Y, y + r[5])];

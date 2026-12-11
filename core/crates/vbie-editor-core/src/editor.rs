@@ -5,12 +5,14 @@ use crate::command::resolve;
 use crate::edit::{Undo, apply, revert_step};
 use crate::history::{History, Transaction};
 use crate::io::read_block;
+use crate::keyed::{self, KeyAt};
 use crate::preview::{Pose, Preview};
 use crate::query::{Query, first_artboard, run};
 use crate::svg::{ImportReport, svg_commands};
 use crate::{Command, EditDocument, EditError, compound, transform};
 use vbie_draw::Encoder;
 use vbie_format::{Document, MAX_BYTES, Object, Property, Value, Version, from_bytes, validate};
+use vbie_runtime::Instance;
 use vbie_schema::{props, types};
 
 #[derive(Debug)]
@@ -89,7 +91,7 @@ impl Editor {
         let mut created = Vec::new();
         let mut records = Vec::new();
         for cmd in cmds {
-            if let Err(e) = self.apply_one(cmd, &mut created, &mut records) {
+            if let Err(e) = self.apply_one(cmd, None, &mut created, &mut records) {
                 self.discard(records);
                 return Err(e);
             }
@@ -116,13 +118,38 @@ impl Editor {
     /// Expands `cmd` when compound (Call 1) and applies it one command at a time, so later
     /// commands see earlier ones (an expanded compound command expands in turn, e.g. the
     /// `place` of `group` sees the new Group); `created` gets the roots (Call 3).
+    /// With `key` (inside `keyed`, P2c Call 7) animatable sets become `setKeyframe`, and
+    /// `transform`/`setSize` read the pose and key what they write; other compound commands
+    /// expand without it, on the base pose.
     fn apply_one(
         &mut self,
         cmd: &Command,
+        key: Option<KeyAt>,
         created: &mut Vec<u32>,
         records: &mut Vec<Undo>,
     ) -> Result<(), EditError> {
+        if let Command::Keyed {
+            animation_id,
+            time,
+            commands,
+        } = cmd
+        {
+            if key.is_some() {
+                return Err(keyed::nested());
+            }
+            let at = keyed::key_at(&self.doc, *animation_id, *time)?;
+            for c in commands {
+                self.apply_one(c, Some(at), created, records)?;
+            }
+            return Ok(());
+        }
+        if let Some(c) = key.and_then(|at| keyed::routed(&self.doc, cmd, at)) {
+            return self.apply_one(&c, None, &mut Vec::new(), records);
+        }
+        let key =
+            key.filter(|_| matches!(cmd, Command::Transform { .. } | Command::SetSize { .. }));
         let mut nodes = Vec::new();
+        let mut inst: Option<&Instance> = None;
         if matches!(
             cmd,
             Command::Transform { .. } | Command::Place { .. } | Command::SetSize { .. }
@@ -130,22 +157,38 @@ impl Editor {
             if !records.is_empty() {
                 self.preview.mark_dirty(); // earlier commands of this batch moved things
             }
-            let inst = self.preview.instance(self.doc.document(), Pose::BASE);
-            nodes = inst.map(|i| i.nodes()).unwrap_or_default();
+            let pose = match key {
+                Some(at) => self.preview.pose(&self.doc, Some(at.animation), at.time)?,
+                None => Pose::BASE,
+            };
+            inst = self
+                .preview
+                .instance(self.doc.document(), pose)
+                .map(|i| &*i);
+            nodes = inst.map(Instance::nodes).unwrap_or_default();
         }
+        let posed = key.and(inst);
+        let base = |o: &_, k| keyed::posed(posed, o, k);
         if let Command::Transform { ids, matrix } = cmd {
-            for r in transform::expand(&self.doc, &nodes, ids, *matrix)? {
-                records.extend(apply(&mut self.doc, r, created));
+            let puts = transform::expand(&self.doc, &nodes, ids, *matrix, &base)?;
+            let Some(at) = key else {
+                for r in puts {
+                    records.extend(apply(&mut self.doc, r, created));
+                }
+                return Ok(());
+            };
+            for c in keyed::keys(at, puts) {
+                self.apply_one(&c, None, &mut Vec::new(), records)?;
             }
             return Ok(());
         }
-        let Some(x) = compound::expand(&self.doc, &nodes, cmd, &self.clip_source)? else {
+        let Some(x) = compound::expand(&self.doc, &nodes, cmd, &self.clip_source, &base)? else {
             let r = resolve(&self.doc, cmd)?;
             records.extend(apply(&mut self.doc, r, created));
             return Ok(());
         };
         for c in &x.cmds {
-            self.apply_one(c, &mut Vec::new(), records)?;
+            self.apply_one(c, key, &mut Vec::new(), records)?;
         }
         created.extend(x.roots);
         Ok(())
