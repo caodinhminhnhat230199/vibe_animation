@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vbie P3 Progress</title>
+<style>
+  :root {
+    --bg: #f6f6f3; --surface: #ffffff; --surface-2: #efeee9; --fg: #1c1c1a; --muted: #65645e; --line: #dcdad2;
+    --ok: #13795b; --ok-soft: #dff3ea; --warn: #a15c00; --warn-soft: #fbefdb; --todo: #8a8980; --todo-soft: #ecebe6;
+    --accent: #3b5bdb; --accent-soft: #e5eafb; --bad: #b42318; --bad-soft: #fde8e6;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #131312; --surface: #1c1c1b; --surface-2: #252523; --fg: #ecebe6; --muted: #a2a098; --line: #383733;
+      --ok: #5fd3a8; --ok-soft: #173127; --warn: #f0b45a; --warn-soft: #382a12; --todo: #8f8e86; --todo-soft: #2a2a28;
+      --accent: #8da2fb; --accent-soft: #222a44; --bad: #ff8a80; --bad-soft: #3a1c19;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #131312; --surface: #1c1c1b; --surface-2: #252523; --fg: #ecebe6; --muted: #a2a098; --line: #383733;
+    --ok: #5fd3a8; --ok-soft: #173127; --warn: #f0b45a; --warn-soft: #382a12; --todo: #8f8e86; --todo-soft: #2a2a28;
+    --accent: #8da2fb; --accent-soft: #222a44; --bad: #ff8a80; --bad-soft: #3a1c19;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 var(--sans); }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 32px 16px 80px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0 0 6px; letter-spacing: -.01em; }
+  h2 { font-size: 19px; margin: 40px 0 14px; }
+  .sub { color: var(--muted); margin: 0 0 18px; }
+  code { font-family: var(--mono); font-size: .88em; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+  .pill.done { background: var(--ok-soft); color: var(--ok); }
+  .pill.review, .pill.fix { background: var(--warn-soft); color: var(--warn); }
+  .pill.doing { background: var(--accent-soft); color: var(--accent); }
+  .pill.todo { background: var(--todo-soft); color: var(--todo); }
+  .pill.blocked { background: var(--bad-soft); color: var(--bad); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+  .grid { display: grid; gap: 14px; }
+  .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .kpi .v { font-size: 28px; font-weight: 700; letter-spacing: -.02em; }
+  .kpi .l { color: var(--muted); font-size: 13px; }
+  .parts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .bar { height: 10px; border-radius: 5px; background: var(--surface-2); overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: var(--ok); transition: width .3s; }
+  .phasehead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 4px; }
+  .phasehead .k { font: 700 18px var(--mono); color: var(--accent); }
+  .meta { font-size: 12.5px; color: var(--muted); }
+  ol.tasks { list-style: none; margin: 12px 0 0; padding: 0; }
+  ol.tasks li { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: start; padding: 7px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  ol.tasks li .note { grid-column: 1 / -1; font-size: 12.5px; color: var(--muted); margin-top: -2px; }
+  ol.tasks .num { font-family: var(--mono); color: var(--muted); margin-right: 6px; }
+  .log { list-style: none; margin: 0; padding: 0; }
+  .log li { display: grid; grid-template-columns: 120px 1fr; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .log time { font-family: var(--mono); font-size: 12.5px; color: var(--muted); }
+  .layout { font-family: var(--mono); font-size: 12px; line-height: 1.35; background: var(--surface-2); border-radius: 10px; padding: 14px; overflow-x: auto; white-space: pre; }
+  .shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .shots figure { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+  .shots img { width: 100%; display: block; border-radius: 8px; }
+  .shots figcaption { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+  .empty { color: var(--muted); font-style: italic; }
+  ul.plain { margin: 6px 0 0; padding-left: 18px; }
+  ul.plain li { margin: 3px 0; }
+  @media (max-width: 860px) { .parts, .kpis, .shots { grid-template-columns: 1fr; } .log li { grid-template-columns: 1fr; gap: 2px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>vbie P3 — State machine và tương tác</h1>
+  <p class="sub">Animation có tương tác: designer dựng state machine trong editor, app chỉ cần gọi fireTrigger. Trang này cập nhật sau mỗi task. Mở lại (reload) để xem tiến độ mới nhất.</p>
+
+  <div class="card" style="margin-bottom:14px">
+    <div class="phasehead"><strong>Tổng tiến độ</strong><span class="meta" id="updated"></span></div>
+    <div class="bar"><i id="totalbar" style="width:0"></i></div>
+    <div class="meta" id="totaltext" style="margin-top:6px"></div>
+  </div>
+
+  <div class="grid kpis" id="kpis"></div>
+
+  <h2>Ba phần của P3</h2>
+  <div class="grid parts" id="parts"></div>
+
+  <h2>Hoạt động gần nhất</h2>
+  <div class="card"><ul class="log" id="log"></ul></div>
+
+  <h2>Ảnh chụp editor</h2>
+  <div class="shots" id="shots"></div>
+
+
+  <h2>Quyết định đã chốt</h2>
+  <div class="card"><ul class="plain" id="decisions"></ul></div>
+
+  <h2>Tài liệu</h2>
+  <div class="card"><ul class="plain" id="docs"></ul></div>
+</div>
+
+<script>
+// ===== DATA: the controller edits only this block =====
+const DATA = {
+  updated: "2026-12-12 — bắt đầu P3",
+  kpis: [
+    { v: "0", l: "commit trên feat/p3-interaction" },
+    { v: "516", l: "test Rust (tất cả xanh)" },
+    { v: "283", l: "test editor (TS)" },
+    { v: "96,2%", l: "coverage vbie-editor-core" }
+  ],
+  parts: [
+    { key: "P3a", title: "Engine + runtime", desc: "State machine trong core Rust (layer, transition có mix, điều kiện, blend 1D, trigger, event, listener chuột), API setBool/setNumber/fireTrigger/onEvent/pointer trên Web, React, Flutter; nút mẫu idle/hover/pressed/success chạy giống nhau trên 3 nền tảng.",
+      tasks: [ { t: "Đang viết plan", s: "doing" } ] },
+    { key: "P3b", title: "Editor state machine", desc: "Panel graph state machine (kéo thả state, nối transition), input, điều kiện, listener, event; chế độ Preview bấm/hover thử ngay trên canvas.",
+      tasks: [] },
+    { key: "P3c", title: "Mask + tổng kết", desc: "Mask alpha/luminance trên mọi runtime và trong editor; ADR 0007; trang kết quả.",
+      tasks: [] }
+  ],
+  log: [
+    { at: "12-12", m: "Viết design P3 (docs/superpowers/specs/2026-12-12-vbie-p3-design.md), tạo branch feat/p3-interaction từ feat/p2-editor. Đang viết plan P3a." }
+  ],
+  shots: [],
+  decisions: [
+    "State machine kiểu Rive (layer → state → transition → condition; input bool/number/trigger; listener chuột; event) nằm trong core Rust: mọi nền tảng chạy giống hệt, app chỉ cần fireTrigger.",
+    "Format chỉ thêm object mới trong dải 400–499; file cũ và runtime cũ không bị ảnh hưởng (runtime cũ bỏ qua state machine, phát animation đầu).",
+    "Bằng chứng xong P3: nút idle/hover/pressed/success + kịch bản bấm/hover cố định, so draw list và ảnh trên Rust, Web, Flutter.",
+    "Editor: tab Timeline / State Machine ở dưới; chế độ Preview (⇧Space) chạy state machine thật, bấm/hover trên canvas, input thành nút điều khiển, log event.",
+    "Mask (dời từ P2) làm ở P3c: alpha/luminance, thêm opcode draw list cho mọi runtime.",
+    "Ngoài phạm vi P3: blend 2D, component lồng nhau, data binding (P5), text (P4).",
+    "Chỉ commit local, không push."
+  ],
+  docs: [
+    ["Design P3", "../superpowers/specs/2026-12-12-vbie-p3-design.md"],
+    ["Kiến trúc tổng", "../superpowers/specs/2026-11-30-vbie-architecture-design.html"],
+    ["Kết quả P2", "2026-12-12-p2-results.html"]
+  ]
+};
+// ===== end DATA =====
+
+const LABEL = { done: "Xong", review: "Đang review", fix: "Đang sửa", doing: "Đang làm", todo: "Chưa làm", blocked: "Bị chặn" };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const pill = s => `<span class="pill ${s}"><span class="dot"></span>${LABEL[s] || s}</span>`;
+const $ = id => document.getElementById(id);
+
+$("updated").textContent = "Cập nhật: " + DATA.updated;
+const all = DATA.parts.flatMap(p => p.tasks.filter(t => t.n));
+const done = all.filter(t => t.s === "done").length;
+$("totalbar").style.width = all.length ? (100 * done / all.length) + "%" : "0";
+$("totaltext").textContent = all.length ? `${done}/${all.length} task xong` : "Chưa có task (plan đang viết)";
+$("kpis").innerHTML = DATA.kpis.map(k => `<div class="card kpi"><div class="v">${esc(k.v)}</div><div class="l">${esc(k.l)}</div></div>`).join("");
+$("parts").innerHTML = DATA.parts.map(p => {
+  const ts = p.tasks.filter(t => t.n), d = ts.filter(t => t.s === "done").length;
+  const items = p.tasks.length ? p.tasks.map(t => `<li><span>${t.n ? `<span class="num">${t.n}</span>` : ""}${esc(t.t)}</span>${pill(t.s)}${t.note ? `<span class="note">${esc(t.note)}</span>` : ""}</li>`).join("") : `<li><span class="empty">Chờ phần trước xong</span>${pill("todo")}</li>`;
+  return `<div class="card"><div class="phasehead"><span class="k">${p.key}</span><span class="meta">${ts.length ? `${d}/${ts.length}` : ""}</span></div>
+    <strong>${esc(p.title)}</strong><div class="meta" style="margin:4px 0 8px">${esc(p.desc)}</div>
+    <div class="bar"><i style="width:${ts.length ? 100 * d / ts.length : 0}%"></i></div><ol class="tasks">${items}</ol></div>`;
+}).join("");
+$("log").innerHTML = DATA.log.map(l => `<li><time>${esc(l.at)}</time><span>${esc(l.m)}</span></li>`).join("");
+$("shots").innerHTML = DATA.shots.length ? DATA.shots.map(s => `<figure><img src="${esc(s.src)}" alt="${esc(s.cap)}"><figcaption>${esc(s.cap)}</figcaption></figure>`).join("") : `<p class="empty">Chưa có ảnh.</p>`;
+$("decisions").innerHTML = DATA.decisions.map(d => `<li>${esc(d)}</li>`).join("");
+$("docs").innerHTML = DATA.docs.map(([t, h]) => `<li><a href="${esc(h)}">${esc(t)}</a> — <code>${esc(h)}</code></li>`).join("");
+</script>
+</body>
+</html>
