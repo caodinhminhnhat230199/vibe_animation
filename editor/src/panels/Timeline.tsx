@@ -7,6 +7,7 @@ import { LiveEdit, type Phase } from '../core/live';
 import type { AnimationInfo, Command, JsonValue } from '../core/types';
 import { useStore, type Store } from '../store/store';
 import type { UiState } from '../store/ui';
+import { GraphEditor } from './GraphEditor';
 import { NumberField } from './NumberField';
 import { liveChange, Select } from './PaintSection';
 import { LABEL_W, labelEvery, PAD, ticks, timeOf, xOf } from './timeline-model';
@@ -138,8 +139,9 @@ function Ruler({ duration, scale, width, onTime }: { duration: number; scale: nu
 
 /**
  * The Animate-mode timeline (Call 10): animation tabs and settings on the left; the ruler, keyframe rows of `nodes`
- * (all rows when empty) and playhead on the right. Document changes go through `edit` (settings and key drags through
- * one LiveEdit, so a scrub is one undo step); the playhead is UI state only. With the timeline focused, ←/→ step
+ * (all rows when empty) and playhead in the middle; the graph editor (Call 11) at the right end. Document changes go
+ * through `edit` (settings, key drags and graph edits through one LiveEdit, so a scrub is one undo step); the playhead
+ * is UI state only. With the timeline focused, ←/→ step
  * frames, ⌫/Delete delete the selected keys, Esc rolls back a key drag, and none reach the canvas shortcuts.
  */
 export function Timeline({ core, ui, edit, anims, nodes = NONE }: {
@@ -149,6 +151,7 @@ export function Timeline({ core, ui, edit, anims, nodes = NONE }: {
   const current = useStore(ui, (s) => s.animation);
   const time = useStore(ui, (s) => s.time);
   const playing = useStore(ui, (s) => s.playing);
+  const keys = useStore(ui, (s) => s.keys);
   const live = useMemo(() => new LiveEdit(core), [core]);
   const [track, width] = useWidth();
   const anim = anims.find((a) => a.id === current);
@@ -238,6 +241,7 @@ export function Timeline({ core, ui, edit, anims, nodes = NONE }: {
           <div className="playhead" style={{ left: LABEL_W + Math.round(xOf(time, scale)) }} />
         </>}
       </div>
+      {anim && <GraphEditor anim={anim} keys={keys} live={live} edit={edit} />}
     </div>
   );
 }

@@ -64,7 +64,7 @@ button.chevron.closed::before { content: '▸'; }
 .paint .add-stop { flex: 1 1 100%; text-align: left; }
 .toast { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); max-width: 80%; padding: 8px 12px; border-radius: 6px; background: var(--bg-panel); border: 1px solid var(--border); color: var(--text); box-shadow: 0 2px 8px rgb(0 0 0 / 40%); pointer-events: none; }
 .toast:empty { padding: 0; border: 0; box-shadow: none; }
-.timeline { grid-area: timeline; display: grid; grid-template-columns: 240px 1fr; min-height: 0; border-top: 1px solid var(--border); user-select: none; }
+.timeline { grid-area: timeline; display: grid; grid-template-columns: 240px 1fr auto; min-height: 0; border-top: 1px solid var(--border); user-select: none; }
 .timeline:focus { outline: none; }
 .timeline:focus-visible { box-shadow: inset 0 0 0 1px var(--accent); }
 .timeline-side { display: flex; flex-direction: column; gap: 8px; padding: 8px; min-height: 0; overflow: hidden; border-right: 1px solid var(--border); }
@@ -105,3 +105,11 @@ button.chevron.closed::before { content: '▸'; }
 .ruler text { fill: var(--text-dim); font: 10px Inter, system-ui, sans-serif; }
 .playhead { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--animate); pointer-events: none; }
 .playhead::before { content: ''; position: absolute; top: 0; left: -5px; width: 11px; height: 12px; background: var(--animate); clip-path: polygon(0 0, 100% 0, 100% 60%, 50% 100%, 0 60%); }
+.graph { width: 200px; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; padding: 8px 12px; overflow: auto; border-left: 1px solid var(--border); }
+.graph .curve { display: block; overflow: visible; } /* y is unbounded: handles may sit outside the square */
+.curve .frame { fill: var(--bg-canvas); stroke: var(--border); }
+.curve .arm { stroke: var(--text-dim); }
+.curve path { fill: none; stroke: var(--accent); stroke-width: 2; }
+.curve circle { fill: var(--bg-panel); stroke: var(--accent); stroke-width: 2; cursor: grab; }
+.presets { display: flex; flex-wrap: wrap; gap: 4px; }
+.timeline .presets button { border: 1px solid var(--border); }
