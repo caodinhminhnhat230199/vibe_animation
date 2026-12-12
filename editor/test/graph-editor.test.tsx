@@ -165,6 +165,38 @@ describe('GraphEditor', () => {
     expect(calls.at(-1)).toBe('commit');
   });
 
+  it('a_mixed_scrub_reads_the_start_state_across_rerenders', () => {
+    // A core-like fake: previews change the interpolations, rollback restores them, and the panel re-renders with
+    // the previewed animation between moves (as App does on every revision).
+    let state: Record<number, Interpolation> = { 9: elastic(1), 12: elastic(2) };
+    let saved = state;
+    const applied: Command[][] = [];
+    const core = {
+      apply: (cmds: Command[]) => {
+        applied.push(cmds);
+        state = { ...state };
+        for (const c of cmds) if (c.op === 'setInterpolation') for (const id of c.ids) state[id] = c.interpolation;
+        return [];
+      },
+      begin: () => void (saved = state), commit: () => {}, rollback: () => void (state = saved),
+    };
+    const live = new LiveEdit(core);
+    const edit = (run: () => void) => run();
+    const ui = () => <GraphEditor anim={bounce(state[9], state[12])} keys={[9, 12]} live={live} edit={edit} />;
+    const view = render(ui());
+    const label = () => screen.getByText('Amplitude');
+    fireEvent.pointerDown(label(), { pointerId: 1, button: 0, clientX: 100 });
+    fireEvent.pointerMove(label(), { pointerId: 1, buttons: 1, clientX: 110 });
+    view.rerender(ui());
+    fireEvent.pointerMove(label(), { pointerId: 1, buttons: 1, clientX: 120 });
+    view.rerender(ui());
+    fireEvent.pointerUp(label(), { pointerId: 1, clientX: 120 });
+    const amplitudes = (cmds: Command[]) => cmds.map((c) => c.op === 'setInterpolation' && c.interpolation.type === 'elastic' && c.interpolation.amplitude);
+    expect(applied.map(amplitudes)).toEqual([[1.1, 2.1], [1.2, 2.2], [1.2, 2.2]]);
+    expect(state[9]).toEqual(elastic(1.2));
+    expect(state[12]).toEqual(elastic(2.2));
+  });
+
   it('mixed_types_show_no_param_fields', () => {
     setup([9, 12], elastic(1), { type: 'spring', mass: 1, stiffness: 100, damping: 10 });
     expect((screen.getByRole('combobox', { name: 'Interpolation' }) as HTMLSelectElement).value).toBe('');

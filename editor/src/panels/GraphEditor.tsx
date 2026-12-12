@@ -113,11 +113,15 @@ function Curve({ c, live, move }: { c: Cubic; live: LiveEdit; move: Move }) {
  */
 export function GraphEditor({ anim, keys, live, edit }: { anim: AnimationInfo; keys: number[]; live: LiveEdit; edit: Edit }) {
   const starts = segmentStarts(anim, keys);
+  // Builders read the segments of the gesture's start (LiveEdit rule): previews re-render with the previewed
+  // interpolations, and a Mixed scrub would otherwise add its delta to the last preview.
+  const held = useRef(starts);
+  if (!live.open) held.current = starts;
   if (starts.length === 0) return null;
   const type = common(starts, (i) => i.type);
   const shown = starts[0].interpolation;
   const change = liveChange(edit, live);
-  const each = (f: (i: Interpolation) => Interpolation, phase: Phase = 'commit') => change((): Command[] => perSegment(starts, f), phase);
+  const each = (f: (i: Interpolation) => Interpolation, phase: Phase = 'commit') => change((): Command[] => perSegment(held.current, f), phase);
   const set = (interpolation: Interpolation) => each(() => interpolation);
   const move: Move = (next, which, phase) =>
     each((i) => ({ ...i, ...(which === 1 ? { x1: next.x1, y1: next.y1 } : { x2: next.x2, y2: next.y2 }) }), phase);
