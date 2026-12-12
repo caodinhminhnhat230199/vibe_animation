@@ -3,6 +3,7 @@
 
 use crate::EditDocument;
 use crate::resolve::Resolved;
+use std::collections::HashSet;
 use vbie_format::{Object, Property, Value};
 use vbie_schema::{Kind, prop_def, props};
 
@@ -179,11 +180,12 @@ fn put(doc: &mut EditDocument, id: u32, key: u16, value: Option<Value>) -> Undo 
     }
 }
 
-/// Deletes `id`, its descendants and every object that requires a deleted one (Call 7).
+/// Deletes `id`, its descendants, every object that requires a deleted one (Call 7) and
+/// the interpolators only deleted objects used.
 fn delete(doc: &mut EditDocument, id: u32) -> Vec<Undo> {
     let objects = &doc.document().objects;
     let mut gone = vec![false; objects.len()];
-    let mut deleted = std::collections::HashSet::from([id]);
+    let mut deleted = HashSet::from([id]);
     // ponytail: passes until stable, O(n * chain length); file order usually settles it in one
     let mut changed = true;
     while changed {
@@ -203,6 +205,19 @@ fn delete(doc: &mut EditDocument, id: u32) -> Vec<Undo> {
                 deleted.insert(o.id());
                 changed = true;
             }
+        }
+    }
+    // Interpolators (parentless) that only deleted keyframes used go with them.
+    let used_by = |deleted: bool| -> HashSet<u32> {
+        let on = objects.iter().zip(&gone).filter(|(_, g)| **g == deleted);
+        on.filter_map(|(o, _)| o.reference(props::INTERP)).collect()
+    };
+    let (mut freed, kept) = (used_by(true), used_by(false));
+    freed.retain(|i| !kept.contains(i));
+    for (i, o) in objects.iter().enumerate() {
+        if freed.contains(&o.id()) && !gone[i] {
+            gone[i] = true;
+            deleted.insert(o.id());
         }
     }
     // Optional references held by survivors are unset first.

@@ -208,18 +208,11 @@ pub(crate) fn delete_all(ids: impl IntoIterator<Item = u32>) -> impl Iterator<It
     ids.into_iter().map(|id| Command::Delete { id })
 }
 
-/// Its unshared interpolators, then the Animation; `delete` cascades the rest.
+/// The Animation; `delete` cascades its keys and their unshared interpolators.
 pub(crate) fn delete_animation(doc: &EditDocument, id: u32) -> Result<Expansion, EditError> {
     animation(doc, id)?;
-    let keys: HashSet<u32> = doc
-        .children(Some(id))
-        .into_iter()
-        .flat_map(|kp| doc.children(Some(kp)))
-        .collect();
-    let mut cmds: Vec<Command> = delete_all(freed_interpolators(doc, &keys)).collect();
-    cmds.push(Command::Delete { id });
     Ok(Expansion {
-        cmds,
+        cmds: vec![Command::Delete { id }],
         roots: Vec::new(),
     })
 }
@@ -308,7 +301,8 @@ pub(crate) fn set_keyframe(
     })
 }
 
-/// The keyframes, then their unshared interpolators, then emptied KeyedProperties.
+/// The keyframes (`delete` takes their unshared interpolators), then emptied
+/// KeyedProperties.
 pub(crate) fn delete_keyframe(doc: &EditDocument, ids: &[u32]) -> Result<Expansion, EditError> {
     let (mut keys, mut gone) = (Vec::new(), HashSet::new());
     for &id in ids {
@@ -325,10 +319,7 @@ pub(crate) fn delete_keyframe(doc: &EditDocument, ids: &[u32]) -> Result<Expansi
             parents.push(p);
         }
     }
-    let freed = freed_interpolators(doc, &gone);
-    let cmds = delete_all(keys)
-        .chain(delete_all(freed))
-        .chain(delete_all(parents));
+    let cmds = delete_all(keys).chain(delete_all(parents));
     Ok(Expansion {
         cmds: cmds.collect(),
         roots: Vec::new(),

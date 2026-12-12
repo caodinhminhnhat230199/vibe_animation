@@ -346,3 +346,42 @@ fn delete_keyframe_cleans_up() {
 // moveKeyframe and setInterpolation (Call 6).
 #[path = "animation/edit.rs"]
 mod edit;
+
+#[test]
+fn deleting_a_keyed_node_drops_its_interpolators() {
+    // Box (2) keys y with the cubic 7: deleting it leaves no interpolator behind.
+    let mut e = open("bounce");
+    assert!(ok(&mut e, json!({"op": "delete", "id": 2})).is_empty());
+    assert_eq!(ids(&e), [1, 6]);
+    // An interpolator a surviving keyframe still uses stays.
+    let mut e = open("bounce");
+    ok(
+        &mut e,
+        json!({"op": "set", "id": 12, "key": "interp", "value": 7}),
+    );
+    ok(&mut e, json!({"op": "deleteKeyframe", "ids": [9]}));
+    assert!(ids(&e).contains(&7));
+}
+
+#[test]
+fn ungrouping_a_keyed_group_drops_its_interpolators() {
+    let mut e = open("groups");
+    assert_eq!(
+        ok(&mut e, json!({"op": "addAnimation", "duration": 1})),
+        [41]
+    );
+    for time in [0.0, 1.0] {
+        let k = json!({"op": "setKeyframe", "animationId": 41, "id": 8, "key": "x",
+            "time": time, "value": 300.0 + time * 50.0});
+        ok(&mut e, k);
+    }
+    let first = keyed(&animations(&mut e), 41, 8, "x")["keyframes"][0]["id"].clone();
+    let cubic = json!({"type": "cubic", "x1": 0.42, "y1": 0, "x2": 0.58, "y2": 1});
+    let set = json!({"op": "setInterpolation", "ids": [first], "interpolation": cubic});
+    ok(&mut e, set);
+    let made = *ids(&e).iter().max().unwrap();
+    assert_eq!(stored(&e, made).0, "CubicInterpolator");
+    ok(&mut e, json!({"op": "ungroup", "ids": [8]}));
+    assert!(!ids(&e).contains(&made));
+    assert_eq!(animations(&mut e)[1]["properties"], json!([]));
+}
