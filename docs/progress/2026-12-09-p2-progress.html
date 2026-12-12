@@ -112,11 +112,11 @@
 <script>
 // ===== DATA: the controller edits only this block =====
 const DATA = {
-  updated: "2026-12-12 — P2c Task 12 (cuối P2)",
+  updated: "2026-12-12 — P2c xong 12/12, đang review tổng P2c",
   kpis: [
-    { v: "116", l: "commit trên feat/p2-editor" },
+    { v: "121", l: "commit trên feat/p2-editor" },
     { v: "509", l: "test Rust (tất cả xanh)" },
-    { v: "271", l: "test editor (TS)" },
+    { v: "277", l: "test editor (TS)" },
     { v: "96,2%", l: "coverage vbie-editor-core" }
   ],
   parts: [
@@ -162,10 +162,11 @@ const DATA = {
         { n: 9, t: "Timeline I: tab animation, duration/loop/speed, thước 60 fps, playhead", s: "done", note: "Tab animation (tạo/đổi tên/xoá), duration/loop/speed, thước 60 fps, playhead kéo được, nút play; xoá animation cuối thì về Design." },
         { n: 10, t: "Timeline II: hàng keyframe, chọn/kéo/xoá keyframe", s: "done", note: "Hàng keyframe theo layer đang chọn; click/⇧/marquee chọn, kéo (1 bước undo, cả nhóm dừng ở mép), ⌫ xoá; key vượt duration vẫn chọn được." },
         { n: 11, t: "Graph editor easing: handle bezier, preset, elastic/spring", s: "done", note: "Graph editor: kéo handle bezier (1 bước undo), preset ease/ease-in/out, elastic/spring; sửa nhiều đoạn cùng lúc chỉ đổi đúng tham số đã sửa." },
-        { n: 12, t: "Nút ◆ trong Design panel, ADR 0006, chạy thử toàn bộ P2", s: "doing" }
+        { n: 12, t: "Nút ◆ trong Design panel, ADR 0006, chạy thử toàn bộ P2", s: "done", note: "Nút ◆ cạnh mỗi thuộc tính (có key / có animation / chưa); ADR 0006; tự tay dựng loading/success từ file trống → xuất .vbie → validate ok → chạy trong web gallery." }
       ] }
   ],
   log: [
+    { at: "12-09", m: "P2c Task 12 xong (e0696f0): ◆ keyframe, ADR 0006, chạy thử toàn bộ P2 từ file trống tới file chạy trên gallery. Đang review tổng P2c." },
     { at: "12-09", m: "P2c Task 11 xong (0bb94e7, a3ee584): graph editor easing. Bắt đầu Task 12 — nút ◆ trong Design panel, ADR 0006, chạy thử toàn bộ P2." },
     { at: "12-09", m: "P2c Task 10 xong (9f0a59b, c226779): Timeline phần 2. Bắt đầu Task 11 — graph editor easing." },
     { at: "12-09", m: "P2c Task 9 xong (1abb9e4, 055bf26): Timeline phần 1. Bắt đầu Task 10 — hàng keyframe, chọn/kéo/xoá keyframe." },
@@ -207,6 +208,11 @@ const DATA = {
     { at: "12-09", m: "Viết design P2 (docs/superpowers/specs/2026-12-09-vbie-p2-design.md), tạo branch feat/p2-editor. Đang viết plan P2a." }
   ],
   shots: [
+    { src: "img/p2c-animate-timeline.png", cap: "P2c: chế độ Animate (viền cam) với timeline — tab animation, thước 60 fps, hàng keyframe." },
+    { src: "img/p2c-graph-editor.png", cap: "P2c: dựng loading/success bằng tay — nút ◆ trong Design panel, keyframe trên timeline, graph editor easing." },
+    { src: "img/p2c-graph-spring.png", cap: "P2c: easing spring/elastic với tham số riêng." },
+    { src: "img/p2c-playback.png", cap: "P2c: phát animation ngay trong editor (Enter/K)." },
+    { src: "img/p2c-gallery-playing.png", cap: "P2c: file .vbie xuất từ editor chạy trong web gallery." },
     { src: "img/p2b-shapes-pen-edit.png", cap: "P2b: vẽ hình bằng R/O/Polygon/Star và Pen; double-click path để sửa điểm và handle." },
     { src: "img/p2b-design-gradient-trim-dash.png", cap: "P2b: Design panel đầy đủ — ellipse gradient linear, stroke dash + trim path, chỉnh từng stop màu." },
     { src: "img/p2b-import-svg-toast.png", cap: "P2b: dán/kéo thả SVG (copy từ Figma) thành layer, kèm thông báo đã import gì." },
