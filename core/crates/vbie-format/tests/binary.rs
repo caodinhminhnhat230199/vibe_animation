@@ -292,6 +292,13 @@ fn rejects_bad_header() {
 }
 
 #[test]
+fn accepts_min_runtime_1_1() {
+    let mut b = header(1, 1, 1, 1, 0);
+    b.push(0);
+    assert_eq!(read_binary(&b).unwrap().0.min_runtime, v(1, 1));
+}
+
+#[test]
 fn accepts_minor_above_supported() {
     let mut b = header(1, 7, 1, 0, 0);
     b.push(0);

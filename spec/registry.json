@@ -5,7 +5,7 @@
     { "name": "shapes", "range": [100, 199] },
     { "name": "paint", "range": [200, 299] },
     { "name": "animation", "range": [300, 399] },
-    { "name": "interaction", "range": [400, 499], "skippable": true }
+    { "name": "interaction", "range": [400, 499], "skippable": true, "since": "1.1" }
   ],
   "reserved": [
     { "range": [500, 599], "for": "text" },
@@ -149,7 +149,7 @@
     { "key": 316, "name": "mass", "kind": "float", "owners": ["SpringInterpolator"], "default": 1 },
     { "key": 317, "name": "stiffness", "kind": "float", "owners": ["SpringInterpolator"], "default": 100 },
     { "key": 318, "name": "damping", "kind": "float", "owners": ["SpringInterpolator"], "default": 10 },
-    { "key": 400, "name": "targetId", "kind": "id", "targets": ["AnimationState", "BlendState1D", "ExitState", "Shape", "Group"], "owners": ["StateTransition", "Listener"], "required": true, "since": "1.1" },
+    { "key": 400, "name": "targetId", "kind": "id", "targets": ["AnimationState", "BlendState1D", "ExitState", "Shape", "Group", "Image"], "owners": ["StateTransition", "Listener"], "required": true, "since": "1.1" },
     { "key": 401, "name": "inputId", "kind": "id", "targets": ["BoolInput", "NumberInput", "TriggerInput"], "owners": ["BlendState1D", "BoolCondition", "NumberCondition", "TriggerCondition", "ListenerBoolChange", "ListenerNumberChange", "ListenerTriggerChange"], "required": true, "since": "1.1" },
     { "key": 402, "name": "animationId", "kind": "id", "targets": ["Animation"], "owners": ["AnimationState", "BlendAnimation"], "required": true, "since": "1.1" },
     { "key": 403, "name": "eventId", "kind": "id", "targets": ["Event"], "owners": ["EventKey", "StateEvent", "ListenerFireEvent"], "required": true, "since": "1.1" },

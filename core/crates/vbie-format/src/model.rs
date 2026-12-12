@@ -1,7 +1,7 @@
 //! Format v1 document model, shared by the binary and JSON encodings.
 
 use serde::Deserialize;
-use vbie_schema::{DefaultValue, prop_def, props, type_def};
+use vbie_schema::{DefaultValue, PropDef, prop_def, props, type_def};
 
 pub const MAX_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_OBJECTS: usize = 100_000;
@@ -53,8 +53,8 @@ pub struct LoadReport {
 
 impl Document {
     /// `min_runtime` raised to the newest `since` of every type, property and enum value
-    /// the document uses, skippable ones excluded (old runtimes skip them): what the
-    /// writers put as `minRuntime`.
+    /// the document uses, skippable ones excluded (runtimes older than their group skip
+    /// them): what the writers put as `minRuntime`.
     pub(crate) fn required_runtime(&self) -> Version {
         self.newest_since(false).max(self.min_runtime)
     }
@@ -68,29 +68,41 @@ impl Document {
             .max(self.required_runtime())
     }
 
-    fn newest_since(&self, skippable: bool) -> Version {
-        let v = |(major, minor)| Version { major, minor };
+    fn newest_since(&self, all: bool) -> Version {
         let mut out = Version::default();
         for o in &self.objects {
-            match type_def(o.type_key) {
-                Some(t) if t.skippable && !skippable => continue,
-                Some(t) => out = out.max(v(t.since)),
-                None => {}
+            if let Some(t) = type_def(o.type_key).filter(|t| all || !t.skippable) {
+                out = out.max(version(t.since));
             }
             for p in &o.properties {
-                let Some(d) = prop_def(p.key) else { continue };
-                if d.skippable && !skippable {
-                    continue;
-                }
-                out = out.max(v(d.since));
-                if let Value::Enum(n) = p.value {
-                    let e = d.enum_values.iter().find(|e| e.value == n);
-                    out = out.max(e.map_or(out, |e| v(e.since)));
+                if let Some(d) = prop_def(p.key) {
+                    out = out.max(prop_since(d, &p.value, all));
                 }
             }
         }
         out
     }
+}
+
+fn version((major, minor): (u16, u16)) -> Version {
+    Version { major, minor }
+}
+
+/// The newest `since` one property value uses: its property and its enum value. Unless
+/// `all`, a skippable property and the enum values it came with count as nothing; an enum
+/// value added later counts.
+fn prop_since(d: &PropDef, value: &Value, all: bool) -> Version {
+    let mut out = Version::default();
+    if all || !d.skippable {
+        out = version(d.since);
+    }
+    if let Value::Enum(n) = value {
+        let e = d.enum_values.iter().find(|e| e.value == *n);
+        if let Some(e) = e.filter(|e| all || !d.skippable || e.since > d.since) {
+            out = out.max(version(e.since));
+        }
+    }
+    out
 }
 
 impl Object {
@@ -159,5 +171,47 @@ impl Object {
                 _ => "",
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vbie_schema::{EnumValue, Kind, types};
+
+    /// `pointerEvent` as a registry with format 1.2 and a `ListenerEvent` value added in
+    /// 1.2 would generate it.
+    static POINTER_EVENT_1_2: PropDef = PropDef {
+        key: props::POINTER_EVENT,
+        name: "pointerEvent",
+        kind: Kind::Enum,
+        owners: &[types::LISTENER],
+        required: false,
+        default: DefaultValue::Enum(0),
+        enum_values: &[
+            EnumValue {
+                name: "down",
+                value: 0,
+                since: (1, 1),
+            },
+            EnumValue {
+                name: "hover",
+                value: 5,
+                since: (1, 2),
+            },
+        ],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 1),
+        skippable: true,
+    };
+
+    #[test]
+    fn later_enum_values_of_a_skippable_group_raise_min_runtime() {
+        let d = &POINTER_EVENT_1_2;
+        assert_eq!(prop_since(d, &Value::Enum(0), false), Version::default());
+        assert_eq!(prop_since(d, &Value::Enum(5), false), version((1, 2)));
+        assert_eq!(prop_since(d, &Value::Enum(0), true), version((1, 1)));
     }
 }

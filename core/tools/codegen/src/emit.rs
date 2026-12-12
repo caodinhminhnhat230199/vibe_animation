@@ -12,7 +12,7 @@ fn screaming(s: &str) -> String {
         if c.is_ascii_uppercase() && prev_lower {
             out.push('_');
         }
-        prev_lower = c.is_ascii_lowercase() || c.is_ascii_digit();
+        prev_lower = c.is_ascii_lowercase();
         out.push(c.to_ascii_uppercase());
     }
     out
@@ -256,6 +256,7 @@ mod tests {
         assert!(ts(&r).contains("  scaleX: 7,"));
         assert!(dart(&r).contains("  static const cubicInterpolator = 303;"));
         assert!(rs.contains("since: (1, 0), skippable: false"));
+        assert!(rs.contains("pub const BLEND_STATE1D: u16 = 409;"));
         assert!(rs.contains("name: \"StateMachine\", parents: &[], parents_text: \"\", since: (1, 1), skippable: true"));
         assert!(rs.contains("EnumValue { name: \"pingPong\", value: 2, since: (1, 0) }"));
         assert!(ts(&r).contains("export const TypeKeySince = {\n  Artboard: \"1.0\","));

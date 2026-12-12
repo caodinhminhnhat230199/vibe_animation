@@ -43,7 +43,7 @@ pub mod types {
     pub const ANY_STATE: u16 = 406;
     pub const EXIT_STATE: u16 = 407;
     pub const ANIMATION_STATE: u16 = 408;
-    pub const BLEND_STATE1_D: u16 = 409;
+    pub const BLEND_STATE1D: u16 = 409;
     pub const BLEND_ANIMATION: u16 = 410;
     pub const STATE_TRANSITION: u16 = 411;
     pub const BOOL_CONDITION: u16 = 412;
@@ -1908,8 +1908,8 @@ pub static PROPS: &[PropDef] = &[
         required: true,
         default: DefaultValue::None,
         enum_values: &[],
-        targets: &[408, 409, 407, 100, 2],
-        targets_text: "AnimationState or BlendState1D or ExitState or Shape or Group",
+        targets: &[408, 409, 407, 100, 2, 4],
+        targets_text: "AnimationState or BlendState1D or ExitState or Shape or Group or Image",
         json_property_name: false,
         since: (1, 1),
         skippable: true,

@@ -95,6 +95,16 @@ fn version_rules() {
         );
     }
     assert!(rd(r#"{"major":1,"minor":3}"#, "").is_ok());
+    // No minRuntime means 1.0, whatever the file or reader version; 1.1 is accepted.
+    let min = |ver: &str, extra: &str| rd(ver, extra).unwrap().0.min_runtime;
+    assert_eq!(min(r#"{"major":1,"minor":1}"#, ""), v(1, 0));
+    assert_eq!(
+        min(
+            r#"{"major":1,"minor":1}"#,
+            r#""minRuntime":{"major":1,"minor":1},"#
+        ),
+        v(1, 1)
+    );
     assert_eq!(
         rd(
             r#"{"major":1,"minor":0}"#,

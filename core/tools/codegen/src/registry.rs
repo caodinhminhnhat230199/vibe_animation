@@ -26,9 +26,11 @@ struct RawFormat {
 struct RawRange {
     name: String,
     range: [u32; 2],
-    /// Old runtimes may skip the group's entries: they never raise `minRuntime`.
+    /// Runtimes older than the group's `since` may skip the entries it introduced: those
+    /// never raise `minRuntime`.
     #[serde(default)]
     skippable: bool,
+    since: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -300,22 +302,30 @@ fn overlaps(a: [u32; 2], b: [u32; 2]) -> bool {
 }
 
 struct Ranges<'a> {
-    groups: &'a [RawRange],
+    /// Each group with its parsed `since`.
+    groups: Vec<(&'a RawRange, Since)>,
     reserved: &'a [RawReserved],
 }
 
 impl Ranges<'_> {
-    /// The key and whether its group is skippable.
-    fn key(&self, k: u32) -> Result<(u16, bool), String> {
+    /// The key and whether it is skippable: in a skippable group and introduced with it.
+    /// An entry older than its group is an error.
+    fn key(&self, k: u32, since: Since) -> Result<(u16, bool), String> {
         let inside = |r: &[u32; 2]| (r[0]..=r[1]).contains(&k);
         if let Some(r) = self.reserved.iter().find(|r| inside(&r.range)) {
             return Err(format!("key {k} is reserved for {}", r.purpose));
         }
-        let Some(g) = self.groups.iter().find(|g| inside(&g.range)) else {
+        let Some((g, g_since)) = self.groups.iter().find(|(g, _)| inside(&g.range)) else {
             return Err(format!("key {k} is outside every group"));
         };
+        if since < *g_since {
+            return Err(format!(
+                "since {}.{} is older than its group {} ({}.{})",
+                since.0, since.1, g.name, g_since.0, g_since.1
+            ));
+        }
         let key = u16::try_from(k).map_err(|_| format!("key {k} does not fit u16"))?;
-        Ok((key, g.skippable))
+        Ok((key, g.skippable && since == *g_since))
     }
 }
 
@@ -407,8 +417,13 @@ pub fn load(json: &str) -> Result<Registry, String> {
             return Err(format!("ranges {bn} and {an} overlap"));
         }
     }
+    let mut groups = Vec::new();
+    for g in &raw.groups {
+        let what = format!("group {}", g.name);
+        groups.push((g, parse_since(g.since.as_deref(), format, &what)?));
+    }
     let ranges = Ranges {
-        groups: &raw.groups,
+        groups,
         reserved: &raw.reserved,
     };
 
@@ -445,8 +460,9 @@ pub fn load(json: &str) -> Result<Registry, String> {
 
     let mut types: Vec<TypeDef> = Vec::new();
     for t in &raw.types {
+        let since = parse_since(t.since.as_deref(), format, &format!("type {}", t.name))?;
         let (key, skippable) = ranges
-            .key(t.key)
+            .key(t.key, since)
             .map_err(|e| format!("type {}: {e}", t.name))?;
         if types.iter().any(|x| x.key == key) {
             return Err(format!("duplicate type key {key}"));
@@ -460,7 +476,7 @@ pub fn load(json: &str) -> Result<Registry, String> {
             key,
             name: t.name.clone(),
             parents: t.parents.clone(),
-            since: parse_since(t.since.as_deref(), format, &format!("type {}", t.name))?,
+            since,
             skippable,
         });
     }
@@ -479,8 +495,9 @@ pub fn load(json: &str) -> Result<Registry, String> {
 
     let mut props: Vec<PropDef> = Vec::new();
     for p in &raw.properties {
+        let since = parse_since(p.since.as_deref(), format, &format!("property {}", p.name))?;
         let (key, skippable) = ranges
-            .key(p.key)
+            .key(p.key, since)
             .map_err(|e| format!("property {}: {e}", p.name))?;
         if props.iter().any(|x| x.key == key) {
             return Err(format!("duplicate property key {key}"));
@@ -566,7 +583,7 @@ pub fn load(json: &str) -> Result<Registry, String> {
             enum_values,
             targets,
             json_property_name,
-            since: parse_since(p.since.as_deref(), format, &format!("property {}", p.name))?,
+            since,
             skippable,
         });
     }
@@ -694,16 +711,20 @@ mod tests {
         let by_key = |k: u16| if k < 400 { (1, 0) } else { (1, 1) };
         assert!(r.types.iter().all(|t| t.since == by_key(t.key)));
         assert!(r.props.iter().all(|p| p.since == by_key(p.key)));
-        assert!(
-            r.enums[..9]
-                .iter()
-                .all(|e| e.values.iter().all(|v| v.2 == (1, 0)))
-        );
-        assert!(
-            r.enums[9..]
-                .iter()
-                .all(|e| e.values.iter().all(|v| v.2 == (1, 1)))
-        );
+        let p3a = [
+            "ConditionOp",
+            "ListenerEvent",
+            "StateEventWhen",
+            "BoolChange",
+        ];
+        for e in &r.enums {
+            let since = if p3a.contains(&e.name.as_str()) {
+                (1, 1)
+            } else {
+                (1, 0)
+            };
+            assert!(e.values.iter().all(|v| v.2 == since), "{}", e.name);
+        }
         let r = mutated(|v| v["types"][0]["since"] = "1.0".into()).unwrap();
         assert_eq!(r.types[0].since, (1, 0));
         for (path, what) in [
@@ -741,5 +762,22 @@ mod tests {
         assert!(ty("StateMachine") && ty("EventKey"));
         assert!(prop("targetId") && prop("boolChange"));
         assert!(!ty("Shape") && !prop("name") && !prop("value"));
+        // Entries added to the group after 1.1 are not skippable.
+        let r = mutated(|v| {
+            v["format"]["minor"] = 2.into();
+            v["types"][29]["since"] = "1.2".into();
+            v["enums"][10]["values"][4]["since"] = "1.2".into();
+        })
+        .unwrap();
+        let sm = r.types.iter().find(|t| t.name == "StateMachine").unwrap();
+        assert_eq!((sm.since, sm.skippable), ((1, 2), false));
+        let pe = r.props.iter().find(|p| p.name == "pointerEvent").unwrap();
+        assert!(pe.skippable && pe.enum_values[4] == ("move".into(), 4, (1, 2)));
+        // An entry older than its group is refused.
+        let e = mutated(|v| v["types"][29]["since"] = "1.0".into()).unwrap_err();
+        assert!(
+            e.contains("type StateMachine: since 1.0 is older than its group interaction (1.1)"),
+            "{e}"
+        );
     }
 }
