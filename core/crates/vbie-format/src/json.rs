@@ -100,11 +100,13 @@ fn gate(st: &State) -> Result<(Version, Version), FormatError> {
         major: FORMAT_MAJOR,
         minor: FORMAT_MINOR,
     };
+    // ADR-0003: P0 files and a missing `minRuntime` mean 1.0, whatever this reader supports.
+    let v1_0 = Version { major: 1, minor: 0 };
     let min_runtime = if version == (Version { major: 0, minor: 1 }) {
         // P0 files: the object schema is a subset of v1, nothing else to migrate.
-        supported
+        v1_0
     } else if version.major == FORMAT_MAJOR {
-        let m = st.min_runtime.unwrap_or(supported);
+        let m = st.min_runtime.unwrap_or(v1_0);
         if m > supported {
             return Err(FormatError::UnsupportedVersion(m));
         }
@@ -414,14 +416,14 @@ pub fn value_from_json(def: &PropDef, text: &str, id: u32) -> Result<Option<Valu
 }
 
 /// Writes the canonical v1 text (one object per line, stored order) with
-/// `Document::required_runtime` as `minRuntime`.
+/// `Document::format_version` as `version` and `Document::required_runtime` as `minRuntime`.
 pub fn write_json(doc: &Document) -> String {
-    let min_runtime = doc.required_runtime();
+    let (version, min_runtime) = (doc.format_version(), doc.required_runtime());
     let mut out = String::from("{\n  \"format\": \"vbie\",\n");
     let _ = write!(
         out,
-        "  \"version\": {{ \"major\": {FORMAT_MAJOR}, \"minor\": {FORMAT_MINOR} }},\n  \"minRuntime\": {{ \"major\": {}, \"minor\": {} }},\n  \"objects\": ",
-        min_runtime.major, min_runtime.minor
+        "  \"version\": {{ \"major\": {}, \"minor\": {} }},\n  \"minRuntime\": {{ \"major\": {}, \"minor\": {} }},\n  \"objects\": ",
+        version.major, version.minor, min_runtime.major, min_runtime.minor
     );
     if doc.objects.is_empty() {
         out.push_str("[]\n}\n");

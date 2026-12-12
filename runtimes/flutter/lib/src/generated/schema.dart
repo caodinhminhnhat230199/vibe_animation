@@ -2,7 +2,7 @@
 
 abstract final class FormatVersion {
   static const major = 1;
-  static const minor = 0;
+  static const minor = 1;
 }
 
 abstract final class TypeKey {
@@ -35,6 +35,29 @@ abstract final class TypeKey {
   static const holdInterpolator = 305;
   static const elasticInterpolator = 306;
   static const springInterpolator = 307;
+  static const stateMachine = 400;
+  static const stateMachineLayer = 401;
+  static const boolInput = 402;
+  static const numberInput = 403;
+  static const triggerInput = 404;
+  static const entryState = 405;
+  static const anyState = 406;
+  static const exitState = 407;
+  static const animationState = 408;
+  static const blendState1D = 409;
+  static const blendAnimation = 410;
+  static const stateTransition = 411;
+  static const boolCondition = 412;
+  static const numberCondition = 413;
+  static const triggerCondition = 414;
+  static const listener = 415;
+  static const listenerBoolChange = 416;
+  static const listenerNumberChange = 417;
+  static const listenerTriggerChange = 418;
+  static const listenerFireEvent = 419;
+  static const event = 420;
+  static const eventKey = 421;
+  static const stateEvent = 422;
 }
 
 abstract final class TypeKeySince {
@@ -67,6 +90,29 @@ abstract final class TypeKeySince {
   static const holdInterpolator = '1.0';
   static const elasticInterpolator = '1.0';
   static const springInterpolator = '1.0';
+  static const stateMachine = '1.1';
+  static const stateMachineLayer = '1.1';
+  static const boolInput = '1.1';
+  static const numberInput = '1.1';
+  static const triggerInput = '1.1';
+  static const entryState = '1.1';
+  static const anyState = '1.1';
+  static const exitState = '1.1';
+  static const animationState = '1.1';
+  static const blendState1D = '1.1';
+  static const blendAnimation = '1.1';
+  static const stateTransition = '1.1';
+  static const boolCondition = '1.1';
+  static const numberCondition = '1.1';
+  static const triggerCondition = '1.1';
+  static const listener = '1.1';
+  static const listenerBoolChange = '1.1';
+  static const listenerNumberChange = '1.1';
+  static const listenerTriggerChange = '1.1';
+  static const listenerFireEvent = '1.1';
+  static const event = '1.1';
+  static const eventKey = '1.1';
+  static const stateEvent = '1.1';
 }
 
 abstract final class PropertyKey {
@@ -135,6 +181,18 @@ abstract final class PropertyKey {
   static const mass = 316;
   static const stiffness = 317;
   static const damping = 318;
+  static const targetId = 400;
+  static const inputId = 401;
+  static const animationId = 402;
+  static const eventId = 403;
+  static const exitTime = 404;
+  static const interruptible = 405;
+  static const op = 406;
+  static const pointerEvent = 407;
+  static const when = 408;
+  static const payload = 409;
+  static const boolValue = 410;
+  static const boolChange = 411;
 }
 
 abstract final class PropertyKeySince {
@@ -203,6 +261,18 @@ abstract final class PropertyKeySince {
   static const mass = '1.0';
   static const stiffness = '1.0';
   static const damping = '1.0';
+  static const targetId = '1.1';
+  static const inputId = '1.1';
+  static const animationId = '1.1';
+  static const eventId = '1.1';
+  static const exitTime = '1.1';
+  static const interruptible = '1.1';
+  static const op = '1.1';
+  static const pointerEvent = '1.1';
+  static const when = '1.1';
+  static const payload = '1.1';
+  static const boolValue = '1.1';
+  static const boolChange = '1.1';
 }
 
 abstract final class LoopMode {
@@ -321,4 +391,60 @@ abstract final class EasingSince {
   static const easeIn = '1.0';
   static const easeOut = '1.0';
   static const easeInOut = '1.0';
+}
+
+abstract final class ConditionOp {
+  static const equal = 0;
+  static const notEqual = 1;
+  static const less = 2;
+  static const lessOrEqual = 3;
+  static const greater = 4;
+  static const greaterOrEqual = 5;
+}
+
+abstract final class ConditionOpSince {
+  static const equal = '1.1';
+  static const notEqual = '1.1';
+  static const less = '1.1';
+  static const lessOrEqual = '1.1';
+  static const greater = '1.1';
+  static const greaterOrEqual = '1.1';
+}
+
+abstract final class ListenerEvent {
+  static const down = 0;
+  static const up = 1;
+  static const enter = 2;
+  static const exit = 3;
+  static const move = 4;
+}
+
+abstract final class ListenerEventSince {
+  static const down = '1.1';
+  static const up = '1.1';
+  static const enter = '1.1';
+  static const exit = '1.1';
+  static const move = '1.1';
+}
+
+abstract final class StateEventWhen {
+  static const enter = 0;
+  static const exit = 1;
+}
+
+abstract final class StateEventWhenSince {
+  static const enter = '1.1';
+  static const exit = '1.1';
+}
+
+abstract final class BoolChange {
+  static const setFalse = 0;
+  static const setTrue = 1;
+  static const toggle = 2;
+}
+
+abstract final class BoolChangeSince {
+  static const setFalse = '1.1';
+  static const setTrue = '1.1';
+  static const toggle = '1.1';
 }

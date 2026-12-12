@@ -212,13 +212,15 @@ fn decode_value(def: &PropDef, s: &[u8], id: u32) -> Result<Value, FormatError> 
     })
 }
 
-/// Writes a v1.0 file with `Document::required_runtime`, objects and properties in stored order.
+/// Writes `Document::format_version` and `Document::required_runtime`, objects and
+/// properties in stored order.
 pub fn write_binary(doc: &Document) -> Vec<u8> {
     let mut out = Vec::from(*MAGIC);
+    let version = doc.format_version();
     let min_runtime = doc.required_runtime();
     for n in [
-        FORMAT_MAJOR,
-        FORMAT_MINOR,
+        version.major,
+        version.minor,
         min_runtime.major,
         min_runtime.minor,
     ] {

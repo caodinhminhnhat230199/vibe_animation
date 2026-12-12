@@ -53,14 +53,35 @@ pub struct LoadReport {
 
 impl Document {
     /// `min_runtime` raised to the newest `since` of every type, property and enum value
-    /// the document uses: what the writers put in the header.
+    /// the document uses, skippable ones excluded (old runtimes skip them): what the
+    /// writers put as `minRuntime`.
     pub(crate) fn required_runtime(&self) -> Version {
+        self.newest_since(false).max(self.min_runtime)
+    }
+
+    /// The newest `since` of every entry the document uses, skippable ones included, at
+    /// least 1.0 and `required_runtime`: what the writers put as `version`.
+    pub(crate) fn format_version(&self) -> Version {
+        let v1_0 = Version { major: 1, minor: 0 };
+        self.newest_since(true)
+            .max(v1_0)
+            .max(self.required_runtime())
+    }
+
+    fn newest_since(&self, skippable: bool) -> Version {
         let v = |(major, minor)| Version { major, minor };
-        let mut out = self.min_runtime;
+        let mut out = Version::default();
         for o in &self.objects {
-            out = out.max(type_def(o.type_key).map_or(out, |t| v(t.since)));
+            match type_def(o.type_key) {
+                Some(t) if t.skippable && !skippable => continue,
+                Some(t) => out = out.max(v(t.since)),
+                None => {}
+            }
             for p in &o.properties {
                 let Some(d) = prop_def(p.key) else { continue };
+                if d.skippable && !skippable {
+                    continue;
+                }
                 out = out.max(v(d.since));
                 if let Value::Enum(n) = p.value {
                     let e = d.enum_values.iter().find(|e| e.value == n);

@@ -110,12 +110,13 @@ pub fn rust(r: &Registry) -> String {
             .collect();
         let _ = writeln!(
             s,
-            "    TypeDef {{ key: {}, name: {:?}, parents: &[{}], parents_text: {:?}, since: {:?} }},",
+            "    TypeDef {{ key: {}, name: {:?}, parents: &[{}], parents_text: {:?}, since: {:?}, skippable: {} }},",
             t.key,
             t.name,
             keys(&parent_keys),
             t.parents.join(" or "),
-            t.since
+            t.since,
+            t.skippable
         );
     }
     s.push_str("];\n\npub static PROPS: &[PropDef] = &[\n");
@@ -134,7 +135,7 @@ pub fn rust(r: &Registry) -> String {
             .collect();
         let _ = writeln!(
             s,
-            "    PropDef {{ key: {}, name: {:?}, kind: Kind::{}, owners: &[{}], required: {}, default: {}, enum_values: &[{}], targets: &[{}], targets_text: {:?}, json_property_name: {}, since: {:?} }},",
+            "    PropDef {{ key: {}, name: {:?}, kind: Kind::{}, owners: &[{}], required: {}, default: {}, enum_values: &[{}], targets: &[{}], targets_text: {:?}, json_property_name: {}, since: {:?}, skippable: {} }},",
             p.key,
             p.name,
             rust_kind(p.kind),
@@ -145,7 +146,8 @@ pub fn rust(r: &Registry) -> String {
             keys(&targets),
             p.targets.join(" or "),
             p.json_property_name,
-            p.since
+            p.since,
+            p.skippable
         );
     }
     s.push_str("];\n\npub static RESERVED: &[(u16, u16, &str)] = &[\n");
@@ -253,7 +255,8 @@ mod tests {
         assert!(rs.contains("pub const CUBIC_INTERPOLATOR: u16 = 303;"));
         assert!(ts(&r).contains("  scaleX: 7,"));
         assert!(dart(&r).contains("  static const cubicInterpolator = 303;"));
-        assert!(rs.contains("since: (1, 0)"));
+        assert!(rs.contains("since: (1, 0), skippable: false"));
+        assert!(rs.contains("name: \"StateMachine\", parents: &[], parents_text: \"\", since: (1, 1), skippable: true"));
         assert!(rs.contains("EnumValue { name: \"pingPong\", value: 2, since: (1, 0) }"));
         assert!(ts(&r).contains("export const TypeKeySince = {\n  Artboard: \"1.0\","));
         assert!(ts(&r).contains("export const LoopModeSince = {"));

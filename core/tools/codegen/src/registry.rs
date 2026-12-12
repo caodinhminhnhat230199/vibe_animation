@@ -26,6 +26,9 @@ struct RawFormat {
 struct RawRange {
     name: String,
     range: [u32; 2],
+    /// Old runtimes may skip the group's entries: they never raise `minRuntime`.
+    #[serde(default)]
+    skippable: bool,
 }
 
 #[derive(Deserialize)]
@@ -140,6 +143,7 @@ pub struct TypeDef {
     pub name: String,
     pub parents: Vec<String>,
     pub since: Since,
+    pub skippable: bool,
 }
 
 #[derive(Debug)]
@@ -155,6 +159,7 @@ pub struct PropDef {
     pub targets: Vec<String>,
     pub json_property_name: bool,
     pub since: Since,
+    pub skippable: bool,
 }
 
 #[derive(Debug)]
@@ -295,20 +300,22 @@ fn overlaps(a: [u32; 2], b: [u32; 2]) -> bool {
 }
 
 struct Ranges<'a> {
-    groups: Vec<[u32; 2]>,
+    groups: &'a [RawRange],
     reserved: &'a [RawReserved],
 }
 
 impl Ranges<'_> {
-    fn key(&self, k: u32) -> Result<u16, String> {
+    /// The key and whether its group is skippable.
+    fn key(&self, k: u32) -> Result<(u16, bool), String> {
         let inside = |r: &[u32; 2]| (r[0]..=r[1]).contains(&k);
         if let Some(r) = self.reserved.iter().find(|r| inside(&r.range)) {
             return Err(format!("key {k} is reserved for {}", r.purpose));
         }
-        if !self.groups.iter().any(inside) {
+        let Some(g) = self.groups.iter().find(|g| inside(&g.range)) else {
             return Err(format!("key {k} is outside every group"));
-        }
-        u16::try_from(k).map_err(|_| format!("key {k} does not fit u16"))
+        };
+        let key = u16::try_from(k).map_err(|_| format!("key {k} does not fit u16"))?;
+        Ok((key, g.skippable))
     }
 }
 
@@ -401,7 +408,7 @@ pub fn load(json: &str) -> Result<Registry, String> {
         }
     }
     let ranges = Ranges {
-        groups: raw.groups.iter().map(|g| g.range).collect(),
+        groups: &raw.groups,
         reserved: &raw.reserved,
     };
 
@@ -438,7 +445,7 @@ pub fn load(json: &str) -> Result<Registry, String> {
 
     let mut types: Vec<TypeDef> = Vec::new();
     for t in &raw.types {
-        let key = ranges
+        let (key, skippable) = ranges
             .key(t.key)
             .map_err(|e| format!("type {}: {e}", t.name))?;
         if types.iter().any(|x| x.key == key) {
@@ -454,6 +461,7 @@ pub fn load(json: &str) -> Result<Registry, String> {
             name: t.name.clone(),
             parents: t.parents.clone(),
             since: parse_since(t.since.as_deref(), format, &format!("type {}", t.name))?,
+            skippable,
         });
     }
     let type_key = |n: &str| {
@@ -471,7 +479,7 @@ pub fn load(json: &str) -> Result<Registry, String> {
 
     let mut props: Vec<PropDef> = Vec::new();
     for p in &raw.properties {
-        let key = ranges
+        let (key, skippable) = ranges
             .key(p.key)
             .map_err(|e| format!("property {}: {e}", p.name))?;
         if props.iter().any(|x| x.key == key) {
@@ -559,6 +567,7 @@ pub fn load(json: &str) -> Result<Registry, String> {
             targets,
             json_property_name,
             since: parse_since(p.since.as_deref(), format, &format!("property {}", p.name))?,
+            skippable,
         });
     }
 
@@ -594,7 +603,7 @@ mod tests {
     #[test]
     fn real_registry_is_valid() {
         let r = load(REAL).unwrap();
-        assert_eq!((r.types.len(), r.props.len(), r.enums.len()), (29, 65, 9));
+        assert_eq!((r.types.len(), r.props.len(), r.enums.len()), (52, 77, 13));
     }
 
     #[test]
@@ -618,8 +627,8 @@ mod tests {
 
     #[test]
     fn rejects_reserved_key() {
-        let e = mutated(|v| v["types"][2]["key"] = 400.into()).unwrap_err();
-        assert!(e.contains("key 400 is reserved for interaction"), "{e}");
+        let e = mutated(|v| v["types"][2]["key"] = 500.into()).unwrap_err();
+        assert!(e.contains("key 500 is reserved for text"), "{e}");
     }
 
     #[test]
@@ -682,12 +691,18 @@ mod tests {
     #[test]
     fn since_defaults_and_is_validated() {
         let r = load(REAL).unwrap();
-        assert!(r.types.iter().all(|t| t.since == (1, 0)));
-        assert!(r.props.iter().all(|p| p.since == (1, 0)));
+        let by_key = |k: u16| if k < 400 { (1, 0) } else { (1, 1) };
+        assert!(r.types.iter().all(|t| t.since == by_key(t.key)));
+        assert!(r.props.iter().all(|p| p.since == by_key(p.key)));
         assert!(
-            r.enums
+            r.enums[..9]
                 .iter()
                 .all(|e| e.values.iter().all(|v| v.2 == (1, 0)))
+        );
+        assert!(
+            r.enums[9..]
+                .iter()
+                .all(|e| e.values.iter().all(|v| v.2 == (1, 1)))
         );
         let r = mutated(|v| v["types"][0]["since"] = "1.0".into()).unwrap();
         assert_eq!(r.types[0].since, (1, 0));
@@ -697,8 +712,8 @@ mod tests {
             (&["enums", "0", "values", "1"], "enum LoopMode value loop"),
         ] {
             for (bad, msg) in [
-                ("1.1", "must be between 1.0 and the format version 1.0"),
-                ("0.9", "must be between 1.0 and the format version 1.0"),
+                ("1.2", "must be between 1.0 and the format version 1.1"),
+                ("0.9", "must be between 1.0 and the format version 1.1"),
                 ("1", "must be \"major.minor\""),
                 ("1.+0", "must be \"major.minor\""),
             ] {
@@ -716,5 +731,15 @@ mod tests {
                 assert!(e.contains(what) && e.contains(msg), "{bad}: {e}");
             }
         }
+    }
+
+    #[test]
+    fn interaction_group_is_skippable() {
+        let r = load(REAL).unwrap();
+        let ty = |n: &str| r.types.iter().find(|t| t.name == n).unwrap().skippable;
+        let prop = |n: &str| r.props.iter().find(|p| p.name == n).unwrap().skippable;
+        assert!(ty("StateMachine") && ty("EventKey"));
+        assert!(prop("targetId") && prop("boolChange"));
+        assert!(!ty("Shape") && !prop("name") && !prop("value"));
     }
 }

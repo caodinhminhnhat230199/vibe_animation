@@ -20,7 +20,7 @@ Key ranges (type keys and property keys are separate namespaces):
 | 100-199 | shapes |
 | 200-299 | paint |
 | 300-399 | animation |
-| 400-499 | interaction (reserved) |
+| 400-499 | interaction (skippable, since 1.1) |
 | 500-599 | text (reserved) |
 | 600-699 | rig (reserved) |
 | 700-799 | layout (reserved) |
@@ -35,7 +35,7 @@ Types, properties and enum values carry an optional `"since": "major.minor"` (de
 
 Little-endian, no padding. Header: magic `VBIE`, major u16, minor u16, minRuntime major u16, minRuntime minor u16, flags u32, then `objectCount varuint` and the objects. An object is `typeKey varuint | propertyCount varuint | (propertyKey varuint | byteLength varuint | value)*`; nothing may follow the last object.
 
-varuint is unsigned LEB128 of a u32: at most 5 bytes, canonical only. Values: uint/id/enum = varuint filling the whole `byteLength`; float = finite f32; color = u32 ARGB; bool = u8 0/1; string = UTF-8; bytes = raw. Counts and lengths are checked against the remaining input before any allocation. Limits: 16 MiB input, 100 000 objects. The writer emits version 1.0, the written `minRuntime` (see below), flags 0, objects and properties in stored order, and minimal varuints. The reader accepts any minor of major 1.
+varuint is unsigned LEB128 of a u32: at most 5 bytes, canonical only. Values: uint/id/enum = varuint filling the whole `byteLength`; float = finite f32; color = u32 ARGB; bool = u8 0/1; string = UTF-8; bytes = raw. Counts and lengths are checked against the remaining input before any allocation. Limits: 16 MiB input, 100 000 objects. The writer emits as `version` the newest `since` of every type, property and enum value the document uses, skippable ones included (at least 1.0 and never below `minRuntime`), so a file says its version by content and P1/P2 files stay 1.0; then the written `minRuntime` (see below), flags 0, objects and properties in stored order, and minimal varuints. The reader accepts any minor of major 1.
 
 ### JSON
 
@@ -56,8 +56,8 @@ Both readers keep only an object's id and the properties its type owns while rea
 - A skipped object seeds orphan dropping only when its id decodes (binary: a canonical varuint filling its value; JSON: an unsigned integer). A skipped object with a missing or undecodable id cannot seed it, so references to it fail as missing.
 - JSON `KeyedProperty.property` naming an unknown property drops that `KeyedProperty` (counted in `dropped_objects`) and, through its id, its keyframes. A numeric unknown property key (binary, or a JSON number) is kept, and the runtime ignores the slot; both encodings draw the same.
 - Validation order: duplicate ids, orphans, missing parents/references, cycles, required properties, parent/reference types.
-- Flags must be 0. `minRuntime` above 1.0 is rejected. Any minor of major 1 is accepted. Unknown enum values are errors.
-- Writers (binary and JSON) write `minRuntime` = max(document `min_runtime`, the newest `since` of every type, property and enum value the document uses).
+- Flags must be 0. `minRuntime` above the reader's format version (1.1) is rejected. Any minor of major 1 is accepted. Unknown enum values are errors.
+- Writers (binary and JSON) write `minRuntime` = max(document `min_runtime`, the newest `since` of every type, property and enum value the document uses, skippable ones excluded) and `version` by content (see Binary).
 
 ### Evolving v1 (minor bumps)
 
@@ -71,6 +71,10 @@ These changes need a minor format bump (`format.minor` in the registry) and a `s
 Old readers skip unknown types and properties and count them. They cannot skip an unknown enum value or a reference to a type they do not expect: those are errors. A file that uses them is protected by `minRuntime`: the writer raises it to the entry's `since`, and old readers refuse it with `UnsupportedVersion` instead of failing on a value.
 
 `since` is coarse: it versions a whole type, property or enum value, never a single owner, parent or target, so widening any of them bumps the entry's `since`.
+
+A group may be **skippable** (`"skippable": true` in `groups`; codegen emits `skippable` on Rust `TypeDef` / `PropDef`). Its entries still carry a `since` and raise the written `version`, but never `minRuntime`: an old reader skips their objects (and drops their children) and still draws the rest correctly. Interaction (400-499, since 1.1) is skippable, so a state-machine file is `version 1.1, minRuntime 1.0` and a 1.0 runtime plays its first animation. A group whose content changes what old readers draw (masks) must not be skippable.
+
+Adding a new skippable type as an owner of an existing property needs no `since` bump on that property: an old reader never sees that owner.
 
 ### Debug text
 

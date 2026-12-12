@@ -35,6 +35,8 @@ pub struct TypeDef {
     pub parents_text: &'static str,
     /// Format version `(major, minor)` that introduced the entry.
     pub since: (u16, u16),
+    /// In a skippable group: old runtimes skip it, so it never raises `minRuntime`.
+    pub skippable: bool,
 }
 
 #[derive(Debug)]
@@ -57,6 +59,8 @@ pub struct PropDef {
     pub targets_text: &'static str,
     pub json_property_name: bool,
     pub since: (u16, u16),
+    /// In a skippable group: old runtimes skip it, so it never raises `minRuntime`.
+    pub skippable: bool,
 }
 
 impl PropDef {
@@ -110,7 +114,15 @@ mod tests {
         );
         assert_eq!(LoopMode::from_u32(2), Some(LoopMode::PingPong));
         assert_eq!(LoopMode::from_u32(3), None);
-        assert!(type_def(400).is_none());
+        assert!(type_def(500).is_none());
+        assert!(
+            type_def(types::STATE_MACHINE).unwrap().skippable
+                && !type_def(types::SHAPE).unwrap().skippable
+        );
+        assert!(
+            prop_def(props::TARGET_ID).unwrap().skippable
+                && !prop_def(props::NAME).unwrap().skippable
+        );
     }
 
     #[test]

@@ -12,4 +12,9 @@ void main() {
     expect(TypeKey.springInterpolator, 307);
     expect(Easing.easeInOut, 2);
   });
+
+  test('p3a keys', () {
+    expect(TypeKey.stateMachine, 400);
+    expect(ListenerEvent.move, 4);
+  });
 }

@@ -280,8 +280,8 @@ fn rejects_bad_header() {
             FormatError::UnsupportedVersion(v(2, 0)),
         ),
         (
-            header(1, 0, 1, 1, 0),
-            FormatError::UnsupportedVersion(v(1, 1)),
+            header(1, 0, 1, 2, 0),
+            FormatError::UnsupportedVersion(v(1, 2)),
         ),
         (header(1, 0, 1, 0, 1), FormatError::UnsupportedFlags(1)),
     ];
@@ -479,6 +479,32 @@ fn writers_raise_min_runtime_to_newest_entry_used() {
         objects: vec![],
     };
     assert_eq!(&write_binary(&empty)[8..12], &[0, 0, 0, 0]);
+}
+
+#[test]
+fn writers_stamp_the_newest_entry_as_version() {
+    let mut d = doc(vec![artboard(10.0)]);
+    assert_eq!(&write_binary(&d)[4..12], &[1, 0, 0, 0, 1, 0, 0, 0]);
+    assert!(write_json(&d).contains("\"version\": { \"major\": 1, \"minor\": 0 }"));
+    // Interaction entries are since 1.1 but skippable: the version rises, minRuntime does not.
+    let name = |s: &str| (props::NAME, Value::String(s.into()));
+    d.objects.push(obj(
+        types::STATE_MACHINE,
+        &[(props::ID, Value::Id(2)), name("SM")],
+    ));
+    d.objects.push(obj(
+        types::BOOL_INPUT,
+        &[
+            (props::ID, Value::Id(3)),
+            (props::PARENT_ID, Value::Id(2)),
+            name("go"),
+            (props::BOOL_VALUE, Value::Bool(true)),
+        ],
+    ));
+    assert_eq!(&write_binary(&d)[4..12], &[1, 0, 1, 0, 1, 0, 0, 0]);
+    let json = write_json(&d);
+    assert!(json.contains("\"version\": { \"major\": 1, \"minor\": 1 }"));
+    assert!(json.contains("\"minRuntime\": { \"major\": 1, \"minor\": 0 }"));
 }
 
 #[test]

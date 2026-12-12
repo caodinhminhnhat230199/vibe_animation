@@ -2,7 +2,7 @@
 use crate::{DefaultValue, EnumValue, Kind, PropDef, TypeDef};
 
 pub const FORMAT_MAJOR: u16 = 1;
-pub const FORMAT_MINOR: u16 = 0;
+pub const FORMAT_MINOR: u16 = 1;
 
 pub mod types {
     pub const ARTBOARD: u16 = 1;
@@ -34,6 +34,29 @@ pub mod types {
     pub const HOLD_INTERPOLATOR: u16 = 305;
     pub const ELASTIC_INTERPOLATOR: u16 = 306;
     pub const SPRING_INTERPOLATOR: u16 = 307;
+    pub const STATE_MACHINE: u16 = 400;
+    pub const STATE_MACHINE_LAYER: u16 = 401;
+    pub const BOOL_INPUT: u16 = 402;
+    pub const NUMBER_INPUT: u16 = 403;
+    pub const TRIGGER_INPUT: u16 = 404;
+    pub const ENTRY_STATE: u16 = 405;
+    pub const ANY_STATE: u16 = 406;
+    pub const EXIT_STATE: u16 = 407;
+    pub const ANIMATION_STATE: u16 = 408;
+    pub const BLEND_STATE1_D: u16 = 409;
+    pub const BLEND_ANIMATION: u16 = 410;
+    pub const STATE_TRANSITION: u16 = 411;
+    pub const BOOL_CONDITION: u16 = 412;
+    pub const NUMBER_CONDITION: u16 = 413;
+    pub const TRIGGER_CONDITION: u16 = 414;
+    pub const LISTENER: u16 = 415;
+    pub const LISTENER_BOOL_CHANGE: u16 = 416;
+    pub const LISTENER_NUMBER_CHANGE: u16 = 417;
+    pub const LISTENER_TRIGGER_CHANGE: u16 = 418;
+    pub const LISTENER_FIRE_EVENT: u16 = 419;
+    pub const EVENT: u16 = 420;
+    pub const EVENT_KEY: u16 = 421;
+    pub const STATE_EVENT: u16 = 422;
 }
 
 pub mod props {
@@ -102,6 +125,18 @@ pub mod props {
     pub const MASS: u16 = 316;
     pub const STIFFNESS: u16 = 317;
     pub const DAMPING: u16 = 318;
+    pub const TARGET_ID: u16 = 400;
+    pub const INPUT_ID: u16 = 401;
+    pub const ANIMATION_ID: u16 = 402;
+    pub const EVENT_ID: u16 = 403;
+    pub const EXIT_TIME: u16 = 404;
+    pub const INTERRUPTIBLE: u16 = 405;
+    pub const OP: u16 = 406;
+    pub const POINTER_EVENT: u16 = 407;
+    pub const WHEN: u16 = 408;
+    pub const PAYLOAD: u16 = 409;
+    pub const BOOL_VALUE: u16 = 410;
+    pub const BOOL_CHANGE: u16 = 411;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -276,6 +311,86 @@ impl Easing {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConditionOp {
+    Equal = 0,
+    NotEqual = 1,
+    Less = 2,
+    LessOrEqual = 3,
+    Greater = 4,
+    GreaterOrEqual = 5,
+}
+
+impl ConditionOp {
+    pub const fn from_u32(v: u32) -> Option<Self> {
+        match v {
+            0 => Some(Self::Equal),
+            1 => Some(Self::NotEqual),
+            2 => Some(Self::Less),
+            3 => Some(Self::LessOrEqual),
+            4 => Some(Self::Greater),
+            5 => Some(Self::GreaterOrEqual),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ListenerEvent {
+    Down = 0,
+    Up = 1,
+    Enter = 2,
+    Exit = 3,
+    Move = 4,
+}
+
+impl ListenerEvent {
+    pub const fn from_u32(v: u32) -> Option<Self> {
+        match v {
+            0 => Some(Self::Down),
+            1 => Some(Self::Up),
+            2 => Some(Self::Enter),
+            3 => Some(Self::Exit),
+            4 => Some(Self::Move),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StateEventWhen {
+    Enter = 0,
+    Exit = 1,
+}
+
+impl StateEventWhen {
+    pub const fn from_u32(v: u32) -> Option<Self> {
+        match v {
+            0 => Some(Self::Enter),
+            1 => Some(Self::Exit),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BoolChange {
+    SetFalse = 0,
+    SetTrue = 1,
+    Toggle = 2,
+}
+
+impl BoolChange {
+    pub const fn from_u32(v: u32) -> Option<Self> {
+        match v {
+            0 => Some(Self::SetFalse),
+            1 => Some(Self::SetTrue),
+            2 => Some(Self::Toggle),
+            _ => None,
+        }
+    }
+}
+
 pub static TYPES: &[TypeDef] = &[
     TypeDef {
         key: 1,
@@ -283,6 +398,7 @@ pub static TYPES: &[TypeDef] = &[
         parents: &[],
         parents_text: "",
         since: (1, 0),
+        skippable: false,
     },
     TypeDef {
         key: 2,
@@ -290,6 +406,7 @@ pub static TYPES: &[TypeDef] = &[
         parents: &[1, 2],
         parents_text: "Artboard or Group",
         since: (1, 0),
+        skippable: false,
     },
     TypeDef {
         key: 3,
@@ -297,6 +414,7 @@ pub static TYPES: &[TypeDef] = &[
         parents: &[],
         parents_text: "",
         since: (1, 0),
+        skippable: false,
     },
     TypeDef {
         key: 4,
@@ -304,6 +422,7 @@ pub static TYPES: &[TypeDef] = &[
         parents: &[1, 2],
         parents_text: "Artboard or Group",
         since: (1, 0),
+        skippable: false,
     },
     TypeDef {
         key: 100,
@@ -311,6 +430,7 @@ pub static TYPES: &[TypeDef] = &[
         parents: &[1, 2],
         parents_text: "Artboard or Group",
         since: (1, 0),
+        skippable: false,
     },
     TypeDef {
         key: 101,
@@ -318,6 +438,7 @@ pub static TYPES: &[TypeDef] = &[
         parents: &[100],
         parents_text: "Shape",
         since: (1, 0),
+        skippable: false,
     },
     TypeDef {
         key: 102,
@@ -325,6 +446,7 @@ pub static TYPES: &[TypeDef] = &[
         parents: &[100],
         parents_text: "Shape",
         since: (1, 0),
+        skippable: false,
     },
     TypeDef {
         key: 103,
@@ -332,6 +454,7 @@ pub static TYPES: &[TypeDef] = &[
         parents: &[100],
         parents_text: "Shape",
         since: (1, 0),
+        skippable: false,
     },
     TypeDef {
         key: 104,
@@ -339,6 +462,7 @@ pub static TYPES: &[TypeDef] = &[
         parents: &[100],
         parents_text: "Shape",
         since: (1, 0),
+        skippable: false,
     },
     TypeDef {
         key: 105,
@@ -346,6 +470,7 @@ pub static TYPES: &[TypeDef] = &[
         parents: &[100],
         parents_text: "Shape",
         since: (1, 0),
+        skippable: false,
     },
     TypeDef {
         key: 106,
@@ -353,6 +478,7 @@ pub static TYPES: &[TypeDef] = &[
         parents: &[105],
         parents_text: "PointsPath",
         since: (1, 0),
+        skippable: false,
     },
     TypeDef {
         key: 107,
@@ -360,6 +486,7 @@ pub static TYPES: &[TypeDef] = &[
         parents: &[1, 2, 100],
         parents_text: "Artboard or Group or Shape",
         since: (1, 0),
+        skippable: false,
     },
     TypeDef {
         key: 108,
@@ -367,6 +494,7 @@ pub static TYPES: &[TypeDef] = &[
         parents: &[202],
         parents_text: "Stroke",
         since: (1, 0),
+        skippable: false,
     },
     TypeDef {
         key: 109,
@@ -374,6 +502,7 @@ pub static TYPES: &[TypeDef] = &[
         parents: &[202],
         parents_text: "Stroke",
         since: (1, 0),
+        skippable: false,
     },
     TypeDef {
         key: 110,
@@ -381,6 +510,7 @@ pub static TYPES: &[TypeDef] = &[
         parents: &[109],
         parents_text: "Dash",
         since: (1, 0),
+        skippable: false,
     },
     TypeDef {
         key: 200,
@@ -388,6 +518,7 @@ pub static TYPES: &[TypeDef] = &[
         parents: &[100],
         parents_text: "Shape",
         since: (1, 0),
+        skippable: false,
     },
     TypeDef {
         key: 201,
@@ -395,6 +526,7 @@ pub static TYPES: &[TypeDef] = &[
         parents: &[200, 202],
         parents_text: "Fill or Stroke",
         since: (1, 0),
+        skippable: false,
     },
     TypeDef {
         key: 202,
@@ -402,6 +534,7 @@ pub static TYPES: &[TypeDef] = &[
         parents: &[100],
         parents_text: "Shape",
         since: (1, 0),
+        skippable: false,
     },
     TypeDef {
         key: 203,
@@ -409,6 +542,7 @@ pub static TYPES: &[TypeDef] = &[
         parents: &[200, 202],
         parents_text: "Fill or Stroke",
         since: (1, 0),
+        skippable: false,
     },
     TypeDef {
         key: 204,
@@ -416,6 +550,7 @@ pub static TYPES: &[TypeDef] = &[
         parents: &[200, 202],
         parents_text: "Fill or Stroke",
         since: (1, 0),
+        skippable: false,
     },
     TypeDef {
         key: 205,
@@ -423,6 +558,7 @@ pub static TYPES: &[TypeDef] = &[
         parents: &[203, 204],
         parents_text: "LinearGradient or RadialGradient",
         since: (1, 0),
+        skippable: false,
     },
     TypeDef {
         key: 300,
@@ -430,6 +566,7 @@ pub static TYPES: &[TypeDef] = &[
         parents: &[],
         parents_text: "",
         since: (1, 0),
+        skippable: false,
     },
     TypeDef {
         key: 301,
@@ -437,6 +574,7 @@ pub static TYPES: &[TypeDef] = &[
         parents: &[300],
         parents_text: "Animation",
         since: (1, 0),
+        skippable: false,
     },
     TypeDef {
         key: 302,
@@ -444,6 +582,7 @@ pub static TYPES: &[TypeDef] = &[
         parents: &[301],
         parents_text: "KeyedProperty",
         since: (1, 0),
+        skippable: false,
     },
     TypeDef {
         key: 303,
@@ -451,6 +590,7 @@ pub static TYPES: &[TypeDef] = &[
         parents: &[],
         parents_text: "",
         since: (1, 0),
+        skippable: false,
     },
     TypeDef {
         key: 304,
@@ -458,6 +598,7 @@ pub static TYPES: &[TypeDef] = &[
         parents: &[301],
         parents_text: "KeyedProperty",
         since: (1, 0),
+        skippable: false,
     },
     TypeDef {
         key: 305,
@@ -465,6 +606,7 @@ pub static TYPES: &[TypeDef] = &[
         parents: &[],
         parents_text: "",
         since: (1, 0),
+        skippable: false,
     },
     TypeDef {
         key: 306,
@@ -472,6 +614,7 @@ pub static TYPES: &[TypeDef] = &[
         parents: &[],
         parents_text: "",
         since: (1, 0),
+        skippable: false,
     },
     TypeDef {
         key: 307,
@@ -479,6 +622,191 @@ pub static TYPES: &[TypeDef] = &[
         parents: &[],
         parents_text: "",
         since: (1, 0),
+        skippable: false,
+    },
+    TypeDef {
+        key: 400,
+        name: "StateMachine",
+        parents: &[],
+        parents_text: "",
+        since: (1, 1),
+        skippable: true,
+    },
+    TypeDef {
+        key: 401,
+        name: "StateMachineLayer",
+        parents: &[400],
+        parents_text: "StateMachine",
+        since: (1, 1),
+        skippable: true,
+    },
+    TypeDef {
+        key: 402,
+        name: "BoolInput",
+        parents: &[400],
+        parents_text: "StateMachine",
+        since: (1, 1),
+        skippable: true,
+    },
+    TypeDef {
+        key: 403,
+        name: "NumberInput",
+        parents: &[400],
+        parents_text: "StateMachine",
+        since: (1, 1),
+        skippable: true,
+    },
+    TypeDef {
+        key: 404,
+        name: "TriggerInput",
+        parents: &[400],
+        parents_text: "StateMachine",
+        since: (1, 1),
+        skippable: true,
+    },
+    TypeDef {
+        key: 405,
+        name: "EntryState",
+        parents: &[401],
+        parents_text: "StateMachineLayer",
+        since: (1, 1),
+        skippable: true,
+    },
+    TypeDef {
+        key: 406,
+        name: "AnyState",
+        parents: &[401],
+        parents_text: "StateMachineLayer",
+        since: (1, 1),
+        skippable: true,
+    },
+    TypeDef {
+        key: 407,
+        name: "ExitState",
+        parents: &[401],
+        parents_text: "StateMachineLayer",
+        since: (1, 1),
+        skippable: true,
+    },
+    TypeDef {
+        key: 408,
+        name: "AnimationState",
+        parents: &[401],
+        parents_text: "StateMachineLayer",
+        since: (1, 1),
+        skippable: true,
+    },
+    TypeDef {
+        key: 409,
+        name: "BlendState1D",
+        parents: &[401],
+        parents_text: "StateMachineLayer",
+        since: (1, 1),
+        skippable: true,
+    },
+    TypeDef {
+        key: 410,
+        name: "BlendAnimation",
+        parents: &[409],
+        parents_text: "BlendState1D",
+        since: (1, 1),
+        skippable: true,
+    },
+    TypeDef {
+        key: 411,
+        name: "StateTransition",
+        parents: &[405, 406, 408, 409],
+        parents_text: "EntryState or AnyState or AnimationState or BlendState1D",
+        since: (1, 1),
+        skippable: true,
+    },
+    TypeDef {
+        key: 412,
+        name: "BoolCondition",
+        parents: &[411],
+        parents_text: "StateTransition",
+        since: (1, 1),
+        skippable: true,
+    },
+    TypeDef {
+        key: 413,
+        name: "NumberCondition",
+        parents: &[411],
+        parents_text: "StateTransition",
+        since: (1, 1),
+        skippable: true,
+    },
+    TypeDef {
+        key: 414,
+        name: "TriggerCondition",
+        parents: &[411],
+        parents_text: "StateTransition",
+        since: (1, 1),
+        skippable: true,
+    },
+    TypeDef {
+        key: 415,
+        name: "Listener",
+        parents: &[400],
+        parents_text: "StateMachine",
+        since: (1, 1),
+        skippable: true,
+    },
+    TypeDef {
+        key: 416,
+        name: "ListenerBoolChange",
+        parents: &[415],
+        parents_text: "Listener",
+        since: (1, 1),
+        skippable: true,
+    },
+    TypeDef {
+        key: 417,
+        name: "ListenerNumberChange",
+        parents: &[415],
+        parents_text: "Listener",
+        since: (1, 1),
+        skippable: true,
+    },
+    TypeDef {
+        key: 418,
+        name: "ListenerTriggerChange",
+        parents: &[415],
+        parents_text: "Listener",
+        since: (1, 1),
+        skippable: true,
+    },
+    TypeDef {
+        key: 419,
+        name: "ListenerFireEvent",
+        parents: &[415],
+        parents_text: "Listener",
+        since: (1, 1),
+        skippable: true,
+    },
+    TypeDef {
+        key: 420,
+        name: "Event",
+        parents: &[],
+        parents_text: "",
+        since: (1, 1),
+        skippable: true,
+    },
+    TypeDef {
+        key: 421,
+        name: "EventKey",
+        parents: &[300],
+        parents_text: "Animation",
+        since: (1, 1),
+        skippable: true,
+    },
+    TypeDef {
+        key: 422,
+        name: "StateEvent",
+        parents: &[408, 409],
+        parents_text: "AnimationState or BlendState1D",
+        since: (1, 1),
+        skippable: true,
     },
 ];
 
@@ -489,7 +817,8 @@ pub static PROPS: &[PropDef] = &[
         kind: Kind::Id,
         owners: &[
             1, 100, 101, 200, 201, 300, 301, 302, 303, 2, 3, 4, 102, 103, 104, 105, 106, 107, 108,
-            109, 110, 202, 203, 204, 205, 304, 305, 306, 307,
+            109, 110, 202, 203, 204, 205, 304, 305, 306, 307, 400, 401, 402, 403, 404, 405, 406,
+            407, 408, 409, 410, 411, 412, 413, 414, 415, 416, 417, 418, 419, 420, 421, 422,
         ],
         required: true,
         default: DefaultValue::None,
@@ -498,6 +827,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 2,
@@ -505,7 +835,8 @@ pub static PROPS: &[PropDef] = &[
         kind: Kind::Id,
         owners: &[
             100, 101, 200, 201, 301, 302, 2, 4, 102, 103, 104, 105, 106, 107, 108, 109, 110, 202,
-            203, 204, 205, 304,
+            203, 204, 205, 304, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 413,
+            414, 415, 416, 417, 418, 419, 421, 422,
         ],
         required: true,
         default: DefaultValue::None,
@@ -514,12 +845,13 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 3,
         name: "name",
         kind: Kind::String,
-        owners: &[1, 2, 4, 100, 300],
+        owners: &[1, 2, 4, 100, 300, 400, 401, 402, 403, 404, 420],
         required: false,
         default: DefaultValue::String(""),
         enum_values: &[],
@@ -527,12 +859,13 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 4,
         name: "x",
         kind: Kind::Float,
-        owners: &[2, 4, 100, 106],
+        owners: &[2, 4, 100, 106, 405, 406, 407, 408, 409],
         required: false,
         default: DefaultValue::Float(0.0),
         enum_values: &[],
@@ -540,12 +873,13 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 5,
         name: "y",
         kind: Kind::Float,
-        owners: &[2, 4, 100, 106],
+        owners: &[2, 4, 100, 106, 405, 406, 407, 408, 409],
         required: false,
         default: DefaultValue::Float(0.0),
         enum_values: &[],
@@ -553,6 +887,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 6,
@@ -566,6 +901,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 7,
@@ -579,6 +915,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 8,
@@ -592,6 +929,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 9,
@@ -605,6 +943,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 10,
@@ -618,6 +957,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 11,
@@ -631,6 +971,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 12,
@@ -644,6 +985,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 13,
@@ -657,6 +999,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 14,
@@ -670,6 +1013,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "ImageAsset",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 15,
@@ -683,6 +1027,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 16,
@@ -707,6 +1052,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 100,
@@ -720,6 +1066,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 101,
@@ -733,6 +1080,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 102,
@@ -746,6 +1094,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 103,
@@ -759,6 +1108,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 104,
@@ -783,6 +1133,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 105,
@@ -796,6 +1147,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 106,
@@ -809,6 +1161,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 107,
@@ -822,6 +1175,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 108,
@@ -835,6 +1189,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 109,
@@ -848,6 +1203,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "Shape",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 110,
@@ -861,6 +1217,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 111,
@@ -874,6 +1231,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 112,
@@ -887,6 +1245,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 113,
@@ -911,6 +1270,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 114,
@@ -924,6 +1284,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 200,
@@ -948,6 +1309,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 201,
@@ -961,6 +1323,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 202,
@@ -974,6 +1337,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 203,
@@ -1003,6 +1367,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 204,
@@ -1032,6 +1397,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 205,
@@ -1045,6 +1411,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 206,
@@ -1058,6 +1425,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 207,
@@ -1071,6 +1439,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 208,
@@ -1084,6 +1453,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 209,
@@ -1097,6 +1467,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 210,
@@ -1110,6 +1481,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 211,
@@ -1123,6 +1495,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 212,
@@ -1136,6 +1509,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 213,
@@ -1149,6 +1523,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 214,
@@ -1223,12 +1598,13 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 300,
         name: "duration",
         kind: Kind::Float,
-        owners: &[300],
+        owners: &[300, 411],
         required: true,
         default: DefaultValue::None,
         enum_values: &[],
@@ -1236,6 +1612,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 301,
@@ -1265,6 +1642,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 302,
@@ -1280,6 +1658,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "Group or Shape or Image or Rect or Ellipse or Polygon or Star or Vertex or Stroke or SolidColor or LinearGradient or RadialGradient or GradientStop or TrimPath or Dash or DashSegment",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 303,
@@ -1293,12 +1672,13 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: true,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 304,
         name: "time",
         kind: Kind::Float,
-        owners: &[302, 304],
+        owners: &[302, 304, 421],
         required: true,
         default: DefaultValue::None,
         enum_values: &[],
@@ -1306,12 +1686,13 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 305,
         name: "value",
         kind: Kind::Float,
-        owners: &[302],
+        owners: &[302, 403, 410, 413, 417],
         required: true,
         default: DefaultValue::None,
         enum_values: &[],
@@ -1319,12 +1700,13 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 306,
         name: "interp",
         kind: Kind::Id,
-        owners: &[302, 304],
+        owners: &[302, 304, 411],
         required: false,
         default: DefaultValue::None,
         enum_values: &[],
@@ -1332,6 +1714,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "CubicInterpolator or HoldInterpolator or ElasticInterpolator or SpringInterpolator",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 307,
@@ -1345,6 +1728,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 308,
@@ -1358,6 +1742,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 309,
@@ -1371,6 +1756,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 310,
@@ -1384,12 +1770,13 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 311,
         name: "speed",
         kind: Kind::Float,
-        owners: &[300],
+        owners: &[300, 408],
         required: false,
         default: DefaultValue::Float(1.0),
         enum_values: &[],
@@ -1397,6 +1784,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 312,
@@ -1410,6 +1798,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 313,
@@ -1423,6 +1812,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 314,
@@ -1436,6 +1826,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 315,
@@ -1465,6 +1856,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 316,
@@ -1478,6 +1870,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 317,
@@ -1491,6 +1884,7 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
     },
     PropDef {
         key: 318,
@@ -1504,11 +1898,263 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
+    },
+    PropDef {
+        key: 400,
+        name: "targetId",
+        kind: Kind::Id,
+        owners: &[411, 415],
+        required: true,
+        default: DefaultValue::None,
+        enum_values: &[],
+        targets: &[408, 409, 407, 100, 2],
+        targets_text: "AnimationState or BlendState1D or ExitState or Shape or Group",
+        json_property_name: false,
+        since: (1, 1),
+        skippable: true,
+    },
+    PropDef {
+        key: 401,
+        name: "inputId",
+        kind: Kind::Id,
+        owners: &[409, 412, 413, 414, 416, 417, 418],
+        required: true,
+        default: DefaultValue::None,
+        enum_values: &[],
+        targets: &[402, 403, 404],
+        targets_text: "BoolInput or NumberInput or TriggerInput",
+        json_property_name: false,
+        since: (1, 1),
+        skippable: true,
+    },
+    PropDef {
+        key: 402,
+        name: "animationId",
+        kind: Kind::Id,
+        owners: &[408, 410],
+        required: true,
+        default: DefaultValue::None,
+        enum_values: &[],
+        targets: &[300],
+        targets_text: "Animation",
+        json_property_name: false,
+        since: (1, 1),
+        skippable: true,
+    },
+    PropDef {
+        key: 403,
+        name: "eventId",
+        kind: Kind::Id,
+        owners: &[419, 421, 422],
+        required: true,
+        default: DefaultValue::None,
+        enum_values: &[],
+        targets: &[420],
+        targets_text: "Event",
+        json_property_name: false,
+        since: (1, 1),
+        skippable: true,
+    },
+    PropDef {
+        key: 404,
+        name: "exitTime",
+        kind: Kind::Float,
+        owners: &[411],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 1),
+        skippable: true,
+    },
+    PropDef {
+        key: 405,
+        name: "interruptible",
+        kind: Kind::Bool,
+        owners: &[411],
+        required: false,
+        default: DefaultValue::Bool(false),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 1),
+        skippable: true,
+    },
+    PropDef {
+        key: 406,
+        name: "op",
+        kind: Kind::Enum,
+        owners: &[412, 413],
+        required: false,
+        default: DefaultValue::Enum(0),
+        enum_values: &[
+            EnumValue {
+                name: "equal",
+                value: 0,
+                since: (1, 1),
+            },
+            EnumValue {
+                name: "notEqual",
+                value: 1,
+                since: (1, 1),
+            },
+            EnumValue {
+                name: "less",
+                value: 2,
+                since: (1, 1),
+            },
+            EnumValue {
+                name: "lessOrEqual",
+                value: 3,
+                since: (1, 1),
+            },
+            EnumValue {
+                name: "greater",
+                value: 4,
+                since: (1, 1),
+            },
+            EnumValue {
+                name: "greaterOrEqual",
+                value: 5,
+                since: (1, 1),
+            },
+        ],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 1),
+        skippable: true,
+    },
+    PropDef {
+        key: 407,
+        name: "pointerEvent",
+        kind: Kind::Enum,
+        owners: &[415],
+        required: false,
+        default: DefaultValue::Enum(0),
+        enum_values: &[
+            EnumValue {
+                name: "down",
+                value: 0,
+                since: (1, 1),
+            },
+            EnumValue {
+                name: "up",
+                value: 1,
+                since: (1, 1),
+            },
+            EnumValue {
+                name: "enter",
+                value: 2,
+                since: (1, 1),
+            },
+            EnumValue {
+                name: "exit",
+                value: 3,
+                since: (1, 1),
+            },
+            EnumValue {
+                name: "move",
+                value: 4,
+                since: (1, 1),
+            },
+        ],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 1),
+        skippable: true,
+    },
+    PropDef {
+        key: 408,
+        name: "when",
+        kind: Kind::Enum,
+        owners: &[422],
+        required: false,
+        default: DefaultValue::Enum(0),
+        enum_values: &[
+            EnumValue {
+                name: "enter",
+                value: 0,
+                since: (1, 1),
+            },
+            EnumValue {
+                name: "exit",
+                value: 1,
+                since: (1, 1),
+            },
+        ],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 1),
+        skippable: true,
+    },
+    PropDef {
+        key: 409,
+        name: "payload",
+        kind: Kind::String,
+        owners: &[420],
+        required: false,
+        default: DefaultValue::String(""),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 1),
+        skippable: true,
+    },
+    PropDef {
+        key: 410,
+        name: "boolValue",
+        kind: Kind::Bool,
+        owners: &[402],
+        required: false,
+        default: DefaultValue::Bool(false),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 1),
+        skippable: true,
+    },
+    PropDef {
+        key: 411,
+        name: "boolChange",
+        kind: Kind::Enum,
+        owners: &[416],
+        required: false,
+        default: DefaultValue::Enum(1),
+        enum_values: &[
+            EnumValue {
+                name: "setFalse",
+                value: 0,
+                since: (1, 1),
+            },
+            EnumValue {
+                name: "setTrue",
+                value: 1,
+                since: (1, 1),
+            },
+            EnumValue {
+                name: "toggle",
+                value: 2,
+                since: (1, 1),
+            },
+        ],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 1),
+        skippable: true,
     },
 ];
 
 pub static RESERVED: &[(u16, u16, &str)] = &[
-    (400, 499, "interaction"),
     (500, 599, "text"),
     (600, 699, "rig"),
     (700, 799, "layout"),

@@ -335,3 +335,24 @@ fn value_json_helpers_match_the_file_syntax() {
         Err(FormatError::InvalidNumber { id: 1, field: "x" })
     );
 }
+
+#[test]
+fn interaction_objects_validate() {
+    let sm = r#"{"type":"StateMachine","id":10,"name":"SM"},{"type":"StateMachineLayer","id":11,"parentId":10},{"type":"EntryState","id":12,"parentId":11},{"type":"AnimationState","id":13,"parentId":11,"animationId":2}"#;
+    let to = |target: u32| {
+        format!(
+            r#"{{"type":"StateTransition","id":14,"parentId":12,"targetId":{target},"duration":0}}"#
+        )
+    };
+    let fill = r#"{"type":"Fill","id":4,"parentId":3}"#;
+    let base = format!("{BOARD},{ANIM},{},{fill},{sm}", shape(3, 1));
+    let (mut d, _) = ok(&format!("{base},{}", to(13)));
+    assert_eq!(validate(&mut d), Ok(LoadReport::default()));
+    assert_eq!(
+        err(&format!("{base},{}", to(4))),
+        FormatError::WrongParentType {
+            id: 14,
+            expected: "AnimationState or BlendState1D or ExitState or Shape or Group"
+        }
+    );
+}
