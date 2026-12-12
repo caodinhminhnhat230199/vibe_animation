@@ -100,7 +100,7 @@
 <script>
 // ===== DATA: the controller edits only this block =====
 const DATA = {
-  updated: "2026-12-12 — bắt đầu P3",
+  updated: "2026-12-12 — P3a Task 1",
   kpis: [
     { v: "0", l: "commit trên feat/p3-interaction" },
     { v: "516", l: "test Rust (tất cả xanh)" },
@@ -109,13 +109,28 @@ const DATA = {
   ],
   parts: [
     { key: "P3a", title: "Engine + runtime", desc: "State machine trong core Rust (layer, transition có mix, điều kiện, blend 1D, trigger, event, listener chuột), API setBool/setNumber/fireTrigger/onEvent/pointer trên Web, React, Flutter; nút mẫu idle/hover/pressed/success chạy giống nhau trên 3 nền tảng.",
-      tasks: [ { t: "Đang viết plan", s: "doing" } ] },
+      tasks: [
+        { n: 1, t: "Registry + codegen cho object tương tác (400–499), quy tắc version", s: "doing" },
+        { n: 2, t: "Dựng model state machine từ file, kiểm tra tham chiếu, giới hạn", s: "todo" },
+        { n: 3, t: "Engine: layer, Entry/Any/Exit/Animation state, transition, điều kiện, trigger", s: "todo" },
+        { n: 4, t: "Mix chuyển cảnh có easing, interruptible, speed, BlendState1D", s: "todo" },
+        { n: 5, t: "Event: EventKey (cả khi lặp), StateEvent, lấy event mỗi frame", s: "todo" },
+        { n: 6, t: "Hit-test chuột chuyển vào runtime, listener, pointer theo fit, reset", s: "todo" },
+        { n: 7, t: "Nút mẫu idle/hover/pressed/success + kịch bản + golden; file mới vẫn chạy trên runtime cũ", s: "todo" },
+        { n: 8, t: "FFI + WASM", s: "todo" },
+        { n: 9, t: "@vbie/web: setBool/setNumber/fireTrigger, pointer, on('event')", s: "todo" },
+        { n: 10, t: "@vbie/react: onEvent, useVbie", s: "todo" },
+        { n: 11, t: "Flutter: input, pointer, onEvent", s: "todo" },
+        { n: 12, t: "Kịch bản nút chạy trên Web và Flutter, so từng byte với Rust + so ảnh", s: "todo" },
+        { n: 13, t: "Gallery có nút bấm được + log event; ADR-0007", s: "todo" }
+      ] },
     { key: "P3b", title: "Editor state machine", desc: "Panel graph state machine (kéo thả state, nối transition), input, điều kiện, listener, event; chế độ Preview bấm/hover thử ngay trên canvas.",
       tasks: [] },
     { key: "P3c", title: "Mask + tổng kết", desc: "Mask alpha/luminance trên mọi runtime và trong editor; ADR 0007; trang kết quả.",
       tasks: [] }
   ],
   log: [
+    { at: "12-09", m: "Plan P3a xong: 13 task. File có state machine vẫn chạy trên runtime cũ (phát animation đầu). Bắt đầu Task 1." },
     { at: "12-12", m: "Viết design P3 (docs/superpowers/specs/2026-12-12-vbie-p3-design.md), tạo branch feat/p3-interaction từ feat/p2-editor. Đang viết plan P3a." }
   ],
   shots: [],
@@ -130,6 +145,7 @@ const DATA = {
   ],
   docs: [
     ["Design P3", "../superpowers/specs/2026-12-12-vbie-p3-design.md"],
+    ["Plan P3a", "../superpowers/plans/2026-12-12-vbie-p3a-engine-runtimes.md"],
     ["Kiến trúc tổng", "../superpowers/specs/2026-11-30-vbie-architecture-design.html"],
     ["Kết quả P2", "2026-12-12-p2-results.html"]
   ]
