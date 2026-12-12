@@ -7,6 +7,8 @@ import { LiveEdit, type Phase } from '../core/live';
 import { NumberField, type Relative } from './NumberField';
 import { EffectsSection } from './EffectsSection';
 import { liveChange, PaintSection } from './PaintSection';
+import type { KeyContext } from './keys';
+import { diamond, Keyed, type Keying } from './KeyToggle';
 
 export type DesignCore = Pick<EditorCore, 'bounds' | 'props' | 'shape' | 'apply' | 'begin' | 'commit' | 'rollback'>;
 
@@ -28,9 +30,12 @@ const num = (p: PropInfo | undefined) => (typeof p?.value === 'number' ? p.value
 /**
  * Transform, opacity, blend and corner radius of the selection (Call 18), then fills and strokes of one Shape
  * (Call 19). Every change runs through `edit` (it finishes the active tool first) and one LiveEdit, whose builders
- * read the document at call time: a scrub rebuilds from the start state after each rollback.
+ * read the document at call time: a scrub rebuilds from the start state after each rollback. In Animate mode (`keys`)
+ * animatable fields get a ◆ toggle (Call 12); W/H do not, as they map to geometry size or scale.
  */
-export function DesignPanel({ core, selection, revision, edit }: { core: DesignCore; selection: number[]; revision: number; edit: Edit }) {
+export function DesignPanel({ core, selection, revision, edit, keys = null }: {
+  core: DesignCore; selection: number[]; revision: number; edit: Edit; keys?: KeyContext | null;
+}) {
   const live = useMemo(() => new LiveEdit(core), [core]);
   // A live edit keeps its targets: finishing a pen session on the first preview selects the new path.
   const held = useRef(selection);
@@ -64,27 +69,38 @@ export function DesignPanel({ core, selection, revision, edit }: { core: DesignC
   const transform = (m: (b: Bounds, v: number) => Matrix) =>
     withBounds((b, v): Command[] => [{ op: 'transform', ids, matrix: m(b, v) }]);
   const cancel = () => live.cancel();
+  const k: Keying | null = keys && { keys, core, edit };
 
   return (
     <div className="design-fields">
       {fields && <>
-        <NumberField label="X" value={fields.x} onCancel={cancel} onChange={change(transform((b, v) => positionMatrix(b, 'x', v)))} />
-        <NumberField label="Y" value={fields.y} onCancel={cancel} onChange={change(transform((b, v) => positionMatrix(b, 'y', v)))} />
+        <Keyed toggle={diamond(k, ids, 'x')}>
+          <NumberField label="X" value={fields.x} onCancel={cancel} onChange={change(transform((b, v) => positionMatrix(b, 'x', v)))} />
+        </Keyed>
+        <Keyed toggle={diamond(k, ids, 'y')}>
+          <NumberField label="Y" value={fields.y} onCancel={cancel} onChange={change(transform((b, v) => positionMatrix(b, 'y', v)))} />
+        </Keyed>
         <NumberField label="W" value={fields.w} min={0.01} onCancel={cancel} onChange={change((width) => [{ op: 'setSize', ids, width }])} />
         <NumberField label="H" value={fields.h} min={0.01} onCancel={cancel} onChange={change((height) => [{ op: 'setSize', ids, height }])} />
-        <NumberField label="⟳" value={fields.rotation} suffix="°" onCancel={cancel} onChange={change(transform(rotationMatrix))} />
+        <Keyed toggle={diamond(k, ids, 'rotation')}>
+          <NumberField label="⟳" value={fields.rotation} suffix="°" onCancel={cancel} onChange={change(transform(rotationMatrix))} />
+        </Keyed>
       </>}
       {props.opacity && (
-        <NumberField
-          label="Opacity" value={opacity === null ? null : opacity * 100}
-          min={0} max={100} suffix="%" onCancel={cancel} onChange={change(setOpacity)}
-        />
+        <Keyed toggle={diamond(k, ids, 'opacity')}>
+          <NumberField
+            label="Opacity" value={opacity === null ? null : opacity * 100}
+            min={0} max={100} suffix="%" onCancel={cancel} onChange={change(setOpacity)}
+          />
+        </Keyed>
       )}
       {radius !== null && (
-        <NumberField
-          label="Corner radius" value={radiusValue} min={0} onCancel={cancel}
-          onChange={change((v) => set([radius], 'cornerRadius', v))}
-        />
+        <Keyed toggle={diamond(k, [radius], 'cornerRadius')}>
+          <NumberField
+            label="Corner radius" value={radiusValue} min={0} onCancel={cancel}
+            onChange={change((v) => set([radius], 'cornerRadius', v))}
+          />
+        </Keyed>
       )}
       {props.blendMode && (
         <label className="field blend">
@@ -102,8 +118,8 @@ export function DesignPanel({ core, selection, revision, edit }: { core: DesignC
           </select>
         </label>
       )}
-      {shape && <PaintSection live={live} edit={edit} info={shape} shapeId={ids[0]} />}
-      {shape && <EffectsSection live={live} edit={edit} info={shape} />}
+      {shape && <PaintSection live={live} edit={edit} info={shape} shapeId={ids[0]} keys={keys} core={core} />}
+      {shape && <EffectsSection live={live} edit={edit} info={shape} keys={keys} core={core} />}
     </div>
   );
 }

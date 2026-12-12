@@ -113,3 +113,12 @@ button.chevron.closed::before { content: '▸'; }
 .curve circle { fill: var(--bg-panel); stroke: var(--accent); stroke-width: 2; cursor: grab; }
 .presets { display: flex; flex-wrap: wrap; gap: 4px; }
 .timeline .presets button { border: 1px solid var(--border); }
+.keyed { display: flex; align-items: center; min-width: 0; }
+.keyed > .field, .keyed > .color-field { flex: 1; min-width: 0; }
+.paint-item > .keyed { flex: 1 1 40%; }
+.paint-stop > .keyed { flex: 1; }
+.keyed:has(> .color-field) { flex: 1 1 100%; } /* a color takes its own line, as without the ◆ */
+.key-toggle { flex: none; width: 14px; padding: 0; border: 0; background: none; font: inherit; line-height: 18px; cursor: pointer; }
+.key-toggle.key-none { color: transparent; -webkit-text-stroke: 1px var(--text-dim); }
+.key-toggle.key-animated { color: transparent; -webkit-text-stroke: 1px var(--accent); }
+.key-toggle.key-key { color: var(--accent); }

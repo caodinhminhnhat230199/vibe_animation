@@ -1,0 +1,78 @@
+# ADR-0006: Editor (P2)
+
+Status: Accepted
+
+## Context
+
+P2 ships the first editor, so a designer can build an animation without a developer. It is done when a designer, starting from an empty file, can make a loading/success animation and export a `.vbie` that plays the same on Web, React and Flutter. The designers use Figma every day, so the editor copies Figma wherever Figma has an equivalent (layout, tools, shortcuts, canvas navigation, design panel) and borrows from Rive and After Effects only for the timeline, keyframes and easing.
+
+The editor also lays the ground for the AI agent planned for P6: every change must be plain data, validated, undoable, groupable into transactions, and renderable headlessly.
+
+P2 was built in three parts (P2a editor core, P2b drawing and properties, P2c animation and AI foundations). This ADR records the architecture and the rulings that bind later work. It stands alone: the planning notes it was distilled from are not kept in the repository.
+
+## Decision
+
+### Architecture
+
+- **The document lives in Rust, behind JSON commands.** `vbie-editor-core` owns the document, commands, history and queries; `vbie-editor-wasm` exposes it as JSON in, JSON or bytes out; the React app (`editor/`) is a thin shell that holds UI state and read-only snapshots only.
+  - Rejected: the document in TS with the core only for preview (it duplicates validation and geometry, and the agent and CLI get no command API), and one typed wasm-bindgen method per command (every new command changes the binding, and commands stop being plain data for the agent).
+- **Layering.** `vbie-editor-core` depends on `vbie-format`, `vbie-schema`, `vbie-runtime`, `vbie-draw`, `vbie-raster` (render_frame), `usvg` (SVG import) and `schemars` (command schema). No runtime crate depends on an editor crate, so the runtime WASM and `@vbie/web` do not grow. `vbie-cli` uses the core for `import-svg`.
+- **Commands are primitive or compound.** Primitives are `create` (with nested `children`), `delete` (cascading to required references), `set`, `unset` and `move`. Compound commands (`transform`, `setSize`, `place`, `group`, `ungroup`, `duplicate`, `paste`, `addShape`, `addPath`, and the animation commands) expand in the core into primitives against the live document, so validation lives in one place and each one is one undo step. Inverses are flat-list records, so undo restores the document byte for byte.
+- **Transactions and history.** `apply` outside a transaction is its own transaction; a failing command reverts the whole batch. `begin`/`commit`/`rollback` group a live gesture into one step, and repeated sets of one `(id, key)` coalesce to the first inverse. Commit validates the document; an invalid one rolls back. History is capped at **200 steps**, which bounds memory and is far beyond what a designer undoes. The agent's draft/preview/accept flow is the same mechanism.
+- **Preview: full rebuild per change** (ponytail). Each document change rebuilds the runtime `File` and `Instance` of the first artboard. It is simple and always correct; an incremental rebuild per artboard is the upgrade if drags on large files lag. The viewport replays the core's own draw list, so what the designer sees is what every runtime plays.
+- **Draw lists are deltas.** The first draw after a rebuild carries every `DEFINE_PATH`/`DEFINE_IMAGE`; later draws at the same animation carry only `UPDATE_PATH`s, because seeking within one animation keeps the path cache. Switching animation rebuilds the cache. This removed the per-frame resend of every path and image. `render_frame` draws a fresh instance, so its list stands alone.
+- **Poses.** A pose is `(animation id | none, time)`. Draws and the geometry and property queries (`props`, `bounds`, `hitTest`, `inRect`, `snapTargets`, `shape`, `path`) take it, so in Animate mode tools and panels read what the designer sees. `copy`, `place`, `group`, `ungroup`, `duplicate` and `paste` read the base pose: they write base values, and mixing a posed read with a base write would move nodes. An unknown animation is `unknownId`; anything else that is not an animation of the first artboard is `notAnimation`.
+- **One artboard.** The format keeps supporting several, but the editor edits the first artboard. New nodes, paste, import and keyframe targets go there; a target or animation outside it is rejected. The layer tree already shows the artboard as its root, so more artboards are additive later.
+- **Runtime additions are additive.** `Instance::nodes`, `seek`, `value` and `File::animation_index` are new read APIs; `new`/`advance`/`draw` output is unchanged and the P1 goldens stay byte-identical.
+
+### Animation in the core
+
+- **Animatable means a runtime slot**: a Float or Color property that the runtime reads, on a type it can key. One function answers it for every command. Two key times within **1e-4 s** are the same key, far below one 60 fps frame.
+- **Animation commands are compound**: `addAnimation`, `deleteAnimation` (also deletes interpolators only it used), `setKeyframe` (finds or creates the keyed property and the key; new keys are linear; times within 1e-4 s of the ends are clamped, anything else outside `[0, duration]` is rejected), `deleteKeyframe` (an emptied keyed property goes too), `moveKeyframe` (clamped; a moved key replaces an unmoved key it lands on) and `setInterpolation` (one new interpolator per key, the old one deleted when unused). Renaming, duration, loop and speed are plain `set`s; shrinking the duration leaves later keys in place, and the runtime holds the last value.
+- **Animate-mode routing is the command `keyed { animationId, time, commands }`**, not editor state. The agent sends the same command, sees it in the schema and gets identical behaviour. Inside it, a `set` on an animatable key becomes `setKeyframe` at `time`; `transform` and `setSize` read world matrices and local values at the pose and key every float they would write; everything else applies as in Design mode. It cannot nest. The whole batch is one undo step. The TS `EditorCore.apply` wraps every non-empty batch in `keyed` while a pose is set, so tools, LiveEdit and panels needed no change.
+- **AI foundations.**
+  - `render_frame(animation?, time, width, height) -> PNG` seeks a fresh instance, replays it through `vbie-raster` and encodes with tiny-skia's PNG encoder. No direct `png` dependency: tiny-skia already uses the `png` crate the lockfile pins, and a second direct pin would only duplicate it. Sizes are capped at 8192 per side and 4096² pixels in total, so an untrusted call cannot allocate hundreds of MB; time is clamped animation time (it matches `vbie render-png` for speed 1 within the duration).
+  - `summary` is compact JSON for an LLM: the tree with stored properties inline, enums by name, floats to 3 decimals, keys as `[time, value, interp?]`, images as `{id, mime, bytes}` never base64.
+  - `command_schema()` is derived with `schemars` (`=1.2.3`), because the schema must follow the serde attributes exactly (tagging, renames, `deny_unknown_fields`, defaults, the nested `keyed.commands`); a hand-written schema drifts silently on the next command. Cost: six small crates and a proc-macro at build time; the runtime WASM is unaffected.
+- **Machine check.** `fixtures/loading-success.vbie.json` is built by a scripted list of core commands only and joins the draw-list, image and Web/Flutter conformance goldens, so "a designer can build loading/success" is checked on every runtime.
+
+### Interaction rules (editor UI)
+
+These keep every gesture one undo step and keep panels from fighting tools. They are binding for every new panel and tool.
+
+- **One edit path.** Every UI change outside the canvas tools goes through `edit(run, own?)`: it pauses playback, finishes the active tool, commits every open LiveEdit but `own`, then mutates; an `EditorError` goes to the status line. Without it, an open transaction would absorb or roll back the change.
+- **LiveEdit.** A field scrub, color drag, key drag or graph-handle drag is one `LiveEdit`: previews re-apply the builder from the start state (no accumulated error), commit is one step, Esc or a cancel rolls back, and every exit path (pointer-up, blur, unmount, the next press or key) closes it.
+- **Mixed fields** scrub by a relative delta per object (`clamp(own + delta)`); typing sets every object.
+- **Drag gate.** While a canvas drag is active only camera actions run and clipboard events are swallowed; a lost pointer-up or a window blur cancels the drag.
+- **Editable-target guard.** Shortcuts, Space panning and clipboard handlers ignore inputs, so typing never triggers tools.
+- **`editing` invariant.** Path edit mode is non-null only while the tool is Move and the selection is exactly that Shape, enforced in one place.
+- **Selects blur after a pick**, and typed drafts latch their target on focus, so the next letter key reaches the shortcuts and a blur commit goes where the field showed.
+- **Clip source identity.** A fresh clip source on every open and new document: a paste binds outside references only within the copied document.
+- **Figma conventions.** Design-panel rotation uses Figma's sign; snapping (4 screen px, ⌘ disables) is UI feedback computed in TS from core boxes; new fills go under strokes; copy and duplicate do not copy keyframes, and ungroup drops the group's opacity, clip and keys.
+
+### Animate mode, playback and timeline
+
+- **Modes.** Design shows base values; Animate sets the pose to the selected animation and playhead, draws an orange frame and shows the timeline. Entering Animate on a document without animations creates "Animation 1" as one undo step. After every revision the app prunes the UI: a missing animation becomes the first one (or Design mode when none is left), the playhead is clamped, and selected keys keep only existing ones. The core itself drops a pose whose animation left the document, so no draw or query can fail on a stale pose.
+- **Playback** (rulings for the P2b review's M7): Enter or K play and pause (a pen session sees Enter first; blocked mid-drag); `,`/`.` step one frame. ←/→ keep nudging on the canvas, as in Figma, and step frames only while the timeline has focus. This deviates from the spec's "← and → step frames", which would fight Figma nudging.
+- **No edit keys a moving playhead.** Any press, `edit()`, the mode switch and window blur pause first, and every pause snaps the playhead to the 60 fps grid within the duration, so keys always sit on frames.
+- **Timeline.** Tabs, play, duration (on the frame grid, min 1/60 s), loop and speed; a ruler scaled to fit; one row per keyed property of the selected nodes. Key drags move the selection as one LiveEdit, clamped as a group so keys never collapse at an edge; ⌫ with the timeline focused deletes keys, never nodes. Keys past a shrunk duration are drawn at its end and stay editable.
+- **Graph editor.** Shown when a selected key starts a segment. The type select and presets set one interpolation on every selected segment; a handle or parameter edit changes only that parameter per segment (Mixed when they differ), all in one undo step.
+- **◆ toggles.** X, Y, rotation, opacity, corner radius, fill/stroke colors, gradient stop color and position, stroke thickness, trim start/end/offset and dash/gap/offset get a ◆ in Animate mode: filled when every target has a key at the playhead, hollow accent when animated elsewhere, dim otherwise. A click on a filled ◆ deletes those keys; otherwise it keys each target's current posed value. W/H have no ◆, because they map to geometry size or scale depending on the selection; editing them still keys through `setSize`.
+
+### Scope calls
+
+- **SVG import** (Figma "Copy/Export as SVG", by file, drop or paste) parses with `usvg` with resolvers that read no files. Groups, paths, fills, strokes, linear/radial gradients, dashes and single-path clips are converted; masks, filters, patterns, images, text and other clips are skipped and counted in the import report. Input is capped (16 MiB, object and stop budgets) because it is untrusted.
+- **Masks move to P3.** Alpha masks need a new draw-list opcode and format work on every runtime, and loading/success animations do not need them.
+
+## Consequences
+
+- The agent (P6) gets the same command API the UI uses, with a generated schema, transactions, `summary` and `render_frame`.
+- The editor WASM is larger than the runtime's (usvg, schemars) but ships only with the authoring tool.
+- Known limitations and deferred items:
+  - Multiple artboards, text, bones, mesh, state machines and masks are not editable (P3/P4).
+  - `place`, `group`, `ungroup` and paste write base values; keyframes on moved nodes are not rewritten, so an animated node keeps its world only at its base pose.
+  - Gradient start/end/center/radius have no canvas handles; vertices cannot be converted between straight and cubic.
+  - Each document change rebuilds the preview, re-queries the tree and design props, and resends images; commit validates a clone (O(n)). Fine for loading/success-sized files; incremental rebuilds are the upgrade.
+  - Hit testing flattens cubics with a fixed 16 segments; key and interpolator bookkeeping scans the document per edit.
+  - A pasted outside reference may bind to an id reused after a delete within one session.
+  - Manual checks that automated tests cannot cover: the real File System Access pickers, the system clipboard through real ⌘C/⌘V, the macOS native color panel taking focus mid-drag, and a `devicePixelRatio` change (another display) in a real browser.

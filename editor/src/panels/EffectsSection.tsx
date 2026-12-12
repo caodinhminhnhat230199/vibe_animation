@@ -4,25 +4,34 @@ import type { LiveEdit, Phase } from '../core/live';
 import { NumberField } from './NumberField';
 import { newDash, newTrim, pct } from './paint';
 import { liveChange, Select } from './PaintSection';
+import type { KeyContext } from './keys';
+import { diamond, Keyed, type Keying } from './KeyToggle';
 
 const MODES: [string, string][] = [['sequential', 'Sequential'], ['synchronized', 'Synchronized']];
 
 /**
  * Trim path and dash of the Shape's first Stroke (Call 19); hidden without a stroke. Trim start/end/offset are in %,
- * dash, gap and offset in px. Every change goes through `edit` and the panel's LiveEdit, as in PaintSection.
+ * dash, gap and offset in px. Every change goes through `edit` and the panel's LiveEdit, as in PaintSection. In
+ * Animate mode (`keys` and `core`) each field gets a ◆ toggle.
  */
-export function EffectsSection({ live, edit, info }: { live: LiveEdit; edit: Edit; info: ShapeInfo }) {
+export function EffectsSection({ live, edit, info, keys, core }: {
+  live: LiveEdit; edit: Edit; info: ShapeInfo; keys?: KeyContext | null; core?: Keying['core'];
+}) {
   const stroke = info.strokes[0];
   if (!stroke) return null;
+  const k: Keying | null = keys && core ? { keys, core, edit } : null;
   const { trim, dash } = stroke;
   const change = liveChange(edit, live);
   const cancel = () => live.cancel();
   const commit = (cmds: Command[]) => change(() => cmds, 'commit');
+  // The ◆ is named by the field label (Dash and Gap are both `length`).
   const field = (label: string, id: number, key: string, value: number, scale = 1, min = -Infinity, max = Infinity) => (
-    <NumberField
-      label={label} value={value} min={min} max={max} suffix={scale === 100 ? '%' : ''} onCancel={cancel}
-      onChange={(v: number, phase: Phase) => change(() => [{ op: 'set', id, key, value: v / scale }], phase)}
-    />
+    <Keyed toggle={diamond(k, [id], key, label.toLowerCase())}>
+      <NumberField
+        label={label} value={value} min={min} max={max} suffix={scale === 100 ? '%' : ''} onCancel={cancel}
+        onChange={(v: number, phase: Phase) => change(() => [{ op: 'set', id, key, value: v / scale }], phase)}
+      />
+    </Keyed>
   );
   const header = (title: string, id: number | undefined, add: Command) => (
     <header>

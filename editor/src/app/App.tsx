@@ -65,11 +65,18 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   const editing = useStore(ui, (s) => s.editing);
   const mode = useStore(ui, (s) => s.mode);
   const playing = useStore(ui, (s) => s.playing);
+  const animation = useStore(ui, (s) => s.animation);
+  const time = useStore(ui, (s) => s.time);
   const subscribe = useMemo(() => (l: () => void) => core.subscribe(l), [core]);
   const revision = useSyncExternalStore(subscribe, () => core.revision);
   // ponytail: tree and design props re-queried per revision (twice per drag move); cache in the core if large files lag.
   const tree = useMemo(() => core.tree(), [core, revision]); // revision: re-query on every document change
   const anims = useMemo(() => core.animations(), [core, revision]);
+  // The design panel's ◆ toggles read the selected animation at the playhead (Animate mode only).
+  const keys = useMemo(() => {
+    const a = mode === 'animate' ? anims.find((x) => x.id === animation) : undefined;
+    return a ? { animation: a, time } : null;
+  }, [mode, anims, animation, time]);
   // Keyed by the ids, not the tree: the timeline rows (memo) keep one Set while the selected subtree is unchanged.
   const nodeKey = useMemo(() => [...selectedNodes(tree, selection)].join(','), [tree, selection]);
   const nodes = useMemo(() => new Set(nodeKey ? nodeKey.split(',').map(Number) : []), [nodeKey]);
@@ -292,7 +299,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         <Toast ui={ui} />
       </div>
       <div className="design">
-        <DesignPanel core={core} selection={live} revision={revision} edit={edit} />
+        <DesignPanel core={core} selection={live} revision={revision} edit={edit} keys={keys} />
       </div>
       {mode === 'animate' && <Timeline core={core} ui={ui} edit={edit} anims={anims} nodes={nodes} />}
     </div>
