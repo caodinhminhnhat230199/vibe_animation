@@ -4,7 +4,6 @@ import type { LiveEdit, Phase } from '../core/live';
 import { NumberField } from './NumberField';
 import { newDash, newTrim, pct } from './paint';
 import { liveChange, Select } from './PaintSection';
-import type { KeyContext } from './keys';
 import { diamond, Keyed, type Keying } from './KeyToggle';
 
 const MODES: [string, string][] = [['sequential', 'Sequential'], ['synchronized', 'Synchronized']];
@@ -12,14 +11,13 @@ const MODES: [string, string][] = [['sequential', 'Sequential'], ['synchronized'
 /**
  * Trim path and dash of the Shape's first Stroke (Call 19); hidden without a stroke. Trim start/end/offset are in %,
  * dash, gap and offset in px. Every change goes through `edit` and the panel's LiveEdit, as in PaintSection. In
- * Animate mode (`keys` and `core`) each field gets a ◆ toggle.
+ * Animate mode (`keying`) each field gets a ◆ toggle.
  */
-export function EffectsSection({ live, edit, info, keys, core }: {
-  live: LiveEdit; edit: Edit; info: ShapeInfo; keys?: KeyContext | null; core?: Keying['core'];
+export function EffectsSection({ live, edit, info, keying: k = null }: {
+  live: LiveEdit; edit: Edit; info: ShapeInfo; keying?: Keying | null;
 }) {
   const stroke = info.strokes[0];
   if (!stroke) return null;
-  const k: Keying | null = keys && core ? { keys, core, edit } : null;
   const { trim, dash } = stroke;
   const change = liveChange(edit, live);
   const cancel = () => live.cancel();

@@ -4,7 +4,6 @@ import { ColorField } from './ColorField';
 import type { LiveEdit, Phase } from '../core/live';
 import { NumberField } from './NumberField';
 import { newFill, newStroke, pct, sortStops, swapPaint } from './paint';
-import type { KeyContext } from './keys';
 import { diamond, Keyed, type Keying } from './KeyToggle';
 
 const TYPES: [PaintInfo['type'], string][] = [['SolidColor', 'Solid'], ['LinearGradient', 'Linear'], ['RadialGradient', 'Radial']];
@@ -84,13 +83,12 @@ function PaintRow({ owner, paint, fallback, box, change, cancel, k }: {
 
 /**
  * Fills and strokes of one Shape, top first (Call 19). Every change goes through `edit` (it finishes the active
- * tool) and the panel's LiveEdit, so a scrub or a color-picker drag is one undo step. In Animate mode (`keys` and
- * `core`) colors, stop positions and thickness get a ◆ toggle.
+ * tool) and the panel's LiveEdit, so a scrub or a color-picker drag is one undo step. In Animate mode (`keying`)
+ * colors, stop positions and thickness get a ◆ toggle.
  */
-export function PaintSection({ live, edit, info, shapeId, keys, core }: {
-  live: LiveEdit; edit: Edit; info: ShapeInfo; shapeId: number; keys?: KeyContext | null; core?: Keying['core'];
+export function PaintSection({ live, edit, info, shapeId, keying: k = null }: {
+  live: LiveEdit; edit: Edit; info: ShapeInfo; shapeId: number; keying?: Keying | null;
 }) {
-  const k: Keying | null = keys && core ? { keys, core, edit } : null;
   const change = liveChange(edit, live);
   const cancel = () => live.cancel();
   const commit = (cmds: Command[]) => change(() => cmds, 'commit');

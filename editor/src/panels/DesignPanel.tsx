@@ -68,6 +68,14 @@ export function DesignPanel({ core, selection, revision, edit, keys = null }: {
   };
   const transform = (m: (b: Bounds, v: number) => Matrix) =>
     withBounds((b, v): Command[] => [{ op: 'transform', ids, matrix: m(b, v) }]);
+  // ⟳ on one node sets `rotation` by the turn the field shows (P2c fix-wave ruling): in Animate mode `keyed` keys it,
+  // so 180° and 360° key a real turn (a matrix cannot tell 360° from 0°). It turns about the node's origin. Several
+  // nodes turn as one about the box centre.
+  const rotate = withBounds((b, deg): Command[] => {
+    if (ids.length > 1) return [{ op: 'transform', ids, matrix: rotationMatrix(b, deg) }];
+    const turn = (-deg * Math.PI) / 180 - b.obb.rotation;
+    return set(ids, 'rotation', (num(core.props(ids).rotation) ?? 0) + turn);
+  });
   const cancel = () => live.cancel();
   const k: Keying | null = keys && { keys, core, edit };
 
@@ -83,7 +91,7 @@ export function DesignPanel({ core, selection, revision, edit, keys = null }: {
         <NumberField label="W" value={fields.w} min={0.01} onCancel={cancel} onChange={change((width) => [{ op: 'setSize', ids, width }])} />
         <NumberField label="H" value={fields.h} min={0.01} onCancel={cancel} onChange={change((height) => [{ op: 'setSize', ids, height }])} />
         <Keyed toggle={diamond(k, ids, 'rotation')}>
-          <NumberField label="⟳" value={fields.rotation} suffix="°" onCancel={cancel} onChange={change(transform(rotationMatrix))} />
+          <NumberField label="⟳" value={fields.rotation} suffix="°" onCancel={cancel} onChange={change(rotate)} />
         </Keyed>
       </>}
       {props.opacity && (
@@ -118,8 +126,8 @@ export function DesignPanel({ core, selection, revision, edit, keys = null }: {
           </select>
         </label>
       )}
-      {shape && <PaintSection live={live} edit={edit} info={shape} shapeId={ids[0]} keys={keys} core={core} />}
-      {shape && <EffectsSection live={live} edit={edit} info={shape} keys={keys} core={core} />}
+      {shape && <PaintSection live={live} edit={edit} info={shape} shapeId={ids[0]} keying={k} />}
+      {shape && <EffectsSection live={live} edit={edit} info={shape} keying={k} />}
     </div>
   );
 }

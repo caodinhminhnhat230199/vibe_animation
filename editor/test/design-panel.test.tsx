@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { EditorCore } from '../src/core/editor-core';
 import type { AnimationInfo, Bounds, Command, PropInfo, ShapeInfo } from '../src/core/types';
 import { DesignPanel, type DesignCore } from '../src/panels/DesignPanel';
 import type { KeyContext } from '../src/panels/keys';
@@ -171,8 +174,83 @@ describe('DesignPanel', () => {
     expect(apply).toHaveBeenLastCalledWith([{ op: 'setKeyframe', animationId: 6, id: 5, key: 'color', time: 0.5, value: '#FF3B5BDB' }]);
   });
 
+  it('rotation_of_one_node_sets_its_rotation_by_the_shown_turn', () => {
+    const { apply, type } = setup([2], { rotation: info(0.25), opacity: info(1), blendMode: info('normal') });
+    const rotation = () => (apply.mock.lastCall?.[0][0] as { value: number }).value;
+    type('⟳', '-180'); // Figma sign: -180° is +π
+    expect(apply).toHaveBeenLastCalledWith([{ op: 'set', id: 2, key: 'rotation', value: expect.any(Number) }]);
+    expect(rotation()).toBeCloseTo(0.25 + Math.PI, 9);
+    type('⟳', '-360');
+    expect(rotation()).toBeCloseTo(0.25 + 2 * Math.PI, 9);
+  });
+
+  it('rotation_of_several_nodes_turns_them_as_one', () => {
+    const { apply, type } = setup([2, 5]);
+    type('⟳', '90');
+    expect(apply).toHaveBeenLastCalledWith([{ op: 'transform', ids: [2, 5], matrix: expect.any(Array) }]);
+  });
+
   it('empty_selection_renders_nothing', () => {
     setup([]);
     expect(screen.queryByRole('textbox')).toBeNull();
+  });
+});
+
+const wasmUrl = join(import.meta.dirname, '../src/wasm/vbie_editor_wasm_bg.wasm');
+const built = existsSync(wasmUrl);
+const bounceFile = () => new Uint8Array(readFileSync(join(import.meta.dirname, '../../fixtures/bounce.vbie.json')));
+
+/** The DesignPanel on the real core, re-rendered on every revision as App does (also between scrub moves). */
+describe.skipIf(!built && !process.env.CI)('DesignPanel on the core', () => {
+  let core: EditorCore | undefined;
+  afterEach(() => {
+    cleanup();
+    core?.free();
+    core = undefined;
+  });
+
+  async function mount() {
+    const c = await EditorCore.create(readFileSync(wasmUrl));
+    c.open(bounceFile());
+    const edit = (run: () => void) => run();
+    const ui = () => <DesignPanel core={c} selection={[2]} revision={c.revision} edit={edit} keys={null} />;
+    const view = render(ui());
+    c.subscribe(() => view.rerender(ui()));
+    return c;
+  }
+
+  it('an_opacity_scrub_reads_the_start_state_across_rerenders', async () => {
+    core = await mount();
+    const label = () => screen.getByText('Opacity');
+    fireEvent.pointerDown(label(), { clientX: 0, pointerId: 1, button: 0 });
+    fireEvent.pointerMove(label(), { clientX: -10, pointerId: 1, buttons: 1 });
+    fireEvent.pointerMove(label(), { clientX: -20, pointerId: 1, buttons: 1 });
+    fireEvent.pointerUp(label(), { clientX: -20, pointerId: 1 });
+    expect(core.props([2]).opacity?.value).toBeCloseTo(0.8, 6);
+    expect(core.undo()).toBe(true);
+    expect(core.props([2]).opacity?.value).toBe(1);
+    expect(core.canUndo).toBe(false); // the scrub was one undo step
+  });
+
+  it('rotation_in_animate_keys_a_half_and_a_full_turn', async () => {
+    core = await mount();
+    const [id] = core.apply([{ op: 'addAnimation', duration: 1 }]);
+    core.setPose({ animation: id, time: 1 });
+    const keyed = () => {
+      const a = core?.animations().find((x) => x.id === id);
+      return Object.fromEntries((a?.properties ?? []).map((p) => [p.key, p.keyframes.map((k) => k.value)]));
+    };
+    const type = (text: string) => {
+      const input = screen.getByRole('textbox', { name: '⟳' });
+      fireEvent.change(input, { target: { value: text } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+    };
+    type('-180');
+    expect(Object.keys(keyed())).toEqual(['rotation']); // no scaleX/scaleY = -1 mirror
+    expect(keyed().rotation[0]).toBeCloseTo(Math.PI, 5);
+    expect(core.undo()).toBe(true);
+    type('-360');
+    expect(Object.keys(keyed())).toEqual(['rotation']);
+    expect(keyed().rotation[0]).toBeCloseTo(2 * Math.PI, 5);
   });
 });
