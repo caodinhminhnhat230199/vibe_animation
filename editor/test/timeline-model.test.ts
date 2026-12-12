@@ -50,6 +50,8 @@ describe('timeline model', () => {
     expect(rows(BOUNCE, new Set())).toHaveLength(2);
     expect(rows(BOUNCE, new Set([99]))).toEqual([]);
     expect(rows({ ...BOUNCE, properties: [WIDTH] }, new Set([2]))[0].label).toBe('Rect width');
+    const other = { ...WIDTH, id: 30, objectId: 4 }; // a second Rect of the same node
+    expect(rows({ ...BOUNCE, properties: [WIDTH, other] }, new Set()).map((r) => r.label)).toEqual(['Rect width #3', 'Rect width #4']);
   });
 
   it('snap_delta_lands_on_a_frame', () => {

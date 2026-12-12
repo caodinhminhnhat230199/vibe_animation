@@ -73,6 +73,12 @@ describe('Timeline', () => {
     expect(apply).toHaveBeenLastCalledWith([{ op: 'deleteAnimation', id: 6 }]);
   });
 
+  it('an_unnamed_animation_gets_a_visible_tab', () => {
+    setup({}, [{ ...BOUNCE, name: '' }]);
+    expect(screen.getByRole('tab', { name: 'Untitled #6' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Delete animation Untitled #6' })).toBeTruthy();
+  });
+
   it('fields_edit_the_animation', () => {
     const { apply, type } = setup();
     type('Duration', '2');

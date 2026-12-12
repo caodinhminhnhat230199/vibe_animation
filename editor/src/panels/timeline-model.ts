@@ -39,16 +39,18 @@ export interface Row { id: number; label: string; keys: { id: number; time: numb
 
 /**
  * One row per KeyedProperty whose node is in `nodes` (every row when `nodes` is empty). A node's own property is
- * labelled by its key, any other object's as `<objectType> <key>` (e.g. `Rect width`).
+ * labelled by its key, any other object's as `<objectType> <key>` (e.g. `Rect width`); labels that would repeat get
+ * the object id (`TrimPath end #12`).
  */
 export function rows(anim: AnimationInfo, nodes: ReadonlySet<number>): Row[] {
-  return anim.properties
-    .filter((p) => nodes.size === 0 || (p.nodeId !== null && nodes.has(p.nodeId)))
-    .map((p) => ({
-      id: p.id,
-      label: p.objectId === p.nodeId ? p.key : `${p.objectType} ${p.key}`,
-      keys: p.keyframes.map(({ id, time }) => ({ id, time })),
-    }));
+  const shown = anim.properties.filter((p) => nodes.size === 0 || (p.nodeId !== null && nodes.has(p.nodeId)));
+  const label = (p: (typeof shown)[number]) => (p.objectId === p.nodeId ? p.key : `${p.objectType} ${p.key}`);
+  const repeats = (l: string) => shown.filter((p) => label(p) === l).length > 1;
+  return shown.map((p) => ({
+    id: p.id,
+    label: repeats(label(p)) ? `${label(p)} #${p.objectId}` : label(p),
+    keys: p.keyframes.map(({ id, time }) => ({ id, time })),
+  }));
 }
 
 /** The delta that moves a key at `grabbed` by about `raw` seconds onto a frame. */

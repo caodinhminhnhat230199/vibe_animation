@@ -82,14 +82,17 @@ function Tabs({ anims, current, onSelect, onRename, onDelete }: {
                   onClick={(e) => e.stopPropagation()} // not a tab click
                 />
               )
-              : a.name}
+              : title(a)}
           </div>
-          <button aria-label={`Delete animation ${a.name}`} onClick={() => onDelete(a.id)}>×</button>
+          <button aria-label={`Delete animation ${title(a)}`} onClick={() => onDelete(a.id)}>×</button>
         </div>
       ))}
     </div>
   );
 }
+
+/** A tab's text: an animation without a stored name (P1 files) still gets a visible, clickable tab. */
+const title = (a: AnimationInfo) => a.name || `Untitled #${a.id}`;
 
 /** The ruler: frame ticks, second labels; a press or drag sets the playhead (snapped), with pointer capture. */
 function Ruler({ duration, scale, width, onTime }: { duration: number; scale: number; width: number; onTime(t: number, start: boolean): void }) {
