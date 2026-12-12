@@ -70,11 +70,11 @@ fn draw_clears_the_encoder() {
 }
 
 #[test]
-fn state_machine_not_supported() {
+fn state_machine_not_found() {
     let f = Arc::new(File::from_json(FIXTURE).unwrap());
     assert!(matches!(
         Instance::new(f, None, Some("sm")),
-        Err(RuntimeError::NotSupported("state machine"))
+        Err(RuntimeError::StateMachineNotFound(n)) if n == "sm"
     ));
 }
 

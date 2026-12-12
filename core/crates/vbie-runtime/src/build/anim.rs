@@ -11,9 +11,9 @@ use crate::animation::{
 };
 use crate::model::artboard::{AnimationDef, ArtboardDef};
 
-type Interp = Arc<dyn Interpolator + Send + Sync>;
+pub(super) type Interp = Arc<dyn Interpolator + Send + Sync>;
 
-fn interpolators(objs: &[Object]) -> HashMap<u32, Interp> {
+pub(super) fn interpolators(objs: &[Object]) -> HashMap<u32, Interp> {
     let mut out: HashMap<u32, Interp> = HashMap::new();
     for o in objs {
         let f = |k| o.float(k);
@@ -44,7 +44,11 @@ fn interpolators(objs: &[Object]) -> HashMap<u32, Interp> {
 /// Adds every Animation to the artboard whose slots it keys; one that keys
 /// nothing goes to the first artboard. Keyed properties that resolve to no
 /// slot, or to another artboard than the first one resolved, are dropped.
-pub(crate) fn add_animations(objs: &[Object], boards: &mut [ArtboardDef]) {
+pub(crate) fn add_animations(
+    objs: &[Object],
+    boards: &mut [ArtboardDef],
+    events: &HashMap<u32, usize>,
+) {
     let interps = interpolators(objs);
     let mut anim_of: HashMap<u32, usize> = HashMap::new(); // animation id -> index in `anims`
     let mut anims: Vec<(Option<usize>, AnimationDef)> = Vec::new();
@@ -58,6 +62,7 @@ pub(crate) fn add_animations(objs: &[Object], boards: &mut [ArtboardDef]) {
                 loop_mode: LoopMode::from_u32(o.uint(props::LOOP)).unwrap_or(LoopMode::OneShot),
                 speed: o.float(props::SPEED),
                 props: Vec::new(),
+                events: Vec::new(),
             },
         ));
     }
@@ -109,7 +114,15 @@ pub(crate) fn add_animations(objs: &[Object], boards: &mut [ArtboardDef]) {
             anims[a].1.props.push(KeyedProperty::new(target, frames));
         }
     }
-    for (owner, def) in anims {
+    for o in objs.iter().filter(|o| o.type_key == types::EVENT_KEY) {
+        let a = o.parent_id().and_then(|p| anim_of.get(&p));
+        let e = o.reference(props::EVENT_ID).and_then(|e| events.get(&e));
+        if let (Some(&a), Some(&e)) = (a, e) {
+            anims[a].1.events.push((o.float(props::TIME), e));
+        }
+    }
+    for (owner, mut def) in anims {
+        def.events.sort_by(|x, y| x.0.total_cmp(&y.0));
         if let Some(board) = boards.get_mut(owner.unwrap_or(0)) {
             board.animations.push(def);
         }

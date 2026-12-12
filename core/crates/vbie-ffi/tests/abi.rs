@@ -85,10 +85,10 @@ fn unknown_artboard_sets_not_found() {
         let inst = vbie_instance_new(file, c"nope".as_ptr(), ptr::null(), &mut err);
         assert!(inst.is_null());
         assert_eq!(err, VBIE_ERR_NOT_FOUND);
-        // State machines are not supported in P0.
+        // bounce has no state machine.
         let inst = vbie_instance_new(file, ptr::null(), c"sm".as_ptr(), &mut err);
         assert!(inst.is_null());
-        assert_eq!(err, VBIE_ERR_NOT_SUPPORTED);
+        assert_eq!(err, VBIE_ERR_NOT_FOUND);
         vbie_file_free(file);
     }
 }

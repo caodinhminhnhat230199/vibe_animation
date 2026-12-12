@@ -2,6 +2,7 @@ use vbie_schema::LoopMode;
 
 use super::path::PathDef;
 use super::scene::{ClipDef, NodeDef};
+use super::state_machine::StateMachineDef;
 use crate::animation::KeyedProperty;
 use crate::build::slots::Slots;
 
@@ -13,6 +14,8 @@ pub(crate) struct AnimationDef {
     pub speed: f32,
     /// Targets are slots of the owning artboard.
     pub props: Vec<KeyedProperty>,
+    /// EventKeys: `(time, index in File::events)`, sorted by time, ties in file order.
+    pub events: Vec<(f32, usize)>,
 }
 
 pub(crate) struct ArtboardDef {
@@ -30,4 +33,5 @@ pub(crate) struct ArtboardDef {
     pub paths: Vec<PathDef>,
     pub slots: Slots,
     pub animations: Vec<AnimationDef>,
+    pub state_machines: Vec<StateMachineDef>,
 }

@@ -10,8 +10,16 @@ mod geom;
 mod instance;
 mod model;
 mod path_cache;
+mod state_machine;
+
+// Lets unit tests share `tests/common` (written against the public paths).
+#[cfg(test)]
+extern crate self as vbie_runtime;
 
 pub use error::RuntimeError;
 pub use file::File;
 pub use fit::{Fit, Viewport, fit_matrix};
 pub use instance::{Instance, NodeView};
+pub use state_machine::{
+    Event, InputInfo, InputValue, MAX_EVENTS, MAX_LISTENERS, MAX_POINTER_EVENTS, MAX_STATES,
+};

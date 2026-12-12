@@ -48,7 +48,9 @@ fn code_of(e: &RuntimeError) -> i32 {
             FormatError::UnsupportedVersion(_) | FormatError::UnsupportedFlags(_),
         ) => VBIE_ERR_UNSUPPORTED_VERSION,
         RuntimeError::Format(_) => VBIE_ERR_PARSE,
-        RuntimeError::ArtboardNotFound(_) | RuntimeError::NoArtboard => VBIE_ERR_NOT_FOUND,
+        RuntimeError::ArtboardNotFound(_)
+        | RuntimeError::StateMachineNotFound(_)
+        | RuntimeError::NoArtboard => VBIE_ERR_NOT_FOUND,
         RuntimeError::NotSupported(_) => VBIE_ERR_NOT_SUPPORTED,
     }
 }

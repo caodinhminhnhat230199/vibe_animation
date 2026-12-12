@@ -6,6 +6,8 @@ pub enum RuntimeError {
     Format(#[from] FormatError),
     #[error("artboard {0:?} not found")]
     ArtboardNotFound(String),
+    #[error("state machine {0:?} not found")]
+    StateMachineNotFound(String),
     #[error("file has no artboard")]
     NoArtboard,
     #[error("{0} is not supported")]

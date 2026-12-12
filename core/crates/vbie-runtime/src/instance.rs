@@ -11,6 +11,7 @@ use crate::fit::{Viewport, fit_matrix};
 use crate::model::paint::PaintKind;
 use crate::model::scene::{NodeKind, world_transforms};
 use crate::path_cache::PathCache;
+use crate::state_machine::{InputInfo, InputValue, StateMachineRun, check_budgets};
 use crate::{File, RuntimeError};
 
 /// One Group, Shape or Image of the artboard, as the editor sees it.
@@ -36,18 +37,18 @@ pub struct Instance {
     colors: Vec<u32>,
     paths: PathCache,
     images_sent: bool,
+    sm: Option<StateMachineRun>,
 }
 
 impl Instance {
-    /// `artboard`/`state_machine` of `None` pick the first artboard and its first animation.
+    /// `artboard` of `None` picks the first artboard. `state_machine` of
+    /// `None` plays the artboard's first animation; a name picks a state
+    /// machine of that artboard (within budget), which plays instead.
     pub fn new(
         file: Arc<File>,
         artboard: Option<&str>,
         state_machine: Option<&str>,
     ) -> Result<Instance, RuntimeError> {
-        if state_machine.is_some() {
-            return Err(RuntimeError::NotSupported("state machine"));
-        }
         let boards = &file.artboards;
         let idx = match artboard {
             None if boards.is_empty() => return Err(RuntimeError::NoArtboard),
@@ -58,7 +59,17 @@ impl Instance {
                 .ok_or_else(|| RuntimeError::ArtboardNotFound(n.to_owned()))?,
         };
         let board = &boards[idx];
-        let animation = (!board.animations.is_empty()).then_some(0);
+        let sm = match state_machine {
+            None => None,
+            Some(n) => {
+                let (i, def) = (board.state_machines.iter().enumerate())
+                    .find(|(_, s)| s.name == n)
+                    .ok_or_else(|| RuntimeError::StateMachineNotFound(n.to_owned()))?;
+                check_budgets(def)?;
+                Some(StateMachineRun::new(i, def))
+            }
+        };
+        let animation = (sm.is_none() && !board.animations.is_empty()).then_some(0);
         let player = animation
             .and_then(|i| board.animations.get(i))
             .map(|a| AnimationPlayer::new(a.duration, a.loop_mode));
@@ -74,6 +85,7 @@ impl Instance {
             floats,
             paths,
             images_sent: false,
+            sm,
         };
         inst.apply_animation();
         Ok(inst)
@@ -215,6 +227,53 @@ impl Instance {
             });
         }
         out
+    }
+
+    /// Sets bool input `name` (Call 4). `false`, with nothing changed, for an
+    /// unknown name, another kind of input, or no state machine.
+    pub fn set_bool(&mut self, name: &str, value: bool) -> bool {
+        let defs = &self.file.artboards[self.artboard].state_machines;
+        (self.sm.as_mut()).is_some_and(|r| r.set_bool(&defs[r.def], name, value))
+    }
+
+    /// Sets number input `name`; also `false` for a non-finite `value`.
+    pub fn set_number(&mut self, name: &str, value: f32) -> bool {
+        let defs = &self.file.artboards[self.artboard].state_machines;
+        (self.sm.as_mut()).is_some_and(|r| r.set_number(&defs[r.def], name, value))
+    }
+
+    /// Fires trigger input `name` for the next advance.
+    pub fn fire_trigger(&mut self, name: &str) -> bool {
+        let defs = &self.file.artboards[self.artboard].state_machines;
+        (self.sm.as_mut()).is_some_and(|r| r.fire_trigger(&defs[r.def], name))
+    }
+
+    pub fn get_bool(&self, name: &str) -> Option<bool> {
+        match self.input(name)? {
+            InputValue::Bool(v) => Some(v),
+            _ => None,
+        }
+    }
+
+    pub fn get_number(&self, name: &str) -> Option<f32> {
+        match self.input(name)? {
+            InputValue::Number(v) => Some(v),
+            _ => None,
+        }
+    }
+
+    /// The state machine's inputs in file order; empty without one.
+    pub fn inputs(&self) -> Vec<InputInfo> {
+        let defs = &self.file.artboards[self.artboard].state_machines;
+        (self.sm.as_ref()).map_or_else(Vec::new, |r| r.inputs(&defs[r.def]))
+    }
+
+    fn input(&self, name: &str) -> Option<InputValue> {
+        let r = self.sm.as_ref()?;
+        r.get(
+            &self.file.artboards[self.artboard].state_machines[r.def],
+            name,
+        )
     }
 
     fn apply_animation(&mut self) {

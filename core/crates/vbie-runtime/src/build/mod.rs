@@ -5,6 +5,7 @@ mod anim;
 mod jpeg;
 mod scene;
 pub(crate) mod slots;
+mod state_machine;
 
 use std::collections::HashMap;
 
@@ -14,6 +15,7 @@ use vbie_schema::{props, types};
 
 use crate::model::artboard::ArtboardDef;
 use crate::model::scene::NodeKind;
+use crate::model::state_machine::EventDef;
 use scene::SceneBuilder;
 
 /// Largest width or height of an image asset the platforms may decode.
@@ -60,7 +62,26 @@ fn image_bytes(b: &[u8]) -> Option<Vec<u8>> {
     fits(size).then_some(stripped)
 }
 
-pub(crate) fn artboards(objs: &[Object]) -> Vec<ArtboardDef> {
+/// Every Event object, file order, and its index by object id.
+pub(crate) fn events(objs: &[Object]) -> (Vec<EventDef>, HashMap<u32, usize>) {
+    let events: Vec<&Object> = objs.iter().filter(|o| o.type_key == types::EVENT).collect();
+    let index = events
+        .iter()
+        .enumerate()
+        .map(|(i, o)| (o.id(), i))
+        .collect();
+    let defs = events
+        .iter()
+        .map(|o| EventDef {
+            name: o.string(props::NAME).to_owned(),
+            payload: o.string(props::PAYLOAD).to_owned(),
+        })
+        .collect();
+    (defs, index)
+}
+
+/// `events`: Event object id -> index in `File::events`.
+pub(crate) fn artboards(objs: &[Object], events: &HashMap<u32, usize>) -> Vec<ArtboardDef> {
     let mut children: HashMap<u32, Vec<usize>> = HashMap::new();
     for (i, o) in objs.iter().enumerate() {
         if let Some(p) = o.parent_id() {
@@ -111,10 +132,12 @@ pub(crate) fn artboards(objs: &[Object]) -> Vec<ArtboardDef> {
                 paths: b.paths,
                 slots: b.slots,
                 animations: Vec::new(),
+                state_machines: Vec::new(),
             }
         })
         .collect();
-    anim::add_animations(objs, &mut boards);
+    anim::add_animations(objs, &mut boards, events);
+    state_machine::add_state_machines(objs, &mut boards, events);
     boards
 }
 
