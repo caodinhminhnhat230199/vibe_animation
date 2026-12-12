@@ -213,20 +213,20 @@ impl LayerRun {
         self.run.advance(cur, board, dt);
         let Some(m) = self.mix.as_mut().filter(|m| m.t + dt < m.duration) else {
             self.mix = None;
-            let pose = sample_state(cur, &self.run, board, values, floats, colors);
+            let pose = sample_state(cur, &self.run, board, values);
             return apply(&pose, 1.0, floats, colors);
         };
         m.t += dt;
         let (snap_f, snap_c) = m
             .from
             .get_or_insert_with(|| (floats.to_vec(), colors.to_vec()));
-        let pose = sample_state(cur, &self.run, board, values, snap_f, snap_c);
+        let pose = sample_state(cur, &self.run, board, values);
         restore(&pose, snap_f, snap_c, floats, colors);
         if let Source::State(s, run) = &mut m.source
             && let Some(src) = layer.states.get(*s)
         {
             run.advance(src, board, dt);
-            let source = sample_state(src, run, board, values, floats, colors);
+            let source = sample_state(src, run, board, values);
             apply(&source, 1.0, floats, colors);
         }
         let p = m.t / m.duration;

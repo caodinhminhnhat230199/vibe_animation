@@ -231,14 +231,21 @@ fn mix_follows_a_cubic_interpolator() {
 }
 
 #[test]
-fn blend_slots_only_the_upper_animation_keys_fade_from_the_slot() {
-    let mut i = sm_entry(
-        150,
-        &format!("{DOWN},\n{}", blend_of(&[(151, 10, 0.0), (152, 40, 1.0)])),
-    );
-    assert!(i.set_number("level", 0.5));
-    assert!(near(step(&mut i, 0.1), 10.0));
-    assert!(near(y(&i), 70.0));
+fn blend_slots_one_neighbour_keys_blend_with_the_base_value() {
+    // Left @0 keys x and color, Down @1 keys y: each slot meets its base.
+    for steps in [1, 2, 5] {
+        let mut i = sm_entry(
+            150,
+            &format!("{DOWN},\n{}", blend_of(&[(151, 10, 0.0), (152, 40, 1.0)])),
+        );
+        assert!(i.set_number("level", 0.5));
+        for _ in 0..steps {
+            i.advance(0.1);
+        }
+        assert!(near(y(&i), 70.0), "{steps} advances: y {}", y(&i));
+        assert!(near(x(&i), 30.0), "{steps} advances: x {}", x(&i));
+        assert_eq!(color(&i), 0xFF80_0000);
+    }
 }
 
 #[test]

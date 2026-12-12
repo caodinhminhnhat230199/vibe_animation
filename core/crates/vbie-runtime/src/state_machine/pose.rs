@@ -8,14 +8,13 @@ use crate::model::state_machine::{StateDef, StateKind};
 
 /// The samples a state poses: an AnimationState's animation; a BlendState1D's
 /// two neighbours around its input; nothing for Entry, Any or Exit.
-/// `floats`/`colors` give the value of a slot the lower neighbour leaves out.
+/// A slot only one neighbour keys blends with its base (file) value, so the
+/// pose does not depend on the frame rate.
 pub(crate) fn sample_state(
     state: &StateDef,
     run: &StateRun,
     board: &ArtboardDef,
     inputs: &[InputValue],
-    floats: &[f32],
-    colors: &[u32],
 ) -> Vec<(Target, KeyValue)> {
     // `players[k]` plays the state's k-th animation (`StateRun::new`).
     let play = |k: usize| {
@@ -36,21 +35,30 @@ pub(crate) fn sample_state(
                 _ => animations.partition_point(|&(value, _)| value <= v),
             };
             let lo = hi.saturating_sub(1);
-            let (Some(&(lo_value, _)), Some(mut out)) = (animations.get(lo), play(lo)) else {
+            let (Some(&(lo_value, _)), Some(lo_samples)) = (animations.get(lo), play(lo)) else {
                 return Vec::new();
             };
             let (Some(&(hi_value, _)), Some(hi_samples), true) =
                 (animations.get(hi), play(hi), hi > 0)
             else {
-                return out;
+                return lo_samples;
             };
             let w = (v - lo_value) / (hi_value - lo_value);
-            for (target, b) in hi_samples {
-                // ponytail: linear scan per slot; index by target if blend
-                // animations ever key hundreds of slots.
-                match out.iter_mut().find(|(t, _)| *t == target) {
-                    Some((_, a)) => *a = mix(*a, b, w),
-                    None => out.push((target, mix(current(target, floats, colors), b, w))),
+            let (base_f, base_c) = (&board.slots.floats, &board.slots.colors);
+            // ponytail: linear scans per slot; index by target if blend
+            // animations ever key hundreds of slots.
+            let value = |side: &[(Target, KeyValue)], target: Target| {
+                (side.iter().find(|(t, _)| *t == target)).map(|&(_, v)| v)
+            };
+            let mut out: Vec<_> = (lo_samples.iter())
+                .map(|&(t, a)| {
+                    let b = value(&hi_samples, t).unwrap_or_else(|| current(t, base_f, base_c));
+                    (t, mix(a, b, w))
+                })
+                .collect();
+            for &(t, b) in &hi_samples {
+                if value(&lo_samples, t).is_none() {
+                    out.push((t, mix(current(t, base_f, base_c), b, w)));
                 }
             }
             out
