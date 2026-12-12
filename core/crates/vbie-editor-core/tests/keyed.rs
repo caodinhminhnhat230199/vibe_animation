@@ -129,6 +129,38 @@ fn keyed_transform_moves_what_the_designer_sees() {
 }
 
 #[test]
+fn keyed_rotation_set_keys_a_half_and_a_full_turn() {
+    use std::f64::consts::{PI, TAU};
+    for turn in [PI, TAU] {
+        let mut e = open("bounce");
+        let set = json!([{"op": "set", "id": 2, "key": "rotation", "value": turn}]);
+        ok(&mut e, keyed(6, 1.0, set));
+        let r = frames(&mut e, 6, 2, "rotation"); // bounce keys rotation at 0 and 1
+        assert_eq!(r.len(), 2);
+        near(&json!(r[1].1), turn);
+        assert!(frames(&mut e, 6, 2, "scaleX").is_empty());
+        assert!(frames(&mut e, 6, 2, "scaleY").is_empty());
+    }
+}
+
+#[test]
+fn keyed_rotate_past_a_half_turn_keeps_the_scale_signs() {
+    let mut e = open("bounce");
+    let (s, c) = 190.0_f64.to_radians().sin_cos();
+    let t = json!([{"op": "transform", "ids": [2], "matrix": [c, s, -s, c, 0, 0]}]);
+    ok(&mut e, keyed(6, 0.5, t));
+    let r = frames(&mut e, 6, 2, "rotation");
+    let mid = r.iter().find(|(t, _)| *t == 0.5).unwrap().1;
+    let posed = std::f64::consts::PI / 2.0; // bounce: rotation 0 → π linear
+    near(&json!(mid), posed - (170.0_f64).to_radians());
+    for key in ["scaleX", "scaleY"] {
+        for (_, v) in frames(&mut e, 6, 2, key) {
+            near(&json!(v), 1.0);
+        }
+    }
+}
+
+#[test]
 fn keyed_set_size_scales_the_posed_box() {
     let mut e = open("bounce");
     let size = json!([{"op": "setSize", "ids": [2], "width": 120}]);

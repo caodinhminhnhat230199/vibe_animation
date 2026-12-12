@@ -198,3 +198,50 @@ fn nested_rotate_about_center_swaps_the_box() {
     // The square's aabb is square, so also check the local rotation: 0 + 90°.
     near(prop(&mut e, 4, "rotation"), std::f64::consts::FRAC_PI_2);
 }
+
+/// `[cos, sin, -sin, cos, 0, 0]`: a turn by `deg` about the artboard origin.
+fn turn(deg: f64) -> String {
+    let (s, c) = deg.to_radians().sin_cos();
+    format!("[{c},{s},{},{c},0,0]", -s)
+}
+
+#[test]
+fn a_half_turn_rotates_instead_of_mirroring() {
+    let mut e = open("bounce");
+    transform(&mut e, "[2]", &turn(180.0)).unwrap();
+    near(prop(&mut e, 2, "rotation").abs(), std::f64::consts::PI);
+    near(prop(&mut e, 2, "scaleX"), 1.0);
+    near(prop(&mut e, 2, "scaleY"), 1.0);
+}
+
+#[test]
+fn a_rotate_past_a_half_turn_keeps_the_scale_signs() {
+    // One step of 190° (a rotate drag rebuilds from its start): rotation 190° - 360°.
+    let mut e = open("bounce");
+    transform(&mut e, "[2]", &turn(190.0)).unwrap();
+    near(prop(&mut e, 2, "rotation"), (-170.0_f64).to_radians());
+    near(prop(&mut e, 2, "scaleX"), 1.0);
+    near(prop(&mut e, 2, "scaleY"), 1.0);
+    // A mirrored object stays mirrored the same way.
+    let mut e = open("bounce");
+    e.apply(&parse_commands(r#"[{"op":"set","id":2,"key":"scaleX","value":-1}]"#).unwrap())
+        .unwrap();
+    transform(&mut e, "[2]", &turn(190.0)).unwrap();
+    near(prop(&mut e, 2, "scaleX"), -1.0);
+    near(prop(&mut e, 2, "scaleY"), 1.0);
+}
+
+#[test]
+fn a_set_rotation_keeps_whole_turns() {
+    let mut e = open("bounce");
+    let tau = std::f64::consts::TAU;
+    e.apply(
+        &parse_commands(&format!(
+            r#"[{{"op":"set","id":2,"key":"rotation","value":{tau}}}]"#
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    near(prop(&mut e, 2, "rotation"), tau);
+    near(prop(&mut e, 2, "scaleX"), 1.0);
+}

@@ -113,30 +113,40 @@ fn decompose(o: &Object, r: M, pure: bool, base: Base) -> Vec<(u16, f64)> {
         [1.0, 0.0, 0.0, 1.0, -ox, -oy],
     );
     let [a, b, c, d, tx, ty] = mul(r, local);
+    let scales = |rot: f64| {
+        let (sin, cos) = rot.sin_cos();
+        (a * cos + b * sin, -c * sin + d * cos)
+    };
     let rot = if a == 0.0 && b == 0.0 {
         rot
     } else {
-        nearest(rot, b.atan2(a), (-b).atan2(-a))
+        // (θ, ±scale) and (θ + π, ∓scale) give the same matrix: keep the current scale
+        // signs (a turn past 180° stays a turn), else (a flip) the rotation nearer `rot`.
+        let [r1, r2] = [b.atan2(a), (-b).atan2(-a)].map(|r| unwind(rot, r));
+        let keeps = |r| {
+            let (nx, ny) = scales(r);
+            (nx < 0.0) == (sx < 0.0) && (ny < 0.0) == (sy < 0.0)
+        };
+        match (keeps(r1), keeps(r2)) {
+            (true, false) => r1,
+            (false, true) => r2,
+            _ if (rot - r1).abs() <= (rot - r2).abs() => r1,
+            _ => r2,
+        }
     };
-    let (sin, cos) = rot.sin_cos();
+    let (nsx, nsy) = scales(rot);
     vec![
         (props::X, a * ox + c * oy + tx),
         (props::Y, b * ox + d * oy + ty),
         (props::ROTATION, rot),
-        (props::SCALE_X, a * cos + b * sin),
-        (props::SCALE_Y, -c * sin + d * cos),
+        (props::SCALE_X, nsx),
+        (props::SCALE_Y, nsy),
     ]
 }
 
-/// Of `r1` and `r2`, each shifted by whole turns towards `old`, the nearer (a tie takes `r1`).
-fn nearest(old: f64, r1: f64, r2: f64) -> f64 {
-    let shift = |r: f64| r + TAU * ((old - r) / TAU).round();
-    let (s1, s2) = (shift(r1), shift(r2));
-    if (old - s1).abs() <= (old - s2).abs() {
-        s1
-    } else {
-        s2
-    }
+/// `r` shifted by whole turns towards `old` (so it may leave ±π).
+fn unwind(old: f64, r: f64) -> f64 {
+    r + TAU * ((old - r) / TAU).round()
 }
 
 /// The world matrix of `parent`: identity without one or for an artboard, else from the
