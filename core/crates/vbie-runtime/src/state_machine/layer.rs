@@ -6,7 +6,7 @@ use std::sync::Arc;
 use vbie_schema::ConditionOp;
 
 use super::InputValue;
-use super::pose::{apply, sample_state};
+use super::pose::{apply, restore, sample_state};
 use crate::animation::{AnimationPlayer, Interpolator};
 use crate::model::artboard::ArtboardDef;
 use crate::model::state_machine::{ConditionDef, LayerDef, StateDef, StateKind, TransitionDef};
@@ -26,15 +26,18 @@ pub(crate) struct StateRun {
 impl StateRun {
     /// `state` started fresh: time 0, elapsed 0.
     fn new(state: Option<&StateDef>, board: &ArtboardDef) -> StateRun {
+        // Build stores only animation indices of this artboard.
         let player = |a: usize| {
-            (board.animations.get(a)).map(|d| (a, AnimationPlayer::new(d.duration, d.loop_mode)))
+            let d = &board.animations[a];
+            (a, AnimationPlayer::new(d.duration, d.loop_mode))
         };
         let players = match state.map(|s| &s.kind) {
             Some(&StateKind::Animation {
                 animation: Some(a), ..
-            }) => player(a).into_iter().collect(),
+            }) => vec![player(a)],
+            // One player per entry, so `players[k]` plays `animations[k]`.
             Some(StateKind::Blend1D { animations, .. }) => {
-                animations.iter().filter_map(|&(_, a)| player(a)).collect()
+                animations.iter().map(|&(_, a)| player(a)).collect()
             }
             _ => Vec::new(),
         };
@@ -72,13 +75,25 @@ impl StateRun {
     }
 }
 
-/// A running cross-fade from the state that was current when its transition
-/// fired.
+/// What a mix fades from.
+enum Source {
+    /// The state that was current when the transition fired (index in
+    /// `LayerDef::states`), still playing.
+    State(usize, StateRun),
+    /// The transition interrupted a running mix: only the snapshot, the
+    /// blended pose of the advance before.
+    Pose,
+}
+
+/// A running cross-fade (Call 6).
 struct Mix {
-    /// Index in `LayerDef::states`.
-    state: usize,
-    run: StateRun,
+    source: Source,
+    /// The slots when the mix first played; a slot of the target's pose fades
+    /// from here unless the source keys it, so the fade is frame-rate free.
+    from: Option<(Vec<f32>, Vec<u32>)>,
     /// Unscaled seconds since the transition fired.
+    // ponytail: an f32 sum of `dt` drifts over very long mixes (≈1e-7 per
+    // step); keep an f64 clock if authors see the end land a frame off.
     t: f32,
     duration: f32,
     interruptible: bool,
@@ -111,7 +126,7 @@ impl LayerRun {
     /// Step 2: unless a non-interruptible mix runs, fires the first passing
     /// transition, AnyState's first (except those to the current state), then
     /// the current state's. `duration > 0` starts a mix from the current state,
-    /// dropping a running one.
+    /// or, when it interrupts a running mix, from that mix's last pose.
     pub fn transition(
         &mut self,
         layer: &LayerDef,
@@ -122,7 +137,7 @@ impl LayerRun {
         if self.mix.as_ref().is_some_and(|m| !m.interruptible) {
             return;
         }
-        let (Some(cur), Some(from)) = (self.current(layer), self.state) else {
+        let (Some(cur), Some(from_state)) = (self.current(layer), self.state) else {
             return;
         };
         let any = layer.any.and_then(|a| layer.states.get(a));
@@ -138,9 +153,13 @@ impl LayerRun {
             StateRun::new(layer.states.get(target), board),
         );
         self.state = Some(target);
+        let source = match self.mix {
+            Some(_) => Source::Pose,
+            None => Source::State(from_state, old),
+        };
         self.mix = (t.duration > 0.0).then(|| Mix {
-            state: from,
-            run: old,
+            source,
+            from: None,
             t: 0.0,
             duration: t.duration,
             interruptible: t.interruptible,
@@ -175,9 +194,10 @@ impl LayerRun {
     }
 
     /// Steps 3–4: advances the current state, the mix source and the mix
-    /// clock by `dt` (finite, non-negative), then poses: the source at weight
-    /// 1 and the current state at `interp(t / duration)` while mixing, the
-    /// current state alone otherwise.
+    /// clock by `dt` (finite, non-negative), then poses. While mixing: the
+    /// snapshot into every slot of the current pose, the source at weight 1,
+    /// then the current pose at `interp(t / duration)`. Otherwise the current
+    /// state alone.
     pub fn play(
         &mut self,
         layer: &LayerDef,
@@ -191,21 +211,26 @@ impl LayerRun {
             return;
         };
         self.run.advance(cur, board, dt);
-        let mut weight = 1.0;
-        if let Some(m) = &mut self.mix {
-            m.t += dt;
-            match layer.states.get(m.state) {
-                Some(src) if m.t < m.duration => {
-                    m.run.advance(src, board, dt);
-                    let source = sample_state(src, &m.run, board, values, floats, colors);
-                    apply(&source, 1.0, floats, colors);
-                    let p = m.t / m.duration;
-                    weight = m.interp.as_ref().map_or(p, |i| i.transform(p));
-                }
-                _ => self.mix = None,
-            }
+        let Some(m) = self.mix.as_mut().filter(|m| m.t + dt < m.duration) else {
+            self.mix = None;
+            let pose = sample_state(cur, &self.run, board, values, floats, colors);
+            return apply(&pose, 1.0, floats, colors);
+        };
+        m.t += dt;
+        let (snap_f, snap_c) = m
+            .from
+            .get_or_insert_with(|| (floats.to_vec(), colors.to_vec()));
+        let pose = sample_state(cur, &self.run, board, values, snap_f, snap_c);
+        restore(&pose, snap_f, snap_c, floats, colors);
+        if let Source::State(s, run) = &mut m.source
+            && let Some(src) = layer.states.get(*s)
+        {
+            run.advance(src, board, dt);
+            let source = sample_state(src, run, board, values, floats, colors);
+            apply(&source, 1.0, floats, colors);
         }
-        let pose = sample_state(cur, &self.run, board, values, floats, colors);
+        let p = m.t / m.duration;
+        let weight = m.interp.as_ref().map_or(p, |i| i.transform(p));
         apply(&pose, weight, floats, colors);
     }
 }

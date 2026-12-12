@@ -17,12 +17,13 @@ pub(crate) fn sample_state(
     floats: &[f32],
     colors: &[u32],
 ) -> Vec<(Target, KeyValue)> {
-    // The players follow the state's animations (`StateRun::new`).
-    let time = |k: usize| run.players.get(k).map_or(0.0, |(_, p)| p.time());
+    // `players[k]` plays the state's k-th animation (`StateRun::new`).
+    let play = |k: usize| {
+        let (a, p) = run.players.get(k)?;
+        Some(samples(&board.animations[*a].props, p.time()))
+    };
     match &state.kind {
-        StateKind::Animation {
-            animation: Some(a), ..
-        } => samples(&board.animations[*a].props, time(0)),
+        StateKind::Animation { .. } => play(0).unwrap_or_default(),
         StateKind::Blend1D { input, animations } => {
             let v = match input.and_then(|i| inputs.get(i)) {
                 Some(&InputValue::Number(v)) => v,
@@ -35,15 +36,16 @@ pub(crate) fn sample_state(
                 _ => animations.partition_point(|&(value, _)| value <= v),
             };
             let lo = hi.saturating_sub(1);
-            let Some(&(lo_value, lo_anim)) = animations.get(lo) else {
+            let (Some(&(lo_value, _)), Some(mut out)) = (animations.get(lo), play(lo)) else {
                 return Vec::new();
             };
-            let mut out = samples(&board.animations[lo_anim].props, time(lo));
-            let (Some(&(hi_value, hi_anim)), true) = (animations.get(hi), hi > 0) else {
+            let (Some(&(hi_value, _)), Some(hi_samples), true) =
+                (animations.get(hi), play(hi), hi > 0)
+            else {
                 return out;
             };
             let w = (v - lo_value) / (hi_value - lo_value);
-            for (target, b) in samples(&board.animations[hi_anim].props, time(hi)) {
+            for (target, b) in hi_samples {
                 // ponytail: linear scan per slot; index by target if blend
                 // animations ever key hundreds of slots.
                 match out.iter_mut().find(|(t, _)| *t == target) {
@@ -77,6 +79,22 @@ pub(crate) fn apply(
             (Target::Float(i), KeyValue::Float(v)) if v.is_finite() => floats[i] = v,
             (Target::Color(i), KeyValue::Color(v)) => colors[i] = v,
             _ => {}
+        }
+    }
+}
+
+/// Writes `from`'s value back into every slot `samples` targets.
+pub(crate) fn restore(
+    samples: &[(Target, KeyValue)],
+    from_floats: &[f32],
+    from_colors: &[u32],
+    floats: &mut [f32],
+    colors: &mut [u32],
+) {
+    for &(target, _) in samples {
+        match target {
+            Target::Float(i) => floats[i] = from_floats[i],
+            Target::Color(i) => colors[i] = from_colors[i],
         }
     }
 }

@@ -5,6 +5,8 @@ mod common;
 
 use common::{color, sm, sm_entry, x};
 use vbie_runtime::Instance;
+use vbie_runtime::animation::{CubicBezier, Interpolator, KeyValue};
+use vbie_schema::props;
 
 fn near(a: f32, b: f32) -> bool {
     (a - b).abs() < 1e-3
@@ -148,4 +150,118 @@ fn paths_keyed_by_any_animation_regenerate() {
         .and_then(|n| n.geometry.as_ref());
     let right = path.map(|p| p.points.iter().fold(f32::MIN, |m, p| m.max(p[0])));
     assert_eq!(right, Some(40.0));
+}
+
+/// Animation 40 `Down` (keys only y of Shape 2, to 90) and AnimationState 160
+/// playing it.
+const DOWN: &str = r#"{"type":"Animation","id":40,"name":"Down","duration":1},
+{"type":"KeyedProperty","id":41,"parentId":40,"objectId":2,"property":"y"},
+{"type":"Keyframe","id":42,"parentId":41,"time":0,"value":90},
+{"type":"AnimationState","id":160,"parentId":110,"animationId":40}"#;
+
+/// Posed y of Shape 2 (base 50).
+fn y(i: &Instance) -> f32 {
+    match i.value(2, props::Y) {
+        Some(KeyValue::Float(v)) => v,
+        other => panic!("not a float: {other:?}"),
+    }
+}
+
+/// BlendState1D 150 on `level` with BlendAnimations `(id, animation, value)`.
+fn blend_of(anims: &[(u32, u32, f32)]) -> String {
+    let mut out = r#"{"type":"BlendState1D","id":150,"parentId":110,"inputId":102}"#.to_owned();
+    for (id, anim, value) in anims {
+        out += &format!(
+            r#",
+{{"type":"BlendAnimation","id":{id},"parentId":150,"animationId":{anim},"value":{value}}}"#
+        );
+    }
+    out
+}
+
+#[test]
+fn a_mix_does_not_depend_on_frame_rate() {
+    // y is keyed only by the target: it fades from its value at the fire.
+    for (steps, dt) in [(1, 0.5), (5, 0.1)] {
+        let mut i = sm(&format!(
+            "{DOWN},\n{}",
+            go(121, 114, 160, "equal", r#""duration":1"#)
+        ));
+        assert!(i.set_bool("go", true));
+        for _ in 0..steps {
+            i.advance(dt);
+        }
+        assert!(near(y(&i), 70.0), "{steps} × {dt}: {}", y(&i));
+        assert!(near(x(&i), 10.0));
+    }
+}
+
+#[test]
+fn interrupting_a_mix_fades_from_its_last_pose() {
+    let mut i = sm(&format!(
+        "{},\n{}",
+        go(
+            121,
+            114,
+            115,
+            "equal",
+            r#""duration":0.5,"interruptible":true"#
+        ),
+        go(123, 115, 114, "notEqual", r#""duration":0.5"#)
+    ));
+    assert!(i.set_bool("go", true));
+    assert!(near(step(&mut i, 0.05), 18.0));
+    assert!(i.set_bool("go", false));
+    // From 18 toward Left's 10 by 0.1, not from Right's 90.
+    assert!(near(step(&mut i, 0.05), 17.2));
+    assert!(near(step(&mut i, 0.45), 10.0));
+}
+
+#[test]
+fn mix_follows_a_cubic_interpolator() {
+    let mut i = sm(&format!(
+        "{},\n{}",
+        r#"{"type":"CubicInterpolator","id":141,"x1":0.42,"y1":0,"x2":0.58,"y2":1}"#,
+        go(121, 114, 115, "equal", r#""duration":0.5,"interp":141"#)
+    ));
+    assert!(i.set_bool("go", true));
+    let m = CubicBezier::new(0.42, 0.0, 0.58, 1.0).transform(0.2);
+    assert!(m < 0.15, "eased {m}");
+    assert!(near(step(&mut i, 0.1), 10.0 + 80.0 * m));
+}
+
+#[test]
+fn blend_slots_only_the_upper_animation_keys_fade_from_the_slot() {
+    let mut i = sm_entry(
+        150,
+        &format!("{DOWN},\n{}", blend_of(&[(151, 10, 0.0), (152, 40, 1.0)])),
+    );
+    assert!(i.set_number("level", 0.5));
+    assert!(near(step(&mut i, 0.1), 10.0));
+    assert!(near(y(&i), 70.0));
+}
+
+#[test]
+fn blend_ties_keep_file_order() {
+    // Sorted: Left 0, Right 0, Left 1.
+    let mut i = sm_entry(
+        150,
+        &blend_of(&[(151, 10, 0.0), (152, 20, 0.0), (153, 10, 1.0)]),
+    );
+    for (level, want) in [(0.0, 10.0), (0.25, 70.0), (0.5, 50.0), (1.0, 10.0)] {
+        assert!(i.set_number("level", level));
+        assert!(near(step(&mut i, 0.1), want), "level {level}");
+    }
+}
+
+#[test]
+fn blend_with_one_or_no_animation() {
+    let mut i = sm_entry(150, &blend_of(&[(151, 20, 0.5)]));
+    for level in [0.0, 0.5, 1.0] {
+        assert!(i.set_number("level", level));
+        assert!(near(step(&mut i, 0.1), 90.0), "level {level}");
+    }
+    let mut i = sm_entry(150, &blend_of(&[]));
+    assert!(near(step(&mut i, 0.1), 50.0));
+    assert_eq!(color(&i), 0xFF00_0000);
 }

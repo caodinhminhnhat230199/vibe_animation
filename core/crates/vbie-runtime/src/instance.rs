@@ -74,16 +74,12 @@ impl Instance {
             .and_then(|i| board.animations.get(i))
             .map(|a| AnimationPlayer::new(a.duration, a.loop_mode));
         let floats = board.slots.floats.clone();
-        let paths = match animation {
-            // Any animation of the artboard may pose a state machine (Call 6).
-            _ if sm.is_some() => PathCache::new(
-                &board.paths,
-                &floats,
-                board.animations.iter().flat_map(|a| &a.props),
-            ),
-            Some(a) => PathCache::new(&board.paths, &floats, &board.animations[a].props),
-            None => PathCache::new(&board.paths, &floats, &[]),
+        // A state machine may pose any animation of the artboard (Call 6).
+        let posed = match sm {
+            Some(_) => &board.animations[..],
+            None => &board.animations[animation.map_or(0..0, |a| a..a + 1)],
         };
+        let paths = PathCache::new(&board.paths, &floats, posed.iter().flat_map(|a| &a.props));
         let mut inst = Instance {
             file: file.clone(),
             artboard: idx,
