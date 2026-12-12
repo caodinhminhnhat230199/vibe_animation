@@ -49,9 +49,7 @@ pub(crate) enum StateKind {
     /// `input`: a NumberInput of this machine, else `None` (reads 0).
     /// `animations`: `(value, animation)` sorted by value, ties in file order.
     Blend1D {
-        #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 4"))]
         input: Option<usize>,
-        #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 4"))]
         animations: Vec<(f32, usize)>,
     },
 }
@@ -59,12 +57,9 @@ pub(crate) enum StateKind {
 pub(crate) struct TransitionDef {
     /// A state of the same layer; `None` = disabled.
     pub target: Option<usize>,
-    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 4"))]
     pub duration: f32,
     pub exit_time: f32,
-    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 4"))]
     pub interruptible: bool,
-    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 4"))]
     pub interp: Option<Arc<dyn Interpolator + Send + Sync>>,
     pub conditions: Vec<ConditionDef>,
 }

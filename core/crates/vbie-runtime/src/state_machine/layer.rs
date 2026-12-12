@@ -1,17 +1,21 @@
-//! One layer of a playing state machine: its current state, transitions and
-//! pose (plan Call 3, steps 2–4).
+//! One layer of a playing state machine: its current state, transitions,
+//! cross-fade and pose (plan Call 3, steps 2–4; Call 6).
+
+use std::sync::Arc;
 
 use vbie_schema::ConditionOp;
 
 use super::InputValue;
-use crate::animation::{AnimationPlayer, apply};
+use super::pose::{apply, sample_state};
+use crate::animation::{AnimationPlayer, Interpolator};
 use crate::model::artboard::ArtboardDef;
 use crate::model::state_machine::{ConditionDef, LayerDef, StateDef, StateKind, TransitionDef};
 
 /// The playing animations of one active state.
 pub(crate) struct StateRun {
-    /// `(animation, player)`; an AnimationState has at most one.
-    players: Vec<(usize, AnimationPlayer)>,
+    /// `(animation, player)`: an AnimationState's one, or a BlendState1D's in
+    /// the order of its `animations`.
+    pub(super) players: Vec<(usize, AnimationPlayer)>,
     /// Scaled seconds since the state started, unwrapped.
     elapsed: f32,
     /// Started and not advanced since.
@@ -22,13 +26,16 @@ pub(crate) struct StateRun {
 impl StateRun {
     /// `state` started fresh: time 0, elapsed 0.
     fn new(state: Option<&StateDef>, board: &ArtboardDef) -> StateRun {
+        let player = |a: usize| {
+            (board.animations.get(a)).map(|d| (a, AnimationPlayer::new(d.duration, d.loop_mode)))
+        };
         let players = match state.map(|s| &s.kind) {
             Some(&StateKind::Animation {
                 animation: Some(a), ..
-            }) => (board.animations.get(a))
-                .map(|d| (a, AnimationPlayer::new(d.duration, d.loop_mode)))
-                .into_iter()
-                .collect(),
+            }) => player(a).into_iter().collect(),
+            Some(StateKind::Blend1D { animations, .. }) => {
+                animations.iter().filter_map(|&(_, a)| player(a)).collect()
+            }
             _ => Vec::new(),
         };
         StateRun {
@@ -37,12 +44,52 @@ impl StateRun {
             fresh: true,
         }
     }
+
+    /// Step 3: advances every animation by `dt` (finite, non-negative) × its
+    /// speed × the AnimationState speed; a non-positive product plays nothing.
+    fn advance(&mut self, state: &StateDef, board: &ArtboardDef, dt: f32) {
+        let speed = match state.kind {
+            StateKind::Animation { speed, .. } => speed,
+            _ => 1.0,
+        };
+        let scaled = |a: usize| dt * board.animations[a].speed * speed;
+        for (a, player) in &mut self.players {
+            let s = scaled(*a);
+            if s > 0.0 {
+                player.advance(s);
+            }
+        }
+        // Once per advance, by the first animation's step (an AnimationState's
+        // only one; only AnimationStates read it).
+        // ponytail: an f32 sum of steps can land just under
+        // `exitTime × duration`, opening the gate one frame late; keep an f64
+        // or compare with a small epsilon if authors hit it.
+        if let Some(s) = self.players.first().map(|&(a, _)| scaled(a))
+            && s > 0.0
+        {
+            self.elapsed += s;
+        }
+    }
+}
+
+/// A running cross-fade from the state that was current when its transition
+/// fired.
+struct Mix {
+    /// Index in `LayerDef::states`.
+    state: usize,
+    run: StateRun,
+    /// Unscaled seconds since the transition fired.
+    t: f32,
+    duration: f32,
+    interruptible: bool,
+    interp: Option<Arc<dyn Interpolator + Send + Sync>>,
 }
 
 pub(crate) struct LayerRun {
     /// Index in `LayerDef::states`; `None` = inert (no EntryState).
     state: Option<usize>,
     run: StateRun,
+    mix: Option<Mix>,
 }
 
 impl LayerRun {
@@ -51,6 +98,7 @@ impl LayerRun {
         LayerRun {
             state: layer.entry,
             run: StateRun::new(layer.entry.and_then(|e| layer.states.get(e)), board),
+            mix: None,
         }
     }
 
@@ -60,8 +108,10 @@ impl LayerRun {
         (!matches!(s.kind, StateKind::Exit)).then_some(s)
     }
 
-    /// Step 2: fires the first passing transition, AnyState's first (except
-    /// those to the current state), then the current state's.
+    /// Step 2: unless a non-interruptible mix runs, fires the first passing
+    /// transition, AnyState's first (except those to the current state), then
+    /// the current state's. `duration > 0` starts a mix from the current state,
+    /// dropping a running one.
     pub fn transition(
         &mut self,
         layer: &LayerDef,
@@ -69,20 +119,33 @@ impl LayerRun {
         values: &[InputValue],
         triggers: &[bool],
     ) {
-        let Some(cur) = self.current(layer) else {
+        if self.mix.as_ref().is_some_and(|m| !m.interruptible) {
+            return;
+        }
+        let (Some(cur), Some(from)) = (self.current(layer), self.state) else {
             return;
         };
         let any = layer.any.and_then(|a| layer.states.get(a));
-        let target = (any.map_or(&[][..], |s| &s.transitions).iter())
+        let fired = (any.map_or(&[][..], |s| &s.transitions).iter())
             .filter(|t| t.target != self.state)
             .chain(&cur.transitions)
-            .find(|t| t.target.is_some() && self.passes(t, cur, board, values, triggers))
-            .and_then(|t| t.target);
-        if let Some(target) = target {
-            // Switches at once, also for `duration > 0` (the mix comes in Task 4).
-            self.state = Some(target);
-            self.run = StateRun::new(layer.states.get(target), board);
-        }
+            .find(|t| t.target.is_some() && self.passes(t, cur, board, values, triggers));
+        let Some((t, target)) = fired.and_then(|t| Some((t, t.target?))) else {
+            return;
+        };
+        let old = std::mem::replace(
+            &mut self.run,
+            StateRun::new(layer.states.get(target), board),
+        );
+        self.state = Some(target);
+        self.mix = (t.duration > 0.0).then(|| Mix {
+            state: from,
+            run: old,
+            t: 0.0,
+            duration: t.duration,
+            interruptible: t.interruptible,
+            interp: t.interp.clone(),
+        });
     }
 
     fn passes(
@@ -111,32 +174,39 @@ impl LayerRun {
         gate && t.conditions.iter().all(|c| holds(c, values, triggers))
     }
 
-    /// Steps 3–4: advances an AnimationState's animation by `dt` (finite,
-    /// non-negative) × both speeds, once, and poses it.
+    /// Steps 3–4: advances the current state, the mix source and the mix
+    /// clock by `dt` (finite, non-negative), then poses: the source at weight
+    /// 1 and the current state at `interp(t / duration)` while mixing, the
+    /// current state alone otherwise.
     pub fn play(
         &mut self,
         layer: &LayerDef,
         board: &ArtboardDef,
+        values: &[InputValue],
         dt: f32,
         floats: &mut [f32],
         colors: &mut [u32],
     ) {
-        let Some(StateKind::Animation { speed, .. }) = self.current(layer).map(|s| &s.kind) else {
+        let Some(cur) = self.current(layer) else {
             return;
         };
-        let Some((a, player)) = self.run.players.first_mut() else {
-            return;
-        };
-        let d = &board.animations[*a];
-        let scaled = dt * d.speed * speed;
-        if scaled > 0.0 {
-            player.advance(scaled);
-            // ponytail: an f32 sum of steps can land just under
-            // `exitTime × duration`, opening the gate one frame late; keep
-            // an f64 or compare with a small epsilon if authors hit it.
-            self.run.elapsed += scaled;
+        self.run.advance(cur, board, dt);
+        let mut weight = 1.0;
+        if let Some(m) = &mut self.mix {
+            m.t += dt;
+            match layer.states.get(m.state) {
+                Some(src) if m.t < m.duration => {
+                    m.run.advance(src, board, dt);
+                    let source = sample_state(src, &m.run, board, values, floats, colors);
+                    apply(&source, 1.0, floats, colors);
+                    let p = m.t / m.duration;
+                    weight = m.interp.as_ref().map_or(p, |i| i.transform(p));
+                }
+                _ => self.mix = None,
+            }
         }
-        apply(&d.props, player.time(), floats, colors);
+        let pose = sample_state(cur, &self.run, board, values, floats, colors);
+        apply(&pose, weight, floats, colors);
     }
 }
 

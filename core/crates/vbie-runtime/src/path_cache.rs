@@ -39,15 +39,20 @@ pub(crate) struct PathCache {
     defined: Vec<bool>,
     /// Changed since the last draw.
     dirty: Vec<bool>,
-    /// Reads a slot keyed by the active animation, so it is regenerated on every pose.
+    /// Reads a slot keyed by `props` of `new`, so it is regenerated on every pose.
     dynamic: Vec<bool>,
     /// The last pose emptied a path to stay within `MAX_POINTS_PER_ARTBOARD`.
     over_budget: bool,
 }
 
 impl PathCache {
-    /// `props` are the keyed properties of the active animation.
-    pub fn new(defs: &[PathDef], floats: &[f32], props: &[KeyedProperty]) -> PathCache {
+    /// `props` are the keyed properties that may pose: the active animation's,
+    /// or every animation of the artboard for a state machine.
+    pub fn new<'a>(
+        defs: &[PathDef],
+        floats: &[f32],
+        props: impl IntoIterator<Item = &'a KeyedProperty>,
+    ) -> PathCache {
         let mut keyed = vec![false; floats.len()];
         for p in props {
             if let Target::Float(i) = p.target {

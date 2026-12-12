@@ -1,6 +1,7 @@
 //! State machine playback state owned by an `Instance`, and its public types.
 
 mod layer;
+mod pose;
 
 use layer::LayerRun;
 
@@ -98,7 +99,7 @@ impl StateMachineRun {
         self.old_colors.extend_from_slice(colors);
         for (run, layer) in self.layers.iter_mut().zip(&def.layers) {
             run.transition(layer, board, &self.values, &self.triggers);
-            run.play(layer, board, dt, floats, colors);
+            run.play(layer, board, &self.values, dt, floats, colors);
         }
         self.triggers.fill(false);
         // Bits, so a NaN base slot does not count as a change.
