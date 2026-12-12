@@ -14,8 +14,13 @@ export type Change = (build: () => Command[], phase: Phase) => void;
 export const liveChange = (edit: Edit, live: LiveEdit): Change => (build, phase) => edit(() => live.change(build, phase), live);
 const set = (id: number, key: string, value: JsonValue): Command[] => [{ op: 'set', id, key, value }];
 
-/** A `<select>` that commits through `pick` and then blurs, so the next letter key reaches the shortcuts. */
-export function Select({ label, value, options, pick }: { label: string; value: string; options: [string, string][]; pick(v: string): void }) {
+/**
+ * A `<select>` that commits through `pick` and then blurs, so the next letter key reaches the shortcuts. Value `''`
+ * shows `empty` (disabled).
+ */
+export function Select({ label, value, options, pick, empty = 'None' }: {
+  label: string; value: string; options: [string, string][]; pick(v: string): void; empty?: string;
+}) {
   return (
     <select
       aria-label={label} value={value}
@@ -24,7 +29,7 @@ export function Select({ label, value, options, pick }: { label: string; value: 
         e.currentTarget.blur();
       }}
     >
-      {value === '' && <option value="" disabled>None</option>}
+      {value === '' && <option value="" disabled>{empty}</option>}
       {options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
     </select>
   );

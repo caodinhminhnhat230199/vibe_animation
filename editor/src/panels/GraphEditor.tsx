@@ -1,8 +1,8 @@
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react';
 import type { Edit } from '../app/edit';
 import type { LiveEdit, Phase } from '../core/live';
-import type { AnimationInfo, Interpolation } from '../core/types';
-import { curvePath, dragHandle, PRESETS, segmentStarts, type Cubic } from './graph';
+import type { AnimationInfo, Command, Interpolation } from '../core/types';
+import { common, curvePath, dragHandle, param, perSegment, PRESETS, segmentStarts, type Cubic, type Param } from './graph';
 import { NumberField } from './NumberField';
 import { liveChange, Select } from './PaintSection';
 
@@ -10,7 +10,8 @@ import { liveChange, Select } from './PaintSection';
 const SIZE = 160;
 const M = 8;
 
-type Send = (i: Interpolation, phase?: Phase) => void;
+/** Sends handle `which` of `next` to every segment (each keeps its other handle). */
+type Move = (next: Cubic, which: 1 | 2, phase: Phase) => void;
 type Elastic = Extract<Interpolation, { type: 'elastic' }>;
 
 const TYPES: [Interpolation['type'], string][] = [['linear', 'Linear'], ['hold', 'Hold'], ['cubic', 'Cubic'], ['elastic', 'Elastic'], ['spring', 'Spring']];
@@ -21,8 +22,12 @@ const DEFAULTS: Record<Interpolation['type'], Interpolation> = {
   elastic: { type: 'elastic' }, spring: { type: 'spring' },
 };
 
-/** `last`: the last preview, null while nothing differs from `start`. `send` keeps the segment ids of the press. */
-interface Drag { pointer: number; which: 1 | 2; start: Cubic; last: Cubic | null; left: number; top: number; send: Send }
+/**
+ * `last`: the last preview, null while nothing differs from `start`. `x0`/`y0`: the client point of curve (0, 1)
+ * (the square's top-left) as seen from the press, so the press offset from the handle centre is kept and the
+ * handle does not jump. `move` keeps the segments of the press.
+ */
+interface Drag { pointer: number; which: 1 | 2; start: Cubic; last: Cubic | null; x0: number; y0: number; move: Move }
 
 const same = (a: Cubic, b: Cubic) => a.x1 === b.x1 && a.y1 === b.y1 && a.x2 === b.x2 && a.y2 === b.y2;
 
@@ -31,7 +36,7 @@ const same = (a: Cubic, b: Cubic) => a.x1 === b.x1 && a.y1 === b.y1 && a.x2 === 
  * commits. It listens on window, so it survives re-renders; Esc, a lost pointer-up, pointer-cancel, lost capture,
  * window blur, a second pointer and unmount roll it back.
  */
-function Curve({ c, live, send }: { c: Cubic; live: LiveEdit; send: Send }) {
+function Curve({ c, live, move }: { c: Cubic; live: LiveEdit; move: Move }) {
   const drag = useRef<Drag | null>(null);
 
   useEffect(() => {
@@ -44,21 +49,21 @@ function Curve({ c, live, send }: { c: Cubic; live: LiveEdit; send: Send }) {
       drag.current = null;
       if (!d?.last) return;
       if (!commit) live.cancel();
-      else if (live.open) d.send(d.last, 'commit');
+      else if (live.open) d.move(d.last, d.which, 'commit');
     };
     on('pointermove', (e) => {
       const d = drag.current;
       if (!d || !own(e)) return;
       if ((e.buttons & 1) === 0) return end(false); // the pointer-up was lost
       if (d.last && !live.open) return void (drag.current = null); // another edit closed it
-      const next = dragHandle(d.start, d.which, [(e.clientX - d.left - M) / SIZE, 1 - (e.clientY - d.top - M) / SIZE]);
+      const next = dragHandle(d.start, d.which, [(e.clientX - d.x0) / SIZE, 1 - (e.clientY - d.y0) / SIZE]);
       if (d.last && same(next, d.last)) return;
       if (same(next, d.start)) {
         d.last = null;
         return live.cancel(); // back at the start: no empty undo step
       }
       d.last = next;
-      d.send(next, 'preview');
+      d.move(next, d.which, 'preview');
     });
     on('pointerup', (e) => own(e) && end(true));
     on('pointercancel', (e) => own(e) && end(false));
@@ -76,15 +81,15 @@ function Curve({ c, live, send }: { c: Cubic; live: LiveEdit; send: Send }) {
     };
   }, [live]);
 
-  const press = (which: 1 | 2) => (e: ReactPointerEvent<SVGCircleElement>) => {
-    if (e.button !== 0 || drag.current) return;
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-    const r = e.currentTarget.ownerSVGElement?.getBoundingClientRect();
-    drag.current = { pointer: e.pointerId, which, start: c, last: null, left: r?.left ?? 0, top: r?.top ?? 0, send };
-  };
   const at = (x: number, y: number) => ({ cx: x * SIZE, cy: (1 - y) * SIZE });
   const h1 = at(c.x1, c.y1);
   const h2 = at(c.x2, c.y2);
+  const press = (which: 1 | 2) => (e: ReactPointerEvent<SVGCircleElement>) => {
+    if (e.button !== 0 || drag.current) return;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    const h = which === 1 ? h1 : h2;
+    drag.current = { pointer: e.pointerId, which, start: c, last: null, x0: e.clientX - h.cx, y0: e.clientY - h.cy, move };
+  };
   return (
     <svg aria-label="Curve" className="curve" width={SIZE + 2 * M} height={SIZE + 2 * M}>
       <g transform={`translate(${M} ${M})`}>
@@ -101,48 +106,57 @@ function Curve({ c, live, send }: { c: Cubic; live: LiveEdit; send: Send }) {
 
 /**
  * The graph editor (Call 11): the interpolation of the first selected segment start, shown when any selected key
- * starts a segment. Every edit sends `setInterpolation` to all selected segment starts, through `edit` and the
- * timeline's one LiveEdit, so a handle drag or a field scrub is one undo step.
+ * starts a segment. Edits go through `edit` and the timeline's one LiveEdit (a handle drag or a field scrub is one
+ * undo step) to all selected segment starts. The type select, presets and type defaults set one interpolation on
+ * all; a handle or parameter edit changes only that handle or parameter in each segment's own interpolation (one
+ * `setInterpolation` per distinct result, in one apply). Mixed types show no curve and no parameter fields.
  */
 export function GraphEditor({ anim, keys, live, edit }: { anim: AnimationInfo; keys: number[]; live: LiveEdit; edit: Edit }) {
   const starts = segmentStarts(anim, keys);
   if (starts.length === 0) return null;
-  const ids = starts.map((k) => k.id);
+  const type = common(starts, (i) => i.type);
   const shown = starts[0].interpolation;
   const change = liveChange(edit, live);
-  const send: Send = (interpolation, phase = 'commit') => change(() => [{ op: 'setInterpolation', ids, interpolation }], phase);
+  const each = (f: (i: Interpolation) => Interpolation, phase: Phase = 'commit') => change((): Command[] => perSegment(starts, f), phase);
+  const set = (interpolation: Interpolation) => each(() => interpolation);
+  const move: Move = (next, which, phase) =>
+    each((i) => ({ ...i, ...(which === 1 ? { x1: next.x1, y1: next.y1 } : { x2: next.x2, y2: next.y2 }) }), phase);
   const cancel = () => live.cancel();
-  const field = (label: string, value: number, step: number, next: (v: number) => Interpolation) => (
-    <NumberField label={label} value={value} step={step} onCancel={cancel} onChange={(v, phase) => send(next(v), phase)} />
+  // A typed value sets every segment; a Mixed scrub moves each from its own value (Mixed rule).
+  const field = (label: string, key: Param, step: number, min: number) => (
+    <NumberField
+      label={label} value={common(starts, (i) => param(i, key))} step={step} min={min} onCancel={cancel}
+      onChange={(v, phase, rel) => each((i) => ({ ...i, [key]: rel ? Math.max(min, param(i, key) + rel.delta) : v }), phase)}
+    />
   );
 
   return (
     <div role="group" aria-label="Graph editor" className="graph">
-      <Select label="Interpolation" value={shown.type} options={TYPES} pick={(t) => send(DEFAULTS[t as Interpolation['type']])} />
-      {shown.type === 'cubic' && <Curve c={shown} live={live} send={send} />}
+      <Select
+        label="Interpolation" value={type ?? ''} options={TYPES} empty="Mixed"
+        pick={(t) => set(DEFAULTS[t as Interpolation['type']])}
+      />
       <div className="presets">
-        {PRESETS.map((p) => <button key={p.label} type="button" onClick={() => send(p.interpolation)}>{p.label}</button>)}
+        {PRESETS.map((p) => <button key={p.label} type="button" onClick={() => set(p.interpolation)}>{p.label}</button>)}
       </div>
-      {shown.type === 'elastic' && (() => {
-        // Every change re-sends the full parameter set (defaults filled).
-        const e = { type: 'elastic', amplitude: shown.amplitude ?? 1, period: shown.period ?? 0.3, easing: shown.easing ?? 'easeOut' } as const;
-        return <>
-          {field('Amplitude', e.amplitude, 0.01, (amplitude) => ({ ...e, amplitude }))}
-          {field('Period', e.period, 0.01, (period) => ({ ...e, period }))}
-          <label className="field">
-            <span>Easing</span>
-            <Select label="Easing" value={e.easing} options={EASINGS} pick={(v) => send({ ...e, easing: v as Elastic['easing'] })} />
-          </label>
-        </>;
-      })()}
-      {shown.type === 'spring' && (() => {
-        const s = { type: 'spring', mass: shown.mass ?? 1, stiffness: shown.stiffness ?? 100, damping: shown.damping ?? 10 } as const;
-        return <>
-          {field('Mass', s.mass, 0.01, (mass) => ({ ...s, mass }))}
-          {field('Stiffness', s.stiffness, 1, (stiffness) => ({ ...s, stiffness }))}
-          {field('Damping', s.damping, 0.1, (damping) => ({ ...s, damping }))}
-        </>;
-      })()}
+      {type === 'cubic' && shown.type === 'cubic' && <Curve c={shown} live={live} move={move} />}
+      {/* Mins keep values the runtime treats as given: amplitude below 1 acts as 1, period and mass must be > 0. */}
+      {type === 'elastic' && <>
+        {field('Amplitude', 'amplitude', 0.01, 1)}
+        {field('Period', 'period', 0.01, 0.01)}
+        <label className="field">
+          <span>Easing</span>
+          <Select
+            label="Easing" value={common(starts, (i) => (i.type === 'elastic' && i.easing) || 'easeOut') ?? ''} options={EASINGS}
+            empty="Mixed" pick={(v) => each((i) => ({ ...i, easing: v as Elastic['easing'] }))}
+          />
+        </label>
+      </>}
+      {type === 'spring' && <>
+        {field('Mass', 'mass', 0.01, 0.01)}
+        {field('Stiffness', 'stiffness', 1, 0.01)}
+        {field('Damping', 'damping', 0.1, 0)}
+      </>}
     </div>
   );
 }

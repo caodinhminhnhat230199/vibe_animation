@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AnimationInfo } from '../src/core/types';
-import { curvePath, dragHandle, PRESETS, segmentStarts } from '../src/panels/graph';
+import { common, curvePath, dragHandle, perSegment, PRESETS, segmentStarts } from '../src/panels/graph';
 
 const linear = { type: 'linear' } as const;
 // bounce.vbie.json's animation.
@@ -36,6 +36,19 @@ describe('graph', () => {
     // x within [0, 1]; y unbounded (controller ruling for T11, amends the brief's [-1, 2]).
     expect(dragHandle(c, 1, [1.4, 3])).toEqual({ type: 'cubic', x1: 1, y1: 3, x2: 0.58, y2: 1 });
     expect(dragHandle(c, 2, [-0.2, -1.5])).toEqual({ type: 'cubic', x1: 0.42, y1: 0, x2: 0, y2: -1.5 });
+    expect(dragHandle(c, 1, [NaN, Infinity])).toEqual(c); // non-finite input keeps the handle
+    expect(dragHandle(c, 2, [0.5, NaN])).toEqual({ ...c, x2: 0.5 });
+  });
+
+  it('per_segment_groups_equal_results', () => {
+    const k = (id: number, amplitude: number) => ({ id, time: 0, value: 0, interpolation: { type: 'elastic', amplitude, period: 0.3, easing: 'easeOut' } as const });
+    const starts = [k(1, 1), k(2, 2), k(3, 1)];
+    expect(common(starts, (i) => i.type)).toBe('elastic');
+    expect(common(starts, (i) => (i.type === 'elastic' ? i.amplitude : 0))).toBeNull();
+    expect(perSegment(starts, (i) => ({ ...i, period: 0.5 }) as typeof i)).toEqual([
+      { op: 'setInterpolation', ids: [1, 3], interpolation: { type: 'elastic', amplitude: 1, period: 0.5, easing: 'easeOut' } },
+      { op: 'setInterpolation', ids: [2], interpolation: { type: 'elastic', amplitude: 2, period: 0.5, easing: 'easeOut' } },
+    ]);
   });
 
   it('curve_path', () => {
