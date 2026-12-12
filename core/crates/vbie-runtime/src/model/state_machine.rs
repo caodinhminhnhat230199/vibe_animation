@@ -2,8 +2,6 @@
 //! into the owning `Vec`; an animation index points into
 //! `ArtboardDef::animations`, an event index into `File::events`.
 
-#![expect(dead_code, reason = "the engine reads these from Task 3 on")]
-
 use std::sync::Arc;
 
 use vbie_schema::{BoolChange, ConditionOp, ListenerEvent, StateEventWhen};
@@ -12,7 +10,6 @@ use crate::animation::Interpolator;
 use crate::state_machine::InputValue;
 
 pub(crate) struct StateMachineDef {
-    pub id: u32,
     pub name: String,
     pub inputs: Vec<InputDef>,
     pub layers: Vec<LayerDef>,
@@ -27,15 +24,20 @@ pub(crate) struct InputDef {
 
 pub(crate) struct LayerDef {
     /// The first EntryState; `None` = an inert layer.
+    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 3"))]
     pub entry: Option<usize>,
     /// The first AnyState.
+    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 3"))]
     pub any: Option<usize>,
     pub states: Vec<StateDef>,
 }
 
 pub(crate) struct StateDef {
+    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 3"))]
     pub kind: StateKind,
+    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 3"))]
     pub transitions: Vec<TransitionDef>,
+    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 5"))]
     pub events: Vec<(StateEventWhen, usize)>,
 }
 
@@ -45,24 +47,34 @@ pub(crate) enum StateKind {
     Exit,
     /// `animation` is `None` when it is not owned by the machine's artboard.
     Animation {
+        #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 3"))]
         animation: Option<usize>,
+        #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 3"))]
         speed: f32,
     },
     /// `input`: a NumberInput of this machine, else `None` (reads 0).
     /// `animations`: `(value, animation)` sorted by value, ties in file order.
     Blend1D {
+        #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 4"))]
         input: Option<usize>,
+        #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 4"))]
         animations: Vec<(f32, usize)>,
     },
 }
 
 pub(crate) struct TransitionDef {
     /// A state of the same layer; `None` = disabled.
+    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 3"))]
     pub target: Option<usize>,
+    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 3"))]
     pub duration: f32,
+    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 3"))]
     pub exit_time: f32,
+    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 3"))]
     pub interruptible: bool,
+    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 4"))]
     pub interp: Option<Arc<dyn Interpolator + Send + Sync>>,
+    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 3"))]
     pub conditions: Vec<ConditionDef>,
 }
 
@@ -87,8 +99,11 @@ pub(crate) enum ConditionDef {
 pub(crate) struct ListenerDef {
     /// The target node id, then its descendants (depth-first, file order);
     /// empty = disabled.
+    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 6"))]
     pub nodes: Vec<u32>,
+    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 6"))]
     pub event: ListenerEvent,
+    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 6"))]
     pub actions: Vec<ActionDef>,
 }
 
@@ -101,6 +116,8 @@ pub(crate) enum ActionDef {
 }
 
 pub(crate) struct EventDef {
+    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 5"))]
     pub name: String,
+    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 5"))]
     pub payload: String,
 }

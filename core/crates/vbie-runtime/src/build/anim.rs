@@ -48,8 +48,8 @@ pub(crate) fn add_animations(
     objs: &[Object],
     boards: &mut [ArtboardDef],
     events: &HashMap<u32, usize>,
+    interps: &HashMap<u32, Interp>,
 ) {
-    let interps = interpolators(objs);
     let mut anim_of: HashMap<u32, usize> = HashMap::new(); // animation id -> index in `anims`
     let mut anims: Vec<(Option<usize>, AnimationDef)> = Vec::new();
     for o in objs.iter().filter(|o| o.type_key == types::ANIMATION) {
@@ -118,7 +118,8 @@ pub(crate) fn add_animations(
         let a = o.parent_id().and_then(|p| anim_of.get(&p));
         let e = o.reference(props::EVENT_ID).and_then(|e| events.get(&e));
         if let (Some(&a), Some(&e)) = (a, e) {
-            anims[a].1.events.push((o.float(props::TIME), e));
+            // `+ 0.0` turns -0 into +0, so the two tie under `total_cmp`.
+            anims[a].1.events.push((o.float(props::TIME) + 0.0, e));
         }
     }
     for (owner, mut def) in anims {

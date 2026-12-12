@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use vbie_format::{Object, Value};
 use vbie_schema::{BoolChange, ConditionOp, ListenerEvent, StateEventWhen, props, types};
 
-use super::anim::{Interp, interpolators};
+use super::anim::Interp;
 use crate::model::artboard::ArtboardDef;
 use crate::model::state_machine::{
     ActionDef, ConditionDef, InputDef, LayerDef, ListenerDef, StateDef, StateKind, StateMachineDef,
@@ -38,19 +38,36 @@ struct Ctx<'a> {
     anims: HashMap<u32, (usize, usize)>,
     /// Per artboard: node id -> index.
     nodes: Vec<HashMap<u32, usize>>,
-    interps: HashMap<u32, Interp>,
+    interps: &'a HashMap<u32, Interp>,
     events: &'a HashMap<u32, usize>,
+    /// Object id -> position in the file.
+    order: HashMap<u32, usize>,
     node_budget: usize,
+    /// Nodes visited by listener walks.
+    walked: usize,
 }
 
 /// Adds every StateMachine to the artboard that owns the first animation its
-/// AnimationStates, then its BlendAnimations, reference (layers, then states
-/// in file order); none resolvable → the first artboard.
+/// states reference, states in file order (a BlendState1D's BlendAnimations
+/// at its position); none resolvable → the first artboard.
 pub(crate) fn add_state_machines(
     objs: &[Object],
     boards: &mut [ArtboardDef],
     events: &HashMap<u32, usize>,
+    interps: &HashMap<u32, Interp>,
 ) {
+    add_with_budget(objs, boards, events, interps, MAX_LISTENER_NODES);
+}
+
+/// [`add_state_machines`] with `node_budget` listener node ids; returns how
+/// many nodes the listener walks visited.
+fn add_with_budget(
+    objs: &[Object],
+    boards: &mut [ArtboardDef],
+    events: &HashMap<u32, usize>,
+    interps: &HashMap<u32, Interp>,
+    node_budget: usize,
+) -> usize {
     let mut children: HashMap<u32, Vec<&Object>> = HashMap::new();
     for o in objs {
         if let Some(p) = o.parent_id() {
@@ -73,9 +90,11 @@ pub(crate) fn add_state_machines(
         children,
         anims,
         nodes,
-        interps: interpolators(objs),
+        interps,
         events,
-        node_budget: MAX_LISTENER_NODES,
+        order: objs.iter().enumerate().map(|(i, o)| (o.id(), i)).collect(),
+        node_budget,
+        walked: 0,
     };
     for sm in objs.iter().filter(|o| o.type_key == types::STATE_MACHINE) {
         let b = cx.owner(sm);
@@ -84,6 +103,7 @@ pub(crate) fn add_state_machines(
             board.state_machines.push(def);
         }
     }
+    cx.walked
 }
 
 impl<'a> Ctx<'a> {
@@ -104,16 +124,15 @@ impl<'a> Ctx<'a> {
     }
 
     fn owner(&self, sm: &Object) -> usize {
-        let states = self.states(sm);
-        let blends = states
-            .iter()
-            .flat_map(|s| self.kids(s, &[types::BLEND_ANIMATION]));
+        let mut states = self.states(sm);
+        states.sort_by_key(|s| self.order.get(&s.id()).copied());
         let board = |o: &Object| Some(self.anims.get(&o.reference(props::ANIMATION_ID)?)?.0);
         states
             .iter()
-            .filter(|s| s.type_key == types::ANIMATION_STATE)
-            .copied()
-            .chain(blends)
+            .flat_map(|s| match s.type_key {
+                types::ANIMATION_STATE => vec![*s],
+                _ => self.kids(s, &[types::BLEND_ANIMATION]),
+            })
             .find_map(board)
             .unwrap_or(0)
     }
@@ -161,7 +180,6 @@ impl<'a> Ctx<'a> {
             .map(|l| self.listener(l, b, boards, &input))
             .collect();
         StateMachineDef {
-            id: sm.id(),
             name: sm.string(props::NAME).to_owned(),
             inputs,
             layers,
@@ -171,8 +189,19 @@ impl<'a> Ctx<'a> {
 
     fn layer(&self, layer: &Object, b: usize, input: &Input) -> LayerDef {
         let objs = self.kids(layer, &STATE_KINDS);
-        let index: HashMap<u32, usize> =
-            objs.iter().enumerate().map(|(i, o)| (o.id(), i)).collect();
+        // Transition targets. Never Entry or Any: editor documents reach
+        // `File::from_document` without the reader's type checks.
+        let index: HashMap<u32, usize> = (objs.iter().enumerate())
+            .filter(|(_, o)| {
+                let targets = [
+                    types::ANIMATION_STATE,
+                    types::BLEND_STATE1D,
+                    types::EXIT_STATE,
+                ];
+                targets.contains(&o.type_key)
+            })
+            .map(|(i, o)| (o.id(), i))
+            .collect();
         let first = |kind| objs.iter().position(|o| o.type_key == kind);
         let states = objs
             .iter()
@@ -260,11 +289,17 @@ impl<'a> Ctx<'a> {
             .reference(props::TARGET_ID)
             .and_then(|id| self.nodes.get(b)?.get(&id).copied());
         let mut nodes = Vec::new();
-        if let (Some(t), Some(_), Some(board)) = (target, event, boards.get(b)) {
+        if let (Some(t), Some(_), Some(board), true) =
+            (target, event, boards.get(b), self.node_budget > 0)
+        {
             let mut stack = vec![t];
             while let Some(n) = stack.pop().and_then(|i| board.nodes.get(i)) {
+                self.walked += 1;
                 if nodes.len() == self.node_budget {
-                    nodes.clear();
+                    // Over budget: this and every later listener is disabled,
+                    // so at most one walk fails.
+                    self.node_budget = 0;
+                    nodes = Vec::new();
                     break;
                 }
                 nodes.push(n.id);

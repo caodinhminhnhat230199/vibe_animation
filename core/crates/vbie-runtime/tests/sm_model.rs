@@ -109,3 +109,15 @@ fn budgets_are_enforced() {
     let f = file(&format!("{BASIC},\n{}", listeners[..256].join(",\n")));
     assert!(Instance::new(f, None, Some("SM")).is_ok());
 }
+
+#[test]
+fn the_first_state_machine_of_a_name_wins() {
+    let f = file(&format!(
+        r#"{BASIC},
+{{"type":"StateMachine","id":130,"name":"SM"}},
+{{"type":"BoolInput","id":131,"parentId":130,"name":"other"}}"#
+    ));
+    let i = Instance::new(f, None, Some("SM")).unwrap();
+    let names: Vec<_> = i.inputs().into_iter().map(|i| i.name).collect();
+    assert_eq!(names, ["go", "level", "fire"]);
+}

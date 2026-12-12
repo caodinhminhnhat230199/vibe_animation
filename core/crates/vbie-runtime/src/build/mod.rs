@@ -136,8 +136,9 @@ pub(crate) fn artboards(objs: &[Object], events: &HashMap<u32, usize>) -> Vec<Ar
             }
         })
         .collect();
-    anim::add_animations(objs, &mut boards, events);
-    state_machine::add_state_machines(objs, &mut boards, events);
+    let interps = anim::interpolators(objs);
+    anim::add_animations(objs, &mut boards, events, &interps);
+    state_machine::add_state_machines(objs, &mut boards, events, &interps);
     boards
 }
 

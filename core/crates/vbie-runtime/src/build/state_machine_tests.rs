@@ -5,29 +5,40 @@ mod common;
 
 use std::sync::Arc;
 
-use common::{BASIC, file};
-use vbie_schema::{BoolChange, ConditionOp, ListenerEvent, StateEventWhen};
+use common::{BASIC, file, json};
+use vbie_format::Value;
+use vbie_schema::{BoolChange, ConditionOp, ListenerEvent, StateEventWhen, props};
 
 use crate::File;
+use crate::build::anim::interpolators;
 use crate::model::state_machine::{ActionDef, ConditionDef, StateKind};
 use crate::state_machine::InputValue;
 
-/// BASIC, the Entry transition 120 to 114, then `extra`.
+/// The Entry transition 120 to 114.
+const ENTRY: &str =
+    r#"{"type":"StateTransition","id":120,"parentId":111,"targetId":114,"duration":0}"#;
+
+/// BASIC, ENTRY, then `extra` (may be empty).
 fn built(extra: &str) -> Arc<File> {
-    let t = r#"{"type":"StateTransition","id":120,"parentId":111,"targetId":114,"duration":0}"#;
-    file(&[BASIC, t, extra].join(",\n"))
+    let mut objs = vec![BASIC, ENTRY];
+    if !extra.is_empty() {
+        objs.push(extra);
+    }
+    file(&objs.join(",\n"))
+}
+
+fn names(f: &File, board: usize) -> Vec<&str> {
+    let sms = &f.artboards[board].state_machines;
+    sms.iter().map(|s| s.name.as_str()).collect()
 }
 
 #[test]
 fn builds_layers_states_and_transitions() {
-    let f = file(&format!(
-        "{BASIC},\n{}",
-        r#"{"type":"StateTransition","id":120,"parentId":111,"targetId":114,"duration":0}"#
-    ));
+    let f = built("");
     let sms = &f.artboards[0].state_machines;
     assert_eq!(sms.len(), 1);
     let sm = &sms[0];
-    assert_eq!((sm.id, sm.name.as_str()), (100, "SM"));
+    assert_eq!(sm.name, "SM");
     let inputs: Vec<_> = sm
         .inputs
         .iter()
@@ -219,5 +230,94 @@ fn listener_nodes_have_a_file_wide_budget() {
     let l = &f.artboards[0].state_machines[0].listeners;
     assert_eq!(super::MAX_LISTENER_NODES, 256 * 4096);
     assert_eq!(l[255].nodes.len(), 4096);
-    assert!(l[256].nodes.is_empty());
+    assert_eq!(l[256].nodes.capacity(), 0);
+}
+
+#[test]
+fn an_over_budget_walk_disables_every_later_listener() {
+    // Group 40 has 6 nodes. With a cap of 10, listener 0 keeps 6 and
+    // listener 1 fails with 4 left; the rest, a 1-node target too, are off.
+    let mut objs = vec![BASIC.to_owned(), ENTRY.to_owned()];
+    objs.push(r#"{"type":"Group","id":40,"parentId":1}"#.to_owned());
+    objs.extend((41..46).map(|id| format!(r#"{{"type":"Shape","id":{id},"parentId":40}}"#)));
+    let listener = |id, target| {
+        format!(r#"{{"type":"Listener","id":{id},"parentId":100,"targetId":{target}}}"#)
+    };
+    objs.extend((1000..1020).map(|id| listener(id, 40)));
+    objs.push(listener(1020, 41));
+    let doc = vbie_format::from_bytes(json(&objs.join(",\n")).as_bytes())
+        .unwrap()
+        .0;
+    let (_, events) = crate::build::events(&doc.objects);
+    let mut boards = crate::build::artboards(&doc.objects, &events);
+    boards[0].state_machines.clear();
+    let interps = interpolators(&doc.objects);
+    let walked = super::add_with_budget(&doc.objects, &mut boards, &events, &interps, 10);
+    let l = &boards[0].state_machines[0].listeners;
+    assert_eq!(l[0].nodes, [40, 41, 42, 43, 44, 45]);
+    assert_eq!(l.len(), 21);
+    assert!(l[1..].iter().all(|l| l.nodes.capacity() == 0));
+    assert!(walked <= 2 * 10, "walked {walked} nodes");
+}
+
+#[test]
+fn machines_go_to_the_artboard_of_their_first_state_animation() {
+    // SM2's BlendState1D (an animation of B) comes before its AnimationState
+    // (an animation of Main); `Empty` resolves nothing.
+    let f = built(
+        r#"{"type":"Artboard","id":60,"name":"B","width":10,"height":10},
+{"type":"Shape","id":61,"parentId":60},
+{"type":"Animation","id":62,"name":"BX","duration":1},
+{"type":"KeyedProperty","id":63,"parentId":62,"objectId":61,"property":"x"},
+{"type":"Keyframe","id":64,"parentId":63,"time":0,"value":5},
+{"type":"StateMachine","id":200,"name":"SM2"},
+{"type":"NumberInput","id":201,"parentId":200,"value":0},
+{"type":"StateMachineLayer","id":202,"parentId":200},
+{"type":"BlendState1D","id":203,"parentId":202,"inputId":201},
+{"type":"BlendAnimation","id":204,"parentId":203,"animationId":62,"value":0},
+{"type":"AnimationState","id":205,"parentId":202,"animationId":10},
+{"type":"StateMachine","id":210,"name":"Empty"},
+{"type":"StateMachineLayer","id":211,"parentId":210},
+{"type":"EntryState","id":212,"parentId":211}"#,
+    );
+    assert_eq!(names(&f, 0), ["SM", "Empty"]);
+    assert_eq!(names(&f, 1), ["SM2"]);
+}
+
+#[test]
+fn entry_and_any_are_never_transition_targets() {
+    let t = |id, parent, target| {
+        format!(
+            r#"{{"type":"StateTransition","id":{id},"parentId":{parent},"targetId":{target},"duration":0}}"#
+        )
+    };
+    let objs = [
+        BASIC.to_owned(),
+        ENTRY.to_owned(),
+        t(121, 114, 115),
+        t(122, 114, 113),
+    ];
+    let mut doc = vbie_format::from_bytes(json(&objs.join(",\n")).as_bytes())
+        .unwrap()
+        .0;
+    // The readers refuse these targets; an editor document is not read.
+    for o in &mut doc.objects {
+        let target = match o.id() {
+            120 => 111,
+            121 => 112,
+            _ => continue,
+        };
+        for p in o
+            .properties
+            .iter_mut()
+            .filter(|p| p.key == props::TARGET_ID)
+        {
+            p.value = Value::Id(target);
+        }
+    }
+    let f = File::from_document(&doc);
+    let states = &f.artboards[0].state_machines[0].layers[0].states;
+    assert_eq!(states[0].transitions[0].target, None);
+    let left: Vec<_> = states[3].transitions.iter().map(|t| t.target).collect();
+    assert_eq!(left, [None, Some(2)]);
 }

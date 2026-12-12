@@ -45,13 +45,17 @@ pub const BASIC: &str = r##"{"type":"StateMachine","id":100,"name":"SM"},
 {"type":"AnimationState","id":115,"parentId":110,"animationId":20},
 {"type":"AnimationState","id":116,"parentId":110,"animationId":30}"##;
 
-/// SCENE followed by `objects` (JSON object lines joined by ",\n"; may be empty).
-pub fn file(objects: &str) -> Arc<File> {
+/// The file JSON: SCENE followed by `objects` (JSON object lines joined by
+/// ",\n"; may be empty).
+pub fn json(objects: &str) -> String {
     let sep = if objects.is_empty() { "" } else { ",\n" };
-    let json = format!(
+    format!(
         r#"{{"format":"vbie","version":{{"major":1,"minor":1}},"objects":[{SCENE}{sep}{objects}]}}"#
-    );
-    Arc::new(File::from_json(json.as_bytes()).unwrap())
+    )
+}
+
+pub fn file(objects: &str) -> Arc<File> {
+    Arc::new(File::from_json(json(objects).as_bytes()).unwrap())
 }
 
 /// BASIC plus the Entry transition 120 to `target` (0 = none) and `extra`,
