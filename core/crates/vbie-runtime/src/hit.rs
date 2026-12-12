@@ -13,7 +13,7 @@ pub type P = [f32; 2];
 // ponytail: fixed subdivision; adaptive flattening if hit tests on huge curves feel off
 const STEPS: u32 = 16;
 
-fn map(m: Mat2D, [x, y]: P) -> P {
+pub(crate) fn map(m: Mat2D, [x, y]: P) -> P {
     let [a, b, c, d, tx, ty] = m.0;
     [a * x + c * y + tx, b * x + d * y + ty]
 }

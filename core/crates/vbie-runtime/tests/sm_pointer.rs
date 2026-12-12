@@ -67,6 +67,9 @@ fn pointer_needs_a_drawn_view() {
     // A failed fit keeps the last good view.
     draw(&mut i, view(0.0, 200.0, Fit::Contain));
     assert!(i.pointer(Down, 100.0, 100.0));
+    // So does a fit whose matrix cannot be inverted (scale 1e-40).
+    draw(&mut i, view(1e-38, 1e-38, Fit::Contain));
+    assert!(i.pointer(Up, 100.0, 100.0));
     let mut plain = Instance::new(file(""), None, None).unwrap();
     draw(&mut plain, view(200.0, 200.0, Fit::Contain));
     assert!(!plain.pointer(Move, 100.0, 100.0));
@@ -261,4 +264,53 @@ fn listener_on_a_state_is_inert() {
         assert!(!i.advance(0.0));
         assert_eq!(go(&i), Some(false));
     }
+}
+
+#[test]
+fn image_targets_hit_their_rect() {
+    // Image 60 at (20, 20), 10×10: artboard rect 15..25, view 30..50 at 200×200.
+    let mut i = drawn(
+        &[
+            r#"{"type":"ImageAsset","id":61,"bytes":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAAAAAA","mime":"png"},
+{"type":"Image","id":60,"parentId":1,"assetId":61,"x":20,"y":20,"width":10,"height":10}"#
+                .to_owned(),
+            enter_exit().replace("\"targetId\":2", "\"targetId\":60"),
+        ]
+        .join(",\n"),
+    );
+    i.pointer(Move, 49.0, 40.0);
+    i.advance(0.0);
+    assert_eq!(go(&i), Some(true));
+    i.pointer(Move, 51.0, 40.0);
+    i.advance(0.0);
+    assert_eq!(go(&i), Some(false));
+}
+
+#[test]
+fn hits_use_the_blended_pose_of_a_mix() {
+    // Left (x 10) → Right (x 90) over 1 s: at 0.5 the box spans x 30..70, which
+    // neither end pose covers at artboard x 50, and the Left pose covers x 25.
+    let mut i = sm(&[
+        EVENT_A.to_owned(),
+        r#"{"type":"StateTransition","id":121,"parentId":114,"targetId":115,"duration":1},
+{"type":"BoolCondition","id":122,"parentId":121,"inputId":101}"#
+            .to_owned(),
+        listener(
+            300,
+            2,
+            "enter",
+            &[r#"{"type":"ListenerFireEvent","id":301,"parentId":300,"eventId":200}"#.into()],
+        ),
+    ]
+    .join(",\n"));
+    draw(&mut i, view(200.0, 200.0, Fit::Contain));
+    i.set_bool("go", true);
+    i.advance(0.5);
+    assert_eq!(x(&i), 50.0);
+    i.pointer(Move, 50.0, 100.0);
+    i.advance(0.0);
+    assert_eq!(names(&mut i), NONE);
+    i.pointer(Move, 100.0, 100.0);
+    i.advance(0.0);
+    assert_eq!(names(&mut i), ["a"]);
 }

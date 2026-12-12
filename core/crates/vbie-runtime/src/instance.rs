@@ -168,7 +168,7 @@ impl Instance {
         let Some(fit) = fit_matrix(board.width, board.height, view) else {
             return;
         };
-        self.view_inv = fit.invert();
+        self.view_inv = fit.invert().or(self.view_inv);
         self.paths.emit(&board.paths, out);
         if !self.images_sent {
             for &id in &board.images {
@@ -305,8 +305,7 @@ impl Instance {
         let (Some(sm), Some(inv)) = (self.sm.as_mut(), self.view_inv) else {
             return false;
         };
-        let [a, b, c, d, tx, ty] = inv.0;
-        let p = [a * x + c * y + tx, b * x + d * y + ty];
+        let p = crate::hit::map(inv, [x, y]);
         p.iter().all(|v| v.is_finite()) && sm.queue_pointer(kind, p)
     }
 

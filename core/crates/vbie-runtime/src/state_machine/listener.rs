@@ -65,19 +65,24 @@ impl StateMachineRun {
         file_events: &[EventDef],
     ) {
         let at: HashMap<u32, usize> = views.iter().enumerate().map(|(i, n)| (n.id, i)).collect();
-        // Per event: each node is hit-tested at most once, on first use.
+        // Per event: each node is hit-tested at most once, on first use, and each
+        // target's subtree is scanned once (`nodes` starts with the target id).
         let mut memo: Vec<Option<bool>> = vec![None; views.len()];
+        let mut by_target: HashMap<u32, bool> = HashMap::new();
         let mut fired = Fired::default();
         fired.start(events.len());
         for (kind, p) in self.pointers.drain(..) {
             memo.fill(None);
+            by_target.clear();
             for (l, hovered) in sm.listeners.iter().zip(&mut self.hovered) {
-                // ponytail: per event a listener scans its subtree ids, bounded by
-                // the build's node budget; index hits per node if that shows up.
                 let hit = kind != PointerKind::Leave
-                    && l.nodes.iter().any(|id| {
-                        at.get(id).is_some_and(|&i| {
-                            *memo[i].get_or_insert_with(|| node_hit(&views[i], p, 0.0))
+                    && l.nodes.first().is_some_and(|target| {
+                        *by_target.entry(*target).or_insert_with(|| {
+                            l.nodes.iter().any(|id| {
+                                at.get(id).is_some_and(|&i| {
+                                    *memo[i].get_or_insert_with(|| node_hit(&views[i], p, 0.0))
+                                })
+                            })
                         })
                     });
                 let fires = match l.event {
