@@ -100,7 +100,7 @@
 <script>
 // ===== DATA: the controller edits only this block =====
 const DATA = {
-  updated: "2026-12-12 — P3a Task 6",
+  updated: "2026-12-12 — P3a Task 7",
   kpis: [
     { v: "0", l: "commit trên feat/p3-interaction" },
     { v: "516", l: "test Rust (tất cả xanh)" },
@@ -115,8 +115,8 @@ const DATA = {
         { n: 3, t: "Engine: layer, Entry/Any/Exit/Animation state, transition, điều kiện, trigger", s: "done", note: "Engine: layer, Entry/Any/Exit, transition theo điều kiện, exit time, trigger; mỗi layer chuyển tối đa 1 lần/frame nên graph độc không treo được." },
         { n: 4, t: "Mix chuyển cảnh có easing, interruptible, speed, BlendState1D", s: "done", note: "Chuyển cảnh mượt có easing, ngắt giữa chừng không giật, chạy giống nhau ở mọi tần số khung hình; BlendState1D trộn theo input số." },
         { n: 5, t: "Event: EventKey (cả khi lặp), StateEvent, lấy event mỗi frame", s: "done", note: "Event: EventKey bắn đúng 1 lần (kể cả lặp, ping-pong, chạy ngược, dt lớn), StateEvent vào/ra state, tối đa 64 event/frame, trả JSON." },
-        { n: 6, t: "Hit-test chuột chuyển vào runtime, listener, pointer theo fit, reset", s: "doing" },
-        { n: 7, t: "Nút mẫu idle/hover/pressed/success + kịch bản + golden; file mới vẫn chạy trên runtime cũ", s: "todo" },
+        { n: 6, t: "Hit-test chuột chuyển vào runtime, listener, pointer theo fit, reset", s: "done", note: "Chuột/chạm vào core: listener down/up/enter/exit/move, đổi toạ độ theo fit; hit-test dùng chung với editor (không còn 2 bản)." },
+        { n: 7, t: "Nút mẫu idle/hover/pressed/success + kịch bản + golden; file mới vẫn chạy trên runtime cũ", s: "doing" },
         { n: 8, t: "FFI + WASM", s: "todo" },
         { n: 9, t: "@vbie/web: setBool/setNumber/fireTrigger, pointer, on('event')", s: "todo" },
         { n: 10, t: "@vbie/react: onEvent, useVbie", s: "todo" },
@@ -130,6 +130,7 @@ const DATA = {
       tasks: [] }
   ],
   log: [
+    { at: "12-09", m: "P3a Task 6 xong (255b81d): listener + pointer. Bắt đầu Task 7 — nút mẫu idle/hover/pressed/success + kịch bản + golden." },
     { at: "12-09", m: "P3a Task 5 xong (18f436b, d22e40a): event. Bắt đầu Task 6 — hit-test chuột trong runtime, listener." },
     { at: "12-09", m: "P3a Task 4 xong (db31cd1, 327b578, 63c2625): mix + blend 1D. Review bắt lỗi mix phụ thuộc fps và giật khi ngắt; đã sửa. Bắt đầu Task 5 — event." },
     { at: "12-09", m: "P3a Task 3 xong (84c4fdb, 8728ec0): engine state machine. Bắt đầu Task 4 — mix chuyển cảnh, BlendState1D." },
