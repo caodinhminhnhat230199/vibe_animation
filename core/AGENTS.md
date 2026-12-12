@@ -15,6 +15,7 @@ Rust workspace. Layers from lowest to highest; a crate may only depend on crates
 
 - A simple op goes `Command` -> `resolve` (`resolve.rs`) -> `Resolved` -> `edit::apply`, which returns the exact `Undo` records (flat-list `Insert` / `Remove` / `Prop`). The document is mutated nowhere else.
 - A compound op expands into `Resolved` ops in `Editor::apply`, as `transform` does (`transform.rs`).
+- The primitive `delete` also removes the interpolators that only deleted objects used (no orphans from deleting a keyed node, `ungroup` or `deleteAnimation`); compound ops that delete keyframes rely on it (`setInterpolation` still deletes the interpolator it replaces).
 - Coalescing inside a transaction may drop only in-place `Prop` records (`Undo::prop_key`); any other record moves indices that later records depend on.
 - A command that writes animatable values states how `keyed` routes it (P2c Call 7): to `setKeyframe` at the pose, or applied as in Design mode.
 - `transform` on an object whose parent is not posed (not in the preview's `nodes()`) leaves it unchanged.
