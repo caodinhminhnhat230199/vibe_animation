@@ -63,6 +63,9 @@ pub(crate) struct StateMachineRun {
     pub triggers: Vec<bool>,
     /// Per layer of the def.
     layers: Vec<LayerRun>,
+    /// Slots at the start of an advance, kept to avoid per-frame allocation.
+    old_floats: Vec<f32>,
+    old_colors: Vec<u32>,
 }
 
 impl StateMachineRun {
@@ -72,6 +75,8 @@ impl StateMachineRun {
             values: sm.inputs.iter().map(|i| i.default).collect(),
             triggers: vec![false; sm.inputs.len()],
             layers: sm.layers.iter().map(|l| LayerRun::new(l, board)).collect(),
+            old_floats: Vec::new(),
+            old_colors: Vec::new(),
         }
     }
 
@@ -87,15 +92,18 @@ impl StateMachineRun {
     ) -> bool {
         let dt = if dt.is_finite() && dt > 0.0 { dt } else { 0.0 };
         // Step 1, queued pointer events, comes with Task 6.
-        let (old_floats, old_colors) = (floats.to_vec(), colors.to_vec());
+        self.old_floats.clear();
+        self.old_floats.extend_from_slice(floats);
+        self.old_colors.clear();
+        self.old_colors.extend_from_slice(colors);
         for (run, layer) in self.layers.iter_mut().zip(&def.layers) {
             run.transition(layer, board, &self.values, &self.triggers);
             run.play(layer, board, dt, floats, colors);
         }
         self.triggers.fill(false);
         // Bits, so a NaN base slot does not count as a change.
-        old_colors != colors
-            || old_floats
+        self.old_colors != colors
+            || (self.old_floats)
                 .iter()
                 .zip(&*floats)
                 .any(|(a, b)| a.to_bits() != b.to_bits())

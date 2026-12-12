@@ -102,7 +102,9 @@ impl Instance {
             let board = &self.file.artboards[self.artboard];
             let def = &board.state_machines[sm.def];
             let changed = sm.advance(def, board, dt, &mut self.floats, &mut self.colors);
-            self.paths.regenerate(&board.paths, &self.floats);
+            if changed {
+                self.paths.regenerate(&board.paths, &self.floats);
+            }
             return changed;
         }
         let speed = self.animation.map_or(1.0, |a| {

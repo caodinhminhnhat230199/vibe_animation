@@ -164,6 +164,26 @@ fn exit_state_stops_the_layer() {
     assert!(near(x(&i), 10.0));
     i.set_bool("go", false);
     assert!(!i.advance(0.1));
+
+    // Any → 115 (`go` notEqual) fires from Entry at new (`go` is false);
+    // with `go`, 115 → Sweep → Exit. Once `go` is false again, Any → 115
+    // would pose x 90, but the layer is at Exit.
+    let mut i = sm_entry(
+        0,
+        &format!(
+            "{},\n{},\n{}",
+            go(121, 112, 115, "notEqual"),
+            go(123, 115, 116, "equal"),
+            go(125, 116, 113, "equal")
+        ),
+    );
+    assert!(near(x(&i), 90.0));
+    i.set_bool("go", true);
+    assert!(near(step(&mut i, 0.1), 10.0));
+    assert!(!i.advance(0.1));
+    i.set_bool("go", false);
+    assert!(!i.advance(0.1));
+    assert!(near(x(&i), 10.0));
 }
 
 #[test]
@@ -206,10 +226,11 @@ fn cyclic_and_invalid_graphs_stay_bounded() {
         tr(123, 116, 114, ""),
         tr(124, 112, 114, "")
     ));
-    for _ in 0..1000 {
-        i.advance(0.016);
+    // 114 → 115, then Any → 114, and so on: one transition per advance.
+    for n in 0..1000 {
+        let want = if n % 2 == 0 { 90.0 } else { 10.0 };
+        assert!(near(step(&mut i, 0.016), want), "advance {n}");
     }
-    assert!(x(&i).is_finite());
 
     // A condition on an input of another machine.
     let mut i = sm(&format!(
@@ -241,4 +262,122 @@ fn cyclic_and_invalid_graphs_stay_bounded() {
     i.set_bool("go", true);
     assert!(near(step(&mut i, 0.1), 90.0));
     assert!(near(step(&mut i, 0.1), 90.0));
+}
+
+/// AnimationState `id` playing `animation` at `speed`.
+fn state(id: u32, animation: u32, speed: f32) -> String {
+    format!(
+        r#"{{"type":"AnimationState","id":{id},"parentId":110,"animationId":{animation},"speed":{speed}}}"#
+    )
+}
+
+#[test]
+fn exit_time_is_met_without_a_playing_animation() {
+    // From Entry.
+    let i = sm_entry(0, &tr(121, 111, 114, r#","exitTime":0.5"#));
+    assert!(near(x(&i), 10.0));
+
+    // From an AnimationState whose speed product is not positive.
+    for speed in [0.0, -1.0] {
+        let mut i = sm_entry(
+            160,
+            &format!(
+                "{},\n{}",
+                state(160, 30, speed),
+                tr(121, 160, 114, r#","exitTime":0.5"#)
+            ),
+        );
+        assert!(near(x(&i), 0.0));
+        assert!(near(step(&mut i, 0.1), 10.0), "speed {speed}");
+    }
+}
+
+#[test]
+fn exit_time_counts_scaled_seconds() {
+    // Speed 2: 0.125 s steps are 0.25 of Sweep.
+    let mut i = sm_entry(
+        160,
+        &format!(
+            "{},\n{}",
+            state(160, 30, 2.0),
+            tr(121, 160, 114, r#","exitTime":0.5"#)
+        ),
+    );
+    for want in [25.0, 50.0, 10.0] {
+        assert!(near(step(&mut i, 0.125), want));
+    }
+
+    // Speed 0.5: 0.5 s steps are 0.25 of Sweep.
+    let mut i = sm_entry(
+        160,
+        &format!(
+            "{},\n{}",
+            state(160, 30, 0.5),
+            tr(121, 160, 114, r#","exitTime":0.5"#)
+        ),
+    );
+    for want in [25.0, 50.0, 10.0] {
+        assert!(near(step(&mut i, 0.5), want));
+    }
+}
+
+#[test]
+fn exit_time_on_ping_pong_is_unwrapped() {
+    let mut i = sm_entry(
+        160,
+        &format!(
+            r#"{{"type":"Animation","id":170,"name":"PP","duration":1,"loop":"pingPong"}},
+{{"type":"KeyedProperty","id":171,"parentId":170,"objectId":2,"property":"x"}},
+{{"type":"Keyframe","id":172,"parentId":171,"time":0,"value":0}},
+{{"type":"Keyframe","id":173,"parentId":171,"time":1,"value":100}},
+{},
+{}"#,
+            state(160, 170, 1.0),
+            tr(121, 160, 114, r#","exitTime":1.5"#)
+        ),
+    );
+    // Elapsed 0.5, 1.0, 1.5 (the playhead is back at 0.5), then the gate opens.
+    for want in [50.0, 100.0, 50.0, 10.0] {
+        assert!(near(step(&mut i, 0.5), want));
+    }
+}
+
+#[test]
+fn a_self_transition_restarts_the_state() {
+    let mut i = sm_entry(116, &tr(121, 116, 116, ""));
+    for _ in 0..3 {
+        assert!(near(step(&mut i, 0.25), 25.0));
+    }
+}
+
+#[test]
+fn one_trigger_fires_in_every_layer() {
+    // Layer 1: Left → Right (x 90, blue). Layer 2, posed last: Sweep → Up
+    // (x only, 70). Both firing gives x 70 and blue.
+    let fire = |id: u32, parent: u32| {
+        format!(r#"{{"type":"TriggerCondition","id":{id},"parentId":{parent},"inputId":103}}"#)
+    };
+    let mut i = sm(&format!(
+        r#"{},
+{},
+{{"type":"Animation","id":160,"name":"Up","duration":1}},
+{{"type":"KeyedProperty","id":161,"parentId":160,"objectId":2,"property":"x"}},
+{{"type":"Keyframe","id":162,"parentId":161,"time":0,"value":70}},
+{{"type":"StateMachineLayer","id":130,"parentId":100,"name":"L2"}},
+{{"type":"EntryState","id":131,"parentId":130}},
+{{"type":"AnimationState","id":132,"parentId":130,"animationId":30}},
+{{"type":"AnimationState","id":133,"parentId":130,"animationId":160}},
+{},
+{},
+{}"#,
+        tr(121, 114, 115, ""),
+        fire(122, 121),
+        tr(134, 131, 132, ""),
+        tr(135, 132, 133, ""),
+        fire(136, 135)
+    ));
+    assert!(i.fire_trigger("fire"));
+    i.advance(0.1);
+    assert!(near(x(&i), 70.0));
+    assert_eq!(color(&i), 0xFF00_00FF);
 }

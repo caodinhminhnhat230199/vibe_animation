@@ -93,23 +93,26 @@ impl LayerRun {
         values: &[InputValue],
         triggers: &[bool],
     ) -> bool {
-        // Exit time: only an AnimationState with a resolved animation passes
-        // a gate, once `elapsed` reaches `exitTime × duration`.
-        let resolved = match (&cur.kind, self.run.players.first()) {
-            (StateKind::Animation { .. }, Some(&(a, _))) => Some(board.animations[a].duration),
+        // Exit time (NaN or ≤ 0 = none) waits for `elapsed ≥ exitTime ×
+        // duration` only while an AnimationState plays a resolved animation
+        // at a positive speed; otherwise it counts as met.
+        let playing = match (&cur.kind, self.run.players.first()) {
+            (&StateKind::Animation { speed, .. }, Some(&(a, _))) => {
+                let d = &board.animations[a];
+                (d.speed * speed > 0.0).then_some(d.duration)
+            }
             _ => None,
         };
-        // NaN or ≤ 0 = no gate.
         let gate = if t.exit_time > 0.0 {
-            resolved.is_some_and(|d| self.run.elapsed >= t.exit_time * d)
+            playing.is_none_or(|d| self.run.elapsed >= t.exit_time * d)
         } else {
             true
         };
         gate && t.conditions.iter().all(|c| holds(c, values, triggers))
     }
 
-    /// Steps 3–4: advances the current state's animations by `dt` (finite,
-    /// non-negative) × their speeds and poses them.
+    /// Steps 3–4: advances an AnimationState's animation by `dt` (finite,
+    /// non-negative) × both speeds, once, and poses it.
     pub fn play(
         &mut self,
         layer: &LayerDef,
@@ -121,15 +124,19 @@ impl LayerRun {
         let Some(StateKind::Animation { speed, .. }) = self.current(layer).map(|s| &s.kind) else {
             return;
         };
-        for (a, player) in &mut self.run.players {
-            let d = &board.animations[*a];
-            let scaled = dt * d.speed * speed;
-            if scaled > 0.0 {
-                player.advance(scaled);
-                self.run.elapsed += scaled;
-            }
-            apply(&d.props, player.time(), floats, colors);
+        let Some((a, player)) = self.run.players.first_mut() else {
+            return;
+        };
+        let d = &board.animations[*a];
+        let scaled = dt * d.speed * speed;
+        if scaled > 0.0 {
+            player.advance(scaled);
+            // ponytail: an f32 sum of steps can land just under
+            // `exitTime × duration`, opening the gate one frame late; keep
+            // an f64 or compare with a small epsilon if authors hit it.
+            self.run.elapsed += scaled;
         }
+        apply(&d.props, player.time(), floats, colors);
     }
 }
 
