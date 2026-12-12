@@ -24,18 +24,14 @@ pub(crate) struct InputDef {
 
 pub(crate) struct LayerDef {
     /// The first EntryState; `None` = an inert layer.
-    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 3"))]
     pub entry: Option<usize>,
     /// The first AnyState.
-    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 3"))]
     pub any: Option<usize>,
     pub states: Vec<StateDef>,
 }
 
 pub(crate) struct StateDef {
-    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 3"))]
     pub kind: StateKind,
-    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 3"))]
     pub transitions: Vec<TransitionDef>,
     #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 5"))]
     pub events: Vec<(StateEventWhen, usize)>,
@@ -47,9 +43,7 @@ pub(crate) enum StateKind {
     Exit,
     /// `animation` is `None` when it is not owned by the machine's artboard.
     Animation {
-        #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 3"))]
         animation: Option<usize>,
-        #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 3"))]
         speed: f32,
     },
     /// `input`: a NumberInput of this machine, else `None` (reads 0).
@@ -64,17 +58,14 @@ pub(crate) enum StateKind {
 
 pub(crate) struct TransitionDef {
     /// A state of the same layer; `None` = disabled.
-    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 3"))]
     pub target: Option<usize>,
-    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 3"))]
+    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 4"))]
     pub duration: f32,
-    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 3"))]
     pub exit_time: f32,
-    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 3"))]
+    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 4"))]
     pub interruptible: bool,
     #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 4"))]
     pub interp: Option<Arc<dyn Interpolator + Send + Sync>>,
-    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 3"))]
     pub conditions: Vec<ConditionDef>,
 }
 

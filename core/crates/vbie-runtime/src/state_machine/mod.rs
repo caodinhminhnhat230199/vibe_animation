@@ -1,6 +1,11 @@
 //! State machine playback state owned by an `Instance`, and its public types.
 
+mod layer;
+
+use layer::LayerRun;
+
 use crate::RuntimeError;
+use crate::model::artboard::ArtboardDef;
 use crate::model::state_machine::StateMachineDef;
 
 /// Most states (Entry, Any and Exit included) in one state machine.
@@ -56,15 +61,44 @@ pub(crate) struct StateMachineRun {
     pub values: Vec<InputValue>,
     /// Fired since the last advance, per input.
     pub triggers: Vec<bool>,
+    /// Per layer of the def.
+    layers: Vec<LayerRun>,
 }
 
 impl StateMachineRun {
-    pub fn new(def: usize, sm: &StateMachineDef) -> StateMachineRun {
+    pub fn new(def: usize, sm: &StateMachineDef, board: &ArtboardDef) -> StateMachineRun {
         StateMachineRun {
             def,
             values: sm.inputs.iter().map(|i| i.default).collect(),
             triggers: vec![false; sm.inputs.len()],
+            layers: sm.layers.iter().map(|l| LayerRun::new(l, board)).collect(),
         }
+    }
+
+    /// One engine step (Call 3); `dt` that is not finite or is negative
+    /// counts as 0. Returns true iff a float or color slot changed value.
+    pub fn advance(
+        &mut self,
+        def: &StateMachineDef,
+        board: &ArtboardDef,
+        dt: f32,
+        floats: &mut [f32],
+        colors: &mut [u32],
+    ) -> bool {
+        let dt = if dt.is_finite() && dt > 0.0 { dt } else { 0.0 };
+        // Step 1, queued pointer events, comes with Task 6.
+        let (old_floats, old_colors) = (floats.to_vec(), colors.to_vec());
+        for (run, layer) in self.layers.iter_mut().zip(&def.layers) {
+            run.transition(layer, board, &self.values, &self.triggers);
+            run.play(layer, board, dt, floats, colors);
+        }
+        self.triggers.fill(false);
+        // Bits, so a NaN base slot does not count as a change.
+        old_colors != colors
+            || old_floats
+                .iter()
+                .zip(&*floats)
+                .any(|(a, b)| a.to_bits() != b.to_bits())
     }
 
     /// The first input named `name` (Call 4: duplicates, first wins).

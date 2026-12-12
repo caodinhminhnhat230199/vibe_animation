@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use vbie_draw::{Encoder, FillRule, Mat2D, Path};
 
-use crate::animation::{AnimationPlayer, KeyValue, Target};
+use crate::animation::{AnimationPlayer, KeyValue, Target, apply};
 use crate::emit::draw_scene;
 use crate::fit::{Viewport, fit_matrix};
 use crate::model::paint::PaintKind;
@@ -66,7 +66,7 @@ impl Instance {
                     .find(|(_, s)| s.name == n)
                     .ok_or_else(|| RuntimeError::StateMachineNotFound(n.to_owned()))?;
                 check_budgets(def)?;
-                Some(StateMachineRun::new(i, def))
+                Some(StateMachineRun::new(i, def, board))
             }
         };
         let animation = (sm.is_none() && !board.animations.is_empty()).then_some(0);
@@ -88,12 +88,23 @@ impl Instance {
             sm,
         };
         inst.apply_animation();
+        if inst.sm.is_some() {
+            // The first draw shows the initial state (Call 3).
+            inst.advance(0.0);
+        }
         Ok(inst)
     }
 
-    /// Advances the animation clock; returns true if the pose changed.
-    /// A non-positive speed means no playback.
+    /// Advances the animation clock, or steps the state machine; returns true
+    /// if the pose changed. A non-positive speed means no playback.
     pub fn advance(&mut self, dt: f32) -> bool {
+        if let Some(sm) = &mut self.sm {
+            let board = &self.file.artboards[self.artboard];
+            let def = &board.state_machines[sm.def];
+            let changed = sm.advance(def, board, dt, &mut self.floats, &mut self.colors);
+            self.paths.regenerate(&board.paths, &self.floats);
+            return changed;
+        }
         let speed = self.animation.map_or(1.0, |a| {
             self.file.artboards[self.artboard].animations[a].speed
         });
@@ -280,18 +291,9 @@ impl Instance {
         let (Some(a), Some(p)) = (self.animation, &self.player) else {
             return;
         };
-        let t = p.time();
         let board = &self.file.artboards[self.artboard];
-        for prop in &board.animations[a].props {
-            match (prop.target, prop.sample(t)) {
-                // Extreme overshoot can leave f32 range; keep the last finite value.
-                (Target::Float(i), Some(KeyValue::Float(v))) if v.is_finite() => {
-                    self.floats[i] = v;
-                }
-                (Target::Color(i), Some(KeyValue::Color(v))) => self.colors[i] = v,
-                _ => {}
-            }
-        }
+        let (floats, colors) = (&mut self.floats, &mut self.colors);
+        apply(&board.animations[a].props, p.time(), floats, colors);
         self.paths.regenerate(&board.paths, &self.floats);
     }
 }
