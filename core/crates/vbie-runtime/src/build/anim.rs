@@ -62,6 +62,7 @@ pub(crate) fn add_animations(
                 loop_mode: LoopMode::from_u32(o.uint(props::LOOP)).unwrap_or(LoopMode::OneShot),
                 speed: o.float(props::SPEED),
                 props: Vec::new(),
+                event_times: Vec::new(),
                 events: Vec::new(),
             },
         ));
@@ -114,16 +115,18 @@ pub(crate) fn add_animations(
             anims[a].1.props.push(KeyedProperty::new(target, frames));
         }
     }
+    let mut keys: Vec<Vec<(f32, usize)>> = vec![Vec::new(); anims.len()];
     for o in objs.iter().filter(|o| o.type_key == types::EVENT_KEY) {
         let a = o.parent_id().and_then(|p| anim_of.get(&p));
         let e = o.reference(props::EVENT_ID).and_then(|e| events.get(&e));
         if let (Some(&a), Some(&e)) = (a, e) {
             // `+ 0.0` turns -0 into +0, so the two tie under `total_cmp`.
-            anims[a].1.events.push((o.float(props::TIME) + 0.0, e));
+            keys[a].push((o.float(props::TIME) + 0.0, e));
         }
     }
-    for (owner, mut def) in anims {
-        def.events.sort_by(|x, y| x.0.total_cmp(&y.0));
+    for ((owner, mut def), mut keys) in anims.into_iter().zip(keys) {
+        keys.sort_by(|x, y| x.0.total_cmp(&y.0));
+        (def.event_times, def.events) = keys.into_iter().unzip();
         if let Some(board) = boards.get_mut(owner.unwrap_or(0)) {
             board.animations.push(def);
         }

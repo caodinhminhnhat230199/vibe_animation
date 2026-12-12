@@ -33,7 +33,6 @@ pub(crate) struct LayerDef {
 pub(crate) struct StateDef {
     pub kind: StateKind,
     pub transitions: Vec<TransitionDef>,
-    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 5"))]
     pub events: Vec<(StateEventWhen, usize)>,
 }
 
@@ -102,8 +101,6 @@ pub(crate) enum ActionDef {
 }
 
 pub(crate) struct EventDef {
-    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 5"))]
     pub name: String,
-    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 5"))]
     pub payload: String,
 }

@@ -181,10 +181,9 @@ fn event_keys_sort_by_time() {
     );
     let names: Vec<_> = f.events.iter().map(|e| e.name.as_str()).collect();
     assert_eq!(names, ["a", "b"]);
-    assert_eq!(
-        f.artboards[0].animations[0].events,
-        [(0.25, 1), (0.25, 0), (0.75, 0)]
-    );
+    let anim = &f.artboards[0].animations[0];
+    assert_eq!(anim.event_times, [0.25, 0.25, 0.75]);
+    assert_eq!(anim.events, [1, 0, 0]);
 }
 
 #[test]

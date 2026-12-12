@@ -3,7 +3,7 @@ use vbie_schema::LoopMode;
 use super::path::PathDef;
 use super::scene::{ClipDef, NodeDef};
 use super::state_machine::StateMachineDef;
-use crate::animation::KeyedProperty;
+use crate::animation::{AnimationPlayer, KeyedProperty};
 use crate::build::slots::Slots;
 
 pub(crate) struct AnimationDef {
@@ -14,8 +14,29 @@ pub(crate) struct AnimationDef {
     pub speed: f32,
     /// Targets are slots of the owning artboard.
     pub props: Vec<KeyedProperty>,
-    /// EventKeys: `(time, index in File::events)`, sorted by time, ties in file order.
-    pub events: Vec<(f32, usize)>,
+    /// EventKey times, sorted, ties in file order.
+    pub event_times: Vec<f32>,
+    /// The `File::events` index of each of `event_times`.
+    pub events: Vec<usize>,
+}
+
+impl AnimationDef {
+    /// Advances `player` by `dt` and pushes to `out` the `File::events` index
+    /// of every EventKey it passes (`AnimationPlayer::advance_crossing`).
+    pub fn advance(
+        &self,
+        player: &mut AnimationPlayer,
+        dt: f32,
+        fresh: bool,
+        out: &mut Vec<usize>,
+    ) -> bool {
+        let from = out.len();
+        let moved = player.advance_crossing(dt, fresh, &self.event_times, out);
+        for e in &mut out[from..] {
+            *e = self.events[*e];
+        }
+        moved
+    }
 }
 
 pub(crate) struct ArtboardDef {

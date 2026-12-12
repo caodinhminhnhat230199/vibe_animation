@@ -1,0 +1,198 @@
+//! Events: EventKeys, StateEvents, their order and the drain (plan Call 7).
+
+mod common;
+
+use std::sync::Arc;
+
+use common::{file, sm, sm_entry};
+use vbie_runtime::{Event, File, Instance, MAX_EVENTS};
+
+/// Event 200 `a` (payload ""), Event 201 `b` (payload `p"q`).
+const EVENTS: &str = r#"{"type":"Event","id":200,"name":"a","payload":""},
+{"type":"Event","id":201,"name":"b","payload":"p\"q"}"#;
+
+/// EventKey `id` on animation `anim` at `time` firing event `event`.
+fn key(id: u32, anim: u32, time: f32, event: u32) -> String {
+    format!(r#"{{"type":"EventKey","id":{id},"parentId":{anim},"time":{time},"eventId":{event}}}"#)
+}
+
+/// StateEvent `id` on state `state` firing `event` on `when`.
+fn state_event(id: u32, state: u32, event: u32, when: &str) -> String {
+    format!(
+        r#"{{"type":"StateEvent","id":{id},"parentId":{state},"eventId":{event},"when":"{when}"}}"#
+    )
+}
+
+/// "from → to (`go`)": transition `id` (duration `duration`) with a
+/// BoolCondition `id + 1` on `go`.
+fn go(id: u32, from: u32, to: u32, duration: f32) -> String {
+    format!(
+        r#"{{"type":"StateTransition","id":{id},"parentId":{from},"targetId":{to},"duration":{duration}}},
+{{"type":"BoolCondition","id":{},"parentId":{id},"inputId":101}}"#,
+        id + 1
+    )
+}
+
+fn objects(parts: &[&str]) -> String {
+    parts.join(",\n")
+}
+
+/// Drains the instance and returns the event names.
+fn names(i: &mut Instance) -> Vec<String> {
+    i.drain_events().into_iter().map(|e| e.name).collect()
+}
+
+#[test]
+fn event_keys_fire_on_a_state_machine() {
+    let mut i = sm_entry(
+        116,
+        &objects(&[EVENTS, &key(202, 30, 0.25, 200), &key(203, 30, 0.75, 201)]),
+    );
+    assert_eq!(names(&mut i), [] as [&str; 0]);
+    i.advance(0.5);
+    assert_eq!(names(&mut i), ["a"]);
+    i.advance(0.5);
+    assert_eq!(
+        i.drain_events(),
+        [Event {
+            name: "b".into(),
+            payload: "p\"q".into()
+        }]
+    );
+    i.advance(0.5);
+    assert_eq!(names(&mut i), ["a"]);
+    i.advance(1.5);
+    assert_eq!(names(&mut i), ["b", "a"]);
+    // Huge or broken dt: each key once (from 0 now), then nothing.
+    i.advance(1e9);
+    assert_eq!(names(&mut i), ["a", "b"]);
+    i.advance(f32::NAN);
+    i.advance(-1.0);
+    assert_eq!(names(&mut i), [] as [&str; 0]);
+}
+
+#[test]
+fn state_events_fire_on_enter_and_exit() {
+    let mut i = sm(&objects(&[
+        EVENTS,
+        &state_event(205, 114, 200, "enter"),
+        &state_event(206, 114, 201, "exit"),
+        &go(207, 114, 115, 0.0),
+    ]));
+    assert_eq!(names(&mut i), ["a"]);
+    assert!(i.set_bool("go", true));
+    i.advance(0.1);
+    assert_eq!(names(&mut i), ["b"]);
+}
+
+#[test]
+fn transition_events_come_before_event_keys() {
+    let mut i = sm(&objects(&[
+        EVENTS,
+        &go(207, 114, 116, 0.0),
+        &state_event(209, 116, 201, "enter"),
+        &key(210, 30, 0.0, 200),
+    ]));
+    assert!(i.set_bool("go", true));
+    i.advance(0.1);
+    assert_eq!(names(&mut i), ["b", "a"]);
+}
+
+#[test]
+fn mix_sources_fire_no_events() {
+    let mut i = sm_entry(
+        116,
+        &objects(&[EVENTS, &go(207, 116, 114, 1.0), &key(210, 30, 0.75, 201)]),
+    );
+    i.advance(0.5);
+    assert!(i.set_bool("go", true));
+    i.advance(0.5);
+    assert_eq!(names(&mut i), [] as [&str; 0]);
+}
+
+#[test]
+fn mix_targets_fire_while_their_source_runs() {
+    // Left → Sweep fades for 1 s; Sweep's key fires, Left's does not.
+    let mut i = sm(&objects(&[
+        EVENTS,
+        &go(207, 114, 116, 1.0),
+        &key(210, 30, 0.25, 200),
+        &key(211, 10, 0.5, 201),
+    ]));
+    assert!(i.set_bool("go", true));
+    i.advance(0.6);
+    assert_eq!(names(&mut i), ["a"]);
+}
+
+#[test]
+fn first_animation_fires_without_a_state_machine() {
+    let f = file(&objects(&[EVENTS, &key(202, 10, 0.5, 200)]));
+    let mut i = Instance::new(f, None, None).unwrap();
+    i.advance(0.6);
+    assert_eq!(names(&mut i), ["a"]);
+    i.advance(0.6);
+    assert_eq!(names(&mut i), [] as [&str; 0]);
+}
+
+#[test]
+fn a_seek_restarts_the_first_animation() {
+    let f = file(&objects(&[
+        EVENTS,
+        &key(202, 10, 0.5, 200),
+        &key(203, 10, 0.0, 201),
+    ]));
+    let mut i = Instance::new(f, None, None).unwrap();
+    i.advance(0.6);
+    assert_eq!(names(&mut i), ["b", "a"]);
+    i.advance(0.6);
+    assert_eq!(names(&mut i), [] as [&str; 0]);
+    // The key at 0 fires again on the first move after a seek, not before.
+    assert!(i.seek(Some(0), 0.0));
+    i.advance(0.0);
+    assert_eq!(names(&mut i), [] as [&str; 0]);
+    i.advance(0.6);
+    assert_eq!(names(&mut i), ["b", "a"]);
+}
+
+#[test]
+fn negative_speed_fires_nothing() {
+    let json = common::json(&objects(&[EVENTS, &key(202, 10, 0.0, 200)])).replace(
+        r#""name":"Left","duration":1"#,
+        r#""name":"Left","duration":1,"speed":-1"#,
+    );
+    let mut i = Instance::new(
+        Arc::new(File::from_json(json.as_bytes()).unwrap()),
+        None,
+        None,
+    )
+    .unwrap();
+    i.advance(0.5);
+    assert_eq!(names(&mut i), [] as [&str; 0]);
+}
+
+#[test]
+fn events_are_capped() {
+    let mut objs = vec![
+        r#"{"type":"Artboard","id":1,"name":"Main","width":100,"height":100}"#.to_owned(),
+        r#"{"type":"Animation","id":10,"name":"Many","duration":1,"loop":"loop"}"#.to_owned(),
+    ];
+    for i in 0..100 {
+        objs.push(format!(
+            r#"{{"type":"Event","id":{},"name":"k{i}"}}"#,
+            1000 + i
+        ));
+        objs.push(key(2000 + i, 10, i as f32 / 100.0, 1000 + i));
+    }
+    let json = format!(
+        r#"{{"format":"vbie","version":{{"major":1,"minor":1}},"objects":[{}]}}"#,
+        objs.join(",\n")
+    );
+    let f = Arc::new(File::from_json(json.as_bytes()).unwrap());
+    let mut i = Instance::new(f, None, None).unwrap();
+    i.advance(0.995);
+    let got = names(&mut i);
+    assert_eq!(got.len(), MAX_EVENTS);
+    let want: Vec<String> = (0..64).map(|k| format!("k{k}")).collect();
+    assert_eq!(got, want);
+    assert_eq!(names(&mut i), [] as [&str; 0]);
+}

@@ -1,13 +1,16 @@
 //! State machine playback state owned by an `Instance`, and its public types.
 
+mod events;
 mod layer;
 mod pose;
 
+pub(crate) use events::queue;
+pub use events::{events_json, inputs_json};
 use layer::LayerRun;
 
 use crate::RuntimeError;
 use crate::model::artboard::ArtboardDef;
-use crate::model::state_machine::StateMachineDef;
+use crate::model::state_machine::{EventDef, StateMachineDef};
 
 /// Most states (Entry, Any and Exit included) in one state machine.
 pub const MAX_STATES: usize = 1024;
@@ -82,14 +85,16 @@ impl StateMachineRun {
     }
 
     /// One engine step (Call 3); `dt` that is not finite or is negative
-    /// counts as 0. Returns true iff a float or color slot changed value.
+    /// counts as 0. Queues its events (Call 7) into `events`, capped at
+    /// `MAX_EVENTS`. Returns true iff a float or color slot changed value.
     pub fn advance(
         &mut self,
-        def: &StateMachineDef,
         board: &ArtboardDef,
         dt: f32,
         floats: &mut [f32],
         colors: &mut [u32],
+        events: &mut Vec<Event>,
+        file_events: &[EventDef],
     ) -> bool {
         let dt = if dt.is_finite() && dt > 0.0 { dt } else { 0.0 };
         // Step 1, queued pointer events, comes with Task 6.
@@ -97,9 +102,13 @@ impl StateMachineRun {
         self.old_floats.extend_from_slice(floats);
         self.old_colors.clear();
         self.old_colors.extend_from_slice(colors);
+        let def = &board.state_machines[self.def];
         for (run, layer) in self.layers.iter_mut().zip(&def.layers) {
             run.transition(layer, board, &self.values, &self.triggers);
             run.play(layer, board, &self.values, dt, floats, colors);
+            // Per layer: its transition's StateEvents, then its EventKeys.
+            queue(events, file_events, &run.fired);
+            run.fired.clear();
         }
         self.triggers.fill(false);
         // Bits, so a NaN base slot does not count as a change.

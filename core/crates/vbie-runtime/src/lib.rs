@@ -22,4 +22,5 @@ pub use fit::{Fit, Viewport, fit_matrix};
 pub use instance::{Instance, NodeView};
 pub use state_machine::{
     Event, InputInfo, InputValue, MAX_EVENTS, MAX_LISTENERS, MAX_POINTER_EVENTS, MAX_STATES,
+    events_json, inputs_json,
 };

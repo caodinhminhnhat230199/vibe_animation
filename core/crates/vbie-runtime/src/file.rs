@@ -12,7 +12,6 @@ pub struct File {
     /// Image assets in file order; index + 1 is the image id.
     pub(crate) assets: Vec<(ImageMime, Vec<u8>)>,
     /// Every Event object, file order.
-    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 5"))]
     pub(crate) events: Vec<EventDef>,
     rejected_images: usize,
 }

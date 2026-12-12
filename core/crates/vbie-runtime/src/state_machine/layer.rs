@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use vbie_schema::ConditionOp;
+use vbie_schema::{ConditionOp, StateEventWhen};
 
 use super::InputValue;
 use super::pose::{apply, restore, sample_state};
@@ -18,8 +18,7 @@ pub(crate) struct StateRun {
     pub(super) players: Vec<(usize, AnimationPlayer)>,
     /// Scaled seconds since the state started, unwrapped.
     elapsed: f32,
-    /// Started and not advanced since.
-    #[expect(dead_code, reason = "read from Task 5")]
+    /// Started and no animation moved since (Call 7: passes `t = 0`).
     fresh: bool,
 }
 
@@ -50,17 +49,30 @@ impl StateRun {
 
     /// Step 3: advances every animation by `dt` (finite, non-negative) × its
     /// speed × the AnimationState speed; a non-positive product plays nothing.
-    fn advance(&mut self, state: &StateDef, board: &ArtboardDef, dt: f32) {
+    /// With `fired`, pushes the `File::events` index of every EventKey passed,
+    /// animation by animation.
+    fn advance(
+        &mut self,
+        state: &StateDef,
+        board: &ArtboardDef,
+        dt: f32,
+        mut fired: Option<&mut Vec<usize>>,
+    ) {
         let speed = match state.kind {
             StateKind::Animation { speed, .. } => speed,
             _ => 1.0,
         };
         let scaled = |a: usize| dt * board.animations[a].speed * speed;
+        let fresh = self.fresh;
         for (a, player) in &mut self.players {
             let s = scaled(*a);
-            if s > 0.0 {
-                player.advance(s);
-            }
+            let anim = &board.animations[*a];
+            let moved = s > 0.0
+                && match fired.as_deref_mut() {
+                    Some(out) => anim.advance(player, s, fresh, out),
+                    None => player.advance(s),
+                };
+            self.fresh &= !moved;
         }
         // Once per advance, by the first animation's step (an AnimationState's
         // only one; only AnimationStates read it).
@@ -105,6 +117,9 @@ pub(crate) struct LayerRun {
     state: Option<usize>,
     run: StateRun,
     mix: Option<Mix>,
+    /// `File::events` indices fired this advance, in order: the transition's
+    /// StateEvents, then the EventKeys; the caller queues and clears it.
+    pub(super) fired: Vec<usize>,
 }
 
 impl LayerRun {
@@ -114,6 +129,7 @@ impl LayerRun {
             state: layer.entry,
             run: StateRun::new(layer.entry.and_then(|e| layer.states.get(e)), board),
             mix: None,
+            fired: Vec::new(),
         }
     }
 
@@ -141,13 +157,21 @@ impl LayerRun {
             return;
         };
         let any = layer.any.and_then(|a| layer.states.get(a));
-        let fired = (any.map_or(&[][..], |s| &s.transitions).iter())
+        let next = (any.map_or(&[][..], |s| &s.transitions).iter())
             .filter(|t| t.target != self.state)
             .chain(&cur.transitions)
             .find(|t| t.target.is_some() && self.passes(t, cur, board, values, triggers));
-        let Some((t, target)) = fired.and_then(|t| Some((t, t.target?))) else {
+        let Some((t, target)) = next.and_then(|t| Some((t, t.target?))) else {
             return;
         };
+        // The source's exit StateEvents, then the target's enter ones.
+        let to = layer.states.get(target).map_or(&[][..], |s| &s.events);
+        for (when, events) in [
+            (StateEventWhen::Exit, &cur.events[..]),
+            (StateEventWhen::Enter, to),
+        ] {
+            (self.fired).extend(events.iter().filter(|e| e.0 == when).map(|e| e.1));
+        }
         let old = std::mem::replace(
             &mut self.run,
             StateRun::new(layer.states.get(target), board),
@@ -193,8 +217,9 @@ impl LayerRun {
         gate && t.conditions.iter().all(|c| holds(c, values, triggers))
     }
 
-    /// Steps 3–4: advances the current state, the mix source and the mix
-    /// clock by `dt` (finite, non-negative), then poses. While mixing: the
+    /// Steps 3–4: advances the current state (its EventKeys go to `fired`;
+    /// the mix source's fire nothing), the mix source and the mix clock by
+    /// `dt` (finite, non-negative), then poses. While mixing: the
     /// snapshot into every slot of the current pose, the source at weight 1,
     /// then the current pose at `interp(t / duration)`. Otherwise the current
     /// state alone.
@@ -210,7 +235,7 @@ impl LayerRun {
         let Some(cur) = self.current(layer) else {
             return;
         };
-        self.run.advance(cur, board, dt);
+        self.run.advance(cur, board, dt, Some(&mut self.fired));
         let Some(m) = self.mix.as_mut().filter(|m| m.t + dt < m.duration) else {
             self.mix = None;
             let pose = sample_state(cur, &self.run, board, values);
@@ -225,7 +250,7 @@ impl LayerRun {
         if let Source::State(s, run) = &mut m.source
             && let Some(src) = layer.states.get(*s)
         {
-            run.advance(src, board, dt);
+            run.advance(src, board, dt, None);
             let source = sample_state(src, run, board, values);
             apply(&source, 1.0, floats, colors);
         }
