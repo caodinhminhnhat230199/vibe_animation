@@ -4,7 +4,7 @@ mod events;
 mod layer;
 mod pose;
 
-pub(crate) use events::queue;
+pub(crate) use events::Fired;
 pub use events::{events_json, inputs_json};
 use layer::LayerRun;
 
@@ -104,11 +104,11 @@ impl StateMachineRun {
         self.old_colors.extend_from_slice(colors);
         let def = &board.state_machines[self.def];
         for (run, layer) in self.layers.iter_mut().zip(&def.layers) {
+            // Per layer: its transition's StateEvents, then its EventKeys.
+            run.fired.start(events.len());
             run.transition(layer, board, &self.values, &self.triggers);
             run.play(layer, board, &self.values, dt, floats, colors);
-            // Per layer: its transition's StateEvents, then its EventKeys.
-            queue(events, file_events, &run.fired);
-            run.fired.clear();
+            run.fired.queue(events, file_events);
         }
         self.triggers.fill(false);
         // Bits, so a NaN base slot does not count as a change.

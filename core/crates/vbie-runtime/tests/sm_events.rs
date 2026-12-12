@@ -196,3 +196,61 @@ fn events_are_capped() {
     assert_eq!(got, want);
     assert_eq!(names(&mut i), [] as [&str; 0]);
 }
+
+/// The JSON of BASIC with Entry → Sweep and `extra`, Sweep's loop mode set
+/// to `mode`.
+fn sweep_as(mode: &str, extra: &str) -> String {
+    let objs = format!(
+        "{},\n{},\n{extra}",
+        common::BASIC,
+        r#"{"type":"StateTransition","id":120,"parentId":111,"targetId":116,"duration":0}"#
+    );
+    common::json(&objs).replace(
+        r#""name":"Sweep","duration":1,"loop":"loop""#,
+        &format!(r#""name":"Sweep","duration":1,"loop":"{mode}""#),
+    )
+}
+
+#[test]
+fn an_exact_cycle_step_does_not_refire_the_start_key() {
+    for (mode, dt) in [("loop", 1.0), ("pingPong", 2.0)] {
+        let json = sweep_as(mode, &objects(&[EVENTS, &key(210, 30, 0.0, 200)]));
+        let f = Arc::new(File::from_json(json.as_bytes()).unwrap());
+        let mut i = Instance::new(f.clone(), None, Some("SM")).unwrap();
+        i.advance(dt);
+        assert_eq!(names(&mut i), ["a"], "{mode}");
+        i.advance(0.5);
+        assert_eq!(names(&mut i), [] as [&str; 0], "{mode}");
+        // Without a state machine, Sweep (index 2) after a seek.
+        let mut i = Instance::new(f, None, None).unwrap();
+        assert!(i.seek(Some(2), 0.0));
+        i.advance(dt);
+        assert_eq!(names(&mut i), ["a"], "{mode}");
+        i.advance(0.5);
+        assert_eq!(names(&mut i), [] as [&str; 0], "{mode}");
+    }
+}
+
+#[test]
+fn a_one_shot_seek_to_its_end_fires_at_most_once() {
+    let f = file(&objects(&[EVENTS, &key(202, 10, 1.0, 200)]));
+    let mut i = Instance::new(f, None, None).unwrap();
+    assert!(i.seek(Some(0), 1.0));
+    i.advance(0.1);
+    i.advance(0.1);
+    assert!(i.drain_events().len() <= 1);
+}
+
+#[test]
+fn state_machine_events_are_capped() {
+    let keys: Vec<String> = (0..100)
+        .map(|k| key(300 + k, 30, k as f32 / 100.0, 200))
+        .collect();
+    let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
+    let mut i = sm_entry(116, &objects(&[&[EVENTS][..], &keys].concat()));
+    i.advance(0.995);
+    i.advance(0.5);
+    assert_eq!(i.drain_events().len(), MAX_EVENTS);
+    i.advance(0.1);
+    assert_eq!(names(&mut i), ["a"; 10]);
+}

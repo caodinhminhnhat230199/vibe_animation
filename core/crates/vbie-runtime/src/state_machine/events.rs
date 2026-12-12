@@ -5,17 +5,43 @@ use std::fmt::Write;
 use super::{Event, InputInfo, InputValue, MAX_EVENTS};
 use crate::model::state_machine::EventDef;
 
-/// Queues `File::events[i]` for each `i` in order, while fewer than
-/// `MAX_EVENTS` wait; the rest are dropped.
-pub(crate) fn queue(events: &mut Vec<Event>, defs: &[EventDef], fired: &[usize]) {
-    for def in fired.iter().filter_map(|&i| defs.get(i)) {
-        if events.len() >= MAX_EVENTS {
-            return;
+/// `File::events` indices fired during one step, in order, at most the room
+/// the queue had when the step started (`MAX_EVENTS`); the rest are dropped.
+/// Reused between steps.
+#[derive(Default)]
+pub(crate) struct Fired {
+    pub list: Vec<usize>,
+    room: usize,
+}
+
+impl Fired {
+    /// Starts a step with `queued` events already waiting.
+    pub fn start(&mut self, queued: usize) {
+        self.list.clear();
+        if self.list.capacity() > 4 * MAX_EVENTS {
+            self.list.shrink_to(MAX_EVENTS);
         }
-        events.push(Event {
-            name: def.name.clone(),
-            payload: def.payload.clone(),
-        });
+        self.room = MAX_EVENTS.saturating_sub(queued);
+    }
+
+    /// How many more indices fit.
+    pub fn left(&self) -> usize {
+        self.room.saturating_sub(self.list.len())
+    }
+
+    pub fn extend(&mut self, fired: impl IntoIterator<Item = usize>) {
+        let n = self.left();
+        self.list.extend(fired.into_iter().take(n));
+    }
+
+    /// Queues `defs[i]` for each fired `i` and clears the list.
+    pub fn queue(&mut self, events: &mut Vec<Event>, defs: &[EventDef]) {
+        for def in self.list.drain(..).filter_map(|i| defs.get(i)) {
+            events.push(Event {
+                name: def.name.clone(),
+                payload: def.payload.clone(),
+            });
+        }
     }
 }
 

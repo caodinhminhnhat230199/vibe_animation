@@ -43,16 +43,30 @@ impl AnimationPlayer {
     /// [`advance`](Self::advance), also pushing to `out` the index of every
     /// key time in `keys` (sorted ascending) the playhead passes (plan
     /// Call 7): forward `from < t ≤ to`, backward `to ≤ t < from`; a loop
-    /// wrap passes `duration` then 0; `fresh` (not moved since a start) also
-    /// passes `from` itself. Each key at most once, in the order the playhead
-    /// first meets it, ties in `keys` order; keys outside `[0, duration]`
-    /// never fire.
+    /// wrap passes `duration` then 0; `fresh` (no step taken since a start or
+    /// a seek to any time) also passes `from` itself. Each key at most once,
+    /// in the order the playhead first meets it, ties in `keys` order; keys
+    /// outside `[0, duration]` never fire, nor does anything when the time
+    /// does not change.
     pub fn advance_crossing(
         &mut self,
         dt: f32,
         fresh: bool,
         keys: &[f32],
         out: &mut Vec<usize>,
+    ) -> bool {
+        self.advance_capped(dt, fresh, keys, out, usize::MAX)
+    }
+
+    /// [`advance_crossing`](Self::advance_crossing) that pushes at most `cap`
+    /// indices (the first ones met); the playhead moves all the same.
+    pub(crate) fn advance_capped(
+        &mut self,
+        dt: f32,
+        fresh: bool,
+        keys: &[f32],
+        out: &mut Vec<usize>,
+        cap: usize,
     ) -> bool {
         let d = self.duration;
         if !(d.is_finite() && d > 0.0 && dt.is_finite() && dt > 0.0) {
@@ -63,11 +77,15 @@ impl AnimationPlayer {
             keys,
             out,
             seen: None,
+            left: cap,
         };
         match self.loop_mode {
             LoopMode::OneShot => {
                 self.time = (old + dt).min(d);
-                k.up(old, fresh, self.time, true);
+                // At the end already (a seek to `d`): nothing is passed.
+                if self.time != old {
+                    k.up(old, fresh, self.time, true);
+                }
             }
             LoopMode::Loop => {
                 self.time = (old + dt) % d;
@@ -150,6 +168,8 @@ struct Keys<'a> {
     /// Ping-pong only: the positions met so far this advance (one span, as
     /// the path is continuous); a key in it already fired.
     seen: Option<Span>,
+    /// How many more indices may be pushed.
+    left: usize,
 }
 
 impl Keys<'_> {
@@ -163,7 +183,7 @@ impl Keys<'_> {
     /// The same range descending; equal times keep `keys` order.
     fn down(&mut self, lo: f32, lo_in: bool, hi: f32, hi_in: bool) {
         let (s, mut e) = self.range(Span(lo, lo_in, hi, hi_in));
-        while e > s {
+        while e > s && self.left > 0 {
             let t = self.keys[e - 1];
             let j = s + self.keys[s..e].partition_point(|&k| k < t);
             self.push(j..e);
@@ -178,8 +198,18 @@ impl Keys<'_> {
     }
 
     fn push(&mut self, r: std::ops::Range<usize>) {
-        let Keys { keys, out, seen } = self;
-        out.extend(r.filter(|&i| !seen.is_some_and(|s| s.has(keys[i]))));
+        let Keys {
+            keys,
+            out,
+            seen,
+            left,
+        } = self;
+        let n = out.len();
+        out.extend(
+            r.filter(|&i| !seen.is_some_and(|s| s.has(keys[i])))
+                .take(*left),
+        );
+        *left -= out.len() - n;
     }
 
     /// The ping-pong phase interval `a..b` (`a.0 ≤ b.0`, in `[0, 2d]`): its

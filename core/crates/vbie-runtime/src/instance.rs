@@ -11,7 +11,7 @@ use crate::fit::{Viewport, fit_matrix};
 use crate::model::paint::PaintKind;
 use crate::model::scene::{NodeKind, world_transforms};
 use crate::path_cache::PathCache;
-use crate::state_machine::{Event, InputInfo, InputValue, StateMachineRun, check_budgets, queue};
+use crate::state_machine::{Event, Fired, InputInfo, InputValue, StateMachineRun, check_budgets};
 use crate::{File, RuntimeError};
 
 /// One Group, Shape or Image of the artboard, as the editor sees it.
@@ -40,9 +40,11 @@ pub struct Instance {
     sm: Option<StateMachineRun>,
     /// Waiting for `drain_events`, at most `MAX_EVENTS`.
     events: Vec<Event>,
-    /// Without a state machine: the playhead has not moved since `new` or
-    /// `seek`, so the next move also passes its start (Call 7).
+    /// Without a state machine: no step taken since `new` or a `seek` (to
+    /// any time), so the next step also passes its start (Call 7).
     fresh: bool,
+    /// Without a state machine: the EventKeys of one advance, reused.
+    fired: Fired,
 }
 
 impl Instance {
@@ -97,6 +99,7 @@ impl Instance {
             sm,
             events: Vec::new(),
             fresh: true,
+            fired: Fired::default(),
         };
         inst.apply_animation();
         if inst.sm.is_some() {
@@ -121,16 +124,19 @@ impl Instance {
         }
         // The first animation fires its EventKeys too (Call 7).
         let anim = (self.animation).and_then(|a| file.artboards[self.artboard].animations.get(a));
-        let speed = anim.map_or(1.0, |a| a.speed);
-        let mut fired = Vec::new();
+        let dt = dt * anim.map_or(1.0, |a| a.speed);
+        self.fired.start(self.events.len());
         let changed = match (self.player.as_mut(), anim) {
             // A player exists iff an animation does.
-            (Some(p), Some(a)) => a.advance(p, dt * speed, self.fresh, &mut fired),
+            (Some(p), Some(a)) => a.advance(p, dt, self.fresh, &mut self.fired),
             _ => false,
         };
-        queue(&mut self.events, &file.events, &fired);
-        if changed {
+        self.fired.queue(&mut self.events, &file.events);
+        // A step the player takes ends `fresh`, even one landing on the start.
+        if dt.is_finite() && dt > 0.0 && self.player.is_some() {
             self.fresh = false;
+        }
+        if changed {
             self.apply_animation();
         }
         changed
@@ -181,7 +187,8 @@ impl Instance {
     /// changed, when the index is out of range. Within the current animation
     /// the next `draw` sends only the paths that changed (`UPDATE_PATH`);
     /// another animation rebuilds the path cache, so it resends every
-    /// `DEFINE_PATH`. Images are never resent.
+    /// `DEFINE_PATH`. Images are never resent. The next step also passes the
+    /// time sought, whatever it is (start inclusive, Call 7).
     pub fn seek(&mut self, animation: Option<usize>, time: f32) -> bool {
         let board = &self.file.artboards[self.artboard];
         if animation.is_some_and(|a| a >= board.animations.len()) {

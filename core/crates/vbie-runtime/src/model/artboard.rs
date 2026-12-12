@@ -5,6 +5,7 @@ use super::scene::{ClipDef, NodeDef};
 use super::state_machine::StateMachineDef;
 use crate::animation::{AnimationPlayer, KeyedProperty};
 use crate::build::slots::Slots;
+use crate::state_machine::Fired;
 
 pub(crate) struct AnimationDef {
     /// The Animation object id.
@@ -21,18 +22,19 @@ pub(crate) struct AnimationDef {
 }
 
 impl AnimationDef {
-    /// Advances `player` by `dt` and pushes to `out` the `File::events` index
-    /// of every EventKey it passes (`AnimationPlayer::advance_crossing`).
+    /// Advances `player` by `dt` and adds to `fired` the `File::events` index
+    /// of every EventKey it passes, while there is room
+    /// (`AnimationPlayer::advance_crossing`). Returns true if the time changed.
     pub fn advance(
         &self,
         player: &mut AnimationPlayer,
         dt: f32,
         fresh: bool,
-        out: &mut Vec<usize>,
+        fired: &mut Fired,
     ) -> bool {
-        let from = out.len();
-        let moved = player.advance_crossing(dt, fresh, &self.event_times, out);
-        for e in &mut out[from..] {
+        let (from, cap) = (fired.list.len(), fired.left());
+        let moved = player.advance_capped(dt, fresh, &self.event_times, &mut fired.list, cap);
+        for e in &mut fired.list[from..] {
             *e = self.events[*e];
         }
         moved

@@ -53,3 +53,26 @@ fn inputs_json_shapes() {
         r#"[{"name":"n","type":"number","value":1},{"name":"m","type":"number","value":-0.25},{"name":"b","type":"bool","value":false}]"#
     );
 }
+
+#[test]
+fn fired_keeps_to_the_room_left() {
+    let mut f = Fired::default();
+    f.extend([0]);
+    assert!(f.list.is_empty(), "no room before start");
+    f.start(MAX_EVENTS - 2);
+    f.extend([0, 1, 0]);
+    assert_eq!(f.list, [0, 1]);
+    assert_eq!(f.left(), 0);
+    let defs = [EventDef {
+        name: "a".into(),
+        payload: String::new(),
+    }];
+    let mut events = Vec::new();
+    f.queue(&mut events, &defs);
+    assert_eq!(events.len(), 1, "an unknown index is skipped");
+    assert!(f.list.is_empty());
+    f.list.reserve(10 * MAX_EVENTS);
+    f.start(0);
+    assert!(f.list.capacity() <= 4 * MAX_EVENTS);
+    assert_eq!(f.left(), MAX_EVENTS);
+}

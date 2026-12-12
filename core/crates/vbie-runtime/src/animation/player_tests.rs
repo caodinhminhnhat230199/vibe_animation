@@ -157,3 +157,28 @@ fn small_steps_fire_each_pass_once() {
         assert_eq!([count(0), count(1), count(2)], want, "{mode:?}");
     }
 }
+
+#[test]
+fn a_one_shot_at_its_end_fires_nothing() {
+    let mut p = AnimationPlayer::new(1.0, LoopMode::OneShot);
+    p.seek(1.0);
+    assert_eq!(cross(&mut p, 0.5, true, &[1.0]), [] as [usize; 0]);
+}
+
+#[test]
+fn crossing_stops_at_the_cap() {
+    for mode in [LoopMode::OneShot, LoopMode::Loop, LoopMode::PingPong] {
+        let mut p = AnimationPlayer::new(1.0, mode);
+        let mut out = Vec::new();
+        p.advance_capped(0.9, true, &[0.0, 0.25, 0.75], &mut out, 2);
+        assert_eq!(out, [0, 1], "{mode:?}");
+        // Cap 0: the playhead still moves.
+        assert!(p.advance_capped(0.05, false, &[0.92], &mut out, 0));
+        assert_eq!(out, [0, 1]);
+    }
+    let mut p = AnimationPlayer::new(1.0, LoopMode::PingPong);
+    p.advance(1.0);
+    let mut out = Vec::new();
+    p.advance_capped(1.0, false, &[0.25, 0.5, 0.5, 0.75], &mut out, 2);
+    assert_eq!(out, [3, 1]);
+}

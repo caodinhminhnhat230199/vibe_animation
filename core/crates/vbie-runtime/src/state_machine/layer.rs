@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use vbie_schema::{ConditionOp, StateEventWhen};
 
-use super::InputValue;
 use super::pose::{apply, restore, sample_state};
+use super::{Fired, InputValue};
 use crate::animation::{AnimationPlayer, Interpolator};
 use crate::model::artboard::ArtboardDef;
 use crate::model::state_machine::{ConditionDef, LayerDef, StateDef, StateKind, TransitionDef};
@@ -49,14 +49,15 @@ impl StateRun {
 
     /// Step 3: advances every animation by `dt` (finite, non-negative) × its
     /// speed × the AnimationState speed; a non-positive product plays nothing.
-    /// With `fired`, pushes the `File::events` index of every EventKey passed,
-    /// animation by animation.
+    /// With `fired`, adds the `File::events` index of every EventKey passed:
+    /// animation by animation in player order (a BlendState1D's sorted by
+    /// value), each in the order its playhead meets them.
     fn advance(
         &mut self,
         state: &StateDef,
         board: &ArtboardDef,
         dt: f32,
-        mut fired: Option<&mut Vec<usize>>,
+        mut fired: Option<&mut Fired>,
     ) {
         let speed = match state.kind {
             StateKind::Animation { speed, .. } => speed,
@@ -66,13 +67,15 @@ impl StateRun {
         let fresh = self.fresh;
         for (a, player) in &mut self.players {
             let s = scaled(*a);
-            let anim = &board.animations[*a];
-            let moved = s > 0.0
-                && match fired.as_deref_mut() {
-                    Some(out) => anim.advance(player, s, fresh, out),
+            if s > 0.0 {
+                // A step the player takes ends `fresh`, even one landing on
+                // the start time.
+                self.fresh &= !s.is_finite();
+                let _moved = match fired.as_deref_mut() {
+                    Some(fired) => board.animations[*a].advance(player, s, fresh, fired),
                     None => player.advance(s),
                 };
-            self.fresh &= !moved;
+            }
         }
         // Once per advance, by the first animation's step (an AnimationState's
         // only one; only AnimationStates read it).
@@ -117,9 +120,9 @@ pub(crate) struct LayerRun {
     state: Option<usize>,
     run: StateRun,
     mix: Option<Mix>,
-    /// `File::events` indices fired this advance, in order: the transition's
-    /// StateEvents, then the EventKeys; the caller queues and clears it.
-    pub(super) fired: Vec<usize>,
+    /// Fired this advance, in order: the transition's StateEvents, then the
+    /// EventKeys; the caller starts and queues it.
+    pub(super) fired: Fired,
 }
 
 impl LayerRun {
@@ -129,7 +132,7 @@ impl LayerRun {
             state: layer.entry,
             run: StateRun::new(layer.entry.and_then(|e| layer.states.get(e)), board),
             mix: None,
-            fired: Vec::new(),
+            fired: Fired::default(),
         }
     }
 
