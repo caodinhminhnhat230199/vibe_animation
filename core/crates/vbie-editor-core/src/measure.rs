@@ -2,14 +2,13 @@
 //! uses), `hitTest`, `inRect`, and the top-level boxes `snapTargets` uses (`inspect.rs`).
 
 use crate::EditDocument;
-use crate::geom::{contains, distance, flatten, path_aabb};
 use crate::query::{board_box, chain};
 use serde_json::{Value as Json, json};
 use std::collections::{HashMap, HashSet};
-use vbie_draw::{FillRule, Mat2D};
+use vbie_draw::Mat2D;
 use vbie_format::Object;
 use vbie_runtime::NodeView;
-use vbie_schema::types;
+use vbie_runtime::hit::{node_hit, path_aabb};
 
 /// `[x0, y0, x1, y1]`.
 pub(crate) type Box4 = [f32; 4];
@@ -102,23 +101,15 @@ pub(crate) fn bounds(
     })
 }
 
-/// Topmost node under `p`: inside its first Fill (Image: its rect), or within half its
-/// stroke (in artboard units) plus `tolerance` of its outline.
+/// Topmost node under `p` (`hit::node_hit`: inside its fill rule, an Image inside its
+/// rect, or within half its stroke plus `tolerance` of its outline), as its `chain`.
 pub(crate) fn hit(
     doc: &EditDocument,
     nodes: &[NodeView],
     p: [f32; 2],
     tolerance: f32,
 ) -> Option<Vec<u32>> {
-    let found = nodes.iter().rev().find(|n| {
-        let Some(g) = &n.geometry else { return false };
-        let polys = flatten(g, n.world);
-        let image = doc.get(n.id).is_some_and(|o| o.type_key == types::IMAGE);
-        let rule = n.fill.or(image.then_some(FillRule::NonZero));
-        let [a, b, c, d, ..] = n.world.0;
-        let reach = n.stroke / 2.0 * (a * d - b * c).abs().sqrt() + tolerance;
-        rule.is_some_and(|r| contains(&polys, p, r)) || distance(&polys, p) <= reach
-    })?;
+    let found = nodes.iter().rev().find(|n| node_hit(n, p, tolerance))?;
     Some(chain(doc, found.id))
 }
 

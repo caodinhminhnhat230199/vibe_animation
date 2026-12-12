@@ -8,10 +8,13 @@ use vbie_draw::{Encoder, FillRule, Mat2D, Path};
 use crate::animation::{AnimationPlayer, KeyValue, Target, apply};
 use crate::emit::draw_scene;
 use crate::fit::{Viewport, fit_matrix};
+use crate::model::artboard::ArtboardDef;
 use crate::model::paint::PaintKind;
 use crate::model::scene::{NodeKind, world_transforms};
 use crate::path_cache::PathCache;
-use crate::state_machine::{Event, Fired, InputInfo, InputValue, StateMachineRun, check_budgets};
+use crate::state_machine::{
+    Event, Fired, InputInfo, InputValue, PointerKind, StateMachineRun, check_budgets,
+};
 use crate::{File, RuntimeError};
 
 /// One Group, Shape or Image of the artboard, as the editor sees it.
@@ -21,7 +24,7 @@ pub struct NodeView<'a> {
     pub world: Mat2D,
     /// Shape: base path (`None` when empty); Image: its centered rect; Group: `None`.
     pub geometry: Option<Cow<'a, Path>>,
-    /// Rule of the Shape's first Fill.
+    /// Rule of the Shape's first Fill; `NonZero` for an Image (filled rect).
     pub fill: Option<FillRule>,
     /// Largest positive finite Stroke thickness, else 0.
     pub stroke: f32,
@@ -45,6 +48,8 @@ pub struct Instance {
     fresh: bool,
     /// Without a state machine: the EventKeys of one advance, reused.
     fired: Fired,
+    /// View-to-artboard matrix of the last successful `draw` (Call 9).
+    view_inv: Option<Mat2D>,
 }
 
 impl Instance {
@@ -100,6 +105,7 @@ impl Instance {
             events: Vec::new(),
             fresh: true,
             fired: Fired::default(),
+            view_inv: None,
         };
         inst.apply_animation();
         if inst.sm.is_some() {
@@ -115,6 +121,12 @@ impl Instance {
         let file = &self.file;
         if let Some(sm) = &mut self.sm {
             let board = &file.artboards[self.artboard];
+            if sm.has_pointers() {
+                // Step 1 (Call 3): against the pose of the last advance.
+                let views = Instance::nodes_of(board, &self.floats, &self.paths);
+                let def = &board.state_machines[sm.def];
+                sm.apply_pointers(def, &views, &mut self.events, &file.events);
+            }
             let (floats, colors) = (&mut self.floats, &mut self.colors);
             let changed = sm.advance(board, dt, floats, colors, &mut self.events, &file.events);
             if changed {
@@ -156,6 +168,7 @@ impl Instance {
         let Some(fit) = fit_matrix(board.width, board.height, view) else {
             return;
         };
+        self.view_inv = fit.invert();
         self.paths.emit(&board.paths, out);
         if !self.images_sent {
             for &id in &board.images {
@@ -226,7 +239,17 @@ impl Instance {
     /// Nodes with a non-finite world matrix are skipped.
     pub fn nodes(&self) -> Vec<NodeView<'_>> {
         let board = &self.file.artboards[self.artboard];
-        let worlds = world_transforms(board, &self.floats);
+        Instance::nodes_of(board, &self.floats, &self.paths)
+    }
+
+    /// [`Instance::nodes`] over borrowed parts, so a state machine can
+    /// hit-test while it is borrowed mutably.
+    fn nodes_of<'a>(
+        board: &ArtboardDef,
+        floats: &[f32],
+        paths: &'a PathCache,
+    ) -> Vec<NodeView<'a>> {
+        let worlds = world_transforms(board, floats);
         let mut out = Vec::new();
         let mut stack: Vec<usize> = board.roots.iter().rev().copied().collect();
         while let Some(i) = stack.pop() {
@@ -240,7 +263,7 @@ impl Instance {
             match &n.kind {
                 NodeKind::Group => {}
                 NodeKind::Shape(s) => {
-                    let p = &self.paths.paths()[s.path];
+                    let p = &paths.paths()[s.path];
                     geometry = (!p.verbs.is_empty()).then_some(Cow::Borrowed(p));
                     for paint in &s.paints {
                         match paint.kind {
@@ -248,7 +271,7 @@ impl Instance {
                                 fill = fill.or(Some(rule));
                             }
                             PaintKind::Stroke { thickness, .. } => {
-                                let t = self.floats[thickness];
+                                let t = floats[thickness];
                                 if t.is_finite() && t > stroke {
                                     stroke = t;
                                 }
@@ -257,10 +280,11 @@ impl Instance {
                     }
                 }
                 NodeKind::Image { width, height, .. } => {
-                    let (w, h) = (self.floats[*width], self.floats[*height]);
+                    let (w, h) = (floats[*width], floats[*height]);
                     if w.is_finite() && h.is_finite() {
                         geometry = Some(Cow::Owned(Path::rect(w, h)));
                     }
+                    fill = Some(FillRule::NonZero);
                 }
             }
             out.push(NodeView {
@@ -272,6 +296,36 @@ impl Instance {
             });
         }
         out
+    }
+
+    /// Queues a pointer event at view point `(x, y)` of the last successful
+    /// `draw` for the next advance (Call 9). `false`, dropped, before any
+    /// draw, without a state machine, for a non-finite point or a full queue.
+    pub fn pointer(&mut self, kind: PointerKind, x: f32, y: f32) -> bool {
+        let (Some(sm), Some(inv)) = (self.sm.as_mut(), self.view_inv) else {
+            return false;
+        };
+        let [a, b, c, d, tx, ty] = inv.0;
+        let p = [a * x + c * y + tx, b * x + d * y + ty];
+        p.iter().all(|v| v.is_finite()) && sm.queue_pointer(kind, p)
+    }
+
+    /// Back to the state after `new` (Call 9): with a state machine, base
+    /// slots, default inputs, layers at Entry, no hover and empty queues,
+    /// then `advance(0.0)`. Without one, `seek` to the first animation's start.
+    /// The view of the last draw is kept.
+    pub fn reset(&mut self) {
+        self.events.clear();
+        let board = &self.file.artboards[self.artboard];
+        let Some(run) = &mut self.sm else {
+            self.seek((!board.animations.is_empty()).then_some(0), 0.0);
+            return;
+        };
+        *run = StateMachineRun::new(run.def, &board.state_machines[run.def], board);
+        self.floats.clone_from(&board.slots.floats);
+        self.colors.clone_from(&board.slots.colors);
+        self.paths.regenerate(&board.paths, &self.floats);
+        self.advance(0.0);
     }
 
     /// Sets bool input `name` (Call 4). `false`, with nothing changed, for an

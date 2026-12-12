@@ -1,8 +1,13 @@
-//! Path geometry for queries: tight bounds, flattening, containment and distance.
+//! Path geometry for hit testing and editor queries: tight bounds, flattening,
+//! containment and distance (plan Call 8), shared by the runtime's pointer
+//! listeners and the editor.
 
 use vbie_draw::{FillRule, Mat2D, Path, Verb};
 
-type P = [f32; 2];
+use crate::NodeView;
+
+/// A point.
+pub type P = [f32; 2];
 
 /// Segments per flattened cubic.
 // ponytail: fixed subdivision; adaptive flattening if hit tests on huge curves feel off
@@ -90,7 +95,7 @@ fn extrema(c: [P; 4]) -> Vec<f64> {
 }
 
 /// `[min x, min y, max x, max y]` of the path mapped by `m`, with tight cubic bounds.
-pub(crate) fn path_aabb(path: &Path, m: Mat2D) -> Option<[f32; 4]> {
+pub fn path_aabb(path: &Path, m: Mat2D) -> Option<[f32; 4]> {
     let mut b: Option<[f32; 4]> = None;
     let mut add = |[x, y]: P| {
         let r = b.get_or_insert([x, y, x, y]);
@@ -110,7 +115,7 @@ pub(crate) fn path_aabb(path: &Path, m: Mat2D) -> Option<[f32; 4]> {
 }
 
 /// One polyline per contour; closed contours end at their start.
-pub(crate) fn flatten(path: &Path, m: Mat2D) -> Vec<Vec<P>> {
+pub fn flatten(path: &Path, m: Mat2D) -> Vec<Vec<P>> {
     let mut out = Vec::new();
     let mut open: Option<Vec<P>> = None;
     for seg in walk(path, m) {
@@ -135,7 +140,7 @@ pub(crate) fn flatten(path: &Path, m: Mat2D) -> Vec<Vec<P>> {
 }
 
 /// Inside the contours (each implicitly closed) under `rule`.
-pub(crate) fn contains(polys: &[Vec<P>], [px, py]: P, rule: FillRule) -> bool {
+pub fn contains(polys: &[Vec<P>], [px, py]: P, rule: FillRule) -> bool {
     let (mut winding, mut crossings) = (0i32, 0u32);
     for poly in polys {
         for (i, a) in poly.iter().enumerate() {
@@ -156,7 +161,7 @@ pub(crate) fn contains(polys: &[Vec<P>], [px, py]: P, rule: FillRule) -> bool {
 }
 
 /// Distance from `p` to the nearest contour segment (or lone point); infinite when empty.
-pub(crate) fn distance(polys: &[Vec<P>], p: P) -> f32 {
+pub fn distance(polys: &[Vec<P>], p: P) -> f32 {
     let mut best = f32::INFINITY;
     for poly in polys {
         if let [only] = poly.as_slice() {
@@ -180,6 +185,16 @@ fn segment_distance([px, py]: P, [ax, ay]: P, [bx, by]: P) -> f32 {
     (px - (ax + t * dx)).hypot(py - (ay + t * dy))
 }
 
+/// Whether `n` is hit at `p` (artboard space): inside its fill rule, or within
+/// half its stroke (in artboard units) plus `tolerance` of its outline.
+pub fn node_hit(n: &NodeView, p: P, tolerance: f32) -> bool {
+    let Some(g) = &n.geometry else { return false };
+    let polys = flatten(g, n.world);
+    let [a, b, c, d, ..] = n.world.0;
+    let reach = n.stroke / 2.0 * (a * d - b * c).abs().sqrt() + tolerance;
+    n.fill.is_some_and(|r| contains(&polys, p, r)) || distance(&polys, p) <= reach
+}
+
 #[cfg(test)]
-#[path = "geom_tests.rs"]
+#[path = "hit_tests.rs"]
 mod tests;

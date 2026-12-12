@@ -9,7 +9,6 @@ mod doc;
 mod edit;
 mod editor;
 mod error;
-mod geom;
 mod history;
 mod inspect;
 mod io;

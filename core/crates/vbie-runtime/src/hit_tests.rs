@@ -74,3 +74,21 @@ fn distance_to_segments_and_points() {
     assert_eq!(distance(&polys, [20.0, 23.0]), 3.0);
     assert_eq!(distance(&[], [0.0, 0.0]), f32::INFINITY);
 }
+
+#[test]
+fn node_hit_matches_the_editor_rule() {
+    let mut n = NodeView {
+        id: 1,
+        world: Mat2D::IDENTITY,
+        geometry: Some(std::borrow::Cow::Owned(Path::rect(40.0, 40.0))),
+        fill: None,
+        stroke: 10.0,
+    };
+    assert!(!node_hit(&n, [0.0, 0.0], 0.0));
+    assert!(node_hit(&n, [22.0, 0.0], 0.0));
+    assert!(!node_hit(&n, [26.0, 0.0], 0.0));
+    n.fill = Some(FillRule::NonZero);
+    assert!(node_hit(&n, [0.0, 0.0], 0.0));
+    n.geometry = None;
+    assert!(!node_hit(&n, [0.0, 0.0], 0.0));
+}

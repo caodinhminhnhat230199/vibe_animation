@@ -2,11 +2,13 @@
 
 mod events;
 mod layer;
+mod listener;
 mod pose;
 
 pub(crate) use events::Fired;
 pub use events::{events_json, inputs_json};
 use layer::LayerRun;
+pub use listener::PointerKind;
 
 use crate::RuntimeError;
 use crate::model::artboard::ArtboardDef;
@@ -70,6 +72,10 @@ pub(crate) struct StateMachineRun {
     /// Slots at the start of an advance, kept to avoid per-frame allocation.
     old_floats: Vec<f32>,
     old_colors: Vec<u32>,
+    /// Waiting for the next advance (artboard space), at most `MAX_POINTER_EVENTS`.
+    pointers: Vec<(PointerKind, [f32; 2])>,
+    /// Per listener: the pointer was over its target at the last event.
+    hovered: Vec<bool>,
 }
 
 impl StateMachineRun {
@@ -81,12 +87,15 @@ impl StateMachineRun {
             layers: sm.layers.iter().map(|l| LayerRun::new(l, board)).collect(),
             old_floats: Vec::new(),
             old_colors: Vec::new(),
+            pointers: Vec::new(),
+            hovered: vec![false; sm.listeners.len()],
         }
     }
 
-    /// One engine step (Call 3); `dt` that is not finite or is negative
-    /// counts as 0. Queues its events (Call 7) into `events`, capped at
-    /// `MAX_EVENTS`. Returns true iff a float or color slot changed value.
+    /// One engine step (Call 3) after `apply_pointers` (step 1); `dt` that
+    /// is not finite or is negative counts as 0. Queues its events (Call 7)
+    /// into `events`, capped at `MAX_EVENTS`. Returns true iff a float or
+    /// color slot changed value.
     pub fn advance(
         &mut self,
         board: &ArtboardDef,
@@ -97,7 +106,6 @@ impl StateMachineRun {
         file_events: &[EventDef],
     ) -> bool {
         let dt = if dt.is_finite() && dt > 0.0 { dt } else { 0.0 };
-        // Step 1, queued pointer events, comes with Task 6.
         self.old_floats.clear();
         self.old_floats.extend_from_slice(floats);
         self.old_colors.clear();

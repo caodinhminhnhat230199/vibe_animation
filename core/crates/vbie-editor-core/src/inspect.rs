@@ -1,6 +1,5 @@
 //! The `shape`, `path` and `snapTargets` queries (Call 11, Contracts).
 
-use crate::geom::path_aabb;
 use crate::measure::top_boxes;
 use crate::props::posed_json;
 use crate::query::{board_box, chain, first_artboard, value_json};
@@ -10,6 +9,7 @@ use serde_json::{Map, Value as Json, json};
 use std::collections::HashSet;
 use vbie_draw::Mat2D;
 use vbie_format::Object;
+use vbie_runtime::hit::path_aabb;
 use vbie_runtime::{Instance, NodeView};
 use vbie_schema::{prop_def, props as p, type_def, types as t};
 

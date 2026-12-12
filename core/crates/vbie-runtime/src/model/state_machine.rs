@@ -84,11 +84,8 @@ pub(crate) enum ConditionDef {
 pub(crate) struct ListenerDef {
     /// The target node id, then its descendants (depth-first, file order);
     /// empty = disabled.
-    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 6"))]
     pub nodes: Vec<u32>,
-    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 6"))]
     pub event: ListenerEvent,
-    #[cfg_attr(not(test), expect(dead_code, reason = "read from Task 6"))]
     pub actions: Vec<ActionDef>,
 }
 
