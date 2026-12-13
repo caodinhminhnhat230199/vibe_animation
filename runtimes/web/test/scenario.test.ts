@@ -93,7 +93,9 @@ describe.skipIf(!built)('scenario', () => {
   it.each(names)('scenario_matches_rust_goldens %s', async (name) => {
     const frames = run(await wasm(), name, scenario(name));
     const dir = new URL(`golden-scenario/${name}/`, fixtures);
-    expect(readdirSync(dir).filter((f) => f.endsWith('.bin'))).toHaveLength(frames.length);
+    // Exactly NN.{bin,png,txt} per frame, like the Rust runner: no stale or missing golden.
+    const files = frames.flatMap((_, i) => ['bin', 'png', 'txt'].map((x) => `${String(i).padStart(2, '0')}.${x}`));
+    expect(readdirSync(dir).sort()).toEqual(files.sort());
     frames.forEach((bytes, i) => {
       const nn = String(i).padStart(2, '0');
       expect(debugDump(decode(bytes)), `${name}/${nn}.txt`).toBe(readFileSync(new URL(`${nn}.txt`, dir), 'utf8'));

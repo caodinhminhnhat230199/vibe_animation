@@ -68,6 +68,36 @@ describe('useVbie', () => {
     ]);
   });
 
+  it('queued_sets_collapse_by_name_and_a_reset_drops_earlier_inputs', async () => {
+    const resolve = deferCreate();
+    render(
+      <App
+        onMount={(vbie) => {
+          vbie.fireTrigger('lost'); // dropped by the reset below
+          vbie.setBool('hover', true);
+          vbie.pause(); // play state is not an input: survives the reset
+          vbie.reset();
+          vbie.setNumber('level', 1);
+          vbie.setBool('hover', true);
+          vbie.fireTrigger('go');
+          vbie.setNumber('level', 2); // keeps the place of the first `level`
+          vbie.setBool('level', false); // another kind: its own entry
+          vbie.setBool('hover', false);
+        }}
+      />,
+    );
+    const p = fakePlayer();
+    await resolve(p);
+    expect(p.calls).toEqual([
+      ['pause'],
+      ['reset'],
+      ['setNumber', 'level', 2],
+      ['setBool', 'hover', false],
+      ['fireTrigger', 'go'],
+      ['setBool', 'level', false],
+    ]);
+  });
+
   it('a_new_src_drops_the_queue', async () => {
     const resolve = deferCreate();
     const { rerender } = render(<App src="a.json" />);

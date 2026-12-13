@@ -23,28 +23,39 @@ export interface VbiePlayerProps extends Omit<CanvasHTMLAttributes<HTMLCanvasEle
 
 type Call = (p: WebPlayer) => void;
 
+/** Queue key of play/pause: the last one wins. */
+const PLAYING = Symbol('playing');
+
 export const VbiePlayer = forwardRef<VbieHandle, VbiePlayerProps>(function VbiePlayer(
   { src, artboard, stateMachine, fit, onEvent, ...canvasProps },
   ref,
 ) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const player = useRef<WebPlayer>();
-  // Calls made before the player exists, replayed in order. undefined while no effect is live
-  // (unmounted, between a cleanup and the next effect, or create failed): calls are dropped.
-  const queue = useRef<Call[] | undefined>([]);
+  // Calls made before the player exists, replayed in insertion order. Like Flutter, sets keep only
+  // the last value per (kind, name) at the place of the first, play/pause the last one, and a reset
+  // drops the inputs queued before it. undefined while no effect is live (unmounted, between a
+  // cleanup and the next effect, or create failed): calls are dropped.
+  const queue = useRef<Map<unknown, Call> | undefined>(new Map());
   const onEventRef = useRef(onEvent);
   useInsertionEffect(() => {
     onEventRef.current = onEvent; // read at delivery, so a new handler applies without recreating the player
   });
 
   useImperativeHandle(ref, () => {
-    const run = (call: Call) => (player.current ? call(player.current) : void queue.current?.push(call));
+    // A fresh object key never collapses (triggers, reset).
+    const run = (call: Call, key: unknown = {}) =>
+      player.current ? call(player.current) : void queue.current?.set(key, call);
     return {
-      play: () => run((p) => p.play()),
-      pause: () => run((p) => p.pause()),
-      reset: () => run((p) => p.reset()),
-      setBool: (name, value) => run((p) => p.setBool(name, value)),
-      setNumber: (name, value) => run((p) => p.setNumber(name, value)),
+      play: () => run((p) => p.play(), PLAYING),
+      pause: () => run((p) => p.pause(), PLAYING),
+      reset: () => {
+        const q = player.current ? undefined : queue.current;
+        for (const key of q?.keys() ?? []) if (key !== PLAYING) q?.delete(key);
+        run((p) => p.reset());
+      },
+      setBool: (name, value) => run((p) => p.setBool(name, value), `bool ${name}`),
+      setNumber: (name, value) => run((p) => p.setNumber(name, value), `number ${name}`),
       fireTrigger: (name) => run((p) => p.fireTrigger(name)),
       getBool: (name) => player.current?.getBool(name),
       getNumber: (name) => player.current?.getNumber(name),
@@ -56,13 +67,13 @@ export const VbiePlayer = forwardRef<VbieHandle, VbiePlayerProps>(function VbieP
     const canvas = canvasRef.current;
     if (!canvas) return;
     let cancelled = false;
-    queue.current ??= []; // keeps mount-time calls; a recreated player starts empty (cleanup cleared it)
+    queue.current ??= new Map(); // keeps mount-time calls; a recreated player starts empty (cleanup cleared it)
     WebPlayer.create({ canvas, src, artboard, stateMachine, fit }).then(
       (p) => {
         if (cancelled) return p.destroy();
         player.current = p;
         p.on('event', (e) => onEventRef.current?.(e));
-        const calls = queue.current ?? [];
+        const calls = [...(queue.current?.values() ?? [])];
         queue.current = undefined;
         for (const call of calls) call(p);
       },

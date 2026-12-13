@@ -147,7 +147,9 @@ export class VbiePlayer {
   }
 
   setNumber(name: string, value: number): void {
-    if (!this.destroyed) this.known(name, this.instance.set_number(name, value));
+    if (this.destroyed) return;
+    if (Number.isFinite(value)) this.known(name, this.instance.set_number(name, value));
+    else this.warnOnce(`\0nonfinite ${name}`, `vbie: setNumber("${name}") ignores a non-finite value (${value})`);
   }
 
   fireTrigger(name: string): void {
@@ -179,9 +181,13 @@ export class VbiePlayer {
   }
 
   private known(name: string, ok: boolean): void {
-    if (ok || this.warned.has(name)) return;
-    this.warned.add(name);
-    console.warn(`vbie: unknown input "${name}"`);
+    if (!ok) this.warnOnce(name, `vbie: unknown input "${name}"`);
+  }
+
+  private warnOnce(key: string, message: string): void {
+    if (this.warned.has(key)) return;
+    this.warned.add(key);
+    console.warn(message);
   }
 
   private sync(): void {

@@ -307,6 +307,18 @@ describe('VbiePlayer inputs', () => {
     warn.mockRestore();
   });
 
+  it('a_non_finite_number_warns_once_as_such', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const p = await make();
+    p.setNumber('level', NaN);
+    p.setNumber('level', Infinity);
+    expect(h.calls.filter((c) => c[0] === 'set_number')).toEqual([]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith('vbie: setNumber("level") ignores a non-finite value (NaN)');
+    p.destroy();
+    warn.mockRestore();
+  });
+
   it('reset_redraws_a_paused_player', async () => {
     const p = await make();
     h.ticks[0](0.016);
