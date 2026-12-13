@@ -66,7 +66,7 @@ Building never fails on a valid document; an invalid reference disables only its
   - Why: blending from the current value is frame-rate dependent, like the mix above.
 - A state-machine instance marks every path any animation of the artboard reads as dynamic in its `PathCache` (which animation plays is decided at run time, so the cache cannot know it up front).
 
-**Events (Call 7).** `Instance::drain_events()` returns and clears the queue (`Event { name, payload }`).
+**Events (Call 7).** `Instance::drain_events()` returns and clears the queue (`Event { name, payload }`, both `Arc<str>` shared with the file, so queueing never copies a string).
 
 - An EventKey fires when the playhead passes it: forward `from < t ≤ to`, backward `to ≤ t < from`, a loop wrap passes `d` then 0, and a `seek` makes the start inclusive. Each key fires at most once per advance (a `dt` longer than a cycle fires each key once). Every animation a state advances fires its keys (both blend neighbours, all blend animations); a mix source does not (a fading-out state must not fire its events again). Without a state machine, the first animation's keys fire too (an app can listen to a plain animation).
 - **Order** within one advance: listener events (step 1); then per layer in file order: the transition's StateEvents (source exit, then target enter), then EventKeys, animation by animation in player order (Blend1D by value), playhead order within an animation, ties in file order.
@@ -76,7 +76,11 @@ Building never fails on a valid document; an invalid reference disables only its
 
 ### Inputs (Call 4)
 
-`set_bool` / `set_number` / `fire_trigger` write at once (the getters see it; transitions see it at the next advance, so every input change goes through the same deterministic step). Unknown name, wrong kind, non-finite number or no state machine → `false`, no change (a host typo or a stale name must never break playback; the wrapper warning surfaces it). Duplicate names: the first input in file order wins (deterministic on every runtime; names stay plain strings, with no uniqueness rule the format would have to enforce). Wrappers warn once per unknown name and never throw.
+`set_bool` / `set_number` / `fire_trigger` write at once (the getters see it; transitions see it at the next advance, so every input change goes through the same deterministic step). Unknown name, wrong kind, non-finite number or no state machine → `false`, no change (a host typo or a stale name must never break playback; the wrapper warning surfaces it). Duplicate names: the first input in file order wins (deterministic on every runtime; names stay plain strings, with no uniqueness rule the format would have to enforce). Wrappers never throw on a bad name or value.
+
+- **Warning policy per runtime:** web warns with `console.warn` once per unknown name per player, in every build (React goes through it, so a recreated player warns again); Flutter `debugPrint`s once per name per controller, in debug mode only (a controller outlives reloads).
+  - Why: the spec asks for "a debug warning". Flutter has a debug mode to key it on; a web bundle has no standard one, and a silent typo costs more than one console line.
+- **Non-finite `setNumber`** (NaN, ±infinity) is a no-op with its own warning, `setNumber("<name>") ignores a non-finite value (<value>)`, under the same policy; Flutter does not queue it. Why: reporting it as an unknown input sent authors to the wrong cause.
 
 ### Pointer and hit testing (Calls 8, 9 and 11)
 
@@ -100,11 +104,13 @@ Building never fails on a valid document; an invalid reference disables only its
 ### Platform API (Call 10)
 
 - **Rust:** `set_bool`, `set_number`, `fire_trigger`, `get_bool`, `get_number`, `inputs`, `drain_events`, `pointer`, `reset` on `Instance`; `events_json` / `inputs_json` encode compact JSON for the bindings.
-- **C ABI:** `vbie_set_bool`, `vbie_set_number`, `vbie_fire_trigger`, `vbie_get_bool`, `vbie_get_number`, `vbie_inputs`, `vbie_events` (drains), `vbie_pointer`, `vbie_reset`; strings are nullable NUL-terminated UTF-8 and every function catches panics. **WASM:** the same names on `WasmInstance`.
+  - `current_states()`: per layer in file order, the object id of its current state (an ExitState included), `None` for an inert layer; empty without a state machine. Why: P3b's Preview highlights the active state, and the runtime is the only place that knows it.
+  - `seek` returns `false` on a state-machine instance (use `reset`). Why: a seek rebuilt the path cache for one animation, which broke the "every animation is dynamic" marking, while `advance` kept driving the machine.
+- **C ABI:** `vbie_set_bool`, `vbie_set_number`, `vbie_fire_trigger`, `vbie_get_bool`, `vbie_get_number`, `vbie_inputs`, `vbie_events` (drains), `vbie_pointer`, `vbie_reset`; strings are nullable NUL-terminated UTF-8 and every function catches panics. `vbie_pointer` refuses a kind above 3 and a non-finite point. The getters write `*out_value` with `write_unaligned` (any alignment) and may run beside other reads, but never beside a mutating call on the same instance. **WASM:** the same names on `WasmInstance`; its constructor throws a `JsError` for an unknown artboard or state machine.
 - **Web (`@vbie/web`):** `setBool`, `setNumber`, `fireTrigger`, `getBool`, `getNumber`, `inputs`, `pointer`, `play`, `pause`, `reset`, `on('event', cb)` (returns an unsubscribe). **React:** `stateMachine` and `onEvent` props, a ref handle and `useVbie()`. **Flutter:** `VbieController` methods and `VbieView.stateMachine` / `onEvent`. `getBool` / `getNumber` are additions to the spec.
 - **Listener error isolation:** a throwing event listener never stops delivery or the ticker. Web rethrows it asynchronously (`queueMicrotask`) and keeps delivering; Flutter reports it with `FlutterError.reportError` and keeps delivering. A web listener unsubscribed during delivery is not called for the remaining events; a player destroyed by its own listener stops delivering.
   - Why: an app's `onEvent` that throws (or navigates away) must not freeze every animation on the page.
-- **Queue rules:** React and Flutter queue `setBool` / `setNumber` / `fireTrigger` / `reset` made before the file has loaded and apply them in order once it has (getters return `undefined` / `null`, `inputs` is empty until then). Flutter also: queued sets collapse by (kind, name) keeping the last value at the place of the first, a queued `reset` drops what was queued before it, a reload detaches the controller first so calls queue for the new file, and a failed reload re-attaches the old file.
+- **Queue rules:** React and Flutter queue `setBool` / `setNumber` / `fireTrigger` / `reset` made before the file has loaded and apply them in order once it has (getters return `undefined` / `null`, `inputs` is empty until then). On both, queued sets collapse by (kind, name) keeping the last value at the place of the first, triggers queue as made, and a queued `reset` drops the inputs queued before it. React also queues `play` / `pause` (the last one wins; a reset keeps it, since Flutter's play state is not queued at all). Flutter also: a reload detaches the controller first so calls queue for the new file, and a failed reload re-attaches the old file.
   - Why: apps set inputs in `initState` / a mount effect, before the asynchronous load finishes; collapsing bounds the queue.
 
 ### Budgets (untrusted input)
@@ -116,9 +122,12 @@ Building never fails on a valid document; an invalid reference disables only its
 | Listener target node ids, all listeners of a file | 2^20 | later listeners are disabled (hostile files only) |
 | Transitions per layer per advance | 1 | the next advance continues |
 | `MAX_EVENTS` queued | 64 | later events dropped until drained |
+| `MAX_EVENT_NAME` / `MAX_EVENT_PAYLOAD`, UTF-8 bytes per Event | 1 KiB / 64 KiB | the Event is dropped at build with every EventKey, StateEvent and action on it; counted by `File::rejected_events`, warned by `vbie validate` |
 | `MAX_POINTER_EVENTS` queued (moves coalesce) | 32 | `pointer` returns `false` |
 
 Why: file bytes, input names, pointer coordinates and `dt` are untrusted. These bound memory and per-advance time (review measured a hostile 256 listeners × 4097-node group × 32 events at 267 ms per advance: slow but bounded), and no panic path is reachable from them.
+
+- The event string caps exist because the format caps only the file size: a 2 MiB payload keyed 64 times filled the queue with 128 MiB and one drain with an 805 MB JSON string, every frame, and an allocation failure aborts the host (no `catch_unwind` catches it). With the caps and shared strings, one drain is at most 64 × 6 × 65 KiB ≈ 25 MB of JSON (every byte a control character, escaped as `\u00XX`), and the queue holds no copies.
 
 ### Conformance (Calls 12 and 13)
 
@@ -138,10 +147,11 @@ Why: file bytes, input names, pointer coordinates and `dt` are untrusted. These 
 - A listener target is a whole node subtree; the listener node budget is a flat cap (store subtrees as node ranges if real files hit it).
 - The event queue drops past 64 until drained; hosts that never drain lose events.
 - A pen gets Up then Leave on lift, so its hover may flicker between strokes.
-- Flutter's pre-load queue collapses sets by (kind, name); React's does not yet.
-- `setNumber` with a non-finite value warns like an unknown name.
+- A trigger fired while a non-interruptible mix runs is dropped: triggers live one advance, and the layer skips evaluation until the mix ends. In the button, the Any → Success transition is non-interruptible for 0.15 s. Use a bool input for a request that must survive a running mix.
 
 ### Deferred
 
 - P3b: state machine editing in the editor. P3c: masks (not skippable; appended to this ADR).
-- Final P3a fix wave: TS/Dart scenario runners assert the exact frame file set as Rust does; `golden_img` view parsing via `serde_json`; FFI getter safety docs; React queue parity; a distinct warning for a non-finite `setNumber`; `VbiePlayer.pointer()` while paused (parity with Flutter); the timing-flaky editor-core SVG bomb test.
+- `VbiePlayer.pointer()` (the public web method) is not gated by pause; the forwarding path is. Gate it like Flutter if a host forwards its own pointers to a paused player.
+- `current_states()` is not exposed by `vbie-editor-wasm` yet; P3b's Preview adds it with the state-machine preview instance.
+- cbindgen still logs `Skip vbie-ffi::EMPTY - (not pub)` despite `[export] exclude`; the header is unaffected.

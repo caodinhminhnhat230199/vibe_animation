@@ -30,6 +30,8 @@ jobs:
       - run: cargo llvm-cov --package vbie-schema --package vbie-draw --package vbie-format --package vbie-runtime --package vbie-raster --package vbie-editor-core --fail-under-lines 90
       - name: Editor core coverage on its own
         run: cargo llvm-cov -p vbie-editor-core --fail-under-lines 90
+      - name: Runtime coverage on its own
+        run: cargo llvm-cov -p vbie-runtime --fail-under-lines 90
       - run: cargo install cbindgen --version 0.29.4 --locked
       - name: Header is up to date
         run: |
