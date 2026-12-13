@@ -1,5 +1,7 @@
 # How work is done in vbie
 
+The binding rules are in `/RULES.md`. This file explains the loop in more detail.
+
 Every phase so far (P0 to P3a) used the same loop. Agents write the code and agents review it; no human reviews each change, so the gates and the review step carry the quality.
 
 ## The loop

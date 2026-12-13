@@ -2,7 +2,7 @@
 
 Cross-platform animation system (in the spirit of Rive). One shared Rust core computes animation and emits a binary draw list; the Web and Flutter runtimes replay it on their canvas. Status: P3a done: state machine engine and runtimes (ADR-0007). Before it, P2 done: editor (ADR-0006). Next: P3b (state machine editor).
 
-Read the ADRs in `docs/adr/` before changing the design.
+**Every agent must follow `RULES.md` first** (hard limits, quality bar, workflow, how to talk to the owner). Then read `docs/HANDOFF.md` for the current state, and the ADRs in `docs/adr/` before changing the design.
 
 ## Repo map
 

@@ -62,6 +62,7 @@ Try it:
 
 ## How to continue (P3b)
 
+0. Read `RULES.md`; it binds every agent.
 1. Read `docs/process/README.md`; it describes the loop every phase used. Then read `editor/AGENTS.md` (interaction rules), ADR-0006 and ADR-0007.
 2. The P3b plan is split into briefs in `.sdd/2026-12-13-vbie-p3b-editor/`, which is git-ignored and exists on this machine. If it is missing, re-split the plan as described in the process README. Its `progress.md` holds the rulings already accepted for P3b.
 3. Do the tasks in order, 1 → 12. For each task:
