@@ -78,7 +78,27 @@ void main() {
 
   for (final (dir, t) in cases) {
     test('$dir $t matches the reference', () async {
-      final (beyond, ok) = await compare(dir, t);
+      final (beyond, ok) = await compareGolden(dir, t);
+      expect(ok, isTrue, reason: '$beyond pixels beyond');
+    });
+  }
+
+  final goldenScenario = Directory('${fixtures.path}/golden-scenario');
+  final frames = [
+    for (final d in goldenScenario.listSync().whereType<Directory>())
+      for (final f in d.listSync().whereType<File>().where((f) => f.path.endsWith('.png')))
+        (
+          d.uri.pathSegments.where((s) => s.isNotEmpty).last,
+          f.uri.pathSegments.last.replaceAll('.png', ''),
+        ),
+  ]..sort((a, b) => '${a.$1}/${a.$2}'.compareTo('${b.$1}/${b.$2}'));
+
+  test('has the button frames', () => expect(frames.where((f) => f.$1 == 'button'), hasLength(11)));
+
+  for (final (name, nn) in frames) {
+    test('scenario_images_match $name/$nn', () async {
+      final dir = '${goldenScenario.path}/$name';
+      final (beyond, ok) = await compare('$dir/$nn.bin', '$dir/$nn.png', name);
       expect(ok, isTrue, reason: '$beyond pixels beyond');
     });
   }
@@ -86,14 +106,18 @@ void main() {
   test('a missing image fails the images tolerance', () async {
     // Every IMAGE dropped, then only IMAGE 2 (the 40 x 40 JPEG, the smallest).
     for (final id in [null, 2]) {
-      final (_, ok) = await compare('images', 't0000', (b) => withoutImages(b, 'images/t0000', id));
+      final (_, ok) = await compareGolden(
+        'images',
+        't0000',
+        (b) => withoutImages(b, 'images/t0000', id),
+      );
       expect(ok, isFalse, reason: '$id');
     }
   });
 
   test('a missing stroke fails the loading-success tolerance', () async {
     // t0000 draws only the short spinner arc (one STROKE); a blank frame must not pass.
-    final (_, ok) = await compare(
+    final (_, ok) = await compareGolden(
       'loading-success',
       't0000',
       (b) => withoutStrokes(b, 'loading-success/t0000'),
@@ -102,16 +126,19 @@ void main() {
   });
 }
 
-/// Replays `golden/<dir>/<t>.bin` (through [mutate]) per the render protocol and compares
-/// it with its image golden: (pixels beyond, passes).
-Future<(int, bool)> compare(String dir, String t, [Uint8List Function(Uint8List)? mutate]) async {
-  final codec = await instantiateImageCodec(
-    File('${goldenImg.path}/$dir/$t.png').readAsBytesSync(),
-  );
+/// Replays the draw list [bin] (through [mutate]) per the render protocol and compares it
+/// with the image [png], tolerance key [key]: (pixels beyond, passes).
+Future<(int, bool)> compare(
+  String bin,
+  String png,
+  String key, [
+  Uint8List Function(Uint8List)? mutate,
+]) async {
+  final codec = await instantiateImageCodec(File(png).readAsBytesSync());
   final (want, w, h) = await rgba((await codec.getNextFrame()).image);
   codec.dispose();
 
-  var list = File('${fixtures.path}/golden/$dir/$t.bin').readAsBytesSync();
+  var list = File(bin).readAsBytesSync();
   if (mutate != null) list = mutate(list);
   final paths = PathCache();
   final images = VbieImageCache();
@@ -121,7 +148,7 @@ Future<(int, bool)> compare(String dir, String t, [Uint8List Function(Uint8List)
   replay(Canvas(recorder), list, paths, images);
   final (got, _, _) = await rgba(await recorder.endRecording().toImage(w, h));
 
-  final tol = tolerance(dir);
+  final tol = tolerance(key);
   final beyond = countBeyond(got, want, tol.maxChannelDiff);
   return (beyond, passes(beyond, w, h, tol));
 }
@@ -172,6 +199,10 @@ Uint8List withoutStrokes(Uint8List list, String name) {
   }
   return out;
 }
+
+/// `golden/<dir>/<t>.bin` against `golden-img/<dir>/<t>.png`, tolerance key [dir].
+Future<(int, bool)> compareGolden(String dir, String t, [Uint8List Function(Uint8List)? mutate]) =>
+    compare('${fixtures.path}/golden/$dir/$t.bin', '${goldenImg.path}/$dir/$t.png', dir, mutate);
 
 int _indexOf(Uint8List hay, Uint8List needle) {
   outer:

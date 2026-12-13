@@ -48,13 +48,13 @@ const cases = readdirSync(goldenImg, { withFileTypes: true })
       .map((f) => [e.name, f.slice(0, -4)] as const),
   );
 
-/** Replays `golden/<dir>/<t>.bin` (filtered by `keep`) per the render protocol and compares it with its image golden. */
-async function compare(dir: string, t: string, keep: (c: Command) => boolean = () => true) {
-  const golden = await loadImage(readFileSync(new URL(`${dir}/${t}.png`, goldenImg)));
+/** Replays the draw list `bin` (filtered by `keep`) per the render protocol and compares it with the image `png`, tolerance key `key`. */
+async function compare(bin: URL, png: URL, key: string, keep: (c: Command) => boolean = () => true) {
+  const golden = await loadImage(readFileSync(png));
   const { width, height } = golden;
   const canvas = createCanvas(width, height);
   const ctx = canvas.getContext('2d');
-  const cmds = decode(new Uint8Array(readFileSync(new URL(`golden/${dir}/${t}.bin`, fixtures)))).filter(keep);
+  const cmds = decode(new Uint8Array(readFileSync(bin))).filter(keep);
   const replayer = new Replayer(host);
   const rctx = ctx as unknown as Ctx2D;
   replayer.replay(rctx, cmds); // defines paths, starts image decodes
@@ -67,10 +67,14 @@ async function compare(dir: string, t: string, keep: (c: Command) => boolean = (
   ref.drawImage(golden, 0, 0);
   const want = ref.getImageData(0, 0, width, height).data;
 
-  const tol = tolerance(dir);
+  const tol = tolerance(key);
   const beyond = countBeyond(got, want, tol.maxChannelDiff);
   return { beyond, ok: passes(beyond, width, height, tol), png: () => canvas.toBuffer('image/png') };
 }
+
+/** `golden/<dir>/<t>.bin` against `golden-img/<dir>/<t>.png`, tolerance key `<dir>`. */
+const compareGolden = (dir: string, t: string, keep?: (c: Command) => boolean) =>
+  compare(new URL(`golden/${dir}/${t}.bin`, fixtures), new URL(`${dir}/${t}.png`, goldenImg), dir, keep);
 
 describe('conformance', () => {
   it('has_48_cases_and_valid_override_keys', () => {
@@ -80,7 +84,7 @@ describe('conformance', () => {
   });
 
   it.each(cases)('%s %s matches the reference', async (dir, t) => {
-    const { beyond, ok, png } = await compare(dir, t);
+    const { beyond, ok, png } = await compareGolden(dir, t);
     if (!ok) {
       const out = new URL('../test-output/', import.meta.url);
       mkdirSync(out, { recursive: true });
@@ -92,12 +96,31 @@ describe('conformance', () => {
   it('a_missing_image_fails_the_images_tolerance', async () => {
     const without = (id?: number) => (c: Command) => !(c.op === 'image' && (id === undefined || c.id === id));
     // Every IMAGE dropped, then only IMAGE 2 (the 40 x 40 JPEG, the smallest).
-    for (const id of [undefined, 2]) expect((await compare('images', 't0000', without(id))).ok, `${id}`).toBe(false);
+    for (const id of [undefined, 2]) expect((await compareGolden('images', 't0000', without(id))).ok, `${id}`).toBe(false);
   });
 
   it('a_missing_stroke_fails_the_loading_success_tolerance', async () => {
     // t0000 draws only the short spinner arc (one STROKE); a blank frame must not pass.
-    expect((await compare('loading-success', 't0000', (c) => c.op !== 'stroke')).ok).toBe(false);
+    expect((await compareGolden('loading-success', 't0000', (c) => c.op !== 'stroke')).ok).toBe(false);
+  });
+});
+
+describe('scenario conformance', () => {
+  const goldenScenario = new URL('golden-scenario/', fixtures);
+  const frames = readdirSync(goldenScenario, { withFileTypes: true })
+    .filter((e) => e.isDirectory())
+    .flatMap((e) =>
+      readdirSync(new URL(`${e.name}/`, goldenScenario))
+        .filter((f) => f.endsWith('.png'))
+        .map((f) => [e.name, f.slice(0, -4)] as const),
+    );
+
+  it('has_the_button_frames', () => expect(frames.filter(([n]) => n === 'button')).toHaveLength(11));
+
+  it.each(frames)('scenario_images_match %s/%s', async (name, nn) => {
+    const dir = new URL(`${name}/`, goldenScenario);
+    const { beyond, ok } = await compare(new URL(`${nn}.bin`, dir), new URL(`${nn}.png`, dir), name);
+    expect(ok, `${beyond} pixels beyond`).toBe(true);
   });
 });
 
