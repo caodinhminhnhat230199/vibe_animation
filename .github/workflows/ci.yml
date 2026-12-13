@@ -39,6 +39,8 @@ jobs:
         run: ../scripts/check-ffi-keepalive.sh
       - name: A pre-P3 CLI still plays the button's first animation
         run: ../scripts/check-forward-compat.sh
+      - name: The forward-compat check fails on a CLI that draws nothing
+        run: if OLD_CLI=/usr/bin/true ../scripts/check-forward-compat.sh; then exit 1; fi
 
   web:
     runs-on: ubuntu-latest

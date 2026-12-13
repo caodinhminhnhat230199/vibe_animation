@@ -1,18 +1,23 @@
 #!/usr/bin/env bash
 # Forward compatibility (P3a Call 13): builds vbie-cli from <rev> (default 573fa0f, the
 # last commit before P3) in a temp dir with its own target dir, then checks that it
-# validates fixtures/button.vbie{,.json} and dumps the same first-animation frames as
-# today's CLI. Usage: scripts/check-forward-compat.sh [rev]
+# validates fixtures/button.vbie{,.json} and that its `dump` at t = 0, 0.25, 0.5, 1
+# (200x200, no state machine) equals today's CLI's.
+# Usage: scripts/check-forward-compat.sh [rev]. OLD_CLI=<path> skips the old build and
+# uses that binary instead (CI runs OLD_CLI=/usr/bin/true to see the check fail).
 set -euo pipefail
-rev=${1:-573fa0f}
+rev=${1:-573fa0f64497051ee8684dd813a21fea26f52dcd}
 root=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-git -C "$root" archive "$rev" core rust-toolchain.toml spec | tar -x -C "$tmp"
-(cd "$tmp/core" && cargo build -q --release --locked -p vbie-cli --target-dir "$tmp/target")
+old=${OLD_CLI:-}
+if [ -z "$old" ]; then
+  git -C "$root" archive "$rev" core rust-toolchain.toml spec | tar -x -C "$tmp"
+  (cd "$tmp/core" && cargo build -q --release --locked -p vbie-cli --target-dir "$tmp/target")
+  old=$tmp/target/release/vbie
+fi
 (cd "$root/core" && cargo build -q --release --locked -p vbie-cli --target-dir "$tmp/now")
-old=$tmp/target/release/vbie
 now=$tmp/now/release/vbie
 
 for f in "$root/fixtures/button.vbie" "$root/fixtures/button.vbie.json"; do
@@ -22,7 +27,7 @@ for f in "$root/fixtures/button.vbie" "$root/fixtures/button.vbie.json"; do
     got=$("$old" dump "$f" --time "$t" --size 200x200)
     if [ -z "$want" ] || [ "$got" != "$want" ]; then
       diff <(echo "$want") <(echo "$got") >&2 || true
-      echo "error: $(basename "$f") at t=$t draws differently on $rev" >&2
+      echo "error: $(basename "$f") at t=$t draws differently on ${OLD_CLI:-$rev}" >&2
       exit 1
     fi
   done

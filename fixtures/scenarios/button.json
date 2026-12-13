@@ -13,6 +13,7 @@
     { "actions": [{ "fireTrigger": "success" }], "advance": 0.2, "events": [] },
     { "advance": 0.25, "events": [{ "name": "success", "payload": "done" }] },
     { "actions": [{ "pointer": "leave" }], "advance": 0.2, "events": [] },
-    { "advance": 0.3, "events": [] }
+    { "advance": 0.3, "events": [] },
+    { "advance": 0.1, "events": [] }
   ]
 }

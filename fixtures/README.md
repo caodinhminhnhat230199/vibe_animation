@@ -29,7 +29,7 @@ VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-runtime --test scenario
 VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-raster --test golden_img
 ```
 
-`button.*` (idle / hover / pressed / success, events `press` and `success`) is version 1.1 with minRuntime 1.0: its first animation is `Idle`, so a pre-P3 runtime skips the state machine and still draws the idle button. `scripts/check-forward-compat.sh [rev=573fa0f]` builds that commit's CLI and checks it validates both button files and dumps the same frames as today's.
+`button.*` (idle / hover / pressed / success, events `press` and `success`) is version 1.1 with minRuntime 1.0, and its first animation is `Idle`. What is checked: `scripts/check-forward-compat.sh [rev]` (default 573fa0f, the last pre-P3 commit; `OLD_CLI=<path>` skips the build) builds that commit's `vbie` CLI, which must `validate` both button files (exit 0) and print the same `dump --time t --size 200x200` as today's CLI for t = 0, 0.25, 0.5, 1 (no state machine: the first animation). `forward_compat.rs` checks in Rust that removing every 400–499 object leaves those four dumps unchanged.
 
 `legacy/bounce-0.1.vbie.json` is the P0 format (migration test). `decode-errors.txt` and `debug-num-vectors.txt` are shared decoder and debug-text vectors; Rust is the oracle.
 
@@ -74,7 +74,7 @@ VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-raster --test golden_img
 
 Runner protocol, identical in Rust, TS and Dart: create the instance; `invalidate_paths()`; draw → frame `00`; drain → must equal `initialEvents`. Then for step `i` (1-based): apply its actions in order (an action that returns false fails the runner); `advance(step.advance)`; `invalidate_paths()`; draw → frame `i` (two digits); drain → must equal `step.events`. Every frame stands alone (it carries all path and image definitions), so `vbie-raster` renders it directly.
 
-Goldens: `golden-scenario/<name>/NN.{bin,txt,png}` (`button`: 10 frames). The `.bin`/`.txt` come from `cargo test -p vbie-runtime --test scenario`, the `.png` from `cargo test -p vbie-raster --test golden_img` (both with `VBIE_UPDATE_GOLDEN=1` to rewrite). The TS and Dart runners compare their live bytes with the `.bin` (byte equality) and replay the `.bin` against the `.png` with the conformance rule below, tolerance key `<name>`.
+Every `scenarios/*.json` is run; its `golden-scenario/<name>/` holds exactly `NN.{bin,txt,png}` per frame, rendered at the scenario's `view` size (keep `view` a flat object). Goldens: `golden-scenario/<name>/NN.{bin,txt,png}` (`button`: 11 frames; frame 10 stays idle only if the `exit` listener ran on `leave`). The `.bin`/`.txt` come from `cargo test -p vbie-runtime --test scenario`, the `.png` from `cargo test -p vbie-raster --test golden_img` (both with `VBIE_UPDATE_GOLDEN=1` to rewrite). The TS and Dart runners compare their live bytes with the `.bin` (byte equality) and replay the `.bin` against the `.png` with the conformance rule below, tolerance key `<name>`.
 
 ## Conformance rule
 

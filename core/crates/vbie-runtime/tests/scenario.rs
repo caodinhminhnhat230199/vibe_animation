@@ -12,8 +12,6 @@ use serde_json::Value;
 use vbie_draw::{Encoder, debug_dump, decode};
 use vbie_runtime::{Event, File, Fit, Instance, PointerKind, Viewport};
 
-const SCENARIOS: &[&str] = &["button"];
-
 fn fixtures() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures")
 }
@@ -43,7 +41,7 @@ fn act(inst: &mut Instance, a: &Value) -> bool {
     } else if let Some(name) = a.get("setBool").and_then(Value::as_str) {
         inst.set_bool(name, a["value"].as_bool().unwrap())
     } else if let Some(name) = a.get("setNumber").and_then(Value::as_str) {
-        inst.set_number(name, f("value"))
+        inst.set_number(name, a["value"].as_f64().unwrap() as f32)
     } else if let Some(name) = a.get("fireTrigger").and_then(Value::as_str) {
         inst.fire_trigger(name)
     } else {
@@ -106,13 +104,43 @@ fn run(name: &str) -> Vec<Vec<u8>> {
     out
 }
 
+/// The scenario names: every `fixtures/scenarios/*.json`, sorted.
+fn scenarios() -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(fixtures().join("scenarios"))
+        .unwrap()
+        .filter_map(|e| {
+            let name = e.unwrap().file_name().into_string().unwrap();
+            name.strip_suffix(".json").map(str::to_owned)
+        })
+        .collect();
+    names.sort();
+    names
+}
+
 #[test]
 fn scenarios_match_goldens() {
     let update = std::env::var_os("VBIE_UPDATE_GOLDEN").is_some_and(|v| v == "1");
-    for name in SCENARIOS {
+    let names = scenarios();
+    assert!(names.contains(&"button".to_owned()));
+    for name in &names {
         let frames = run(name);
-        assert_eq!(frames.len(), 10, "{name}");
         let dir = fixtures().join("golden-scenario").join(name);
+        if update {
+            // The PNGs are rewritten next by `vbie-raster`'s golden_img (fixtures/README.md).
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+        } else {
+            let mut files: Vec<String> = std::fs::read_dir(&dir)
+                .unwrap()
+                .map(|e| e.unwrap().file_name().into_string().unwrap())
+                .collect();
+            files.sort();
+            let mut want: Vec<String> = (0..frames.len())
+                .flat_map(|i| ["bin", "png", "txt"].map(|x| format!("{i:02}.{x}")))
+                .collect();
+            want.sort();
+            assert_eq!(files, want, "{name}: golden-scenario files");
+        }
         for (i, bytes) in frames.iter().enumerate() {
             let text = debug_dump(&decode(bytes).unwrap());
             let (bin, txt) = (
@@ -120,7 +148,6 @@ fn scenarios_match_goldens() {
                 dir.join(format!("{i:02}.txt")),
             );
             if update {
-                std::fs::create_dir_all(&dir).unwrap();
                 std::fs::write(&bin, bytes).unwrap();
                 std::fs::write(&txt, &text).unwrap();
             } else {

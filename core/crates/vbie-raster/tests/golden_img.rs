@@ -25,8 +25,6 @@ const SIZES: &[(&str, u32, u32)] = &[
     ("paint", 320, 320),
     ("shapes", 320, 320),
 ];
-/// Scenario dir and the view size its frames were drawn at.
-const SCENARIO_SIZES: &[(&str, u32, u32)] = &[("button", 200, 200)];
 const STEMS: [&str; 4] = ["t0000", "t0250", "t0500", "t1000"];
 
 fn fixtures() -> PathBuf {
@@ -77,9 +75,34 @@ fn images_match_goldens() {
     assert_eq!(dirs("golden-img"), want);
 }
 
+/// `"key": <number>` after `"view"` in a scenario's JSON text.
+// ponytail: a text scan keeps serde_json out of vbie-raster; scenario files are ours
+// and keep `view` flat (fixtures/README.md). Parse properly if that ever changes.
+fn view_size(json: &str, key: &str) -> u32 {
+    let view = &json[json.find("\"view\"").unwrap()..];
+    let rest = &view[view.find(&format!("\"{key}\"")).unwrap() + key.len() + 2..];
+    let rest = rest.trim_start().strip_prefix(':').unwrap().trim_start();
+    let end = rest.find(|c: char| !c.is_ascii_digit()).unwrap();
+    rest[..end].parse().unwrap()
+}
+
+/// Every `golden-scenario/<name>/NN.bin` rendered at its scenario's view size.
 #[test]
 fn scenario_images_match_goldens() {
-    for &(name, w, h) in SCENARIO_SIZES {
+    let mut names = BTreeSet::new();
+    for entry in std::fs::read_dir(fixtures().join("scenarios")).unwrap() {
+        let path = entry.unwrap().path();
+        let Some(name) = path
+            .file_name()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .strip_suffix(".json")
+        else {
+            continue;
+        };
+        let json = std::fs::read_to_string(&path).unwrap();
+        let (w, h) = (view_size(&json, "width"), view_size(&json, "height"));
         let dir = fixtures().join("golden-scenario").join(name);
         let mut frames: Vec<PathBuf> = std::fs::read_dir(&dir)
             .unwrap()
@@ -96,7 +119,8 @@ fn scenario_images_match_goldens() {
                 &bin.with_extension("png"),
             );
         }
+        names.insert(name.to_owned());
     }
-    let want: BTreeSet<String> = SCENARIO_SIZES.iter().map(|s| s.0.to_string()).collect();
-    assert_eq!(dirs("golden-scenario"), want);
+    assert!(names.contains("button"));
+    assert_eq!(dirs("golden-scenario"), names);
 }
