@@ -1,140 +1,19 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({
-  ticks: [] as ((dt: number) => void)[],
-  starts: 0,
-  stops: 0,
-  adds: 0,
-  freed: 0,
-  drawCalls: 0,
-  replays: [] as unknown[][],
-  decoded: undefined as undefined | (() => void),
-  cleared: 0,
-  decodeError: undefined as undefined | Error,
-  resized: [] as (() => void)[],
-  layoutReads: 0,
-  calls: [] as unknown[][],
-  events: [] as string[],
-  number: undefined as number | undefined,
-  inputsJson: '[]',
-  dom: new Map<string, (e: unknown) => void>(),
-}));
+import { canvas, h, size } from './player-harness';
 
-vi.mock('../src/bridge/wasm', () => ({
-  ensureWasm: async () => undefined,
-  WasmFile: { load: () => ({ free: () => h.freed++ }) },
-  drawListView: () => {
-    h.drawCalls++;
-    h.calls.push(['draw']);
-    return new Uint8Array();
-  },
-  WasmInstance: class {
-    advance(dt: number) {
-      h.calls.push(['advance', dt]);
-      return false;
-    }
-    events() {
-      h.calls.push(['events']);
-      return h.events.shift() ?? '[]';
-    }
-    pointer(...a: number[]) {
-      h.calls.push(['pointer', ...a]);
-      return true;
-    }
-    set_bool(name: string, value: boolean) {
-      h.calls.push(['set_bool', name, value]);
-      return name !== 'nope';
-    }
-    set_number(name: string, value: number) {
-      h.calls.push(['set_number', name, value]);
-      return name !== 'nope';
-    }
-    fire_trigger(name: string) {
-      h.calls.push(['fire_trigger', name]);
-      return name !== 'nope';
-    }
-    get_bool() {
-      return undefined;
-    }
-    get_number() {
-      return h.number;
-    }
-    inputs() {
-      return h.inputsJson;
-    }
-    reset() {
-      h.calls.push(['reset']);
-    }
-    free() {
-      h.freed++;
-    }
-  },
-}));
-vi.mock('../src/player/ticker', () => ({
-  sharedTicker: {
-    add: (tick: (dt: number) => void) => {
-      h.adds++;
-      h.starts++;
-      h.ticks.push(tick);
-      return () => h.stops++;
-    },
-  },
-}));
-vi.mock('../src/render/decode', () => {
-  class DecodeError extends Error {
-    commands = [{ op: 'save' }];
-  }
-  return {
-    DecodeError,
-    decode: () => {
-      if (h.decodeError) throw h.decodeError;
-      return [];
-    },
-  };
-});
-vi.mock('../src/render/replay', () => ({
-  Replayer: class {
-    constructor(_host: unknown, decoded: () => void) {
-      h.decoded = decoded;
-    }
-    replay(_ctx: unknown, cmds: unknown[]) {
-      h.replays.push(cmds);
-    }
-    clear() {
-      h.cleared++;
-    }
-  },
-}));
+vi.mock('../src/bridge/wasm', async () => (await import('./player-harness')).wasmMock);
+vi.mock('../src/player/ticker', async () => (await import('./player-harness')).tickerMock);
+vi.mock('../src/render/decode', async () => (await import('./player-harness')).decodeMock);
+vi.mock('../src/render/replay', async () => (await import('./player-harness')).replayMock);
 
 import { DecodeError } from '../src/render/decode';
 
 import { VbiePlayer } from '../src/api/player';
 
-let size = { w: 100, h: 50 };
-
-function canvas() {
-  const ctx = { setTransform() {}, clearRect() {} };
-  return {
-    getContext: () => ctx,
-    get clientWidth() {
-      h.layoutReads++;
-      return size.w;
-    },
-    get clientHeight() {
-      return size.h;
-    },
-    width: 0,
-    height: 0,
-    addEventListener: (type: string, fn: (e: unknown) => void) => h.dom.set(type, fn),
-    removeEventListener: (type: string, fn: (e: unknown) => void) => {
-      if (h.dom.get(type) === fn) h.dom.delete(type);
-    },
-  } as unknown as HTMLCanvasElement;
-}
-
 beforeEach(() => {
   Object.assign(h, { ticks: [], starts: 0, stops: 0, adds: 0, freed: 0, drawCalls: 0, replays: [], decoded: undefined, cleared: 0, decodeError: undefined, resized: [], layoutReads: 0, calls: [], events: [], number: undefined, inputsJson: '[]', dom: new Map() });
-  size = { w: 100, h: 50 };
+  Object.assign(size, { w: 100, h: 50 });
   vi.stubGlobal('window', { devicePixelRatio: 1 });
   vi.stubGlobal(
     'ResizeObserver',
@@ -148,6 +27,7 @@ beforeEach(() => {
   );
   vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} });
 });
+afterEach(() => vi.unstubAllGlobals());
 
 const make = () => VbiePlayer.create({ canvas: canvas(), bytes: new Uint8Array([1]) });
 
@@ -167,11 +47,11 @@ describe('VbiePlayer lifecycle', () => {
 
 describe('VbiePlayer zero-size canvas', () => {
   it('skips_draw_at_zero_size_and_draws_once_sized', async () => {
-    size = { w: 0, h: 50 };
+    Object.assign(size, { w: 0, h: 50 });
     const p = await make();
     h.ticks[0](0.016);
     expect(h.drawCalls).toBe(0);
-    size = { w: 100, h: 50 };
+    Object.assign(size, { w: 100, h: 50 });
     h.resized[0]();
     h.ticks[0](0.016);
     expect(h.drawCalls).toBe(1);
@@ -187,7 +67,7 @@ describe('VbiePlayer size', () => {
     const reads = h.layoutReads;
     for (let i = 0; i < 3; i++) h.ticks[0](0.016);
     expect(h.layoutReads).toBe(reads);
-    size = { w: 40, h: 20 };
+    Object.assign(size, { w: 40, h: 20 });
     h.resized[0]();
     h.ticks[0](0.016);
     expect(h.layoutReads).toBe(reads + 1);
@@ -242,13 +122,14 @@ describe('VbiePlayer destroyed mid-frame', () => {
 });
 
 const pointers = () => h.calls.filter((c) => c[0] === 'pointer');
-const fire = (type: string, e: object = {}) => h.dom.get(type)!({ type, offsetX: 0, offsetY: 0, pointerType: 'mouse', ...e });
+const fire = (type: string, e: object = {}) =>
+  h.dom.get(type)!({ type, offsetX: 0, offsetY: 0, pointerType: 'mouse', isPrimary: true, button: type === 'pointermove' ? -1 : 0, ...e });
 
 describe('VbiePlayer pointer forwarding', () => {
   it('forwards_dom_pointers_in_backing_store_pixels', async () => {
     vi.stubGlobal('window', { devicePixelRatio: 2 });
     const p = await make();
-    fire('pointermove', { offsetX: 25, offsetY: 10 }); // before the first render: size unknown
+    fire('pointermove', { offsetX: 25, offsetY: 10 }); // before the first draw: the backing store is still 0x0
     expect(pointers()).toEqual([]);
     h.ticks[0](0.016);
     fire('pointermove', { offsetX: 25, offsetY: 10 });
@@ -259,7 +140,7 @@ describe('VbiePlayer pointer forwarding', () => {
   it('sends_nothing_at_zero_size', async () => {
     const p = await make();
     h.ticks[0](0.016);
-    size = { w: 0, h: 50 };
+    Object.assign(size, { w: 0, h: 50 });
     h.resized[0]();
     fire('pointerdown', { offsetX: 5, offsetY: 5 });
     expect(pointers()).toEqual([]);
@@ -275,6 +156,44 @@ describe('VbiePlayer pointer forwarding', () => {
       ['pointer', 3, 4, 6],
     ]);
     p.destroy();
+  });
+
+  it('a_paused_player_drops_pointers_except_leave', async () => {
+    const p = await make();
+    h.ticks[0](0.016);
+    p.pause();
+    fire('pointerdown', { offsetX: 4, offsetY: 6 });
+    fire('pointermove', { offsetX: 4, offsetY: 6 });
+    fire('pointerup', { offsetX: 4, offsetY: 6, pointerType: 'touch' });
+    expect(pointers()).toEqual([['pointer', 3, 4, 6]]);
+    p.destroy();
+  });
+
+  it('forwards_only_the_primary_pointer_and_main_button', async () => {
+    const p = await make();
+    h.ticks[0](0.016);
+    fire('pointerdown', { button: 2 }); // right click
+    fire('pointerup', { button: 2 });
+    fire('pointerdown', { pointerType: 'touch', isPrimary: false }); // second finger
+    fire('pointermove', { pointerType: 'touch', isPrimary: false });
+    expect(pointers()).toEqual([]);
+    fire('pointermove', { offsetX: 1, offsetY: 2 }); // move has button -1
+    fire('pointerdown', { offsetX: 1, offsetY: 2 });
+    expect(pointers()).toEqual([
+      ['pointer', 2, 1, 2],
+      ['pointer', 0, 1, 2],
+    ]);
+    p.destroy();
+  });
+
+  it('sets_touch_action_only_if_unset', async () => {
+    const a = canvas();
+    const b = canvas({ touchAction: 'none' });
+    const pa = await VbiePlayer.create({ canvas: a, bytes: new Uint8Array([1]) });
+    const pb = await VbiePlayer.create({ canvas: b, bytes: new Uint8Array([1]) });
+    expect([a.style.touchAction, b.style.touchAction]).toEqual(['manipulation', 'none']);
+    pa.destroy();
+    pb.destroy();
   });
 
   it('destroy_removes_pointer_listeners', async () => {
@@ -320,7 +239,21 @@ describe('VbiePlayer events', () => {
     expect(thrown).toHaveLength(2);
     expect(thrown[0]).toThrow('boom');
     p.destroy();
-    vi.unstubAllGlobals();
+  });
+
+  it('a_listener_unsubscribed_during_delivery_is_skipped', async () => {
+    const p = await make();
+    const got: string[] = [];
+    let off = () => {};
+    p.on('event', (e) => {
+      got.push(`1${e.name}`);
+      off();
+    });
+    off = p.on('event', (e) => got.push(`2${e.name}`));
+    h.events.push('[{"name":"a","payload":""},{"name":"b","payload":""}]');
+    h.ticks[0](0.016);
+    expect(got).toEqual(['1a', '1b']);
+    p.destroy();
   });
 
   it('destroy_inside_an_event_listener_stops_delivery', async () => {

@@ -49,11 +49,15 @@ export class VbiePlayer {
   private listeners = new Set<(e: VbieEvent) => void>();
   private warned = new Set<string>();
   private onPointer = (e: PointerEvent) => {
+    if (!e.isPrimary || e.button > 0) return; // second finger, right/middle click (move has button -1)
     // offsetX/Y are CSS pixels; the core expects the backing-store pixels of the last draw.
     if (this.cssWidth === 0 || this.cssHeight === 0 || this.canvas.width === 0 || this.canvas.height === 0) return;
     const x = (e.offsetX * this.canvas.width) / this.cssWidth;
     const y = (e.offsetY * this.canvas.height) / this.cssHeight;
-    for (const k of pointerKinds(e.type, e.pointerType)) this.pointer(k, x, y);
+    for (const k of pointerKinds(e.type, e.pointerType)) {
+      if (!this.playing && k !== 'leave') continue; // a paused player only lets hover end
+      this.pointer(k, x, y);
+    }
   };
 
   private constructor(
@@ -77,6 +81,7 @@ export class VbiePlayer {
       this.sync();
     });
     this.visibleObs.observe(canvas);
+    canvas.style.touchAction ||= 'manipulation'; // no double-tap zoom delay; consumers set 'none' for drags
     for (const t of POINTER_EVENTS) canvas.addEventListener(t, this.onPointer);
   }
 
@@ -199,6 +204,7 @@ export class VbiePlayer {
     for (const e of JSON.parse(json) as VbieEvent[]) {
       for (const listener of [...this.listeners]) {
         if (this.destroyed) return; // a listener destroyed this player
+        if (!this.listeners.has(listener)) continue; // unsubscribed earlier in this delivery
         try {
           listener(e);
         } catch (err) {
