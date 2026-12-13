@@ -64,7 +64,7 @@ class _VbieViewState extends State<VbieView> with SingleTickerProviderStateMixin
       old.controller?.removeListener(_syncTicker);
       old.controller?._detach(_instance);
       widget.controller?.addListener(_syncTicker);
-      if (_instance case final inst?) widget.controller?._attach(inst, _repaint);
+      if (_instance case final inst?) widget.controller?._attach(inst, _afterReset);
       _syncTicker();
     }
     if (old.source != widget.source ||
@@ -76,6 +76,8 @@ class _VbieViewState extends State<VbieView> with SingleTickerProviderStateMixin
 
   Future<void> _load() async {
     final id = ++_loadId;
+    // Calls made while the new file loads queue for it, not for the file on screen.
+    widget.controller?._detach(_instance);
     try {
       final bytes = await widget.source.load();
       if (!mounted || id != _loadId) return;
@@ -85,13 +87,17 @@ class _VbieViewState extends State<VbieView> with SingleTickerProviderStateMixin
         stateMachine: widget.stateMachine,
       );
       setState(() {
-        widget.controller?._detach(_instance);
         _instance?.dispose();
         _instance = inst;
+        _down = null;
         _resetCache();
-        widget.controller?._attach(inst, _repaint); // replays the calls made before load
+        widget.controller?._attach(inst, _afterReset); // replays the calls made before load
       });
     } catch (e, s) {
+      // A failed reload keeps the old file on screen, so the controller drives it again.
+      if (mounted && id == _loadId && _instance != null) {
+        widget.controller?._attach(_instance!, _afterReset);
+      }
       FlutterError.reportError(
         FlutterErrorDetails(
           exception: e,
@@ -105,6 +111,11 @@ class _VbieViewState extends State<VbieView> with SingleTickerProviderStateMixin
   }
 
   void _repaint() => _frame.value++;
+
+  void _afterReset() {
+    _down = null;
+    _repaint();
+  }
 
   /// Decode completion repaints, also while paused.
   VbieImageCache _newImages() => VbieImageCache(onDecoded: _repaint);
@@ -139,7 +150,19 @@ class _VbieViewState extends State<VbieView> with SingleTickerProviderStateMixin
     // Drained every frame so the core queue never fills.
     for (final e in inst.events()) {
       if (!mounted || !identical(inst, _instance)) return; // a handler disposed or reloaded us
-      widget.onEvent?.call(e);
+      // A throw must not escape: the ticker would never schedule its next frame.
+      try {
+        widget.onEvent?.call(e);
+      } catch (err, stack) {
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: err,
+            stack: stack,
+            library: 'vbie_flutter',
+            context: ErrorDescription('while delivering a VbieView event'),
+          ),
+        );
+      }
     }
   }
 

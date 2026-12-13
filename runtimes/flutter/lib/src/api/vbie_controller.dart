@@ -2,13 +2,18 @@ part of 'vbie_view.dart';
 
 /// Plays or pauses a `VbieView` and drives its state machine. Starts playing.
 ///
-/// Before the view has loaded, [setBool], [setNumber], [fireTrigger] and [reset] are queued
-/// and applied in order once it has; getters return null and [inputs] is empty until then.
+/// Before the view has loaded (and while it reloads a changed source), [setBool],
+/// [setNumber], [fireTrigger] and [reset] are queued and applied in order once the file has
+/// loaded; getters return null and [inputs] is empty until then. Queued sets keep only the last
+/// value per name (at the place of the first); a queued [reset] drops what was queued before it.
+///
+/// A controller shared by two live views drives only the most recently loaded one.
 class VbieController extends ChangeNotifier {
   bool _playing = true;
   NativeInstance? _instance;
-  VoidCallback? _repaint;
-  final _pending = <void Function(NativeInstance)>[];
+  VoidCallback? _onReset;
+  // Insertion-ordered; re-setting a key keeps its place. Triggers and reset get unique keys.
+  final _pending = <Object, void Function(NativeInstance)>{};
   final _warned = <String>{};
 
   bool get isPlaying => _playing;
@@ -18,14 +23,19 @@ class VbieController extends ChangeNotifier {
   void pause() => _set(false);
 
   /// Back to the initial state (inputs to defaults, layers to Entry); repaints at once.
-  void reset() => _run((i) {
-    i.reset();
-    _repaint?.call();
-  });
+  void reset() {
+    if (_instance == null) _pending.clear(); // reset undoes everything queued before it
+    _run((i) {
+      i.reset();
+      _onReset?.call();
+    });
+  }
 
-  void setBool(String name, bool value) => _run((i) => _known(name, i.setBool(name, value)));
+  void setBool(String name, bool value) =>
+      _run((i) => _known(name, i.setBool(name, value)), (bool, name));
 
-  void setNumber(String name, double value) => _run((i) => _known(name, i.setNumber(name, value)));
+  void setNumber(String name, double value) =>
+      _run((i) => _known(name, i.setNumber(name, value)), (double, name));
 
   void fireTrigger(String name) => _run((i) => _known(name, i.fireTrigger(name)));
 
@@ -41,9 +51,9 @@ class VbieController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _run(void Function(NativeInstance) call) {
+  void _run(void Function(NativeInstance) call, [Object? key]) {
     final inst = _instance;
-    inst == null ? _pending.add(call) : call(inst);
+    inst == null ? _pending[key ?? Object()] = call : call(inst);
   }
 
   void _known(String name, bool ok) {
@@ -51,10 +61,11 @@ class VbieController extends ChangeNotifier {
     debugPrint('vbie: unknown input "$name"');
   }
 
-  void _attach(NativeInstance inst, VoidCallback repaint) {
+  /// [onReset] runs after a [reset] reaches [inst] (the view repaints and drops pointer state).
+  void _attach(NativeInstance inst, VoidCallback onReset) {
     _instance = inst;
-    _repaint = repaint;
-    final calls = List.of(_pending);
+    _onReset = onReset;
+    final calls = List.of(_pending.values);
     _pending.clear();
     for (final call in calls) {
       call(inst);
@@ -64,6 +75,6 @@ class VbieController extends ChangeNotifier {
   void _detach(NativeInstance? inst) {
     if (inst == null || !identical(inst, _instance)) return;
     _instance = null;
-    _repaint = null;
+    _onReset = null;
   }
 }
