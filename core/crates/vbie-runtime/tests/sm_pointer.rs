@@ -47,7 +47,10 @@ fn set_go(id: u32, parent: u32, change: &str) -> String {
 }
 
 fn names(i: &mut Instance) -> Vec<String> {
-    i.drain_events().into_iter().map(|e| e.name).collect()
+    i.drain_events()
+        .into_iter()
+        .map(|e| e.name.to_string())
+        .collect()
 }
 
 fn go(i: &Instance) -> Option<bool> {

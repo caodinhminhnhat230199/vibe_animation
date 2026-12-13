@@ -20,8 +20,8 @@ fn events(v: Option<&Value>) -> Vec<Event> {
     let list = v.map_or(&[][..], |v| v.as_array().expect("events: array"));
     list.iter()
         .map(|e| Event {
-            name: e["name"].as_str().unwrap().to_owned(),
-            payload: e["payload"].as_str().unwrap().to_owned(),
+            name: e["name"].as_str().unwrap().into(),
+            payload: e["payload"].as_str().unwrap().into(),
         })
         .collect()
 }

@@ -10,6 +10,8 @@ pub use events::{events_json, inputs_json};
 use layer::LayerRun;
 pub use listener::PointerKind;
 
+use std::sync::Arc;
+
 use crate::RuntimeError;
 use crate::model::artboard::ArtboardDef;
 use crate::model::state_machine::{EventDef, StateMachineDef};
@@ -22,12 +24,17 @@ pub const MAX_LISTENERS: usize = 256;
 pub const MAX_EVENTS: usize = 64;
 /// Most pointer events waiting for the next advance.
 pub const MAX_POINTER_EVENTS: usize = 32;
+/// Longest Event name, in UTF-8 bytes; a longer one drops the Event at build.
+pub const MAX_EVENT_NAME: usize = 1024;
+/// Longest Event payload, in UTF-8 bytes; a longer one drops the Event at build.
+pub const MAX_EVENT_PAYLOAD: usize = 64 * 1024;
 
-/// An Event object fired by the state machine.
+/// An Event object fired by the state machine. The strings are shared with
+/// the file, so queueing does not copy them.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Event {
-    pub name: String,
-    pub payload: String,
+    pub name: Arc<str>,
+    pub payload: Arc<str>,
 }
 
 /// The value of an input; a trigger carries none.

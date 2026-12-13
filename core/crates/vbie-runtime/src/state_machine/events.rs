@@ -36,12 +36,7 @@ impl Fired {
 
     /// Queues `defs[i]` for each fired `i` and clears the list.
     pub fn queue(&mut self, events: &mut Vec<Event>, defs: &[EventDef]) {
-        for def in self.list.drain(..).filter_map(|i| defs.get(i)) {
-            events.push(Event {
-                name: def.name.clone(),
-                payload: def.payload.clone(),
-            });
-        }
+        events.extend(self.list.drain(..).filter_map(|i| defs.get(i)).cloned());
     }
 }
 

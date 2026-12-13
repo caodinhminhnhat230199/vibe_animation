@@ -117,6 +117,22 @@ fn validate_warns_on_unknowns() {
 }
 
 #[test]
+fn validate_warns_on_dropped_events() {
+    let p = tmp("event", ".vbie.json");
+    let json = r#"{"format":"vbie","version":{"major":1,"minor":1},"objects":[
+{"type":"Artboard","id":1,"width":10,"height":10},
+{"type":"Event","id":2,"name":"%N%"}]}"#;
+    std::fs::write(&p, json.replace("%N%", &"n".repeat(1025))).unwrap();
+    let o = run(&["validate".as_ref(), p.as_os_str()]);
+    assert_eq!(o.status.code(), Some(0));
+    let e = String::from_utf8_lossy(&o.stderr);
+    assert!(
+        e.contains("warning: 1 events dropped (name over 1 KiB or payload over 64 KiB)"),
+        "{e}"
+    );
+}
+
+#[test]
 fn validate_warns_on_rejected_images() {
     // A 30000 × 30000 PNG header: over the 4096 px cap.
     let p = tmp("bomb", ".vbie.json");

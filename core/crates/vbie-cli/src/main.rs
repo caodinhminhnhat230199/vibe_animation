@@ -48,10 +48,17 @@ fn run(args: &[String]) -> Result<String, Failure> {
             let bytes = read(path)?;
             let (doc, report) = from_bytes(&bytes)?;
             warn(&report);
-            let rejected = File::from_bytes(&bytes)?.rejected_images();
+            let file = File::from_bytes(&bytes)?;
+            let rejected = file.rejected_images();
             if rejected > 0 {
                 eprintln!(
                     "warning: {rejected} image assets rejected (unreadable header or a side over 4096 px)"
+                );
+            }
+            let rejected = file.rejected_events();
+            if rejected > 0 {
+                eprintln!(
+                    "warning: {rejected} events dropped (name over 1 KiB or payload over 64 KiB)"
                 );
             }
             let v = report.source_version;

@@ -14,7 +14,7 @@ fn events_json_escapes() {
     let e = [
         Event {
             name: "x\r\t\u{1f}".into(),
-            payload: String::new(),
+            payload: "".into(),
         },
         Event {
             name: "y".into(),
@@ -65,7 +65,7 @@ fn fired_keeps_to_the_room_left() {
     assert_eq!(f.left(), 0);
     let defs = [EventDef {
         name: "a".into(),
-        payload: String::new(),
+        payload: "".into(),
     }];
     let mut events = Vec::new();
     f.queue(&mut events, &defs);

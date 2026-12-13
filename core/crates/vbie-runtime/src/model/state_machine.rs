@@ -97,7 +97,4 @@ pub(crate) enum ActionDef {
     Fire { event: usize },
 }
 
-pub(crate) struct EventDef {
-    pub name: String,
-    pub payload: String,
-}
+pub(crate) type EventDef = crate::state_machine::Event;

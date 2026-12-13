@@ -153,8 +153,8 @@ fn invalid_references_disable_items() {
     assert!(
         matches!(&l2.states[2].kind, StateKind::Blend1D { input: None, animations } if animations.is_empty())
     );
-    assert_eq!(f.events[0].name, "ping");
-    assert_eq!(f.events[0].payload, "p");
+    assert_eq!(&*f.events[0].name, "ping");
+    assert_eq!(&*f.events[0].payload, "p");
 }
 
 #[test]
@@ -179,7 +179,7 @@ fn event_keys_sort_by_time() {
 {"type":"EventKey","id":153,"parentId":10,"time":0.25,"eventId":150},
 {"type":"Event","id":154,"name":"b"}"#,
     );
-    let names: Vec<_> = f.events.iter().map(|e| e.name.as_str()).collect();
+    let names: Vec<_> = f.events.iter().map(|e| &*e.name).collect();
     assert_eq!(names, ["a", "b"]);
     let anim = &f.artboards[0].animations[0];
     assert_eq!(anim.event_times, [0.25, 0.25, 0.75]);
@@ -247,7 +247,7 @@ fn an_over_budget_walk_disables_every_later_listener() {
     let doc = vbie_format::from_bytes(json(&objs.join(",\n")).as_bytes())
         .unwrap()
         .0;
-    let (_, events) = crate::build::events(&doc.objects);
+    let (_, events, _) = crate::build::events(&doc.objects);
     let mut boards = crate::build::artboards(&doc.objects, &events);
     boards[0].state_machines.clear();
     let interps = interpolators(&doc.objects);

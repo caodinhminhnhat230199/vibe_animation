@@ -14,6 +14,7 @@ pub struct File {
     /// Every Event object, file order.
     pub(crate) events: Vec<EventDef>,
     rejected_images: usize,
+    rejected_events: usize,
 }
 
 impl File {
@@ -31,12 +32,13 @@ impl File {
     /// reference are skipped, as in `from_bytes`.
     pub fn from_document(doc: &vbie_format::Document) -> File {
         let (assets, rejected_images) = build::assets(&doc.objects);
-        let (events, event_index) = build::events(&doc.objects);
+        let (events, event_index, rejected_events) = build::events(&doc.objects);
         File {
             artboards: build::artboards(&doc.objects, &event_index),
             assets,
             events,
             rejected_images,
+            rejected_events,
         }
     }
 
@@ -48,6 +50,12 @@ impl File {
     /// platform) because their header is unreadable or a side is over 4096 px.
     pub fn rejected_images(&self) -> usize {
         self.rejected_images
+    }
+
+    /// Event objects dropped at build because their name is over
+    /// `MAX_EVENT_NAME` or their payload over `MAX_EVENT_PAYLOAD` bytes.
+    pub fn rejected_events(&self) -> usize {
+        self.rejected_events
     }
 
     /// Index in `artboard`'s animations (what `Instance::seek` takes) of the

@@ -16,6 +16,7 @@ use vbie_schema::{props, types};
 use crate::model::artboard::ArtboardDef;
 use crate::model::scene::NodeKind;
 use crate::model::state_machine::EventDef;
+use crate::state_machine::{MAX_EVENT_NAME, MAX_EVENT_PAYLOAD};
 use scene::SceneBuilder;
 
 /// Largest width or height of an image asset the platforms may decode.
@@ -62,22 +63,25 @@ fn image_bytes(b: &[u8]) -> Option<Vec<u8>> {
     fits(size).then_some(stripped)
 }
 
-/// Every Event object, file order, and its index by object id.
-pub(crate) fn events(objs: &[Object]) -> (Vec<EventDef>, HashMap<u32, usize>) {
-    let events: Vec<&Object> = objs.iter().filter(|o| o.type_key == types::EVENT).collect();
-    let index = events
-        .iter()
-        .enumerate()
-        .map(|(i, o)| (o.id(), i))
-        .collect();
-    let defs = events
-        .iter()
-        .map(|o| EventDef {
-            name: o.string(props::NAME).to_owned(),
-            payload: o.string(props::PAYLOAD).to_owned(),
-        })
-        .collect();
-    (defs, index)
+/// Every Event object within the string caps, file order, its index by
+/// object id, and how many were dropped for a name over [`MAX_EVENT_NAME`]
+/// or a payload over [`MAX_EVENT_PAYLOAD`] bytes. What references a dropped
+/// Event (EventKey, StateEvent, listener action) is dropped with it.
+pub(crate) fn events(objs: &[Object]) -> (Vec<EventDef>, HashMap<u32, usize>, usize) {
+    let (mut defs, mut index, mut dropped) = (Vec::new(), HashMap::new(), 0);
+    for o in objs.iter().filter(|o| o.type_key == types::EVENT) {
+        let (name, payload) = (o.string(props::NAME), o.string(props::PAYLOAD));
+        if name.len() > MAX_EVENT_NAME || payload.len() > MAX_EVENT_PAYLOAD {
+            dropped += 1;
+            continue;
+        }
+        index.insert(o.id(), defs.len());
+        defs.push(EventDef {
+            name: name.into(),
+            payload: payload.into(),
+        });
+    }
+    (defs, index, dropped)
 }
 
 /// `events`: Event object id -> index in `File::events`.

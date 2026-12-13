@@ -5,7 +5,9 @@ mod common;
 use std::sync::Arc;
 
 use common::{file, sm, sm_entry};
-use vbie_runtime::{Event, File, Instance, MAX_EVENTS};
+use vbie_runtime::{
+    Event, File, Instance, MAX_EVENT_NAME, MAX_EVENT_PAYLOAD, MAX_EVENTS, events_json,
+};
 
 /// Event 200 `a` (payload ""), Event 201 `b` (payload `p"q`).
 const EVENTS: &str = r#"{"type":"Event","id":200,"name":"a","payload":""},
@@ -39,7 +41,10 @@ fn objects(parts: &[&str]) -> String {
 
 /// Drains the instance and returns the event names.
 fn names(i: &mut Instance) -> Vec<String> {
-    i.drain_events().into_iter().map(|e| e.name).collect()
+    i.drain_events()
+        .into_iter()
+        .map(|e| e.name.to_string())
+        .collect()
 }
 
 #[test]
@@ -253,4 +258,38 @@ fn state_machine_events_are_capped() {
     assert_eq!(i.drain_events().len(), MAX_EVENTS);
     i.advance(0.1);
     assert_eq!(names(&mut i), ["a"; 10]);
+}
+
+#[test]
+fn event_strings_over_the_cap_are_dropped_and_the_drain_stays_bounded() {
+    // On the plain first animation: 64 keys at t = 0 for each of a 2 MiB
+    // payload, a name one byte over the cap, and a payload exactly at the cap
+    // (U+0001: 6 bytes each in JSON). Only the last is built.
+    let big = "a".repeat(2 << 20);
+    let name = "n".repeat(MAX_EVENT_NAME + 1);
+    let at_cap = "\\u0001".repeat(MAX_EVENT_PAYLOAD);
+    let mut parts = vec![
+        format!(r#"{{"type":"Event","id":200,"name":"big","payload":"{big}"}}"#),
+        format!(r#"{{"type":"Event","id":201,"name":"{name}","payload":""}}"#),
+        format!(r#"{{"type":"Event","id":202,"name":"cap","payload":"{at_cap}"}}"#),
+    ];
+    for (k, e) in (0..192).zip([200, 201, 202].into_iter().cycle()) {
+        parts.push(key(300 + k, 10, 0.0, e));
+    }
+    let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
+    let f = file(&objects(&parts));
+    assert_eq!(f.rejected_events(), 2);
+    let mut i = Instance::new(f, None, None).unwrap();
+    i.advance(0.016);
+    let events = i.drain_events();
+    assert_eq!(events.len(), MAX_EVENTS);
+    assert!(events.iter().all(|e| &*e.name == "cap"));
+    assert_eq!(events[0].payload.len(), MAX_EVENT_PAYLOAD);
+    // Queueing shares the strings instead of copying them.
+    assert!(Arc::ptr_eq(&events[0].payload, &events[63].payload));
+    let json = events_json(&events).len();
+    assert!(
+        json <= MAX_EVENTS * (6 * (MAX_EVENT_NAME + MAX_EVENT_PAYLOAD) + 32),
+        "{json}"
+    );
 }
