@@ -83,7 +83,7 @@ Try it:
   - DPR change in the browser;
   - real-device fps (ProMotion, 120 Hz Android);
   - Impeller.
-- **CI first ran on GitHub after the 2026-12-14 push** (it triggers on pushes to `main` and on pull requests); check its result at https://github.com/caodinhminhnhat230199/vibe_animation/actions. Linux may show small pixel drift, since tiny-skia's stroker uses the platform libm.
+- **CI runs on GitHub** on pushes to `main` and on pull requests. The 2026-12-14 first push created five branches at once, and GitHub sends no workflow event for a push of more than three refs, so the first run is the push that follows it. Results: https://github.com/caodinhminhnhat230199/vibe_animation/actions. Linux may show small pixel drift, since tiny-skia's stroker uses the platform libm.
 - **Known limitations** are listed per area in ADR-0006 and ADR-0007, for example:
   - multi-node rotation cannot key 360°;
   - an instant click skips the Pressed state;

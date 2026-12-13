@@ -50,7 +50,7 @@ The project fails if:
 
 ### P0 — spike ✅
 - A minimal Rust core emits a draw list, replayed on React (WASM) and Flutter (FFI, iOS and Android).
-- Repo skeleton, CI workflow (first run on GitHub after the 2026-12-14 push), AGENTS.md, ADR-0001.
+- Repo skeleton, CI workflow (runs on GitHub since 2026-12-14), AGENTS.md, ADR-0001.
 - **Gap:** real-device fps was never measured. All rows in ADR-0002 still say pending. See BACKLOG §9 and §10.
 
 ### P1 — format v1 + runtimes ✅
