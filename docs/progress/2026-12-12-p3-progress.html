@@ -100,7 +100,7 @@
 <script>
 // ===== DATA: the controller edits only this block =====
 const DATA = {
-  updated: "2026-12-13 — P3a Task 9",
+  updated: "2026-12-13 — P3a Task 10",
   kpis: [
     { v: "0", l: "commit trên feat/p3-interaction" },
     { v: "516", l: "test Rust (tất cả xanh)" },
@@ -118,8 +118,8 @@ const DATA = {
         { n: 6, t: "Hit-test chuột chuyển vào runtime, listener, pointer theo fit, reset", s: "done", note: "Chuột/chạm vào core: listener down/up/enter/exit/move, đổi toạ độ theo fit; hit-test dùng chung với editor (không còn 2 bản)." },
         { n: 7, t: "Nút mẫu idle/hover/pressed/success + kịch bản + golden; file mới vẫn chạy trên runtime cũ", s: "done", note: "Nút mẫu idle/hover/pressed/success + event press/success, dựng hoàn toàn bằng command; kịch bản 11 bước có golden; file mới vẫn chạy trên runtime trước P3." },
         { n: 8, t: "FFI + WASM", s: "done", note: "FFI (C) + WASM: setBool/setNumber/fireTrigger, get, pointer, đọc event/input dạng JSON, reset; không panic qua biên, header khớp code." },
-        { n: 9, t: "@vbie/web: setBool/setNumber/fireTrigger, pointer, on('event')", s: "doing" },
-        { n: 10, t: "@vbie/react: onEvent, useVbie", s: "todo" },
+        { n: 9, t: "@vbie/web: setBool/setNumber/fireTrigger, pointer, on('event')", s: "done", note: "@vbie/web: setBool/setNumber/fireTrigger/getBool/getNumber/inputs/reset, chuột/chạm tự chuyển vào core theo kích thước canvas, on('event')." },
+        { n: 10, t: "@vbie/react: onEvent, useVbie", s: "doing" },
         { n: 11, t: "Flutter: input, pointer, onEvent", s: "todo" },
         { n: 12, t: "Kịch bản nút chạy trên Web và Flutter, so từng byte với Rust + so ảnh", s: "todo" },
         { n: 13, t: "Gallery có nút bấm được + log event; ADR-0007", s: "todo" }
@@ -130,6 +130,7 @@ const DATA = {
       tasks: [] }
   ],
   log: [
+    { at: "12-09", m: "P3a Task 9 xong (30b515b): API web. Bắt đầu Task 10 — @vbie/react." },
     { at: "12-09", m: "P3a Task 8 xong (6dfd5e0): FFI + WASM. Bắt đầu Task 9 — API @vbie/web." },
     { at: "12-09", m: "P3a Task 7 xong (ada2b3a, 97723be, 73cc01f): nút mẫu + kịch bản bấm/hover + golden. Bắt đầu Task 8 — FFI + WASM." },
     { at: "12-09", m: "P3a Task 6 xong (255b81d): listener + pointer. Bắt đầu Task 7 — nút mẫu idle/hover/pressed/success + kịch bản + golden." },
