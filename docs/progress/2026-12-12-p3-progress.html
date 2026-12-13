@@ -100,7 +100,7 @@
 <script>
 // ===== DATA: the controller edits only this block =====
 const DATA = {
-  updated: "2026-12-13 — P3a Task 12",
+  updated: "2026-12-13 — P3a Task 13 (cuối P3a)",
   kpis: [
     { v: "0", l: "commit trên feat/p3-interaction" },
     { v: "516", l: "test Rust (tất cả xanh)" },
@@ -121,8 +121,8 @@ const DATA = {
         { n: 9, t: "@vbie/web: setBool/setNumber/fireTrigger, pointer, on('event')", s: "done", note: "@vbie/web: setBool/setNumber/fireTrigger/getBool/getNumber/inputs/reset, chuột/chạm tự chuyển vào core theo kích thước canvas, on('event')." },
         { n: 10, t: "@vbie/react: onEvent, useVbie", s: "done", note: "@vbie/react: onEvent, handle (setBool/fireTrigger…), useVbie, gọi trước khi tải xong được xếp hàng; tôn trọng touch-action của dev." },
         { n: 11, t: "Flutter: input, pointer, onEvent", s: "done", note: "Flutter: controller setBool/setNumber/fireTrigger, chạm/chuột (Listener + MouseRegion), onEvent mỗi frame; lỗi trong onEvent không làm đứng view." },
-        { n: 12, t: "Kịch bản nút chạy trên Web và Flutter, so từng byte với Rust + so ảnh", s: "doing" },
-        { n: 13, t: "Gallery có nút bấm được + log event; ADR-0007", s: "todo" }
+        { n: 12, t: "Kịch bản nút chạy trên Web và Flutter, so từng byte với Rust + so ảnh", s: "done", note: "Bằng chứng P3: kịch bản nút 11 bước cho draw list giống hệt từng byte trên Rust, Web và Flutter; ảnh khớp trong sai số mặc định." },
+        { n: 13, t: "Gallery có nút bấm được + log event; ADR-0007", s: "doing" }
       ] },
     { key: "P3b", title: "Editor state machine", desc: "Panel graph state machine (kéo thả state, nối transition), input, điều kiện, listener, event; chế độ Preview bấm/hover thử ngay trên canvas.",
       tasks: [] },
@@ -130,6 +130,7 @@ const DATA = {
       tasks: [] }
   ],
   log: [
+    { at: "12-09", m: "P3a Task 12 xong (ee65168): nút chạy giống hệt trên 3 nền tảng. Bắt đầu Task 13 — gallery có nút bấm được + log event, ADR-0007." },
     { at: "12-09", m: "P3a Task 11 xong (ea1a19c, 4d193b8): API Flutter. Bắt đầu Task 12 — kịch bản nút chạy trên Web và Flutter, so từng byte với Rust." },
     { at: "12-09", m: "P3a Task 10 xong (771c122, 31ac2ae, 8951839): API React + sửa web (bỏ input khi pause, chỉ chuột trái/ngón đầu). Đang làm Task 11 — Flutter." },
     { at: "12-09", m: "P3a Task 9 xong (30b515b): API web. Bắt đầu Task 10 — @vbie/react." },
