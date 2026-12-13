@@ -14,6 +14,7 @@ Rust workspace. Layers from lowest to highest; a crate may only depend on crates
 ### Format invariant
 
 - An interaction-group entry stays skippable: an older runtime must render the file correctly without it (ADR-0003, Call 1; ADR-0007). `scripts/check-forward-compat.sh` checks it against the pre-P3 CLI.
+- Only entries whose `since` equals the group's introducing `since` (1.1 for interaction) are skippable. Anything added to the group later (types, properties, enum values, widened owners, parents or targets) raises `minRuntime` as usual; codegen enforces this.
 
 ### vbie-editor-core invariants (adding a command)
 

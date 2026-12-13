@@ -46,9 +46,9 @@ Building never fails on a valid document; an invalid reference disables only its
 3. Advance the current state's animations and the mix source's by `dt × Animation.speed × AnimationState.speed` (a non-positive product plays nothing), the mix clock by `dt`.
 4. Pose, clear every trigger, regenerate dynamic paths, and return true iff a float or color slot changed.
 
-- **Triggers** live for exactly one advance: fired between advances or by a listener in step 1, seen by every layer, cleared at the end.
-- **Entry / Exit:** a fresh layer is at its first EntryState (a layer without one is inert). At ExitState the layer stops: nothing is posed and values persist.
-- `Instance::new` with a state machine runs one `advance(0.0)`, so the first draw shows the initial state and its `enter` events are queued.
+- **Triggers** live for exactly one advance: fired between advances or by a listener in step 1, seen by every layer, cleared at the end (a trigger is an instant: it must not fire a second transition later).
+- **Entry / Exit:** a fresh layer is at its first EntryState (a layer without one is inert). At ExitState the layer stops: nothing is posed and values persist (the last pose stays on screen, as when a one-shot animation ends).
+- `Instance::new` with a state machine runs one `advance(0.0)`, so the first draw shows the initial state and its `enter` events are queued (no blank or base-pose first frame).
 - **Exit time:** `exitTime > 0` gates a transition on `elapsed ≥ exitTime × duration` of the current state's animation (`elapsed` is unwrapped: 1.5 on a loop is one and a half loops). The gate is met when the current state is not an AnimationState with a resolved animation, or when its speed product is ≤ 0.
   - Why: such a state never reaches the time, and a gate that can never open would make the transition dead.
 - **Fresh on an accepted step:** a state starts *fresh* (time 0, elapsed 0); the first moving advance also passes `t = 0`, so a key at 0 fires once. `fresh` clears on any accepted step, not on a value change.
@@ -61,14 +61,14 @@ Building never fails on a valid document; an invalid reference disables only its
   - Why: blending toward the previous frame's value made the cross-fade depend on the frame rate (y 70 vs 90 at t = 0.5 in review).
 - **Pose source on interrupt:** a transition that interrupts a running mix makes the previous blended pose the new source.
   - Why: dropping the old source popped visibly (18 → 90 in review).
-- The mix source is the current state at firing time, also for AnyState transitions.
+- The mix source is the current state at firing time, also for AnyState transitions (the AnyState itself has no pose to fade from).
 - **BlendState1D:** blend animations sorted by `value` (ties keep file order); at or below the first → the first, at or above the last → the last, else the neighbours `lo`/`hi` at `w = (v − lo)/(hi − lo)`. **Base value:** a slot keyed by only one neighbour blends from the slot's base value, not from the current value.
   - Why: blending from the current value is frame-rate dependent, like the mix above.
-- A state-machine instance marks every path any animation of the artboard reads as dynamic in its `PathCache`.
+- A state-machine instance marks every path any animation of the artboard reads as dynamic in its `PathCache` (which animation plays is decided at run time, so the cache cannot know it up front).
 
 **Events (Call 7).** `Instance::drain_events()` returns and clears the queue (`Event { name, payload }`).
 
-- An EventKey fires when the playhead passes it: forward `from < t ≤ to`, backward `to ≤ t < from`, a loop wrap passes `d` then 0, and a `seek` makes the start inclusive. Each key fires at most once per advance (a `dt` longer than a cycle fires each key once). Every animation a state advances fires its keys (both blend neighbours, all blend animations); a mix source does not. Without a state machine, the first animation's keys fire too.
+- An EventKey fires when the playhead passes it: forward `from < t ≤ to`, backward `to ≤ t < from`, a loop wrap passes `d` then 0, and a `seek` makes the start inclusive. Each key fires at most once per advance (a `dt` longer than a cycle fires each key once). Every animation a state advances fires its keys (both blend neighbours, all blend animations); a mix source does not (a fading-out state must not fire its events again). Without a state machine, the first animation's keys fire too (an app can listen to a plain animation).
 - **Order** within one advance: listener events (step 1); then per layer in file order: the transition's StateEvents (source exit, then target enter), then EventKeys, animation by animation in player order (Blend1D by value), playhead order within an animation, ties in file order.
   - Why: one deterministic order is what makes the scenario byte-identical across runtimes.
 - **The cap:** at most `MAX_EVENTS = 64` wait; later ones are dropped until the host drains, and a key crossing stops at the remaining room.
@@ -76,18 +76,18 @@ Building never fails on a valid document; an invalid reference disables only its
 
 ### Inputs (Call 4)
 
-`set_bool` / `set_number` / `fire_trigger` write at once (the getters see it; transitions see it at the next advance). Unknown name, wrong kind, non-finite number or no state machine → `false`, no change. Duplicate names: the first input in file order wins. Wrappers warn once per unknown name and never throw.
+`set_bool` / `set_number` / `fire_trigger` write at once (the getters see it; transitions see it at the next advance, so every input change goes through the same deterministic step). Unknown name, wrong kind, non-finite number or no state machine → `false`, no change (a host typo or a stale name must never break playback; the wrapper warning surfaces it). Duplicate names: the first input in file order wins (deterministic on every runtime; names stay plain strings, with no uniqueness rule the format would have to enforce). Wrappers warn once per unknown name and never throw.
 
 ### Pointer and hit testing (Calls 8, 9 and 11)
 
-- **Hit rule** = the P2 editor rule, moved down: inside the node's fill rule, or within `stroke/2 · √|det(world)| + tolerance` of its outline, tolerance 0 for listeners. Images count as filled. A Group target hits when any Shape/Image in its subtree hits. No occlusion, opacity or clipping: listeners on overlapped shapes all hit.
+- **Hit rule** = the P2 editor rule, moved down: inside the node's fill rule, or within `stroke/2 · √|det(world)| + tolerance` of its outline, tolerance 0 for listeners. Images count as filled. A Group target hits when any Shape/Image in its subtree hits. No occlusion, opacity or clipping: listeners on overlapped shapes all hit. Why: the runtime hits what the editor's hit test shows the designer, with one implementation; occlusion would need a z-order walk per event and is deferred.
 - **Shared code:** the hit code moved (`git mv`) from `vbie-editor-core` to `vbie_runtime::hit` (`path_aabb`, `flatten`, `contains`, `distance`, `node_hit`); the editor uses it and keeps no copy, and no runtime crate depends on an editor crate.
-- **Pointer space:** `Instance::pointer(kind, x, y)` takes `x, y` in the view space of the last successful `draw` (the inverted fit; the last good inverse is kept when the fit is singular). Before any draw, with no state machine, or with non-finite coordinates → `false`, dropped. With no listeners it returns `true` without queueing.
+- **Pointer space:** `Instance::pointer(kind, x, y)` takes `x, y` in the view space of the last successful `draw` (the inverted fit; the last good inverse is kept when the fit is singular). Before any draw, with no state machine, or with non-finite coordinates → `false`, dropped (without a draw there is no view to invert). With no listeners it returns `true` without queueing (nothing can react, so there is nothing to queue, and a host does not see a spurious failure).
 - Kinds: `Down = 0, Up = 1, Move = 2, Leave = 3`. **`Leave`** (not in the spec) means the pointer left the view or a touch ended; it is a miss for every listener, so `exit` fires.
   - Why: without it, a hover set by a touch or a pointer that left the canvas would never end.
-- Events queue in artboard coordinates and apply at step 1 of the next advance, against the pose of the last advance. A `Move` replaces a queued `Move` at the tail.
-- Per event, per listener in file order: a hit on a non-hovered listener → hovered (fires on `enter`); a miss on a hovered one → not hovered (fires on `exit`); then `down`/`up`/`move` listeners fire when the kind matches and it hits. Firing runs the actions in file order. Each listener's hit is computed once per event per target.
-- `Instance::reset()`: with a state machine, slots back to base, inputs to defaults, layers to Entry, hover cleared, both queues cleared, then `advance(0.0)`. Without one: `seek(first animation, 0)` and the event queue cleared.
+- Events queue in artboard coordinates and apply at step 1 of the next advance, against the pose of the last advance (the pose the user saw when they pointed, and pointer handling stays inside the deterministic step). A `Move` replaces a queued `Move` at the tail (a fast mouse between two frames needs only its last position, and the queue stays within budget).
+- Per event, per listener in file order: a hit on a non-hovered listener → hovered (fires on `enter`); a miss on a hovered one → not hovered (fires on `exit`); then `down`/`up`/`move` listeners fire when the kind matches and it hits. Firing runs the actions in file order. Each listener's hit is computed once per event per target (listeners on one target share it, which bounds the per-event cost).
+- `Instance::reset()`: with a state machine, slots back to base, inputs to defaults, layers to Entry, hover cleared, both queues cleared, then `advance(0.0)`. Without one: `seek(first animation, 0)` and the event queue cleared. Why: reset means "as freshly loaded", without the cost of rebuilding the instance.
 
 **Wrapper pointer rules (all runtimes, parity):**
 
@@ -95,7 +95,7 @@ Building never fails on a valid document; an invalid reference disables only its
 - **Primary pointer only, main button only** (DOM `isPrimary` and `button ≤ 0`; Flutter: the first pointer down and `kPrimaryButton`): a second finger or a right click must not press the button.
 - **Touch Leave:** a non-mouse up sends Up, then Leave (a finger or pen has no hover). DOM `pointerleave`/`pointercancel` and Flutter `MouseRegion.onExit` and pointer cancel send Leave.
 - **touch-action:** the web player sets `touch-action: manipulation` on its canvas only when the computed value is `auto` (no double-tap zoom delay). A consumer that needs drags sets `touch-action: none` by class or style, and the player never overrides it.
-- **Padding:** the web player maps `offsetX/Y` (CSS pixels of the padding box) to backing-store pixels by the CSS size, so the canvas must have no CSS padding (documented in `@vbie/web`).
+- **Padding:** the web player maps `offsetX/Y` (CSS pixels of the padding box) to backing-store pixels by the CSS size, so the canvas must have no CSS padding (documented in `@vbie/web`). Why: reading the computed padding per event would force a style read on every pointer move; a rule costs nothing.
 
 ### Platform API (Call 10)
 
@@ -122,8 +122,8 @@ Why: file bytes, input names, pointer coordinates and `dt` are untrusted. These 
 
 ### Conformance (Calls 12 and 13)
 
-- **Scenarios:** `fixtures/scenarios/<name>.json` names a fixture, artboard, state machine, view and steps of actions (`pointer`, `setBool`, `setNumber`, `fireTrigger`), `advance` and expected `events`. The runner is identical in Rust, TS and Dart: create; draw frame `00`, drain = `initialEvents`; per step apply the actions, advance, draw frame `NN`, drain = `step.events`. Every frame stands alone (all path and image definitions). Goldens: `fixtures/golden-scenario/<name>/NN.{bin,txt,png}`; TS and Dart compare their bytes with the Rust `.bin` and replay it against the `.png`. The button scenario ends with an extra advance so a dropped leave/exit is caught.
-- **Forward compatibility** is tested twice: a Rust test that stripping every 400–499 object leaves the button's first-animation frames unchanged, and `scripts/check-forward-compat.sh`, which builds `vbie-cli` from the pre-P3 commit `573fa0f` and checks it validates the button files and dumps the same frames as today's CLI.
+- **Scenarios:** `fixtures/scenarios/<name>.json` names a fixture, artboard, state machine, view and steps of actions (`pointer`, `setBool`, `setNumber`, `fireTrigger`), `advance` and expected `events`. The runner is identical in Rust, TS and Dart: create, `invalidate_paths()`, draw frame `00`, drain = `initialEvents`; per step apply the actions (a failed action fails the run), advance, `invalidate_paths()`, draw frame `NN`, drain = `step.events`. The scenario set is derived from the files in `fixtures/scenarios/` on every runtime, so a new scenario is picked up everywhere without a list to keep in sync. Every frame stands alone (all path and image definitions). Goldens: `fixtures/golden-scenario/<name>/NN.{bin,txt,png}`; TS and Dart compare their bytes with the Rust `.bin` and replay it against the `.png`. The button scenario ends with an extra advance so a dropped leave/exit is caught.
+- **Forward compatibility** is tested twice: a Rust test that stripping every 400–499 object leaves the button's first-animation frames unchanged, and `scripts/check-forward-compat.sh`, which builds `vbie-cli` from the pre-P3 commit `573fa0f` and checks it validates the button files and dumps the same frames as today's CLI. Its failure path is tested too: CI runs it with `OLD_CLI=/usr/bin/true` (a binary that prints nothing) and requires it to fail, so a check that silently passes is caught.
 
 ## Consequences
 

@@ -35,21 +35,40 @@ class _GalleryPageState extends State<GalleryPage> {
   int _count = 1;
   String _selected = 'assets/fixtures/bounce.vbie.json';
   late final Future<List<String>> _fixtures = fixtureAssets(rootBundle);
-  // Empty = play the first animation. Applied on submit, so typing does not reload per key.
+  // Empty = play the first animation. Applied on submit or focus loss, so typing does not
+  // reload per key.
   late final _stateMachine = TextEditingController(text: stateMachineFor(_selected) ?? '');
   late String _machine = _stateMachine.text;
   List<String> _log = const [];
+  // One per player; replaced with the grid (its key), the old ones disposed after the old views.
+  late List<VbieController> _controllers = _newControllers();
+
+  List<VbieController> _newControllers() => [for (var i = 0; i < _count; i++) VbieController()];
 
   @override
   void dispose() {
     _stateMachine.dispose();
+    for (final c in _controllers) {
+      c.dispose();
+    }
     super.dispose();
   }
 
-  void _select(String asset) => setState(() {
-    _selected = asset;
-    _stateMachine.text = _machine = stateMachineFor(asset) ?? '';
+  /// Changes what the grid shows; new grid key, so new players and controllers.
+  void _setGrid({int? count, String? selected, String? machine}) => setState(() {
+    _count = count ?? _count;
+    _selected = selected ?? _selected;
+    _stateMachine.text = _machine = (machine ?? _machine).trim();
+    final old = _controllers;
+    _controllers = _newControllers();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final c in old) {
+        c.dispose();
+      }
+    });
   });
+
+  void _select(String asset) => _setGrid(selected: asset, machine: stateMachineFor(asset) ?? '');
 
   @override
   Widget build(BuildContext context) {
@@ -64,7 +83,7 @@ class _GalleryPageState extends State<GalleryPage> {
                 SegmentedButton<int>(
                   segments: [for (final c in _counts) ButtonSegment(value: c, label: Text('$c'))],
                   selected: {_count},
-                  onSelectionChanged: (s) => setState(() => _count = s.first),
+                  onSelectionChanged: (s) => _setGrid(count: s.first),
                 ),
                 Wrap(
                   alignment: WrapAlignment.center,
@@ -84,12 +103,20 @@ class _GalleryPageState extends State<GalleryPage> {
                     ),
                     SizedBox(
                       width: 140,
-                      child: TextField(
-                        controller: _stateMachine,
-                        decoration: const InputDecoration(labelText: 'State machine'),
-                        onSubmitted: (v) => setState(() => _machine = v.trim()),
+                      child: Focus(
+                        onFocusChange: (has) {
+                          if (!has && _stateMachine.text.trim() != _machine) {
+                            _setGrid(machine: _stateMachine.text);
+                          }
+                        },
+                        child: TextField(
+                          controller: _stateMachine,
+                          decoration: const InputDecoration(labelText: 'State machine'),
+                          onSubmitted: (v) => _setGrid(machine: v),
+                        ),
                       ),
                     ),
+                    FireSuccessButton(stateMachine: _machine, controllers: _controllers),
                   ],
                 ),
                 Expanded(
@@ -100,6 +127,7 @@ class _GalleryPageState extends State<GalleryPage> {
                       for (var i = 0; i < _count; i++)
                         VbieView(
                           source: VbieSource.asset(_selected),
+                          controller: _controllers[i],
                           stateMachine: _machine.isEmpty ? null : _machine,
                           onEvent: (e) =>
                               setState(() => _log = appendEvent(_log, e, DateTime.now())),
@@ -111,10 +139,7 @@ class _GalleryPageState extends State<GalleryPage> {
                   height: 120,
                   child: ListView(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
-                    children: [
-                      for (final line in _log)
-                        Text(line, style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
-                    ],
+                    children: [for (final line in _log) Text(line, style: logStyle)],
                   ),
                 ),
               ],

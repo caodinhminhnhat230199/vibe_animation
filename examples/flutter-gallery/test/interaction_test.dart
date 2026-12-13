@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_gallery/interaction.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vbie_flutter/vbie_flutter.dart';
@@ -26,4 +27,35 @@ void main() {
       '03:04:05.006 press',
     ]);
   });
+
+  testWidgets('Fire success fires the trigger on every player, only with a state machine', (
+    tester,
+  ) async {
+    final spies = [_Spy(), _Spy()];
+    Widget page(String machine) => MaterialApp(
+      home: Scaffold(
+        body: FireSuccessButton(stateMachine: machine, controllers: spies),
+      ),
+    );
+
+    await tester.pumpWidget(page(''));
+    expect(find.text('Fire success'), findsNothing);
+
+    await tester.pumpWidget(page('Button'));
+    await tester.tap(find.text('Fire success'));
+    expect(
+      [for (final s in spies) s.fired],
+      [
+        ['success'],
+        ['success'],
+      ],
+    );
+  });
+}
+
+class _Spy extends VbieController {
+  final fired = <String>[];
+
+  @override
+  void fireTrigger(String name) => fired.add(name);
 }

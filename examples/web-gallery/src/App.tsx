@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { VbiePlayer, type VbieEvent } from '@vbie/react';
+import { useRef, useState } from 'react';
+import { VbiePlayer, type VbieEvent, type VbieHandle } from '@vbie/react';
 import { EventLog } from './EventLog';
 import { FpsMeter } from './FpsMeter';
 import { FIXTURES } from './fixtures';
@@ -24,11 +24,16 @@ export function App() {
   const [draft, setDraft] = useState(stateMachineFor(name));
   const [machine, setMachine] = useState(draft);
   const [log, setLog] = useState<string[]>([]);
+  const handles = useRef<(VbieHandle | null)[]>([]); // one per player; null once unmounted
   const url = FIXTURES.find((f) => f.name === name)?.url ?? '';
   const pick = (fixture: string) => {
     setName(fixture);
     setDraft(stateMachineFor(fixture));
     setMachine(stateMachineFor(fixture));
+  };
+  const apply = () => {
+    setDraft(draft.trim());
+    setMachine(draft.trim());
   };
   const onEvent = (e: VbieEvent) => setLog((l) => [logLine(e, new Date()), ...l].slice(0, 20));
   return (
@@ -54,15 +59,21 @@ export function App() {
             value={draft}
             placeholder="first animation"
             onChange={(e) => setDraft(e.target.value)}
-            onBlur={() => setMachine(draft.trim())}
-            onKeyDown={(e) => e.key === 'Enter' && setMachine(draft.trim())}
+            onBlur={apply}
+            onKeyDown={(e) => e.key === 'Enter' && apply()}
           />
-        </label>
+        </label>{' '}
+        {machine && (
+          <button onClick={() => handles.current.forEach((h) => h?.fireTrigger('success'))}>Fire success</button>
+        )}
       </p>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 8 }}>
         {Array.from({ length: count }, (_, i) => (
           <VbiePlayer
             key={`${name}-${machine}-${i}`}
+            ref={(h) => {
+              handles.current[i] = h;
+            }}
             src={url}
             stateMachine={machine || undefined}
             onEvent={onEvent}
