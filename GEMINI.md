@@ -12,7 +12,7 @@ This repo is maintained by AI agents. You take over from a previous agent; read 
 
 ## Ground rules (short form; the full rules are in RULES.md)
 
-- Work on the current branch, commit locally, never push, never force-push, never rewrite history. There is no remote yet.
+- Work on the current branch and commit locally with the repo-local identity (personal GitHub noreply address). Push to `origin` only when the owner asks; never force-push, never rewrite pushed history.
 - Never edit generated files (`spec/registry.json` → `cargo run -p vbie-codegen`) or goldens by hand; regenerate them with their tools.
 - Every change keeps all gates green: run `scripts/check-all.sh --quick` while working and `scripts/check-all.sh` before you call a task done.
 - One task at a time from the current plan in `docs/superpowers/plans/`. Follow `docs/process/README.md`: implement with TDD, get an independent review, fix, then record the result.

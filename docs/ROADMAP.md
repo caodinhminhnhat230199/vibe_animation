@@ -50,7 +50,7 @@ The project fails if:
 
 ### P0 — spike ✅
 - A minimal Rust core emits a draw list, replayed on React (WASM) and Flutter (FFI, iOS and Android).
-- Repo skeleton, CI workflow (never run, because there is no remote), AGENTS.md, ADR-0001.
+- Repo skeleton, CI workflow (first run on GitHub after the 2026-12-14 push), AGENTS.md, ADR-0001.
 - **Gap:** real-device fps was never measured. All rows in ADR-0002 still say pending. See BACKLOG §9 and §10.
 
 ### P1 — format v1 + runtimes ✅
@@ -183,11 +183,11 @@ Foundations already built: commands as plain data, `command_schema` (JSON Schema
 
 ## 7. Cross-cutting engineering work (not tied to one phase)
 
-These gaps against the architecture spec (§14, §16, §18) should be closed before any external release. Most need a remote first.
+These gaps against the architecture spec (§14, §16, §18) should be closed before any external release. The remote exists since 2026-12-14 (`origin` on GitHub).
 
 | Item | Why | When |
 |---|---|---|
-| Create the remote and run CI for the first time | CI has never run; the Linux image goldens may drift (tiny-skia stroker uses libm) | as soon as the owner creates the remote |
+| Get CI green on GitHub | the remote exists since 2026-12-14; the first runs may show Linux image-golden drift (tiny-skia stroker uses libm) | now |
 | Real-device performance pass | P0's 120 fps criterion is unverified; 10- and 50-player grids; Android high refresh; Impeller | before calling P0–P3 production-ready |
 | Manual checks owed | system clipboard, File System Access pickers, macOS color panel, DPR change (BACKLOG §10) | next time a human is at the editor |
 | Fuzzing (`cargo-fuzz`) for the format readers, draw-list decoder and SVG import | the spec requires it for untrusted input; reviews found hostile-input bugs in every phase | before opening up |
@@ -195,11 +195,11 @@ These gaps against the architecture spec (§14, §16, §18) should be closed bef
 | Benchmark gate (block if 10% slower than main) | the spec §16 asks for it | after the remote exists |
 | semver / API reports | public API discipline (spec §18) | before opening up |
 | Conformance on iOS simulator and Android emulator in CI | the spec §14 lists them | with P5 native work |
-| Merge strategy | branches are stacked p0→p1→p2→p3; `main` is old | **owner decision** |
+| Merge strategy | branches are stacked p0→p1→p2→p3; `main` was fast-forwarded to `feat/p3-interaction` on 2026-12-14 | **owner decision** for later phases |
 
 ## 8. Decisions owed by the owner
 
-1. **Remote and merging.** Where the repo lives, and when to merge `feat/p3-interaction` into `main`.
+1. **Merging.** Decided 2026-12-14: the repo lives at `origin` (github.com/caodinhminhnhat230199/vibe_animation) and `main` = `feat/p3-interaction`. Still owed: how later phase branches merge into `main` (fast-forward or PR).
 2. **After P3: P6 (AI agent) or P4 (text and rig) first.**
 3. **LLM provider and where the agent gateway runs** (cost, data privacy).
 4. **License** (legal confirmation; MIT/Apache-2.0 is proposed for spec, core and runtimes).

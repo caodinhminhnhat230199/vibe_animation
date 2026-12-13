@@ -10,7 +10,7 @@ vbie is a cross-platform interactive animation system, in the spirit of Rive.
   - The code is written and maintained by AI agents, so it must stay clear, layered and easy to maintain.
   - Review is AI review plus CI; there is no human review of each change.
   - The owner wants results shown visually: HTML progress pages in Vietnamese.
-  - Commit locally only for now. There is no remote; do not push.
+  - The repo is on GitHub: `origin` = https://github.com/caodinhminhnhat230199/vibe_animation (public). Commit locally; push only when the owner asks. Commits use the personal noreply identity set in the repo's local git config, never a company email.
 
 Full roadmap with done criteria for every phase: `docs/ROADMAP.md`; open items: `docs/BACKLOG.md`. Architecture and the original roadmap: `docs/superpowers/specs/2026-11-30-vbie-architecture-design.html`.
 
@@ -83,7 +83,7 @@ Try it:
   - DPR change in the browser;
   - real-device fps (ProMotion, 120 Hz Android);
   - Impeller.
-- **CI has never run**, because there is no remote. Linux may show small pixel drift, since tiny-skia's stroker uses the platform libm.
+- **CI first ran on GitHub after the 2026-12-14 push** (it triggers on pushes to `main` and on pull requests); check its result at https://github.com/caodinhminhnhat230199/vibe_animation/actions. Linux may show small pixel drift, since tiny-skia's stroker uses the platform libm.
 - **Known limitations** are listed per area in ADR-0006 and ADR-0007, for example:
   - multi-node rotation cannot key 360°;
   - an instant click skips the Pressed state;

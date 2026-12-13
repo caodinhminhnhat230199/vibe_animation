@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Forward compatibility (P3a Call 13): builds vbie-cli from <rev> (default 573fa0f, the
-# last commit before P3) in a temp dir with its own target dir, then checks that it
+# Forward compatibility (P3a Call 13): builds vbie-cli from <rev> (default af0525f, the
+# last commit before P3, tip of feat/p2-editor) in a temp dir with its own target dir, then checks that it
 # validates fixtures/button.vbie{,.json} and that its `dump` at t = 0, 0.25, 0.5, 1
 # (200x200, no state machine) equals today's CLI's.
 # Usage: scripts/check-forward-compat.sh [rev]. OLD_CLI=<path> skips the old build and
 # uses that binary instead (CI runs OLD_CLI=/usr/bin/true to see the check fail).
 set -euo pipefail
-rev=${1:-573fa0f64497051ee8684dd813a21fea26f52dcd}
+rev=${1:-af0525f658e169ec34754f6dd7e20209ed9ab9c2}
 root=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
