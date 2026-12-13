@@ -12,7 +12,11 @@ fn fixtures() -> PathBuf {
 }
 
 fn load_bounce() -> *mut VbieFile {
-    let bytes = std::fs::read(fixtures().join("bounce.vbie.json")).unwrap();
+    load("bounce.vbie.json")
+}
+
+fn load(name: &str) -> *mut VbieFile {
+    let bytes = std::fs::read(fixtures().join(name)).unwrap();
     let mut err = -1;
     // SAFETY: `bytes` is a live slice and `err` a live i32.
     let file = unsafe { vbie_file_load(bytes.as_ptr(), bytes.len(), &mut err) };
@@ -181,4 +185,132 @@ fn unsupported_flags_sets_version_error() {
     let file = unsafe { vbie_file_load(bytes.as_ptr(), bytes.len(), &mut err) };
     assert!(file.is_null());
     assert_eq!(err, VBIE_ERR_UNSUPPORTED_VERSION);
+}
+
+fn button() -> (*mut VbieFile, *mut VbieInstance) {
+    let file = load("button.vbie.json");
+    let mut err = -1;
+    // SAFETY: `file` is live; the name is a NUL-terminated literal.
+    let inst = unsafe { vbie_instance_new(file, ptr::null(), c"Button".as_ptr(), &mut err) };
+    assert!(!inst.is_null());
+    assert_eq!(err, VBIE_OK);
+    (file, inst)
+}
+
+/// Copies a buffer into a string.
+///
+/// # Safety
+/// `buf` must come from a live instance with no call on it since.
+unsafe fn text(buf: VbieBuffer) -> String {
+    if buf.len == 0 {
+        return String::new();
+    }
+    // SAFETY: non-empty buffers point to `len` live bytes per the caller's contract.
+    String::from_utf8(unsafe { std::slice::from_raw_parts(buf.ptr, buf.len) }.to_vec()).unwrap()
+}
+
+fn get_bool(inst: *mut VbieInstance, name: &CStr) -> Option<bool> {
+    let mut out = false;
+    // SAFETY: `inst` is live, `name` NUL-terminated and `out` a live bool.
+    unsafe { vbie_get_bool(inst, name.as_ptr(), &mut out) }.then_some(out)
+}
+
+#[test]
+fn inputs_round_trip_through_the_c_abi() {
+    let (file, inst) = button();
+    let bad = [0xffu8, 0];
+    // SAFETY: handles are live; names are null or NUL-terminated; buffers are read at once.
+    unsafe {
+        assert!(vbie_set_bool(inst, c"hover".as_ptr(), true));
+        assert_eq!(get_bool(inst, c"hover"), Some(true));
+        assert!(!vbie_set_bool(inst, c"nope".as_ptr(), true));
+        assert!(!vbie_set_bool(inst, ptr::null(), true));
+        assert!(!vbie_set_bool(inst, bad.as_ptr().cast(), true));
+        let mut out = true;
+        assert!(!vbie_get_bool(inst, ptr::null(), &mut out));
+        assert!(!vbie_get_bool(inst, bad.as_ptr().cast(), &mut out));
+        assert!(!vbie_get_bool(inst, c"hover".as_ptr(), ptr::null_mut()));
+        assert!(!vbie_set_number(inst, c"hover".as_ptr(), 1.0));
+        assert!(!vbie_fire_trigger(inst, c"nope".as_ptr()));
+        assert!(vbie_fire_trigger(inst, c"success".as_ptr()));
+        assert_eq!(
+            text(vbie_inputs(inst)),
+            r#"[{"name":"hover","type":"bool","value":true},{"name":"pressed","type":"bool","value":false},{"name":"success","type":"trigger"}]"#
+        );
+        let mut n = 7.0f32;
+        assert!(!vbie_get_number(inst, c"hover".as_ptr(), &mut n));
+        assert_eq!(n, 7.0, "out_value untouched");
+        vbie_instance_free(inst);
+        vbie_file_free(file);
+    }
+}
+
+#[test]
+fn events_drain_as_json() {
+    let (file, inst) = button();
+    // SAFETY: handles are live; buffers are read at once.
+    unsafe {
+        vbie_draw_list(inst, 200.0, 200.0, 0);
+        assert!(vbie_pointer(inst, 2, 100.0, 100.0));
+        assert!(vbie_pointer(inst, 0, 100.0, 100.0));
+        vbie_advance(inst, 0.1);
+        vbie_advance(inst, 0.1);
+        assert!(text(vbie_events(inst)).contains(r#"{"name":"press","payload":""}"#));
+        assert_eq!(text(vbie_events(inst)), "[]");
+        vbie_instance_free(inst);
+        vbie_file_free(file);
+    }
+}
+
+#[test]
+fn pointer_kinds_and_reset() {
+    let (file, inst) = button();
+    // SAFETY: handles are live.
+    unsafe {
+        vbie_draw_list(inst, 200.0, 200.0, 0);
+        assert!(vbie_pointer(inst, 2, 100.0, 100.0));
+        assert!(!vbie_pointer(inst, 9, 0.0, 0.0));
+        vbie_advance(inst, 0.0);
+        assert_eq!(get_bool(inst, c"hover"), Some(true));
+        vbie_reset(inst);
+        assert_eq!(get_bool(inst, c"hover"), Some(false));
+        vbie_instance_free(inst);
+        vbie_file_free(file);
+    }
+}
+
+#[test]
+fn null_instance_is_safe() {
+    let null = ptr::null_mut();
+    let mut b = false;
+    let mut n = 0.0;
+    // SAFETY: a null handle is the case under test.
+    unsafe {
+        assert!(!vbie_set_bool(null, c"hover".as_ptr(), true));
+        assert!(!vbie_set_number(null, c"hover".as_ptr(), 1.0));
+        assert!(!vbie_fire_trigger(null, c"success".as_ptr()));
+        assert!(!vbie_get_bool(null, c"hover".as_ptr(), &mut b));
+        assert!(!vbie_get_number(null, c"hover".as_ptr(), &mut n));
+        assert_eq!(vbie_inputs(null).len, 0);
+        assert_eq!(vbie_events(null).len, 0);
+        assert!(!vbie_pointer(null, 2, 1.0, 1.0));
+        vbie_reset(null);
+    }
+}
+
+#[test]
+fn unknown_state_machine_sets_not_found() {
+    let file = load("button.vbie.json");
+    let mut err = -1;
+    // SAFETY: `file` is live; the name is a NUL-terminated literal; the message is static.
+    unsafe {
+        let inst = vbie_instance_new(file, ptr::null(), c"Nope".as_ptr(), &mut err);
+        assert!(inst.is_null());
+        assert_eq!(err, VBIE_ERR_NOT_FOUND);
+        assert_eq!(
+            CStr::from_ptr(vbie_error_message(err)).to_str().unwrap(),
+            "artboard or state machine not found"
+        );
+        vbie_file_free(file);
+    }
 }

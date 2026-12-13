@@ -50,3 +50,35 @@ describe.skipIf(!built)('drawListView', () => {
     file.free();
   });
 });
+
+describe.skipIf(!built)('state machine', () => {
+  it('state_machine_methods_round_trip', async () => {
+    const { ensureWasm, WasmFile, WasmInstance } = await load();
+    await ensureWasm(readFileSync(wasmUrl));
+    const file = WasmFile.load(readFileSync(new URL('button.vbie.json', fixtures)));
+    const inst = new WasmInstance(file, undefined, 'Button');
+    expect(inst.set_bool('hover', true)).toBe(true);
+    expect(inst.get_bool('hover')).toBe(true);
+    expect(inst.get_number('nope')).toBeUndefined();
+    expect(inst.set_number('nope', 1)).toBe(false);
+    expect(inst.fire_trigger('success')).toBe(true);
+    expect(inst.inputs()).toBe(
+      '[{"name":"hover","type":"bool","value":true},{"name":"pressed","type":"bool","value":false},{"name":"success","type":"trigger"}]',
+    );
+    inst.reset();
+    expect(inst.pointer(2, 100, 100)).toBe(false); // no draw yet
+    inst.draw(200, 200, 0);
+    expect(inst.pointer(2, 100, 100)).toBe(true);
+    expect(inst.pointer(9, 0, 0)).toBe(false);
+    expect(inst.pointer(0, 100, 100)).toBe(true);
+    inst.advance(0.1);
+    inst.advance(0.1);
+    expect(inst.events()).toContain('{"name":"press","payload":""}');
+    expect(inst.events()).toBe('[]');
+    expect(inst.get_bool('hover')).toBe(true);
+    inst.reset();
+    expect(inst.get_bool('hover')).toBe(false);
+    inst.free();
+    file.free();
+  });
+});

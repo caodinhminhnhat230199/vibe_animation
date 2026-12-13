@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use vbie_draw::Encoder;
-use vbie_runtime::{File, Fit, Instance, Viewport};
+use vbie_runtime::{File, Fit, Instance, PointerKind, Viewport, events_json, inputs_json};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -70,6 +70,45 @@ impl WasmInstance {
     pub fn invalidate_paths(&mut self) {
         self.inner.invalidate_paths();
     }
+
+    pub fn set_bool(&mut self, name: &str, value: bool) -> bool {
+        self.inner.set_bool(name, value)
+    }
+
+    pub fn set_number(&mut self, name: &str, value: f32) -> bool {
+        self.inner.set_number(name, value)
+    }
+
+    pub fn fire_trigger(&mut self, name: &str) -> bool {
+        self.inner.fire_trigger(name)
+    }
+
+    pub fn get_bool(&self, name: &str) -> Option<bool> {
+        self.inner.get_bool(name)
+    }
+
+    pub fn get_number(&self, name: &str) -> Option<f32> {
+        self.inner.get_number(name)
+    }
+
+    /// The state machine's inputs as JSON (`inputs_json`).
+    pub fn inputs(&self) -> String {
+        inputs_json(&self.inner.inputs())
+    }
+
+    /// Drains the queued events as JSON (`events_json`); `"[]"` when none.
+    pub fn events(&mut self) -> String {
+        events_json(&self.inner.drain_events())
+    }
+
+    /// Queues a pointer event in view space; `kind` outside 0..=3 returns false.
+    pub fn pointer(&mut self, kind: u32, x: f32, y: f32) -> bool {
+        PointerKind::from_u32(kind).is_some_and(|k| self.inner.pointer(k, x, y))
+    }
+
+    pub fn reset(&mut self) {
+        self.inner.reset();
+    }
 }
 
 #[cfg(test)]
@@ -86,5 +125,36 @@ mod tests {
         assert!(len > 0);
         assert_eq!(len, inst.out.as_bytes().len());
         assert_eq!(inst.draw_list_ptr(), inst.out.as_bytes().as_ptr() as usize);
+    }
+
+    #[test]
+    fn state_machine_api() {
+        let src = include_str!("../../../../fixtures/button.vbie.json");
+        let file = WasmFile::load(src.as_bytes()).ok().unwrap();
+        let mut inst = WasmInstance::new(&file, None, Some("Button".into()))
+            .ok()
+            .unwrap();
+        assert!(inst.set_bool("hover", true));
+        assert_eq!(inst.get_bool("hover"), Some(true));
+        assert_eq!(inst.get_number("hover"), None);
+        assert!(!inst.set_number("nope", 1.0));
+        assert!(inst.fire_trigger("success"));
+        assert_eq!(
+            inst.inputs(),
+            r#"[{"name":"hover","type":"bool","value":true},{"name":"pressed","type":"bool","value":false},{"name":"success","type":"trigger"}]"#
+        );
+        inst.reset();
+        assert!(!inst.pointer(2, 100.0, 100.0), "no draw yet");
+        inst.draw(200.0, 200.0, 0);
+        assert!(inst.pointer(2, 100.0, 100.0));
+        assert!(!inst.pointer(9, 0.0, 0.0));
+        assert!(inst.pointer(0, 100.0, 100.0));
+        inst.advance(0.1);
+        inst.advance(0.1);
+        assert!(inst.events().contains(r#"{"name":"press","payload":""}"#));
+        assert_eq!(inst.events(), "[]");
+        assert_eq!(inst.get_bool("hover"), Some(true));
+        inst.reset();
+        assert_eq!(inst.get_bool("hover"), Some(false));
     }
 }

@@ -11,6 +11,9 @@ use vbie_draw::Encoder;
 use vbie_format::FormatError;
 use vbie_runtime::{File, Fit, Instance, RuntimeError, Viewport};
 
+mod state_machine;
+pub use state_machine::*;
+
 pub const VBIE_OK: i32 = 0;
 pub const VBIE_ERR_PARSE: i32 = 1;
 pub const VBIE_ERR_UNSUPPORTED_VERSION: i32 = 2;
@@ -22,14 +25,16 @@ pub const VBIE_ERR_NULL_ARG: i32 = 6;
 /// Opaque handle to a loaded file. Shared by instances, so it may be freed first.
 pub struct VbieFile(Arc<File>);
 
-/// Opaque handle to a playing instance; owns the buffer `vbie_draw_list` returns.
+/// Opaque handle to a playing instance; owns the buffers `vbie_draw_list`,
+/// `vbie_inputs` and `vbie_events` return.
 pub struct VbieInstance {
     inner: Instance,
     out: Encoder,
+    text: String,
 }
 
-/// Borrowed bytes owned by the instance. Valid until the next
-/// `vbie_draw_list` or `vbie_instance_free` call on that instance.
+/// Borrowed bytes owned by the instance. How long they stay valid is stated
+/// by the function that returns them.
 /// `ptr` may be NULL when `len == 0`; callers must check `len` first.
 #[repr(C)]
 pub struct VbieBuffer {
@@ -130,14 +135,10 @@ pub unsafe extern "C" fn vbie_instance_new(
         };
         let opt = |p: *const c_char| {
             if p.is_null() {
-                Ok(None)
-            } else {
-                // SAFETY: non-null strings are NUL-terminated per this function's contract.
-                unsafe { CStr::from_ptr(p) }
-                    .to_str()
-                    .map(Some)
-                    .map_err(|_| VBIE_ERR_NOT_FOUND)
+                return Ok(None);
             }
+            // SAFETY: non-null strings are NUL-terminated per this function's contract.
+            unsafe { name_arg(p) }.map(Some).ok_or(VBIE_ERR_NOT_FOUND)
         };
         let (artboard, sm) = (opt(artboard)?, opt(state_machine)?);
         Instance::new(file.0.clone(), artboard, sm)
@@ -145,6 +146,7 @@ pub unsafe extern "C" fn vbie_instance_new(
                 Box::into_raw(Box::new(VbieInstance {
                     inner,
                     out: Encoder::new(),
+                    text: String::new(),
                 }))
             })
             .map_err(|e| code_of(&e))
@@ -188,7 +190,8 @@ pub unsafe extern "C" fn vbie_advance(inst: *mut VbieInstance, dt: f32) -> bool 
 }
 
 /// Encodes the current frame. Out-of-range `fit` means Contain. Returns an empty
-/// buffer for a null handle or a panic.
+/// buffer for a null handle or a panic. The buffer is valid until the next
+/// `vbie_draw_list` or `vbie_instance_free` on that instance.
 ///
 /// # Safety
 /// `inst` must be null or live, with no concurrent use. The previous buffer from
@@ -249,7 +252,7 @@ pub extern "C" fn vbie_error_message(code: i32) -> *const c_char {
         VBIE_OK => c"ok",
         VBIE_ERR_PARSE => c"file could not be parsed",
         VBIE_ERR_UNSUPPORTED_VERSION => c"unsupported file version",
-        VBIE_ERR_NOT_FOUND => c"artboard not found",
+        VBIE_ERR_NOT_FOUND => c"artboard or state machine not found",
         VBIE_ERR_NOT_SUPPORTED => c"feature not supported",
         VBIE_ERR_PANIC => c"internal panic",
         VBIE_ERR_NULL_ARG => c"null argument",

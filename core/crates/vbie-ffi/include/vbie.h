@@ -24,11 +24,12 @@
 // Opaque handle to a loaded file. Shared by instances, so it may be freed first.
 typedef struct VbieFile VbieFile;
 
-// Opaque handle to a playing instance; owns the buffer `vbie_draw_list` returns.
+// Opaque handle to a playing instance; owns the buffers `vbie_draw_list`,
+// `vbie_inputs` and `vbie_events` return.
 typedef struct VbieInstance VbieInstance;
 
-// Borrowed bytes owned by the instance. Valid until the next
-// `vbie_draw_list` or `vbie_instance_free` call on that instance.
+// Borrowed bytes owned by the instance. How long they stay valid is stated
+// by the function that returns them.
 // `ptr` may be NULL when `len == 0`; callers must check `len` first.
 typedef struct VbieBuffer {
   const uint8_t *ptr;
@@ -78,7 +79,8 @@ void vbie_instance_free(struct VbieInstance *inst);
 bool vbie_advance(struct VbieInstance *inst, float dt);
 
 // Encodes the current frame. Out-of-range `fit` means Contain. Returns an empty
-// buffer for a null handle or a panic.
+// buffer for a null handle or a panic. The buffer is valid until the next
+// `vbie_draw_list` or `vbie_instance_free` on that instance.
 //
 // # Safety
 // `inst` must be null or live, with no concurrent use. The previous buffer from
@@ -96,6 +98,69 @@ void vbie_invalidate_paths(struct VbieInstance *inst);
 
 // Static NUL-terminated description of an error code; never freed by the caller.
 const char *vbie_error_message(int32_t code);
+
+// Sets bool input `name`. False for an unknown name or another kind of input.
+//
+// # Safety
+// `inst` must be null or live, with no concurrent use; `name` null or NUL-terminated.
+bool vbie_set_bool(struct VbieInstance *inst, const char *name, bool value);
+
+// Sets number input `name`. False for an unknown name, another kind of input
+// or a non-finite `value`.
+//
+// # Safety
+// `inst` must be null or live, with no concurrent use; `name` null or NUL-terminated.
+bool vbie_set_number(struct VbieInstance *inst, const char *name, float value);
+
+// Fires trigger input `name` for the next advance. False for an unknown name.
+//
+// # Safety
+// `inst` must be null or live, with no concurrent use; `name` null or NUL-terminated.
+bool vbie_fire_trigger(struct VbieInstance *inst, const char *name);
+
+// Reads bool input `name` into `*out_value`. False, `*out_value` untouched,
+// for an unknown name, another kind of input or a null argument.
+//
+// # Safety
+// `inst` must be null or live; `name` null or NUL-terminated; `out_value`
+// null or valid for writing a `bool`.
+bool vbie_get_bool(const struct VbieInstance *inst, const char *name, bool *out_value);
+
+// Reads number input `name` into `*out_value`; same rules as `vbie_get_bool`.
+//
+// # Safety
+// `inst` must be null or live; `name` null or NUL-terminated; `out_value`
+// null or valid for writing a `float`.
+bool vbie_get_number(const struct VbieInstance *inst, const char *name, float *out_value);
+
+// The inputs as JSON (`[]` without a state machine). The buffer is valid
+// until the next `vbie_inputs`, `vbie_events` or `vbie_instance_free` on
+// that instance. Empty for a null handle or a panic.
+//
+// # Safety
+// `inst` must be null or live, with no concurrent use.
+struct VbieBuffer vbie_inputs(struct VbieInstance *inst);
+
+// Drains the queued events as JSON (`[]` when none). Same buffer lifetime
+// as `vbie_inputs`. Empty for a null handle or a panic.
+//
+// # Safety
+// `inst` must be null or live, with no concurrent use.
+struct VbieBuffer vbie_events(struct VbieInstance *inst);
+
+// Queues a pointer event at view point `(x, y)` of the last draw for the next
+// advance. `kind`: 0 down, 1 up, 2 move, 3 leave; anything else is false.
+// Also false before any draw, without a state machine, or for a full queue.
+//
+// # Safety
+// `inst` must be null or live, with no concurrent use.
+bool vbie_pointer(struct VbieInstance *inst, uint32_t kind, float x, float y);
+
+// Back to the state after `vbie_instance_new`. Null is a no-op.
+//
+// # Safety
+// `inst` must be null or live, with no concurrent use.
+void vbie_reset(struct VbieInstance *inst);
 
 #ifdef __cplusplus
 }  // extern "C"

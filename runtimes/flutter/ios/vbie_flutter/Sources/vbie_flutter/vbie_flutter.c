@@ -10,6 +10,15 @@ extern void vbie_advance(void);
 extern void vbie_draw_list(void);
 extern void vbie_invalidate_paths(void);
 extern void vbie_error_message(void);
+extern void vbie_set_bool(void);
+extern void vbie_set_number(void);
+extern void vbie_fire_trigger(void);
+extern void vbie_get_bool(void);
+extern void vbie_get_number(void);
+extern void vbie_inputs(void);
+extern void vbie_events(void);
+extern void vbie_pointer(void);
+extern void vbie_reset(void);
 
 __attribute__((used)) static void *const vbie_keep[] = {
     (void *)vbie_file_load,
@@ -20,4 +29,13 @@ __attribute__((used)) static void *const vbie_keep[] = {
     (void *)vbie_draw_list,
     (void *)vbie_invalidate_paths,
     (void *)vbie_error_message,
+    (void *)vbie_set_bool,
+    (void *)vbie_set_number,
+    (void *)vbie_fire_trigger,
+    (void *)vbie_get_bool,
+    (void *)vbie_get_number,
+    (void *)vbie_inputs,
+    (void *)vbie_events,
+    (void *)vbie_pointer,
+    (void *)vbie_reset,
 };
