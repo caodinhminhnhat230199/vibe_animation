@@ -206,6 +206,7 @@ impl<'a> Ctx<'a> {
         let states = objs
             .iter()
             .map(|s| StateDef {
+                id: s.id(),
                 kind: match s.type_key {
                     types::ENTRY_STATE => StateKind::Entry,
                     types::ANY_STATE => StateKind::Any,

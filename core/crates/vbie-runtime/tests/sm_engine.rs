@@ -381,3 +381,28 @@ fn one_trigger_fires_in_every_layer() {
     assert!(near(x(&i), 70.0));
     assert_eq!(color(&i), 0xFF00_00FF);
 }
+
+#[test]
+fn current_states_lists_the_state_of_each_layer() {
+    // L1 enters Left (114), then goes to Exit (113); L2 has no EntryState.
+    let mut i = sm(&format!(
+        "{},\n{}",
+        go(121, 114, 113, "equal"),
+        r#"{"type":"StateMachineLayer","id":130,"parentId":100,"name":"L2"}"#
+    ));
+    assert_eq!(i.current_states(), [Some(114), None]);
+    i.set_bool("go", true);
+    i.advance(0.1);
+    assert_eq!(i.current_states(), [Some(113), None]);
+    i.reset();
+    assert_eq!(i.current_states(), [Some(114), None]);
+    let plain = Instance::new(common::file(""), None, None).unwrap();
+    assert_eq!(plain.current_states(), []);
+}
+
+#[test]
+fn seek_is_refused_on_a_state_machine() {
+    let mut i = sm("");
+    assert!(!i.seek(Some(1), 0.5));
+    assert!(near(x(&i), 10.0));
+}

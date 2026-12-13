@@ -136,6 +136,11 @@ impl LayerRun {
         }
     }
 
+    /// The current state's object id (ExitState included); `None` when inert.
+    pub fn state_id(&self, layer: &LayerDef) -> Option<u32> {
+        Some(layer.states.get(self.state?)?.id)
+    }
+
     /// The current state, unless the layer is inert or at Exit.
     fn current<'l>(&self, layer: &'l LayerDef) -> Option<&'l StateDef> {
         let s = layer.states.get(self.state?)?;

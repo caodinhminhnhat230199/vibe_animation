@@ -176,6 +176,13 @@ impl StateMachineRun {
         self.values.get(self.index(sm, name)?).copied()
     }
 
+    /// Per layer, the current state's object id (Exit included); `None` inert.
+    pub fn current_states(&self, sm: &StateMachineDef) -> Vec<Option<u32>> {
+        (self.layers.iter().zip(&sm.layers))
+            .map(|(run, layer)| run.state_id(layer))
+            .collect()
+    }
+
     pub fn inputs(&self, sm: &StateMachineDef) -> Vec<InputInfo> {
         sm.inputs
             .iter()

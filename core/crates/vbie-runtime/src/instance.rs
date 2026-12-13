@@ -197,14 +197,15 @@ impl Instance {
 
     /// Poses the artboard at `time` (clamped to the animation, NaN = 0) of
     /// `animation`, or at the base values for `None`. `false`, with nothing
-    /// changed, when the index is out of range. Within the current animation
+    /// changed, when the index is out of range or on a state-machine instance
+    /// (use `reset`). Within the current animation
     /// the next `draw` sends only the paths that changed (`UPDATE_PATH`);
     /// another animation rebuilds the path cache, so it resends every
     /// `DEFINE_PATH`. Images are never resent. The next step also passes the
     /// time sought, whatever it is (start inclusive, Call 7).
     pub fn seek(&mut self, animation: Option<usize>, time: f32) -> bool {
         let board = &self.file.artboards[self.artboard];
-        if animation.is_some_and(|a| a >= board.animations.len()) {
+        if self.sm.is_some() || animation.is_some_and(|a| a >= board.animations.len()) {
             return false;
         }
         self.floats.clone_from(&board.slots.floats);
@@ -364,6 +365,14 @@ impl Instance {
     pub fn inputs(&self) -> Vec<InputInfo> {
         let defs = &self.file.artboards[self.artboard].state_machines;
         (self.sm.as_ref()).map_or_else(Vec::new, |r| r.inputs(&defs[r.def]))
+    }
+
+    /// Per layer of the state machine, in file order, the object id of its
+    /// current state (an ExitState included); `None` for a layer without an
+    /// EntryState. Empty without a state machine.
+    pub fn current_states(&self) -> Vec<Option<u32>> {
+        let defs = &self.file.artboards[self.artboard].state_machines;
+        (self.sm.as_ref()).map_or_else(Vec::new, |r| r.current_states(&defs[r.def]))
     }
 
     fn input(&self, name: &str) -> Option<InputValue> {

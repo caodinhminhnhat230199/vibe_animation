@@ -31,6 +31,8 @@ pub(crate) struct LayerDef {
 }
 
 pub(crate) struct StateDef {
+    /// The state's object id.
+    pub id: u32,
     pub kind: StateKind,
     pub transitions: Vec<TransitionDef>,
     pub events: Vec<(StateEventWhen, usize)>,
