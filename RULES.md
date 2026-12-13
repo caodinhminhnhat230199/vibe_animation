@@ -6,7 +6,7 @@ Read in this order before your first change:
 1. `RULES.md` (this file)
 2. `AGENTS.md` (repo map, layer rules, commands) and the `AGENTS.md` of every package you touch
 3. `docs/HANDOFF.md` (current state and next step)
-4. `docs/process/README.md` (the task loop)
+4. `docs/process/README.md` (the task loop), `docs/process/DEVELOPMENT.md` (how to make each kind of change, definition of done) and `docs/process/TESTING.md` (test layers, running one test, goldens, manual checks)
 5. The ADRs in `docs/adr/` for the area you change
 
 ---
@@ -49,7 +49,7 @@ Read in this order before your first change:
 
 - **Tests first** (TDD). Show RED, then GREEN. Tests assert exact values, and a test must be able to fail for the right reason.
 - **Gates.**
-  - `scripts/check-all.sh` passes before you call a task done. Use `scripts/check-all.sh --quick` while working.
+  - Run `scripts/install-hooks.sh` once per clone (pre-commit guard). `scripts/check-all.sh` passes before you call a task done. Use `scripts/check-all.sh --quick` while working.
   - It covers: codegen up to date, Rust tests, clippy `-D warnings`, fmt, the three coverage gates at ≥ 90%, the FFI header and keep-alive table, forward-compat, both WASM builds, web/React/editor tests plus tsc, lint and builds, Flutter plugin and gallery tests plus analyze, and goldens unchanged.
 - **Untrusted input is bounded in time and memory.** That means file bytes, JSON, SVG, clipboard, pointer floods and FFI arguments. Hostile-input bugs were found in almost every phase (stack overflow, GB-scale allocation, O(n²) freezes). Measure them, don't assume, and add a regression test.
 - **Editor interaction rules** (full list in `editor/AGENTS.md`):
@@ -67,7 +67,7 @@ Follow the loop in `docs/process/README.md`:
 
 **spec → plan → one task at a time → independent review → fix → final review per part → fix wave → ADR → results page**
 
-- Implement with `docs/process/implementer.md` and review with `docs/process/reviewer.md`.
+- Implement with `docs/process/implementer.md` and review with `docs/process/reviewer.md`. `scripts/sdd/prompt.sh` prints ready-made prompts for a fresh session, and templates live in `docs/process/templates/`.
 - The review must come from a fresh session that did not write the code. It works on the diff from `scripts/sdd/mkdiff.sh`.
 - Critical and Important findings are fixed in a fix round before the task counts as done. Minor findings are fixed when cheap, or carried to a later task or the final fix wave and written down.
 - **Rulings.** When you decide something, such as an ambiguity, a trade-off, or a deviation from the plan, write it in the ledger (`.sdd/<plan>/progress.md` under `## Rulings`) with its reason. If later tasks depend on it, also add it to that plan's shared contracts. Rulings that matter long term go into an ADR, which must stand alone because `.sdd/` is not in git.

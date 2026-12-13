@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# vbie pre-commit guard. Install once per clone: scripts/install-hooks.sh
+# Blocks: working folders, golden changes without VBIE_GOLDEN_OK=1, generated schema changes without a registry change,
+# and unformatted Rust. Fast: only looks at staged paths.
+set -euo pipefail
+staged=$(git diff --cached --name-only --diff-filter=ACMRD)
+[ -z "$staged" ] && exit 0
+fail() { echo "pre-commit: $1" >&2; exit 1; }
+
+echo "$staged" | grep -qE '^(\.sdd|\.superpowers)/' && fail "working folders (.sdd/, .superpowers/) must never be committed"
+
+if echo "$staged" | grep -qE '^fixtures/golden' && [ "${VBIE_GOLDEN_OK:-}" != "1" ]; then
+  fail "golden files changed. Regenerate them only with their tools and commit with VBIE_GOLDEN_OK=1 after writing a ruling (docs/process/TESTING.md §3)"
+fi
+
+gen='^(core/crates/vbie-schema/src/generated\.rs|runtimes/web/src/generated/|runtimes/flutter/lib/src/generated/)'
+if echo "$staged" | grep -qE "$gen" && ! echo "$staged" | grep -qE '^(spec/registry\.json|core/tools/codegen/)'; then
+  fail "generated schema files changed without spec/registry.json or codegen; regenerate with 'cargo run -p vbie-codegen', never edit by hand"
+fi
+
+if echo "$staged" | grep -qE '\.rs$'; then
+  export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"
+  (cd "$(git rev-parse --show-toplevel)/core" && cargo fmt --check >/dev/null 2>&1) || fail "Rust is not formatted; run 'cargo fmt' in core/"
+fi
+exit 0

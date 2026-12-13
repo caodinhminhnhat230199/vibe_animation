@@ -1,6 +1,8 @@
 # How work is done in vbie
 
-The binding rules are in `/RULES.md`. This file explains the loop in more detail.
+The binding rules are in `/RULES.md`. This file explains the loop. See also `DEVELOPMENT.md` (recipes per kind of change, debugging, definition of done), `TESTING.md` (test layers, running one test, goldens, manual checks) and `templates/` (plan, report, ledger).
+
+Tools: `scripts/sdd/new-plan.sh <plan.md>` creates `.sdd/<plan>/` (briefs + ledger); `scripts/sdd/prompt.sh implement|review|final …` prints a prompt for a fresh agent session; `scripts/sdd/mkdiff.sh` builds a review diff; `scripts/sdd/progress.py` edits a progress page; `scripts/install-hooks.sh` installs the pre-commit guard.
 
 Every phase so far (P0 to P3a) used the same loop. Agents write the code and agents review it; no human reviews each change, so the gates and the review step carry the quality.
 

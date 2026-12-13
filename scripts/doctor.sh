@@ -52,6 +52,11 @@ echo "Apple (optional: iOS simulator build)"
 if command -v xcodebuild >/dev/null; then ok "$(xcodebuild -version 2>/dev/null | head -1)"
 else warn "xcodebuild not found (needed only for the iOS build)"; fi
 
+echo "Git hooks"
+if [ "$(git config core.hooksPath)" = "scripts/hooks" ]; then ok "pre-commit guard installed"
+elif [ $install = 1 ]; then scripts/install-hooks.sh >/dev/null && ok "installed pre-commit guard"
+else warn "pre-commit guard not installed (run: scripts/install-hooks.sh)"; fi
+
 echo "Generated WASM packages (git-ignored, built locally)"
 [ -f runtimes/web/src/wasm/vbie_wasm_bg.wasm ] && ok "runtime wasm" || warn "runtime wasm missing (run: scripts/build-wasm.sh)"
 [ -f editor/src/wasm/vbie_editor_wasm_bg.wasm ] && ok "editor wasm" || warn "editor wasm missing (run: scripts/build-editor-wasm.sh)"
