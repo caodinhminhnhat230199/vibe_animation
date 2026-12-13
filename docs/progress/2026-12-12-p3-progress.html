@@ -100,7 +100,7 @@
 <script>
 // ===== DATA: the controller edits only this block =====
 const DATA = {
-  updated: "2026-12-12 — P3a Task 7",
+  updated: "2026-12-13 — P3a Task 8",
   kpis: [
     { v: "0", l: "commit trên feat/p3-interaction" },
     { v: "516", l: "test Rust (tất cả xanh)" },
@@ -116,8 +116,8 @@ const DATA = {
         { n: 4, t: "Mix chuyển cảnh có easing, interruptible, speed, BlendState1D", s: "done", note: "Chuyển cảnh mượt có easing, ngắt giữa chừng không giật, chạy giống nhau ở mọi tần số khung hình; BlendState1D trộn theo input số." },
         { n: 5, t: "Event: EventKey (cả khi lặp), StateEvent, lấy event mỗi frame", s: "done", note: "Event: EventKey bắn đúng 1 lần (kể cả lặp, ping-pong, chạy ngược, dt lớn), StateEvent vào/ra state, tối đa 64 event/frame, trả JSON." },
         { n: 6, t: "Hit-test chuột chuyển vào runtime, listener, pointer theo fit, reset", s: "done", note: "Chuột/chạm vào core: listener down/up/enter/exit/move, đổi toạ độ theo fit; hit-test dùng chung với editor (không còn 2 bản)." },
-        { n: 7, t: "Nút mẫu idle/hover/pressed/success + kịch bản + golden; file mới vẫn chạy trên runtime cũ", s: "doing" },
-        { n: 8, t: "FFI + WASM", s: "todo" },
+        { n: 7, t: "Nút mẫu idle/hover/pressed/success + kịch bản + golden; file mới vẫn chạy trên runtime cũ", s: "done", note: "Nút mẫu idle/hover/pressed/success + event press/success, dựng hoàn toàn bằng command; kịch bản 11 bước có golden; file mới vẫn chạy trên runtime trước P3." },
+        { n: 8, t: "FFI + WASM", s: "doing" },
         { n: 9, t: "@vbie/web: setBool/setNumber/fireTrigger, pointer, on('event')", s: "todo" },
         { n: 10, t: "@vbie/react: onEvent, useVbie", s: "todo" },
         { n: 11, t: "Flutter: input, pointer, onEvent", s: "todo" },
@@ -130,6 +130,7 @@ const DATA = {
       tasks: [] }
   ],
   log: [
+    { at: "12-09", m: "P3a Task 7 xong (ada2b3a, 97723be, 73cc01f): nút mẫu + kịch bản bấm/hover + golden. Bắt đầu Task 8 — FFI + WASM." },
     { at: "12-09", m: "P3a Task 6 xong (255b81d): listener + pointer. Bắt đầu Task 7 — nút mẫu idle/hover/pressed/success + kịch bản + golden." },
     { at: "12-09", m: "P3a Task 5 xong (18f436b, d22e40a): event. Bắt đầu Task 6 — hit-test chuột trong runtime, listener." },
     { at: "12-09", m: "P3a Task 4 xong (db31cd1, 327b578, 63c2625): mix + blend 1D. Review bắt lỗi mix phụ thuộc fps và giật khi ngắt; đã sửa. Bắt đầu Task 5 — event." },
@@ -139,7 +140,9 @@ const DATA = {
     { at: "12-09", m: "Plan P3a xong: 13 task. File có state machine vẫn chạy trên runtime cũ (phát animation đầu). Bắt đầu Task 1." },
     { at: "12-12", m: "Viết design P3 (docs/superpowers/specs/2026-12-12-vbie-p3-design.md), tạo branch feat/p3-interaction từ feat/p2-editor. Đang viết plan P3a." }
   ],
-  shots: [],
+  shots: [
+    { src: "img/p3a-button-scenario.png", cap: "P3a: 11 bước kịch bản của nút mẫu (render bằng core) — idle → hover (sáng, to hơn) → pressed (tối, nhỏ) → success (xanh, dấu tick vẽ dần) → idle; bước cuối kiểm tra rời chuột." }
+  ],
   decisions: [
     "State machine kiểu Rive (layer → state → transition → condition; input bool/number/trigger; listener chuột; event) nằm trong core Rust: mọi nền tảng chạy giống hệt, app chỉ cần fireTrigger.",
     "Format chỉ thêm object mới trong dải 400–499; file cũ và runtime cũ không bị ảnh hưởng (runtime cũ bỏ qua state machine, phát animation đầu).",
