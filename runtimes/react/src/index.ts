@@ -1,3 +1,4 @@
 export { VbiePlayer } from './VbiePlayer';
-export type { VbiePlayerProps } from './VbiePlayer';
-export type { VbieFit } from '@vbie/web';
+export type { VbieHandle, VbiePlayerProps } from './VbiePlayer';
+export { useVbie } from './useVbie';
+export type { VbieEvent, VbieFit, VbieInput } from '@vbie/web';

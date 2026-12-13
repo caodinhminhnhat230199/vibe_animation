@@ -1,20 +1,24 @@
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ create: vi.fn() }));
 vi.mock('@vbie/web', () => ({ VbiePlayer: { create: h.create } }));
 
 import { VbiePlayer } from '../src/VbiePlayer';
+import { fakePlayer, type FakePlayer } from './fake-player';
 
+let players: FakePlayer[];
 let destroys: ReturnType<typeof vi.fn>[];
 
 beforeEach(() => {
+  players = [];
   destroys = [];
   h.create.mockReset();
   h.create.mockImplementation(async () => {
-    const destroy = vi.fn();
-    destroys.push(destroy);
-    return { destroy };
+    const p = fakePlayer();
+    players.push(p);
+    destroys.push(p.destroy);
+    return p;
   });
 });
 afterEach(cleanup);
@@ -50,5 +54,36 @@ describe('VbiePlayer', () => {
     unmount();
     await act(async () => resolve({ destroy }));
     expect(destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it('on_event_prop_receives_player_events', async () => {
+    const onEvent = vi.fn();
+    render(<VbiePlayer src="a.json" onEvent={onEvent} />);
+    await flush();
+    players[0].emit({ name: 'a', payload: '' });
+    expect(onEvent).toHaveBeenCalledWith({ name: 'a', payload: '' });
+  });
+
+  it('changing_on_event_keeps_the_player', async () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    const { rerender } = render(<VbiePlayer src="a.json" onEvent={first} />);
+    await flush();
+    rerender(<VbiePlayer src="a.json" onEvent={second} />);
+    await flush();
+    players[0].emit({ name: 'b', payload: 'x' });
+    expect(h.create).toHaveBeenCalledTimes(1);
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledWith({ name: 'b', payload: 'x' });
+  });
+
+  it('canvas_props_pass_through', async () => {
+    const onClick = vi.fn();
+    const { container } = render(<VbiePlayer src="a.json" onClick={onClick} aria-label="Like button" />);
+    await flush();
+    const canvas = container.querySelector('canvas')!;
+    fireEvent.click(canvas);
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(canvas.getAttribute('aria-label')).toBe('Like button');
   });
 });
