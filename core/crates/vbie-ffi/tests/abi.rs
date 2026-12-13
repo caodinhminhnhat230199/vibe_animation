@@ -246,6 +246,30 @@ fn inputs_round_trip_through_the_c_abi() {
 }
 
 #[test]
+fn set_number_refuses_a_non_finite_value() {
+    let json = br#"{"format":"vbie","version":{"major":1,"minor":1},"objects":[
+{"type":"Artboard","id":1,"width":10,"height":10},
+{"type":"StateMachine","id":2,"name":"SM"},
+{"type":"NumberInput","id":3,"parentId":2,"name":"level","value":0.5}]}"#;
+    let mut err = -1;
+    // SAFETY: `json` is a live slice; names are NUL-terminated literals; `n` a live float.
+    unsafe {
+        let file = vbie_file_load(json.as_ptr(), json.len(), &mut err);
+        let inst = vbie_instance_new(file, ptr::null(), c"SM".as_ptr(), &mut err);
+        assert!(!inst.is_null());
+        for v in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            assert!(!vbie_set_number(inst, c"level".as_ptr(), v));
+        }
+        let mut n = 0.0f32;
+        assert!(vbie_get_number(inst, c"level".as_ptr(), &mut n));
+        assert_eq!(n, 0.5, "unchanged");
+        assert!(vbie_set_number(inst, c"level".as_ptr(), 2.0));
+        vbie_instance_free(inst);
+        vbie_file_free(file);
+    }
+}
+
+#[test]
 fn events_drain_as_json() {
     let (file, inst) = button();
     // SAFETY: handles are live; buffers are read at once.

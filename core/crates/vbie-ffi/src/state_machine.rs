@@ -49,7 +49,8 @@ unsafe fn with_name<T: Default>(
 /// null/invalid args, an unknown name, another kind of input, or a panic.
 ///
 /// # Safety
-/// `inst` must be null or live; `name` as for `name_arg`; `out` null or valid for writes.
+/// `inst` must be null or live, with no concurrent mutating call on it;
+/// `name` as for `name_arg`; `out` null or valid for writes (any alignment).
 #[allow(unsafe_code)]
 unsafe fn read_input<T>(
     inst: *const VbieInstance,
@@ -66,8 +67,9 @@ unsafe fn read_input<T>(
             return None;
         }
         let v = f(&inst.inner, name)?;
-        // SAFETY: non-null and valid for writes per this function's contract.
-        unsafe { *out = v };
+        // SAFETY: non-null and valid for writes per this function's contract;
+        // `write_unaligned` needs no alignment and drops no old value.
+        unsafe { out.write_unaligned(v) };
         Some(())
     }))
     .is_ok_and(|r| r.is_some())
@@ -128,8 +130,9 @@ pub unsafe extern "C" fn vbie_fire_trigger(inst: *mut VbieInstance, name: *const
 /// for an unknown name, another kind of input or a null argument.
 ///
 /// # Safety
-/// `inst` must be null or live; `name` null or NUL-terminated; `out_value`
-/// null or valid for writing a `bool`.
+/// `inst` must be null or live, with no concurrent mutating call on it (a
+/// read may run beside other reads); `name` null or NUL-terminated;
+/// `out_value` null or valid for writing a `bool` (any alignment).
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn vbie_get_bool(
@@ -144,8 +147,9 @@ pub unsafe extern "C" fn vbie_get_bool(
 /// Reads number input `name` into `*out_value`; same rules as `vbie_get_bool`.
 ///
 /// # Safety
-/// `inst` must be null or live; `name` null or NUL-terminated; `out_value`
-/// null or valid for writing a `float`.
+/// `inst` must be null or live, with no concurrent mutating call on it (a
+/// read may run beside other reads); `name` null or NUL-terminated;
+/// `out_value` null or valid for writing a `float` (any alignment).
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn vbie_get_number(
@@ -198,7 +202,8 @@ pub unsafe extern "C" fn vbie_events(inst: *mut VbieInstance) -> VbieBuffer {
 
 /// Queues a pointer event at view point `(x, y)` of the last draw for the next
 /// advance. `kind`: 0 down, 1 up, 2 move, 3 leave; anything else is false.
-/// Also false before any draw, without a state machine, or for a full queue.
+/// Also false before any draw, without a state machine, for a non-finite
+/// point, or for a full queue.
 ///
 /// # Safety
 /// `inst` must be null or live, with no concurrent use.

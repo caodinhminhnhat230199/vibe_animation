@@ -81,4 +81,12 @@ describe.skipIf(!built)('state machine', () => {
     inst.free();
     file.free();
   });
+
+  it('constructor_throws_for_an_unknown_state_machine', async () => {
+    const { ensureWasm, WasmFile, WasmInstance } = await load();
+    await ensureWasm(readFileSync(wasmUrl));
+    const file = WasmFile.load(readFileSync(new URL('button.vbie.json', fixtures)));
+    expect(() => new WasmInstance(file, undefined, 'Nope')).toThrow('state machine "Nope" not found');
+    file.free();
+  });
 });

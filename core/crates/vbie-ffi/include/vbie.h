@@ -122,15 +122,17 @@ bool vbie_fire_trigger(struct VbieInstance *inst, const char *name);
 // for an unknown name, another kind of input or a null argument.
 //
 // # Safety
-// `inst` must be null or live; `name` null or NUL-terminated; `out_value`
-// null or valid for writing a `bool`.
+// `inst` must be null or live, with no concurrent mutating call on it (a
+// read may run beside other reads); `name` null or NUL-terminated;
+// `out_value` null or valid for writing a `bool` (any alignment).
 bool vbie_get_bool(const struct VbieInstance *inst, const char *name, bool *out_value);
 
 // Reads number input `name` into `*out_value`; same rules as `vbie_get_bool`.
 //
 // # Safety
-// `inst` must be null or live; `name` null or NUL-terminated; `out_value`
-// null or valid for writing a `float`.
+// `inst` must be null or live, with no concurrent mutating call on it (a
+// read may run beside other reads); `name` null or NUL-terminated;
+// `out_value` null or valid for writing a `float` (any alignment).
 bool vbie_get_number(const struct VbieInstance *inst, const char *name, float *out_value);
 
 // The inputs as JSON (`[]` without a state machine). The buffer is valid
@@ -150,7 +152,8 @@ struct VbieBuffer vbie_events(struct VbieInstance *inst);
 
 // Queues a pointer event at view point `(x, y)` of the last draw for the next
 // advance. `kind`: 0 down, 1 up, 2 move, 3 leave; anything else is false.
-// Also false before any draw, without a state machine, or for a full queue.
+// Also false before any draw, without a state machine, for a non-finite
+// point, or for a full queue.
 //
 // # Safety
 // `inst` must be null or live, with no concurrent use.
