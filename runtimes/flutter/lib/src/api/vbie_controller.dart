@@ -34,8 +34,16 @@ class VbieController extends ChangeNotifier {
   void setBool(String name, bool value) =>
       _run((i) => _known(name, i.setBool(name, value)), (bool, name));
 
-  void setNumber(String name, double value) =>
-      _run((i) => _known(name, i.setNumber(name, value)), (double, name));
+  /// A non-finite [value] is ignored (never queued), with its own debug warning.
+  void setNumber(String name, double value) {
+    if (!value.isFinite) {
+      return _warn(
+        '\u0000nonfinite $name',
+        'vbie: setNumber("$name") ignores a non-finite value ($value)',
+      );
+    }
+    _run((i) => _known(name, i.setNumber(name, value)), (double, name));
+  }
 
   void fireTrigger(String name) => _run((i) => _known(name, i.fireTrigger(name)));
 
@@ -57,8 +65,12 @@ class VbieController extends ChangeNotifier {
   }
 
   void _known(String name, bool ok) {
-    if (ok || !kDebugMode || !_warned.add(name)) return;
-    debugPrint('vbie: unknown input "$name"');
+    if (!ok) _warn(name, 'vbie: unknown input "$name"');
+  }
+
+  /// `debugPrint`s [message] once per [key], in debug mode only.
+  void _warn(String key, String message) {
+    if (kDebugMode && _warned.add(key)) debugPrint(message);
   }
 
   /// [onReset] runs after a [reset] reaches [inst] (the view repaints and drops pointer state).

@@ -15,6 +15,23 @@ final source = VbieSource.bytes(File('../../fixtures/bounce.vbie.json').readAsBy
 bool ticking(WidgetTester tester) => SchedulerBinding.instance.transientCallbackCount > 0;
 
 void main() {
+  test('a non-finite setNumber warns once per name as such', () {
+    final lines = <String?>[];
+    final print = debugPrint;
+    debugPrint = (message, {wrapWidth}) => lines.add(message);
+    addTearDown(() => debugPrint = print);
+    final controller = VbieController();
+    controller.setNumber('level', double.nan);
+    controller.setNumber('level', double.infinity);
+    controller.setNumber('speed', double.negativeInfinity);
+    expect(lines, [
+      'vbie: setNumber("level") ignores a non-finite value (NaN)',
+      'vbie: setNumber("speed") ignores a non-finite value (-Infinity)',
+    ]);
+    debugPrint = print;
+    controller.dispose();
+  });
+
   testWidgets('plays, pauses and resumes with the controller', (tester) async {
     final controller = VbieController();
     addTearDown(controller.dispose);

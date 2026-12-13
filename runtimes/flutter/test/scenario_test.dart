@@ -92,8 +92,13 @@ void main() {
     test('scenario $name matches the Rust goldens', () {
       final frames = run(name, scenario(name));
       final dir = '$fixtures/golden-scenario/$name';
-      final bins = Directory(dir).listSync().where((f) => f.path.endsWith('.bin'));
-      expect(bins, hasLength(frames.length));
+      // Exactly NN.{bin,png,txt} per frame, like the Rust runner: no stale or missing golden.
+      final files = Directory(dir).listSync().map((f) => f.uri.pathSegments.last).toList()..sort();
+      final want = [
+        for (var i = 0; i < frames.length; i++)
+          for (final x in ['bin', 'png', 'txt']) '${'$i'.padLeft(2, '0')}.$x',
+      ]..sort();
+      expect(files, want);
       for (var i = 0; i < frames.length; i++) {
         final nn = '$i'.padLeft(2, '0');
         expect(
