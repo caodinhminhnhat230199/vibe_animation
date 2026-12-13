@@ -1,0 +1,92 @@
+# SDD ledger — plan: docs/superpowers/plans/2026-12-12-vbie-p2c-animation.md
+
+Spec: docs/superpowers/specs/2026-12-09-vbie-p2-design.md (P2c). Branch feat/p2-editor (base 96d6735). User: local commits only; proceed without questions; progress page updated after every task.
+
+## Rulings
+- Ruling: plan-author Calls accepted (Animate routing in core as `keyed` command; render_frame via vbie-raster Pixmap::encode_png, no direct png pin; schemars =1.2.3 for command_schema; ←/→ nudge on canvas, `,`/`.` step frames, ←/→ step frames only with timeline focus, Enter/K play not mid-drag; pose t flows to draw + props/bounds/hitTest/inRect/snapTargets/shape/path + transform/setSize inside keyed; copy/place/group/ungroup/duplicate/paste stay on base pose; draw lists are deltas after the first; Animate with no animation creates "Animation 1" as one step; timeline only in Animate; no ◆ on W/H; new keys linear; times within 1e-4 s equal; key time outside [0,duration] rejected; graph edits apply to all selected segments).
+- Ruling: P2a/P2b rules stay binding — edit(run) finish-before-mutate (edit() also commits an open LiveEdit), LiveEdit for every multi-move gesture, Mixed {delta}, drag gate (no clipboard mid-drag), editable-target guard (app/dom.ts), `editing` invariant, selects/swatch blur, typed drafts latch, one gesture = one undo step, clip source identity. See editor/AGENTS.md interaction rules and the P2b plan's Controller addendum.
+- Ruling: reviewer reports with Spec ✅ and zero Critical/Important but no Assessment line count as Approved.
+- Carry (manual check at P2 end): real ⌘C/⌘V system clipboard; real FS Access pickers; macOS native color panel focus mid-drag; DPR change in browser.
+
+## Progress
+- Task 1: dispatched (base 63664b0, opus)
+- Task 1: implementer DONE_WITH_CONCERNS (84fdd2c), cov 97.46/95.36, ~640 lines; seek within same animation now delta (Instance behavior change); posed_json in props.rs; query.rs 407 lines → review (opus)
+- Task 1: complete (commits 63664b0..84fdd2c, review clean)
+- Ruling: posed_json lives in crate::props (props.rs) — briefs naming crate::query::posed_json map there; runtime seek tests in tests/seek.rs; ~638-line task accepted (plan-sized).
+- Task 1: carry → Task 2: add Editor::invalidate_draw() (marks preview dirty so the next draw is standalone) + test; pose tests for path at a pose and an interleaved base query between posed draws re-DEFINEs; split query.rs (move geometry queries out) since it is 407 lines
+- Task 1: carry → Task 7: Viewport calls core.invalidateDraw() before its first draw in the effect (fresh Replayer must get every definition)
+- Task 2: dispatched (base d70d677, opus)
+- Task 2: implementer DONE_WITH_CONCERNS (b83f9cb carries, 189928c), cargo 482, cov 97.53/95.75, ~800 lines; setKeyframe tolerates 1e-4 s past ends (clamped) → review (opus)
+- Task 2: review Needs fixes (Important: setKeyframe accepts targets/animations outside the first artboard → silent no-op key or animation moved to artboard 2) + minors → fix round 1
+- Ruling: setKeyframe (and keyed via it) rejects a target or animation not under the first artboard with badCommand "object N is not in the first artboard".
+- Ruling: key times in [−1e-4, duration+1e-4] accepted and clamped to [0, duration] via shared check_time; non-finite or outside → badCommand. Interpolation lives in keyframe.rs (re-exported at crate root).
+- Carry → Task 7: add TS EditorCore.invalidateDraw() (wasm invalidate_draw exists) before the Viewport carry uses it.
+- Ruling: an Animation (no parent in v1) is "outside the first artboard" when any existing KeyedProperty targets an object outside it (missing targets skipped) — implementer's reading accepted.
+- Task 2: fix round 1/5 (5 addressed; commits 189928c..495543e)
+- Task 2: complete (commits d70d677..495543e)
+- Task 3: dispatched (base 68247b4, opus)
+- Task 3: implementer DONE_WITH_CONCERNS (db461e8), cargo 486, cov 97.59/96.01; code in keyframe_edit.rs; TS mirror of T2/T3 commands deferred to T7 → review (opus)
+- Task 3: complete (commits 68247b4..db461e8, review clean)
+- Ruling: moveKeyframe / setInterpolation with ids [] → no-op, no undo step.
+- Task 3: carry → Task 4: tests (non-finite interp param → nonFinite y1; valid elastic easeIn+period, spring mass/stiffness/damping stored; unmoved key replaced within epsilon; moved key landing on another moved key's original time (3-key property via setKeyframe); repeated ids; shared interpolator survives setInterpolation; ids [] no step); same_time shared in keyframe.rs; inline later iterator; ponytail note on keyframe-without-animation duration 0 fallback
+- Task 4: dispatched (base 3aa0c76, opus)
+- Task 4: implementer DONE_WITH_CONCERNS (4686dc8 carries, 1622797), cargo 494, cov 97.62/96.12; KeyAt holds {animation,time} (pose looked up per use) → review (opus)
+- Task 4: complete (commits 3aa0c76..1622797, review clean)
+- Ruling: KeyAt = {animation, time}; pose re-resolved on each use (contract amended) — correct when inner commands add/delete animations.
+- Task 4: carry → Task 5: keyed nested check up front (before the loop); key_at validates via preview.pose(Some(id), t) (first-artboard animation) not type only; tests: keyed <second> [deleteAnimation <first>, transform] keys second + exact undo, keyed animationId 2 → notAnimation, commands [] no step, inner set duration below time then routed set → badCommand + doc unchanged
+- Task 5: dispatched (base ac63707, opus)
+- Task 5: implementer DONE_WITH_CONCERNS (79f8718 carries, 8121183), cargo 502, cov 97.60/96.17, editor wasm 1.85 MB, 6 new crates all ≥2 weeks; command.rs 403 lines → review (opus)
+- Task 5: review Needs fixes (plan-mandated Important: render 8192² = 745 MB / 10 s per untrusted call; WASM alloc failure traps) + minors → fix round 1
+- Ruling: render_frame total-pixel budget ≤ 4096² (plus per-side ≤ 8192); non-finite time → render error; time is clamped animation time (not looped) — render_frame output equals vbie render-png except speed ≠ 1 and t > duration (documented Call 13).
+- Task 5: fix round 1/5 (6 addressed; commits 8121183..2a2cc66; controller ran editor-core tests); command.rs split → resolve.rs, command_tests.rs → resolve_tests.rs
+- Task 5: complete (commits ac63707..2a2cc66)
+- Task 6: dispatched (base b7b015b, opus)
+- Task 6: implementer DONE_WITH_CONCERNS (b133f1a), cargo 506, web 191, flutter 87+4; override loading-success maxBeyondPermille 7 (edge AA, max diff 61) → review (opus)
+- Task 6: review Needs fixes (plan-mandated: 7‰ override lets a blank t0000 (6.55‰ ink) pass) → fix round 1
+- Ruling: raise spinner t0 trim end to ≥0.1 so blank t0 > 9‰; negative missing-stroke test on Web+Flutter; hardcoded fixture counts stay as tripwires.
+- Task 6: fix round 1/5 (2 addressed; commits b133f1a..c9c6d18): t0 trim end 0.1, blank t0 = 10.9‰, negative tests Web+Flutter; override 7‰ kept (edge AA, measured)
+- Task 6: complete (commits b7b015b..c9c6d18)
+- Task 7: dispatched (base 934a456, opus)
+- Task 7: implementer DONE_WITH_CONCERNS (62c4888), cargo 509, editor 206; drawList throws on stale pose (e.g. after undo of addAnimation) inside rAF → review (opus)
+- Task 7: review Needs fixes (Important: pose can outlive its animation (undo/redo/delete/rollback/open) → whole-app render crash once T8 sets poses; fix in EditorCore sync/replace) + minors → fix round 1
+- Task 7: fix round 1/5 (5 addressed; commits 62c4888..28409a7; controller ran editor tests)
+- Task 7: complete (commits 934a456..28409a7)
+- Task 8: dispatched (base 516f426, opus)
+- Task 8: implementer DONE_WITH_CONCERNS (b3efaf0), editor 219, browser-checked; pruneAnimation in core.subscribe; keepsPlaying pause rule; pen session + Enter while playing; 2 animations queries per frame → review (opus)
+- Task 8: review Needs fixes (I1 paused time off the 60 fps grid → off-frame keys; I2 field scrub started during playback keys a stale value) + minors → fix round 1
+- Ruling: every pause snaps time to the 60 fps grid, clamped to duration (one pause(ui) helper); any pointerdown pauses (capture listener); rejected addAnimation keeps Design mode.
+- Task 8: fix round 1/5 (6 addressed; commits b3efaf0..610c616; controller ran editor tests 223)
+- Task 8: complete (commits 516f426..610c616)
+- Task 9: dispatched (base 696dccf, opus)
+- Task 9: implementer DONE_WITH_CONCERNS (1abb9e4), editor 231; timeline.ts vs Timeline.tsx case clash worked around with allowImportingTsExtensions; implementer killed PID 47949 (Claude app NetworkService helper) to free port 5199 — reported to user
+- Ruling: rename the model file (e.g. panels/timeline-model.ts) to remove the case clash; revert allowImportingTsExtensions → fix round with review findings
+- Rule for later dispatches: never kill processes you did not start; pick another free port instead.
+- Task 9: review Needs fixes (I1 ruled rename timeline-model.ts + revert allowImportingTsExtensions; I2 Ruler lost pointer-up guard) + minors → fix round 1
+- Ruling: duration snaps to 1/60 grid (min 1/60); deleting the last animation returns to Design mode.
+- Carry → Task 10: keys past a shrunk duration must be drawn clamped at the track end and stay selectable/deletable.
+- Task 9: fix round 1/5 (11 addressed; commits 1abb9e4..055bf26; controller ran editor tests 237)
+- Task 9: complete (commits 696dccf..055bf26)
+- Task 9: carry → Task 10: a tab focused by mouse click should blur after the click (keep roving focus for keyboard only) so ←/→ step frames as designers expect
+- Task 10: dispatched (base 165da5e, opus)
+- Task 10: implementer DONE_WITH_CONCERNS (9f0a59b), editor 250, browser-checked; extra nodes prop; marquee added (brief extra); ⌫ with timeline focus never deletes nodes → review (opus)
+- Task 10: review Needs fixes (I1 group drag past edge collapses + deletes keys, can orphan LiveEdit; I2 stale ui.keys/animation survive open; I3 hidden keys stay selected) + minors → fix round 1
+- Ruling: group key drag clamps as a group at 0/duration; open resets keys+animation; ui.keys pruned to visible rows; ⌫ with timeline focus and no keys = no-op; undo/redo commit an open LiveEdit first.
+- Task 10: fix round 1/5 (9 addressed; commits 9f0a59b..c226779; controller ran editor tests 257); drag clamp uses keys' own times (past keys must come back inside first) — accepted
+- Task 10: complete (commits 165da5e..c226779)
+- Task 11: dispatched (base 0d88f63, opus)
+- Task 11: implementer DONE_WITH_CONCERNS (0bb94e7, resumed after weekly limit), editor 266, browser-checked; y unbounded in drag (brief said [-1,2]) — accepted per core ruling → review (sonnet, to save quota)
+- Task 11: review Needs fixes (Important: elastic/spring fields resend first segment's params to all selected segments) + minors → fix round 1
+- Ruling: graph param fields shown only when all selected segments share a type; per-param Mixed; edits merge only the edited param per segment, one setInterpolation per distinct result in one apply; invalid elastic/spring params rejected (UI mins + core if runtime would NaN).
+- Task 11: fix round 1/5 (6 addressed; commits 0bb94e7..a3ee584; controller ran editor tests 271); runtime already guards degenerate elastic/spring params — no core change
+- Task 11: complete (commits 0d88f63..a3ee584)
+- Task 12: dispatched (base 99247b0, opus)
+- Task 12: implementer DONE_WITH_CONCERNS (e0696f0), cargo 509, editor 277, flutter ok, 5 screenshots, hand-made loading/success exported + validated (46 objects) + plays in gallery
+- Carry → P2c final fix wave: typing rotation ±180 in Animate keys scaleX/Y = −1 (transform decomposition picks a mirror) — rotation field must key `rotation` directly (or decomposition must prefer continuity with the current rotation); a designer animating 0→180° gets a squash-flip, not a rotation
+- Task 12: complete (commits 99247b0..e0696f0, review clean (sonnet))
+- Task 12: carry → final fix wave: sections take one optional `keying: Keying | null` (drop optional core + duplicate Keying build); document "mixed at playhead → click re-keys all"
+- Final review: dispatched (63664b0..HEAD, opus)
+- Final review: Needs fixes (I1 graph Mixed scrub accumulates delta; I2 ±180° mirror) + M1–M6 → final fix wave (opus)
+- Ruling: rotation field sets rotation directly; transform decomposition keeps current scale signs and unwinds turns; delete/ungroup GC orphan interpolators.
+- Final fix wave: complete (a117133..c4d446b): I1, I2 (field sets rotation; decomposition keeps scale signs), M1–M6; cargo 516, cov 97.63/96.24, editor 283, flutter 88; goldens unchanged
+- Accepted limitations (in ADR): multi-node ⟳ uses box transform (360° not keyable for several nodes); single rotate drag past 180° keys the nearest equivalent rotation (no unwinding); field adds delta from normalized shown value.
+- P2c: COMPLETE. P2: COMPLETE.

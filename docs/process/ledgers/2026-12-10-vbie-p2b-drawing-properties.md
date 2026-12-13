@@ -1,0 +1,94 @@
+# SDD ledger — plan: docs/superpowers/plans/2026-12-10-vbie-p2b-drawing-properties.md
+
+Spec: docs/superpowers/specs/2026-12-09-vbie-p2-design.md (P2b). Branch feat/p2-editor (base 9e228fd). User: local commits only; proceed without questions; progress page updated after every task.
+
+## Rulings
+- Ruling: plan-author Calls accepted (vbie-cli depends on vbie-editor-core for import-svg; import_svg is an Editor method + wasm binding returning a report, one transaction; snapping computed in TS from core AABBs; gradient geometry not editable on canvas; copy/duplicate don't copy keyframes; ungroup drops group opacity/clip; fill/stroke/effects single Shape; multi-artboard → first artboard; usvg =0.50.0, siphasher =1.0.4, check every new lockfile crate ≥ 2 weeks old).
+- Ruling: the plan predates the P2a final fix wave (M3 shared helpers EditDocument::ancestors / float_or_default, Query deny_unknown_fields, CI editor steps, per-crate coverage gate). Implementers use the current code; brief references to the old helper names map to the shared ones.
+- Ruling: reviewer reports with Spec ✅ and zero Critical/Important but no Assessment line count as Approved.
+- Carry (from P2a): M4 double preview rebuild per drag move, M5 validate clone — fix if P2b drags/import show it; unsaved-changes check + open re-entrancy guard; real FS Access pickers to be checked manually at P2 end.
+
+## Progress
+- Task 1: dispatched (base e70e803, opus)
+- Task 1: implementer DONE_WITH_CONCERNS (be432e0), editor-core cov 94.19%, ~750 lines (465 src); transform pure-move regrouped (≤1 ulp) → review (opus)
+- Task 1: complete (commits e70e803..be432e0, review clean)
+- Task 1: carry → Task 2: place skips Move when already at its target slot (no-op undo step on drop-in-place); flatten builds NewObject field by field (no subtree deep-clone); next_name digits-only; tests: addPath+undo, open path has no 'closed' key, addShape with index, place mid-batch and with unposed parent
+- Task 2: dispatched (base af847a3, opus)
+- Task 2: implementer DONE_WITH_CONCERNS (010b748, carries folded in), cov 95.02%, 717 lines (~380 src); compound recursion via apply_one (extra preview rebuild per group/ungroup) → review (opus)
+- Task 2: review Needs fixes (I1 duplicate per-root remap misses cross-root refs; I2 copy order = selection not z-order; I3 plan-mandated: outside refs bind by bare id across files) + minors 1-3 → fix round 1
+- Ruling: clip identity — Editor.clip_source (string, default ""), wasm set_clip_source, TS EditorCore.setClipSource (call site: Task 3 sets crypto.randomUUID() on every open/new document); copy emits "source"; paste keeps outside refs only when clip.source non-empty and == clip_source, else dangling (optional dropped, required skips holder) — cost: same-session id reuse after delete can still bind (ponytail note).
+- Ruling: ungroup ignores any missing id (unknown behaves like non-Group, Call 8) — accepted.
+- Task 2: fix round 1/5 (6 addressed; commits 010b748..4b6251b; controller ran editor-core tests)
+- Task 2: complete (commits af847a3..4b6251b)
+- Task 2: carry → Task 3: TS mirror for group/ungroup/duplicate/paste(+source)/copy(+source)/Clip; EditorCore.setClipSource; App calls setClipSource(crypto.randomUUID()) after every open/new
+- Task 3: dispatched (base 78d064e, opus)
+- Task 3: implementer DONE_WITH_CONCERNS (f659467, resumed after rate limit), editor-core cov 95.55%, editor 62 tests, 759 lines → review (opus)
+- Task 3: complete (commits 78d064e..f659467, review clean)
+- Task 3: carry → Task 4: setSize case 1 only when frame is the Shape's own world (singular → fall through to case 2 / no step); setSize on non-node ids → NotTransformable; inspect test asserts x/y back to 100/40 after undo + hitTest at x = w; app.test.tsx cleanup in afterEach
+- Task 3: minor (deferred): inRect edge-touching zero-area intersection still selects
+- Task 4: dispatched (base 5436ea6, opus)
+- Task 4: implementer DONE_WITH_CONCERNS (20ed75d carries, 1204152), cargo 461, editor-core cov 95.24%, editor 63; usvg 0.50.0 + 15 crates all ≥2 weeks; ~856 lines → review (opus)
+- Task 4: review Needs fixes (2 Critical, reproduced: 1000-deep nesting overflows 1 MB stack in usvg (max_depth 1024); <use>/dash bomb 1–3 KB → 720k–4.1M objects, 1.2–2.9 GB before validate) + minors → fix round 1
+- Ruling: import_svg inside an open transaction → TransactionOpen; only SVG-caused failures map to badSvg — cost: none.
+- Ruling: editor wasm 1.63 MB raw / 488 KB gzip accepted for the authoring tool; runtime wasm unaffected (no usvg in vbie-wasm tree).
+- Task 4: fix round 1/5 (2 Critical + 5 minors addressed; commits 1204152..38a7690; controller ran editor-core 103 tests; reviewer re-verifies bombs in parallel)
+- Task 4: complete (commits 5436ea6..38a7690)
+- Task 4: minor (deferred → final fix wave): svg.rs 407 lines (move bake to own file); reject time bounded by usvg parse of ≤16 MiB
+- Task 5: dispatched (base 4e9ea11, opus)
+- Task 4 re-verify (reviewer, release probes): Critical 1 fixed (1000-deep → badSvg <1 ms); Critical 2 partly — NEW Critical: one path with 4M-value dasharray (8 MB) → 4M DashSegments, 2.97 GB, fails only at validate; Minor: 900k <stop> spends ~90 s in usvg (bounded memory)
+- Ruling: queue Task 4 fix round 2 after Task 5 commits (avoid two writers in one worktree): count dasharray values and gradient stops against the object budget before creating; dasharray longer than the runtime limit (10k dashes) → skip the dash and count it in the report; pre-scan `<stop` count with a cap (e.g. 10k stops total) → badSvg before usvg parse
+- Task 5: implementer DONE_WITH_CONCERNS (5498675), editor 68 tests, browser-checked (modifiers via synthetic events) → review (opus) in parallel with Task 4 fix round 2 (core only)
+- Task 5: complete (commits 4e9ea11..5498675, review clean)
+- Task 5: carry → Task 6: Toolbar select blur after pick; shape.ts clear g.created after rollback; tests: shift/alt wiring through the tool, cancel() rolls back an open drag, no artboard → no calls
+- Task 5: carry → Task 8: drag released at start commits a 0×0 shape (treat below-threshold-at-release as click? or min size)
+- Task 4: fix round 2 (8d74aea): dash >10k skipped + reported, dashes/stops counted in budget, >10k <stop → badSvg; 4M dash 112 MB / <1.3 s; controller ran editor tests after
+- Task 6: dispatched (base c0afac3, opus)
+- Task 6: implementer DONE (8315a9b, carries folded in), editor 80 tests, browser-checked → review (opus)
+- Task 6: review Needs fixes (Important: click on/near last vertex duplicates it → degenerate path committable) + minors (zoom-2 test; Viewport finish jsdom test) → fix round 1
+- Task 6: fix round 1/5 (3 addressed; commits 8315a9b..16540f9; controller ran editor tests)
+- Task 6: complete (commits c0afac3..16540f9)
+- Task 7: dispatched (base b172214, opus)
+- Task 7: implementer DONE_WITH_CONCERNS (a1b2803), editor 95 tests; editing not cleared on tool switch / layers select; DPR not browser-checked → review (opus)
+- Task 7: review Needs fixes (I1 stale `editing` after tool switch / layers select → ⌫ deletes hidden shape's vertex; I2 ⇧ held before press deselects instead of axis-lock) + minors 1-6 → fix round 1
+- Ruling: invariant — `editing` is non-null only while tool === 'select' and selection === [editing]; App enforces it in one place.
+- Note for final review (UX): a press on empty canvas leaves edit mode but swallows the press (brief-mandated).
+- Task 7: fix round 1/5 (8 addressed; commits a1b2803..c3ec083; controller ran editor tests 103/103)
+- Task 7: complete (commits b172214..c3ec083)
+- Task 8: dispatched (base cec818d, opus)
+- Task 8: implementer DONE_WITH_CONCERNS (569d20e), editor 112 tests, browser-checked
+- Ruling: resize snaps the grabbed handle point + pointer delta (not the raw pointer) so the edge lands exactly on the target — deviation from brief accepted; zero-area shape drag → rollback, nothing created, tool stays — accepted.
+- Task 8: complete (commits cec818d..569d20e, review clean)
+- Task 8: minor (deferred → P2b final fix wave): guides under ⇧ proportional/square show a line the edge left; free-axis guide span offset under ⇧ lock; no guide tests; tie-order comment vs loop order; exact-equality axis-aligned check (epsilon later)
+- Task 9: dispatched (base 5a61201, opus)
+- Task 9: implementer DONE_WITH_CONCERNS (0f37d00), editor 120 tests, browser-checked; errors from rename/place/structural actions not caught (logged only) → review (opus)
+- Task 9: review Needs fixes (Important: layers-panel rename/drop skip Tool.finish() → open pen session swallows them) + minors → fix round 1
+- Ruling: one App-level `edit(run)` helper (finish current tool, run mutation, EditorError → ui.status) for every UI-originated mutation outside Viewport tools; Tasks 10–12 panels use it.
+- Task 9: fix round 1/5 (7 addressed; commits 0f37d00..341a312; controller ran editor tests 128/128)
+- Task 9: complete (commits 5a61201..341a312)
+- Task 10: dispatched (base b2a884f, opus)
+- Task 10: implementer DONE_WITH_CONCERNS (2d269df), editor 153 tests, browser-checked; scrub keydown trap blocks Space-pan; Mixed scrub starts at 0 → review (opus)
+- Task 10: review Needs fixes (I1 typed draft commits to newly clicked object; I2 scrub stuck open on lost pointerup/window blur; I3 blend select keeps focus → letters change blend) + minors → fix round 1; key trap kept as is (reviewer: correct)
+- Ruling: Mixed scrub = per-object relative delta (clamp(own_i + delta)); typing on Mixed sets all to the typed value; NumberField passes `{ delta }` when value is null.
+- Task 10: fix round 1/5 (7 addressed + Mixed ruling; commits 2d269df..23209d7; controller ran editor tests 161/161)
+- Task 10: complete (commits b2a884f..23209d7)
+- Task 11: dispatched (base 5214e96, opus)
+- Task 11: implementer DONE_WITH_CONCERNS (e98bd8f), editor 173 tests, browser-checked
+- Ruling: new Fill is inserted before the Shape's first Stroke child (fills paint under strokes, as Figma); a gradient keeps ≥ 2 stops (delete disabled at 2); PaintSection takes { live, edit, info, shapeId } — accepted; toArgb rounding pct*255/100 — accepted.
+- Task 11: review Needs fixes (I1 swatch LiveEdit stuck open when no change event; I2/I3 rulings not yet implemented; I4 linear⇄radial drops stops) + minors → fix round 1 (core allowed for shape query index)
+- Ruling: linear ⇄ radial keeps stops; solid → gradient gets the 2-stop default.
+- Task 11: fix round 1/5 (4 Important + minors addressed; commits e98bd8f..c0428cd; controller ran editor tests)
+- Task 11: complete (commits 5214e96..c0428cd)
+- Carry → P2 end manual check: macOS native color panel may take focus mid-drag → swatch blur could split one drag into two undo steps
+- Task 12: dispatched (base 4fbeaaa, opus)
+- Task 12: implementer DONE_WITH_CONCERNS (81d0620), editor 191, cargo 465, 3 screenshots; clipboard checked with dispatched ClipboardEvents (real keys/system clipboard → P2 end manual check) → review (opus)
+- Task 12: review Needs fixes (I1 ⌘V mid-drag bypasses drag gate → paste inside drag transaction; I2 SVG size checked after full read) + minors → fix round 1
+- Task 12: fix round 1/5 (8 addressed; commits 81d0620..c009eca; controller ran editor tests)
+- Task 12: complete (commits 4fbeaaa..c009eca)
+- Final review: dispatched (e70e803..HEAD, opus)
+- Final review: Needs fixes (I1 paste pruning O(n²) on crafted chain — 8k objects 3.7 s; I2 AGENTS.md lacks P2b interaction rules) + minors → final fix wave
+- Ruling: deleting a vertex from a 2-vertex subpath deletes only that subpath unless it is the Shape's last one.
+- Carry → P2c plan: M6 time fixed at 0 in shape/path/copy queries, transform/place/setSize world reads, viewport draw; M7 ←/→ conflict (nudge vs frame step)
+- Final fix wave: complete (8572a95..2deac56): I1 O(n) prune (10k chain 79.7 s → <0.15 s), I2 AGENTS interaction rules + P2b plan Controller addendum, M1 edit() commits open LiveEdit, M2 swatch blur, M3 subpath-only delete, M5 shared re-apply via LiveEdit, Task 3/8 minors; cargo 466, cov 97.45/95.24, editor 204
+- Deferred (final-fix-report): M6/M7 → P2c plan; M9; small M5 duplicates (typed-draft latch, Rust NewObject builders, tree find); snap epsilon; dominant-axis guide span under ⇧
+- Controller: removed a stray uncommitted P2c test draft in vbie-runtime/tests/instance.rs (left by the P2c plan writer; Task 1 rewrites it)
+- P2b: COMPLETE

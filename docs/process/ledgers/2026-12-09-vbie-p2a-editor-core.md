@@ -1,0 +1,73 @@
+# SDD ledger — plan: docs/superpowers/plans/2026-12-09-vbie-p2a-editor-core.md
+
+Spec: docs/superpowers/specs/2026-12-09-vbie-p2-design.md (P2a). Branch feat/p2-editor (base 5a0f363). User: local commits only; proceed without questions; progress page docs/progress/2026-12-09-p2-progress.html updated after every task.
+
+## Rulings
+- Ruling: plan-author Calls accepted (Instance::nodes incl. groups; seek(Option<usize>,f32)->bool; compound transform{ids,matrix}; drags re-apply from start; resize scales node; schema/summary/animations/render_frame → P2c; React 19.3.1 editor only, esbuild JSX; Figma rotation sign; value JSON helpers exported).
+- Ruling: reviewer reports with Spec ✅ and zero Critical/Important but no Assessment line count as Approved.
+
+## Progress
+- Task 1: dispatched (base c239c9f, sonnet)
+- Task 1: implementer DONE (b5ecd03), cov 98.13%, goldens unchanged → review
+- Task 1: complete (commits c239c9f..b5ecd03, review clean)
+- Task 1: carry → P2c: seek resends every path+image (images_sent reset; stale paths not FREEd) — doc line or keep images_sent when scrubbing one live instance
+- Task 1: minor (deferred): new/seek setup duplicated (new could call seek(anim,0)); test load helper duplication; failed seek "nothing changed" unasserted
+- Task 2: dispatched (base b5ecd03, sonnet)
+- Task 2: implementer DONE (c529998), cov 97.44% → review; carry → Task 3: drop #[allow(dead_code)] on mod command/doc
+- Task 2: review Needs fixes (1 Important: create without id after id u32::MAX → next_id saturates to existing id, rollback corrupts index) + minors 1-4 → fix round 1
+- Task 2: carry → Task 3: test index consistency after remove then insert (EditDocument insert/remove/reindex untested)
+- Task 2: fix round 1/5 (5 addressed, 0 open; commits c529998..25d7061; controller checked diff + tests)
+- Task 2: complete (commits 7c6e1f0..25d7061)
+- Task 3: dispatched (base e8293e1, opus)
+- Task 3: implementer DONE_WITH_CONCERNS (36ec00f), cov 97.98%; dead_code allow kept on mod command/edit until Task 4 → carry Task 4; kitchen-sink unset/move vacuous → review
+- Task 3: complete (commits e8293e1..36ec00f, review clean)
+- Task 3: carry → Task 4: drop dead_code allows on mod command/edit; kitchen-sink unset test uses a key nodes store (e.g. x) + round_trip; move test round_trip unless already first; debug_assert on stale Prop revert (missing object)
+- Task 3: minor (deferred): delete survivor scan zip; set_parent assumes id first
+- Task 4: dispatched (base 0cc430e, opus)
+- Task 4: implementer DONE_WITH_CONCERNS (21068d0), cov 98.02%, 527 lines (248 tests); commit validates a clone (ponytail) → review
+- Task 4: review Needs fixes (1 Important: coalescing drops later Prop records that unset/append → undo restores wrong property order; reproduced) + minors 1-3 → fix round 1
+- Task 4: fix round 1/5 (4 addressed, 0 open; commits 21068d0..e52aef0; controller checked diff + tests)
+- Task 4: complete (commits 0cc430e..e52aef0)
+- Task 4: minor (deferred): edit/mod.rs 84% (debug_assert missing-object branches)
+- Task 5: dispatched (base a13a6f6, opus)
+- Task 5: implementer DONE_WITH_CONCERNS (9f0254a), cov 97.6%, 914 lines (580 impl); seek per instance() (re-sends defs each draw); obb flip r+π → review
+- Task 5: complete (commits a13a6f6..9f0254a, review clean)
+- Ruling: obb rotation = angle of corners[1]−corners[0]; box may be mirrored/skewed; consumers take axes from corners — contract line via Task 6. Task 10: x-flipped box swaps nwse/nesw cursors (cosmetic).
+- Task 5: carry → Task 6: Preview seeks only after rebuild or when time changes; draw calls inst.invalidate_paths() so lists stay standalone without regenerating PathCache (~3→1 regen per frame); ponytail note: DEFINE_IMAGE bytes resent each frame, upgrade = keep images_sent across rebuilds when assets unchanged; contract line on obb
+- Task 5: minor (deferred): singular world → AABB rot 0; hitTest/inRect ignore artboard clip (P2b); replayer never frees paths after rebuild (bounded by max id)
+- Task 6: dispatched (base 8792f1d, opus)
+- Task 6: implementer DONE_WITH_CONCERNS (1e6243c carries, c2764dd), cov 97.57%; transform silently no-op when parent node missing/singular → review
+- Task 6: review Approved; minors sent as fix round 1 (parentless → P=I; doc no-op ruling; nested rotate test through rotated parent; images in second-draw golden loop)
+- Ruling: transform on an object whose parent is not posed (absent from nodes() or singular world) is a no-op (Ok, no step); parentless → P = identity — cost: JSON callers can't tell ignored from identity; unreachable from P2a UI (first artboard only).
+- Task 6: fix round 1/5 (3 addressed, 0 open; commits c2764dd..685260f)
+- Task 6: complete (commits 8792f1d..685260f)
+- Task 7: dispatched (base 92eef0a, sonnet)
+- Task 7: implementer DONE_WITH_CONCERNS (58c7853); runtime wasm 382715→382620 B is from Tasks 1-6 runtime changes (stale prior build), not this task; wasm outputs git-ignored → review (sonnet), Task 8 dispatched in parallel (only consumes the generated d.ts)
+- Task 8: dispatched (base 58c7853, sonnet)
+- Task 7: complete (commits 92eef0a..58c7853, review clean); runtime crates untouched by Task 7 (git diff empty) so wasm size delta is from Tasks 1-6
+- Task 8: implementer DONE_WITH_CONCERNS (0b08242), 7 TS tests, no recorded RED → review (sonnet)
+- Task 8: complete (commits 58c7853..0b08242, review clean (opus, resumed after rate limit))
+- Task 8: carry → Task 9: revision/generation private + getters; listener exceptions isolated in bump (console.error); init failure resets cached ready; theme hover → --bg-hover var; tests free() + toEqual buffers; viewport marks dirty in subscribe and redraws on rAF (drag fires 2 notifications per move); simplify rethrow control flow
+- Task 9: dispatched (base 4bc8909, opus)
+- Task 9: implementer DONE_WITH_CONCERNS (d7c18af carries, 884b845), editor 18 tests, web 179; 499 lines → review (opus)
+- Task 9: complete (commits 4bc8909..884b845, review clean)
+- Task 9: carry → Task 10: replayer.clear() in Viewport cleanup; zoomToRect NaN guard (zoom>0 else 1); ⇧2 with stale selection guarded; editable-target guard for Space/shortcuts; console.error spy restore in afterEach; test that failed wasm init is not cached
+- Task 9: minor (deferred): DPR change not tracked (matchMedia)
+- Task 10: dispatched (base 46b4268, opus)
+- Task 10: implementer DONE_WITH_CONCERNS (da8a82a, 05d6283 carries), editor 36 tests, browser-checked → review (opus)
+- Ruling: ⇧/⌘ press inside selection box runs hitTest (Figma: ⇧-click toggles a selected item) — accepted; undo/redo via optional Viewport `actions` prop, ignored mid-drag — accepted.
+- Carry → P2b: click-without-drag inside a multi-selection narrows to that item (Figma); ⇧-drag locks move to one axis.
+- Task 10: review Needs fixes (1 Important: gesture without pointerup (ctrl+click menu, 2nd pointer, alt-tab) leaks open transaction → undo/drag dead) + minors 1-7 → fix round 1
+- Task 10: fix round 1/5 (8 addressed, Viewport DOM test not added (needs jsdom/RTL; browser-checked); commits 05d6283..831a271; controller ran editor tests 43/43)
+- Task 10: complete (commits 46b4268..831a271)
+- Task 11: dispatched (base 7d26586, opus)
+- Task 11: implementer DONE_WITH_CONCERNS (6589083), editor 57 tests, 4 screenshots in docs/progress/img (dispatch said img/, brief said assets/ — accepted img/); Viewport.tsx touched (deferred fit cancelled by restored camera) → review (opus)
+- Task 11: review Approved (opus); minors 1-5 sent as fix round 1 (preventDefault gated file actions mid-drag; clamp restored zoom + dedupe selection; save handle only for .vbie.json + picker types; revoke after 1s; comment on sync camera after open)
+- Carry → P2b: unsaved-changes check + re-entrancy guard on open; real File System Access pickers never driven in a browser (stubbed) — manual check at P2 end
+- Task 11: fix round 1/5 (5 addressed; commits 6589083..c6d8617)
+- Task 11: complete (commits 7d26586..c6d8617)
+- Final review: dispatched (c239c9f..HEAD, opus)
+- Final review: Needs fixes (I1: CI lacks editor-core coverage flag + editor wasm build/test/tsc/lint/build; skipIf silently passes in CI) + M1 (root "editor" key counted as unknown property) + M2 (AGENTS docs) → final fix wave (sonnet)
+- Final fix wave: dispatched (base fa90ada, opus); M4 (double preview rebuild per drag move) + M5 (validate clone) deferred → P2b perf note
+- Final fix wave: complete (e2e0c2e..b19caf8): I1, M1, M2, M3, M6, M7, M8, M9, M10 fixed; cargo 417, cov 97.53% / editor-core 93.24%, web 179, react 3, editor 59; CI never run (no remote)
+- P2a: COMPLETE

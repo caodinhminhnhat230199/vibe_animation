@@ -1,0 +1,91 @@
+# SDD ledger — plan: docs/superpowers/plans/2026-12-12-vbie-p3a-engine-runtimes.md
+
+Spec: docs/superpowers/specs/2026-12-12-vbie-p3-design.md (P3a). Branch feat/p3-interaction (base ebdb18d). User: local commits only; proceed without questions; progress page docs/progress/2026-12-12-p3-progress.html (PROG env for prog.py) updated after every task.
+
+## Rulings
+- Ruling: plan-author Calls accepted (400–499 group skippable, version stamped from content, minRuntime stays 1.0 for state-machine files so old runtimes play the first animation; masks in P3c raise minRuntime; global property names: boolValue, boolChange, shared ConditionOp, shared targetId, transitions reuse duration; pointer kind Leave; ADR-0007 starts in P3a; getBool/getNumber; web on('event'), React/Flutter onEvent; serde_json dev-dep of vbie-runtime; hit testing git mv'd into vbie_runtime::hit).
+- Ruling: subagents never kill processes they did not start; pick another free port.
+- Ruling: reviewer reports with Spec ✅ and zero Critical/Important but no Assessment line count as Approved.
+
+## Progress
+- Task 1: dispatched (base e837d49, opus)
+- Task 1: implementer DONE_WITH_CONCERNS (88aceee, resumed after limit); JSON reader minRuntime default fix; BLEND_STATE1_D codegen name; registry.rs 745 lines pre-existing → review (opus)
+- Task 1: review Needs fixes (plan-mandated Important: skippable group never raises minRuntime for later additions → 1.1 runtimes fail on 1.2 files) + minors → fix round 1
+- Ruling: skippable group has an introducing `since`; only entries with that exact since are skippable; later entries/enum values/widenings raise minRuntime; codegen enforces. targetId accepts Image (Shape, Group or Image). Codegen name BLEND_STATE1D.
+- Task 1: fix round 1/5 (6 addressed; commits 88aceee..cdba82d)
+- Task 1: complete (commits e837d49..cdba82d)
+- Task 2: dispatched (base 154e0f8, opus)
+- Task 2: implementer DONE_WITH_CONCERNS (c772ddd), cov 97.43/96.24/98.77, 1134 lines (~700 code); ffi abi test NOT_SUPPORTED→NOT_FOUND; MAX_LISTENER_NODES 1<<20; #[expect(dead_code)] to remove in T3/T5 → review (opus)
+- Task 2: review Needs fixes (Critical, measured: MAX_LISTENER_NODES guard leaks walk+capacity per later listener → 975 MB at 8k listeners, >10 GB possible in File::from_bytes) + minors → fix round 1
+- Ruling: Call 5 artboard ownership = states in file order, a BlendState's animations at its position; transition targets only Animation/Blend/Exit states (Entry/Any dropped).
+- Carry → T8: ffi NOT_FOUND message must also cover state machines.
+- Task 2: fix round 1/5 (1 Critical + 6 minors; commits c772ddd..066dd51); after the node budget is spent every later listener is disabled — accepted (hostile files only)
+- Task 2: complete (commits 154e0f8..066dd51)
+- Task 3: dispatched (base 5dbbdd5, opus)
+- Task 3: implementer DONE_WITH_CONCERNS (84c4fdb), cov 97.54/96.24/98.90; exitTime on non-animation states never fires; change detection via slot snapshot per advance → review (opus)
+- Ruling (pending review confirmation): exitTime applies only to an AnimationState with a resolved animation; on Entry/Blend1D/unresolved states it is ignored (treated as met), so the transition is not dead.
+- Task 3: review Needs fixes (ruled exitTime fix not applied) + minors → fix round 1
+- Ruling: exitTime gate is met on non-animation/unresolved states and on AnimationStates whose speed product ≤ 0 (no dead transitions).
+- Task 3: fix round 1/5 (9 addressed; commits 84c4fdb..8728ec0)
+- Task 3: complete (commits 5dbbdd5..8728ec0)
+- Task 4: dispatched (base 762d36f, opus)
+- Task 4: implementer DONE_WITH_CONCERNS (db31cd1), cov 97.54/96.24/98.82; sample_state allocates per advance → review (opus)
+- Task 4: review Needs fixes (plan-mandated, measured: cross-fade frame-rate dependent (y 70 vs 90 at t=0.5) and interrupt pops 18→90) → fix round 1
+- Ruling (amends Call 6): Mix keeps a slot snapshot from its first play; mixing = restore snapshot for pose targets, source at 1, pose at m; interrupting a running mix uses the previous blended pose (Pose source) — frame-rate independent and no pop.
+- Task 4: fix round 1/5 (327b578: snapshot mix, pose-source interrupt, minors)
+- Ruling: a BlendState1D slot keyed by only one neighbour blends from the slot's base value (frame-rate independent) → fix round 2
+- Task 4: fix round 2/5 (63c2625); sample_state signature drops floats/colors (ruling)
+- Task 4: complete (commits 762d36f..63c2625)
+- Task 5: dispatched (base 2557760, opus)
+- Task 5: implementer DONE_WITH_CONCERNS (18f436b), cov 97.64/96.24/98.98; keys fire per animation not merged by time; seek start inclusive → review (opus)
+- Carry → P3a final fix wave: editor-core svg `bombs_fail_fast_with_bad_svg` is timing-flaky under load (3 s wall-clock assert) — make it robust for CI (bound work/allocations or a generous release-only timing)
+- Task 5: review Needs fixes (Important, measured: `fresh` cleared on value change not on accepted step → start key refires after exact-cycle step; OneShot seek(d) refires forever) → fix round 1
+- Ruling: event order within a state = animation by animation in player order (Blend1D by value), playhead order within an animation; seek makes the start inclusive; crossing stops at the remaining cap.
+- Task 5: fix round 1/5 (5 addressed; commits 18f436b..d22e40a); advance_capped + Fired{list,room}
+- Task 5: complete (commits 2557760..d22e40a)
+- Task 6: dispatched (base 0cd4f63, opus)
+- Task 6: implementer DONE_WITH_CONCERNS (255b81d), cargo 605, cov 97.64/96.27/98.76, editor 283; hostile 256 listeners × 4097-node group × 32 events = 267 ms/advance (bounded) → review (opus)
+- Task 6: complete (commits 0cd4f63..255b81d, review clean)
+- Ruling: pointer() returns true without queueing when the machine has no listeners — accepted.
+- Task 6: carry → Task 7: memoize listener hit per target per event (3-line by_target map); tests: Image listener target (move inside/outside rect), hit during a mix (blended pose); make hit::map pub(crate) and reuse in instance.rs; keep last good view_inv when fit.invert() fails
+- Task 7: dispatched (base dbc6761, opus)
+- Task 7: implementer DONE_WITH_CONCERNS (ada2b3a carries, 97723be), cargo 613, web 205, flutter 93; forward-compat ok on 573fa0f; CI fetch-depth 0 → review (opus)
+- Task 7: review Needs fixes (plan-mandated: scenario never observes the exit listener) + minors → fix round 1
+- Ruling: button scenario gets a final advance step (11 frames) so a dropped leave/exit is caught; scenario set derived from fixtures/scenarios; forward-compat script failure path tested via OLD_CLI.
+- Task 7: fix round 1/5 (5 addressed; commits 97723be..73cc01f); RED proof for exit step
+- Task 7: complete (commits dbc6761..73cc01f)
+- Carry → P3a final fix wave: golden_img view parsing via text scan (ponytail) — use serde_json dev-dep instead
+- Task 8: dispatched (base 1588ae6, opus)
+- Task 8: implementer DONE (6dfd5e0), cargo 619, ffi 15, web 206, flutter 93 → review (opus)
+- Task 8: complete (commits 1588ae6..6dfd5e0, review clean)
+- Carry → P3a final fix wave: FFI getter safety docs (no concurrent mutation; aligned out_value or write_unaligned); vbie_pointer doc lists non-finite point; ABI tests set_number NaN + WASM constructor JsError for unknown state machine; cbindgen exclude EMPTY
+- Task 9: dispatched (base 42997de, opus)
+- Task 9: implementer DONE (30b515b), web 217 → review (opus)
+- Task 9: complete (commits 42997de..30b515b, review clean)
+- Ruling (all runtimes, parity): a paused player drops pointer input except leave; only the primary pointer and the main button (button ≤ 0) are forwarded; canvas gets touch-action 'manipulation' if unset (consumers set 'none' for drags, documented); a listener unsubscribed mid-delivery is not called; document "no CSS padding on the canvas".
+- Task 9: carry → Task 10 (web part, separate commit): the rulings above + listener-has check in delivery + afterEach unstubAllGlobals + fix the 'before first render' test comment
+- Carry → final wave: pen hover flicker (Call 9 "non-mouse" → maybe 'touch' only, cross-runtime contract); distinct warning for non-finite setNumber
+- Task 10: dispatched (base 33e9475, opus)
+- Task 10: implementer DONE_WITH_CONCERNS (771c122 web carries, 31ac2ae react), web 221, react 9 → review (sonnet); Task 11 dispatched in parallel (flutter-only files)
+- Task 11: dispatched (base 31ac2ae, opus)
+- Task 10: review Needs fixes (touch-action default overrides class-based touch-action:none) + minors → fix round 1 (parallel with Task 11 flutter)
+- Note for final wave: public VbiePlayer.pointer() while paused — parity with Flutter rule (drop non-leave).
+- Task 10: fix round 1/5 (6 addressed; commits 31ac2ae..8951839); detached canvas gets no touch-action default (safe)
+- Task 10: complete (commits 33e9475..8951839)
+- Task 11: implementer DONE_WITH_CONCERNS (ea1a19c), flutter 104, gallery 4; throwing onEvent drops the rest of the frame's events (web continues) → review (opus)
+- Task 11: review Needs fixes (Important, verified: a throwing onEvent permanently stops the Flutter ticker) + minors → fix round 1
+- Ruling: event delivery isolates listener errors on every runtime (web rethrows async, Flutter FlutterError.reportError) and keeps delivering; Flutter reload detaches the controller first so calls queue for the new file; queued setBool/setNumber collapse by name.
+- Task 11: fix round 1/5 (8 addressed; commits ea1a19c..4d193b8); extras accepted: queued reset drops earlier queued calls; collapse by (kind,name); failed reload re-attaches to old file
+- Task 11: complete (commits 31ac2ae..4d193b8)
+- Carry → final wave: React pre-load queue does not collapse sets by (kind,name) like Flutter — parity
+- Task 12: dispatched (base 1651929, opus)
+- Task 12: implementer DONE (ee65168), web 236, flutter 125; button 11/11 frames byte-identical Rust/TS/Dart, images within default tolerance (worst 3.0‰) → review (sonnet)
+- Task 12: complete (commits 1651929..ee65168, review clean (sonnet))
+- Carry → final wave: TS/Dart scenario runners assert the exact NN.{bin,png,txt} file set like Rust
+- Task 13: dispatched (base dfbd1ce, opus)
+- Task 13: implementer DONE_WITH_CONCERNS (28fbff3), all suites green, iOS sim build ok, 2 gallery screenshots
+- Ruling: both galleries get a "Fire success" control that calls fireTrigger('success') (the P3 done criterion is "driven by fireTrigger"), and the success event shows in the log — ruled fix for review.
+- Task 13: review Needs fixes (ruled Fire success control missing) + minors (ADR runner protocol, missing T7 rulings, whys, AGENTS wording, screenshots in foreground, flutter field parity) → fix round 1
+- Task 13: fix round 1/5 (7 addressed; commits 28fbff3..5d57328)
+- Task 13: complete (commits dfbd1ce..5d57328)
+- Final review: dispatched (e837d49..HEAD, opus)
