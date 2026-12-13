@@ -81,7 +81,9 @@ export class VbiePlayer {
       this.sync();
     });
     this.visibleObs.observe(canvas);
-    canvas.style.touchAction ||= 'manipulation'; // no double-tap zoom delay; consumers set 'none' for drags
+    // No double-tap zoom delay. Only when nothing (inline style, class, stylesheet) set it: an inline
+    // default would override a consumer's `touch-action: none` rule for drags.
+    if (getComputedStyle(canvas).touchAction === 'auto') canvas.style.touchAction = 'manipulation';
     for (const t of POINTER_EVENTS) canvas.addEventListener(t, this.onPointer);
   }
 

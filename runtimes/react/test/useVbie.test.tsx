@@ -1,12 +1,12 @@
 import { act, cleanup, render } from '@testing-library/react';
-import { useEffect } from 'react';
+import { StrictMode, useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ create: vi.fn() }));
 vi.mock('@vbie/web', () => ({ VbiePlayer: { create: h.create } }));
 
 import { useVbie } from '../src/useVbie';
-import { VbiePlayer } from '../src/VbiePlayer';
+import { VbiePlayer, type VbieHandle } from '../src/VbiePlayer';
 import { fakePlayer, type FakePlayer } from './fake-player';
 
 let players: FakePlayer[];
@@ -81,5 +81,42 @@ describe('useVbie', () => {
     expect(players[0].calls).toEqual([]);
     api.fireTrigger('go'); // the new player is live
     expect(players[0].calls).toEqual([['fireTrigger', 'go']]);
+  });
+
+  it('strict_mode_delivers_a_mount_call_once', async () => {
+    render(
+      <StrictMode>
+        <App onMount={(vbie) => vbie.setBool('hover', true)} />
+      </StrictMode>,
+    );
+    await flush();
+    expect(h.create).toHaveBeenCalledTimes(2); // the first player is destroyed by the strict re-run
+    expect(players[0].destroy).toHaveBeenCalledTimes(1);
+    expect(players.flatMap((p) => p.calls)).toEqual([['setBool', 'hover', true]]);
+  });
+
+  it('a_call_after_unmount_does_nothing', async () => {
+    const resolve = deferCreate();
+    let handle!: VbieHandle;
+    const { unmount } = render(<VbiePlayer ref={(h) => void (h && (handle = h))} src="a.json" />);
+    unmount();
+    handle.setBool('hover', true); // a handle kept past unmount
+    const p = fakePlayer();
+    await resolve(p);
+    expect(p.destroy).toHaveBeenCalledTimes(1);
+    expect(p.calls).toEqual([]);
+    expect(handle.getBool('hover')).toBeUndefined();
+  });
+
+  it('getters_are_undefined_after_a_src_change', async () => {
+    const { rerender } = render(<App src="a.json" />);
+    await flush();
+    expect(api.getBool('hover')).toBe(true);
+    deferCreate();
+    rerender(<App src="b.json" />);
+    await flush();
+    expect(api.getBool('hover')).toBeUndefined();
+    expect(api.getNumber('x')).toBeUndefined();
+    expect(api.inputs()).toEqual([]);
   });
 });

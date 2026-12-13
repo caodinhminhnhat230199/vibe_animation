@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, type CanvasHTMLAttributes } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useInsertionEffect, useRef, type CanvasHTMLAttributes } from 'react';
 import { VbiePlayer as WebPlayer, type VbieEvent, type VbieFit, type VbieInput } from '@vbie/web';
 
 export interface VbieHandle {
@@ -29,12 +29,16 @@ export const VbiePlayer = forwardRef<VbieHandle, VbiePlayerProps>(function VbieP
 ) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const player = useRef<WebPlayer>();
-  const queue = useRef<Call[]>([]); // calls made before the player exists, replayed in order
+  // Calls made before the player exists, replayed in order. undefined while no effect is live
+  // (unmounted, between a cleanup and the next effect, or create failed): calls are dropped.
+  const queue = useRef<Call[] | undefined>([]);
   const onEventRef = useRef(onEvent);
-  onEventRef.current = onEvent; // read at delivery, so a new handler applies without recreating the player
+  useInsertionEffect(() => {
+    onEventRef.current = onEvent; // read at delivery, so a new handler applies without recreating the player
+  });
 
   useImperativeHandle(ref, () => {
-    const run = (call: Call) => (player.current ? call(player.current) : void queue.current.push(call));
+    const run = (call: Call) => (player.current ? call(player.current) : void queue.current?.push(call));
     return {
       play: () => run((p) => p.play()),
       pause: () => run((p) => p.pause()),
@@ -52,22 +56,25 @@ export const VbiePlayer = forwardRef<VbieHandle, VbiePlayerProps>(function VbieP
     const canvas = canvasRef.current;
     if (!canvas) return;
     let cancelled = false;
-    queue.current = []; // a recreated player does not inherit calls meant for the old file
+    queue.current ??= []; // keeps mount-time calls; a recreated player starts empty (cleanup cleared it)
     WebPlayer.create({ canvas, src, artboard, stateMachine, fit }).then(
       (p) => {
         if (cancelled) return p.destroy();
         player.current = p;
         p.on('event', (e) => onEventRef.current?.(e));
-        const calls = queue.current;
-        queue.current = [];
+        const calls = queue.current ?? [];
+        queue.current = undefined;
         for (const call of calls) call(p);
       },
       (e) => {
-        if (!cancelled) console.error('vbie: failed to create player', e);
+        if (cancelled) return;
+        queue.current = undefined;
+        console.error('vbie: failed to create player', e);
       },
     );
     return () => {
       cancelled = true;
+      queue.current = undefined;
       player.current?.destroy();
       player.current = undefined;
     };

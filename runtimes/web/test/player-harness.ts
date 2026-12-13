@@ -107,10 +107,12 @@ export const replayMock = {
 
 export const size = { w: 100, h: 50 };
 
-export function canvas(style: { touchAction?: string } = {}) {
+/** `computedTouchAction` is what the stubbed `getComputedStyle` reports (a class or stylesheet rule). */
+export function canvas(style: { touchAction?: string } = {}, computedTouchAction = style.touchAction ?? 'auto') {
   const ctx = { setTransform() {}, clearRect() {} };
   return {
     style,
+    computedTouchAction,
     getContext: () => ctx,
     get clientWidth() {
       h.layoutReads++;

@@ -26,6 +26,7 @@ beforeEach(() => {
     },
   );
   vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} });
+  vi.stubGlobal('getComputedStyle', (c: { computedTouchAction: string }) => ({ touchAction: c.computedTouchAction }));
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -186,14 +187,13 @@ describe('VbiePlayer pointer forwarding', () => {
     p.destroy();
   });
 
-  it('sets_touch_action_only_if_unset', async () => {
+  it('sets_touch_action_only_if_computed_auto', async () => {
     const a = canvas();
     const b = canvas({ touchAction: 'none' });
-    const pa = await VbiePlayer.create({ canvas: a, bytes: new Uint8Array([1]) });
-    const pb = await VbiePlayer.create({ canvas: b, bytes: new Uint8Array([1]) });
-    expect([a.style.touchAction, b.style.touchAction]).toEqual(['manipulation', 'none']);
-    pa.destroy();
-    pb.destroy();
+    const c = canvas({}, 'none'); // `touch-action: none` from a class or stylesheet
+    const ps = await Promise.all([a, b, c].map((cv) => VbiePlayer.create({ canvas: cv, bytes: new Uint8Array([1]) })));
+    expect([a.style.touchAction, b.style.touchAction, c.style.touchAction]).toEqual(['manipulation', 'none', undefined]);
+    ps.forEach((p) => p.destroy());
   });
 
   it('destroy_removes_pointer_listeners', async () => {
