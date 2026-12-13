@@ -187,7 +187,6 @@ These gaps against the architecture spec (§14, §16, §18) should be closed bef
 
 | Item | Why | When |
 |---|---|---|
-| Get CI green on GitHub | the remote exists since 2026-12-14; the first runs may show Linux image-golden drift (tiny-skia stroker uses libm) | now |
 | Real-device performance pass | P0's 120 fps criterion is unverified; 10- and 50-player grids; Android high refresh; Impeller | before calling P0–P3 production-ready |
 | Manual checks owed | system clipboard, File System Access pickers, macOS color panel, DPR change (BACKLOG §10) | next time a human is at the editor |
 | Fuzzing (`cargo-fuzz`) for the format readers, draw-list decoder and SVG import | the spec requires it for untrusted input; reviews found hostile-input bugs in every phase | before opening up |
