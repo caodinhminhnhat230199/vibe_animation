@@ -100,10 +100,10 @@
 <script>
 // ===== DATA: the controller edits only this block =====
 const DATA = {
-  updated: "2026-12-13 — P3a Task 13 (cuối P3a)",
+  updated: "2026-12-13 — P3a xong 13/13, đang review tổng P3a; plan P3b đang viết",
   kpis: [
     { v: "0", l: "commit trên feat/p3-interaction" },
-    { v: "516", l: "test Rust (tất cả xanh)" },
+    { v: "619", l: "test Rust (tất cả xanh)" },
     { v: "283", l: "test editor (TS)" },
     { v: "96,2%", l: "coverage vbie-editor-core" }
   ],
@@ -122,7 +122,7 @@ const DATA = {
         { n: 10, t: "@vbie/react: onEvent, useVbie", s: "done", note: "@vbie/react: onEvent, handle (setBool/fireTrigger…), useVbie, gọi trước khi tải xong được xếp hàng; tôn trọng touch-action của dev." },
         { n: 11, t: "Flutter: input, pointer, onEvent", s: "done", note: "Flutter: controller setBool/setNumber/fireTrigger, chạm/chuột (Listener + MouseRegion), onEvent mỗi frame; lỗi trong onEvent không làm đứng view." },
         { n: 12, t: "Kịch bản nút chạy trên Web và Flutter, so từng byte với Rust + so ảnh", s: "done", note: "Bằng chứng P3: kịch bản nút 11 bước cho draw list giống hệt từng byte trên Rust, Web và Flutter; ảnh khớp trong sai số mặc định." },
-        { n: 13, t: "Gallery có nút bấm được + log event; ADR-0007", s: "doing" }
+        { n: 13, t: "Gallery có nút bấm được + log event; ADR-0007", s: "done", note: "Gallery Web + Flutter: nút hover/bấm được, nút 'Fire success', log event; ADR-0007 ghi toàn bộ quyết định engine." }
       ] },
     { key: "P3b", title: "Editor state machine", desc: "Panel graph state machine (kéo thả state, nối transition), input, điều kiện, listener, event; chế độ Preview bấm/hover thử ngay trên canvas.",
       tasks: [] },
@@ -130,6 +130,7 @@ const DATA = {
       tasks: [] }
   ],
   log: [
+    { at: "12-09", m: "P3a Task 13 xong (28fbff3, 5d57328): gallery bấm được + ADR-0007. Cả 13 task P3a xong; đang review tổng P3a và viết plan P3b." },
     { at: "12-09", m: "P3a Task 12 xong (ee65168): nút chạy giống hệt trên 3 nền tảng. Bắt đầu Task 13 — gallery có nút bấm được + log event, ADR-0007." },
     { at: "12-09", m: "P3a Task 11 xong (ea1a19c, 4d193b8): API Flutter. Bắt đầu Task 12 — kịch bản nút chạy trên Web và Flutter, so từng byte với Rust." },
     { at: "12-09", m: "P3a Task 10 xong (771c122, 31ac2ae, 8951839): API React + sửa web (bỏ input khi pause, chỉ chuột trái/ngón đầu). Đang làm Task 11 — Flutter." },
@@ -146,6 +147,10 @@ const DATA = {
     { at: "12-12", m: "Viết design P3 (docs/superpowers/specs/2026-12-12-vbie-p3-design.md), tạo branch feat/p3-interaction từ feat/p2-editor. Đang viết plan P3a." }
   ],
   shots: [
+    { src: "img/p3a-gallery-flutter.png", cap: "P3a: Flutter (iOS simulator) — nút mẫu chạy state machine, bấm thì log 'press', nút Fire success gọi fireTrigger và log 'success done'." },
+    { src: "img/p3a-gallery-success.png", cap: "P3a: web gallery — trạng thái success sau fireTrigger('success')." },
+    { src: "img/p3a-gallery-hover.png", cap: "P3a: web gallery — rê chuột vào nút: trạng thái hover (sáng, to hơn)." },
+    { src: "img/p3a-gallery-pressed.png", cap: "P3a: web gallery — đang nhấn: trạng thái pressed (tối, nhỏ hơn)." },
     { src: "img/p3a-button-scenario.png", cap: "P3a: 11 bước kịch bản của nút mẫu (render bằng core) — idle → hover (sáng, to hơn) → pressed (tối, nhỏ) → success (xanh, dấu tick vẽ dần) → idle; bước cuối kiểm tra rời chuột." }
   ],
   decisions: [
