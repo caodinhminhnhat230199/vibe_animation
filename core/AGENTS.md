@@ -11,6 +11,10 @@ Rust workspace. Layers from lowest to highest; a crate may only depend on crates
 6. `vbie-editor-core` - the editor's document, commands, history, queries and SVG import (`svg.rs`, `svg_paint.rs`, `svg_bake.rs`); its geometry queries (`hitTest`, bounds) use `vbie_runtime::hit` and keep no copy. Depends on `vbie-format`, `vbie-schema`, `vbie-runtime`, `vbie-draw`, `vbie-raster` (`render_frame`), `usvg` (default features off: no text, fonts or svgz) and `schemars` (`command_schema`); no runtime crate depends on it.
 7. `vbie-editor-wasm` / `vbie-cli` - wasm-bindgen bindings over `vbie-editor-core` (JSON commands and queries, zero-copy draw list; depends on `vbie-editor-core` only) and the `vbie` command line tool (`validate`, `convert`, `dump`, `render-png` over `vbie-runtime`, `vbie-format`, `vbie-draw`, `vbie-raster`; `import-svg` over `vbie-editor-core`).
 
+### Format invariant
+
+- An interaction-group entry stays skippable: an older runtime must render the file correctly without it (ADR-0003, Call 1; ADR-0007). `scripts/check-forward-compat.sh` checks it against the pre-P3 CLI.
+
 ### vbie-editor-core invariants (adding a command)
 
 - A simple op goes `Command` -> `resolve` (`resolve.rs`) -> `Resolved` -> `edit::apply`, which returns the exact `Undo` records (flat-list `Insert` / `Remove` / `Prop`). The document is mutated nowhere else.

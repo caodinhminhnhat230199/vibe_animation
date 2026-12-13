@@ -1,14 +1,36 @@
 import { useState } from 'react';
-import { VbiePlayer } from '@vbie/react';
+import { VbiePlayer, type VbieEvent } from '@vbie/react';
+import { EventLog } from './EventLog';
 import { FpsMeter } from './FpsMeter';
 import { FIXTURES } from './fixtures';
 
 const COUNTS = [1, 10, 50] as const;
 
+/** `Button` for the button fixtures; empty plays the first animation. */
+const stateMachineFor = (fixture: string) => (fixture.startsWith('button') ? 'Button' : '');
+
+const pad = (v: number, n = 2) => String(v).padStart(n, '0');
+const logLine = (e: VbieEvent, at: Date) =>
+  [
+    `${pad(at.getHours())}:${pad(at.getMinutes())}:${pad(at.getSeconds())}.${pad(at.getMilliseconds(), 3)}`,
+    e.name,
+    ...(e.payload ? [e.payload] : []),
+  ].join(' ');
+
 export function App() {
   const [count, setCount] = useState<number>(1);
   const [name, setName] = useState('bounce.vbie.json');
+  // The field is a draft; Enter or blur applies it, so typing does not recreate the players per key.
+  const [draft, setDraft] = useState(stateMachineFor(name));
+  const [machine, setMachine] = useState(draft);
+  const [log, setLog] = useState<string[]>([]);
   const url = FIXTURES.find((f) => f.name === name)?.url ?? '';
+  const pick = (fixture: string) => {
+    setName(fixture);
+    setDraft(stateMachineFor(fixture));
+    setMachine(stateMachineFor(fixture));
+  };
+  const onEvent = (e: VbieEvent) => setLog((l) => [logLine(e, new Date()), ...l].slice(0, 20));
   return (
     <div style={{ fontFamily: 'system-ui, sans-serif', padding: 16 }}>
       <FpsMeter />
@@ -19,19 +41,36 @@ export function App() {
             {n}
           </button>
         ))}
-        <select value={name} onChange={(e) => setName(e.target.value)}>
+        <select value={name} onChange={(e) => pick(e.target.value)}>
           {FIXTURES.map((f) => (
             <option key={f.name} value={f.name}>
               {f.name}
             </option>
           ))}
-        </select>
+        </select>{' '}
+        <label>
+          State machine{' '}
+          <input
+            value={draft}
+            placeholder="first animation"
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={() => setMachine(draft.trim())}
+            onKeyDown={(e) => e.key === 'Enter' && setMachine(draft.trim())}
+          />
+        </label>
       </p>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 8 }}>
         {Array.from({ length: count }, (_, i) => (
-          <VbiePlayer key={`${name}-${i}`} src={url} style={{ width: '100%', aspectRatio: '1', background: '#f1f3f5' }} />
+          <VbiePlayer
+            key={`${name}-${machine}-${i}`}
+            src={url}
+            stateMachine={machine || undefined}
+            onEvent={onEvent}
+            style={{ width: '100%', aspectRatio: '1', background: '#f1f3f5' }}
+          />
         ))}
       </div>
+      <EventLog lines={log} />
     </div>
   );
 }

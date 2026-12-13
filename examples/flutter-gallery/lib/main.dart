@@ -6,6 +6,7 @@ import 'package:vbie_flutter/vbie_flutter.dart';
 
 import 'fixtures.dart';
 import 'fps_overlay.dart';
+import 'interaction.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -34,6 +35,21 @@ class _GalleryPageState extends State<GalleryPage> {
   int _count = 1;
   String _selected = 'assets/fixtures/bounce.vbie.json';
   late final Future<List<String>> _fixtures = fixtureAssets(rootBundle);
+  // Empty = play the first animation. Applied on submit, so typing does not reload per key.
+  late final _stateMachine = TextEditingController(text: stateMachineFor(_selected) ?? '');
+  late String _machine = _stateMachine.text;
+  List<String> _log = const [];
+
+  @override
+  void dispose() {
+    _stateMachine.dispose();
+    super.dispose();
+  }
+
+  void _select(String asset) => setState(() {
+    _selected = asset;
+    _stateMachine.text = _machine = stateMachineFor(asset) ?? '';
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -50,23 +66,55 @@ class _GalleryPageState extends State<GalleryPage> {
                   selected: {_count},
                   onSelectionChanged: (s) => setState(() => _count = s.first),
                 ),
-                FutureBuilder<List<String>>(
-                  future: _fixtures,
-                  builder: (context, snap) => DropdownMenu<String>(
-                    key: ValueKey(snap.data?.length),
-                    initialSelection: _selected,
-                    dropdownMenuEntries: [
-                      for (final a in snap.data ?? const <String>[])
-                        DropdownMenuEntry(value: a, label: a.split('/').last),
-                    ],
-                    onSelected: (v) => setState(() => _selected = v ?? _selected),
-                  ),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  children: [
+                    FutureBuilder<List<String>>(
+                      future: _fixtures,
+                      builder: (context, snap) => DropdownMenu<String>(
+                        key: ValueKey(snap.data?.length),
+                        initialSelection: _selected,
+                        dropdownMenuEntries: [
+                          for (final a in snap.data ?? const <String>[])
+                            DropdownMenuEntry(value: a, label: a.split('/').last),
+                        ],
+                        onSelected: (v) => _select(v ?? _selected),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 140,
+                      child: TextField(
+                        controller: _stateMachine,
+                        decoration: const InputDecoration(labelText: 'State machine'),
+                        onSubmitted: (v) => setState(() => _machine = v.trim()),
+                      ),
+                    ),
+                  ],
                 ),
                 Expanded(
                   child: GridView.count(
-                    key: ValueKey((_count, _selected)),
+                    key: ValueKey((_count, _selected, _machine)),
                     crossAxisCount: columns,
-                    children: [for (var i = 0; i < _count; i++) VbieView(source: VbieSource.asset(_selected))],
+                    children: [
+                      for (var i = 0; i < _count; i++)
+                        VbieView(
+                          source: VbieSource.asset(_selected),
+                          stateMachine: _machine.isEmpty ? null : _machine,
+                          onEvent: (e) =>
+                              setState(() => _log = appendEvent(_log, e, DateTime.now())),
+                        ),
+                    ],
+                  ),
+                ),
+                SizedBox(
+                  height: 120,
+                  child: ListView(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    children: [
+                      for (final line in _log)
+                        Text(line, style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
+                    ],
                   ),
                 ),
               ],

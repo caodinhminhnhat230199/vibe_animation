@@ -1,6 +1,6 @@
 # vbie
 
-Cross-platform animation system (in the spirit of Rive). One shared Rust core computes animation and emits a binary draw list; the Web and Flutter runtimes replay it on their canvas. Status: P2 done: editor (P2a core + shell, P2b drawing and properties, P2c animation and AI foundations; ADR-0006). Next: P3.
+Cross-platform animation system (in the spirit of Rive). One shared Rust core computes animation and emits a binary draw list; the Web and Flutter runtimes replay it on their canvas. Status: P3a done: state machine engine and runtimes (ADR-0007). Before it, P2 done: editor (ADR-0006). Next: P3b (state machine editor).
 
 Read the ADRs in `docs/adr/` before changing the design.
 
@@ -8,11 +8,11 @@ Read the ADRs in `docs/adr/` before changing the design.
 
 - `spec/registry.json` - format v1 registry, the single source of truth. Edit it, then `cargo run -p vbie-codegen` in `core/`; never edit generated files.
 - `core/` - Rust workspace (`vbie-schema`, `vbie-draw`, `vbie-format`, `vbie-runtime`, `vbie-raster` reference renderer, `vbie-editor-core`, `vbie-editor-wasm`, `vbie-ffi`, `vbie-wasm`, `vbie-cli`) and `core/tools/codegen` (`vbie-codegen`). See `core/AGENTS.md`.
-- `fixtures/` - sample `.vbie.json` files and golden draw lists in `fixtures/golden/<name>/{t,s}{0000,0250,0500,1000}.{bin,txt}` (`t` = fresh instance, `s` = one instance in sequence); rewrite them only with `VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-runtime --test golden`, never by hand. `fixtures/golden-img/<name>/t####.png` are the `vbie-raster` image goldens (`VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-raster --test golden_img`); see `fixtures/README.md`.
+- `fixtures/` - sample `.vbie.json` files and golden draw lists in `fixtures/golden/<name>/{t,s}{0000,0250,0500,1000}.{bin,txt}` (`t` = fresh instance, `s` = one instance in sequence); rewrite them only with `VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-runtime --test golden`, never by hand. `fixtures/golden-img/<name>/t####.png` are the `vbie-raster` image goldens (`VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-raster --test golden_img`); see `fixtures/README.md`. `fixtures/scenarios/<name>.json` are scripted state-machine interactions (pointer, inputs, advance, expected events); their per-step goldens are `fixtures/golden-scenario/<name>/NN.{bin,txt,png}`, written by `VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-runtime --test scenario` (`.bin`/`.txt`) and `-p vbie-raster --test golden_img` (`.png`), and matched byte for byte by the TS and Dart runtimes.
 - `runtimes/web` (`@vbie/web`), `runtimes/react` (`@vbie/react`), `runtimes/flutter` (`vbie_flutter`).
 - `editor/` (`@vbie/editor`) - Figma-like web editor (Vite + React 19); thin shell over `vbie-editor-wasm`. See `editor/AGENTS.md`.
-- `examples/` - web and Flutter galleries; both list every file in `fixtures/` in a dropdown (web: Vite `import.meta.glob`; Flutter: symlink `assets/fixtures` -> `fixtures`, listed from `AssetManifest`).
-- `scripts/` - WASM / Android / iOS build scripts.
+- `examples/` - web and Flutter galleries; both list every file in `fixtures/` in a dropdown (web: Vite `import.meta.glob`; Flutter: symlink `assets/fixtures` -> `fixtures`, listed from `AssetManifest`), with a state machine field (`Button` for `button*` fixtures, empty plays the first animation) and an event log.
+- `scripts/` - WASM / Android / iOS build scripts; `check-ffi-keepalive.sh` (SPM keep-alive table lists every C function); `check-forward-compat.sh` (builds the pre-P3 `vbie-cli` and checks it still validates and dumps the button files the same way: interaction content stays skippable).
 - `docs/adr/` - architecture decision records.
 
 ## Layer rules

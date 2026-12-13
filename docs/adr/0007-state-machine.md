@@ -1,0 +1,147 @@
+# ADR-0007: State machine and interaction (P3)
+
+Status: Accepted (P3a). P3c appends masks to this ADR.
+
+## Context
+
+P3 makes vbie files interactive: a designer builds a button whose idle, hover, pressed and success looks are driven by pointer input and by the host app, and the app hears back through events. The model follows Rive: a file carries **state machines** (layers of Entry / Any / Exit / Animation / Blend1D states, transitions with conditions, exit time and cross-fade), **inputs** (bool, number, trigger), **pointer listeners** on shapes, and **events** (keyed on animations or fired on state enter/exit).
+
+P3 is built in parts; P3a (this record) adds the format, one engine in `vbie-runtime`, and the Web, React and Flutter APIs. It is done when `fixtures/button.vbie.json`, built by a script of editor-core commands, plays one scripted interaction scenario with byte-identical draw lists on Rust, TS (WASM) and Dart (FFI), and with image goldens from `vbie-raster`; P1/P2 files play as before, and runtimes older than P3 still play the new file's first animation.
+
+Every design call and review ruling of P3a is below with its reason. This ADR stands alone: the plan and task ledgers it was distilled from are not kept in the repository. Format rules: ADR-0003. Draw list: ADR-0004 (unchanged by P3a).
+
+## Decision
+
+### Format (Calls 1 and 2)
+
+- **The interaction group is skippable.** Keys 400–499 form the group `interaction` with `"skippable": true, "since": "1.1"`; registry `format` is 1.1. A skippable entry raises the written `version` but never `minRuntime`.
+  - Why: ADR-0003 makes an old reader refuse any file whose `minRuntime` is above its own, so "new types since 1.1 raise `minRuntime`" and "an older runtime plays the first animation" cannot both hold. Old readers already skip unknown types and drop their children, and a file whose only new content is interaction objects draws correctly without them.
+  - Masks (P3c) change what old readers draw, so they are **not** skippable and raise `minRuntime`.
+- **Only the introducing version is skippable.** Codegen sets `skippable` on a `TypeDef` / `PropDef` only when its key lies in the group *and* its `since` equals the group's `since` (it rejects an entry older than its group). Later additions to the group (types, properties, enum values, widened owners/targets/parents) raise `minRuntime` as usual.
+  - Why: a 1.1 runtime knows the group, so it does not skip it; a 1.2 interaction property or enum value it does not know would make it fail on the value. Only readers older than the group may skip it.
+- **Files say their version by content.** `Document::format_version()` is the newest `since` of every type, property and enum value the document uses, skippable ones included, at least 1.0 and never below `minRuntime`; both writers write it as `version`. Readers accept any minor of major 1.
+  - Why: P1/P2 files keep `version 1.0` byte-identical (goldens unchanged), and the button says `version 1.1, minRuntime 1.0`.
+- A new skippable type as an *owner* of an existing property needs no `since` bump on the property: an old reader never sees that owner.
+- **Property names are global and have one kind**, so P3 reuses properties by widening owners: `name`, `x`/`y` (editor graph position of states), `speed` (AnimationState), `duration` (required) and `interp` (StateTransition), `time` (EventKey), `value` (NumberInput, NumberCondition, ListenerNumberChange, BlendAnimation). A BoolInput's default is `boolValue` and ListenerBoolChange uses `boolChange` (`setFalse`, `setTrue`, `toggle`), because `value` is a float.
+- One enum `ConditionOp` (`equal`, `notEqual`, `less`, `lessOrEqual`, `greater`, `greaterOrEqual`) serves both conditions. On a BoolCondition, `equal` / `notEqual` are "is" / "is not"; any other op compares `(input ? 1 : 0)` with 1, so no op is an error.
+- One `targetId` serves StateTransition (target state) and Listener (target node). Its targets are AnimationState, BlendState1D, ExitState, Shape, Group and **Image**; the runtime disables a wrong-kind target.
+  - Image targets: a button made of a bitmap must be clickable; an Image hits inside its rectangle.
+- `Event` (name, `payload` string) is a root object, like Animation. `EventKey` (child of Animation, `time`) and `StateEvent` (child of AnimationState / BlendState1D, `when` = enter | exit) reference it.
+
+### Building (lenient build, strict budgets)
+
+Building never fails on a valid document; an invalid reference disables only its item, so a half-edited file still plays.
+
+- A condition on an input of the wrong kind or of another state machine never holds. A transition whose target is not an Animation, Blend1D or Exit state of the same layer is disabled (Entry and Any are never targets: entering them has no meaning). An action on a wrong-kind input is dropped. A BlendState1D whose input is not a NumberInput of the machine reads 0.
+- **Artboard ownership:** a state machine belongs to the artboard that owns the first animation its states reference, in file order of states, a BlendState's animations at its position; none resolvable → the first artboard. An AnimationState or BlendAnimation on another artboard's animation plays nothing (a BlendAnimation is dropped).
+  - Why: the format has no explicit owner, and file order is stable across writers; a machine never poses nodes of two artboards.
+- `Instance::new(file, ab, Some(name))` looks only in the chosen artboard; missing → `RuntimeError::StateMachineNotFound(name)` (FFI `VBIE_ERR_NOT_FOUND`, message `artboard or state machine not found`).
+
+### Engine step (Calls 3, 6 and 7)
+
+`Instance::advance(dt)` with a state machine; `dt` that is not finite or is negative counts as 0 and the step still runs.
+
+1. Apply the queued pointer events in order; listener actions change inputs and queue events.
+2. Per layer, in file order, unless the layer is at Exit: if a mix is running and its transition is not `interruptible`, skip evaluation. Otherwise take the first transition that is enabled, whose conditions all hold (none = always) and whose exit-time gate passes, from the AnyState's transitions (skipping those that target the current state), then the current state's. Firing queues the source's `exit` StateEvents, then the target's `enter` StateEvents, starts the target fresh, and starts a mix when `duration > 0`. **At most one transition per layer per advance**, so a cycle of unconditional transitions can never loop.
+3. Advance the current state's animations and the mix source's by `dt × Animation.speed × AnimationState.speed` (a non-positive product plays nothing), the mix clock by `dt`.
+4. Pose, clear every trigger, regenerate dynamic paths, and return true iff a float or color slot changed.
+
+- **Triggers** live for exactly one advance: fired between advances or by a listener in step 1, seen by every layer, cleared at the end.
+- **Entry / Exit:** a fresh layer is at its first EntryState (a layer without one is inert). At ExitState the layer stops: nothing is posed and values persist.
+- `Instance::new` with a state machine runs one `advance(0.0)`, so the first draw shows the initial state and its `enter` events are queued.
+- **Exit time:** `exitTime > 0` gates a transition on `elapsed ≥ exitTime × duration` of the current state's animation (`elapsed` is unwrapped: 1.5 on a loop is one and a half loops). The gate is met when the current state is not an AnimationState with a resolved animation, or when its speed product is ≤ 0.
+  - Why: such a state never reaches the time, and a gate that can never open would make the transition dead.
+- **Fresh on an accepted step:** a state starts *fresh* (time 0, elapsed 0); the first moving advance also passes `t = 0`, so a key at 0 fires once. `fresh` clears on any accepted step, not on a value change.
+  - Why: clearing on a value change re-fired the start key after a step of exactly one cycle and made a one-shot sitting at its end fire forever.
+
+**Pose and mixing (Call 6, amended).** Only keyed slots are written; values persist between advances, as in P1.
+
+- Not mixing: apply the current state at weight 1 (plain assignment, as P1 `apply_animation`).
+- **Mix snapshot:** a mix snapshots the slots on its first play. Each advance restores the snapshot for the current pose's targets, applies the source at weight 1, then the current pose at weight `m = interp(min(t / duration, 1))` (linear without `interp`): floats `a + (b − a)·m` in f64, colors `lerp_color`. At `t ≥ duration` the mix ends.
+  - Why: blending toward the previous frame's value made the cross-fade depend on the frame rate (y 70 vs 90 at t = 0.5 in review).
+- **Pose source on interrupt:** a transition that interrupts a running mix makes the previous blended pose the new source.
+  - Why: dropping the old source popped visibly (18 → 90 in review).
+- The mix source is the current state at firing time, also for AnyState transitions.
+- **BlendState1D:** blend animations sorted by `value` (ties keep file order); at or below the first → the first, at or above the last → the last, else the neighbours `lo`/`hi` at `w = (v − lo)/(hi − lo)`. **Base value:** a slot keyed by only one neighbour blends from the slot's base value, not from the current value.
+  - Why: blending from the current value is frame-rate dependent, like the mix above.
+- A state-machine instance marks every path any animation of the artboard reads as dynamic in its `PathCache`.
+
+**Events (Call 7).** `Instance::drain_events()` returns and clears the queue (`Event { name, payload }`).
+
+- An EventKey fires when the playhead passes it: forward `from < t ≤ to`, backward `to ≤ t < from`, a loop wrap passes `d` then 0, and a `seek` makes the start inclusive. Each key fires at most once per advance (a `dt` longer than a cycle fires each key once). Every animation a state advances fires its keys (both blend neighbours, all blend animations); a mix source does not. Without a state machine, the first animation's keys fire too.
+- **Order** within one advance: listener events (step 1); then per layer in file order: the transition's StateEvents (source exit, then target enter), then EventKeys, animation by animation in player order (Blend1D by value), playhead order within an animation, ties in file order.
+  - Why: one deterministic order is what makes the scenario byte-identical across runtimes.
+- **The cap:** at most `MAX_EVENTS = 64` wait; later ones are dropped until the host drains, and a key crossing stops at the remaining room.
+  - Why: a host that never drains must not grow memory without bound.
+
+### Inputs (Call 4)
+
+`set_bool` / `set_number` / `fire_trigger` write at once (the getters see it; transitions see it at the next advance). Unknown name, wrong kind, non-finite number or no state machine → `false`, no change. Duplicate names: the first input in file order wins. Wrappers warn once per unknown name and never throw.
+
+### Pointer and hit testing (Calls 8, 9 and 11)
+
+- **Hit rule** = the P2 editor rule, moved down: inside the node's fill rule, or within `stroke/2 · √|det(world)| + tolerance` of its outline, tolerance 0 for listeners. Images count as filled. A Group target hits when any Shape/Image in its subtree hits. No occlusion, opacity or clipping: listeners on overlapped shapes all hit.
+- **Shared code:** the hit code moved (`git mv`) from `vbie-editor-core` to `vbie_runtime::hit` (`path_aabb`, `flatten`, `contains`, `distance`, `node_hit`); the editor uses it and keeps no copy, and no runtime crate depends on an editor crate.
+- **Pointer space:** `Instance::pointer(kind, x, y)` takes `x, y` in the view space of the last successful `draw` (the inverted fit; the last good inverse is kept when the fit is singular). Before any draw, with no state machine, or with non-finite coordinates → `false`, dropped. With no listeners it returns `true` without queueing.
+- Kinds: `Down = 0, Up = 1, Move = 2, Leave = 3`. **`Leave`** (not in the spec) means the pointer left the view or a touch ended; it is a miss for every listener, so `exit` fires.
+  - Why: without it, a hover set by a touch or a pointer that left the canvas would never end.
+- Events queue in artboard coordinates and apply at step 1 of the next advance, against the pose of the last advance. A `Move` replaces a queued `Move` at the tail.
+- Per event, per listener in file order: a hit on a non-hovered listener → hovered (fires on `enter`); a miss on a hovered one → not hovered (fires on `exit`); then `down`/`up`/`move` listeners fire when the kind matches and it hits. Firing runs the actions in file order. Each listener's hit is computed once per event per target.
+- `Instance::reset()`: with a state machine, slots back to base, inputs to defaults, layers to Entry, hover cleared, both queues cleared, then `advance(0.0)`. Without one: `seek(first animation, 0)` and the event queue cleared.
+
+**Wrapper pointer rules (all runtimes, parity):**
+
+- **Paused players** drop pointer input except `leave`: a paused view does not react, but a hover can still end.
+- **Primary pointer only, main button only** (DOM `isPrimary` and `button ≤ 0`; Flutter: the first pointer down and `kPrimaryButton`): a second finger or a right click must not press the button.
+- **Touch Leave:** a non-mouse up sends Up, then Leave (a finger or pen has no hover). DOM `pointerleave`/`pointercancel` and Flutter `MouseRegion.onExit` and pointer cancel send Leave.
+- **touch-action:** the web player sets `touch-action: manipulation` on its canvas only when the computed value is `auto` (no double-tap zoom delay). A consumer that needs drags sets `touch-action: none` by class or style, and the player never overrides it.
+- **Padding:** the web player maps `offsetX/Y` (CSS pixels of the padding box) to backing-store pixels by the CSS size, so the canvas must have no CSS padding (documented in `@vbie/web`).
+
+### Platform API (Call 10)
+
+- **Rust:** `set_bool`, `set_number`, `fire_trigger`, `get_bool`, `get_number`, `inputs`, `drain_events`, `pointer`, `reset` on `Instance`; `events_json` / `inputs_json` encode compact JSON for the bindings.
+- **C ABI:** `vbie_set_bool`, `vbie_set_number`, `vbie_fire_trigger`, `vbie_get_bool`, `vbie_get_number`, `vbie_inputs`, `vbie_events` (drains), `vbie_pointer`, `vbie_reset`; strings are nullable NUL-terminated UTF-8 and every function catches panics. **WASM:** the same names on `WasmInstance`.
+- **Web (`@vbie/web`):** `setBool`, `setNumber`, `fireTrigger`, `getBool`, `getNumber`, `inputs`, `pointer`, `play`, `pause`, `reset`, `on('event', cb)` (returns an unsubscribe). **React:** `stateMachine` and `onEvent` props, a ref handle and `useVbie()`. **Flutter:** `VbieController` methods and `VbieView.stateMachine` / `onEvent`. `getBool` / `getNumber` are additions to the spec.
+- **Listener error isolation:** a throwing event listener never stops delivery or the ticker. Web rethrows it asynchronously (`queueMicrotask`) and keeps delivering; Flutter reports it with `FlutterError.reportError` and keeps delivering. A web listener unsubscribed during delivery is not called for the remaining events; a player destroyed by its own listener stops delivering.
+  - Why: an app's `onEvent` that throws (or navigates away) must not freeze every animation on the page.
+- **Queue rules:** React and Flutter queue `setBool` / `setNumber` / `fireTrigger` / `reset` made before the file has loaded and apply them in order once it has (getters return `undefined` / `null`, `inputs` is empty until then). Flutter also: queued sets collapse by (kind, name) keeping the last value at the place of the first, a queued `reset` drops what was queued before it, a reload detaches the controller first so calls queue for the new file, and a failed reload re-attaches the old file.
+  - Why: apps set inputs in `initState` / a mount effect, before the asynchronous load finishes; collapsing bounds the queue.
+
+### Budgets (untrusted input)
+
+| Budget | Value | When over |
+|---|---|---|
+| `MAX_STATES` per state machine (Entry/Any/Exit included) | 1024 | `Instance::new` → `NotSupported("state machine with more than 1024 states")` |
+| `MAX_LISTENERS` per state machine | 256 | `NotSupported("state machine with more than 256 listeners")` |
+| Listener target node ids, all listeners of a file | 2^20 | later listeners are disabled (hostile files only) |
+| Transitions per layer per advance | 1 | the next advance continues |
+| `MAX_EVENTS` queued | 64 | later events dropped until drained |
+| `MAX_POINTER_EVENTS` queued (moves coalesce) | 32 | `pointer` returns `false` |
+
+Why: file bytes, input names, pointer coordinates and `dt` are untrusted. These bound memory and per-advance time (review measured a hostile 256 listeners × 4097-node group × 32 events at 267 ms per advance: slow but bounded), and no panic path is reachable from them.
+
+### Conformance (Calls 12 and 13)
+
+- **Scenarios:** `fixtures/scenarios/<name>.json` names a fixture, artboard, state machine, view and steps of actions (`pointer`, `setBool`, `setNumber`, `fireTrigger`), `advance` and expected `events`. The runner is identical in Rust, TS and Dart: create; draw frame `00`, drain = `initialEvents`; per step apply the actions, advance, draw frame `NN`, drain = `step.events`. Every frame stands alone (all path and image definitions). Goldens: `fixtures/golden-scenario/<name>/NN.{bin,txt,png}`; TS and Dart compare their bytes with the Rust `.bin` and replay it against the `.png`. The button scenario ends with an extra advance so a dropped leave/exit is caught.
+- **Forward compatibility** is tested twice: a Rust test that stripping every 400–499 object leaves the button's first-animation frames unchanged, and `scripts/check-forward-compat.sh`, which builds `vbie-cli` from the pre-P3 commit `573fa0f` and checks it validates the button files and dumps the same frames as today's CLI.
+
+## Consequences
+
+- One engine in Rust plays state machines everywhere; the wrappers only forward input and deliver events, so behaviour cannot drift per platform, and the scenario goldens prove it byte for byte.
+- Interaction files open on older runtimes (first animation), and P1/P2 files and goldens are unchanged.
+- An interaction-group entry stays skippable: an older runtime must render the file correctly without it. Anything that changes what is drawn without the group (masks) must go elsewhere and raise `minRuntime`.
+
+### Known limitations
+
+- Pointer events between two frames apply together at the next advance. A click whose down and up land in the same frame sets and clears `pressed` before the transitions run, so the Pressed state (and its `press` event) is skipped. Real clicks span frames; automated ones may not.
+- No occlusion: overlapping listener targets all hit. Opacity and clipping are ignored by hit testing.
+- A listener target is a whole node subtree; the listener node budget is a flat cap (store subtrees as node ranges if real files hit it).
+- The event queue drops past 64 until drained; hosts that never drain lose events.
+- A pen gets Up then Leave on lift, so its hover may flicker between strokes.
+- Flutter's pre-load queue collapses sets by (kind, name); React's does not yet.
+- `setNumber` with a non-finite value warns like an unknown name.
+
+### Deferred
+
+- P3b: state machine editing in the editor. P3c: masks (not skippable; appended to this ADR).
+- Final P3a fix wave: TS/Dart scenario runners assert the exact frame file set as Rust does; `golden_img` view parsing via `serde_json`; FFI getter safety docs; React queue parity; a distinct warning for a non-finite `setNumber`; `VbiePlayer.pointer()` while paused (parity with Flutter); the timing-flaky editor-core SVG bomb test.
