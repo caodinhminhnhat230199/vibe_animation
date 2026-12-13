@@ -6,10 +6,13 @@ Flutter runtime: calls the Rust core over `dart:ffi`, decodes its draw list and 
 
 Dependencies point down only: `api` -> `render`, `bridge`. `render` and `bridge` do not import each other.
 
-- `lib/src/api/` - public widget surface: `VbieView` (ticker + `CustomPaint` in a `RepaintBoundary`), `VbieController`, `VbieSource`.
+- `lib/src/api/` - public widget surface: `VbieView` (ticker + `CustomPaint` in a `RepaintBoundary`), `VbieController` (`part of 'vbie_view.dart'`), `VbieSource`.
+  - Pointers: `MouseRegion(onExit)` -> `Listener` around the `RepaintBoundary` sends `event.localPosition` (logical px, the size `drawList` gets) to `NativeInstance.pointer`. Down/up/move/hover map to Down/Up/Move; exit and cancel to Leave; a non-mouse up sends Up then Leave (a lifted finger has no hover). Only the pointer that pressed the primary button is forwarded (no second finger, no right/middle button); a paused view (`controller.isPlaying == false`) drops everything but Leave.
+  - Each tick: `advance`, then `events()` (always drained), each passed to `onEvent` in order; delivery stops if the view unmounts or reloads mid-delivery.
+  - The view attaches its `NativeInstance` to the controller on load and detaches it on dispose / controller swap. `setBool`/`setNumber`/`fireTrigger`/`reset` made before load are queued and replayed in order on attach; getters return null and `inputs` is empty until then. Unknown input names never throw: `debugPrint` once per name in debug mode. `reset()` repaints at once (also while paused).
 - `lib/src/render/` - pure Dart: `draw_list.dart` (`walkDrawList` + `DrawListSink`: one walker over the bytes, reused `PathView`/`PaintView`, no per-frame objects), `debug_dump.dart` (golden text format), `path_cache.dart` (paths built like tiny-skia's `PathBuilder`), `image_cache.dart` (`VbieImageCache`: async decode, identical bytes no-op), `replay_painter.dart` (`replay` of every v1 opcode on `dart:ui`, ADR-0004 replay rules).
-- `lib/src/bridge/` - `bindings.dart` (hand-written `lookupFunction`s for `core/crates/vbie-ffi/include/vbie.h`) and `NativeInstance` (owns one native instance; `drawList` returns a zero-copy view of the native buffer, valid until the next `drawList` or `dispose`).
-- `lib/vbie_flutter.dart` - barrel; exports `VbieView`, `VbieController`, `VbieSource`, `VbieFit` only.
+- `lib/src/bridge/` - `bindings.dart` (hand-written `lookupFunction`s for `core/crates/vbie-ffi/include/vbie.h`) and `NativeInstance` (owns one native instance; `drawList` returns a zero-copy view of the native buffer, valid until the next `drawList` or `dispose`; input names go through `toNativeUtf8` in an arena, `inputs`/`events` JSON buffers are decoded at once).
+- `lib/vbie_flutter.dart` - barrel; exports `VbieView`, `VbieController`, `VbieSource`, `VbieFit`, `VbieEvent`, `VbieInput`, `VbieBoolInput`, `VbieNumberInput`, `VbieTriggerInput` only.
 
 Enum rule: render code maps wire bytes to `dart:ui` enums through const lists and does not import the generated schema; a file that needs both imports `../generated/schema.dart` `as schema` (`BlendMode`, `StrokeCap`, `StrokeJoin` clash).
 

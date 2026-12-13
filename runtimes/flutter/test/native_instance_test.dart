@@ -10,6 +10,11 @@ final Object skip = Platform.environment['VBIE_FFI_LIB'] == null ? 'VBIE_FFI_LIB
 
 Uint8List bounce() => File('../../fixtures/bounce.vbie.json').readAsBytesSync();
 
+NativeInstance button() => NativeInstance.load(
+  File('../../fixtures/button.vbie.json').readAsBytesSync(),
+  stateMachine: 'Button',
+);
+
 bool hasDefinePath(Uint8List bytes) => debugDump(bytes).contains('DEFINE_PATH');
 
 void main() {
@@ -56,5 +61,41 @@ void main() {
     inst.dispose();
     inst.dispose();
     expect(inst.drawList(200, 200, VbieFit.contain), isEmpty);
+  }, skip: skip);
+
+  test('inputs round trip', () {
+    final inst = button();
+    addTearDown(inst.dispose);
+    expect(inst.setBool('hover', true), isTrue);
+    expect(inst.getBool('hover'), isTrue);
+    expect(inst.setBool('nope', true), isFalse);
+    expect(inst.getNumber('hover'), isNull);
+    expect(inst.setNumber('hover', 1), isFalse);
+    expect(inst.fireTrigger('success'), isTrue);
+    expect(inst.inputs(), const [
+      VbieBoolInput('hover', true),
+      VbieBoolInput('pressed', false),
+      VbieTriggerInput('success'),
+    ]);
+  }, skip: skip);
+
+  test('pointer and events', () {
+    final inst = button();
+    addTearDown(inst.dispose);
+    inst.drawList(200, 200, VbieFit.contain);
+    expect(inst.pointer(VbiePointer.move, 100, 100), isTrue);
+    expect(inst.pointer(VbiePointer.down, 100, 100), isTrue);
+    inst.advance(0.1);
+    inst.advance(0.1);
+    expect(inst.events(), contains(const VbieEvent('press', '')));
+    expect(inst.events(), isEmpty);
+  }, skip: skip);
+
+  test('reset clears inputs', () {
+    final inst = button();
+    addTearDown(inst.dispose);
+    inst.setBool('hover', true);
+    inst.reset();
+    expect(inst.getBool('hover'), isFalse);
   }, skip: skip);
 }

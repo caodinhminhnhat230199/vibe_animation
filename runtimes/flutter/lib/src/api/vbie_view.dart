@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
@@ -5,10 +7,15 @@ import '../bridge/native_instance.dart';
 import '../render/image_cache.dart';
 import '../render/path_cache.dart';
 import '../render/replay_painter.dart';
-import 'vbie_controller.dart';
 import 'vbie_source.dart';
 
+part 'vbie_controller.dart';
+
 /// Plays a vbie animation. The ticker follows [TickerMode] and [controller].
+///
+/// Pointers over the view drive the state machine's listeners (primary pointer and primary
+/// button only; a paused view only lets hover end). [onEvent] gets the fired events in order,
+/// once per frame.
 class VbieView extends StatefulWidget {
   const VbieView({
     super.key,
@@ -17,6 +24,7 @@ class VbieView extends StatefulWidget {
     this.artboard,
     this.stateMachine,
     this.fit = VbieFit.contain,
+    this.onEvent,
   });
 
   final VbieSource source;
@@ -24,6 +32,7 @@ class VbieView extends StatefulWidget {
   final String? artboard;
   final String? stateMachine;
   final VbieFit fit;
+  final ValueChanged<VbieEvent>? onEvent;
 
   @override
   State<VbieView> createState() => _VbieViewState();
@@ -37,6 +46,7 @@ class _VbieViewState extends State<VbieView> with SingleTickerProviderStateMixin
   late VbieImageCache _images = _newImages();
   Duration _last = Duration.zero;
   int _loadId = 0;
+  int? _down; // the pointer that pressed the primary button
 
   @override
   void initState() {
@@ -52,7 +62,9 @@ class _VbieViewState extends State<VbieView> with SingleTickerProviderStateMixin
     super.didUpdateWidget(old);
     if (old.controller != widget.controller) {
       old.controller?.removeListener(_syncTicker);
+      old.controller?._detach(_instance);
       widget.controller?.addListener(_syncTicker);
+      if (_instance case final inst?) widget.controller?._attach(inst, _repaint);
       _syncTicker();
     }
     if (old.source != widget.source ||
@@ -73,9 +85,11 @@ class _VbieViewState extends State<VbieView> with SingleTickerProviderStateMixin
         stateMachine: widget.stateMachine,
       );
       setState(() {
+        widget.controller?._detach(_instance);
         _instance?.dispose();
         _instance = inst;
         _resetCache();
+        widget.controller?._attach(inst, _repaint); // replays the calls made before load
       });
     } catch (e, s) {
       FlutterError.reportError(
@@ -90,8 +104,10 @@ class _VbieViewState extends State<VbieView> with SingleTickerProviderStateMixin
     _syncTicker();
   }
 
+  void _repaint() => _frame.value++;
+
   /// Decode completion repaints, also while paused.
-  VbieImageCache _newImages() => VbieImageCache(onDecoded: () => _frame.value++);
+  VbieImageCache _newImages() => VbieImageCache(onDecoded: _repaint);
 
   /// Fresh caches have no paths or images, so the native side must re-send them.
   void _resetCache() {
@@ -115,9 +131,50 @@ class _VbieViewState extends State<VbieView> with SingleTickerProviderStateMixin
   void _onTick(Duration elapsed) {
     final dt = ((elapsed - _last).inMicroseconds / 1e6).clamp(0.0, 0.1);
     _last = elapsed;
+    final inst = _instance;
+    if (inst == null) return;
     // advance() is false when nothing changed (dt == 0, finished one-shot): skip the repaint.
     // ponytail: the ticker keeps running after a one-shot ends; stop it if battery matters.
-    if (_instance?.advance(dt) ?? false) _frame.value++;
+    if (inst.advance(dt)) _repaint();
+    // Drained every frame so the core queue never fills.
+    for (final e in inst.events()) {
+      if (!mounted || !identical(inst, _instance)) return; // a handler disposed or reloaded us
+      widget.onEvent?.call(e);
+    }
+  }
+
+  /// Logical px relative to the view: the size `drawList` gets, so the core's fit maps them.
+  void _pointer(VbiePointer kind, Offset p) {
+    if (kind != VbiePointer.leave && !(widget.controller?.isPlaying ?? true)) return;
+    _instance?.pointer(kind, p.dx, p.dy);
+  }
+
+  void _onDown(PointerDownEvent e) {
+    if (_down != null || e.buttons & kPrimaryButton == 0) return; // second finger, other button
+    _down = e.pointer;
+    _pointer(VbiePointer.down, e.localPosition);
+  }
+
+  void _onMove(PointerMoveEvent e) {
+    if (e.pointer == _down) _pointer(VbiePointer.move, e.localPosition);
+  }
+
+  void _onHover(PointerHoverEvent e) {
+    if (_down == null) _pointer(VbiePointer.move, e.localPosition);
+  }
+
+  /// A finger or pen that lifts has no hover, so it also leaves.
+  void _onUp(PointerUpEvent e) {
+    if (e.pointer != _down) return;
+    _down = null;
+    _pointer(VbiePointer.up, e.localPosition);
+    if (e.kind != PointerDeviceKind.mouse) _pointer(VbiePointer.leave, e.localPosition);
+  }
+
+  void _onCancel(PointerCancelEvent e) {
+    if (e.pointer != _down) return;
+    _down = null;
+    _pointer(VbiePointer.leave, e.localPosition);
   }
 
   @override
@@ -129,6 +186,7 @@ class _VbieViewState extends State<VbieView> with SingleTickerProviderStateMixin
   @override
   void dispose() {
     widget.controller?.removeListener(_syncTicker);
+    widget.controller?._detach(_instance);
     _ticker.dispose();
     _frame.dispose();
     _images.dispose();
@@ -140,14 +198,25 @@ class _VbieViewState extends State<VbieView> with SingleTickerProviderStateMixin
   Widget build(BuildContext context) {
     final inst = _instance;
     if (inst == null) return const SizedBox.expand();
-    return RepaintBoundary(
-      child: CustomPaint(
-        size: Size.infinite,
-        painter: ReplayPainter(
-          drawList: (size) => inst.drawList(size.width, size.height, widget.fit),
-          paths: _cache,
-          images: _images,
-          repaint: _frame,
+    return MouseRegion(
+      onExit: (e) => _pointer(VbiePointer.leave, e.localPosition),
+      child: Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: _onDown,
+        onPointerUp: _onUp,
+        onPointerMove: _onMove,
+        onPointerHover: _onHover,
+        onPointerCancel: _onCancel,
+        child: RepaintBoundary(
+          child: CustomPaint(
+            size: Size.infinite,
+            painter: ReplayPainter(
+              drawList: (size) => inst.drawList(size.width, size.height, widget.fit),
+              paths: _cache,
+              images: _images,
+              repaint: _frame,
+            ),
+          ),
         ),
       ),
     );

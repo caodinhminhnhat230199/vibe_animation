@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:ffi';
 import 'dart:typed_data';
 
@@ -7,6 +8,71 @@ import 'bindings.dart';
 
 /// How the artboard fits the view. [index] matches `Fit` in the Rust core.
 enum VbieFit { contain, cover, fill }
+
+/// Pointer event kind; [index] matches `PointerKind` in the Rust core.
+enum VbiePointer { down, up, move, leave }
+
+/// An event a state machine fired: an Event object's name and payload.
+class VbieEvent {
+  const VbieEvent(this.name, this.payload);
+
+  final String name;
+  final String payload;
+
+  @override
+  bool operator ==(Object other) =>
+      other is VbieEvent && other.name == name && other.payload == payload;
+
+  @override
+  int get hashCode => Object.hash(name, payload);
+
+  @override
+  String toString() => 'VbieEvent($name, $payload)';
+}
+
+/// A state machine input and its current value.
+sealed class VbieInput {
+  const VbieInput(this.name);
+
+  final String name;
+
+  Object? get _value => null;
+
+  @override
+  bool operator ==(Object other) =>
+      other is VbieInput &&
+      other.runtimeType == runtimeType &&
+      other.name == name &&
+      other._value == _value;
+
+  @override
+  int get hashCode => Object.hash(runtimeType, name, _value);
+
+  @override
+  String toString() => '$runtimeType($name, $_value)';
+}
+
+final class VbieBoolInput extends VbieInput {
+  const VbieBoolInput(super.name, this.value);
+
+  final bool value;
+
+  @override
+  Object? get _value => value;
+}
+
+final class VbieNumberInput extends VbieInput {
+  const VbieNumberInput(super.name, this.value);
+
+  final double value;
+
+  @override
+  Object? get _value => value;
+}
+
+final class VbieTriggerInput extends VbieInput {
+  const VbieTriggerInput(super.name);
+}
 
 /// Error from the native core; [code] is a `VBIE_ERR_*` value from `vbie.h`.
 class VbieException implements Exception {
@@ -63,6 +129,59 @@ class NativeInstance implements Finalizable {
 
   /// Makes the next [drawList] re-send every `DEFINE_PATH` (the path cache was lost).
   void invalidatePaths() => vbieInvalidatePaths(_ptr);
+
+  /// Sets bool input [name]; false for an unknown name or another kind of input.
+  bool setBool(String name, bool value) => using((a) => vbieSetBool(_ptr, _str(name, a), value));
+
+  /// Sets number input [name]; false for an unknown name, another kind or a non-finite value.
+  bool setNumber(String name, double value) =>
+      using((a) => vbieSetNumber(_ptr, _str(name, a), value));
+
+  /// Fires trigger [name] for the next [advance]; false for an unknown name.
+  bool fireTrigger(String name) => using((a) => vbieFireTrigger(_ptr, _str(name, a)));
+
+  /// Bool input [name], or null for an unknown name or another kind of input.
+  bool? getBool(String name) => using((a) {
+    final out = a<Bool>();
+    return vbieGetBool(_ptr, _str(name, a), out) ? out.value : null;
+  });
+
+  /// Number input [name], or null for an unknown name or another kind of input.
+  double? getNumber(String name) => using((a) {
+    final out = a<Float>();
+    return vbieGetNumber(_ptr, _str(name, a), out) ? out.value : null;
+  });
+
+  /// The inputs in file order; empty without a state machine.
+  List<VbieInput> inputs() => [
+    for (final m in _json(vbieInputs(_ptr)))
+      switch (m['type']) {
+        'bool' => VbieBoolInput(m['name'] as String, m['value'] as bool),
+        'number' => VbieNumberInput(m['name'] as String, (m['value'] as num).toDouble()),
+        _ => VbieTriggerInput(m['name'] as String),
+      },
+  ];
+
+  /// Queues a pointer event at view point ([x], [y]) of the last [drawList] for the next
+  /// [advance]. False before any draw, without a state machine or for a full queue.
+  bool pointer(VbiePointer kind, double x, double y) => vbiePointer(_ptr, kind.index, x, y);
+
+  /// Drains the events queued since the last call.
+  List<VbieEvent> events() => [
+    for (final m in _json(vbieEvents(_ptr))) VbieEvent(m['name'] as String, m['payload'] as String),
+  ];
+
+  /// Back to the state after [load]: inputs to defaults, queues cleared.
+  void reset() => vbieReset(_ptr);
+
+  static Pointer<Utf8> _str(String s, Arena a) => s.toNativeUtf8(allocator: a);
+
+  /// Decodes a JSON buffer at once (it is valid only until the next inputs/events call).
+  static List<Map<String, Object?>> _json(VbieBuffer buf) {
+    if (buf.len <= 2) return const []; // empty (null handle) or "[]"
+    final list = jsonDecode(utf8.decode(buf.ptr.asTypedList(buf.len))) as List<Object?>;
+    return list.cast<Map<String, Object?>>();
+  }
 
   /// Frees the native instance. Later calls are no-ops on a null handle.
   void dispose() {

@@ -84,3 +84,57 @@ final vbieErrorMessage = _lib
       'vbie_error_message',
       isLeaf: true,
     );
+
+final vbieSetBool = _lib
+    .lookupFunction<
+      Bool Function(Pointer<VbieInstance>, Pointer<Utf8>, Bool),
+      bool Function(Pointer<VbieInstance>, Pointer<Utf8>, bool)
+    >('vbie_set_bool', isLeaf: true);
+
+final vbieSetNumber = _lib
+    .lookupFunction<
+      Bool Function(Pointer<VbieInstance>, Pointer<Utf8>, Float),
+      bool Function(Pointer<VbieInstance>, Pointer<Utf8>, double)
+    >('vbie_set_number', isLeaf: true);
+
+final vbieFireTrigger = _lib
+    .lookupFunction<
+      Bool Function(Pointer<VbieInstance>, Pointer<Utf8>),
+      bool Function(Pointer<VbieInstance>, Pointer<Utf8>)
+    >('vbie_fire_trigger', isLeaf: true);
+
+final vbieGetBool = _lib
+    .lookupFunction<
+      Bool Function(Pointer<VbieInstance>, Pointer<Utf8>, Pointer<Bool>),
+      bool Function(Pointer<VbieInstance>, Pointer<Utf8>, Pointer<Bool>)
+    >('vbie_get_bool', isLeaf: true);
+
+final vbieGetNumber = _lib
+    .lookupFunction<
+      Bool Function(Pointer<VbieInstance>, Pointer<Utf8>, Pointer<Float>),
+      bool Function(Pointer<VbieInstance>, Pointer<Utf8>, Pointer<Float>)
+    >('vbie_get_number', isLeaf: true);
+
+final vbieInputs = _lib
+    .lookupFunction<
+      VbieBuffer Function(Pointer<VbieInstance>),
+      VbieBuffer Function(Pointer<VbieInstance>)
+    >('vbie_inputs', isLeaf: true);
+
+final vbieEvents = _lib
+    .lookupFunction<
+      VbieBuffer Function(Pointer<VbieInstance>),
+      VbieBuffer Function(Pointer<VbieInstance>)
+    >('vbie_events', isLeaf: true);
+
+final vbiePointer = _lib
+    .lookupFunction<
+      Bool Function(Pointer<VbieInstance>, Uint32, Float, Float),
+      bool Function(Pointer<VbieInstance>, int, double, double)
+    >('vbie_pointer', isLeaf: true);
+
+final vbieReset = _lib
+    .lookupFunction<Void Function(Pointer<VbieInstance>), void Function(Pointer<VbieInstance>)>(
+      'vbie_reset',
+      isLeaf: true,
+    );
