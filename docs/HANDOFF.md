@@ -12,7 +12,7 @@ vbie is a cross-platform interactive animation system, in the spirit of Rive.
   - The owner wants results shown visually: HTML progress pages in Vietnamese.
   - Commit locally only for now. There is no remote; do not push.
 
-Architecture, the full feature roadmap and the AI-agent plan: `docs/superpowers/specs/2026-11-30-vbie-architecture-design.html`.
+Full roadmap with done criteria for every phase: `docs/ROADMAP.md`; open items: `docs/BACKLOG.md`. Architecture and the original roadmap: `docs/superpowers/specs/2026-11-30-vbie-architecture-design.html`.
 
 ## Where the project stands
 

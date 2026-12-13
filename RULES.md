@@ -5,7 +5,7 @@ These rules apply to any AI agent (Claude, Gemini, Codex, Cursor, Copilot or ano
 Read in this order before your first change:
 1. `RULES.md` (this file)
 2. `AGENTS.md` (repo map, layer rules, commands) and the `AGENTS.md` of every package you touch
-3. `docs/HANDOFF.md` (current state and next step)
+3. `docs/HANDOFF.md` (current state and next step), `docs/ROADMAP.md` (all phases, done criteria, what comes next) and `docs/BACKLOG.md` (open items)
 4. `docs/process/README.md` (the task loop), `docs/process/DEVELOPMENT.md` (how to make each kind of change, definition of done) and `docs/process/TESTING.md` (test layers, running one test, goldens, manual checks)
 5. The ADRs in `docs/adr/` for the area you change
 

@@ -4,7 +4,7 @@ This repo is maintained by AI agents. You take over from a previous agent; read 
 
 0. `RULES.md`: the rules every agent follows. It wins over any plan or brief.
 1. `AGENTS.md` (root) and the `AGENTS.md` of every package you touch. Gemini CLI loads them automatically via `.gemini/settings.json`.
-2. `docs/HANDOFF.md`: where the project stands, what is next, how to work.
+2. `docs/HANDOFF.md`: where the project stands, what is next, how to work. `docs/ROADMAP.md` has every phase and its done criterion; `docs/BACKLOG.md` lists open items.
 3. The ADRs in `docs/adr/` that cover the area you change. They record every design decision and its reason.
 
 @./RULES.md
