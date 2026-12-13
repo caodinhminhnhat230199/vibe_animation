@@ -75,15 +75,11 @@ fn images_match_goldens() {
     assert_eq!(dirs("golden-img"), want);
 }
 
-/// `"key": <number>` after `"view"` in a scenario's JSON text.
-// ponytail: a text scan keeps serde_json out of vbie-raster; scenario files are ours
-// and keep `view` flat (fixtures/README.md). Parse properly if that ever changes.
-fn view_size(json: &str, key: &str) -> u32 {
-    let view = &json[json.find("\"view\"").unwrap()..];
-    let rest = &view[view.find(&format!("\"{key}\"")).unwrap() + key.len() + 2..];
-    let rest = rest.trim_start().strip_prefix(':').unwrap().trim_start();
-    let end = rest.find(|c: char| !c.is_ascii_digit()).unwrap();
-    rest[..end].parse().unwrap()
+/// `view.width` and `view.height` of a scenario's JSON text.
+fn view_size(json: &str) -> (u32, u32) {
+    let v: serde_json::Value = serde_json::from_str(json).unwrap();
+    let side = |key: &str| u32::try_from(v["view"][key].as_u64().unwrap()).unwrap();
+    (side("width"), side("height"))
 }
 
 /// Every `golden-scenario/<name>/NN.bin` rendered at its scenario's view size.
@@ -102,7 +98,7 @@ fn scenario_images_match_goldens() {
             continue;
         };
         let json = std::fs::read_to_string(&path).unwrap();
-        let (w, h) = (view_size(&json, "width"), view_size(&json, "height"));
+        let (w, h) = view_size(&json);
         let dir = fixtures().join("golden-scenario").join(name);
         let mut frames: Vec<PathBuf> = std::fs::read_dir(&dir)
             .unwrap()
