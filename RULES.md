@@ -77,6 +77,7 @@ Follow the loop in `docs/process/README.md`:
 ## 6. When you finish a phase or hand off
 
 - Update `docs/HANDOFF.md`: state, next step, open items, manual checks still owed.
+- Update the phase row and the "Next" pointer in `docs/ROADMAP.md`. Add newly deferred items to `docs/BACKLOG.md`, and delete the ones you fixed.
 - Archive the plan's ledger to `docs/process/ledgers/<plan>.md`.
 - Update the status line at the top of `AGENTS.md` and the progress page.
 - Leave the tree clean, with `scripts/check-all.sh` passing.
