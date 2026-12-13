@@ -89,3 +89,7 @@ Spec: docs/superpowers/specs/2026-12-12-vbie-p3-design.md (P3a). Branch feat/p3-
 - Task 13: fix round 1/5 (7 addressed; commits 28fbff3..5d57328)
 - Task 13: complete (commits dfbd1ce..5d57328)
 - Final review: dispatched (e837d49..HEAD, opus)
+- Final review: Needs fixes (I1 event drain memory bomb: 2 MiB payload × 64 → 805 MB JSON/frame) + carries C1–C6 + A1–A4 → final fix wave (opus)
+- Final fix wave: complete (4997a5b..cb77c20): I1 event strings capped (name 1 KiB, payload 64 KiB) + Arc<str>; current_states(); seek refuses on SM; C1–C6; A1–A2; cargo 624, cov 97.68/96.30/98.79, web 238, react 13, flutter 126
+- Deferred (ADR-0007): web VbiePlayer.pointer() not pause-gated (public API); cbindgen EMPTY warning cosmetic; current_states not yet in editor-wasm (P3b)
+- P3a: COMPLETE

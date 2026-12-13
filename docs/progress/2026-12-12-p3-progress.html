@@ -100,10 +100,10 @@
 <script>
 // ===== DATA: the controller edits only this block =====
 const DATA = {
-  updated: "2026-12-13 — review tổng P3a",
+  updated: "2026-12-13 — P3a xong; P3b sẵn plan, bàn giao cho agent Gemini",
   kpis: [
-    { v: "0", l: "commit trên feat/p3-interaction" },
-    { v: "619", l: "test Rust (tất cả xanh)" },
+    { v: "50", l: "commit trên feat/p3-interaction" },
+    { v: "624", l: "test Rust (tất cả xanh)" },
     { v: "283", l: "test editor (TS)" },
     { v: "96,2%", l: "coverage vbie-editor-core" }
   ],
@@ -124,12 +124,26 @@ const DATA = {
         { n: 12, t: "Kịch bản nút chạy trên Web và Flutter, so từng byte với Rust + so ảnh", s: "done", note: "Bằng chứng P3: kịch bản nút 11 bước cho draw list giống hệt từng byte trên Rust, Web và Flutter; ảnh khớp trong sai số mặc định." },
         { n: 13, t: "Gallery có nút bấm được + log event; ADR-0007", s: "done", note: "Gallery Web + Flutter: nút hover/bấm được, nút 'Fire success', log event; ADR-0007 ghi toàn bộ quyết định engine." }
       ] },
-    { key: "P3b", title: "Editor state machine", desc: "Panel graph state machine (kéo thả state, nối transition), input, điều kiện, listener, event; chế độ Preview bấm/hover thử ngay trên canvas.",
-      tasks: [] },
+    { key: "P3b", title: "Editor state machine", desc: "Panel graph state machine (kéo thả state, nối transition), input, điều kiện, listener, event; chế độ Preview bấm/hover thử ngay trên canvas. Plan xong; bàn giao cho agent tiếp theo.",
+      tasks: [
+        { n: 1, t: "Core: truy vấn stateMachines (graph) và events", s: "todo" },
+        { n: 2, t: "Core: lệnh addStateMachine/Layer/State/Input/Listener/Event, xoá không để lại tham chiếu treo", s: "todo" },
+        { n: 3, t: "Core: addTransition/Condition/EventKey", s: "todo" },
+        { n: 4, t: "Core: phiên Preview chạy state machine thật; dựng lại nút mẫu bằng lệnh mới", s: "todo" },
+        { n: 5, t: "Cầu nối WASM/TS", s: "todo" },
+        { n: 6, t: "Tab Timeline | State Machine, vẽ graph, chọn/xoá", s: "todo" },
+        { n: 7, t: "Kéo node (1 bước undo), kéo nối transition, zoom/pan", s: "todo" },
+        { n: 8, t: "Inspector: state, transition (đường cong easing), điều kiện", s: "todo" },
+        { n: 9, t: "Panel Inputs + Events, hàng ◆ event trên timeline", s: "todo" },
+        { n: 10, t: "Panel Listeners", s: "todo" },
+        { n: 11, t: "Chế độ Preview (⇧Space): bấm/hover trên canvas, input sống, log event", s: "todo" },
+        { n: 12, t: "Dựng nút mẫu từ file trống trong editor, chạy trên 2 gallery; ADR", s: "todo" }
+      ] },
     { key: "P3c", title: "Mask + tổng kết", desc: "Mask alpha/luminance trên mọi runtime và trong editor; ADR 0007; trang kết quả.",
       tasks: [] }
   ],
   log: [
+    { at: "12-09", m: "Review tổng P3a + đợt sửa cuối xong: chặn file độc làm event ngốn GB RAM (giới hạn độ dài tên/payload), thêm current_states() cho Preview P3b. P3a HOÀN THÀNH. Plan P3b (12 task) xong. Chuẩn bị môi trường cho agent tiếp theo: GEMINI.md, docs/HANDOFF.md, scripts/doctor.sh, scripts/check-all.sh, quy trình trong docs/process/." },
     { at: "12-09", m: "P3a Task 13 xong (28fbff3, 5d57328): gallery bấm được + ADR-0007. Cả 13 task P3a xong; đang review tổng P3a và viết plan P3b." },
     { at: "12-09", m: "P3a Task 12 xong (ee65168): nút chạy giống hệt trên 3 nền tảng. Bắt đầu Task 13 — gallery có nút bấm được + log event, ADR-0007." },
     { at: "12-09", m: "P3a Task 11 xong (ea1a19c, 4d193b8): API Flutter. Bắt đầu Task 12 — kịch bản nút chạy trên Web và Flutter, so từng byte với Rust." },
@@ -165,6 +179,8 @@ const DATA = {
   docs: [
     ["Design P3", "../superpowers/specs/2026-12-12-vbie-p3-design.md"],
     ["Plan P3a", "../superpowers/plans/2026-12-12-vbie-p3a-engine-runtimes.md"],
+    ["Plan P3b", "../superpowers/plans/2026-12-13-vbie-p3b-editor.md"],
+    ["Bàn giao (HANDOFF)", "../HANDOFF.md"],
     ["Kiến trúc tổng", "../superpowers/specs/2026-11-30-vbie-architecture-design.html"],
     ["Kết quả P2", "2026-12-12-p2-results.html"]
   ]
