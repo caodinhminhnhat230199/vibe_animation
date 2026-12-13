@@ -13,6 +13,8 @@ jobs:
         working-directory: core
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # check-forward-compat.sh builds the CLI of an older commit
       - name: Install toolchain from rust-toolchain.toml
         run: rustup toolchain install
       - uses: taiki-e/install-action@cargo-llvm-cov
@@ -35,6 +37,8 @@ jobs:
           git diff --exit-code crates/vbie-ffi/include/vbie.h
       - name: SPM keep-alive table lists exactly the header's functions
         run: ../scripts/check-ffi-keepalive.sh
+      - name: A pre-P3 CLI still plays the button's first animation
+        run: ../scripts/check-forward-compat.sh
 
   web:
     runs-on: ubuntu-latest

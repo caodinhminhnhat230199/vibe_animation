@@ -10,6 +10,7 @@ Both galleries (`examples/web-gallery`, `examples/flutter-gallery`) list every `
 |---|---|---|
 | `animation.vbie.json` | `Animation` | 400 × 400 |
 | `bounce.vbie.json`, `bounce.vbie` | `Main` | 200 × 200 |
+| `button.vbie.json`, `button.vbie` | `Button` (state machine `Button`) | 200 × 200 |
 | `clip.vbie.json` | `Clip` | 320 × 240 |
 | `effects.vbie.json` | `Effects` | 400 × 400 |
 | `groups.vbie.json` | `Groups` | 400 × 400 |
@@ -19,13 +20,16 @@ Both galleries (`examples/web-gallery`, `examples/flutter-gallery`) list every `
 | `paint.vbie.json` | `Paint` | 320 × 320 |
 | `shapes.vbie.json` | `Shapes` | 320 × 320 |
 
-`loading-success.*` is built by a script of editor-core commands (`core/crates/vbie-editor-core/tests/loading-success.commands.json`), never by hand. Rewrite it first, then its draw-list and image goldens (in `core/`):
+`loading-success.*` and `button.*` are built by scripts of editor-core commands (`core/crates/vbie-editor-core/tests/{loading-success,button}.commands.json`), never by hand. Rewrite the fixture first, then its draw-list, scenario and image goldens (in `core/`):
 
 ```bash
-VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-editor-core --test loading_success
+VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-editor-core --test loading_success   # or --test button
 VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-runtime --test golden
+VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-runtime --test scenario
 VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-raster --test golden_img
 ```
+
+`button.*` (idle / hover / pressed / success, events `press` and `success`) is version 1.1 with minRuntime 1.0: its first animation is `Idle`, so a pre-P3 runtime skips the state machine and still draws the idle button. `scripts/check-forward-compat.sh [rev=573fa0f]` builds that commit's CLI and checks it validates both button files and dumps the same frames as today's.
 
 `legacy/bounce-0.1.vbie.json` is the P0 format (migration test). `decode-errors.txt` and `debug-num-vectors.txt` are shared decoder and debug-text vectors; Rust is the oracle.
 
@@ -40,13 +44,37 @@ VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-draw --test contract   # contract only
 
 ## Image goldens
 
-`golden-img/<dir>/t{0000,0250,0500,1000}.png`: the reference renderer (`vbie-raster`, tiny-skia) replaying each `t####.bin` at the artboard size it was drawn for (11 dirs × 4 = 44 PNGs, all ≤ 400 × 400). `contract` has no image golden, and `s####` frames draw the same picture as their `t####` and are skipped. The Rust check is exact pixel equality. Written with (in `core/`):
+`golden-img/<dir>/t{0000,0250,0500,1000}.png`: the reference renderer (`vbie-raster`, tiny-skia) replaying each `t####.bin` at the artboard size it was drawn for (12 dirs × 4 = 48 PNGs, all ≤ 400 × 400). `contract` has no image golden, and `s####` frames draw the same picture as their `t####` and are skipped. The Rust check is exact pixel equality. Written with (in `core/`):
 
 ```bash
 VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-raster --test golden_img
 ```
 
 `vbie render-png <file> --time <s> --size WxH --out <png>` renders any frame the same way.
+
+## Scenarios
+
+`scenarios/<name>.json` drives a state machine through a scripted interaction (plan P3a Call 12):
+
+```jsonc
+{
+  "fixture": "button.vbie.json",          // file in fixtures/
+  "artboard": "Button",                   // optional; default the first
+  "stateMachine": "Button",
+  "view": { "width": 200, "height": 200, "fit": "contain" },   // contain | cover | fill
+  "initialEvents": [],                    // optional, default []
+  "steps": [
+    { "actions": [{ "pointer": "move", "x": 100, "y": 100 }], "advance": 0.05, "events": [] }
+  ]
+}
+// action: { "pointer": "down" | "up" | "move" | "leave", "x"?: 0, "y"?: 0 } | { "setBool": name, "value": bool }
+//       | { "setNumber": name, "value": number } | { "fireTrigger": name }
+// "actions", "advance" (seconds) and "events" default to [], 0 and [].
+```
+
+Runner protocol, identical in Rust, TS and Dart: create the instance; `invalidate_paths()`; draw → frame `00`; drain → must equal `initialEvents`. Then for step `i` (1-based): apply its actions in order (an action that returns false fails the runner); `advance(step.advance)`; `invalidate_paths()`; draw → frame `i` (two digits); drain → must equal `step.events`. Every frame stands alone (it carries all path and image definitions), so `vbie-raster` renders it directly.
+
+Goldens: `golden-scenario/<name>/NN.{bin,txt,png}` (`button`: 10 frames). The `.bin`/`.txt` come from `cargo test -p vbie-runtime --test scenario`, the `.png` from `cargo test -p vbie-raster --test golden_img` (both with `VBIE_UPDATE_GOLDEN=1` to rewrite). The TS and Dart runners compare their live bytes with the `.bin` (byte equality) and replay the `.bin` against the `.png` with the conformance rule below, tolerance key `<name>`.
 
 ## Conformance rule
 

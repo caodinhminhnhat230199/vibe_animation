@@ -73,8 +73,8 @@ async function compare(dir: string, t: string, keep: (c: Command) => boolean = (
 }
 
 describe('conformance', () => {
-  it('has_44_cases_and_valid_override_keys', () => {
-    expect(cases).toHaveLength(44);
+  it('has_48_cases_and_valid_override_keys', () => {
+    expect(cases).toHaveLength(48);
     const dirs = new Set(cases.map(([d]) => d));
     for (const k of Object.keys(overrides())) expect(dirs.has(k), k).toBe(true);
   });

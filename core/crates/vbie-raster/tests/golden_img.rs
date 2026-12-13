@@ -1,5 +1,6 @@
 //! Image goldens: every `t####` draw-list golden rendered at its artboard size
-//! (`contract` and the `s####` frames excluded). Exact pixel equality.
+//! (`contract` and the `s####` frames excluded), and every scenario frame
+//! `golden-scenario/<name>/NN.bin` (plan Call 12). Exact pixel equality.
 //! Run with `VBIE_UPDATE_GOLDEN=1` to (re)write the PNGs.
 
 #![allow(clippy::unwrap_used)]
@@ -13,6 +14,7 @@ use vbie_raster::{Pixmap, render};
 const SIZES: &[(&str, u32, u32)] = &[
     ("animation", 400, 400),
     ("bounce", 200, 200),
+    ("button", 200, 200),
     ("clip", 320, 240),
     ("effects", 400, 400),
     ("groups", 400, 400),
@@ -23,37 +25,78 @@ const SIZES: &[(&str, u32, u32)] = &[
     ("paint", 320, 320),
     ("shapes", 320, 320),
 ];
+/// Scenario dir and the view size its frames were drawn at.
+const SCENARIO_SIZES: &[(&str, u32, u32)] = &[("button", 200, 200)];
 const STEMS: [&str; 4] = ["t0000", "t0250", "t0500", "t1000"];
 
 fn fixtures() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures")
 }
 
-#[test]
-fn images_match_goldens() {
-    let update = std::env::var_os("VBIE_UPDATE_GOLDEN").is_some_and(|v| v == "1");
-    for &(dir, w, h) in SIZES {
-        let out = fixtures().join("golden-img").join(dir);
-        for stem in STEMS {
-            let bin = std::fs::read(fixtures().join(format!("golden/{dir}/{stem}.bin"))).unwrap();
-            let pixmap = render(&bin, w, h).unwrap();
-            let png = out.join(format!("{stem}.png"));
-            if update {
-                std::fs::create_dir_all(&out).unwrap();
-                pixmap.save_png(&png).unwrap();
-            } else {
-                let want = Pixmap::decode_png(&std::fs::read(&png).unwrap()).unwrap();
-                assert_eq!((want.width(), want.height()), (w, h), "{dir}/{stem}");
-                assert!(want.data() == pixmap.data(), "{dir}/{stem} pixels differ");
-            }
-        }
+fn update() -> bool {
+    std::env::var_os("VBIE_UPDATE_GOLDEN").is_some_and(|v| v == "1")
+}
+
+/// Renders `bin` at `w`×`h` and writes it to `png` under update, else compares.
+fn check(bin: &[u8], w: u32, h: u32, png: &std::path::Path) {
+    let pixmap = render(bin, w, h).unwrap();
+    if update() {
+        std::fs::create_dir_all(png.parent().unwrap()).unwrap();
+        pixmap.save_png(png).unwrap();
+    } else {
+        let want = Pixmap::decode_png(&std::fs::read(png).unwrap()).unwrap();
+        assert_eq!((want.width(), want.height()), (w, h), "{}", png.display());
+        assert!(
+            want.data() == pixmap.data(),
+            "{} pixels differ",
+            png.display()
+        );
     }
-    let dirs: BTreeSet<String> = std::fs::read_dir(fixtures().join("golden-img"))
+}
+
+/// The subdirectories of `fixtures/<dir>`.
+fn dirs(dir: &str) -> BTreeSet<String> {
+    std::fs::read_dir(fixtures().join(dir))
         .unwrap()
         .map(|e| e.unwrap())
         .filter(|e| e.file_type().unwrap().is_dir())
         .map(|e| e.file_name().into_string().unwrap())
-        .collect();
+        .collect()
+}
+
+#[test]
+fn images_match_goldens() {
+    for &(dir, w, h) in SIZES {
+        for stem in STEMS {
+            let bin = std::fs::read(fixtures().join(format!("golden/{dir}/{stem}.bin"))).unwrap();
+            let png = fixtures().join(format!("golden-img/{dir}/{stem}.png"));
+            check(&bin, w, h, &png);
+        }
+    }
     let want: BTreeSet<String> = SIZES.iter().map(|s| s.0.to_string()).collect();
-    assert_eq!(dirs, want);
+    assert_eq!(dirs("golden-img"), want);
+}
+
+#[test]
+fn scenario_images_match_goldens() {
+    for &(name, w, h) in SCENARIO_SIZES {
+        let dir = fixtures().join("golden-scenario").join(name);
+        let mut frames: Vec<PathBuf> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.extension().is_some_and(|x| x == "bin"))
+            .collect();
+        frames.sort();
+        assert!(!frames.is_empty(), "{name}");
+        for bin in frames {
+            check(
+                &std::fs::read(&bin).unwrap(),
+                w,
+                h,
+                &bin.with_extension("png"),
+            );
+        }
+    }
+    let want: BTreeSet<String> = SCENARIO_SIZES.iter().map(|s| s.0.to_string()).collect();
+    assert_eq!(dirs("golden-scenario"), want);
 }

@@ -11,5 +11,8 @@ vbie-format = { path = "../vbie-format" }
 vbie-schema = { path = "../vbie-schema" }
 thiserror.workspace = true
 
+[dev-dependencies]
+serde_json.workspace = true
+
 [lints]
 workspace = true

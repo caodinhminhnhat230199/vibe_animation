@@ -80,3 +80,29 @@ fn unknown_keyed_property_draws_the_same_in_json_and_binary() {
     ));
     assert_eq!(dumps(&write_binary(&doc)), golden);
 }
+
+fn button_json() -> String {
+    let fixtures = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures");
+    std::fs::read_to_string(fixtures.join("button.vbie.json")).unwrap()
+}
+
+#[test]
+fn interaction_objects_do_not_change_the_first_animation() {
+    let json = button_json();
+    let mut doc = read_json(json.as_bytes()).unwrap().0;
+    let before = doc.objects.len();
+    doc.objects.retain(|o| !(400..=499).contains(&o.type_key));
+    assert!(doc.objects.len() < before);
+    let stripped = vbie_format::write_json(&doc);
+    assert!(!stripped.contains("StateMachine") && !stripped.contains("EventKey"));
+    assert_eq!(dumps(stripped.as_bytes()), dumps(json.as_bytes()));
+}
+
+#[test]
+fn button_header_keeps_min_runtime_1_0() {
+    let doc = read_json(button_json().as_bytes()).unwrap().0;
+    let bin = write_binary(&doc);
+    assert_eq!(bin[4..12], [1, 0, 1, 0, 1, 0, 0, 0]); // version 1.1, minRuntime 1.0
+    let fixtures = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures");
+    assert_eq!(std::fs::read(fixtures.join("button.vbie")).unwrap(), bin);
+}

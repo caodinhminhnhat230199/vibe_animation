@@ -1,0 +1,157 @@
+[
+  {
+    "commands": [
+      { "op": "set", "id": 1, "key": "name", "value": "Button" },
+      { "op": "set", "id": 1, "key": "width", "value": 200 },
+      { "op": "set", "id": 1, "key": "height", "value": 200 }
+    ],
+    "created": []
+  },
+  {
+    "commands": [
+      { "op": "addShape", "parentId": 1, "kind": "rect", "rect": [30, 72, 140, 56] },
+      { "op": "set", "id": 2, "key": "name", "value": "Body" },
+      { "op": "set", "id": 3, "key": "cornerRadius", "value": 28 },
+      { "op": "set", "id": 5, "key": "color", "value": "#FF3B5BDB" }
+    ],
+    "created": [2]
+  },
+  {
+    "commands": [
+      {
+        "op": "addPath",
+        "parentId": 1,
+        "vertices": [{ "x": 86, "y": 100 }, { "x": 96, "y": 110 }, { "x": 114, "y": 90 }]
+      },
+      { "op": "set", "id": 6, "key": "name", "value": "Check" },
+      { "op": "set", "id": 6, "key": "opacity", "value": 0 },
+      { "op": "set", "id": 11, "key": "thickness", "value": 6 },
+      { "op": "set", "id": 11, "key": "cap", "value": "round" },
+      { "op": "set", "id": 11, "key": "join", "value": "round" },
+      { "op": "set", "id": 12, "key": "color", "value": "#FFFFFFFF" },
+      { "op": "create", "object": { "type": "TrimPath", "parentId": 11, "props": { "end": 0 } } }
+    ],
+    "created": [6, 13]
+  },
+  {
+    "commands": [
+      { "op": "create", "object": { "type": "Event", "props": { "name": "press" } } },
+      { "op": "create", "object": { "type": "Event", "props": { "name": "success", "payload": "done" } } }
+    ],
+    "created": [14, 15]
+  },
+  {
+    "commands": [
+      { "op": "addAnimation", "name": "Idle", "duration": 0.1 },
+      { "op": "addAnimation", "name": "Hover", "duration": 0.1 },
+      { "op": "addAnimation", "name": "Pressed", "duration": 0.1 },
+      { "op": "addAnimation", "name": "Success", "duration": 0.5 }
+    ],
+    "created": [16, 17, 18, 19]
+  },
+  {
+    "commands": [
+      { "op": "setKeyframe", "animationId": 16, "id": 2, "key": "scaleX", "time": 0, "value": 1 },
+      { "op": "setKeyframe", "animationId": 16, "id": 2, "key": "scaleY", "time": 0, "value": 1 },
+      { "op": "setKeyframe", "animationId": 16, "id": 5, "key": "color", "time": 0, "value": "#FF3B5BDB" },
+      { "op": "setKeyframe", "animationId": 16, "id": 6, "key": "opacity", "time": 0, "value": 0 }
+    ],
+    "created": [21, 23, 25, 27]
+  },
+  {
+    "commands": [
+      { "op": "setKeyframe", "animationId": 17, "id": 2, "key": "scaleX", "time": 0, "value": 1.05 },
+      { "op": "setKeyframe", "animationId": 17, "id": 2, "key": "scaleY", "time": 0, "value": 1.05 },
+      { "op": "setKeyframe", "animationId": 17, "id": 5, "key": "color", "time": 0, "value": "#FF5C7CFA" },
+      { "op": "setKeyframe", "animationId": 17, "id": 6, "key": "opacity", "time": 0, "value": 0 }
+    ],
+    "created": [29, 31, 33, 35]
+  },
+  {
+    "commands": [
+      { "op": "setKeyframe", "animationId": 18, "id": 2, "key": "scaleX", "time": 0, "value": 0.95 },
+      { "op": "setKeyframe", "animationId": 18, "id": 2, "key": "scaleY", "time": 0, "value": 0.95 },
+      { "op": "setKeyframe", "animationId": 18, "id": 5, "key": "color", "time": 0, "value": "#FF2B44B0" },
+      { "op": "setKeyframe", "animationId": 18, "id": 6, "key": "opacity", "time": 0, "value": 0 }
+    ],
+    "created": [37, 39, 41, 43]
+  },
+  {
+    "commands": [
+      { "op": "setKeyframe", "animationId": 19, "id": 2, "key": "scaleX", "time": 0, "value": 1 },
+      { "op": "setKeyframe", "animationId": 19, "id": 2, "key": "scaleY", "time": 0, "value": 1 },
+      { "op": "setKeyframe", "animationId": 19, "id": 5, "key": "color", "time": 0, "value": "#FF2FB344" },
+      { "op": "setKeyframe", "animationId": 19, "id": 6, "key": "opacity", "time": 0, "value": 1 },
+      { "op": "setKeyframe", "animationId": 19, "id": 13, "key": "end", "time": 0, "value": 0 },
+      { "op": "setKeyframe", "animationId": 19, "id": 13, "key": "end", "time": 0.3, "value": 1 }
+    ],
+    "created": [45, 47, 49, 51, 53, 54]
+  },
+  {
+    "commands": [
+      {
+        "op": "setInterpolation",
+        "ids": [53],
+        "interpolation": { "type": "cubic", "x1": 0.42, "y1": 0, "x2": 0.58, "y2": 1 }
+      },
+      { "op": "create", "object": { "type": "EventKey", "parentId": 19, "props": { "time": 0.4, "eventId": 15 } } },
+      { "op": "create", "object": { "type": "CubicInterpolator", "props": { "x1": 0.25, "y1": 0.1, "x2": 0.25, "y2": 1 } } }
+    ],
+    "created": [56, 57]
+  },
+  {
+    "commands": [
+      {
+        "op": "create",
+        "object": {
+          "type": "StateMachine",
+          "props": { "name": "Button" },
+          "children": [
+            { "type": "BoolInput", "props": { "name": "hover" } },
+            { "type": "BoolInput", "props": { "name": "pressed" } },
+            { "type": "TriggerInput", "props": { "name": "success" } },
+            {
+              "type": "StateMachineLayer",
+              "props": { "name": "Main" },
+              "children": [
+                { "type": "EntryState" },
+                { "type": "AnyState" },
+                { "type": "AnimationState", "props": { "animationId": 16 } },
+                { "type": "AnimationState", "props": { "animationId": 17 } },
+                {
+                  "type": "AnimationState",
+                  "props": { "animationId": 18 },
+                  "children": [{ "type": "StateEvent", "props": { "when": "enter", "eventId": 14 } }]
+                },
+                { "type": "AnimationState", "props": { "animationId": 19 } }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "created": [58]
+  },
+  {
+    "commands": [
+      { "op": "create", "object": { "type": "StateTransition", "parentId": 63, "props": { "targetId": 65, "duration": 0 } } },
+      { "op": "create", "object": { "type": "StateTransition", "parentId": 65, "props": { "targetId": 66, "duration": 0.1, "interp": 57, "interruptible": true }, "children": [{ "type": "BoolCondition", "props": { "inputId": 59 } }] } },
+      { "op": "create", "object": { "type": "StateTransition", "parentId": 66, "props": { "targetId": 65, "duration": 0.1, "interp": 57, "interruptible": true }, "children": [{ "type": "BoolCondition", "props": { "inputId": 59, "op": "notEqual" } }] } },
+      { "op": "create", "object": { "type": "StateTransition", "parentId": 66, "props": { "targetId": 67, "duration": 0.05, "interruptible": true }, "children": [{ "type": "BoolCondition", "props": { "inputId": 60 } }] } },
+      { "op": "create", "object": { "type": "StateTransition", "parentId": 67, "props": { "targetId": 66, "duration": 0.1, "interruptible": true }, "children": [{ "type": "BoolCondition", "props": { "inputId": 60, "op": "notEqual" } }, { "type": "BoolCondition", "props": { "inputId": 59 } }] } },
+      { "op": "create", "object": { "type": "StateTransition", "parentId": 67, "props": { "targetId": 65, "duration": 0.1, "interruptible": true }, "children": [{ "type": "BoolCondition", "props": { "inputId": 59, "op": "notEqual" } }] } },
+      { "op": "create", "object": { "type": "StateTransition", "parentId": 64, "props": { "targetId": 69, "duration": 0.15 }, "children": [{ "type": "TriggerCondition", "props": { "inputId": 61 } }] } },
+      { "op": "create", "object": { "type": "StateTransition", "parentId": 69, "props": { "targetId": 65, "duration": 0.2, "exitTime": 1, "interruptible": true } } }
+    ],
+    "created": [70, 71, 73, 75, 77, 80, 82, 84]
+  },
+  {
+    "commands": [
+      { "op": "create", "object": { "type": "Listener", "parentId": 58, "props": { "targetId": 2, "pointerEvent": "enter" }, "children": [{ "type": "ListenerBoolChange", "props": { "inputId": 59, "boolChange": "setTrue" } }] } },
+      { "op": "create", "object": { "type": "Listener", "parentId": 58, "props": { "targetId": 2, "pointerEvent": "exit" }, "children": [{ "type": "ListenerBoolChange", "props": { "inputId": 59, "boolChange": "setFalse" } }, { "type": "ListenerBoolChange", "props": { "inputId": 60, "boolChange": "setFalse" } }] } },
+      { "op": "create", "object": { "type": "Listener", "parentId": 58, "props": { "targetId": 2, "pointerEvent": "down" }, "children": [{ "type": "ListenerBoolChange", "props": { "inputId": 60, "boolChange": "setTrue" } }] } },
+      { "op": "create", "object": { "type": "Listener", "parentId": 58, "props": { "targetId": 2, "pointerEvent": "up" }, "children": [{ "type": "ListenerBoolChange", "props": { "inputId": 60, "boolChange": "setFalse" } }] } }
+    ],
+    "created": [85, 87, 90, 92]
+  }
+]

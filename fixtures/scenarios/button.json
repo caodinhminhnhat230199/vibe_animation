@@ -1,0 +1,18 @@
+{
+  "fixture": "button.vbie.json",
+  "artboard": "Button",
+  "stateMachine": "Button",
+  "view": { "width": 200, "height": 200, "fit": "contain" },
+  "initialEvents": [],
+  "steps": [
+    { "actions": [{ "pointer": "move", "x": 20, "y": 20 }], "advance": 0.1, "events": [] },
+    { "actions": [{ "pointer": "move", "x": 100, "y": 100 }], "advance": 0.05, "events": [] },
+    { "advance": 0.1, "events": [] },
+    { "actions": [{ "pointer": "down", "x": 100, "y": 100 }], "advance": 0.1, "events": [{ "name": "press", "payload": "" }] },
+    { "actions": [{ "pointer": "up", "x": 100, "y": 100 }], "advance": 0.1, "events": [] },
+    { "actions": [{ "fireTrigger": "success" }], "advance": 0.2, "events": [] },
+    { "advance": 0.25, "events": [{ "name": "success", "payload": "done" }] },
+    { "actions": [{ "pointer": "leave" }], "advance": 0.2, "events": [] },
+    { "advance": 0.3, "events": [] }
+  ]
+}
