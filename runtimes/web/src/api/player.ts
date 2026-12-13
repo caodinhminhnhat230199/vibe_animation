@@ -3,6 +3,7 @@ import { sharedTicker } from '../player/ticker';
 import { decode, DecodeError, type Command } from '../render/decode';
 import { browserHost } from '../render/host';
 import { Replayer } from '../render/replay';
+import { POINTER_KIND, pointerKinds, type VbiePointerKind } from './pointer';
 
 export type VbieFit = 'contain' | 'cover' | 'fill';
 
@@ -15,7 +16,18 @@ export interface VbiePlayerOptions {
   fit?: VbieFit;
 }
 
+export interface VbieEvent {
+  name: string;
+  payload: string;
+}
+
+export type VbieInput =
+  | { name: string; type: 'bool'; value: boolean }
+  | { name: string; type: 'number'; value: number }
+  | { name: string; type: 'trigger' };
+
 const FIT = { contain: 0, cover: 1, fill: 2 } as const;
+const POINTER_EVENTS = ['pointerdown', 'pointerup', 'pointermove', 'pointerleave', 'pointercancel'] as const;
 
 export class VbiePlayer {
   private replayer = new Replayer(browserHost, () => {
@@ -34,6 +46,15 @@ export class VbiePlayer {
   private visible = true;
   private destroyed = false;
   private ctx: CanvasRenderingContext2D;
+  private listeners = new Set<(e: VbieEvent) => void>();
+  private warned = new Set<string>();
+  private onPointer = (e: PointerEvent) => {
+    // offsetX/Y are CSS pixels; the core expects the backing-store pixels of the last draw.
+    if (this.cssWidth === 0 || this.cssHeight === 0 || this.canvas.width === 0 || this.canvas.height === 0) return;
+    const x = (e.offsetX * this.canvas.width) / this.cssWidth;
+    const y = (e.offsetY * this.canvas.height) / this.cssHeight;
+    for (const k of pointerKinds(e.type, e.pointerType)) this.pointer(k, x, y);
+  };
 
   private constructor(
     private canvas: HTMLCanvasElement,
@@ -56,6 +77,7 @@ export class VbiePlayer {
       this.sync();
     });
     this.visibleObs.observe(canvas);
+    for (const t of POINTER_EVENTS) canvas.addEventListener(t, this.onPointer);
   }
 
   static async create(opts: VbiePlayerOptions): Promise<VbiePlayer> {
@@ -98,9 +120,61 @@ export class VbiePlayer {
     this.stopLoop();
     this.resizeObs.disconnect();
     this.visibleObs.disconnect();
+    for (const t of POINTER_EVENTS) this.canvas.removeEventListener(t, this.onPointer);
+    this.listeners.clear();
     this.replayer.clear();
     this.instance.free();
     this.file.free();
+  }
+
+  /** Back to the initial state (inputs to defaults, layers to Entry); a paused player redraws at once. */
+  reset(): void {
+    if (this.destroyed) return;
+    this.instance.reset();
+    this.dirty = true;
+    if (!this.playing) this.render();
+  }
+
+  setBool(name: string, value: boolean): void {
+    if (!this.destroyed) this.known(name, this.instance.set_bool(name, value));
+  }
+
+  setNumber(name: string, value: number): void {
+    if (!this.destroyed) this.known(name, this.instance.set_number(name, value));
+  }
+
+  fireTrigger(name: string): void {
+    if (!this.destroyed) this.known(name, this.instance.fire_trigger(name));
+  }
+
+  getBool(name: string): boolean | undefined {
+    return this.destroyed ? undefined : this.instance.get_bool(name);
+  }
+
+  getNumber(name: string): number | undefined {
+    return this.destroyed ? undefined : this.instance.get_number(name);
+  }
+
+  inputs(): VbieInput[] {
+    return this.destroyed ? [] : (JSON.parse(this.instance.inputs()) as VbieInput[]);
+  }
+
+  /** Queues a pointer event in canvas backing-store pixels (the view of the last draw). */
+  pointer(kind: VbiePointerKind, x: number, y: number): void {
+    if (!this.destroyed && Object.hasOwn(POINTER_KIND, kind)) this.instance.pointer(POINTER_KIND[kind], x, y);
+  }
+
+  /** Subscribes to state machine events, delivered once per frame after the draw. Returns unsubscribe. */
+  on(type: 'event', listener: (e: VbieEvent) => void): () => void {
+    if (type !== 'event' || this.destroyed) return () => {};
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private known(name: string, ok: boolean): void {
+    if (ok || this.warned.has(name)) return;
+    this.warned.add(name);
+    console.warn(`vbie: unknown input "${name}"`);
   }
 
   private sync(): void {
@@ -117,6 +191,23 @@ export class VbiePlayer {
     if (this.destroyed) return; // destroyed by an earlier subscriber in the same frame
     if (this.instance.advance(dt)) this.dirty = true;
     this.render();
+    this.deliver(this.instance.events()); // drained every frame so the core queue never fills
+  }
+
+  private deliver(json: string): void {
+    if (json === '[]') return;
+    for (const e of JSON.parse(json) as VbieEvent[]) {
+      for (const listener of [...this.listeners]) {
+        if (this.destroyed) return; // a listener destroyed this player
+        try {
+          listener(e);
+        } catch (err) {
+          queueMicrotask(() => {
+            throw err;
+          });
+        }
+      }
+    }
   }
 
   private measure(): void {

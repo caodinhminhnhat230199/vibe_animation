@@ -1,2 +1,4 @@
 export { VbiePlayer } from './api/player';
-export type { VbieFit, VbiePlayerOptions } from './api/player';
+export type { VbieEvent, VbieFit, VbieInput, VbiePlayerOptions } from './api/player';
+export { POINTER_KIND, pointerKinds } from './api/pointer';
+export type { VbiePointerKind } from './api/pointer';
