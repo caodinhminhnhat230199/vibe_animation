@@ -127,6 +127,13 @@ pub(crate) fn resolve(doc: &EditDocument, cmd: &Command) -> Result<Resolved, Edi
         | Command::DeleteKeyframe { .. }
         | Command::MoveKeyframe { .. }
         | Command::SetInterpolation { .. }
+        | Command::AddStateMachine { .. }
+        | Command::AddLayer { .. }
+        | Command::AddState { .. }
+        | Command::AddInput { .. }
+        | Command::AddListener { .. }
+        | Command::AddListenerAction { .. }
+        | Command::AddEvent { .. }
         | Command::Keyed { .. } => Err(EditError::BadCommand("compound command".into())),
     }
 }

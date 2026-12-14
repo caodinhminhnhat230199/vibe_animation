@@ -193,6 +193,13 @@ fn command_schema_covers_every_command() {
         "deleteKeyframe",
         "moveKeyframe",
         "setInterpolation",
+        "addStateMachine",
+        "addLayer",
+        "addState",
+        "addInput",
+        "addListener",
+        "addListenerAction",
+        "addEvent",
         "keyed",
     ];
     assert_eq!(ops, want.iter().map(|s| s.to_string()).collect());

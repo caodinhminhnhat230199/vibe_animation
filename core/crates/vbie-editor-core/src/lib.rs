@@ -24,6 +24,7 @@ mod render;
 mod resolve;
 mod schema;
 mod size;
+mod sm_edit;
 mod sm_query;
 mod structure;
 mod summary;
@@ -33,7 +34,10 @@ mod svg_paint;
 mod transform;
 mod value;
 
-pub use command::{Command, Key, NewObject, ShapeKind, VertexIn, parse_commands};
+pub use command::{
+    Command, InputKind, Key, ListenerAction, NewObject, ShapeKind, StateKind, VertexIn,
+    parse_commands,
+};
 pub use doc::EditDocument;
 pub use editor::Editor;
 pub use error::EditError;

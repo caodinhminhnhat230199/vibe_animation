@@ -53,6 +53,8 @@ pub enum EditError {
     },
     #[error("object {0} is not a keyframe")]
     NotKeyframe(u32),
+    #[error("object {0} is not a state machine")]
+    NotStateMachine(u32),
     #[error("cannot read SVG: {0}")]
     BadSvg(String),
     #[error("cannot render: {0}")]
@@ -93,6 +95,7 @@ impl EditError {
             Self::NotAnimation(_) => "notAnimation",
             Self::NotAnimatable { .. } => "notAnimatable",
             Self::NotKeyframe(_) => "notKeyframe",
+            Self::NotStateMachine(_) => "notStateMachine",
             Self::BadSvg(_) => "badSvg",
             Self::Render(_) => "render",
             Self::NoArtboard => "noArtboard",

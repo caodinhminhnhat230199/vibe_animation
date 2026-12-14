@@ -151,6 +151,64 @@ pub enum Command {
         ids: Vec<u32>,
         interpolation: Interpolation,
     },
+    /// Creates a StateMachine with one layer holding Entry, Any and Exit states.
+    AddStateMachine {
+        #[serde(default)]
+        name: Option<String>,
+    },
+    /// Creates a StateMachineLayer holding Entry, Any and Exit states.
+    AddLayer {
+        #[serde(rename = "stateMachineId")]
+        state_machine_id: u32,
+        #[serde(default)]
+        name: Option<String>,
+    },
+    /// Creates a state in a StateMachineLayer.
+    AddState {
+        #[serde(rename = "layerId")]
+        layer_id: u32,
+        kind: StateKind,
+        x: f32,
+        y: f32,
+        #[serde(rename = "animationId", default)]
+        animation_id: Option<u32>,
+        #[serde(rename = "inputId", default)]
+        input_id: Option<u32>,
+    },
+    /// Creates a bool, number or trigger input on a StateMachine.
+    AddInput {
+        #[serde(rename = "stateMachineId")]
+        state_machine_id: u32,
+        kind: InputKind,
+        #[serde(default)]
+        name: Option<String>,
+        #[serde(default)]
+        value: Option<serde_json::Value>,
+    },
+    /// Creates a pointer Listener with its actions on a StateMachine.
+    AddListener {
+        #[serde(rename = "stateMachineId")]
+        state_machine_id: u32,
+        #[serde(rename = "targetId")]
+        target_id: u32,
+        #[serde(rename = "pointerEvent", default)]
+        pointer_event: Option<String>,
+        #[serde(default)]
+        actions: Vec<ListenerAction>,
+    },
+    /// Appends one action to an existing Listener.
+    AddListenerAction {
+        #[serde(rename = "listenerId")]
+        listener_id: u32,
+        action: ListenerAction,
+    },
+    /// Creates a root Event.
+    AddEvent {
+        #[serde(default)]
+        name: Option<String>,
+        #[serde(default)]
+        payload: Option<String>,
+    },
     /// Applies `commands` at `time` seconds of the animation: a `set` of an animatable
     /// property, and the values `transform` and `setSize` write, become keyframes; every
     /// other command applies as usual. `commands` cannot nest another `keyed`.
@@ -160,6 +218,49 @@ pub enum Command {
         animation_id: u32,
         time: f32,
         commands: Vec<Command>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum StateKind {
+    Entry,
+    Any,
+    Exit,
+    Animation,
+    #[serde(rename = "blend1D")]
+    Blend1D,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum InputKind {
+    Bool,
+    Number,
+    Trigger,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
+pub enum ListenerAction {
+    SetBool {
+        #[serde(rename = "inputId")]
+        input_id: u32,
+        #[serde(default)]
+        change: Option<String>,
+    },
+    SetNumber {
+        #[serde(rename = "inputId")]
+        input_id: u32,
+        value: f32,
+    },
+    FireTrigger {
+        #[serde(rename = "inputId")]
+        input_id: u32,
+    },
+    FireEvent {
+        #[serde(rename = "eventId")]
+        event_id: u32,
     },
 }
 

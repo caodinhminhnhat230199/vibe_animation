@@ -2,8 +2,12 @@
 
 #![allow(clippy::unwrap_used)] // helpers below are not #[test] fns
 
+#[path = "state_machine/edit.rs"]
+mod edit;
+
 use serde_json::{Value, json};
-use vbie_editor_core::{Editor, parse_commands, parse_query};
+use vbie_editor_core::{EditError, Editor, parse_commands, parse_query};
+use vbie_format::{validate, write_json};
 
 fn open(name: &str) -> Editor {
     let path = format!(
@@ -45,6 +49,29 @@ fn assert_same(got: &Value, want: &Value) {
 
 fn by_id(arr: &[Value], id: u64) -> &Value {
     arr.iter().find(|o| o["id"] == id).unwrap()
+}
+
+fn ok(e: &mut Editor, cmd: Value) -> Vec<u32> {
+    let before = write_json(e.document());
+    let created = e
+        .apply(&parse_commands(&json!([cmd]).to_string()).unwrap())
+        .unwrap();
+    validate(&mut e.document().clone()).unwrap();
+    assert!(e.undo().unwrap());
+    assert_eq!(write_json(e.document()), before);
+    assert!(e.redo().unwrap());
+    created
+}
+
+fn err(e: &mut Editor, cmd: Value) -> EditError {
+    let before = write_json(e.document());
+    let r = e.apply(&parse_commands(&json!([cmd]).to_string()).unwrap());
+    assert_eq!(write_json(e.document()), before);
+    r.unwrap_err()
+}
+
+fn ids(e: &Editor) -> Vec<u32> {
+    e.document().objects.iter().map(|o| o.id()).collect()
 }
 
 #[test]

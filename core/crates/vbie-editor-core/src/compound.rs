@@ -5,7 +5,7 @@
 
 use crate::command::{Command, Key, NewObject, ShapeKind, VertexIn};
 use crate::transform::Base;
-use crate::{EditDocument, EditError, clip, keyframe, keyframe_edit, structure};
+use crate::{EditDocument, EditError, clip, keyframe, keyframe_edit, sm_edit, structure};
 use serde_json::{Map, Value as Json, json};
 use vbie_format::Value;
 use vbie_runtime::NodeView;
@@ -91,6 +91,50 @@ pub(crate) fn expand(
         Command::SetInterpolation { ids, interpolation } => {
             keyframe_edit::set_interpolation(doc, ids, interpolation)?
         }
+        Command::AddStateMachine { name } => sm_edit::add_state_machine(doc, name.as_deref())?,
+        Command::AddLayer {
+            state_machine_id,
+            name,
+        } => sm_edit::add_layer(doc, *state_machine_id, name.as_deref())?,
+        Command::AddState {
+            layer_id,
+            kind,
+            x,
+            y,
+            animation_id,
+            input_id,
+        } => sm_edit::add_state(doc, *layer_id, *kind, *x, *y, *animation_id, *input_id)?,
+        Command::AddInput {
+            state_machine_id,
+            kind,
+            name,
+            value,
+        } => sm_edit::add_input(
+            doc,
+            *state_machine_id,
+            *kind,
+            name.as_deref(),
+            value.as_ref(),
+        )?,
+        Command::AddListener {
+            state_machine_id,
+            target_id,
+            pointer_event,
+            actions,
+        } => sm_edit::add_listener(
+            doc,
+            *state_machine_id,
+            *target_id,
+            pointer_event.as_deref(),
+            actions,
+        )?,
+        Command::AddListenerAction {
+            listener_id,
+            action,
+        } => sm_edit::add_listener_action(doc, *listener_id, action)?,
+        Command::AddEvent { name, payload } => {
+            sm_edit::add_event(doc, name.as_deref(), payload.as_deref())?
+        }
         _ => return Ok(None),
     }))
 }
@@ -116,7 +160,7 @@ pub(crate) fn next_name(doc: &EditDocument, base: &str) -> String {
 
 /// A nested create as flat creates with explicit ids, depth-first in file order; an omitted
 /// id is the next free id at that moment (Call 2).
-fn flatten(
+pub(crate) fn flatten(
     doc: &EditDocument,
     root: &NewObject,
     index: Option<usize>,
@@ -156,7 +200,7 @@ fn flatten(
     })
 }
 
-fn node(type_name: &str, props: Json, children: Vec<NewObject>) -> NewObject {
+pub(crate) fn node(type_name: &str, props: Json, children: Vec<NewObject>) -> NewObject {
     NewObject {
         type_name: Key::Name(type_name.into()),
         id: None,
