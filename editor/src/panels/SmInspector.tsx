@@ -193,9 +193,11 @@ export function SmInspector({ core, machine, layer, sel, anims, events, edit }: 
   const nodes = graphNodes(layer, anims, machine.inputs);
   const from = nodes.find((n) => n.id === tr.from)?.label ?? '?';
   const to = nodes.find((n) => n.id === tr.to)?.label ?? '?';
-  const baseInterp = heldInterp.current?.id === tr.id ? heldInterp.current.interpolation : tr.interpolation;
-  const setInterp = (interpolation: Interpolation, phase: 'preview' | 'commit' = 'commit') =>
-    change(() => [{ op: 'setInterpolation', ids: [tr.id], interpolation }], phase);
+  const setInterp = (build: (base: Interpolation) => Interpolation, phase: 'preview' | 'commit' = 'commit') =>
+    change(() => {
+      const base = heldInterp.current?.id === tr.id ? heldInterp.current.interpolation : tr.interpolation;
+      return [{ op: 'setInterpolation', ids: [tr.id], interpolation: build(base) }];
+    }, phase);
   const interpField = (label: string, key: Param, step: number, min: number) => (
     <NumberField
       label={label}
@@ -203,10 +205,9 @@ export function SmInspector({ core, machine, layer, sel, anims, events, edit }: 
       step={step}
       min={min}
       onCancel={cancel}
-      onChange={(v, phase, rel) => {
-        const next = rel ? Math.max(min, param(baseInterp, key) + rel.delta) : v;
-        setInterp({ ...baseInterp, [key]: next } as Interpolation, phase);
-      }}
+      onChange={(v, phase, rel) =>
+        setInterp((base) => ({ ...base, [key]: rel ? Math.max(min, param(base, key) + rel.delta) : v }) as Interpolation, phase)
+      }
     />
   );
 
@@ -245,18 +246,19 @@ export function SmInspector({ core, machine, layer, sel, anims, events, edit }: 
           label="Interpolation"
           value={tr.interpolation.type}
           options={TYPES}
-          pick={(t) => setInterp(DEFAULTS[t as Interpolation['type']])}
+          pick={(t) => setInterp(() => DEFAULTS[t as Interpolation['type']])}
         />
         <div className="presets">
           {PRESETS.map((p) => (
-            <button key={p.label} type="button" onClick={() => setInterp(p.interpolation)}>{p.label}</button>
+            <button key={p.label} type="button" onClick={() => setInterp(() => p.interpolation)}>{p.label}</button>
           ))}
         </div>
         {tr.interpolation.type === 'cubic' && (
           <Curve
-            c={baseInterp.type === 'cubic' ? baseInterp : tr.interpolation}
+            key={tr.id}
+            c={tr.interpolation}
             live={live}
-            move={(next, _which, phase) => setInterp(next, phase)}
+            move={(next, _which, phase) => setInterp(() => next, phase)}
           />
         )}
         {tr.interpolation.type === 'elastic' && (
@@ -269,7 +271,7 @@ export function SmInspector({ core, machine, layer, sel, anims, events, edit }: 
                 label="Easing"
                 value={tr.interpolation.easing ?? 'easeOut'}
                 options={EASINGS}
-                pick={(v) => setInterp({ ...baseInterp, easing: v as Elastic['easing'] } as Interpolation)}
+                pick={(v) => setInterp((base) => ({ ...base, easing: v as Elastic['easing'] }) as Interpolation)}
               />
             </label>
           </>

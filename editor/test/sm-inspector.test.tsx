@@ -167,7 +167,7 @@ describe('SmInspector & Conditions', () => {
   });
 
   it('transition_fields', () => {
-    const { log, core } = setup({ kind: 'transition', id: 71 });
+    const { log, core, view, renderPanel } = setup({ kind: 'transition', id: 71 });
     expect(screen.getByRole('heading', { name: 'Idle → Hover' })).toBeTruthy();
 
     const duration = screen.getByLabelText('Duration') as HTMLInputElement;
@@ -193,9 +193,26 @@ describe('SmInspector & Conditions', () => {
     }]);
 
     log.length = 0;
+    let curLayer = LAYER;
+    core.apply.mockImplementation((cmds: Command[]) => {
+      log.push(['apply', cmds]);
+      for (const cmd of cmds) {
+        if (cmd.op === 'setInterpolation') {
+          curLayer = {
+            ...LAYER,
+            transitions: LAYER.transitions.map((t) =>
+              (cmd.ids.includes(t.id) ? { ...t, interpolation: cmd.interpolation } : t)),
+          };
+          view.rerender(renderPanel({ kind: 'transition', id: 71 }, curLayer, { ...MACHINE, layers: [curLayer] }));
+        }
+      }
+      return [100];
+    });
     const h1 = screen.getByLabelText('Handle 1');
+    const beforeCx = Number(h1.getAttribute('cx'));
     fireEvent.pointerDown(h1, { pointerId: 1, button: 0, clientX: 48, clientY: 152 });
     fireEvent.pointerMove(window, { pointerId: 1, buttons: 1, clientX: 88, clientY: 112 });
+    expect(Number(screen.getByLabelText('Handle 1').getAttribute('cx'))).toBeGreaterThan(beforeCx);
     fireEvent.pointerUp(window, { pointerId: 1 });
     expect(log.map((e) => e[0])).toEqual(['begin', 'apply', 'rollback', 'begin', 'apply', 'commit']);
     const applies = log.filter((e): e is ['apply', Command[]] => e[0] === 'apply').map(([, cmds]) => cmds);
