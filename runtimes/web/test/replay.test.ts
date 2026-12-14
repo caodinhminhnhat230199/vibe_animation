@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it, vi } from 'vitest';
-import { decode, type Command, type Paint } from '../src/render/decode';
-import { Replayer } from '../src/render/replay';
+import { createCanvas, Path2D as CanvasPath2D } from '@napi-rs/canvas';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { decode, type Command, type MaskMode, type Paint } from '../src/render/decode';
+import { Replayer, type Ctx2D, type ReplayHost } from '../src/render/replay';
 import { drawn, fakeHost, FakeGradient, FakePath2D, fill, names, recorder, rect, run, solid, stroke } from './fakes';
 
 const golden = new URL('../../../fixtures/golden/', import.meta.url);
@@ -43,7 +44,8 @@ describe('Replayer', () => {
     const contract = decode(new Uint8Array(readFileSync(new URL('contract/drawlist.bin', golden))));
     const { host, layers } = fakeHost();
     const { calls } = run(contract, host);
-    expect(layers).toHaveLength(2);
+    // Outer LAYER_BEGIN (depth 0) + inner MASK_BEGIN (maskCtx + contentCtx at depths 1, 2) = 3 pooled layers.
+    expect(layers).toHaveLength(3);
     expect(names(calls).at(-1)).toBe('restore');
   });
 
@@ -341,5 +343,128 @@ describe('Replayer', () => {
     }
     // Unknown id: no clip at all.
     expect(run([{ op: 'clipPath', pathId: 9, rule: 0, m: [1, 0, 0, 1, 0, 0] }]).calls).toEqual([]);
+  });
+});
+
+describe('mask pixel replay', () => {
+  const rectPath = (id: number, w: number, h: number): Command => ({
+    op: 'definePath',
+    id,
+    verbs: Uint8Array.of(0, 1, 1, 1, 3),
+    points: Float32Array.of(-w / 2, -h / 2, w / 2, -h / 2, w / 2, h / 2, -w / 2, h / 2),
+  });
+  const tr = (tx: number, ty: number): Command => ({ op: 'transform', m: [1, 0, 0, 1, tx, ty] });
+  const solidFill = (pathId: number, argb: number): Command => ({
+    op: 'fill',
+    pathId,
+    rule: 0,
+    paint: { kind: 'solid', argb },
+  });
+  const canvasHost: ReplayHost = {
+    createLayer: (w, h) => createCanvas(w, h).getContext('2d') as unknown as Ctx2D,
+    decodeImage: async () => ({}) as CanvasImageSource,
+  };
+  let prevPath2D: unknown;
+  beforeAll(() => {
+    prevPath2D = globalThis.Path2D;
+    globalThis.Path2D = CanvasPath2D as unknown as typeof Path2D;
+  });
+  afterAll(() => {
+    globalThis.Path2D = prevPath2D as typeof Path2D;
+  });
+
+  const renderPx = (cmds: Command[], x: number, y: number, w = 12, h = 12): number[] => {
+    const canvas = createCanvas(w, h);
+    const ctx = canvas.getContext('2d') as unknown as Ctx2D;
+    new Replayer(canvasHost).replay(ctx, cmds);
+    const d = (ctx as unknown as { getImageData: (a: number, b: number, c: number, d: number) => ImageData }).getImageData(
+      x,
+      y,
+      1,
+      1,
+    ).data;
+    return [d[0], d[1], d[2], d[3]];
+  };
+
+  it('replays_all_4_mask_modes_and_luminance_alpha_preservation', () => {
+    const runMode = (mode: MaskMode, maskArgb: number) => [
+      rectPath(1, 4, 4),
+      rectPath(2, 12, 12),
+      { op: 'maskBegin', mode } as Command,
+      { op: 'save' } as Command,
+      tr(6, 6),
+      solidFill(1, maskArgb),
+      { op: 'restore' } as Command,
+      { op: 'maskContent' } as Command,
+      { op: 'save' } as Command,
+      tr(6, 6),
+      solidFill(2, 0xffff0000),
+      { op: 'restore' } as Command,
+      { op: 'maskEnd' } as Command,
+    ];
+    expect(renderPx(runMode(0, 0x80ffffff), 6, 6)[3]).toBeGreaterThanOrEqual(126);
+    expect(renderPx(runMode(0, 0x80ffffff), 6, 6)[3]).toBeLessThanOrEqual(130);
+    expect(renderPx(runMode(0, 0x80ffffff), 1, 1)[3]).toBe(0);
+    expect(renderPx(runMode(2, 0x80ffffff), 6, 6)[3]).toBeGreaterThanOrEqual(125);
+    expect(renderPx(runMode(2, 0x80ffffff), 6, 6)[3]).toBeLessThanOrEqual(129);
+    expect(renderPx(runMode(2, 0x80ffffff), 1, 1)).toEqual([255, 0, 0, 255]);
+
+    for (const [mode, argb, wantA] of [
+      [1, 0xffffffff, 255],
+      [1, 0xff00ff00, 182],
+      [1, 0x80ffffff, 128],
+      [1, 0x80ff0000, 27],
+      [1, 0xff000000, 0],
+      [3, 0xff000000, 255],
+    ] as const) {
+      const p = renderPx(runMode(mode, argb), 6, 6);
+      expect(Math.abs(p[3] - wantA), `mode=${mode} argb=${argb.toString(16)} got=${p}`).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it('isolates_internal_transform_clip_preserves_outer_clip_and_nests_masks', () => {
+    // Outer clip [0..8, 0..8]; mask spans [3..11, 3..11] and leaves un-restored transform(4,4) + clip [2..6, 2..6]
+    const outerAndIso: Command[] = [
+      rectPath(1, 8, 8),
+      rectPath(2, 12, 12),
+      rectPath(3, 4, 4),
+      { op: 'save' },
+      { op: 'clipPath', pathId: 1, rule: 0, m: [1, 0, 0, 1, 4, 4] },
+      { op: 'maskBegin', mode: 0 },
+      { op: 'save' },
+      tr(7, 7),
+      solidFill(1, 0xffffffff),
+      { op: 'restore' },
+      tr(4, 4),
+      { op: 'clipPath', pathId: 3, rule: 0, m: [1, 0, 0, 1, 0, 0] },
+      { op: 'maskContent' },
+      tr(6, 6),
+      solidFill(2, 0xffff0000),
+      { op: 'maskEnd' },
+      { op: 'restore' },
+    ];
+    expect(renderPx(outerAndIso, 3, 3)).toEqual([255, 0, 0, 255]); // fails if mask transform leaked
+    expect(renderPx(outerAndIso, 7, 7)).toEqual([255, 0, 0, 255]); // fails if mask internal clip leaked
+    expect(renderPx(outerAndIso, 1, 1)).toEqual([0, 0, 0, 0]); // outside mask
+    expect(renderPx(outerAndIso, 9, 9)).toEqual([0, 0, 0, 0]); // outside outer clip
+
+    const nested: Command[] = [
+      rectPath(1, 10, 10),
+      rectPath(2, 4, 4),
+      { op: 'maskBegin', mode: 0 },
+      tr(5, 5),
+      solidFill(1, 0xffffffff),
+      { op: 'maskContent' },
+      { op: 'maskBegin', mode: 0 },
+      tr(6, 6),
+      solidFill(2, 0xffffffff),
+      { op: 'maskContent' },
+      tr(6, 6),
+      solidFill(1, 0xff00ff00),
+      { op: 'maskEnd' },
+      { op: 'maskEnd' },
+    ];
+    expect(renderPx(nested, 6, 6)).toEqual([0, 255, 0, 255]);
+    expect(renderPx(nested, 2, 2)).toEqual([0, 0, 0, 0]);
   });
 });

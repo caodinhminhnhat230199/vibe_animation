@@ -105,3 +105,52 @@ describe('browserHost', () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe('Mask robustness', () => {
+  it('caps_mask_layers_at_max_depth_and_handles_zero_size', () => {
+    const { host, layers } = fakeHost();
+    const r = recorder();
+    const cmds: Command[] = [];
+    for (let i = 0; i < 18; i++) cmds.push({ op: 'maskBegin', mode: 0 });
+    for (let i = 0; i < 18; i++) cmds.push({ op: 'maskContent' });
+    for (let i = 0; i < 18; i++) cmds.push({ op: 'maskEnd' });
+    new Replayer(host).replay(r.ctx, cmds);
+    // MAX_LAYER_DEPTH = 32 -> 16 active masks * 2 layers = 32; 17th/18th do not allocate layers.
+    expect(layers).toHaveLength(32);
+
+    const zHost = fakeHost();
+    const zCtx = recorder(0, 0);
+    new Replayer(zHost.host).replay(zCtx.ctx, [{ op: 'maskBegin', mode: 0 }, { op: 'maskContent' }, { op: 'maskEnd' }]);
+    expect(zHost.layers).toHaveLength(0);
+    expect(names(zCtx.calls)).toEqual(['save', 'restore', 'save', 'restore']);
+  });
+
+  it('unwinds_malformed_mask_streams_and_does_not_collapse_across_masks', () => {
+    const { host, layers } = fakeHost();
+    const r = recorder();
+    const cmds: Command[] = [
+      path([0, 1, 1, 1, 3], [0, 0, 10, 0, 10, 10, 0, 10]),
+      { op: 'maskContent' },
+      { op: 'maskEnd' },
+      // Incomplete mask without maskContent discards without drawing onto parent.
+      { op: 'maskBegin', mode: 0 },
+      { op: 'save' },
+      fill(solid),
+      { op: 'maskEnd' },
+      // LAYER_BEGIN + mask must NOT collapse lookahead.
+      { op: 'layerBegin', opacity: 0.5, blend: 0 },
+      { op: 'maskBegin', mode: 0 },
+      { op: 'save' },
+      fill(solid),
+      { op: 'maskContent' },
+      { op: 'save' },
+      fill(solid),
+      { op: 'maskEnd' },
+      { op: 'layerEnd' },
+    ];
+    new Replayer(host).replay(r.ctx, cmds);
+    // Incomplete mask allocated 2 layers (indices 0,1) but never drew onto r.ctx; outer layer allocated layer[0] + inner mask [1,2] -> max 3 pooled layers, and only outer layerEnd drew onto r.ctx.
+    expect(layers).toHaveLength(3);
+    expect(drawn(r.calls)).toEqual(['drawImage']);
+  });
+});

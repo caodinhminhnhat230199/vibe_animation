@@ -1,4 +1,5 @@
 import type { Command, Paint, Stop } from './decode';
+import { applyLuminance, compositeMasked, type Entry, findMaskEntry, prepareLayer } from './mask';
 
 export type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
@@ -137,14 +138,6 @@ interface HeldImage {
   img: CanvasImageSource | null;
 }
 
-/** One stack for SAVE and LAYER_BEGIN; `parent` is set for a layer. */
-interface Entry {
-  ctx: Ctx2D;
-  parent?: Ctx2D;
-  opacity?: number;
-  blend?: GlobalCompositeOperation;
-}
-
 /** Replays draw list v1 on Canvas2D (ADR-0004 replay rules); keeps paths, images and layers across frames. */
 export class Replayer {
   private paths = new Map<number, Path2D | null>();
@@ -170,15 +163,31 @@ export class Replayer {
       if (!e) return;
       fold = 1;
       e.ctx.restore();
-      if (!e.parent) return;
-      depth--;
-      target = e.parent;
-      target.save();
-      target.setTransform(1, 0, 0, 1, 0, 0);
-      target.globalAlpha = e.opacity!;
-      target.globalCompositeOperation = e.blend!;
-      target.drawImage(e.ctx.canvas, 0, 0);
-      target.restore();
+      switch (e.kind) {
+        case 'save':
+        case 'cappedMaskBegin':
+        case 'cappedMaskContent':
+          return;
+        case 'layer':
+          depth--;
+          target = e.parent!;
+          target.save();
+          target.setTransform(1, 0, 0, 1, 0, 0);
+          target.globalAlpha = e.opacity!;
+          target.globalCompositeOperation = e.blend!;
+          target.drawImage(e.ctx.canvas, 0, 0);
+          target.restore();
+          return;
+        case 'maskPhase':
+          depth -= 2;
+          target = e.parent!;
+          return;
+        case 'maskContent':
+          depth -= 2;
+          compositeMasked(e.parent!, e.ctx, e.maskCtx!, e.inverted!);
+          target = e.parent!;
+          return;
+      }
     };
     try {
       for (let i = 0; i < cmds.length; i++) {
@@ -193,7 +202,7 @@ export class Replayer {
             break;
           case 'save':
             target.save();
-            stack.push({ ctx: target });
+            stack.push({ kind: 'save', ctx: target });
             break;
           case 'restore':
           case 'layerEnd':
@@ -240,21 +249,17 @@ export class Replayer {
               fold = unit(c.opacity);
               target.globalAlpha = fold;
               target.globalCompositeOperation = BLEND[c.blend];
-              stack.push({ ctx: target });
+              stack.push({ kind: 'save', ctx: target });
               break;
             }
             const layer = depth < MAX_LAYER_DEPTH ? this.layer(depth, ctx.canvas.width, ctx.canvas.height) : null;
             if (!layer) {
               target.save();
-              stack.push({ ctx: target });
+              stack.push({ kind: 'save', ctx: target });
               break;
             }
-            const t = target.getTransform();
-            layer.setTransform(1, 0, 0, 1, 0, 0);
-            layer.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
-            layer.save();
-            layer.setTransform(t);
-            stack.push({ ctx: layer, parent: target, opacity: unit(c.opacity), blend: BLEND[c.blend] });
+            prepareLayer(layer, target.getTransform());
+            stack.push({ kind: 'layer', ctx: layer, parent: target, opacity: unit(c.opacity), blend: BLEND[c.blend] });
             target = layer;
             depth++;
             break;
@@ -273,11 +278,53 @@ export class Replayer {
             target.restore();
             break;
           }
-          // Implemented in P3c Task 5.
-          case 'maskBegin':
-          case 'maskContent':
-          case 'maskEnd':
+          case 'maskBegin': {
+            const maskCtx =
+              depth + 2 <= MAX_LAYER_DEPTH ? this.layer(depth, ctx.canvas.width, ctx.canvas.height) : null;
+            const contentCtx = maskCtx ? this.layer(depth + 1, ctx.canvas.width, ctx.canvas.height) : null;
+            if (!maskCtx || !contentCtx) {
+              target.save();
+              stack.push({ kind: 'cappedMaskBegin', ctx: target });
+              break;
+            }
+            const t = target.getTransform();
+            prepareLayer(maskCtx, t);
+            stack.push({
+              kind: 'maskPhase', ctx: maskCtx, parent: target, contentCtx, transform: t,
+              luminance: c.mode === 1 || c.mode === 3, inverted: c.mode === 2 || c.mode === 3,
+            });
+            target = maskCtx;
+            depth += 2;
+            fold = 1;
             break;
+          }
+          case 'maskContent': {
+            const idx = findMaskEntry(stack, false);
+            if (idx < 0) break;
+            while (stack.length > idx + 1) pop();
+            const e = stack.pop()!;
+            fold = 1;
+            if (e.kind === 'cappedMaskBegin') {
+              e.ctx.restore();
+              e.ctx.save();
+              stack.push({ kind: 'cappedMaskContent', ctx: e.ctx });
+              break;
+            }
+            e.ctx.restore();
+            if (e.luminance) applyLuminance(e.ctx);
+            const contentCtx = e.contentCtx!;
+            prepareLayer(contentCtx, e.transform!);
+            stack.push({ kind: 'maskContent', ctx: contentCtx, parent: e.parent, maskCtx: e.ctx, inverted: e.inverted });
+            target = contentCtx;
+            break;
+          }
+          case 'maskEnd': {
+            const idx = findMaskEntry(stack, true);
+            if (idx < 0) break;
+            while (stack.length > idx + 1) pop();
+            pop();
+            break;
+          }
         }
       }
     } finally {
