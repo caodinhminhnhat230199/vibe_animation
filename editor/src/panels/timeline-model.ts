@@ -1,5 +1,5 @@
 import { FPS, snap } from '../app/animate';
-import type { AnimationInfo } from '../core/types';
+import type { AnimationInfo, EventInfo } from '../core/types';
 
 /** Track padding at both ends, px: frame 0 and the last frame stay grabbable. */
 export const PAD = 8;
@@ -35,7 +35,17 @@ export const ROW_H = 24;
 /** Times within this are one key (Call 6). */
 export const SAME_TIME = 1e-4;
 
-export interface Row { id: number; label: string; keys: { id: number; time: number }[] }
+export interface Row { id: number; label: string; kind?: 'event'; keys: { id: number; time: number }[] }
+
+export function eventRow(anim: AnimationInfo, events: EventInfo[]): Row | null {
+  if (events.length === 0) return null;
+  return {
+    id: -1,
+    label: 'Events',
+    kind: 'event',
+    keys: anim.events.map(({ id, time }) => ({ id, time })),
+  };
+}
 
 /**
  * One row per KeyedProperty whose node is in `nodes` (every row when `nodes` is empty). A node's own property is

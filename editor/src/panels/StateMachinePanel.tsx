@@ -2,20 +2,25 @@ import { useEffect, useMemo, useRef, type KeyboardEvent } from 'react';
 import type { Edit } from '../app/edit';
 import type { EditorCore } from '../core/editor-core';
 import { LiveEdit } from '../core/live';
-import type { AnimationInfo, StateMachineInfo } from '../core/types';
+import type { AnimationInfo, EventInfo, StateMachineInfo } from '../core/types';
 import { useStore, type Store } from '../store/store';
 import type { UiState } from '../store/ui';
+import { EventsPanel } from './EventsPanel';
+import { InputsPanel } from './InputsPanel';
 import { Select } from './PaintSection';
 import { StateGraph } from './StateGraph';
 import { Tabs } from './Timeline';
 import { graphEdges, graphNodes } from './sm-graph';
 
-export function StateMachinePanel({ core, ui, edit, anims, machines }: {
+const NO_EVENTS: EventInfo[] = [];
+
+export function StateMachinePanel({ core, ui, edit, anims, machines, events = NO_EVENTS }: {
   core: Pick<EditorCore, 'apply' | 'begin' | 'commit' | 'rollback'>;
   ui: Store<UiState>;
   edit: Edit;
   anims: AnimationInfo[];
   machines: StateMachineInfo[];
+  events?: EventInfo[];
 }) {
   const machineId = useStore(ui, (s) => s.machine);
   const layerId = useStore(ui, (s) => s.layer);
@@ -119,8 +124,10 @@ export function StateMachinePanel({ core, ui, edit, anims, machines }: {
                 onBlur={onNameBlur}
               />
             </label>
+            <InputsPanel machine={machine} edit={edit} core={core} ui={ui} />
           </>
         )}
+        <EventsPanel events={events} edit={edit} core={core} />
       </div>
       <div className="sm-main">
         {!machine ? (

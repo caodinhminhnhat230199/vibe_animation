@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AnimationInfo } from '../src/core/types';
-import { keysAt, keysIn, labelEvery, rows, snapDelta, ticks, timeOf, xOf } from '../src/panels/timeline-model';
+import { eventRow, keysAt, keysIn, labelEvery, rows, snapDelta, ticks, timeOf, xOf } from '../src/panels/timeline-model';
 
 const linear = { type: 'linear' } as const;
 // bounce.vbie.json's animation, plus a Rect width row on the Box (id 2).
@@ -71,5 +71,28 @@ describe('timeline model', () => {
     expect(keysIn(r, 600, 1, { x0: 0, y0: 0, x1: 20, y1: 40 })).toEqual([9, 12]);
     expect(keysIn(r, 600, 1, { x0: 620, y0: 20, x1: 500, y1: 2 })).toEqual([10]); // any corner order
     expect(keysIn(r, 600, 0.5, { x0: 300, y0: 0, x1: 310, y1: 20 })).toEqual([10]); // t 1 past a 0.5 s end: at x 308
+  });
+
+  it('event_row', () => {
+    const success: AnimationInfo = {
+      id: 19,
+      name: 'Success',
+      duration: 0.5,
+      loop: 'oneShot',
+      speed: 1,
+      properties: [],
+      events: [{ id: 56, eventId: 15, time: 0.4 }],
+    };
+    const events = [
+      { id: 14, name: 'press', payload: '' },
+      { id: 15, name: 'success', payload: 'done' },
+    ];
+    expect(eventRow(success, events)).toEqual({
+      id: -1,
+      label: 'Events',
+      kind: 'event',
+      keys: [{ id: 56, time: 0.4 }],
+    });
+    expect(eventRow(success, [])).toBeNull();
   });
 });

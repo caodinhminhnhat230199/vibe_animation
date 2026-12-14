@@ -42,7 +42,7 @@ export const poseOf = (s: UiState): Pose | null =>
 export function pruneAnimation(ui: Store<UiState>, anims: AnimationInfo[]): void {
   const s = ui.get();
   const a = anims.find((x) => x.id === s.animation) ?? anims[0];
-  const ids = new Set(a?.properties.flatMap((p) => p.keyframes.map((k) => k.id)));
+  const ids = new Set(a ? [...a.properties.flatMap((p) => p.keyframes.map((k) => k.id)), ...a.events.map((e) => e.id)] : []);
   const next = {
     animation: a?.id ?? null,
     time: a ? Math.min(Math.max(s.time, 0), a.duration) : 0,

@@ -1,20 +1,22 @@
 import type { Edit } from '../app/edit';
 import type { EditorCore } from '../core/editor-core';
-import type { AnimationInfo, StateMachineInfo } from '../core/types';
+import type { AnimationInfo, EventInfo, StateMachineInfo } from '../core/types';
 import { useStore, type Store } from '../store/store';
 import type { BottomTab, UiState } from '../store/ui';
 import { StateMachinePanel } from './StateMachinePanel';
 import { Timeline } from './Timeline';
 
 const TABS: [BottomTab, string][] = [['timeline', 'Timeline'], ['stateMachine', 'State Machine']];
+const NO_EVENTS: EventInfo[] = [];
 
-export function BottomPanel({ core, ui, edit, anims, machines, nodes }: {
+export function BottomPanel({ core, ui, edit, anims, machines, nodes, events = NO_EVENTS }: {
   core: Pick<EditorCore, 'apply' | 'begin' | 'commit' | 'rollback'>;
   ui: Store<UiState>;
   edit: Edit;
   anims: AnimationInfo[];
   machines: StateMachineInfo[];
   nodes?: ReadonlySet<number>;
+  events?: EventInfo[];
 }) {
   const tab = useStore(ui, (s) => s.tab);
   return (
@@ -35,8 +37,8 @@ export function BottomPanel({ core, ui, edit, anims, machines, nodes }: {
         ))}
       </div>
       {tab === 'timeline'
-        ? <Timeline core={core} ui={ui} edit={edit} anims={anims} nodes={nodes} />
-        : <StateMachinePanel core={core} ui={ui} edit={edit} anims={anims} machines={machines} />}
+        ? <Timeline core={core} ui={ui} edit={edit} anims={anims} nodes={nodes} events={events} />
+        : <StateMachinePanel core={core} ui={ui} edit={edit} anims={anims} machines={machines} events={events} />}
     </div>
   );
 }

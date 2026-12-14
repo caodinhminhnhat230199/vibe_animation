@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LiveEdit } from '../src/core/live';
-import type { AnimationInfo, Command } from '../src/core/types';
+import type { AnimationInfo, Command, EventInfo } from '../src/core/types';
 import { Timeline } from '../src/panels/Timeline';
 import { LABEL_W } from '../src/panels/timeline-model';
 import { TimelineRows } from '../src/panels/TimelineRows';
@@ -259,5 +259,65 @@ describe('Timeline keys', () => {
     expect(document.activeElement).toBe(screen.getByLabelText('Timeline'));
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
     expect(ui.get().time).toBeCloseTo(1 / 60, 9);
+  });
+
+  it('event_keys_follow_the_timeline_rules', () => {
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private readonly cb: ResizeObserverCallback) {}
+      observe() { this.cb([{ contentRect: { width: 316 } } as ResizeObserverEntry], this as unknown as ResizeObserver); }
+      disconnect() {}
+    });
+    const events: EventInfo[] = [
+      { id: 14, name: 'press', payload: '' },
+      { id: 15, name: 'success', payload: 'done' },
+    ];
+    const successAnim: AnimationInfo = {
+      id: 19,
+      name: 'Success',
+      duration: 0.5,
+      loop: 'oneShot',
+      speed: 1,
+      properties: [],
+      events: [{ id: 56, eventId: 15, time: 0.4 }],
+    };
+    const { core, calls } = fakeCore();
+    const ui = createStore<UiState>({ ...initialUi, mode: 'animate', animation: 19, time: 0.25 });
+    const view = render(<Timeline core={core} ui={ui} edit={(run) => run()} anims={[successAnim]} events={events} />);
+
+    const diamond = screen.getByLabelText('Event key success 0.4s');
+    expect(diamond).toBeTruthy();
+    expect(view.container.querySelectorAll('.segment')).toHaveLength(0);
+
+    fireEvent.click(diamond);
+    expect(ui.get().keys).toEqual([56]);
+
+    calls.length = 0;
+    fireEvent.pointerDown(diamond, { pointerId: 1, button: 0, clientX: 248 });
+    fireEvent.pointerMove(window, { pointerId: 1, buttons: 1, clientX: 278 });
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    expect(calls[0]).toBe('begin');
+    expect(calls[1]).toEqual(['apply', [{ op: 'moveKeyframe', ids: [56], delta: expect.closeTo(0.05, 9) }]]);
+    expect(calls[2]).toBe('rollback');
+    expect(calls[3]).toBe('begin');
+    expect(calls[4]).toEqual(['apply', [{ op: 'moveKeyframe', ids: [56], delta: expect.closeTo(0.05, 9) }]]);
+    expect(calls[5]).toBe('commit');
+
+    calls.length = 0;
+    fireEvent.pointerDown(diamond, { pointerId: 1, button: 0, clientX: 248 });
+    fireEvent.pointerMove(window, { pointerId: 1, buttons: 1, clientX: 500 });
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    expect(calls.at(-2)).toEqual(['apply', [{ op: 'moveKeyframe', ids: [56], delta: expect.closeTo(0.1, 9) }]]);
+    expect(calls.at(-1)).toBe('commit');
+
+    const root = screen.getByLabelText('Timeline');
+    root.focus();
+    fireEvent.keyDown(root, { key: 'Backspace' });
+    expect(core.apply).toHaveBeenLastCalledWith([{ op: 'deleteKeyframe', ids: [56] }]);
+
+    const addSel = screen.getByLabelText('Add event key') as HTMLSelectElement;
+    addSel.focus();
+    fireEvent.change(addSel, { target: { value: '14' } });
+    expect(core.apply).toHaveBeenLastCalledWith([{ op: 'addEventKey', animationId: 19, eventId: 14, time: 0.25 }]);
+    expect(document.activeElement).not.toBe(addSel);
   });
 });

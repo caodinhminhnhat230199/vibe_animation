@@ -96,6 +96,9 @@ button.chevron.closed::before { content: '▸'; }
 .row { display: flex; height: 24px; }
 .row:hover { background: var(--bg-panel); }
 .row-label { flex: 0 0 96px; box-sizing: border-box; padding: 0 8px; line-height: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); border-right: 1px solid var(--border); }
+.row-events { display: flex; align-items: center; justify-content: space-between; gap: 2px; padding: 0 4px 0 8px; }
+.row-events select { width: 22px; background: none; border: 0; color: var(--text-dim); font: inherit; cursor: pointer; }
+.key.event { background: var(--animate); }
 .row-track { position: relative; flex: 1; min-width: 0; }
 .segment { position: absolute; top: 8px; height: 8px; background: linear-gradient(transparent 3px, var(--text-dim) 3px 5px, transparent 5px); cursor: pointer; }
 .key { position: absolute; top: 7px; width: 10px; height: 10px; margin-left: -5px; box-sizing: border-box; transform: rotate(45deg); background: var(--text-dim); cursor: pointer; }
@@ -171,3 +174,11 @@ button.chevron.closed::before { content: '▸'; }
 .sm-check { display: flex; align-items: center; gap: 6px; color: var(--text-dim); cursor: pointer; }
 .sm-insp .presets button { border: 1px solid var(--border); }
 .sm-insp .curve { display: block; overflow: visible; }
+.sm-list { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid var(--border); }
+.sm-list-head { display: flex; justify-content: space-between; align-items: center; font-weight: 600; color: var(--text-dim); }
+.sm-list-head select { background: none; border: 0; color: var(--text-dim); font: inherit; cursor: pointer; }
+.sm-item { display: flex; align-items: center; gap: 4px; min-height: 20px; }
+.sm-item-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: default; }
+.sm-inline-input, .sm-payload { flex: 1; min-width: 0; width: 0; background: var(--bg-canvas); border: 1px solid var(--border); border-radius: 2px; color: var(--text); font: inherit; padding: 1px 4px; }
+.sm-inline-input { border-color: var(--accent); }
+.sm-item > .field { flex: none; width: 64px; }

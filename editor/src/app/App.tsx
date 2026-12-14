@@ -332,7 +332,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
           ? <SmInspector core={core} machine={smCtx.machine} layer={smCtx.layer} sel={smCtx.sel} anims={anims} events={events} edit={edit} />
           : <DesignPanel core={core} selection={live} revision={revision} edit={edit} keys={keys} />}
       </div>
-      {mode === 'animate' && <BottomPanel core={core} ui={ui} edit={edit} anims={anims} machines={machines} nodes={nodes} />}
+      {mode === 'animate' && <BottomPanel core={core} ui={ui} edit={edit} anims={anims} machines={machines} nodes={nodes} events={events} />}
     </div>
   );
 }

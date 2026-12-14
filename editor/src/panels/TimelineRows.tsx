@@ -1,10 +1,13 @@
 import { memo, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import type { Edit } from '../app/edit';
 import type { LiveEdit } from '../core/live';
-import type { AnimationInfo, Command } from '../core/types';
+import type { AnimationInfo, Command, EventInfo } from '../core/types';
 import { useStore, type Store } from '../store/store';
 import type { UiState } from '../store/ui';
-import { keysIn, LABEL_W, rows, SAME_TIME, snapDelta, xOf } from './timeline-model';
+import { Select } from './PaintSection';
+import { eventRow, keysIn, LABEL_W, rows, SAME_TIME, snapDelta, xOf } from './timeline-model';
+
+const NO_EVENTS: EventInfo[] = [];
 
 /** `lo`/`hi`: the delta range that keeps every dragged key within [0, duration]. */
 interface Drag { pointer: number; x: number; ids: number[]; shown: number; time: number; scale: number; lo: number; hi: number; delta: number }
@@ -32,15 +35,24 @@ function at(e: ReactPointerEvent<HTMLElement>) {
  * unmount): a lost pointer-up, blur, a second pointer, pointer-cancel, lost capture, Esc or unmount rolls it back.
  * Keys past the duration are drawn at its end, marked `past`. Memoized: playback re-renders the Timeline every frame.
  */
-export const TimelineRows = memo(function TimelineRows({ anim, scale, nodes, ui, live, edit }: {
+export const TimelineRows = memo(function TimelineRows({ anim, scale, nodes, ui, live, edit, events = NO_EVENTS, onAddEventKey }: {
   anim: AnimationInfo; scale: number; nodes: ReadonlySet<number>; ui: Store<UiState>; live: LiveEdit; edit: Edit;
+  events?: EventInfo[]; onAddEventKey?: (eventId: number) => void;
 }) {
   const keys = useStore(ui, (s) => s.keys);
   const drag = useRef<Drag | null>(null);
   const marquee = useRef<Marquee | null>(null);
   const handled = useRef(false); // the press (or drag) already did what its click would
   const [box, setBox] = useState<Box | null>(null);
-  const list = useMemo(() => rows(anim, nodes), [anim, nodes]);
+  const list = useMemo(() => {
+    const ev = eventRow(anim, events);
+    const propRows = rows(anim, nodes);
+    return ev ? [ev, ...propRows] : propRows;
+  }, [anim, events, nodes]);
+  const eventNames = useMemo(() => {
+    const names = new Map(events.map((e) => [e.id, e.name || `#${e.id}`]));
+    return new Map(anim.events.map((ek) => [ek.id, names.get(ek.eventId) ?? '?']));
+  }, [anim.events, events]);
   const shown = (t: number) => Math.min(t, anim.duration);
 
   // The one place hidden keys leave the selection (a narrower node set): ⌫ deletes only what is shown.
@@ -106,7 +118,7 @@ export const TimelineRows = memo(function TimelineRows({ anim, scale, nodes, ui,
     e.currentTarget.setPointerCapture?.(e.pointerId);
     const ids = ui.get().keys;
     // Bounds from the keys' own times: a past key must come back inside, and no key may land beyond an edge.
-    const times = anim.properties.flatMap((p) => p.keyframes).filter((f) => ids.includes(f.id)).map((f) => f.time);
+    const times = list.flatMap((r) => r.keys).filter((f) => ids.includes(f.id)).map((f) => f.time);
     drag.current = {
       pointer: e.pointerId, x: e.clientX, ids, shown: shown(k.time), time: k.time, scale,
       lo: -Math.min(...times), hi: anim.duration - Math.max(...times), delta: 0,
@@ -154,9 +166,22 @@ export const TimelineRows = memo(function TimelineRows({ anim, scale, nodes, ui,
     >
       {list.map((row) => (
         <div key={row.id} className="row">
-          <span className="row-label" title={row.label}>{row.label}</span>
+          {row.kind === 'event' ? (
+            <span className="row-label row-events" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+              <span>{row.label}</span>
+              <Select
+                label="Add event key"
+                value=""
+                empty="+"
+                options={events.map((ev) => [String(ev.id), ev.name || `#${ev.id}`])}
+                pick={(v) => v && onAddEventKey?.(Number(v))}
+              />
+            </span>
+          ) : (
+            <span className="row-label" title={row.label}>{row.label}</span>
+          )}
           <div className="row-track">
-            {row.keys.slice(0, -1).map((k, i) => {
+            {row.kind !== 'event' && row.keys.slice(0, -1).map((k, i) => {
               const left = xOf(shown(k.time), scale);
               return (
                 <div
@@ -166,15 +191,26 @@ export const TimelineRows = memo(function TimelineRows({ anim, scale, nodes, ui,
                 />
               );
             })}
-            {row.keys.map((k) => (
-              <div
-                key={k.id} role="button" aria-label={`Keyframe ${row.label} ${seconds(k.time)}`}
-                aria-pressed={keys.includes(k.id)}
-                className={`key${keys.includes(k.id) ? ' selected' : ''}${k.time > anim.duration + SAME_TIME ? ' past' : ''}`}
-                style={{ left: xOf(shown(k.time), scale) }}
-                tabIndex={-1} onPointerDown={(e) => press(e, k)} onClick={click(k.id)}
-              />
-            ))}
+            {row.keys.map((k) => {
+              const label = row.kind === 'event'
+                ? `Event key ${eventNames.get(k.id) ?? '?'} ${seconds(k.time)}`
+                : `Keyframe ${row.label} ${seconds(k.time)}`;
+              const cls = [
+                'key',
+                row.kind === 'event' ? 'event' : '',
+                keys.includes(k.id) ? 'selected' : '',
+                k.time > anim.duration + SAME_TIME ? 'past' : '',
+              ].filter(Boolean).join(' ');
+              return (
+                <div
+                  key={k.id} role="button" aria-label={label}
+                  aria-pressed={keys.includes(k.id)}
+                  className={cls}
+                  style={{ left: xOf(shown(k.time), scale) }}
+                  tabIndex={-1} onPointerDown={(e) => press(e, k)} onClick={click(k.id)}
+                />
+              );
+            })}
           </div>
         </div>
       ))}

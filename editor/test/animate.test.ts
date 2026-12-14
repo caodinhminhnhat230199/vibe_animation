@@ -22,6 +22,12 @@ describe('animate', () => {
     const ui = createStore<UiState>({ ...initialUi, mode: 'animate', animation: 9, time: 3, keys: [5, 7], playing: true });
     pruneAnimation(ui, [anim(6, 1, [5])]);
     expect(ui.get()).toMatchObject({ animation: 6, time: 1, keys: [5], playing: true });
+
+    const withEvents: AnimationInfo = { ...anim(6, 1, [5]), events: [{ id: 56, eventId: 15, time: 0.4 }] };
+    ui.set({ keys: [56, 999] });
+    pruneAnimation(ui, [withEvents]);
+    expect(ui.get().keys).toEqual([56]);
+
     pruneAnimation(ui, []);
     expect(ui.get()).toMatchObject({ animation: null, time: 0, keys: [], playing: false, mode: 'design' }); // ruling: back to Design
     const before = ui.get();

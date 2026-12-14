@@ -4,7 +4,7 @@ import { editable } from '../app/dom';
 import type { Edit } from '../app/edit';
 import type { EditorCore } from '../core/editor-core';
 import { LiveEdit, type Phase } from '../core/live';
-import type { AnimationInfo, Command, JsonValue } from '../core/types';
+import type { AnimationInfo, Command, EventInfo, JsonValue } from '../core/types';
 import { useStore, type Store } from '../store/store';
 import type { UiState } from '../store/ui';
 import { GraphEditor } from './GraphEditor';
@@ -16,6 +16,7 @@ import { TimelineRows } from './TimelineRows';
 const LOOPS: [string, string][] = [['oneShot', 'One shot'], ['loop', 'Loop'], ['pingPong', 'Ping-pong']];
 const RULER_HEIGHT = 24;
 const NONE: ReadonlySet<number> = new Set();
+const NO_EVENTS: EventInfo[] = [];
 
 /** The element's content width from a ResizeObserver; 600 px while it reads 0 (jsdom, before layout). */
 function useWidth() {
@@ -151,9 +152,9 @@ function Ruler({ duration, scale, width, onTime }: { duration: number; scale: nu
  * is UI state only. With the timeline focused, ←/→ step
  * frames, ⌫/Delete delete the selected keys, Esc rolls back a key drag, and none reach the canvas shortcuts.
  */
-export function Timeline({ core, ui, edit, anims, nodes = NONE }: {
+export function Timeline({ core, ui, edit, anims, nodes = NONE, events = NO_EVENTS }: {
   core: Pick<EditorCore, 'apply' | 'begin' | 'commit' | 'rollback'>; ui: Store<UiState>; edit: Edit; anims: AnimationInfo[];
-  nodes?: ReadonlySet<number>;
+  nodes?: ReadonlySet<number>; events?: EventInfo[];
 }) {
   const current = useStore(ui, (s) => s.animation);
   const time = useStore(ui, (s) => s.time);
@@ -244,7 +245,16 @@ export function Timeline({ core, ui, edit, anims, nodes = NONE }: {
           </div>
         </div>
         {anim && scale !== null && <>
-          <TimelineRows anim={anim} scale={scale} nodes={nodes} ui={ui} live={live} edit={edit} />
+          <TimelineRows
+            anim={anim}
+            scale={scale}
+            nodes={nodes}
+            ui={ui}
+            live={live}
+            edit={edit}
+            events={events}
+            onAddEventKey={(eventId) => edit(() => core.apply([{ op: 'addEventKey', animationId: anim.id, eventId, time: ui.get().time }]))}
+          />
           <div className="playhead" style={{ left: LABEL_W + Math.round(xOf(time, scale)) }} />
         </>}
       </div>
