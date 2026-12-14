@@ -6,6 +6,9 @@ import {
   LoopMode,
   MaskMode,
   PropertyKey,
+  TextAlign,
+  TextOverflow,
+  TextWrap,
   TypeKey,
 } from '../src/generated/schema';
 
@@ -32,5 +35,15 @@ describe('schema', () => {
     expect(MaskMode.none).toBe(0);
     expect(MaskMode.alpha).toBe(1);
     expect(MaskMode.luminance).toBe(2);
+  });
+  it('text_keys', () => {
+    expect(TypeKey.FontAsset).toBe(500);
+    expect(TypeKey.Text).toBe(501);
+    expect(TypeKey.TextRun).toBe(502);
+    expect(PropertyKey.align).toBe(500);
+    expect(PropertyKey.fontSize).toBe(507);
+    expect(TextAlign.center).toBe(1);
+    expect(TextWrap.wrap).toBe(1);
+    expect(TextOverflow.clip).toBe(1);
   });
 });

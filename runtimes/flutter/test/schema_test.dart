@@ -25,4 +25,15 @@ void main() {
     expect(MaskMode.alpha, 1);
     expect(MaskMode.luminance, 2);
   });
+
+  test('p4a text keys', () {
+    expect(TypeKey.fontAsset, 500);
+    expect(TypeKey.text, 501);
+    expect(TypeKey.textRun, 502);
+    expect(PropertyKey.align, 500);
+    expect(PropertyKey.fontSize, 507);
+    expect(TextAlign.center, 1);
+    expect(TextWrap.wrap, 1);
+    expect(TextOverflow.clip, 1);
+  });
 }

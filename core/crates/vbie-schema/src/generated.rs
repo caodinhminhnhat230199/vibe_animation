@@ -2,7 +2,7 @@
 use crate::{DefaultValue, EnumValue, Kind, PropDef, TypeDef};
 
 pub const FORMAT_MAJOR: u16 = 1;
-pub const FORMAT_MINOR: u16 = 1;
+pub const FORMAT_MINOR: u16 = 2;
 
 pub mod types {
     pub const ARTBOARD: u16 = 1;
@@ -57,6 +57,9 @@ pub mod types {
     pub const EVENT: u16 = 420;
     pub const EVENT_KEY: u16 = 421;
     pub const STATE_EVENT: u16 = 422;
+    pub const FONT_ASSET: u16 = 500;
+    pub const TEXT: u16 = 501;
+    pub const TEXT_RUN: u16 = 502;
 }
 
 pub mod props {
@@ -139,6 +142,14 @@ pub mod props {
     pub const PAYLOAD: u16 = 409;
     pub const BOOL_VALUE: u16 = 410;
     pub const BOOL_CHANGE: u16 = 411;
+    pub const ALIGN: u16 = 500;
+    pub const WRAP: u16 = 501;
+    pub const OVERFLOW: u16 = 502;
+    pub const LINE_HEIGHT: u16 = 503;
+    pub const LETTER_SPACING: u16 = 504;
+    pub const TEXT: u16 = 505;
+    pub const FONT_ID: u16 = 506;
+    pub const FONT_SIZE: u16 = 507;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -406,6 +417,56 @@ impl MaskMode {
             0 => Some(Self::None),
             1 => Some(Self::Alpha),
             2 => Some(Self::Luminance),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextAlign {
+    Left = 0,
+    Center = 1,
+    Right = 2,
+}
+
+impl TextAlign {
+    pub const fn from_u32(v: u32) -> Option<Self> {
+        match v {
+            0 => Some(Self::Left),
+            1 => Some(Self::Center),
+            2 => Some(Self::Right),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextWrap {
+    NoWrap = 0,
+    Wrap = 1,
+}
+
+impl TextWrap {
+    pub const fn from_u32(v: u32) -> Option<Self> {
+        match v {
+            0 => Some(Self::NoWrap),
+            1 => Some(Self::Wrap),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextOverflow {
+    Visible = 0,
+    Clip = 1,
+}
+
+impl TextOverflow {
+    pub const fn from_u32(v: u32) -> Option<Self> {
+        match v {
+            0 => Some(Self::Visible),
+            1 => Some(Self::Clip),
             _ => None,
         }
     }
@@ -828,6 +889,30 @@ pub static TYPES: &[TypeDef] = &[
         since: (1, 1),
         skippable: true,
     },
+    TypeDef {
+        key: 500,
+        name: "FontAsset",
+        parents: &[],
+        parents_text: "",
+        since: (1, 2),
+        skippable: false,
+    },
+    TypeDef {
+        key: 501,
+        name: "Text",
+        parents: &[1, 2],
+        parents_text: "Artboard or Group",
+        since: (1, 2),
+        skippable: false,
+    },
+    TypeDef {
+        key: 502,
+        name: "TextRun",
+        parents: &[501],
+        parents_text: "Text",
+        since: (1, 2),
+        skippable: false,
+    },
 ];
 
 pub static PROPS: &[PropDef] = &[
@@ -838,7 +923,8 @@ pub static PROPS: &[PropDef] = &[
         owners: &[
             1, 100, 101, 200, 201, 300, 301, 302, 303, 2, 3, 4, 102, 103, 104, 105, 106, 107, 108,
             109, 110, 202, 203, 204, 205, 304, 305, 306, 307, 400, 401, 402, 403, 404, 405, 406,
-            407, 408, 409, 410, 411, 412, 413, 414, 415, 416, 417, 418, 419, 420, 421, 422,
+            407, 408, 409, 410, 411, 412, 413, 414, 415, 416, 417, 418, 419, 420, 421, 422, 500,
+            501, 502,
         ],
         required: true,
         default: DefaultValue::None,
@@ -856,7 +942,7 @@ pub static PROPS: &[PropDef] = &[
         owners: &[
             100, 101, 200, 201, 301, 302, 2, 4, 102, 103, 104, 105, 106, 107, 108, 109, 110, 202,
             203, 204, 205, 304, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 413,
-            414, 415, 416, 417, 418, 419, 421, 422,
+            414, 415, 416, 417, 418, 419, 421, 422, 501, 502,
         ],
         required: true,
         default: DefaultValue::None,
@@ -871,7 +957,9 @@ pub static PROPS: &[PropDef] = &[
         key: 3,
         name: "name",
         kind: Kind::String,
-        owners: &[1, 2, 4, 100, 300, 400, 401, 402, 403, 404, 420],
+        owners: &[
+            1, 2, 4, 100, 300, 400, 401, 402, 403, 404, 420, 500, 501, 502,
+        ],
         required: false,
         default: DefaultValue::String(""),
         enum_values: &[],
@@ -885,7 +973,7 @@ pub static PROPS: &[PropDef] = &[
         key: 4,
         name: "x",
         kind: Kind::Float,
-        owners: &[2, 4, 100, 106, 405, 406, 407, 408, 409],
+        owners: &[2, 4, 100, 106, 405, 406, 407, 408, 409, 501],
         required: false,
         default: DefaultValue::Float(0.0),
         enum_values: &[],
@@ -899,7 +987,7 @@ pub static PROPS: &[PropDef] = &[
         key: 5,
         name: "y",
         kind: Kind::Float,
-        owners: &[2, 4, 100, 106, 405, 406, 407, 408, 409],
+        owners: &[2, 4, 100, 106, 405, 406, 407, 408, 409, 501],
         required: false,
         default: DefaultValue::Float(0.0),
         enum_values: &[],
@@ -913,7 +1001,7 @@ pub static PROPS: &[PropDef] = &[
         key: 6,
         name: "rotation",
         kind: Kind::Float,
-        owners: &[2, 4, 100],
+        owners: &[2, 4, 100, 501],
         required: false,
         default: DefaultValue::Float(0.0),
         enum_values: &[],
@@ -927,7 +1015,7 @@ pub static PROPS: &[PropDef] = &[
         key: 7,
         name: "scaleX",
         kind: Kind::Float,
-        owners: &[2, 4, 100],
+        owners: &[2, 4, 100, 501],
         required: false,
         default: DefaultValue::Float(1.0),
         enum_values: &[],
@@ -941,7 +1029,7 @@ pub static PROPS: &[PropDef] = &[
         key: 8,
         name: "scaleY",
         kind: Kind::Float,
-        owners: &[2, 4, 100],
+        owners: &[2, 4, 100, 501],
         required: false,
         default: DefaultValue::Float(1.0),
         enum_values: &[],
@@ -955,7 +1043,7 @@ pub static PROPS: &[PropDef] = &[
         key: 9,
         name: "width",
         kind: Kind::Float,
-        owners: &[1, 4, 101, 102, 103, 104],
+        owners: &[1, 4, 101, 102, 103, 104, 501],
         required: true,
         default: DefaultValue::None,
         enum_values: &[],
@@ -969,7 +1057,7 @@ pub static PROPS: &[PropDef] = &[
         key: 10,
         name: "height",
         kind: Kind::Float,
-        owners: &[1, 4, 101, 102, 103, 104],
+        owners: &[1, 4, 101, 102, 103, 104, 501],
         required: true,
         default: DefaultValue::None,
         enum_values: &[],
@@ -983,7 +1071,7 @@ pub static PROPS: &[PropDef] = &[
         key: 11,
         name: "opacity",
         kind: Kind::Float,
-        owners: &[2, 4, 100],
+        owners: &[2, 4, 100, 501],
         required: false,
         default: DefaultValue::Float(1.0),
         enum_values: &[],
@@ -997,7 +1085,7 @@ pub static PROPS: &[PropDef] = &[
         key: 12,
         name: "originX",
         kind: Kind::Float,
-        owners: &[2, 4, 100],
+        owners: &[2, 4, 100, 501],
         required: false,
         default: DefaultValue::Float(0.0),
         enum_values: &[],
@@ -1011,7 +1099,7 @@ pub static PROPS: &[PropDef] = &[
         key: 13,
         name: "originY",
         kind: Kind::Float,
-        owners: &[2, 4, 100],
+        owners: &[2, 4, 100, 501],
         required: false,
         default: DefaultValue::Float(0.0),
         enum_values: &[],
@@ -1039,7 +1127,7 @@ pub static PROPS: &[PropDef] = &[
         key: 15,
         name: "bytes",
         kind: Kind::Bytes,
-        owners: &[3],
+        owners: &[3, 500],
         required: true,
         default: DefaultValue::None,
         enum_values: &[],
@@ -1379,7 +1467,7 @@ pub static PROPS: &[PropDef] = &[
         key: 201,
         name: "color",
         kind: Kind::Color,
-        owners: &[201, 205],
+        owners: &[201, 205, 502],
         required: true,
         default: DefaultValue::None,
         enum_values: &[],
@@ -1593,7 +1681,7 @@ pub static PROPS: &[PropDef] = &[
         key: 214,
         name: "blendMode",
         kind: Kind::Enum,
-        owners: &[100],
+        owners: &[100, 501],
         required: false,
         default: DefaultValue::Enum(0),
         enum_values: &[
@@ -1717,9 +1805,9 @@ pub static PROPS: &[PropDef] = &[
         default: DefaultValue::None,
         enum_values: &[],
         targets: &[
-            2, 100, 4, 101, 102, 103, 104, 106, 202, 201, 203, 204, 205, 108, 109, 110,
+            2, 100, 4, 501, 502, 101, 102, 103, 104, 106, 202, 201, 203, 204, 205, 108, 109, 110,
         ],
-        targets_text: "Group or Shape or Image or Rect or Ellipse or Polygon or Star or Vertex or Stroke or SolidColor or LinearGradient or RadialGradient or GradientStop or TrimPath or Dash or DashSegment",
+        targets_text: "Group or Shape or Image or Text or TextRun or Rect or Ellipse or Polygon or Star or Vertex or Stroke or SolidColor or LinearGradient or RadialGradient or GradientStop or TrimPath or Dash or DashSegment",
         json_property_name: false,
         since: (1, 0),
         skippable: false,
@@ -1972,8 +2060,8 @@ pub static PROPS: &[PropDef] = &[
         required: true,
         default: DefaultValue::None,
         enum_values: &[],
-        targets: &[408, 409, 407, 100, 2, 4],
-        targets_text: "AnimationState or BlendState1D or ExitState or Shape or Group or Image",
+        targets: &[408, 409, 407, 100, 2, 4, 501],
+        targets_text: "AnimationState or BlendState1D or ExitState or Shape or Group or Image or Text",
         json_property_name: false,
         since: (1, 1),
         skippable: true,
@@ -2216,10 +2304,159 @@ pub static PROPS: &[PropDef] = &[
         since: (1, 1),
         skippable: true,
     },
+    PropDef {
+        key: 500,
+        name: "align",
+        kind: Kind::Enum,
+        owners: &[501],
+        required: false,
+        default: DefaultValue::Enum(0),
+        enum_values: &[
+            EnumValue {
+                name: "left",
+                value: 0,
+                since: (1, 2),
+            },
+            EnumValue {
+                name: "center",
+                value: 1,
+                since: (1, 2),
+            },
+            EnumValue {
+                name: "right",
+                value: 2,
+                since: (1, 2),
+            },
+        ],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 2),
+        skippable: false,
+    },
+    PropDef {
+        key: 501,
+        name: "wrap",
+        kind: Kind::Enum,
+        owners: &[501],
+        required: false,
+        default: DefaultValue::Enum(0),
+        enum_values: &[
+            EnumValue {
+                name: "noWrap",
+                value: 0,
+                since: (1, 2),
+            },
+            EnumValue {
+                name: "wrap",
+                value: 1,
+                since: (1, 2),
+            },
+        ],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 2),
+        skippable: false,
+    },
+    PropDef {
+        key: 502,
+        name: "overflow",
+        kind: Kind::Enum,
+        owners: &[501],
+        required: false,
+        default: DefaultValue::Enum(0),
+        enum_values: &[
+            EnumValue {
+                name: "visible",
+                value: 0,
+                since: (1, 2),
+            },
+            EnumValue {
+                name: "clip",
+                value: 1,
+                since: (1, 2),
+            },
+        ],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 2),
+        skippable: false,
+    },
+    PropDef {
+        key: 503,
+        name: "lineHeight",
+        kind: Kind::Float,
+        owners: &[501],
+        required: false,
+        default: DefaultValue::Float(1.2),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 2),
+        skippable: false,
+    },
+    PropDef {
+        key: 504,
+        name: "letterSpacing",
+        kind: Kind::Float,
+        owners: &[501],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 2),
+        skippable: false,
+    },
+    PropDef {
+        key: 505,
+        name: "text",
+        kind: Kind::String,
+        owners: &[502],
+        required: false,
+        default: DefaultValue::String(""),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 2),
+        skippable: false,
+    },
+    PropDef {
+        key: 506,
+        name: "fontId",
+        kind: Kind::Id,
+        owners: &[502],
+        required: false,
+        default: DefaultValue::None,
+        enum_values: &[],
+        targets: &[500],
+        targets_text: "FontAsset",
+        json_property_name: false,
+        since: (1, 2),
+        skippable: false,
+    },
+    PropDef {
+        key: 507,
+        name: "fontSize",
+        kind: Kind::Float,
+        owners: &[502],
+        required: false,
+        default: DefaultValue::Float(24.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 2),
+        skippable: false,
+    },
 ];
 
 pub static RESERVED: &[(u16, u16, &str)] = &[
-    (500, 599, "text"),
     (600, 699, "rig"),
     (700, 799, "layout"),
     (800, 899, "data"),

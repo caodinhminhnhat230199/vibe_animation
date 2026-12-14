@@ -2,7 +2,7 @@
 
 abstract final class FormatVersion {
   static const major = 1;
-  static const minor = 1;
+  static const minor = 2;
 }
 
 abstract final class TypeKey {
@@ -58,6 +58,9 @@ abstract final class TypeKey {
   static const event = 420;
   static const eventKey = 421;
   static const stateEvent = 422;
+  static const fontAsset = 500;
+  static const text = 501;
+  static const textRun = 502;
 }
 
 abstract final class TypeKeySince {
@@ -113,6 +116,9 @@ abstract final class TypeKeySince {
   static const event = '1.1';
   static const eventKey = '1.1';
   static const stateEvent = '1.1';
+  static const fontAsset = '1.2';
+  static const text = '1.2';
+  static const textRun = '1.2';
 }
 
 abstract final class PropertyKey {
@@ -195,6 +201,14 @@ abstract final class PropertyKey {
   static const payload = 409;
   static const boolValue = 410;
   static const boolChange = 411;
+  static const align = 500;
+  static const wrap = 501;
+  static const overflow = 502;
+  static const lineHeight = 503;
+  static const letterSpacing = 504;
+  static const text = 505;
+  static const fontId = 506;
+  static const fontSize = 507;
 }
 
 abstract final class PropertyKeySince {
@@ -277,6 +291,14 @@ abstract final class PropertyKeySince {
   static const payload = '1.1';
   static const boolValue = '1.1';
   static const boolChange = '1.1';
+  static const align = '1.2';
+  static const wrap = '1.2';
+  static const overflow = '1.2';
+  static const lineHeight = '1.2';
+  static const letterSpacing = '1.2';
+  static const text = '1.2';
+  static const fontId = '1.2';
+  static const fontSize = '1.2';
 }
 
 abstract final class LoopMode {
@@ -463,4 +485,36 @@ abstract final class MaskModeSince {
   static const none = '1.1';
   static const alpha = '1.1';
   static const luminance = '1.1';
+}
+
+abstract final class TextAlign {
+  static const left = 0;
+  static const center = 1;
+  static const right = 2;
+}
+
+abstract final class TextAlignSince {
+  static const left = '1.2';
+  static const center = '1.2';
+  static const right = '1.2';
+}
+
+abstract final class TextWrap {
+  static const noWrap = 0;
+  static const wrap = 1;
+}
+
+abstract final class TextWrapSince {
+  static const noWrap = '1.2';
+  static const wrap = '1.2';
+}
+
+abstract final class TextOverflow {
+  static const visible = 0;
+  static const clip = 1;
+}
+
+abstract final class TextOverflowSince {
+  static const visible = '1.2';
+  static const clip = '1.2';
 }

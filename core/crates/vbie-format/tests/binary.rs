@@ -280,8 +280,8 @@ fn rejects_bad_header() {
             FormatError::UnsupportedVersion(v(2, 0)),
         ),
         (
-            header(1, 0, 1, 2, 0),
-            FormatError::UnsupportedVersion(v(1, 2)),
+            header(1, 0, 1, 3, 0),
+            FormatError::UnsupportedVersion(v(1, 3)),
         ),
         (header(1, 0, 1, 0, 1), FormatError::UnsupportedFlags(1)),
     ];
@@ -789,13 +789,71 @@ fn mask_props_binary_round_trip_and_min_runtime() {
         assert_eq!(back.min_runtime, v(1, 1));
         assert_eq!(back.objects, d.objects);
 
-        // minRuntime 1.2 is rejected, minRuntime 1.1 is accepted.
-        bin[10] = 2;
+        // minRuntime 1.3 is rejected, minRuntime 1.1 is accepted.
+        bin[10] = 3;
         assert_eq!(
             read_binary(&bin).unwrap_err(),
-            FormatError::UnsupportedVersion(v(1, 2))
+            FormatError::UnsupportedVersion(v(1, 3))
         );
         bin[10] = 1;
         assert_eq!(read_binary(&bin).unwrap().0.min_runtime, v(1, 1));
     }
+}
+
+#[test]
+fn text_binary_round_trip_and_min_runtime_1_2() {
+    use vbie_schema::{TextAlign, TextOverflow, TextWrap};
+
+    let d = doc(vec![
+        artboard(10.0),
+        obj(
+            types::FONT_ASSET,
+            &[
+                (props::ID, Value::Id(2)),
+                (props::NAME, Value::String("Roboto".into())),
+                (props::BYTES, Value::Bytes(vec![0, 1, 0, 0])),
+            ],
+        ),
+        obj(
+            types::TEXT,
+            &[
+                (props::ID, Value::Id(3)),
+                (props::PARENT_ID, Value::Id(1)),
+                (props::WIDTH, Value::Float(120.0)),
+                (props::HEIGHT, Value::Float(40.0)),
+                (props::ALIGN, Value::Enum(TextAlign::Center as u32)),
+                (props::WRAP, Value::Enum(TextWrap::Wrap as u32)),
+                (props::OVERFLOW, Value::Enum(TextOverflow::Clip as u32)),
+                (props::LINE_HEIGHT, Value::Float(1.4)),
+                (props::LETTER_SPACING, Value::Float(1.5)),
+            ],
+        ),
+        obj(
+            types::TEXT_RUN,
+            &[
+                (props::ID, Value::Id(4)),
+                (props::PARENT_ID, Value::Id(3)),
+                (props::NAME, Value::String("title".into())),
+                (props::TEXT, Value::String("Hello".into())),
+                (props::FONT_ID, Value::Id(2)),
+                (props::FONT_SIZE, Value::Float(18.0)),
+                (props::COLOR, Value::Color(0xFF112233)),
+            ],
+        ),
+    ]);
+    let mut bin = write_binary(&d);
+    assert_eq!(&bin[4..12], &[1, 0, 2, 0, 1, 0, 2, 0]);
+    let (back, r) = read_binary(&bin).unwrap();
+    assert_eq!(
+        (r.unknown_types, r.unknown_properties, r.dropped_objects),
+        (0, 0, 0)
+    );
+    assert_eq!(back.min_runtime, v(1, 2));
+    assert_eq!(back.objects, d.objects);
+
+    bin[10] = 3;
+    assert_eq!(
+        read_binary(&bin).unwrap_err(),
+        FormatError::UnsupportedVersion(v(1, 3))
+    );
 }

@@ -108,10 +108,10 @@ fn version_rules() {
     assert_eq!(
         rd(
             r#"{"major":1,"minor":0}"#,
-            r#""minRuntime":{"major":1,"minor":2},"#
+            r#""minRuntime":{"major":1,"minor":3},"#
         )
         .unwrap_err(),
-        FormatError::UnsupportedVersion(v(1, 2))
+        FormatError::UnsupportedVersion(v(1, 3))
     );
     let lottie = r#"{"format":"lottie","version":{"major":1,"minor":0},"objects":[]}"#;
     assert_eq!(
@@ -375,14 +375,14 @@ fn version_gate_runs_before_objects() {
     assert_eq!(
         read_json(
             wrap(
-                r#"{"major":1,"minor":2}"#,
-                r#""minRuntime":{"major":1,"minor":2},"#,
+                r#"{"major":1,"minor":3}"#,
+                r#""minRuntime":{"major":1,"minor":3},"#,
                 loop_reverse
             )
             .as_bytes()
         )
         .unwrap_err(),
-        FormatError::UnsupportedVersion(v(1, 2))
+        FormatError::UnsupportedVersion(v(1, 3))
     );
     let string_id = r#"{"type":"Artboard","id":"one","width":1,"height":1}"#;
     assert_eq!(
@@ -433,4 +433,30 @@ fn mask_props_round_trip_and_raise_min_runtime() {
     ]));
     assert!(plain.contains(r#""version": { "major": 1, "minor": 0 }"#));
     assert!(plain.contains(r#""minRuntime": { "major": 1, "minor": 0 }"#));
+}
+
+#[test]
+fn text_json_round_trip_and_min_runtime_1_2() {
+    let text_objs = format!(
+        r##"{ART},{{"type":"FontAsset","id":2,"name":"Roboto","bytes":"AA=="}},{{"type":"Text","id":3,"parentId":1,"width":160,"height":48,"align":"center","wrap":"wrap","overflow":"clip","lineHeight":1.3,"letterSpacing":0.5}},{{"type":"TextRun","id":4,"parentId":3,"name":"body","text":"Xin chao","fontId":2,"fontSize":20,"color":"#FFABCDEF"}}"##
+    );
+    let doc_json = wrap(r#"{"major":1,"minor":2}"#, "", &text_objs);
+    let (d, r) = read_json(doc_json.as_bytes()).unwrap();
+    assert_eq!(
+        (r.unknown_types, r.unknown_properties, r.dropped_objects),
+        (0, 0, 0)
+    );
+    let out = write_json(&d);
+    assert!(out.contains(r#""version": { "major": 1, "minor": 2 }"#));
+    assert!(out.contains(r#""minRuntime": { "major": 1, "minor": 2 }"#));
+    assert!(out.contains(r#""align": "center""#));
+    assert!(out.contains(r#""wrap": "wrap""#));
+    assert!(out.contains(r#""overflow": "clip""#));
+    let (back, r2) = read_json(out.as_bytes()).unwrap();
+    assert_eq!(
+        (r2.unknown_types, r2.unknown_properties, r2.dropped_objects),
+        (0, 0, 0)
+    );
+    assert_eq!(back.min_runtime, v(1, 2));
+    assert_eq!(back.objects, d.objects);
 }
