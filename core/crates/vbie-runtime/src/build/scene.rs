@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use vbie_draw::{BlendMode, FillRule, StrokeCap, StrokeJoin};
 use vbie_format::{Object, Value};
-use vbie_schema::{TrimMode, props, types};
+use vbie_schema::{MaskMode, TrimMode, props, types};
 
 use super::slots::Slots;
 use crate::model::paint::{PaintDef, PaintKind, PaintSource, StopDef};
@@ -79,7 +79,13 @@ impl<'a> SceneBuilder<'a> {
             (kind, Vec::new(), 1)
         } else if o.type_key == types::GROUP {
             let children = self.nodes_under(o, depth);
-            let drawables = children.iter().map(|&c| self.nodes[c].drawables).sum();
+            let drawables = children
+                .iter()
+                .map(|&c| match &self.nodes[c].kind {
+                    NodeKind::Shape(s) if s.mask.is_some() => 0,
+                    _ => self.nodes[c].drawables,
+                })
+                .sum();
             (NodeKind::Group, children, drawables)
         } else {
             let (shape, drawables) = self.shape(o);
@@ -179,9 +185,13 @@ impl<'a> SceneBuilder<'a> {
             .ok()
             .and_then(BlendMode::from_u8)
             .unwrap_or(BlendMode::Normal);
+        let mask_mode = MaskMode::from_u32(o.uint(props::MASK_MODE)).unwrap_or(MaskMode::None);
+        let invert = matches!(o.get(props::INVERT), Some(Value::Bool(true)));
+        let mask = (mask_mode != MaskMode::None).then_some((mask_mode, invert));
         let shape = ShapeDef {
             path,
             blend,
+            mask,
             paints,
         };
         (shape, drawables as u32)

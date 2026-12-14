@@ -1,4 +1,5 @@
 use vbie_draw::{BlendMode, FillRule, Mat2D};
+use vbie_schema::MaskMode;
 
 use super::artboard::ArtboardDef;
 use super::paint::PaintDef;
@@ -53,6 +54,8 @@ pub(crate) struct ShapeDef {
     /// Index into `ArtboardDef::paths`.
     pub path: usize,
     pub blend: BlendMode,
+    /// `Some((mode, invert))` when `MaskMode != None` (masks following sibling nodes).
+    pub mask: Option<(MaskMode, bool)>,
     /// Fills in file order.
     pub paints: Vec<PaintDef>,
 }

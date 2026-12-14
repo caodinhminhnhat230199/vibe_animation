@@ -7,10 +7,11 @@ use vbie_draw::{
 };
 
 mod clip;
+mod mask;
 
 use crate::model::artboard::ArtboardDef;
 use crate::model::paint::{PaintKind, PaintSource, StopDef};
-use crate::model::scene::{NodeKind, local_matrix, world_transforms};
+use crate::model::scene::{NodeKind, ShapeDef, local_matrix, world_transforms};
 
 /// Current animated values and generated paths of one instance.
 struct Frame<'a> {
@@ -51,15 +52,26 @@ pub(crate) fn draw_scene(
     for (id, rule, m) in clips {
         out.clip_path(id, rule, m);
     }
-    for &n in &board.roots {
-        f.node(n, 1.0, fit, out);
-    }
+    f.emit_children(&board.roots, 1.0, fit, out);
     out.restore();
 }
 
 /// The platform must never compose a non-finite matrix (`fit·world`, `CTM·clip`).
-fn finite(m: Mat2D) -> bool {
+pub(super) fn finite(m: Mat2D) -> bool {
     m.0.iter().all(|v| v.is_finite())
+}
+
+pub(super) enum ShapeOp {
+    Fill {
+        id: u32,
+        rule: FillRule,
+        paint: Paint,
+    },
+    Stroke {
+        id: u32,
+        style: StrokeStyle,
+        paint: Paint,
+    },
 }
 
 /// `clamp(round_half_away(a × factor), 0, 255)` on the alpha of `argb`.
@@ -215,11 +227,7 @@ impl Frame<'_> {
             factor * opacity
         };
         match &n.kind {
-            NodeKind::Group => {
-                for &c in &n.children {
-                    self.node(c, factor, ctm, out);
-                }
-            }
+            NodeKind::Group => self.emit_children(&n.children, factor, ctm, out),
             &NodeKind::Image {
                 image_id,
                 width,
@@ -230,47 +238,56 @@ impl Frame<'_> {
                     out.image(image_id, [-w / 2.0, -h / 2.0, w, h], factor);
                 }
             }
-            NodeKind::Shape(s) => {
-                for p in &s.paints {
-                    let pi = match p.kind {
-                        PaintKind::Fill(_) => s.path,
-                        PaintKind::Stroke { path, .. } => path,
-                    };
-                    if self.paths[pi].verbs.is_empty() {
-                        continue;
-                    }
-                    let Some(paint) = resolve_paint(&p.source, self.floats, self.colors, factor)
-                    else {
-                        continue;
-                    };
-                    let id = self.board.paths[pi].id;
-                    match p.kind {
-                        PaintKind::Fill(rule) => fill(out, id, rule, paint),
-                        PaintKind::Stroke {
-                            thickness,
-                            miter_limit,
-                            cap,
-                            join,
-                            ..
-                        } => {
-                            let Some(style) = stroke_style(
-                                self.floats[thickness],
-                                self.floats[miter_limit],
-                                cap,
-                                join,
-                            ) else {
-                                continue;
-                            };
-                            out.stroke(id, &style, &paint);
-                        }
-                    }
-                }
-            }
+            NodeKind::Shape(s) => Self::emit_shape_ops(self.shape_ops(s, factor), out),
         }
         if layer {
             out.layer_end();
         }
         out.restore();
+    }
+
+    pub(super) fn shape_ops(&self, s: &ShapeDef, factor: f32) -> Vec<ShapeOp> {
+        let mut ops = Vec::new();
+        for p in &s.paints {
+            let pi = match p.kind {
+                PaintKind::Fill(_) => s.path,
+                PaintKind::Stroke { path, .. } => path,
+            };
+            if self.paths[pi].verbs.is_empty() {
+                continue;
+            }
+            let Some(paint) = resolve_paint(&p.source, self.floats, self.colors, factor) else {
+                continue;
+            };
+            let id = self.board.paths[pi].id;
+            match p.kind {
+                PaintKind::Fill(rule) => ops.push(ShapeOp::Fill { id, rule, paint }),
+                PaintKind::Stroke {
+                    thickness,
+                    miter_limit,
+                    cap,
+                    join,
+                    ..
+                } => {
+                    let Some(style) =
+                        stroke_style(self.floats[thickness], self.floats[miter_limit], cap, join)
+                    else {
+                        continue;
+                    };
+                    ops.push(ShapeOp::Stroke { id, style, paint });
+                }
+            }
+        }
+        ops
+    }
+
+    pub(super) fn emit_shape_ops(ops: Vec<ShapeOp>, out: &mut Encoder) {
+        for op in ops {
+            match op {
+                ShapeOp::Fill { id, rule, paint } => fill(out, id, rule, paint),
+                ShapeOp::Stroke { id, style, paint } => out.stroke(id, &style, &paint),
+            }
+        }
     }
 }
 

@@ -338,3 +338,201 @@ fn non_finite_composed_transform_skips_subtree() {
     assert_eq!(with("FILL_SOLID"), 1, "{text}");
     assert_eq!(with("TRANSFORM"), 3, "{text}"); // fit, Group 2, Shape 10
 }
+
+#[test]
+fn alpha_mask_wraps_following_siblings_and_hides_source() {
+    let json = doc(&format!(
+        r##"{BOARD},
+        {},
+        {},
+        {{"type":"Group","id":20,"parentId":1}},
+        {}"##,
+        filled_shape(
+            2,
+            1,
+            "#FFFFFFFF",
+            r#","maskMode":"alpha","blendMode":"multiply""#
+        ),
+        filled_shape(10, 1, "#FFFF0000", ""),
+        filled_shape(21, 20, "#FF00FF00", ""),
+    ));
+    let text = frame(&json, 0.0);
+    let lines = after_fit(&text);
+    assert_eq!(lines[0], "MASK_BEGIN alpha", "{lines:?}");
+    let mc = lines.iter().position(|&l| l == "MASK_CONTENT").unwrap();
+    let me = lines.iter().position(|&l| l == "MASK_END").unwrap();
+    assert!(0 < mc && mc < me && me == lines.len() - 2, "{lines:?}");
+    // Mask shape does not carry its Shape.blend into the mask layer.
+    assert!(
+        !lines[..mc].iter().any(|l| l.starts_with("LAYER_BEGIN")),
+        "{lines:?}"
+    );
+    assert!(
+        lines[..mc].contains(&"FILL_SOLID 1 0xffffffff nonzero"),
+        "{lines:?}"
+    );
+    assert!(
+        lines[mc..me].contains(&"FILL_SOLID 2 0xffff0000 nonzero"),
+        "{lines:?}"
+    );
+    assert!(
+        lines[mc..me].contains(&"FILL_SOLID 3 0xff00ff00 nonzero"),
+        "{lines:?}"
+    );
+    assert_eq!(lines.iter().filter(|l| l.starts_with("MASK_")).count(), 3);
+}
+
+#[test]
+fn second_mask_starts_new_scope() {
+    let json = doc(&format!(
+        r##"{BOARD},{},{},{},{}"##,
+        filled_shape(2, 1, "#FFFFFFFF", r#","maskMode":"alpha""#),
+        filled_shape(10, 1, "#FFFF0000", ""),
+        filled_shape(
+            20,
+            1,
+            "#FFFFFFFF",
+            r#","maskMode":"luminance","invert":true"#
+        ),
+        filled_shape(30, 1, "#FF0000FF", ""),
+    ));
+    let text = frame(&json, 0.0);
+    let lines = after_fit(&text);
+    let ops: Vec<&str> = lines
+        .iter()
+        .copied()
+        .filter(|l| l.starts_with("MASK_"))
+        .collect();
+    assert_eq!(
+        ops,
+        [
+            "MASK_BEGIN alpha",
+            "MASK_CONTENT",
+            "MASK_END",
+            "MASK_BEGIN luminance-inverted",
+            "MASK_CONTENT",
+            "MASK_END",
+        ]
+    );
+}
+
+#[test]
+fn trailing_mask_with_no_targets_emits_nothing() {
+    let json = doc(&format!(
+        r##"{BOARD},{},{}"##,
+        filled_shape(2, 1, "#FFFF0000", ""),
+        filled_shape(10, 1, "#FFFFFFFF", r#","maskMode":"alpha""#),
+    ));
+    let text = frame(&json, 0.0);
+    assert!(!text.contains("MASK_"), "{text}");
+    assert!(text.contains("FILL_SOLID 1 0xffff0000 nonzero"), "{text}");
+    assert!(!text.contains("FILL_SOLID 2 "), "{text}");
+
+    // Empty back-to-back mask also emits nothing before the second active mask.
+    let back_to_back = doc(&format!(
+        r##"{BOARD},{},{},{}"##,
+        filled_shape(2, 1, "#FFFFFFFF", r#","maskMode":"alpha""#),
+        filled_shape(10, 1, "#FFFFFFFF", r#","maskMode":"alpha""#),
+        filled_shape(20, 1, "#FF00FF00", ""),
+    ));
+    let text = frame(&back_to_back, 0.0);
+    assert_eq!(
+        text.lines().filter(|l| l.starts_with("MASK_BEGIN")).count(),
+        1,
+        "{text}"
+    );
+    assert!(!text.contains("FILL_SOLID 1 "), "{text}");
+    assert!(text.contains("FILL_SOLID 2 0xffffffff nonzero"), "{text}");
+}
+
+#[test]
+fn empty_or_invisible_mask_skips_targets_unless_inverted() {
+    for (mask_parent, extra, bad_clip) in [
+        ("", r#","opacity":0"#, ""),
+        (
+            r#",{"type":"Group","id":2,"parentId":1,"scaleX":1e30,"scaleY":1e30}"#,
+            r#","scaleX":1e30,"scaleY":1e30"#,
+            "",
+        ),
+        (
+            "",
+            "",
+            r#",{"type":"ClipPath","id":90,"parentId":3,"sourceId":91},{"type":"Shape","id":91,"parentId":1,"scaleX":0}"#,
+        ),
+    ] {
+        let parent_id = if mask_parent.is_empty() { 1 } else { 2 };
+        let non_inv = doc(&format!(
+            r##"{BOARD}{mask_parent},{}{bad_clip},{}"##,
+            filled_shape(
+                3,
+                parent_id,
+                "#FFFFFFFF",
+                &format!(r#","maskMode":"alpha"{extra}"#)
+            ),
+            filled_shape(20, parent_id, "#FFFF0000", ""),
+        ));
+        let inv = doc(&format!(
+            r##"{BOARD}{mask_parent},{}{bad_clip},{}"##,
+            filled_shape(
+                3,
+                parent_id,
+                "#FFFFFFFF",
+                &format!(r#","maskMode":"alpha","invert":true{extra}"#)
+            ),
+            filled_shape(20, parent_id, "#FFFF0000", ""),
+        ));
+        assert!(
+            !frame(&non_inv, 0.0).contains("FILL_SOLID"),
+            "non-inv should hide targets"
+        );
+        let inv_text = frame(&inv, 0.0);
+        assert!(
+            !inv_text.contains("MASK_"),
+            "inv should emit unmasked targets: {inv_text}"
+        );
+        assert!(inv_text.contains("0xffff0000 nonzero"), "{inv_text}");
+    }
+}
+
+#[test]
+fn group_opacity_folds_into_masked_content_not_mask() {
+    let single = doc(&format!(
+        r##"{BOARD},{{"type":"Group","id":2,"parentId":1,"opacity":0.5}},{},{}"##,
+        filled_shape(3, 2, "#FFFFFFFF", r#","maskMode":"alpha""#),
+        filled_shape(10, 2, "#FFFF0000", ""),
+    ));
+    let text = frame(&single, 0.0);
+    assert!(!text.contains("LAYER_BEGIN"), "{text}");
+    assert!(text.contains("FILL_SOLID 1 0xffffffff nonzero\n"), "{text}");
+    assert!(text.contains("FILL_SOLID 2 0x80ff0000 nonzero\n"), "{text}");
+
+    let two = doc(&format!(
+        r##"{BOARD},{{"type":"Group","id":2,"parentId":1,"opacity":0.5}},{},{},{}"##,
+        filled_shape(3, 2, "#FFFFFFFF", r#","maskMode":"alpha""#),
+        filled_shape(10, 2, "#FFFF0000", ""),
+        filled_shape(20, 2, "#FF0000FF", ""),
+    ));
+    let text = frame(&two, 0.0);
+    assert_eq!(
+        text.lines()
+            .filter(|l| *l == "LAYER_BEGIN 0.500 normal")
+            .count(),
+        1,
+        "{text}"
+    );
+    assert!(text.contains("FILL_SOLID 1 0xffffffff nonzero\n"), "{text}");
+    assert!(text.contains("FILL_SOLID 2 0xffff0000 nonzero\n"), "{text}");
+    assert!(text.contains("FILL_SOLID 3 0xff0000ff nonzero\n"), "{text}");
+}
+
+#[test]
+fn masked_shape_as_clip_source_still_works() {
+    let json = doc(&format!(
+        r##"{BOARD},{},{},{},{{"type":"ClipPath","id":30,"parentId":20,"sourceId":2}}"##,
+        filled_shape(2, 1, "#FFFFFFFF", r#","maskMode":"alpha","x":10"#),
+        filled_shape(10, 1, "#FFFF0000", ""),
+        filled_shape(20, 1, "#FF00FF00", ""),
+    ));
+    let text = frame(&json, 0.0);
+    assert!(text.contains("CLIP_PATH 1 nonzero "), "{text}");
+}
