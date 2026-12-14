@@ -100,11 +100,11 @@
 <script>
 // ===== DATA: the controller edits only this block =====
 const DATA = {
-  updated: "2026-12-14 — P3b Task 4 xong",
+  updated: "2026-12-14 — P3b Task 5 xong",
   kpis: [
-    { v: "70", l: "commit trên feat/p3-interaction" },
-    { v: "642", l: "test Rust (tất cả xanh)" },
-    { v: "283", l: "test editor (TS)" },
+    { v: "72", l: "commit trên feat/p3-interaction" },
+    { v: "643", l: "test Rust (tất cả xanh)" },
+    { v: "285", l: "test editor (TS)" },
     { v: "96,3%", l: "coverage vbie-editor-core" }
   ],
   parts: [
@@ -130,7 +130,7 @@ const DATA = {
         { n: 2, t: "Core: lệnh addStateMachine/Layer/State/Input/Listener/Event, xoá không để lại tham chiếu treo", s: "done", note: "Thêm 7 command cấu trúc (Entry/Any/Exit tự tạo theo layer, kiểm tra đầy đủ loại/artboard/machine, schema AI sạch), kiểm tra 7 kịch bản xoá dây chuyền không để lại tham chiếu treo; 10 test state_machine + 7 test ai xanh, review Approved." },
         { n: 3, t: "Core: addTransition/Condition/EventKey", s: "done", note: "Thêm addTransition, addCondition, addEventKey (tái dùng key trùng event trong 1e-4 s), mở rộng moveKeyframe/deleteKeyframe cho EventKey và setInterpolation cho StateTransition, thêm events vào AnimationInfo; 14 test state_machine + 14 test animation + 7 test ai xanh, review Approved." },
         { n: 4, t: "Core: phiên Preview chạy state machine thật; dựng lại nút mẫu bằng lệnh mới", s: "done", note: "Thêm play.rs (Editor::play_* + play_current_states trên vbie_runtime thật) và button-sm.commands.json dựng nút bằng các command mới; phát lại kịch bản nút khớp 100%, 4 test play xanh, review Approved." },
-        { n: 5, t: "Cầu nối WASM/TS", s: "todo" },
+        { n: 5, t: "Cầu nối WASM/TS", s: "done", note: "Xuất play_* và play_current_states qua WASM (vbie-editor-wasm) và TypeScript (types.ts, editor-core.ts), cập nhật AnimationInfo.events; 9 test WASM + 285 test editor xanh, review Approved." },
         { n: 6, t: "Tab Timeline | State Machine, vẽ graph, chọn/xoá", s: "todo" },
         { n: 7, t: "Kéo node (1 bước undo), kéo nối transition, zoom/pan", s: "todo" },
         { n: 8, t: "Inspector: state, transition (đường cong easing), điều kiện", s: "todo" },
@@ -143,6 +143,7 @@ const DATA = {
       tasks: [] }
   ],
   log: [
+    { at: "12-14", m: "P3b Task 5 xong (c5a3b07): cầu nối WASM/TS cho toàn bộ command, query và phiên Preview; review độc lập Approved, toàn bộ check-all xanh." },
     { at: "12-14", m: "P3b Task 4 xong (4eebb65): phiên Preview Editor::play_* trong core + script button-sm.commands.json; review độc lập Approved, toàn bộ check-all xanh." },
     { at: "12-14", m: "P3b Task 3 xong (8168ced): addTransition, addCondition, addEventKey và mở rộng moveKeyframe/deleteKeyframe/setInterpolation; review độc lập Approved, toàn bộ check-all xanh." },
     { at: "12-14", m: "P3b Task 2 xong (d916061): thêm 7 command cấu trúc state machine + xoá dây chuyền không để lại id treo; review độc lập Approved, toàn bộ check-all xanh." },
