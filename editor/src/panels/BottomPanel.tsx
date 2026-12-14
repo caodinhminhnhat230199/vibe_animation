@@ -3,13 +3,14 @@ import type { EditorCore } from '../core/editor-core';
 import type { AnimationInfo, EventInfo, StateMachineInfo, TreeNode } from '../core/types';
 import { useStore, type Store } from '../store/store';
 import type { BottomTab, UiState } from '../store/ui';
+import type { LiveInputs } from './InputsPanel';
 import { StateMachinePanel } from './StateMachinePanel';
 import { Timeline } from './Timeline';
 
 const TABS: [BottomTab, string][] = [['timeline', 'Timeline'], ['stateMachine', 'State Machine']];
 const NO_EVENTS: EventInfo[] = [];
 
-export function BottomPanel({ core, ui, edit, anims, machines, nodes, events = NO_EVENTS, tree = null }: {
+export function BottomPanel({ core, ui, edit, anims, machines, nodes, events = NO_EVENTS, tree = null, preview = false, liveInputs, activeStates }: {
   core: Pick<EditorCore, 'apply' | 'begin' | 'commit' | 'rollback'>;
   ui: Store<UiState>;
   edit: Edit;
@@ -18,11 +19,14 @@ export function BottomPanel({ core, ui, edit, anims, machines, nodes, events = N
   nodes?: ReadonlySet<number>;
   events?: EventInfo[];
   tree?: TreeNode | null;
+  preview?: boolean;
+  liveInputs?: LiveInputs;
+  activeStates?: ReadonlySet<number>;
 }) {
   const tab = useStore(ui, (s) => s.tab);
   return (
     <div className="bottom-panel">
-      <div className="bottom-tabs" role="tablist" aria-label="Bottom panel">
+      <div className="bottom-tabs" role="tablist" aria-label="Bottom panel" inert={preview || undefined}>
         {TABS.map(([id, label]) => (
           <button
             key={id}
@@ -37,9 +41,22 @@ export function BottomPanel({ core, ui, edit, anims, machines, nodes, events = N
           </button>
         ))}
       </div>
-      {tab === 'timeline'
+      {!preview && tab === 'timeline'
         ? <Timeline core={core} ui={ui} edit={edit} anims={anims} nodes={nodes} events={events} />
-        : <StateMachinePanel core={core} ui={ui} edit={edit} anims={anims} machines={machines} events={events} tree={tree} />}
+        : (
+          <StateMachinePanel
+            core={core}
+            ui={ui}
+            edit={edit}
+            anims={anims}
+            machines={machines}
+            events={events}
+            tree={tree}
+            preview={preview}
+            liveInputs={liveInputs}
+            activeStates={activeStates}
+          />
+        )}
     </div>
   );
 }

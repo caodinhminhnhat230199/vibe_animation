@@ -6,7 +6,7 @@ import type { AnimationInfo, EventInfo, StateMachineInfo, TreeNode } from '../co
 import { useStore, type Store } from '../store/store';
 import type { UiState } from '../store/ui';
 import { EventsPanel } from './EventsPanel';
-import { InputsPanel } from './InputsPanel';
+import { InputsPanel, type LiveInputs } from './InputsPanel';
 import { ListenersPanel } from './ListenersPanel';
 import { Select } from './PaintSection';
 import { StateGraph } from './StateGraph';
@@ -15,7 +15,7 @@ import { graphEdges, graphNodes } from './sm-graph';
 
 const NO_EVENTS: EventInfo[] = [];
 
-export function StateMachinePanel({ core, ui, edit, anims, machines, events = NO_EVENTS, tree = null }: {
+export function StateMachinePanel({ core, ui, edit, anims, machines, events = NO_EVENTS, tree = null, preview = false, liveInputs, activeStates }: {
   core: Pick<EditorCore, 'apply' | 'begin' | 'commit' | 'rollback'>;
   ui: Store<UiState>;
   edit: Edit;
@@ -23,6 +23,9 @@ export function StateMachinePanel({ core, ui, edit, anims, machines, events = NO
   machines: StateMachineInfo[];
   events?: EventInfo[];
   tree?: TreeNode | null;
+  preview?: boolean;
+  liveInputs?: LiveInputs;
+  activeStates?: ReadonlySet<number>;
 }) {
   const machineId = useStore(ui, (s) => s.machine);
   const layerId = useStore(ui, (s) => s.layer);
@@ -87,52 +90,56 @@ export function StateMachinePanel({ core, ui, edit, anims, machines, events = NO
   return (
     <div className={machine ? 'sm-panel has-machine' : 'sm-panel'}>
       <div className="sm-side">
-        <header>
-          <span>State Machines</span>
-          <div className="sm-head-actions">
-            <button aria-label="Add state machine" onClick={addMachine}>+</button>
-            {machine && (
-              <button
-                aria-label={`Delete state machine ${machine.name || `#${machine.id}`}`}
-                onClick={() => edit(() => core.apply([{ op: 'delete', id: machine.id }]))}
-              >×</button>
-            )}
-          </div>
-        </header>
-        {machine && (
-          <>
-            <label className="field">
-              <span>Machine</span>
-              <Select
-                label="State machine"
-                value={String(machine.id)}
-                options={machines.map((m) => [String(m.id), m.name || `Untitled #${m.id}`])}
-                pick={(v) => {
-                  const next = machines.find((m) => m.id === Number(v));
-                  ui.set({ machine: Number(v), layer: next?.layers[0]?.id ?? null, graphSel: null });
-                }}
-              />
-            </label>
-            <label className="field">
-              <span>Name</span>
-              <input
-                ref={nameRef}
-                aria-label="Name"
-                defaultValue={machine.name}
-                onFocus={(e) => {
-                  latched.current = { id: machine.id, name: machine.name };
-                  e.currentTarget.select();
-                }}
-                onKeyDown={onNameKey}
-                onBlur={onNameBlur}
-              />
-            </label>
-            <InputsPanel machine={machine} edit={edit} core={core} ui={ui} />
-          </>
-        )}
-        <EventsPanel events={events} edit={edit} core={core} />
+        <div className="sm-side-static" inert={preview || undefined}>
+          <header>
+            <span>State Machines</span>
+            <div className="sm-head-actions">
+              <button aria-label="Add state machine" onClick={addMachine}>+</button>
+              {machine && (
+                <button
+                  aria-label={`Delete state machine ${machine.name || `#${machine.id}`}`}
+                  onClick={() => edit(() => core.apply([{ op: 'delete', id: machine.id }]))}
+                >×</button>
+              )}
+            </div>
+          </header>
+          {machine && (
+            <>
+              <label className="field">
+                <span>Machine</span>
+                <Select
+                  label="State machine"
+                  value={String(machine.id)}
+                  options={machines.map((m) => [String(m.id), m.name || `Untitled #${m.id}`])}
+                  pick={(v) => {
+                    const next = machines.find((m) => m.id === Number(v));
+                    ui.set({ machine: Number(v), layer: next?.layers[0]?.id ?? null, graphSel: null });
+                  }}
+                />
+              </label>
+              <label className="field">
+                <span>Name</span>
+                <input
+                  ref={nameRef}
+                  aria-label="Name"
+                  defaultValue={machine.name}
+                  onFocus={(e) => {
+                    latched.current = { id: machine.id, name: machine.name };
+                    e.currentTarget.select();
+                  }}
+                  onKeyDown={onNameKey}
+                  onBlur={onNameBlur}
+                />
+              </label>
+            </>
+          )}
+        </div>
+        {machine && <InputsPanel machine={machine} edit={edit} core={core} ui={ui} live={liveInputs} />}
+        <div className="sm-side-static" inert={preview || undefined}>
+          <EventsPanel events={events} edit={edit} core={core} />
+        </div>
       </div>
-      <div className="sm-main">
+      <div className="sm-main" inert={preview || undefined}>
         {!machine ? (
           <div className="sm-empty">
             <span>No state machines yet.</span>
@@ -166,21 +173,24 @@ export function StateMachinePanel({ core, ui, edit, anims, machines, events = NO
                 edit={edit}
                 core={core}
                 live={live}
+                activeStates={activeStates}
               />
             )}
           </>
         )}
       </div>
       {machine && (
-        <ListenersPanel
-          machine={machine}
-          tree={tree}
-          events={events}
-          selection={selection}
-          edit={edit}
-          core={core}
-          ui={ui}
-        />
+        <div className="sm-listeners-wrap" inert={preview || undefined}>
+          <ListenersPanel
+            machine={machine}
+            tree={tree}
+            events={events}
+            selection={selection}
+            edit={edit}
+            core={core}
+            ui={ui}
+          />
+        </div>
       )}
     </div>
   );

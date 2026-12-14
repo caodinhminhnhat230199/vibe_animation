@@ -2,10 +2,11 @@ import { browserHost, decode, DecodeError, Replayer, type Command } from '@vbie/
 import { useEffect, useRef } from 'react';
 import { pause as pausePlayback } from '../app/animate';
 import { editable } from '../app/dom';
+import { pointerKinds } from '../app/preview';
 import { pruneSelection } from '../app/selection';
-import { allowedWhileDragging, keepsPlaying, shortcut, type Action } from '../app/shortcuts';
+import { allowedInPreview, allowedWhileDragging, keepsPlaying, shortcut, type Action } from '../app/shortcuts';
 import type { EditorCore } from '../core/editor-core';
-import type { ArtboardInfo, Pt2 } from '../core/types';
+import type { ArtboardInfo, PointerKind, Pt2 } from '../core/types';
 import type { Store } from '../store/store';
 import type { UiState } from '../store/ui';
 import { HandTool } from '../tools/hand';
@@ -24,21 +25,25 @@ function decodeNow(bytes: Uint8Array): Command[] {
   }
 }
 
-export type Actions = Partial<Record<Action, () => void>>;
+export type Actions = Partial<Record<Action, () => void>> & { exitPreview?: () => void };
 
 /**
  * Canvas filling its cell. Redraws on requestAnimationFrame only; listeners just mark it dirty.
  * While a pointer drag is active only camera shortcuts run; a drag that loses its pointer-up is cancelled.
  * A multi-gesture session (pen) is finished before any non-camera action, on a tool change and on unmount.
  */
-export function Viewport({ core, ui, tool, actions: appActions, onDropFiles }: {
+export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, preview }: {
   core: EditorCore; ui: Store<UiState>; tool: Tool | null; actions?: Actions;
   onDropFiles?: (files: File[], at: Pt2) => void; // the dropped SVG files; `at`: the drop point in artboard units
+  preview?: (kind: PointerKind, p: Pt2) => void;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const toolRef = useRef(tool);
   const actionsRef = useRef(appActions);
   const dropRef = useRef(onDropFiles);
+  const previewRef = useRef(preview);
+  const refreshRef = useRef<() => void>(() => {});
+  const cancelActiveRef = useRef<() => void>(() => {});
   useEffect(() => {
     toolRef.current = tool;
     return () => tool?.finish?.(); // on a tool change (the previous tool) and on unmount: no open session is left
@@ -47,6 +52,11 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles }: {
     actionsRef.current = appActions;
     dropRef.current = onDropFiles;
   }, [appActions, onDropFiles]);
+  useEffect(() => {
+    previewRef.current = preview;
+    if (preview) cancelActiveRef.current();
+    refreshRef.current();
+  }, [preview]);
 
   useEffect(() => {
     const canvas = ref.current;
@@ -71,7 +81,10 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles }: {
     const replayer = new Replayer(browserHost, requestRender);
     core.invalidateDraw(); // draw lists are deltas: the fresh replayer needs every definition first
     const hand = new HandTool(ui);
-    const routed = (): Tool | null => (spaceHeld || ui.get().tool === 'hand' ? hand : toolRef.current);
+    const routed = (): Tool | null => {
+      if (previewRef.current) return spaceHeld ? hand : null;
+      return spaceHeld || ui.get().tool === 'hand' ? hand : toolRef.current;
+    };
     const setCursor = () => {
       canvas.style.cursor = (active ?? routed())?.cursor(last) ?? 'default';
     };
@@ -93,7 +106,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles }: {
       const camera = ui.get().camera;
       renderFrame(ctx, {
         width: view.w, height: view.h, dpr: view.dpr, camera, artboard, cmds, replayer,
-        overlay: (c) => toolRef.current?.overlay?.(c, camera),
+        overlay: previewRef.current ? undefined : (c) => toolRef.current?.overlay?.(c, camera),
       });
     };
 
@@ -129,14 +142,37 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles }: {
       }
     };
     const cancelDrag = () => endDrag((t) => t.cancel());
+    refreshRef.current = () => {
+      setCursor();
+      requestRender();
+    };
+    cancelActiveRef.current = cancelDrag;
     const ac = new AbortController();
     const on = <K extends keyof HTMLElementEventMap>(
       target: HTMLElement | Window, type: K, f: (e: HTMLElementEventMap[K]) => void, passive?: boolean,
     ) => target.addEventListener(type, f as EventListener, { signal: ac.signal, passive });
 
+    const sendPreview = (e: PointerEvent | MouseEvent) => {
+      const fn = previewRef.current;
+      if (!fn) return false;
+      const p = pointer(e);
+      const art = toArtboard(ui.get().camera, [p.x, p.y]);
+      for (const kind of pointerKinds({
+        type: e.type,
+        button: e.button,
+        isPrimary: 'isPrimary' in e ? Boolean(e.isPrimary) : true,
+        pointerType: 'pointerType' in e ? String(e.pointerType) : 'mouse',
+      })) fn(kind, art);
+      return true;
+    };
+
     // A press or an editing key pauses playback first: no edit keys a moving playhead.
     const pause = () => pausePlayback(ui, () => core.animations());
     on(canvas, 'pointerdown', (e) => {
+      if (previewRef.current && !spaceHeld) {
+        sendPreview(e);
+        return;
+      }
       if (e.button !== 0 || !e.isPrimary) return;
       pause();
       if (active) cancelDrag(); // its pointer-up never came
@@ -155,8 +191,17 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles }: {
     on(canvas, 'pointermove', (e) => {
       if (!e.isPrimary) return;
       last = pointer(e);
-      if (active && !last.down) return cancelDrag(); // the button was released where we could not see it
-      const t = active ?? routed();
+      if (active) {
+        if (!last.down) return cancelDrag(); // the button was released where we could not see it
+        try {
+          active.move(last);
+        } finally {
+          after(active);
+        }
+        return;
+      }
+      if (sendPreview(e)) return;
+      const t = routed();
       try {
         t?.move(last);
       } finally {
@@ -166,14 +211,21 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles }: {
     on(canvas, 'pointerup', (e) => {
       if (!e.isPrimary) return;
       last = pointer(e);
+      if (!active && sendPreview(e)) return;
       endDrag((t) => t.up(last));
     });
+    on(canvas, 'pointerleave', (e) => {
+      if (!active) sendPreview(e);
+    });
     // Only for the drag's own pointer: a stale capture loss must not cancel a newer drag.
-    const ownCancel = (e: PointerEvent) => e.pointerId === activePointer && cancelDrag();
+    const ownCancel = (e: PointerEvent) => {
+      if (!active) sendPreview(e);
+      if (e.pointerId === activePointer) cancelDrag();
+    };
     on(canvas, 'pointercancel', ownCancel);
-    on(canvas, 'lostpointercapture', ownCancel); // after pointerup nothing is active: a no-op
+    on(canvas, 'lostpointercapture', (e) => e.pointerId === activePointer && cancelDrag()); // after pointerup nothing is active: a no-op
     on(canvas, 'dblclick', (e) => {
-      if (active) return;
+      if (active || previewRef.current) return;
       const t = routed();
       try {
         t?.dblclick?.(pointer(e));
@@ -188,7 +240,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles }: {
     on(window, 'dragover', swallow);
     on(window, 'drop', swallow);
     on(canvas, 'drop', (e) => {
-      if (!files(e)) return;
+      if (!files(e) || previewRef.current) return;
       const p = pointer(e);
       const svgs = [...(e.dataTransfer?.files ?? [])].filter((f) => /\.svg$/i.test(f.name) || f.type === 'image/svg+xml');
       if (svgs.length > 0) dropRef.current?.(svgs, toArtboard(ui.get().camera, [p.x, p.y]));
@@ -210,10 +262,31 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles }: {
     on(window, 'keydown', (e) => {
       if (editable(e.target)) return;
       if (e.key === 'Enter' && e.target instanceof Element && e.target.closest('button')) return; // the button's own click
+      if (e.code === 'Space' && e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        if (!e.repeat) actionsRef.current?.preview?.();
+        return;
+      }
       if (e.code === 'Space') {
         e.preventDefault();
         spaceHeld = true;
         return setCursor();
+      }
+      if (previewRef.current) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          actionsRef.current?.exitPreview?.();
+          return;
+        }
+        const k = { key: e.key, code: e.code, shift: e.shiftKey, alt: e.altKey, mod: e.metaKey || e.ctrlKey };
+        const action = shortcut(k);
+        if (action) e.preventDefault();
+        const run = action && allowedInPreview(action) ? actions[action] ?? actionsRef.current?.[action] : undefined;
+        if (run) {
+          run();
+          requestRender();
+        }
+        return;
       }
       const k = { key: e.key, code: e.code, shift: e.shiftKey, alt: e.altKey, mod: e.metaKey || e.ctrlKey };
       if (!keepsPlaying(k)) pause(); // e.g. a nudge
@@ -279,6 +352,8 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles }: {
       unsubUi();
       unsubCore();
       active?.cancel();
+      refreshRef.current = () => {};
+      cancelActiveRef.current = () => {};
       replayer.clear();
     };
   }, [core, ui]);

@@ -155,4 +155,36 @@ describe('Viewport', () => {
       button.remove();
     }
   });
+
+  it('preview_forwards_pointers', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as CanvasRenderingContext2D);
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
+    const core = { generation: 0, subscribe: () => () => {}, invalidateDraw: () => {} } as unknown as EditorCore;
+    const ui = createStore<UiState>({ ...initialUi, camera: { x: 10, y: 20, zoom: 2 }, preview: true });
+    const tool = { ...fake(), down: vi.fn() };
+    const togglePreview = vi.fn();
+    const del = vi.fn();
+    const onPointer = vi.fn();
+    const view = render(
+      <Viewport
+        core={core}
+        ui={ui}
+        tool={tool}
+        actions={{ preview: togglePreview, delete: del }}
+        preview={onPointer}
+      />,
+    );
+    const canvas = view.container.querySelector('canvas') as HTMLCanvasElement;
+    const down = new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 30, clientY: 40 });
+    Object.defineProperties(down, { isPrimary: { value: true }, pointerType: { value: 'mouse' } });
+    canvas.dispatchEvent(down);
+    expect(onPointer).toHaveBeenCalledWith(0, [10, 10]);
+    expect(tool.down).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(window, { key: ' ', code: 'Space', shiftKey: true });
+    expect(togglePreview).toHaveBeenCalledOnce();
+    fireEvent.keyDown(window, { key: 'Backspace', code: 'Backspace' });
+    expect(del).not.toHaveBeenCalled();
+  });
 });

@@ -20,10 +20,11 @@ interface Band { x1: number; y1: number; x2: number; y2: number }
 const z = (n: number) => (n === 0 ? 0 : n);
 const viewTransform = (v: Camera) => `translate(${z(v.x)} ${z(v.y)}) scale(${v.zoom})`;
 
-export function StateGraph({ layer, nodes, edges, anims, inputs, ui, edit, core, live }: {
+export function StateGraph({ layer, nodes, edges, anims, inputs, ui, edit, core, live, activeStates }: {
   layer: LayerInfo; nodes: GraphNode[]; edges: GraphEdge[];
   anims: AnimationInfo[]; inputs: InputInfo[];
   ui: Store<UiState>; edit: Edit; core: Pick<EditorCore, 'apply'>; live: LiveEdit;
+  activeStates?: ReadonlySet<number>;
 }) {
   const graphSel = useStore(ui, (s) => s.graphSel);
   const [view, setView] = useState<Camera>({ x: 0, y: 0, zoom: 1 });
@@ -313,7 +314,12 @@ export function StateGraph({ layer, nodes, edges, anims, inputs, ui, edit, core,
           {band && <line className="sm-band" x1={band.x1} y1={band.y1} x2={band.x2} y2={band.y2} markerEnd="url(#sm-arrow)" />}
           {nodes.map((node) => {
             const selected = graphSel?.kind === 'state' && graphSel.id === node.id;
-            const cls = ['sm-node', node.fixed ? 'fixed' : '', selected ? 'selected' : ''].filter(Boolean).join(' ');
+            const cls = [
+              'sm-node',
+              node.fixed ? 'fixed' : '',
+              selected ? 'selected' : '',
+              activeStates?.has(node.id) ? 'active' : '',
+            ].filter(Boolean).join(' ');
             return (
               <g
                 key={node.id}

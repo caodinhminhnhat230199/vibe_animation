@@ -22,6 +22,7 @@ import { editable } from './dom';
 import { makeEdit, structuralActions } from './edit';
 import { pruneMachine } from './machine';
 import { startPlayback } from './playback';
+import { usePreviewController } from './preview';
 import { pruneSelection, topmost, watchEditing } from './selection';
 import { Toast } from './Toast';
 import { Toolbar, type FileActions } from './Toolbar';
@@ -99,25 +100,6 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   // The pose follows the UI (Call 8). Every core notification first prunes the UI against the document, in the
   // same call stack: the core drops a pose whose animation went away (undo, open), and no later UI change may set
   // it back. setPose is a no-op when equal, so the nested notifications settle.
-  useEffect(() => {
-    const sync = () => core.setPose(poseOf(ui.get()));
-    const unsubUi = ui.subscribe(sync);
-    const unsubCore = core.subscribe(() => {
-      // ponytail: one animations query per notification (each playback frame); cache per revision if it shows.
-      pruneAnimation(ui, core.animations());
-      pruneMachine(ui, core.stateMachines());
-      sync();
-    });
-    pruneAnimation(ui, core.animations());
-    pruneMachine(ui, core.stateMachines());
-    sync();
-    return () => {
-      unsubUi();
-      unsubCore();
-    };
-  }, [core, ui]);
-  const selected = useMemo(() => () => core.animations().find((a) => a.id === ui.get().animation), [core, ui]);
-  useEffect(() => (playing ? startPlayback(ui, selected) : undefined), [ui, playing, selected]);
   // Any press anywhere pauses first, in the capture phase: a field scrub latches its start value at the paused frame.
   useEffect(() => {
     const ac = new AbortController();
@@ -142,6 +124,29 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   const edit = useMemo(() => makeEdit(ui, () => tools[ui.get().tool]?.finish?.(), () => core.animations()), [core, ui, tools]);
   // Errors outside `edit` (a clipboard or drop handler) go to the status line: nothing throws out of an event handler.
   const report = useMemo(() => (e: unknown) => ui.set({ status: e instanceof Error ? e.message : String(e) }), [ui]);
+  const { preview, exitPreview, togglePreview, liveInputs, activeStates, onPreviewPointer } = usePreviewController(
+    core, ui, edit, report, revision,
+  );
+  useEffect(() => {
+    const sync = () => { if (!ui.get().preview) core.setPose(poseOf(ui.get())); };
+    const unsubUi = ui.subscribe(sync);
+    const unsubCore = core.subscribe(() => {
+      if (ui.get().preview && !core.playing) return exitPreview('Preview stopped');
+      // ponytail: one animations query per notification (each playback frame); cache per revision if it shows.
+      pruneAnimation(ui, core.animations());
+      pruneMachine(ui, core.stateMachines());
+      sync();
+    });
+    pruneAnimation(ui, core.animations());
+    pruneMachine(ui, core.stateMachines());
+    sync();
+    return () => {
+      unsubUi();
+      unsubCore();
+    };
+  }, [core, ui, exitPreview]);
+  const selected = useMemo(() => () => core.animations().find((a) => a.id === ui.get().animation), [core, ui]);
+  useEffect(() => (playing ? startPlayback(ui, selected) : undefined), [ui, playing, selected]);
   const toastTimer = useRef(0);
   useEffect(() => () => clearTimeout(toastTimer.current), []);
   const toast = useMemo(() => (text: string) => {
@@ -222,6 +227,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   const actions = useMemo<Actions>(() => {
     // An open LiveEdit (a key drag, a field scrub) is committed first: undo inside its transaction would fail.
     const history = (step: () => boolean) => () => {
+      if (ui.get().preview) return;
       try {
         commitOpen();
         step();
@@ -258,7 +264,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   useEffect(() => {
     const ac = new AbortController();
     window.addEventListener('copy', (e) => {
-      if (editable(e.target) || !e.clipboardData) return;
+      if (ui.get().preview || editable(e.target) || !e.clipboardData) return;
       try {
         edit(() => {
           pruneSelection(ui, core); // an undo may have removed some
@@ -272,7 +278,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
       }
     }, { signal: ac.signal });
     window.addEventListener('paste', (e) => {
-      if (editable(e.target) || !e.clipboardData) return;
+      if (ui.get().preview || editable(e.target) || !e.clipboardData) return;
       const clip = readClip(e.clipboardData.getData('text/plain'));
       if (!clip) return; // not ours: ignored
       e.preventDefault();
@@ -307,10 +313,12 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
     return ok ? { machine, layer, sel: graphSel } : null;
   }, [mode, tab, machines, machineId, layerId, graphSel]);
 
+  const showBottom = mode === 'animate' || preview;
+
   return (
-    <div className={mode === 'animate' ? 'app animate' : 'app'}>
-      <Toolbar ui={ui} files={files} onMode={onMode} />
-      <div className="layers">
+    <div className={showBottom ? 'app animate' : 'app'}>
+      <Toolbar ui={ui} files={files} onMode={onMode} hasMachines={machines.length > 0} onPreview={togglePreview} />
+      <div className="layers" inert={preview || undefined}>
         <LayersPanel
           key={core.generation} // a new document starts fully expanded
           tree={tree}
@@ -322,17 +330,38 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
       </div>
       <div
         className={mode === 'animate' ? 'canvas animate' : 'canvas'}
-        onPointerDownCapture={() => ui.get().graphSel && ui.set({ graphSel: null })}
+        onPointerDownCapture={() => !ui.get().preview && ui.get().graphSel && ui.set({ graphSel: null })}
       >
-        <Viewport core={core} ui={ui} tool={tool === 'select' && editing !== null ? vertex : tools[tool] ?? null} actions={actions} onDropFiles={drop} />
+        <Viewport
+          core={core}
+          ui={ui}
+          tool={tool === 'select' && editing !== null ? vertex : tools[tool] ?? null}
+          actions={{ ...actions, preview: togglePreview, exitPreview: () => exitPreview() }}
+          onDropFiles={drop}
+          preview={preview ? onPreviewPointer : undefined}
+        />
         <Toast ui={ui} />
       </div>
-      <div className="design">
+      <div className="design" inert={preview || undefined}>
         {smCtx
           ? <SmInspector core={core} machine={smCtx.machine} layer={smCtx.layer} sel={smCtx.sel} anims={anims} events={events} edit={edit} />
           : <DesignPanel core={core} selection={live} revision={revision} edit={edit} keys={keys} />}
       </div>
-      {mode === 'animate' && <BottomPanel core={core} ui={ui} edit={edit} anims={anims} machines={machines} nodes={nodes} events={events} tree={tree} />}
+      {showBottom && (
+        <BottomPanel
+          core={core}
+          ui={ui}
+          edit={edit}
+          anims={anims}
+          machines={machines}
+          nodes={nodes}
+          events={events}
+          tree={tree}
+          preview={preview}
+          liveInputs={liveInputs}
+          activeStates={activeStates}
+        />
+      )}
     </div>
   );
 }

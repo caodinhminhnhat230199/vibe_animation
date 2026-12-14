@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeEdit, structuralActions } from '../src/app/edit';
 import { EditorCore } from '../src/core/editor-core';
 import { LiveEdit } from '../src/core/live';
@@ -117,5 +117,16 @@ describe.skipIf(!built && !process.env.CI)('app edits', () => {
       ran = true;
     });
     expect([ran, ui.get().playing]).toEqual([true, false]);
+  });
+
+  it('edit_is_refused_in_preview', () => {
+    const ui = createStore<UiState>({ ...initialUi, preview: true });
+    const finish = vi.fn();
+    const edit = makeEdit(ui, finish);
+    const run = vi.fn();
+    edit(run);
+    expect(run).not.toHaveBeenCalled();
+    expect(finish).not.toHaveBeenCalled();
+    expect(ui.get().status).toBe('Leave Preview to edit');
   });
 });

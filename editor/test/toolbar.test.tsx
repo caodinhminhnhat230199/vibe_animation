@@ -53,4 +53,24 @@ describe('Toolbar', () => {
     act(() => ui.set({ mode: 'animate' }));
     expect([design.getAttribute('aria-pressed'), animate.getAttribute('aria-pressed')]).toEqual(['false', 'true']);
   });
+
+  it('preview_button', () => {
+    const ui = createStore(initialUi);
+    const onPreview = vi.fn();
+    const view = render(<Toolbar ui={ui} files={files} onMode={() => {}} hasMachines={false} onPreview={onPreview} />);
+    const btn = screen.getByRole('button', { name: 'Preview' }) as HTMLButtonElement;
+    expect(btn.disabled).toBe(true);
+    expect(btn.title).toBe('Preview (⇧Space)');
+    expect(btn.getAttribute('aria-pressed')).toBe('false');
+
+    view.rerender(<Toolbar ui={ui} files={files} onMode={() => {}} hasMachines onPreview={onPreview} />);
+    expect(btn.disabled).toBe(false);
+    btn.focus();
+    fireEvent.click(btn);
+    expect(onPreview).toHaveBeenCalledOnce();
+    expect(document.activeElement).not.toBe(btn);
+
+    act(() => ui.set({ preview: true }));
+    expect(btn.getAttribute('aria-pressed')).toBe('true');
+  });
 });

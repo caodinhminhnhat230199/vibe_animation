@@ -35,33 +35,50 @@ function ModeSwitch({ ui, onMode }: { ui: Store<UiState>; onMode: (mode: Mode) =
   );
 }
 
-export function Toolbar({ ui, files, onMode }: { ui: Store<UiState>; files: FileActions; onMode: (mode: Mode) => void }) {
+export function Toolbar({ ui, files, onMode, hasMachines = false, onPreview }: {
+  ui: Store<UiState>; files: FileActions; onMode: (mode: Mode) => void; hasMachines?: boolean; onPreview?: () => void;
+}) {
   const tool = useStore(ui, (s) => s.tool);
   const fileName = useStore(ui, (s) => s.fileName);
   const status = useStore(ui, (s) => s.status);
+  const preview = useStore(ui, (s) => s.preview);
   const shape = tool === 'polygon' || tool === 'star';
   return (
     <div className="toolbar">
-      {SHAPES.map((b) => <ToolButton key={b.name} ui={ui} tool={tool} b={b} />)}
-      {/* No key, as in Figma. Another tool shows Polygon through a hidden option, so picking Polygon is still a change. */}
-      <select aria-label="Polygon or star" className={shape ? 'active' : undefined}
-        value={shape ? tool : ''} onChange={(e) => {
-          ui.set({ tool: e.target.value as ToolName });
-          e.currentTarget.blur(); // keys go back to the canvas: shortcuts ignore a focused select
-        }}>
-        <option value="" hidden>⬠ Polygon</option>
-        <option value="polygon">⬠ Polygon</option>
-        <option value="star">☆ Star</option>
-      </select>
-      <ToolButton ui={ui} tool={tool} b={PEN} />
-      <ToolButton ui={ui} tool={tool} b={HAND} />
-      <ModeSwitch ui={ui} onMode={onMode} />
+      <div className="toolbar-group" inert={preview || undefined}>
+        {SHAPES.map((b) => <ToolButton key={b.name} ui={ui} tool={tool} b={b} />)}
+        {/* No key, as in Figma. Another tool shows Polygon through a hidden option, so picking Polygon is still a change. */}
+        <select aria-label="Polygon or star" className={shape ? 'active' : undefined}
+          value={shape ? tool : ''} onChange={(e) => {
+            ui.set({ tool: e.target.value as ToolName });
+            e.currentTarget.blur(); // keys go back to the canvas: shortcuts ignore a focused select
+          }}>
+          <option value="" hidden>⬠ Polygon</option>
+          <option value="polygon">⬠ Polygon</option>
+          <option value="star">☆ Star</option>
+        </select>
+        <ToolButton ui={ui} tool={tool} b={PEN} />
+        <ToolButton ui={ui} tool={tool} b={HAND} />
+        <ModeSwitch ui={ui} onMode={onMode} />
+      </div>
+      <button
+        type="button"
+        aria-pressed={preview}
+        title="Preview (⇧Space)"
+        disabled={!hasMachines && !preview}
+        onClick={(e) => {
+          e.currentTarget.blur();
+          onPreview?.();
+        }}
+      >Preview</button>
       <span className="file-name">{displayName(fileName)}</span>
       <span className="status">{status}</span>
-      <button title="Open (⌘O)" onClick={files.open}>Open</button>
-      <button title="Save (⌘S)" onClick={files.save}>Save</button>
-      <button title="Export .vbie (⇧⌘E)" onClick={files.export}>Export</button>
-      <button title="Import SVG (⇧⌘K)" onClick={files.importSvg}>Import SVG</button>
+      <div className="toolbar-group" inert={preview || undefined}>
+        <button title="Open (⌘O)" onClick={files.open}>Open</button>
+        <button title="Save (⌘S)" onClick={files.save}>Save</button>
+        <button title="Export .vbie (⇧⌘E)" onClick={files.export}>Export</button>
+        <button title="Import SVG (⇧⌘K)" onClick={files.importSvg}>Import SVG</button>
+      </div>
     </div>
   );
 }

@@ -36,6 +36,7 @@ src/
 - `ui.editing` (path edit mode) is kept valid in one place: `watchEditing` and `pruneSelection` (`app/selection.ts`).
 - Selects and the color swatch blur after a change, so the next letter key reaches the shortcuts. Typed drafts (NumberField, hex) latch their target on focus: a blur commit goes to what the field showed.
 - A tool's `key()` runs before the shortcuts. Shortcuts, Space panning and the clipboard handlers ignore editable targets (`editable`, `app/dom.ts`).
+- Preview mode (`app/preview.ts`, Call 12): `⇧Space` (handled before plain `Space` panning) or Toolbar `Preview` enters/leaves Preview (`Esc` exits). Entering finishes active tools/LiveEdits via `edit(() => {})`, snapshots `{ tool, selection, editing, mode, tab }`, clears `editing`, and starts `core.playStart`. While `ui.preview` is true: `makeEdit` rejects all document changes (`Leave Preview to edit`), `App` ignores undo/redo/copy/paste and applies native `inert` to layers/design/graph/listeners/events/tabs, `Viewport` hides tool/selection overlays and forwards canvas pointer events (`pointerKinds`) in artboard coordinates while allowing only `allowedInPreview` shortcuts (camera + `preview`) and Space panning, and leaving stops the session, calls `core.invalidateDraw()`, and restores the snapshot + prunes selection/machines.
 
 ## Modes, pose and playback
 

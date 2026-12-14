@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allowedWhileDragging, shortcut, type Action } from '../src/app/shortcuts';
+import { allowedInPreview, allowedWhileDragging, keepsPlaying, shortcut, type Action } from '../src/app/shortcuts';
 
 const k = (key: string, code: string, mods: { shift?: boolean; alt?: boolean; mod?: boolean } = {}) =>
   ({ key, code, shift: false, alt: false, mod: false, ...mods });
@@ -44,12 +44,14 @@ describe('shortcut', () => {
       [k('v', 'Period'), 'toolSelect'], // Dvorak V sits on the Period key: the letter wins
       [k('ArrowLeft', 'ArrowLeft'), null], // the tool nudges
       [k('ArrowRight', 'ArrowRight'), null],
+      [k(' ', 'Space', { shift: true }), 'preview'],
+      [k(' ', 'Space'), null],
     ];
     for (const [input, action] of rows) expect([input, shortcut(input)]).toEqual([input, action]);
   });
 
   it('only_camera_actions_run_while_dragging', () => {
-    const all: Action[] = ['undo', 'redo', 'zoomFit', 'zoom100', 'zoomSelection', 'toolSelect', 'toolHand', 'toolRect', 'toolEllipse', 'toolPen', 'open', 'save', 'export', 'group', 'ungroup', 'duplicate', 'delete', 'importSvg', 'play', 'prevFrame', 'nextFrame'];
+    const all: Action[] = ['undo', 'redo', 'zoomFit', 'zoom100', 'zoomSelection', 'toolSelect', 'toolHand', 'toolRect', 'toolEllipse', 'toolPen', 'open', 'save', 'export', 'group', 'ungroup', 'duplicate', 'delete', 'importSvg', 'play', 'prevFrame', 'nextFrame', 'preview'];
     expect(all.filter(allowedWhileDragging)).toEqual(['zoomFit', 'zoom100', 'zoomSelection']);
   });
 
@@ -57,5 +59,17 @@ describe('shortcut', () => {
     expect(allowedWhileDragging('play')).toBe(false);
     expect(allowedWhileDragging('prevFrame')).toBe(false);
     expect(allowedWhileDragging('nextFrame')).toBe(false);
+  });
+
+  it('preview_allows_only_camera_and_preview', () => {
+    expect(allowedInPreview('zoomFit')).toBe(true);
+    expect(allowedInPreview('zoom100')).toBe(true);
+    expect(allowedInPreview('zoomSelection')).toBe(true);
+    expect(allowedInPreview('preview')).toBe(true);
+    expect(allowedInPreview('undo')).toBe(false);
+    expect(allowedInPreview('delete')).toBe(false);
+    expect(allowedInPreview('play')).toBe(false);
+    expect(allowedInPreview('toolRect')).toBe(false);
+    expect(keepsPlaying(k(' ', 'Space', { shift: true }))).toBe(true);
   });
 });

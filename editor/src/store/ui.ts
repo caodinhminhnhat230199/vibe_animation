@@ -1,3 +1,5 @@
+import type { PlayEvent } from '../core/types';
+
 export interface Camera { x: number; y: number; zoom: number }
 export type ToolName = 'select' | 'hand' | 'rect' | 'ellipse' | 'polygon' | 'star' | 'pen';
 export type Mode = 'design' | 'animate';
@@ -15,10 +17,13 @@ export interface UiState { tool: ToolName; selection: number[]; camera: Camera; 
   machine: number | null;
   layer: number | null;
   graphSel: GraphSel;
+  preview: boolean;
+  log: PlayEvent[];
 }
 
 export const initialUi: UiState = {
   tool: 'select', selection: [], camera: { x: 0, y: 0, zoom: 1 }, fileName: 'Untitled', status: '', editing: null, toast: '',
   mode: 'design', animation: null, time: 0, playing: false, keys: [],
   tab: 'timeline', machine: null, layer: null, graphSel: null,
+  preview: false, log: [],
 };

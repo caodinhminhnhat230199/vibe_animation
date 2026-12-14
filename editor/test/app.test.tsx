@@ -1,15 +1,16 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/app/App';
+import { stepPreview } from '../src/app/preview';
 import { EditorCore } from '../src/core/editor-core';
 import { LiveEdit } from '../src/core/live';
 import { EditorError, treeIds, type TreeNode } from '../src/core/types';
 import { FileTooLarge } from '../src/io/files';
 import { createStore } from '../src/store/store';
-import { initialUi } from '../src/store/ui';
+import { initialUi, type UiState } from '../src/store/ui';
 
 // jsdom's URL rejects file: paths for fs, so paths are joined instead.
 const bounce = new Uint8Array(readFileSync(join(import.meta.dirname, '../../fixtures/bounce.vbie.json')));
@@ -326,5 +327,51 @@ describe.skipIf(!built && !process.env.CI)('App state machine inspector', () => 
     expect(layer.states.some((s) => s.id === 65)).toBe(true);
     const trIds = new Set(layer.transitions.map((t) => t.id));
     for (const id of [70, 71, 73, 80, 84]) expect(trIds.has(id)).toBe(true);
+  });
+
+  it('preview_blocks_edits_and_restores', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as CanvasRenderingContext2D);
+    core = await EditorCore.create(readFileSync(wasmUrl));
+    core.open(button);
+    const ui = createStore<UiState>({ ...initialUi, tool: 'rect', selection: [2] });
+    const view = render(<App core={core} ui={ui} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    expect(ui.get().preview).toBe(true);
+    expect(core.playing).toBe(true);
+    expect(screen.getByRole('tab', { name: 'State Machine' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByLabelText('Live hover')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Fire success' })).toBeTruthy();
+    expect(view.container.querySelector('.layers')!.hasAttribute('inert')).toBe(true);
+
+    const beforeJson = JSON.stringify(core.stateMachines());
+    const beforeUndo = core.canUndo;
+    fireEvent.keyDown(window, { key: 'z', code: 'KeyZ', metaKey: true });
+    fireEvent.keyDown(window, { key: 'Backspace', code: 'Backspace' });
+    const nameInput = screen.getByLabelText('Name') as HTMLInputElement;
+    nameInput.focus();
+    fireEvent.change(nameInput, { target: { value: 'Hacked' } });
+    fireEvent.blur(nameInput);
+
+    expect(JSON.stringify(core.stateMachines())).toBe(beforeJson);
+    expect(core.canUndo).toBe(beforeUndo);
+    expect(ui.get().status).toBe('Leave Preview to edit');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fire success' }));
+    act(() => {
+      stepPreview(core!, ui, 0.2);
+      stepPreview(core!, ui, 0.25);
+    });
+    expect(view.container.querySelector('.sm-log')!.textContent).toContain('success done');
+
+    fireEvent.keyDown(window, { key: 'Escape', code: 'Escape' });
+    expect(ui.get().preview).toBe(false);
+    expect(core.playing).toBe(false);
+    expect(ui.get().tool).toBe('rect');
+    expect(ui.get().selection).toEqual([2]);
+    expect(ui.get().mode).toBe('design');
+    expect(ui.get().tab).toBe('timeline');
   });
 });

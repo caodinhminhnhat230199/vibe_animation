@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import type { Edit } from '../app/edit';
 import type { EditorCore } from '../core/editor-core';
 import { LiveEdit } from '../core/live';
-import type { InputInfo, InputType, StateMachineInfo } from '../core/types';
+import type { InputInfo, InputType, LiveInput, PlayEvent, StateMachineInfo } from '../core/types';
 import type { Store } from '../store/store';
 import type { UiState } from '../store/ui';
 import { NumberField } from './NumberField';
@@ -14,11 +14,21 @@ const KINDS: [InputType, string][] = [
   ['trigger', 'Trigger'],
 ];
 
-export function InputsPanel({ machine, edit, core, ui }: {
+export interface LiveInputs {
+  inputs: LiveInput[];
+  log: PlayEvent[];
+  setBool(name: string, v: boolean): void;
+  setNumber(name: string, v: number): void;
+  fireTrigger(name: string): void;
+  clearLog(): void;
+}
+
+export function InputsPanel({ machine, edit, core, ui, live: livePlay }: {
   machine: StateMachineInfo;
   edit: Edit;
   core: Pick<EditorCore, 'apply' | 'begin' | 'commit' | 'rollback'>;
   ui: Store<UiState>;
+  live?: LiveInputs;
 }) {
   const [renaming, setRenaming] = useState<number | null>(null);
   const live = useMemo(() => new LiveEdit(core), [core]);
@@ -40,6 +50,62 @@ export function InputsPanel({ machine, edit, core, ui }: {
     }
     edit(() => core.apply([{ op: 'set', id: inp.id, key: 'name', value: name }]));
   };
+
+  if (livePlay) {
+    return (
+      <>
+        <div className="sm-list">
+          <div className="sm-list-head"><span>Inputs</span></div>
+          {livePlay.inputs.map((inp) => (
+            <div key={inp.name} className="sm-live-row">
+              {inp.type === 'bool' && (
+                <label className="sm-check">
+                  <input
+                    type="checkbox"
+                    aria-label={`Live ${inp.name}`}
+                    checked={Boolean(inp.value)}
+                    onChange={(e) => livePlay.setBool(inp.name, e.currentTarget.checked)}
+                  />
+                  <span>{inp.name}</span>
+                </label>
+              )}
+              {inp.type === 'number' && (() => {
+                const v = typeof inp.value === 'number' ? inp.value : 0;
+                return (
+                  <label className="field">
+                    <span>{inp.name}</span>
+                    <input
+                      type="range"
+                      aria-label={`Live ${inp.name}`}
+                      min={Math.min(0, v)}
+                      max={Math.max(100, v)}
+                      step={0.01}
+                      value={v}
+                      onChange={(e) => livePlay.setNumber(inp.name, Number(e.currentTarget.value))}
+                    />
+                  </label>
+                );
+              })()}
+              {inp.type === 'trigger' && (
+                <button type="button" onClick={() => livePlay.fireTrigger(inp.name)}>{`Fire ${inp.name}`}</button>
+              )}
+            </div>
+          ))}
+        </div>
+        <div className="sm-list">
+          <div className="sm-list-head">
+            <span>Event log</span>
+            <button type="button" onClick={livePlay.clearLog}>Clear</button>
+          </div>
+          <div className="sm-log" role="log" aria-label="Event log">
+            {livePlay.log.map((ev, i) => (
+              <div key={i} className="sm-log-item">{ev.payload ? `${ev.name} ${ev.payload}` : ev.name}</div>
+            ))}
+          </div>
+        </div>
+      </>
+    );
+  }
 
   return (
     <div className="sm-list">

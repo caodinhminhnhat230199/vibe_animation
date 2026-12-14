@@ -18,6 +18,10 @@ export type Edit = (run: () => void, own?: LiveEdit) => void;
  */
 export function makeEdit(ui: Store<UiState>, finish: () => void, anims?: () => AnimationInfo[]): Edit {
   return (run, own) => {
+    if (ui.get().preview) {
+      ui.set({ status: 'Leave Preview to edit' });
+      return;
+    }
     pause(ui, anims);
     finish();
     commitOpen(own);
