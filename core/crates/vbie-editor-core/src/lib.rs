@@ -25,6 +25,7 @@ mod resolve;
 mod schema;
 mod size;
 mod sm_edit;
+mod sm_link;
 mod sm_query;
 mod structure;
 mod summary;

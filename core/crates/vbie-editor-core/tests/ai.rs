@@ -200,6 +200,9 @@ fn command_schema_covers_every_command() {
         "addListener",
         "addListenerAction",
         "addEvent",
+        "addTransition",
+        "addCondition",
+        "addEventKey",
         "keyed",
     ];
     assert_eq!(ops, want.iter().map(|s| s.to_string()).collect());

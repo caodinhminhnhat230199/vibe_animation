@@ -68,6 +68,10 @@ pub(crate) fn is_keyframe(o: &Object) -> bool {
     matches!(o.type_key, types::KEYFRAME | types::KEYFRAME_COLOR)
 }
 
+pub(crate) fn is_event_key(o: &Object) -> bool {
+    o.type_key == types::EVENT_KEY
+}
+
 /// The keyframe's interpolation, every parameter filled with its default.
 pub(crate) fn interpolation_of(doc: &EditDocument, keyframe: &Object) -> Interpolation {
     let Some(i) = keyframe.reference(props::INTERP).and_then(|i| doc.get(i)) else {
@@ -306,7 +310,8 @@ pub(crate) fn set_keyframe(
 pub(crate) fn delete_keyframe(doc: &EditDocument, ids: &[u32]) -> Result<Expansion, EditError> {
     let (mut keys, mut gone) = (Vec::new(), HashSet::new());
     for &id in ids {
-        if !is_keyframe(existing(doc, id)?) {
+        let o = existing(doc, id)?;
+        if !is_keyframe(o) && !is_event_key(o) {
             return Err(EditError::NotKeyframe(id));
         }
         if gone.insert(id) {
@@ -314,8 +319,16 @@ pub(crate) fn delete_keyframe(doc: &EditDocument, ids: &[u32]) -> Result<Expansi
         }
     }
     let mut parents: Vec<u32> = Vec::new();
-    for p in keys.iter().filter_map(|&k| doc.get(k)?.parent_id()) {
-        if !parents.contains(&p) && doc.children(Some(p)).iter().all(|c| gone.contains(c)) {
+    for p in keys.iter().filter_map(|&k| {
+        let o = doc.get(k)?;
+        is_keyframe(o).then(|| o.parent_id()).flatten()
+    }) {
+        if doc
+            .get(p)
+            .is_some_and(|o| o.type_key == types::KEYED_PROPERTY)
+            && !parents.contains(&p)
+            && doc.children(Some(p)).iter().all(|c| gone.contains(c))
+        {
             parents.push(p);
         }
     }

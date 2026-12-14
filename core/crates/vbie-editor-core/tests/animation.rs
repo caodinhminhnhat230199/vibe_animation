@@ -107,7 +107,8 @@ fn animations_query_lists_properties_and_keys() {
                 {"id": 10, "time": 1, "value": 160, "interpolation": linear}]},
             {"id": 11, "objectId": 2, "nodeId": 2, "objectType": "Shape", "key": "rotation", "keyframes": [
                 {"id": 12, "time": 0, "value": 0, "interpolation": linear},
-                {"id": 13, "time": 1, "value": std::f64::consts::PI, "interpolation": linear}]}]
+                {"id": 13, "time": 1, "value": std::f64::consts::PI, "interpolation": linear}]}],
+        "events": []
     }]);
     let got = animations(&mut open("bounce"));
     assert_same(&got, &want);

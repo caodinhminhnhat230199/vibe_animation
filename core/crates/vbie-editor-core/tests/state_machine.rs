@@ -4,6 +4,8 @@
 
 #[path = "state_machine/edit.rs"]
 mod edit;
+#[path = "state_machine/link.rs"]
+mod link;
 
 use serde_json::{Value, json};
 use vbie_editor_core::{EditError, Editor, parse_commands, parse_query};

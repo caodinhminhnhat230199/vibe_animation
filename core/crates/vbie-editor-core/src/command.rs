@@ -209,6 +209,38 @@ pub enum Command {
         #[serde(default)]
         payload: Option<String>,
     },
+    /// Adds a StateTransition from `fromId` to `toId` in the same layer.
+    AddTransition {
+        #[serde(rename = "fromId")]
+        from_id: u32,
+        #[serde(rename = "toId")]
+        to_id: u32,
+        #[serde(default)]
+        duration: Option<f32>,
+        #[serde(rename = "exitTime", default)]
+        exit_time: Option<f32>,
+        #[serde(default)]
+        interruptible: Option<bool>,
+    },
+    /// Adds a condition to a StateTransition using an input of the same StateMachine.
+    AddCondition {
+        #[serde(rename = "transitionId")]
+        transition_id: u32,
+        #[serde(rename = "inputId")]
+        input_id: u32,
+        #[serde(default)]
+        operator: Option<String>,
+        #[serde(default)]
+        value: Option<f32>,
+    },
+    /// Keys an Event on an Animation at `time` seconds, reusing an existing key within 1e-4 s.
+    AddEventKey {
+        #[serde(rename = "animationId")]
+        animation_id: u32,
+        #[serde(rename = "eventId")]
+        event_id: u32,
+        time: f32,
+    },
     /// Applies `commands` at `time` seconds of the animation: a `set` of an animatable
     /// property, and the values `transform` and `setSize` write, become keyframes; every
     /// other command applies as usual. `commands` cannot nest another `keyed`.

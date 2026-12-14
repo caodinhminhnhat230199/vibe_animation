@@ -6,18 +6,23 @@ use crate::compound::Expansion;
 use crate::doc::float_or_default as float;
 use crate::keyframe::{
     Interpolation, clamp_time, create, delete_all, delete_keyframe, finite, freed_interpolators,
-    is_keyframe, same_time,
+    is_event_key, is_keyframe, same_time,
 };
 use crate::resolve::existing;
 use crate::{EditDocument, EditError};
 use serde_json::{Map, Value as Json, json};
+use vbie_format::Object;
 use vbie_schema::{props, types};
 
-/// `ids` without repeats, in order; `notKeyframe` for any other object.
-fn keyframes(doc: &EditDocument, ids: &[u32]) -> Result<Vec<u32>, EditError> {
+/// `ids` without repeats, in order; `notKeyframe` for any object not matching `ok`.
+fn checked_ids(
+    doc: &EditDocument,
+    ids: &[u32],
+    ok: fn(&Object) -> bool,
+) -> Result<Vec<u32>, EditError> {
     let mut out = Vec::new();
     for &id in ids {
-        if !is_keyframe(existing(doc, id)?) {
+        if !ok(existing(doc, id)?) {
             return Err(EditError::NotKeyframe(id));
         }
         if !out.contains(&id) {
@@ -27,8 +32,9 @@ fn keyframes(doc: &EditDocument, ids: &[u32]) -> Result<Vec<u32>, EditError> {
     Ok(out)
 }
 
-/// Each key's time becomes `clamp(t + delta, 0, duration)`. A key of the same property at
-/// a destination is replaced: an unmoved one, or a moved one earlier in file order.
+/// Each key's time becomes `clamp(t + delta, 0, duration)`. A property key at a
+/// destination is replaced: an unmoved one, or a moved one earlier in file order.
+/// EventKeys never replace or get replaced by another key.
 // ponytail: O(objects × moved) scans; index by KeyedProperty if key counts reach thousands
 pub(crate) fn move_keyframe(
     doc: &EditDocument,
@@ -36,10 +42,10 @@ pub(crate) fn move_keyframe(
     delta: f32,
 ) -> Result<Expansion, EditError> {
     finite("delta", delta)?;
-    let moved = keyframes(doc, ids)?;
+    let moved = checked_ids(doc, ids, |o| is_keyframe(o) || is_event_key(o))?;
     let objects = &doc.document().objects;
-    // (id, KeyedProperty, destination) in file order.
-    let dest: Vec<(u32, Option<u32>, f32)> = objects
+    // (id, parent, destination, is_event) in file order.
+    let dest: Vec<(u32, Option<u32>, f32, bool)> = objects
         .iter()
         .filter(|o| moved.contains(&o.id()))
         .map(|o| {
@@ -49,14 +55,15 @@ pub(crate) fn move_keyframe(
             // to 0 as if its duration were 0; reject it instead if such files show up.
             let duration = animation.map_or(0.0, |a| float(a, props::DURATION));
             let to = clamp_time(duration, float(o, props::TIME) + delta);
-            (o.id(), o.parent_id(), to)
+            (o.id(), o.parent_id(), to, is_event_key(o))
         })
         .collect();
     let mut doomed = Vec::new();
-    for (i, &(id, kp, to)) in dest.iter().enumerate() {
-        if dest[i + 1..]
-            .iter()
-            .any(|&(_, k, t)| k == kp && same_time(t, to))
+    for (i, &(id, kp, to, is_ev)) in dest.iter().enumerate() {
+        if !is_ev
+            && dest[i + 1..]
+                .iter()
+                .any(|&(_, k, t, ev2)| !ev2 && k == kp && same_time(t, to))
         {
             doomed.push(id);
         }
@@ -68,7 +75,7 @@ pub(crate) fn move_keyframe(
         let t = float(o, props::TIME);
         if dest
             .iter()
-            .any(|&(_, k, to)| k == o.parent_id() && same_time(t, to))
+            .any(|&(_, k, to, is_ev)| !is_ev && k == o.parent_id() && same_time(t, to))
         {
             doomed.push(o.id());
         }
@@ -76,7 +83,7 @@ pub(crate) fn move_keyframe(
     let mut cmds: Vec<Command> = dest
         .iter()
         .filter(|(id, ..)| !doomed.contains(id))
-        .map(|&(id, _, to)| Command::Set {
+        .map(|&(id, _, to, _)| Command::Set {
             id,
             key: Key::Name("time".into()),
             value: json!(to),
@@ -146,7 +153,9 @@ pub(crate) fn set_interpolation(
     ids: &[u32],
     interpolation: &Interpolation,
 ) -> Result<Expansion, EditError> {
-    let keys = keyframes(doc, ids)?;
+    let keys = checked_ids(doc, ids, |o| {
+        is_keyframe(o) || o.type_key == types::STATE_TRANSITION
+    })?;
     let made = interpolator(interpolation)?;
     let mut next = doc.next_id();
     let mut cmds = Vec::new();

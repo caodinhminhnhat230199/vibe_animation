@@ -3,7 +3,7 @@
 
 use crate::EditDocument;
 use crate::doc::float_or_default as float;
-use crate::keyframe::{interpolation_of, is_keyframe};
+use crate::keyframe::{interpolation_of, is_event_key, is_keyframe};
 use crate::query::{is_node, value_json};
 use serde_json::{Value as Json, json};
 use std::collections::HashMap;
@@ -28,6 +28,22 @@ pub(crate) fn animations(doc: &EditDocument) -> Json {
             let properties: Vec<Json> = keyed
                 .map(|kp| property(doc, kp, kids_of(kp.id())))
                 .collect();
+            let mut ev_keys: Vec<&Object> = kids_of(a.id())
+                .iter()
+                .copied()
+                .filter(|o| is_event_key(o))
+                .collect();
+            ev_keys.sort_by(|x, y| float(x, props::TIME).total_cmp(&float(y, props::TIME)));
+            let events: Vec<Json> = ev_keys
+                .into_iter()
+                .map(|ek| {
+                    json!({
+                        "id": ek.id(),
+                        "eventId": ek.reference(props::EVENT_ID),
+                        "time": value_json(ek, props::TIME),
+                    })
+                })
+                .collect();
             json!({
                 "id": a.id(),
                 "name": value_json(a, props::NAME),
@@ -35,6 +51,7 @@ pub(crate) fn animations(doc: &EditDocument) -> Json {
                 "loop": value_json(a, props::LOOP),
                 "speed": value_json(a, props::SPEED),
                 "properties": properties,
+                "events": events,
             })
         });
     Json::Array(list.collect())

@@ -134,6 +134,9 @@ pub(crate) fn resolve(doc: &EditDocument, cmd: &Command) -> Result<Resolved, Edi
         | Command::AddListener { .. }
         | Command::AddListenerAction { .. }
         | Command::AddEvent { .. }
+        | Command::AddTransition { .. }
+        | Command::AddCondition { .. }
+        | Command::AddEventKey { .. }
         | Command::Keyed { .. } => Err(EditError::BadCommand("compound command".into())),
     }
 }

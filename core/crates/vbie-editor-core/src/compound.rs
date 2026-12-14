@@ -5,7 +5,7 @@
 
 use crate::command::{Command, Key, NewObject, ShapeKind, VertexIn};
 use crate::transform::Base;
-use crate::{EditDocument, EditError, clip, keyframe, keyframe_edit, sm_edit, structure};
+use crate::{EditDocument, EditError, clip, keyframe, keyframe_edit, sm_edit, sm_link, structure};
 use serde_json::{Map, Value as Json, json};
 use vbie_format::Value;
 use vbie_runtime::NodeView;
@@ -135,6 +135,24 @@ pub(crate) fn expand(
         Command::AddEvent { name, payload } => {
             sm_edit::add_event(doc, name.as_deref(), payload.as_deref())?
         }
+        Command::AddTransition {
+            from_id,
+            to_id,
+            duration,
+            exit_time,
+            interruptible,
+        } => sm_link::add_transition(doc, *from_id, *to_id, *duration, *exit_time, *interruptible)?,
+        Command::AddCondition {
+            transition_id,
+            input_id,
+            operator,
+            value,
+        } => sm_link::add_condition(doc, *transition_id, *input_id, operator.as_deref(), *value)?,
+        Command::AddEventKey {
+            animation_id,
+            event_id,
+            time,
+        } => sm_link::add_event_key(doc, *animation_id, *event_id, *time)?,
         _ => return Ok(None),
     }))
 }
