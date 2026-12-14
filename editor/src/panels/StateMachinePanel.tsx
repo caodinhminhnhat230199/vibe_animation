@@ -96,7 +96,10 @@ export function StateMachinePanel({ core, ui, edit, anims, machines }: {
                 label="State machine"
                 value={String(machine.id)}
                 options={machines.map((m) => [String(m.id), m.name || `Untitled #${m.id}`])}
-                pick={(v) => ui.set({ machine: Number(v), layer: null, graphSel: null })}
+                pick={(v) => {
+                  const next = machines.find((m) => m.id === Number(v));
+                  ui.set({ machine: Number(v), layer: next?.layers[0]?.id ?? null, graphSel: null });
+                }}
               />
             </label>
             <label className="field">
@@ -134,7 +137,6 @@ export function StateMachinePanel({ core, ui, edit, anims, machines }: {
                 current={layer?.id ?? null}
                 noun="layer"
                 label="Layers"
-                focusSelector=".sm-main"
                 onSelect={(l) => ui.set({ layer: l.id, graphSel: null })}
                 onRename={(id, value) => edit(() => core.apply([{ op: 'set', id, key: 'name', value }]))}
                 onDelete={(id) => edit(() => core.apply([{ op: 'delete', id }]))}

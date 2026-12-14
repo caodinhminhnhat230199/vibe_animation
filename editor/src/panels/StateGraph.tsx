@@ -32,7 +32,9 @@ export function StateGraph({ nodes, edges, ui, edit, core }: {
       });
       return;
     }
-    e.stopPropagation();
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.stopPropagation(); // never nudge canvas nodes from the graph
+    }
   };
 
   return (

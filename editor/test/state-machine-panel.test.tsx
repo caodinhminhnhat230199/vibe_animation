@@ -159,6 +159,14 @@ describe('StateMachinePanel & BottomPanel', () => {
     expect(winSpy).toHaveBeenCalledOnce();
     expect(calls.length).toBe(nBefore);
 
+    winSpy.mockClear();
+    graph.focus();
+    fireEvent.keyDown(graph, { key: 'z', metaKey: true });
+    expect(winSpy).toHaveBeenCalledOnce();
+    winSpy.mockClear();
+    fireEvent.keyDown(graph, { key: 'ArrowLeft' });
+    expect(winSpy).not.toHaveBeenCalled();
+
     fireEvent.click(graph);
     expect(ui.get().graphSel).toBeNull();
     window.removeEventListener('keydown', winSpy);

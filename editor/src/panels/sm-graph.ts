@@ -34,7 +34,7 @@ export function graphNodes(layer: LayerInfo, anims: AnimationInfo[], inputs: Inp
 export function border(n: GraphNode, toward: Pt2): Pt2 {
   const dx = toward[0] - n.x;
   const dy = toward[1] - n.y;
-  if (dx === 0 && dy === 0) return [n.x, n.y];
+  if (dx === 0 && dy === 0) return [z(n.x), z(n.y)];
   const s = Math.max(Math.abs(dx) / (NODE_W / 2), Math.abs(dy) / (NODE_H / 2));
   return [z(n.x + dx / s), z(n.y + dy / s)];
 }
