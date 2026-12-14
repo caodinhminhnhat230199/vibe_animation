@@ -100,9 +100,9 @@
 <script>
 // ===== DATA: the controller edits only this block =====
 const DATA = {
-  updated: "2026-12-14 — P3b HOÀN THÀNH (12/12 task)",
+  updated: "2026-12-14 — Plan P3c xong (9 task)",
   kpis: [
-    { v: "91", l: "commit trên feat/p3-interaction" },
+    { v: "92", l: "commit trên feat/p3-interaction" },
     { v: "643", l: "test Rust (tất cả xanh)" },
     { v: "324", l: "test editor (TS)" },
     { v: "96,3%", l: "coverage vbie-editor-core" }
@@ -139,10 +139,21 @@ const DATA = {
         { n: 11, t: "Chế độ Preview (⇧Space): bấm/hover trên canvas, input sống, log event", s: "done", note: "Chế độ Preview (⇧Space/Esc, Toolbar Preview): Viewport chuyển tiếp chuột/chạm theo toạ độ artboard, InputsPanel hiển thị input sống + Event log (tối đa 50 dòng), StateGraph tô sáng state đang chạy, makeEdit + inert khoá mọi sửa đổi và khôi phục nguyên công cụ/vùng chọn khi thoát; sửa vòng 1 giữ Esc/⇧Space hoạt động từ input sống và prune khi phiên tự dừng; 8 test mới + 324 test editor xanh, review Approved." },
         { n: 12, t: "Dựng nút mẫu từ file trống trong editor, chạy trên 2 gallery; ADR", s: "done", note: "Walkthrough từ file trống trong editor: dựng Body/Check, 4 animation, Events + EventKey, state machine Button (8 transition, ease, exitTime 1, StateEvent press, 4 listener), chạy thử Preview (press + success done) và export .vbie (vbie validate: 106 object, format 1.1); chạy giống hệt trên Web Gallery (60,5 fps) và Flutter iOS Simulator (59 fps); chụp 6 ảnh minh hoạ; cập nhật ADR-0007 (## P3b — Editor), AGENTS.md, ROADMAP.md, HANDOFF.md; check-all xanh và review độc lập Approved." }
       ] },
-    { key: "P3c", title: "Mask + tổng kết", desc: "Mask alpha/luminance trên mọi runtime và trong editor; ADR 0007; trang kết quả.",
-      tasks: [] }
+    { key: "P3c", title: "Mask + tổng kết", desc: "Mask alpha/luminance (kèm invert) trên Rust/Web/Flutter, opcode draw list v1.1 (0x10..0x12), editor UI (Use as mask, badge, Mask + Invert), fixture/golden, ADR-0007 và trang kết quả P3. Plan xong (9 task), sẵn sàng thực thi.",
+      tasks: [
+        { n: 1, t: "Registry + codegen cho MaskMode, Shape.maskMode (115) và Shape.invert (116)", s: "todo" },
+        { n: 2, t: "Draw list v1.1 (MASK_BEGIN/CONTENT/END) trên Rust, TS, Dart + ADR-0004", s: "todo" },
+        { n: 3, t: "Core: phạm vi mask anh em kế tiếp và phát draw list (vbie-runtime)", s: "todo" },
+        { n: 4, t: "Renderer tham chiếu (vbie-raster): alpha, luminance, độ sâu và input lỗi", s: "todo" },
+        { n: 5, t: "Canvas2D (@vbie/web): mask alpha GPU, luminance, pooled offscreen", s: "todo" },
+        { n: 6, t: "Flutter (vbie_flutter): saveLayer + ColorFilter.matrix + srcIn/srcOut", s: "todo" },
+        { n: 7, t: "Fixture masks.vbie.json, golden, conformance 3 nền tảng và kiểm tra 1.0 từ chối", s: "todo" },
+        { n: 8, t: "Editor: menu chuột phải Use as mask, icon mask, Mask & Invert trong Design panel", s: "todo" },
+        { n: 9, t: "Walkthrough, ảnh chụp, ADR-0007 (## P3c — Masks), AGENTS/HANDOFF và trang kết quả P3", s: "todo" }
+      ] }
   ],
   log: [
+    { at: "12-14", m: "Plan P3c (docs/superpowers/plans/2026-12-14-vbie-p3c-masks.md) xong: 9 task cho mask alpha/luminance (không skippable, tăng minRuntime lên 1.1; opcode v1.1 0x10..0x12 trên Rust/Web/Flutter; menu Use as mask + Mask/Invert trong editor; trang kết quả P3), đã tách brief vào .sdd/2026-12-14-vbie-p3c-masks/." },
     { at: "12-14", m: "P3b Task 12 xong (a11722b, 8ffb385): dựng nút mẫu từ file trống trong editor, chạy thử Preview và xác nhận chạy giống hệt trên Web và Flutter gallery, chụp 6 ảnh minh hoạ, cập nhật ADR-0007 và AGENTS/ROADMAP/HANDOFF; review độc lập Approved. P3b HOÀN THÀNH (12/12 task)!" },
     { at: "12-14", m: "P3b Task 11 xong (2de4540, 13ded85): chế độ Preview (⇧Space/Esc) chạy state machine thật trên canvas, input sống, log event, tô sáng state đang chạy và khoá sửa document; review độc lập Approved, toàn bộ check-all xanh." },
     { at: "12-14", m: "P3b Task 10 xong (f68a99a): ListenersPanel quản lý listener và 4 loại action ở cột phải State Machine; review độc lập Approved, toàn bộ check-all xanh." },
@@ -198,6 +209,7 @@ const DATA = {
     ["Design P3", "../superpowers/specs/2026-12-12-vbie-p3-design.md"],
     ["Plan P3a", "../superpowers/plans/2026-12-12-vbie-p3a-engine-runtimes.md"],
     ["Plan P3b", "../superpowers/plans/2026-12-13-vbie-p3b-editor.md"],
+    ["Plan P3c", "../superpowers/plans/2026-12-14-vbie-p3c-masks.md"],
     ["Bàn giao (HANDOFF)", "../HANDOFF.md"],
     ["Kiến trúc tổng", "../superpowers/specs/2026-11-30-vbie-architecture-design.html"],
     ["Kết quả P2", "2026-12-12-p2-results.html"]

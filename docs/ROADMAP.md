@@ -37,7 +37,7 @@ The project fails if:
 | P2 | Editor core | ✅ | a designer builds a loading/success animation from scratch and exports `.vbie`, with no developer | ADR-0006, `docs/progress/2026-12-12-p2-results.html` |
 | P3a | State machine engine + runtime APIs | ✅ | a button with idle/hover/pressed/success runs on Web, React and Flutter, driven only by `fireTrigger` and pointer input, and identical everywhere | ADR-0007, `docs/progress/2026-12-12-p3-progress.html` |
 | P3b | State machine editor | ✅ | the same button is built from an empty file in the editor UI and plays in both galleries | ADR-0007 (`## P3b — Editor`), `docs/progress/2026-12-12-p3-progress.html` |
-| P3c | Masks + P3 close-out | 🟡 **next** (design only) | alpha/luminance masks render identically on all runtimes and are editable; P3 results page | P3 spec |
+| P3c | Masks + P3 close-out | 🟡 **next** (plan ready) | alpha/luminance masks render identically on all runtimes and are editable; P3 results page | plan `2026-12-14-vbie-p3c-masks.md` |
 | P4 | Text + rig | ⬜ | a character with bones runs identically on every runtime; text renders identically | spec §19 |
 | P5 | Expansion and opening up | 💤 | per workstream (§6 below) | spec §19 |
 | P6 | AI agent in the editor | ⬜ (foundations done in P2) | a designer describes an animation in words, the agent drafts it correctly in more than 50% of cases, and the designer refines it by hand | spec §8, §19 |
@@ -96,19 +96,19 @@ The project fails if:
 
 ## 4. Next: P3c — masks and P3 close-out 🟡
 
-Masks were moved from P2, because they need offscreen layers on every platform. Proposed breakdown (write the plan with the same template):
+Masks were moved from P2, because they need offscreen layers on every platform. Plan: `docs/superpowers/plans/2026-12-14-vbie-p3c-masks.md` (9 tasks; briefs in `.sdd/2026-12-14-vbie-p3c-masks/`). Summary:
 
 | # | Task | Notes |
 |---|---|---|
-| 1 | Registry: `Shape.maskMode` (none / alpha / luminance) and `invert`, in the shapes range (or effects 900–999 if no keys are free); **not skippable**, so files using masks raise `minRuntime` | ADR-0003 rules |
-| 2 | Core: a masking source shape masks its following siblings in the same parent, like ClipPath scope; emission | test hostile nesting |
-| 3 | Draw list v1.1 opcodes `MASK_BEGIN mode`, `MASK_CONTENT`, `MASK_END`; encoder, decoder, debug text and contract golden; ADR-0004 update | old replayers reject them, hence the minRuntime raise |
-| 4 | `vbie-raster` reference: offscreen source, content, then destination-in (alpha) or luminance-to-alpha | |
-| 5 | Canvas2D replay (web) | per-layer offscreen pool |
-| 6 | dart:ui replay (Flutter) | saveLayer + blend modes |
-| 7 | Conformance fixtures plus image goldens on three runtimes (tolerance rules from P1) | negative test: a missing mask fails |
-| 8 | Editor: "Use as mask" in the layer context menu; mask mode and invert in the design panel; mask icon in the layer tree | through `edit()` |
-| 9 | ADR-0007 appendix (masks), `docs/HANDOFF.md`, **P3 results page** (`docs/progress/<date>-p3-results.html`) | |
+| 1 | Registry: `MaskMode`, `Shape.maskMode` (`115`), and `Shape.invert` (`116`) in `shapes` (`since: 1.1`, **not skippable** so `minRuntime` rises to `1.1`) | ADR-0003 rules |
+| 2 | Draw list v1.1 opcodes `0x10 MASK_BEGIN mode`, `0x11 MASK_CONTENT`, `0x12 MASK_END` across Rust, TS, Dart; contract golden; ADR-0004 update | old replayers reject `0x10`, hence `minRuntime: 1.1` |
+| 3 | Core: sibling mask scope and emission (`vbie-runtime`: `emit/mask.rs`, `factor = 1.0` for mask, edge cases for empty/inverted) | existing goldens untouched |
+| 4 | `vbie-raster` reference: premultiplied RGBA / luminance-to-alpha mask replay + depth/malformed tests | `MAX_LAYER_DEPTH = 32` (`2` slots/mask) |
+| 5 | Canvas2D replay (`@vbie/web`): pooled offscreen mask & content canvases, GPU alpha path, luminance `ImageData` conversion | zero-size & depth caps |
+| 6 | dart:ui replay (`vbie_flutter`): GPU `saveLayer` stack + `ColorFilter.matrix` black-backing luminance + `srcIn`/`srcOut` | preserves semi-transparent alpha |
+| 7 | `fixtures/masks.vbie.json`, goldens, image conformance on 3 runtimes (including negative tests) + pre-P3 `1.0` rejection check | `scripts/check-forward-compat.sh` |
+| 8 | Editor: `tree` query `"mask"` field, `LayersPanel` `"Use as mask"` context menu + mask badge, `DesignPanel` Mask + Invert | through `edit()`, clean unset to `null` |
+| 9 | Walkthrough + `p3c-*.png` screenshots, ADR-0007 (`## P3c — Masks`), AGENTS/HANDOFF updates, **P3 results page** (`docs/progress/2026-12-14-p3-results.html`) | |
 
 **P3c done when:** masked fixtures render identically on Rust, Web and Flutter within tolerance; a designer can create a mask in the editor; the P3 results page is published.
 

@@ -23,7 +23,7 @@ Full roadmap with done criteria for every phase: `docs/ROADMAP.md`; open items: 
 | P2 editor (canvas, tools, pen, layers, design panel, SVG import, timeline, keyframes, graph easing, AI foundations) | done | ADR-0006, `docs/progress/2026-12-12-p2-results.html` |
 | P3a state machine engine + runtime APIs (setBool/setNumber/fireTrigger, pointer, events) on Web, React, Flutter | done (624 Rust, 238 web, 13 React, 283 editor, 126 Flutter tests; coverage 97.7%) | ADR-0007, `docs/progress/2026-12-12-p3-progress.html` |
 | P3b state machine editor (graph, inputs, transitions, listeners, events, Preview mode) | done (643 Rust, 238 web, 13 React, 324 editor, 126 Flutter tests; 96.3% `vbie-editor-core`) | ADR-0007 (`## P3b — Editor`), `docs/progress/2026-12-12-p3-progress.html` |
-| **P3c masks** (alpha/luminance on every runtime + editor) + ADR + P3 results page | **next: not planned yet** | spec: `docs/superpowers/specs/2026-12-12-vbie-p3-design.md` |
+| **P3c masks** (alpha/luminance on every runtime + editor) + ADR + P3 results page | **next: plan ready, not started** | `docs/superpowers/plans/2026-12-14-vbie-p3c-masks.md`, spec: `docs/superpowers/specs/2026-12-12-vbie-p3-design.md` |
 | P4 rig/text, P5 expansion, P6 AI agent | later | architecture spec §19 |
 
 Proof that P3a meets its done criterion: the button fixture (`fixtures/button.vbie.json`, states idle/hover/pressed/success) runs a scripted pointer-and-trigger scenario (`fixtures/scenarios/button.json`). The draw lists are byte-identical on Rust, TS (WASM) and Dart (FFI). Both galleries play it with a "Fire success" button.
@@ -66,8 +66,8 @@ Which file each agent product reads first (Codex, Gemini, Claude Code, others) a
 
 0. Read `RULES.md`; it binds every agent.
 1. Read `docs/process/README.md`, `DEVELOPMENT.md` and `TESTING.md`; it describes the loop every phase used. Then read `editor/AGENTS.md` (interaction rules), ADR-0003/0004 (opcodes & minRuntime), ADR-0006 and ADR-0007.
-2. Plan P3c (masks: alpha/luminance on Rust core, `vbie-raster`, Web Canvas2D, Flutter `dart:ui`, editor UI, conformance + ADR-0007 mask appendix + P3 results page) from `docs/superpowers/specs/2026-12-12-vbie-p3-design.md` and `docs/ROADMAP.md` §4, then split the plan into briefs with `scripts/sdd/new-plan.sh`.
-3. Do the tasks in order. For each task:
+2. The P3c plan (`docs/superpowers/plans/2026-12-14-vbie-p3c-masks.md`, 9 tasks) is split into briefs in `.sdd/2026-12-14-vbie-p3c-masks/`, which is git-ignored and exists on this machine (recreate with `scripts/sdd/new-plan.sh docs/superpowers/plans/2026-12-14-vbie-p3c-masks.md` if missing).
+3. Do the tasks in order, 1 → 9. For each task:
    - implement with TDD;
    - run `scripts/check-all.sh`;
    - get an independent review using `docs/process/reviewer.md` on `scripts/sdd/mkdiff.sh`;
