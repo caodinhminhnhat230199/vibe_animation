@@ -1,4 +1,4 @@
-# vbie backlog — open items (state 2026-12-13, end of P3a)
+# vbie backlog — open items (state 2026-12-14, end of P3)
 
 Everything that is known, open and not part of a current plan. It is compiled from the ADRs (0001–0007), the archived decision ledgers (`docs/process/ledgers/`) and `docs/HANDOFF.md`. The roadmap is in `docs/ROADMAP.md`.
 
@@ -38,7 +38,6 @@ Everything that is known, open and not part of a current plan. It is compiled fr
 - Later — **A state-machine instance marks every animated path dynamic** (per-frame cost). (ADR-0007)
 
 ## 2. Format / draw list
-- P1 — **Masks:** new opcodes plus a `minRuntime` raise. This is P3c in the roadmap. (ADR-0006/0007)
 - P2 — **`check_types` indexes `objs[index[&target]]` and relies on an invariant.** Use `get()`. (ledger P1a T4)
 - P2 (unclear) — **A skipped object whose id collides with a live id kills the live object's holders.** (ledger P1a T4)
 - P2 (unclear) — **JSON loses the id of an unknown-type object with a duplicate known key**, so its children error instead of being dropped. Binary keeps the id. (ledger P1a)
@@ -81,7 +80,6 @@ Everything that is known, open and not part of a current plan. It is compiled fr
 - Later — **Tests hard-code the `../../fixtures` path**, and the podspec `EXCLUDED_ARCHS` note. (ledger P1c, P0)
 
 ## 5. FFI / bindings
-- P1 — **`Instance::current_states()` is not exposed** in `vbie-editor-wasm` or the runtime bindings. P3b adds it to editor-wasm. (ADR-0007)
 - P2 (unclear) — **Crate-wide `#![allow(unsafe_code)]`, SAFETY comment placement, and the panic branch of `vbie_draw_list`**, which should invalidate paths. (ledger P0 T5)
 - P2 (unclear) — **The `EMPTY` buffer pointer is NULL when len is 0**, and the header does not document it. (ledger P0 T5)
 - Later — **cbindgen logs `Skip EMPTY`, and CI builds cbindgen from source.** (ADR-0007, ledger P0)
