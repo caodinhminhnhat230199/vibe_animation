@@ -186,5 +186,35 @@ describe('Viewport', () => {
     expect(togglePreview).toHaveBeenCalledOnce();
     fireEvent.keyDown(window, { key: 'Backspace', code: 'Backspace' });
     expect(del).not.toHaveBeenCalled();
+
+    const exitPreview = vi.fn();
+    view.rerender(
+      <Viewport
+        core={core}
+        ui={ui}
+        tool={tool}
+        actions={{ preview: togglePreview, exitPreview }}
+        preview={onPointer}
+      />,
+    );
+    const range = document.body.appendChild(document.createElement('input'));
+    range.type = 'range';
+    try {
+      range.focus();
+      fireEvent.keyDown(range, { key: 'Escape', code: 'Escape' });
+      expect(exitPreview).toHaveBeenCalledOnce();
+    } finally {
+      range.remove();
+    }
+
+    // Blocking preview entry while a canvas tool drag is active.
+    togglePreview.mockClear();
+    canvas.setPointerCapture = vi.fn();
+    view.rerender(<Viewport core={core} ui={ui} tool={tool} actions={{ preview: togglePreview }} />);
+    const dragStart = new MouseEvent('pointerdown', { bubbles: true, button: 0, buttons: 1, clientX: 5, clientY: 5 });
+    Object.defineProperties(dragStart, { isPrimary: { value: true }, pointerId: { value: 1 } });
+    canvas.dispatchEvent(dragStart);
+    fireEvent.keyDown(window, { key: ' ', code: 'Space', shiftKey: true });
+    expect(togglePreview).not.toHaveBeenCalled();
   });
 });

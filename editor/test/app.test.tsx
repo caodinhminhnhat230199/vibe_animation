@@ -366,6 +366,10 @@ describe.skipIf(!built && !process.env.CI)('App state machine inspector', () => 
     });
     expect(view.container.querySelector('.sm-log')!.textContent).toContain('success done');
 
+    const hoverLive = screen.getByLabelText('Live hover') as HTMLInputElement;
+    fireEvent.click(hoverLive);
+    expect(document.activeElement).not.toBe(hoverLive);
+
     fireEvent.keyDown(window, { key: 'Escape', code: 'Escape' });
     expect(ui.get().preview).toBe(false);
     expect(core.playing).toBe(false);
@@ -373,5 +377,15 @@ describe.skipIf(!built && !process.env.CI)('App state machine inspector', () => 
     expect(ui.get().selection).toEqual([2]);
     expect(ui.get().mode).toBe('design');
     expect(ui.get().tab).toBe('timeline');
+
+    // Dropping the session via core.open() from Animate mode exits Preview cleanly and prunes animations/pose.
+    fireEvent.click(screen.getByRole('button', { name: 'Animate' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    expect(ui.get().preview).toBe(true);
+    core.open(bounce);
+    expect(ui.get().preview).toBe(false);
+    expect(ui.get().status).toBe('Preview stopped');
+    expect(ui.get().animation).toBe(core.animations()[0].id);
+    expect(core.pose).toEqual({ animation: core.animations()[0].id, time: 0 });
   });
 });

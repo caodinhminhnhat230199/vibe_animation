@@ -56,15 +56,18 @@ export function InputsPanel({ machine, edit, core, ui, live: livePlay }: {
       <>
         <div className="sm-list">
           <div className="sm-list-head"><span>Inputs</span></div>
-          {livePlay.inputs.map((inp) => (
-            <div key={inp.name} className="sm-live-row">
+          {livePlay.inputs.map((inp, i) => (
+            <div key={`${inp.name}-${i}`} className="sm-live-row">
               {inp.type === 'bool' && (
                 <label className="sm-check">
                   <input
                     type="checkbox"
                     aria-label={`Live ${inp.name}`}
                     checked={Boolean(inp.value)}
-                    onChange={(e) => livePlay.setBool(inp.name, e.currentTarget.checked)}
+                    onChange={(e) => {
+                      livePlay.setBool(inp.name, e.currentTarget.checked);
+                      e.currentTarget.blur();
+                    }}
                   />
                   <span>{inp.name}</span>
                 </label>

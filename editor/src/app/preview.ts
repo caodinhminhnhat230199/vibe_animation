@@ -94,8 +94,8 @@ export function usePreviewController(
     const snap = saved.current;
     saved.current = null;
     ui.set({ preview: false, log: [], ...(snap ?? {}), ...(status !== undefined ? { status } : {}) });
-    core.playStop();
     core.invalidateDraw();
+    core.playStop();
     pruneSelection(ui, core);
     pruneMachine(ui, core.stateMachines());
   }, [core, ui]);

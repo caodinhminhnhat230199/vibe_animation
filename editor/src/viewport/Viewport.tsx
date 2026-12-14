@@ -264,7 +264,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
       if (e.key === 'Enter' && e.target instanceof Element && e.target.closest('button')) return; // the button's own click
       if (e.code === 'Space' && e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) {
         e.preventDefault();
-        if (!e.repeat) actionsRef.current?.preview?.();
+        if (!e.repeat && (!active || previewRef.current)) actionsRef.current?.preview?.();
         return;
       }
       if (e.code === 'Space') {

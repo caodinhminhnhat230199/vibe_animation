@@ -131,7 +131,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
     const sync = () => { if (!ui.get().preview) core.setPose(poseOf(ui.get())); };
     const unsubUi = ui.subscribe(sync);
     const unsubCore = core.subscribe(() => {
-      if (ui.get().preview && !core.playing) return exitPreview('Preview stopped');
+      if (ui.get().preview && !core.playing) exitPreview('Preview stopped');
       // ponytail: one animations query per notification (each playback frame); cache per revision if it shows.
       pruneAnimation(ui, core.animations());
       pruneMachine(ui, core.stateMachines());
