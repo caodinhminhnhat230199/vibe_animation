@@ -5,7 +5,7 @@ Cross-platform animation system (in the spirit of Rive). One shared Rust core co
 **Every agent must follow `RULES.md` first** (hard limits, quality bar, workflow, how to talk to the owner). Then read `docs/HANDOFF.md` for the current state, `docs/ROADMAP.md` for every phase and its done criterion, `docs/process/DEVELOPMENT.md` and `docs/process/TESTING.md` for how to change and test each part, and the ADRs in `docs/adr/` before changing the design.
 
 Hard limits (short form, for agents that load only this file; the full list is in `RULES.md` §2):
-- Commit on the current branch with the repo-local git identity (the owner's GitHub noreply address). Stage files explicitly. Push to `origin` only when the owner asks; never force-push or rewrite pushed history.
+- Commit on the current branch with the repo-local git identity (the owner's GitHub noreply address). Stage files explicitly. `git pull --no-rebase` before you start and before you push. Push to `origin` only when the owner asks; never force-push or rewrite pushed history.
 - Never edit generated files or goldens by hand; regenerate them with their tools.
 - Never kill a process you did not start, never touch anything outside this repo except temp folders, never commit secrets. `.sdd/` and `.superpowers/` are working folders; never commit them.
 - Reply to the owner in Vietnamese; code, commits and docs stay in English.

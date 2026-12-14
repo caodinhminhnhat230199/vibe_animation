@@ -21,7 +21,7 @@ Read in this order before your first change:
 ## 2. Hard limits (never break these)
 
 - **Git.**
-  - Commit locally. The remote is `origin` (https://github.com/caodinhminhnhat230199/vibe_animation). Push only when the owner asks. Never force-push, never rewrite or amend pushed history. Never switch the shared checkout's branch unless the task says to.
+  - Commit locally. The remote is `origin` (https://github.com/caodinhminhnhat230199/vibe_animation). Others (the owner, other agents) push to `origin` too: run `git pull --no-rebase` before you start work and again before you push. Push only when the owner asks. Never force-push, never rewrite or amend pushed history. Never switch the shared checkout's branch unless the task says to.
   - **Identity.** Commits use the repo-local identity `caodinhminhnhat230199 <63574661+caodinhminhnhat230199@users.noreply.github.com>`. Never commit with a company or other personal email, and never change the repo's git identity, remote or credential helper.
   - Stage files explicitly; don't use `git add -A`.
 - **Generated files.** Never edit generated files by hand. The format registry is `spec/registry.json`; after editing it, run `cargo run -p vbie-codegen` (in `core/`).
