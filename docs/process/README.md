@@ -58,3 +58,19 @@ Every phase so far (P0 to P3a) used the same loop. Agents write the code and age
 - Goldens change only through their tools and only on purpose. Existing goldens stay byte-identical unless a ruling says otherwise.
 - Keep files to about 400 lines or fewer, and tasks to about 400 changed lines. Several tasks overran; split them when you can.
 - Never kill processes you did not start. Pick another port instead.
+
+## Agent products
+
+Every product reads the same files; only the entry point differs. `RULES.md` binds all of them.
+
+| Product | Entry point | Loads automatically |
+|---|---|---|
+| Codex CLI | `AGENTS.md` | root `AGENTS.md` plus the `AGENTS.md` of each folder down to where it runs. It does not follow links, so it must open `RULES.md` and `docs/HANDOFF.md` itself; the root file says so and carries the hard limits in short form. |
+| Gemini CLI | `GEMINI.md` + `.gemini/settings.json` | `GEMINI.md` (which imports `RULES.md` and `docs/HANDOFF.md`) and every `AGENTS.md` |
+| Claude Code | `CLAUDE.md` (a symlink to `AGENTS.md`) | root `AGENTS.md` plus nested ones when it reads files there; like Codex, it opens `RULES.md` itself |
+| Others (Cursor, Copilot, …) | `AGENTS.md` | depends on the product; point it at `RULES.md` first |
+
+Codex notes:
+- Start it in the repo root (`codex`) and trust the folder when asked, so it runs in the `workspace-write` sandbox.
+- That sandbox has no network. `pnpm install`, the first `cargo` fetch and `fvm install` need it: run them outside Codex, or start Codex with `-c sandbox_workspace_write.network_access=true`. Tools that write outside the repo (`~/.cargo`, the pub cache) may also be blocked; `scripts/doctor.sh --install` outside the sandbox sets them up once.
+- A fresh reviewer session (loop step 5): `scripts/sdd/prompt.sh review <plan> <n> <base> <head> | codex exec -s workspace-write -`. The same works for `implement` and `final`.

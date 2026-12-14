@@ -60,6 +60,8 @@ Try it:
 - Web gallery: `pnpm --filter web-gallery dev`. Choose `button.vbie` and the state machine `Button`.
 - Flutter gallery: `cd examples/flutter-gallery && fvm flutter run`.
 
+Which file each agent product reads first (Codex, Gemini, Claude Code, others) and Codex sandbox notes: `docs/process/README.md` § Agent products.
+
 ## How to continue (P3b)
 
 0. Read `RULES.md`; it binds every agent.
