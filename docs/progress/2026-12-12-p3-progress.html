@@ -100,10 +100,10 @@
 <script>
 // ===== DATA: the controller edits only this block =====
 const DATA = {
-  updated: "2026-12-14 — Plan P3c xong (9 task)",
+  updated: "2026-12-14 — P3c Task 1 xong",
   kpis: [
-    { v: "92", l: "commit trên feat/p3-interaction" },
-    { v: "643", l: "test Rust (tất cả xanh)" },
+    { v: "93", l: "commit trên feat/p3-interaction" },
+    { v: "645", l: "test Rust (tất cả xanh)" },
     { v: "324", l: "test editor (TS)" },
     { v: "96,3%", l: "coverage vbie-editor-core" }
   ],
@@ -141,7 +141,7 @@ const DATA = {
       ] },
     { key: "P3c", title: "Mask + tổng kết", desc: "Mask alpha/luminance (kèm invert) trên Rust/Web/Flutter, opcode draw list v1.1 (0x10..0x12), editor UI (Use as mask, badge, Mask + Invert), fixture/golden, ADR-0007 và trang kết quả P3. Plan xong (9 task), sẵn sàng thực thi.",
       tasks: [
-        { n: 1, t: "Registry + codegen cho MaskMode, Shape.maskMode (115) và Shape.invert (116)", s: "todo" },
+        { n: 1, t: "Registry + codegen cho MaskMode, Shape.maskMode (115) và Shape.invert (116)", s: "done", note: "Thêm enum MaskMode (none=0, alpha=1, luminance=2) và Shape.maskMode (115), Shape.invert (116) với since 1.1 không skippable để tăng minRuntime lên 1.1 cho file có mask; regenerate schema Rust/TS/Dart, test JSON/binary/TS/Dart xanh, check-all & review Approved." },
         { n: 2, t: "Draw list v1.1 (MASK_BEGIN/CONTENT/END) trên Rust, TS, Dart + ADR-0004", s: "todo" },
         { n: 3, t: "Core: phạm vi mask anh em kế tiếp và phát draw list (vbie-runtime)", s: "todo" },
         { n: 4, t: "Renderer tham chiếu (vbie-raster): alpha, luminance, độ sâu và input lỗi", s: "todo" },
@@ -153,6 +153,7 @@ const DATA = {
       ] }
   ],
   log: [
+    { at: "12-14", m: "P3c Task 1 xong (36d9c48): thêm MaskMode, Shape.maskMode (115) và Shape.invert (116) vào format 1.1 (tăng minRuntime lên 1.1), regenerate schema Rust/TS/Dart; review độc lập Approved, toàn bộ check-all xanh." },
     { at: "12-14", m: "Plan P3c (docs/superpowers/plans/2026-12-14-vbie-p3c-masks.md) xong: 9 task cho mask alpha/luminance (không skippable, tăng minRuntime lên 1.1; opcode v1.1 0x10..0x12 trên Rust/Web/Flutter; menu Use as mask + Mask/Invert trong editor; trang kết quả P3), đã tách brief vào .sdd/2026-12-14-vbie-p3c-masks/." },
     { at: "12-14", m: "P3b Task 12 xong (a11722b, 8ffb385): dựng nút mẫu từ file trống trong editor, chạy thử Preview và xác nhận chạy giống hệt trên Web và Flutter gallery, chụp 6 ảnh minh hoạ, cập nhật ADR-0007 và AGENTS/ROADMAP/HANDOFF; review độc lập Approved. P3b HOÀN THÀNH (12/12 task)!" },
     { at: "12-14", m: "P3b Task 11 xong (2de4540, 13ded85): chế độ Preview (⇧Space/Esc) chạy state machine thật trên canvas, input sống, log event, tô sáng state đang chạy và khoá sửa document; review độc lập Approved, toàn bộ check-all xanh." },
