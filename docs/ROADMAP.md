@@ -2,7 +2,7 @@
 
 The single place that says **what vbie will become, in what order, what is done, and what "done" means for each step**. Any agent or human picking up the project starts here, after `RULES.md`.
 
-- **Status date:** 2026-12-13. The current work branch is `feat/p3-interaction`.
+- **Status date:** 2026-12-14. The current work branch is `feat/p3-interaction`.
 - **Source of truth:** the architecture spec `docs/superpowers/specs/2026-11-30-vbie-architecture-design.html` (§3 feature scope, §7 editor phases, §8 AI agent, §9–11 platforms, §18 opening up, §19 roadmap, §20 risks). Phase designs live in `docs/superpowers/specs/`, plans in `docs/superpowers/plans/`, and decisions in `docs/adr/`.
 - **Open items list:** `docs/BACKLOG.md` (deferred fixes, limitations, manual checks), with priorities.
 - **Keeping it current:** when a phase or part finishes, update its row, its "Done when" check and the "Next" pointer here, in the same change as the phase's results page.
@@ -36,13 +36,13 @@ The project fails if:
 | P1 | Format v1 + runtimes | ✅ | a hand-written JSON file converts to binary and plays correctly on Web, React and Flutter; goldens green | ADR-0003/0004/0005, `docs/progress/2026-12-09-p1-results.html` |
 | P2 | Editor core | ✅ | a designer builds a loading/success animation from scratch and exports `.vbie`, with no developer | ADR-0006, `docs/progress/2026-12-12-p2-results.html` |
 | P3a | State machine engine + runtime APIs | ✅ | a button with idle/hover/pressed/success runs on Web, React and Flutter, driven only by `fireTrigger` and pointer input, and identical everywhere | ADR-0007, `docs/progress/2026-12-12-p3-progress.html` |
-| P3b | State machine editor | 🟡 **next** (plan ready) | the same button is built from an empty file in the editor UI and plays in both galleries | plan `2026-12-13-vbie-p3b-editor.md` |
-| P3c | Masks + P3 close-out | ⬜ (design only) | alpha/luminance masks render identically on all runtimes and are editable; P3 results page | P3 spec |
+| P3b | State machine editor | ✅ | the same button is built from an empty file in the editor UI and plays in both galleries | ADR-0007 (`## P3b — Editor`), `docs/progress/2026-12-12-p3-progress.html` |
+| P3c | Masks + P3 close-out | 🟡 **next** (design only) | alpha/luminance masks render identically on all runtimes and are editable; P3 results page | P3 spec |
 | P4 | Text + rig | ⬜ | a character with bones runs identically on every runtime; text renders identically | spec §19 |
 | P5 | Expansion and opening up | 💤 | per workstream (§6 below) | spec §19 |
 | P6 | AI agent in the editor | ⬜ (foundations done in P2) | a designer describes an animation in words, the agent drafts it correctly in more than 50% of cases, and the designer refines it by hand | spec §8, §19 |
 
-**Order:** P3b → P3c → then the owner chooses between **P6** (the spec allows it right after P3) and **P4**. P5 workstreams start only when a real product needs them.
+**Order:** P3c → then the owner chooses between **P6** (the spec allows it right after P3) and **P4**. P5 workstreams start only when a real product needs them.
 
 ---
 
@@ -87,31 +87,14 @@ The project fails if:
   - Flutter: controller, Listener/MouseRegion, `onEvent`, pre-load queue.
 - The scenario conformance (`fixtures/scenarios/button.json`, 11 steps) is byte-identical on Rust, TS and Dart. Both galleries have a clickable button and a "Fire success" control.
 
+### P3b — state machine editor ✅
+- Core queries `stateMachines` and `events`, ten compound SM commands (`addStateMachine`, `addLayer`, `addState`, `addInput`, `addListener`, `addListenerAction`, `addEvent`, `addTransition`, `addCondition`, `addEventKey`), widened `moveKeyframe`/`deleteKeyframe`/`setInterpolation`, cascading deletes, and `Editor::play_*` preview session (`vbie-editor-core`, `vbie-editor-wasm`, TS bridge).
+- UI: bottom panel tabs (`Timeline | State Machine`), `StateMachinePanel` + `StateGraph` (pan/zoom/fit, node drags as one `LiveEdit`, transition connect), `SmInspector` + `Conditions` (cubic curve reuse), `InputsPanel` + `EventsPanel` + Timeline `Events` row, `ListenersPanel`, and interactive Preview mode (`⇧Space`/`Esc`, live inputs, event log, active state highlighting, read-only guards).
+- Built the idle/hover/pressed/success button from an empty document in the editor UI, previewed and exported `.vbie`, and verified `press` / `success done` playback in both Web Gallery and Flutter Gallery (iOS Simulator). Record: ADR-0007 (`## P3b — Editor`) and `docs/progress/2026-12-12-p3-progress.html`.
+
 ---
 
-## 4. Next: P3b — state machine editor 🟡
-
-- **Goal:** designers build and test state machines in the editor, with no hand-written JSON.
-- **Plan:** `docs/superpowers/plans/2026-12-13-vbie-p3b-editor.md`. Briefs and ledger: `.sdd/2026-12-13-vbie-p3b-editor/`; if missing, recreate them with `scripts/sdd/new-plan.sh`.
-
-| # | Task | Done when |
-|---|---|---|
-| 1 | Core queries `stateMachines` (graph model, including inputs and listeners) and `events` | queries return the button's graph with exact ids and positions |
-| 2 | Core commands addStateMachine / addLayer / addState / addInput / addListener (+ addListenerAction) / addEvent; cascading deletes | each command is one undo step with exact undo; deletes leave no dangling references; `validate` holds |
-| 3 | addTransition / addCondition (`operator` field) / addEventKey; reuse moveKeyframe, deleteKeyframe, setInterpolation for event keys and transition curves | same, plus `animations` lists EventKeys |
-| 4 | Preview play session inside editor-core (`Editor::play_*`), plus a command script that rebuilds the button | the scripted build reproduces the P3a button scenario's events |
-| 5 | WASM + TS bridge | TS mirror matches the Rust JSON exactly |
-| 6 | Bottom panel tabs Timeline / State Machine; graph rendering; layer tabs; select and delete | button graph renders; Entry, Any and Exit are fixed and cannot be deleted |
-| 7 | Graph gestures: node drag (one LiveEdit), drag to create a transition, add-state controls, zoom and pan | every gesture exit path closes the transaction |
-| 8 | Inspector: state, transition (curve via the P2c graph editor), conditions | edits are single undo steps; the Mixed rule holds |
-| 9 | Inputs and Events panels; Events ◆ row on the timeline | inputs and events editable; event keys can be dragged and deleted |
-| 10 | Listeners panel (target Shape/Group/Image, pointer event, actions) | listeners editable end to end |
-| 11 | Preview mode (⇧Space / Esc): pointer to core, live input controls, event log, active state highlighted (`Instance::current_states`), editing disabled, tools and selection restored | the button works in Preview exactly as in the galleries |
-| 12 | Walkthrough: build the button from an empty file in the UI; play it in both galleries; screenshots; ADR and AGENTS updates | P3b done criterion met |
-
-**P3b done when:** a designer builds the idle/hover/pressed/success button from an empty file entirely in the editor UI, previews it on the canvas, exports it, and the export plays the same in the web and Flutter galleries.
-
-## 5. P3c — masks and P3 close-out ⬜
+## 4. Next: P3c — masks and P3 close-out 🟡
 
 Masks were moved from P2, because they need offscreen layers on every platform. Proposed breakdown (write the plan with the same template):
 

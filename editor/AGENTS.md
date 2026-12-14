@@ -6,16 +6,18 @@ Figma-like web editor for `.vbie` files. A thin shell: the document, commands, u
 
 ```
 src/
-  core/      bridge to vbie-editor-wasm (EditorCore: commands, begin/commit, queries, draw) and LiveEdit (live.ts)
-  store/     UI store (useSyncExternalStore: tool, selection, camera, ...) - no document data
-  viewport/  camera math, Canvas2D replay of the core draw list (@vbie/web Replayer), overlay drawing
+  core/      bridge to vbie-editor-wasm (EditorCore: commands, begin/commit, queries, draw, play_*) and LiveEdit (live.ts)
+  store/     UI store (useSyncExternalStore: tool, selection, camera, machine/layer/graphSel, preview, log) - no document data
+  viewport/  camera math, Canvas2D replay of the core draw list (@vbie/web Replayer), overlay drawing, Preview pointer forwarding
   tools/     one pointer state machine per tool
   panels/    layers tree (top first, click/shift/mod select) and design fields (X, Y, W, H, rotation, opacity, blend, corner radius, fills, strokes, gradients, trim, dash; type or scrub, one LiveEdit undo step)
-             timeline (Animate mode: animation tabs, play, Duration/Loop/Speed, ruler, playhead and keyframe rows in TimelineRows.tsx; model in timeline-model.ts)
-             graph editor (GraphEditor.tsx, model in graph.ts): interpolation of the selected segments at the timeline's right end
+             bottom panel (BottomPanel.tsx): Timeline | State Machine tabs in Animate mode (or Preview)
+             timeline (Animate mode: animation tabs, play, Duration/Loop/Speed, ruler, playhead, Events row and keyframe rows in TimelineRows.tsx; model in timeline-model.ts)
+             graph editor (GraphEditor.tsx, model in graph.ts): interpolation of selected timeline segments (reused for StateTransition mix curves)
              keys (KeyToggle.tsx, model in keys.ts): the design panel's ◆ keyframe toggles in Animate mode
+             state machine (StateMachinePanel.tsx, StateGraph.tsx, sm-graph.ts): machine/layer tabs, inputs (InputsPanel.tsx), events (EventsPanel.tsx), listeners (ListenersPanel.tsx), inspector + conditions (SmInspector.tsx, Conditions.tsx)
   io/        file open/save/export (File System Access pickers, else input/download), editor-block view restore, clipboard (node clips, SVG text) and import messages
-  app/       layout, theme.css, shortcuts, App.tsx, modes and playback (animate.ts, playback.ts)
+  app/       layout, theme.css, shortcuts, App.tsx, modes and playback (animate.ts, playback.ts), machine pruning (machine.ts), Preview controller (preview.ts)
 ```
 
 ## Rules
@@ -33,9 +35,13 @@ src/
 - Scrubbing a Mixed (`null`) field sends `{ delta }`: each object moves from its own start value. Typing into it sets every object to that value.
 - `Tool.finish()` runs before non-camera shortcuts, on a tool switch or unmount, and inside `edit()`.
 - While a canvas drag is active, the Viewport runs camera shortcuts only and stops clipboard events in the capture phase; a lost pointer-up or a window blur cancels the drag.
-- `ui.editing` (path edit mode) is kept valid in one place: `watchEditing` and `pruneSelection` (`app/selection.ts`).
+- `ui.editing` (path edit mode) is kept valid in one place: `watchEditing` and `pruneSelection` (`app/selection.ts`). Similarly `pruneMachine` (`app/machine.ts`) keeps `ui.machine`, `ui.layer` and `ui.graphSel` valid on every core notification.
+- Graph drags (`panels/StateGraph.tsx`, Review Focus 1–2):
+  - Node drags run through one `LiveEdit` (`edit(…, live)`), snapshot start coords `(x0, y0)`, cancel zero-delta moves with no undo step, and commit on pointer-up. Esc, pointer-cancel, lost capture, window blur, a second pointer, or unmount roll back; while any graph drag runs, `window` capture listeners swallow clipboard events and block all keys except Esc. Click suppression after a drag is scoped to `<svg>` (not `.sm-graph`) with a microtask fallback clear so `.sm-bar` clicks are never eaten.
+  - Transition connect drags (from `.sm-port`) and empty-background pans are UI-only gestures (no `LiveEdit`) under the same capture-phase drag gate; connect drops apply one `addTransition` only on valid targets (never Entry, Any, or empty space).
+  - `⌫`/`Delete` in `.sm-graph` deletes only the selected non-fixed state (`animation` / `blend1D`) or transition, protects Entry/Any/Exit, and stops propagation so canvas layers are never deleted.
 - Selects and the color swatch blur after a change, so the next letter key reaches the shortcuts. Typed drafts (NumberField, hex) latch their target on focus: a blur commit goes to what the field showed.
-- A tool's `key()` runs before the shortcuts. Shortcuts, Space panning and the clipboard handlers ignore editable targets (`editable`, `app/dom.ts`).
+- A tool's `key()` runs before the shortcuts. Shortcuts, Space panning and the clipboard handlers ignore editable targets (`editable`, `app/dom.ts`), while allowing Esc and `⇧Space` from Preview's live checkboxes/sliders.
 - Preview mode (`app/preview.ts`, Call 12): `⇧Space` (handled before plain `Space` panning) or Toolbar `Preview` enters/leaves Preview (`Esc` exits). Entering finishes active tools/LiveEdits via `edit(() => {})`, snapshots `{ tool, selection, editing, mode, tab }`, clears `editing`, and starts `core.playStart`. While `ui.preview` is true: `makeEdit` rejects all document changes (`Leave Preview to edit`), `App` ignores undo/redo/copy/paste and applies native `inert` to layers/design/graph/listeners/events/tabs, `Viewport` hides tool/selection overlays and forwards canvas pointer events (`pointerKinds`) in artboard coordinates while allowing only `allowedInPreview` shortcuts (camera + `preview`) and Space panning, and leaving stops the session, calls `core.invalidateDraw()`, and restores the snapshot + prunes selection/machines.
 
 ## Modes, pose and playback

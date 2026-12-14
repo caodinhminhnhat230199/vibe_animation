@@ -1,6 +1,6 @@
 # ADR-0007: State machine and interaction (P3)
 
-Status: Accepted (P3a). P3c appends masks to this ADR.
+Status: Accepted (P3a, P3b). P3c appends masks to this ADR.
 
 ## Context
 
@@ -151,7 +151,41 @@ Why: file bytes, input names, pointer coordinates and `dt` are untrusted. These 
 
 ### Deferred
 
-- P3b: state machine editing in the editor. P3c: masks (not skippable; appended to this ADR).
+- P3c: masks (not skippable; appended to this ADR).
 - `VbiePlayer.pointer()` (the public web method) is not gated by pause; the forwarding path is. Gate it like Flutter if a host forwards its own pointers to a paused player.
-- `current_states()` is not exposed by `vbie-editor-wasm` yet; P3b's Preview adds it with the state-machine preview instance.
 - cbindgen still logs `Skip vbie-ffi::EMPTY - (not pub)` despite `[export] exclude`; the header is unaffected.
+
+## P3b — Editor
+
+P3b adds state-machine authoring and interactive Preview to the editor (`vbie-editor-core`, `vbie-editor-wasm` and `@vbie/editor`) without changing runtime crates or the format registry. Every design decision and review ruling is recorded below.
+
+### Decisions (Calls 1–14)
+
+1. **Nested `stateMachines` and `events` queries.** One `{"query":"stateMachines"}` returns each StateMachine with its `inputs`, `layers` (with `states`, `transitions`, `conditions`) and `listeners` nested; `{"query":"events"}` returns root Events. *Why:* inputs and listeners belong to a machine, and returning one snapshot per revision keeps the UI consistent (like `animations`).
+2. **Graph positions.** States store optional `x`/`y` node centres in graph units. Missing coordinates resolve to a grid position by file index `i` within the layer: `x = 80 + 160·(i mod 4)`, `y = 60 + 100·⌊i/4⌋`, so P3a files without stored positions lay out legibly without modifying the file; a drag writes both.
+3. **Compound commands expanding to primitives.** `addStateMachine`, `addLayer`, `addState`, `addInput`, `addListener`, `addListenerAction`, `addEvent`, `addTransition`, `addCondition` and `addEventKey` expand into primitive `create`/`set` operations (as P2c Call 6). *Why:* single-step exact undo, `resolve`/commit validation stays centralized, and semantic checks validate what the runtime would silently disable (wrong-layer targets, cross-machine inputs, wrong-kind targets/inputs, duplicate fixed states). `StateEvent` and `BlendAnimation` need no extra cross-checks beyond validation and use primitive `create`.
+4. **`addCondition` uses `operator`.** *Why:* `op` is the outer command discriminator tag; values are `ConditionOp` names.
+5. **`addListenerAction` command.** Appends one `ListenerAction` to an existing Listener with the same input/event checks as `addListener`, so adding an action from the UI inspector is one undoable command.
+6. **Widened commands for EventKeys and transitions.** `moveKeyframe` and `deleteKeyframe` accept `EventKey` ids (clamped to `[0, duration]`, never deduplicating colliding times because two events at the same timestamp both fire), and `setInterpolation` accepts `StateTransition` ids for the mix curve.
+7. **Idempotent `addEventKey`.** Reuses an existing `EventKey` for the same `eventId` within `KEY_EPSILON` of `time` (`created: [that id]`, no change), matching `setKeyframe`.
+8. **Fixed states (Entry, Any, Exit).** `addStateMachine` and `addLayer` auto-create Entry `(80, 60)`, Any `(80, 160)` and Exit `(560, 60)` in a new layer. `addState` forbids a second Entry/Any/Exit in the same layer; the UI allows moving them but never deleting them (the core's primitive `delete` still handles raw commands, as the runtime treats a missing Entry as inert).
+9. **Cascading deletes through `delete`.** Deleting a referenced object cascades cleanly in the same undo step: state → incoming/outgoing transitions; input → conditions, listener actions, BlendState1D; event → EventKeys, StateEvents, `fireEvent` actions; animation → AnimationStates; Shape/Group/Image → listeners. Validation continues to hold and one `⌘Z` restores everything.
+10. **Preview runs inside `vbie-editor-core` (`Editor::play_*`).** `play_start(stateMachineId)` instantiates `vbie_runtime::Instance` on the current preview `File` using an artboard-sized `Fit::Contain` (identity) viewport so pointer coordinates are in artboard units. *Why:* runs the exact cross-platform runtime engine in one WASM module, preserves the editor's zero-copy draw-list buffer, exposes `play_current_states` for graph highlighting, and gives the future AI agent the same preview control. Any document mutation (`bump`) or `open` drops the session (`NotPlaying`); `play_start` rejects machines sharing a duplicate name because the runtime resolves machines by name.
+11. **Panel placement.** The State Machine panel shares the Animate-mode bottom panel via tabs (`Timeline | State Machine`). Selecting a state or transition switches the right column to `SmInspector` while the State Machine tab is visible; canvas or layer presses clear `graphSel`. Preview switches to the State Machine tab even if entered from Design mode and restores mode/tab on exit.
+12. **Preview mode (`⇧Space` / `Esc`).** Toolbar `Preview` (`⇧Space`, handled before Space panning) calls `edit(() => {})` to commit/finish open gestures, snapshots `{ tool, selection, editing, mode, tab }`, clears `editing`, and starts `play_start`. While previewing, `makeEdit` refuses (`Leave Preview to edit`), undo/redo/clipboard shortcuts are ignored, editing panels carry the native `inert` attribute, `Viewport` hides tool/selection overlays and forwards primary canvas pointers via `pointerKinds` while allowing camera/preview/`Esc`, `InputsPanel` renders live bool/number/trigger controls plus a capped 50-item Event log, and `StateGraph` highlights active states (`.sm-node.active`). Exiting stops the session, calls `core.invalidateDraw()`, and restores/prunes UI state.
+13. **Duplicate input names in UI.** Because the runtime addresses inputs by name (first wins), `InputsPanel` blocks renaming an input to a name already present in the machine (`An input named "<name>" already exists`); default auto-names (`Bool N`, `Number N`, `Trigger N`) are unique via `next_name`.
+14. **`summary` unchanged.** State machines are root objects omitted from `summary`; agents query `stateMachines` and `events` directly.
+
+### Review Focus rulings
+
+- **Graph node drags:** A node drag in `StateGraph` uses one `LiveEdit` via `edit(…, live)`, tracks capture-phase drag gating (`window` listeners, only `Esc` passes and clipboard events stop during drag, click suppression scoped strictly to `<svg>` via microtask clear so `.sm-bar` buttons stay clickable, and `-0` normalized before comparing start coordinates). Zero-delta drags cancel without creating an undo step.
+- **Connect & pan gestures:** Dragging from a state port to connect a transition and dragging empty graph space to pan are UI-only gestures (no `LiveEdit` transaction) under the same capture-phase gate; dropping a transition onto Entry/Any/empty space or cancelling applies nothing, while a valid drop applies one `addTransition` and selects the new edge.
+- **Cascading deletes & UI pruning:** Every core notification runs `pruneMachine` and `pruneAnimation`; deleting a referenced animation/input/event/shape clears stale `graphSel` cleanly and one `⌘Z` restores the full graph and timeline.
+- **Preview read-only & input focus:** `editable()` in `app/dom.ts` ignores text/number/select fields but lets `Esc` and `⇧Space` work from live Preview checkboxes and range sliders; unexpected session drops (`notPlaying`) exit Preview through the full cleanup path (including `pruneAnimation` and `sync`).
+- **Focused graph delete:** `⌫`/`Delete` inside `.sm-graph` deletes only the selected non-fixed state or transition and stops propagation so canvas shapes are never affected.
+
+### Known limitations (P3b)
+
+- Deleting an input whose condition was the last condition on a transition cascades the condition out, leaving that transition unconditional.
+- Duplicate input names remain first-wins in the runtime (the UI blocks duplicate renames, while raw commands or hand-edited files can still create duplicates).
+- Preview re-queries `playInputs()` and `playCurrentStates()` each frame during `stepPreview` (negligible at interactive frame budgets, matching Animation playback).
