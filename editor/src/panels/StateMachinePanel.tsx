@@ -1,0 +1,151 @@
+import { useEffect, useMemo, useRef, type KeyboardEvent } from 'react';
+import type { Edit } from '../app/edit';
+import type { EditorCore } from '../core/editor-core';
+import type { AnimationInfo, StateMachineInfo } from '../core/types';
+import { useStore, type Store } from '../store/store';
+import type { UiState } from '../store/ui';
+import { Select } from './PaintSection';
+import { StateGraph } from './StateGraph';
+import { Tabs } from './Timeline';
+import { graphEdges, graphNodes } from './sm-graph';
+
+export function StateMachinePanel({ core, ui, edit, anims, machines }: {
+  core: Pick<EditorCore, 'apply' | 'begin' | 'commit' | 'rollback'>;
+  ui: Store<UiState>;
+  edit: Edit;
+  anims: AnimationInfo[];
+  machines: StateMachineInfo[];
+}) {
+  const machineId = useStore(ui, (s) => s.machine);
+  const layerId = useStore(ui, (s) => s.layer);
+  const machine = machines.find((m) => m.id === machineId) ?? machines[0] ?? null;
+  const layer = machine ? (machine.layers.find((l) => l.id === layerId) ?? machine.layers[0] ?? null) : null;
+
+  const nodes = useMemo(
+    () => (layer && machine ? graphNodes(layer, anims, machine.inputs) : []),
+    [layer, machine, anims],
+  );
+  const edges = useMemo(
+    () => (layer ? graphEdges(layer, nodes) : []),
+    [layer, nodes],
+  );
+
+  const nameRef = useRef<HTMLInputElement>(null);
+  const latched = useRef<{ id: number; name: string } | null>(null);
+  useEffect(() => {
+    if (nameRef.current && document.activeElement !== nameRef.current) {
+      nameRef.current.value = machine?.name ?? '';
+    }
+  }, [machine?.id, machine?.name]);
+
+  const addMachine = () => edit(() => {
+    const [id] = core.apply([{ op: 'addStateMachine' }]);
+    ui.set({ machine: id, layer: null, graphSel: null });
+  });
+
+  const addLayer = () => {
+    if (!machine) return;
+    edit(() => {
+      const [id] = core.apply([{ op: 'addLayer', stateMachineId: machine.id }]);
+      ui.set({ layer: id, graphSel: null });
+    });
+  };
+
+  const onNameKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Escape') {
+      e.currentTarget.value = latched.current?.name ?? machine?.name ?? '';
+      latched.current = null;
+      e.currentTarget.blur();
+    } else if (e.key === 'Enter') {
+      e.currentTarget.blur();
+    }
+  };
+
+  const onNameBlur = (e: React.FocusEvent<HTMLInputElement>) => {
+    const target = latched.current;
+    latched.current = null;
+    if (!target) return;
+    const next = e.currentTarget.value.trim();
+    if (next && next !== target.name) {
+      edit(() => core.apply([{ op: 'set', id: target.id, key: 'name', value: next }]));
+    } else {
+      e.currentTarget.value = target.name;
+    }
+  };
+
+  return (
+    <div className="sm-panel">
+      <div className="sm-side">
+        <header>
+          <span>State Machines</span>
+          <div className="sm-head-actions">
+            <button aria-label="Add state machine" onClick={addMachine}>+</button>
+            {machine && (
+              <button
+                aria-label={`Delete state machine ${machine.name || `#${machine.id}`}`}
+                onClick={() => edit(() => core.apply([{ op: 'delete', id: machine.id }]))}
+              >×</button>
+            )}
+          </div>
+        </header>
+        {machine && (
+          <>
+            <label className="field">
+              <span>Machine</span>
+              <Select
+                label="State machine"
+                value={String(machine.id)}
+                options={machines.map((m) => [String(m.id), m.name || `Untitled #${m.id}`])}
+                pick={(v) => ui.set({ machine: Number(v), layer: null, graphSel: null })}
+              />
+            </label>
+            <label className="field">
+              <span>Name</span>
+              <input
+                ref={nameRef}
+                aria-label="Name"
+                defaultValue={machine.name}
+                onFocus={(e) => {
+                  latched.current = { id: machine.id, name: machine.name };
+                  e.currentTarget.select();
+                }}
+                onKeyDown={onNameKey}
+                onBlur={onNameBlur}
+              />
+            </label>
+          </>
+        )}
+      </div>
+      <div className="sm-main">
+        {!machine ? (
+          <div className="sm-empty">
+            <span>No state machines yet.</span>
+            <button onClick={addMachine}>+ Add state machine</button>
+          </div>
+        ) : (
+          <>
+            <div className="sm-layers">
+              <div className="sm-layers-head">
+                <span>Layers</span>
+                <button aria-label="Add layer" onClick={addLayer}>+</button>
+              </div>
+              <Tabs
+                items={machine.layers}
+                current={layer?.id ?? null}
+                noun="layer"
+                label="Layers"
+                focusSelector=".sm-main"
+                onSelect={(l) => ui.set({ layer: l.id, graphSel: null })}
+                onRename={(id, value) => edit(() => core.apply([{ op: 'set', id, key: 'name', value }]))}
+                onDelete={(id) => edit(() => core.apply([{ op: 'delete', id }]))}
+              />
+            </div>
+            {layer && (
+              <StateGraph nodes={nodes} edges={edges} ui={ui} edit={edit} core={core} />
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -5,9 +5,9 @@ import { EditorError, treeIds, type AnimationInfo, type Pt2, type TreeNode } fro
 import { clipText, importMessage, MAX_SVG_BYTES, readClip, TOO_BIG } from '../io/clipboard';
 import { exportName, FileTooLarge, isAbort, openFile, saveFile, saveName, SOURCE_TYPES } from '../io/files';
 import { restoreView } from '../io/view';
+import { BottomPanel } from '../panels/BottomPanel';
 import { DesignPanel } from '../panels/DesignPanel';
 import { LayersPanel } from '../panels/LayersPanel';
-import { Timeline } from '../panels/Timeline';
 import { useStore, type Store } from '../store/store';
 import type { Mode, ToolName, UiState } from '../store/ui';
 import { SelectTool } from '../tools/select';
@@ -19,6 +19,7 @@ import { Viewport, type Actions } from '../viewport/Viewport';
 import { pause, poseOf, pruneAnimation, stepFrame, togglePlay } from './animate';
 import { editable } from './dom';
 import { makeEdit, structuralActions } from './edit';
+import { pruneMachine } from './machine';
 import { startPlayback } from './playback';
 import { pruneSelection, topmost, watchEditing } from './selection';
 import { Toast } from './Toast';
@@ -72,6 +73,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   // ponytail: tree and design props re-queried per revision (twice per drag move); cache in the core if large files lag.
   const tree = useMemo(() => core.tree(), [core, revision]); // revision: re-query on every document change
   const anims = useMemo(() => core.animations(), [core, revision]);
+  const machines = useMemo(() => core.stateMachines(), [core, revision]);
   // The design panel's ◆ toggles read the selected animation at the playhead (Animate mode only).
   const keys = useMemo(() => {
     const a = mode === 'animate' ? anims.find((x) => x.id === animation) : undefined;
@@ -97,9 +99,11 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
     const unsubCore = core.subscribe(() => {
       // ponytail: one animations query per notification (each playback frame); cache per revision if it shows.
       pruneAnimation(ui, core.animations());
+      pruneMachine(ui, core.stateMachines());
       sync();
     });
     pruneAnimation(ui, core.animations());
+    pruneMachine(ui, core.stateMachines());
     sync();
     return () => {
       unsubUi();
@@ -174,8 +178,12 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         // synchronously right after core.open: setting it is what cancels the viewport's pending fit.
         const view = restoreView(core.editorBlock(), selectable(core));
         // Ids restart per document: an old key or animation id may name something else now.
-        ui.set({ fileName: f.name, status: '', selection: view?.selection ?? [], editing: null, keys: [], animation: null, ...(view && { camera: view.camera }) });
+        ui.set({
+          fileName: f.name, status: '', selection: view?.selection ?? [], editing: null, keys: [], animation: null,
+          machine: null, layer: null, graphSel: null, ...(view && { camera: view.camera }),
+        });
         pruneAnimation(ui, core.animations()); // the first animation, or Design mode
+        pruneMachine(ui, core.stateMachines());
       }),
       save: guard(async () => {
         pruneSelection(ui, core);
@@ -289,19 +297,22 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
           key={core.generation} // a new document starts fully expanded
           tree={tree}
           selection={selection}
-          onSelect={(ids) => ui.set({ selection: ids.filter((id) => id !== tree?.id) })}
+          onSelect={(ids) => ui.set({ selection: ids.filter((id) => id !== tree?.id), graphSel: null })}
           onRename={(id, value) => edit(() => core.apply([{ op: 'set', id, key: 'name', value }]))}
           onPlace={(ids, target) => edit(() => core.apply([{ op: 'place', ids, ...target }]))}
         />
       </div>
-      <div className={mode === 'animate' ? 'canvas animate' : 'canvas'}>
+      <div
+        className={mode === 'animate' ? 'canvas animate' : 'canvas'}
+        onPointerDownCapture={() => ui.get().graphSel && ui.set({ graphSel: null })}
+      >
         <Viewport core={core} ui={ui} tool={tool === 'select' && editing !== null ? vertex : tools[tool] ?? null} actions={actions} onDropFiles={drop} />
         <Toast ui={ui} />
       </div>
       <div className="design">
         <DesignPanel core={core} selection={live} revision={revision} edit={edit} keys={keys} />
       </div>
-      {mode === 'animate' && <Timeline core={core} ui={ui} edit={edit} anims={anims} nodes={nodes} />}
+      {mode === 'animate' && <BottomPanel core={core} ui={ui} edit={edit} anims={anims} machines={machines} nodes={nodes} />}
     </div>
   );
 }

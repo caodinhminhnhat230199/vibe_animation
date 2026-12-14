@@ -30,25 +30,29 @@ function useWidth() {
   return [ref, width || 600] as const;
 }
 
+export interface TabItem { id: number; name: string }
+
 /**
- * Animation tabs: click selects, double-click renames inline (Enter/blur commits, Esc cancels), × deletes. Roving
- * tabIndex for keyboard users: with focus on a tab, ←/→ move to the previous/next tab and select it (they do not step
- * frames). A mouse click hands focus to the timeline, so ←/→ step frames after it.
+ * Tabs with click-select, double-click inline rename (Enter/blur commits, Esc cancels), × delete, and roving
+ * tabIndex for ←/→ keyboard navigation.
  */
-function Tabs({ anims, current, onSelect, onRename, onDelete }: {
-  anims: AnimationInfo[]; current: number | null;
-  onSelect(a: AnimationInfo): void; onRename(id: number, name: string): void; onDelete(id: number): void;
+export function Tabs<T extends TabItem>({
+  items, current, noun, label, focusSelector, onSelect, onRename, onDelete,
+}: {
+  items: T[]; current: number | null; noun: 'animation' | 'layer'; label: string; focusSelector?: string;
+  onSelect(item: T): void; onRename(id: number, name: string): void; onDelete(id: number): void;
 }) {
   const [renaming, setRenaming] = useState<number | null>(null);
+  const cap = noun[0].toUpperCase() + noun.slice(1);
   // Enter and Esc end through blur, so blur is the single commit point; Esc first restores the old name.
   const key = (name: string, e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Escape') e.currentTarget.value = name;
     if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur();
   };
-  const rename = (a: AnimationInfo, value: string) => {
+  const rename = (item: T, value: string) => {
     setRenaming(null);
     const name = value.trim();
-    if (name !== '' && name !== a.name) onRename(a.id, name);
+    if (name !== '' && name !== item.name) onRename(item.id, name);
   };
   const arrows = (e: KeyboardEvent<HTMLDivElement>) => {
     const by = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
@@ -58,24 +62,24 @@ function Tabs({ anims, current, onSelect, onRename, onDelete }: {
     const tabs = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')];
     const i = (tabs.indexOf(e.target) + by + tabs.length) % tabs.length;
     tabs[i].focus();
-    onSelect(anims[i]);
+    onSelect(items[i]);
   };
   // No tab selected (none yet): the first one is in the tab order.
-  const focusable = anims.some((a) => a.id === current) ? current : anims[0]?.id;
+  const focusable = items.some((a) => a.id === current) ? current : items[0]?.id;
   return (
-    <div role="tablist" aria-label="Animations" className="tabs" onKeyDown={arrows}>
-      {anims.map((a) => (
+    <div role="tablist" aria-label={label} className="tabs" onKeyDown={arrows}>
+      {items.map((a) => (
         <div key={a.id} role="presentation" className={a.id === current ? 'tab-row selected' : 'tab-row'}>
           <div role="tab" aria-selected={a.id === current} tabIndex={a.id === focusable ? 0 : -1} className="tab"
             onClick={(e) => {
               onSelect(a);
-              if (e.detail > 0) e.currentTarget.closest<HTMLElement>('.timeline')?.focus(); // a mouse click
+              if (focusSelector && e.detail > 0) e.currentTarget.closest<HTMLElement>(focusSelector)?.focus();
             }}
             onDoubleClick={() => setRenaming(a.id)}>
             {renaming === a.id
               ? (
                 <input
-                  aria-label="Animation name" defaultValue={a.name} autoFocus
+                  aria-label={`${cap} name`} defaultValue={a.name} autoFocus
                   onFocus={(e) => e.currentTarget.select()}
                   onKeyDown={(e) => key(a.name, e)}
                   onBlur={(e) => rename(a, e.currentTarget.value)}
@@ -84,15 +88,15 @@ function Tabs({ anims, current, onSelect, onRename, onDelete }: {
               )
               : title(a)}
           </div>
-          <button aria-label={`Delete animation ${title(a)}`} onClick={() => onDelete(a.id)}>×</button>
+          <button aria-label={`Delete ${noun} ${title(a)}`} onClick={() => onDelete(a.id)}>×</button>
         </div>
       ))}
     </div>
   );
 }
 
-/** A tab's text: an animation without a stored name (P1 files) still gets a visible, clickable tab. */
-const title = (a: AnimationInfo) => a.name || `Untitled #${a.id}`;
+/** A tab's text: an item without a stored name (P1 files) still gets a visible, clickable tab. */
+const title = (a: TabItem) => a.name || `Untitled #${a.id}`;
 
 /** The ruler: frame ticks, second labels; a press or drag sets the playhead (snapped), with pointer capture. */
 function Ruler({ duration, scale, width, onTime }: { duration: number; scale: number; width: number; onTime(t: number, start: boolean): void }) {
@@ -205,7 +209,7 @@ export function Timeline({ core, ui, edit, anims, nodes = NONE }: {
           <button aria-label="Add animation" onClick={add}>+</button>
         </header>
         <Tabs
-          anims={anims} current={current}
+          items={anims} current={current} noun="animation" label="Animations" focusSelector=".timeline"
           onSelect={(a) => choose(a.id, a.duration)}
           onRename={(id, value) => edit(() => core.apply([{ op: 'set', id, key: 'name', value }]))}
           onDelete={(id) => edit(() => core.apply([{ op: 'deleteAnimation', id }]))}
