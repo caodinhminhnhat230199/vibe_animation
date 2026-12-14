@@ -1,0 +1,178 @@
+[
+  {
+    "commands": [
+      { "op": "set", "id": 1, "key": "name", "value": "Button" },
+      { "op": "set", "id": 1, "key": "width", "value": 200 },
+      { "op": "set", "id": 1, "key": "height", "value": 200 }
+    ],
+    "created": []
+  },
+  {
+    "commands": [
+      { "op": "addShape", "parentId": 1, "kind": "rect", "rect": [30, 72, 140, 56] },
+      { "op": "set", "id": 2, "key": "name", "value": "Body" },
+      { "op": "set", "id": 3, "key": "cornerRadius", "value": 28 },
+      { "op": "set", "id": 5, "key": "color", "value": "#FF3B5BDB" }
+    ],
+    "created": [2]
+  },
+  {
+    "commands": [
+      {
+        "op": "addPath",
+        "parentId": 1,
+        "vertices": [{ "x": 86, "y": 100 }, { "x": 96, "y": 110 }, { "x": 114, "y": 90 }]
+      },
+      { "op": "set", "id": 6, "key": "name", "value": "Check" },
+      { "op": "set", "id": 6, "key": "opacity", "value": 0 },
+      { "op": "set", "id": 11, "key": "thickness", "value": 6 },
+      { "op": "set", "id": 11, "key": "cap", "value": "round" },
+      { "op": "set", "id": 11, "key": "join", "value": "round" },
+      { "op": "set", "id": 12, "key": "color", "value": "#FFFFFFFF" },
+      { "op": "create", "object": { "type": "TrimPath", "parentId": 11, "props": { "end": 0 } } }
+    ],
+    "created": [6, 13]
+  },
+  {
+    "commands": [
+      { "op": "create", "object": { "type": "Event", "props": { "name": "press" } } },
+      { "op": "create", "object": { "type": "Event", "props": { "name": "success", "payload": "done" } } }
+    ],
+    "created": [14, 15]
+  },
+  {
+    "commands": [
+      { "op": "addAnimation", "name": "Idle", "duration": 0.1 },
+      { "op": "addAnimation", "name": "Hover", "duration": 0.1 },
+      { "op": "addAnimation", "name": "Pressed", "duration": 0.1 },
+      { "op": "addAnimation", "name": "Success", "duration": 0.5 }
+    ],
+    "created": [16, 17, 18, 19]
+  },
+  {
+    "commands": [
+      { "op": "setKeyframe", "animationId": 16, "id": 2, "key": "scaleX", "time": 0, "value": 1 },
+      { "op": "setKeyframe", "animationId": 16, "id": 2, "key": "scaleY", "time": 0, "value": 1 },
+      { "op": "setKeyframe", "animationId": 16, "id": 5, "key": "color", "time": 0, "value": "#FF3B5BDB" },
+      { "op": "setKeyframe", "animationId": 16, "id": 6, "key": "opacity", "time": 0, "value": 0 }
+    ],
+    "created": [21, 23, 25, 27]
+  },
+  {
+    "commands": [
+      { "op": "setKeyframe", "animationId": 17, "id": 2, "key": "scaleX", "time": 0, "value": 1.05 },
+      { "op": "setKeyframe", "animationId": 17, "id": 2, "key": "scaleY", "time": 0, "value": 1.05 },
+      { "op": "setKeyframe", "animationId": 17, "id": 5, "key": "color", "time": 0, "value": "#FF5C7CFA" },
+      { "op": "setKeyframe", "animationId": 17, "id": 6, "key": "opacity", "time": 0, "value": 0 }
+    ],
+    "created": [29, 31, 33, 35]
+  },
+  {
+    "commands": [
+      { "op": "setKeyframe", "animationId": 18, "id": 2, "key": "scaleX", "time": 0, "value": 0.95 },
+      { "op": "setKeyframe", "animationId": 18, "id": 2, "key": "scaleY", "time": 0, "value": 0.95 },
+      { "op": "setKeyframe", "animationId": 18, "id": 5, "key": "color", "time": 0, "value": "#FF2B44B0" },
+      { "op": "setKeyframe", "animationId": 18, "id": 6, "key": "opacity", "time": 0, "value": 0 }
+    ],
+    "created": [37, 39, 41, 43]
+  },
+  {
+    "commands": [
+      { "op": "setKeyframe", "animationId": 19, "id": 2, "key": "scaleX", "time": 0, "value": 1 },
+      { "op": "setKeyframe", "animationId": 19, "id": 2, "key": "scaleY", "time": 0, "value": 1 },
+      { "op": "setKeyframe", "animationId": 19, "id": 5, "key": "color", "time": 0, "value": "#FF2FB344" },
+      { "op": "setKeyframe", "animationId": 19, "id": 6, "key": "opacity", "time": 0, "value": 1 },
+      { "op": "setKeyframe", "animationId": 19, "id": 13, "key": "end", "time": 0, "value": 0 },
+      { "op": "setKeyframe", "animationId": 19, "id": 13, "key": "end", "time": 0.3, "value": 1 }
+    ],
+    "created": [45, 47, 49, 51, 53, 54]
+  },
+  {
+    "commands": [
+      {
+        "op": "setInterpolation",
+        "ids": [53],
+        "interpolation": { "type": "cubic", "x1": 0.42, "y1": 0, "x2": 0.58, "y2": 1 }
+      },
+      { "op": "create", "object": { "type": "EventKey", "parentId": 19, "props": { "time": 0.4, "eventId": 15 } } },
+      { "op": "create", "object": { "type": "CubicInterpolator", "props": { "x1": 0.25, "y1": 0.1, "x2": 0.25, "y2": 1 } } }
+    ],
+    "created": [56, 57]
+  },
+  {
+    "commands": [
+      { "op": "addStateMachine", "name": "Button" },
+      { "op": "set", "id": 59, "key": "name", "value": "Main" },
+      { "op": "addInput", "stateMachineId": 58, "kind": "bool", "name": "hover" },
+      { "op": "addInput", "stateMachineId": 58, "kind": "bool", "name": "pressed" },
+      { "op": "addInput", "stateMachineId": 58, "kind": "trigger", "name": "success" },
+      { "op": "addState", "layerId": 59, "kind": "animation", "x": 400, "y": 60, "animationId": 16 },
+      { "op": "addState", "layerId": 59, "kind": "animation", "x": 560, "y": 60, "animationId": 17 },
+      { "op": "addState", "layerId": 59, "kind": "animation", "x": 80, "y": 160, "animationId": 18 },
+      { "op": "create", "object": { "type": "StateEvent", "parentId": 68, "props": { "when": "enter", "eventId": 14 } } },
+      { "op": "addState", "layerId": 59, "kind": "animation", "x": 240, "y": 160, "animationId": 19 }
+    ],
+    "created": [58, 63, 64, 65, 66, 67, 68, 69, 70]
+  },
+  {
+    "commands": [
+      { "op": "addTransition", "fromId": 60, "toId": 66, "duration": 0 },
+      { "op": "addTransition", "fromId": 66, "toId": 67, "duration": 0.1, "interruptible": true },
+      { "op": "addCondition", "transitionId": 72, "inputId": 63 },
+      { "op": "addTransition", "fromId": 67, "toId": 66, "duration": 0.1, "interruptible": true },
+      { "op": "addCondition", "transitionId": 74, "inputId": 63, "operator": "notEqual" },
+      {
+        "op": "setInterpolation",
+        "ids": [72, 74],
+        "interpolation": { "type": "cubic", "x1": 0.25, "y1": 0.1, "x2": 0.25, "y2": 1 }
+      },
+      { "op": "addTransition", "fromId": 67, "toId": 68, "duration": 0.05, "interruptible": true },
+      { "op": "addCondition", "transitionId": 78, "inputId": 64 },
+      { "op": "addTransition", "fromId": 68, "toId": 67, "duration": 0.1, "interruptible": true },
+      { "op": "addCondition", "transitionId": 80, "inputId": 64, "operator": "notEqual" },
+      { "op": "addCondition", "transitionId": 80, "inputId": 63 },
+      { "op": "addTransition", "fromId": 68, "toId": 66, "duration": 0.1, "interruptible": true },
+      { "op": "addCondition", "transitionId": 83, "inputId": 63, "operator": "notEqual" },
+      { "op": "addTransition", "fromId": 61, "toId": 70, "duration": 0.15 },
+      { "op": "addCondition", "transitionId": 85, "inputId": 65 },
+      { "op": "addTransition", "fromId": 70, "toId": 66, "duration": 0.2, "exitTime": 1, "interruptible": true }
+    ],
+    "created": [71, 72, 73, 74, 75, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87]
+  },
+  {
+    "commands": [
+      {
+        "op": "addListener",
+        "stateMachineId": 58,
+        "targetId": 2,
+        "pointerEvent": "enter",
+        "actions": [{ "type": "setBool", "inputId": 63, "change": "setTrue" }]
+      },
+      {
+        "op": "addListener",
+        "stateMachineId": 58,
+        "targetId": 2,
+        "pointerEvent": "exit",
+        "actions": [
+          { "type": "setBool", "inputId": 63, "change": "setFalse" },
+          { "type": "setBool", "inputId": 64, "change": "setFalse" }
+        ]
+      },
+      {
+        "op": "addListener",
+        "stateMachineId": 58,
+        "targetId": 2,
+        "pointerEvent": "down",
+        "actions": [{ "type": "setBool", "inputId": 64, "change": "setTrue" }]
+      },
+      {
+        "op": "addListener",
+        "stateMachineId": 58,
+        "targetId": 2,
+        "pointerEvent": "up",
+        "actions": [{ "type": "setBool", "inputId": 64, "change": "setFalse" }]
+      }
+    ],
+    "created": [88, 90, 93, 95]
+  }
+]

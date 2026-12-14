@@ -92,6 +92,12 @@ impl Preview {
         self.file.clone()
     }
 
+    /// The first artboard's viewport (`Fit::Contain`), refreshed when dirty.
+    pub(crate) fn view(&mut self, doc: &Document) -> Viewport {
+        self.refresh(doc);
+        self.view
+    }
+
     /// The first artboard at `pose`; `None` without an artboard. Seeks only after a
     /// rebuild or when the pose changes.
     // ponytail: full rebuild per change; incremental rebuild per artboard if drags on large files lag.

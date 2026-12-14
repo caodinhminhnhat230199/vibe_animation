@@ -17,12 +17,13 @@ use vbie_schema::{props, types};
 
 #[derive(Debug)]
 pub struct Editor {
-    doc: EditDocument,
+    pub(crate) doc: EditDocument,
     history: History,
     tx: Option<Transaction>,
     revision: u32,
-    preview: Preview,
-    out: Encoder,
+    pub(crate) preview: Preview,
+    pub(crate) out: Encoder,
+    pub(crate) play: Option<crate::play::Play>,
     /// The root `"editor"` object of the opened file (see `io.rs`).
     pub(crate) block: Option<serde_json::Value>,
     /// Tags this document's clips; a paste binds outside references only to a matching one.
@@ -70,6 +71,7 @@ impl Editor {
             revision: 0,
             preview: Preview::new(),
             out: Encoder::new(),
+            play: None,
             block: None,
             clip_source: String::new(),
         }
@@ -356,6 +358,7 @@ impl Editor {
 
     fn bump(&mut self) {
         self.revision = self.revision.wrapping_add(1);
+        self.play = None;
         self.preview.mark_dirty();
     }
 }

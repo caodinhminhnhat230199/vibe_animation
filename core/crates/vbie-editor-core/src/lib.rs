@@ -17,6 +17,7 @@ mod keyframe;
 mod keyframe_edit;
 mod measure;
 mod place;
+mod play;
 mod preview;
 mod props;
 mod query;
