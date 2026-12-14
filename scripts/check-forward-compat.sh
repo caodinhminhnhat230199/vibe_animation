@@ -33,3 +33,16 @@ for f in "$root/fixtures/button.vbie" "$root/fixtures/button.vbie.json"; do
   done
 done
 echo "ok: button plays its first animation on $rev"
+
+# P3c masks require minRuntime 1.1: the pre-P3 1.0 CLI must reject them as unsupported.
+if [ -z "${OLD_CLI:-}" ]; then
+  if err=$("$old" validate "$root/fixtures/masks.vbie.json" 2>&1); then
+    echo "error: expected pre-P3 1.0 CLI to reject fixtures/masks.vbie.json" >&2
+    exit 1
+  fi
+  if ! printf '%s' "$err" | grep -qi "unsupported"; then
+    echo "error: expected UnsupportedVersion error from $rev on masks.vbie.json, got: $err" >&2
+    exit 1
+  fi
+  echo "ok: pre-P3 1.0 CLI rejects masks.vbie.json ($err)"
+fi

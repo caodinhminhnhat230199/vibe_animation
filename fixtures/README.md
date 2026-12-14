@@ -17,6 +17,7 @@ Both galleries (`examples/web-gallery`, `examples/flutter-gallery`) list every `
 | `images.vbie.json` | `Images` | 320 × 160 |
 | `kitchen-sink.vbie.json`, `kitchen-sink.vbie` | `Main`, `B` | 400 × 400, 200 × 200 |
 | `loading-success.vbie.json`, `loading-success.vbie` | `LoadingSuccess` | 200 × 200 |
+| `masks.vbie.json` | `Masks` | 320 × 240 |
 | `paint.vbie.json` | `Paint` | 320 × 320 |
 | `shapes.vbie.json` | `Shapes` | 320 × 320 |
 
@@ -44,7 +45,7 @@ VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-draw --test contract   # contract only
 
 ## Image goldens
 
-`golden-img/<dir>/t{0000,0250,0500,1000}.png`: the reference renderer (`vbie-raster`, tiny-skia) replaying each `t####.bin` at the artboard size it was drawn for (12 dirs × 4 = 48 PNGs, all ≤ 400 × 400). `contract` has no image golden, and `s####` frames draw the same picture as their `t####` and are skipped. The Rust check is exact pixel equality. Written with (in `core/`):
+`golden-img/<dir>/t{0000,0250,0500,1000}.png`: the reference renderer (`vbie-raster`, tiny-skia) replaying each `t####.bin` at the artboard size it was drawn for (13 dirs × 4 = 52 PNGs, all ≤ 400 × 400). `contract` has no image golden, and `s####` frames draw the same picture as their `t####` and are skipped. The Rust check is exact pixel equality. Written with (in `core/`):
 
 ```bash
 VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-raster --test golden_img

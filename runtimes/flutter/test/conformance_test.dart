@@ -68,8 +68,8 @@ void main() {
         ),
   ]..sort((a, b) => '${a.$1}${a.$2}'.compareTo('${b.$1}${b.$2}'));
 
-  test('has 48 cases and valid override keys', () {
-    expect(cases, hasLength(48));
+  test('has 52 cases and valid override keys', () {
+    expect(cases, hasLength(52));
     final dirs = {for (final c in cases) c.$1};
     for (final k in overrides().keys) {
       expect(dirs.contains(k), isTrue, reason: k);
@@ -122,6 +122,11 @@ void main() {
       't0000',
       (b) => withoutStrokes(b, 'loading-success/t0000'),
     );
+    expect(ok, isFalse);
+  });
+
+  test('a missing mask fails the masks tolerance', () async {
+    final (_, ok) = await compareGolden('masks', 't0000', withoutMasks);
     expect(ok, isFalse);
   });
 }
@@ -213,4 +218,56 @@ int _indexOf(Uint8List hay, Uint8List needle) {
     return i;
   }
   return -1;
+}
+
+/// Drops MASK_BEGIN (`0x10`), MASK_CONTENT (`0x11`), and MASK_END (`0x12`) from [bytes].
+Uint8List withoutMasks(Uint8List bytes) {
+  final view = ByteData.sublistView(bytes);
+  final out = BytesBuilder();
+  var p = 0;
+  int pathLen(int at) {
+    final vc = view.getUint32(at + 4, Endian.little);
+    final pc = view.getUint32(at + 8 + vc, Endian.little);
+    return 12 + vc + pc * 8;
+  }
+
+  int stopsLen(int at) => 4 + view.getUint32(at, Endian.little) * 8;
+
+  while (p < bytes.length) {
+    final start = p;
+    final op = bytes[p++];
+    switch (op) {
+      case 0x02 || 0x03 || 0x0d || 0x11 || 0x12:
+        break;
+      case 0x10:
+        p += 1;
+      case 0x07:
+        p += 4;
+      case 0x05:
+        p += 9;
+      case 0x0c:
+        p += 5;
+      case 0x04:
+        p += 24;
+      case 0x08:
+        p += 29;
+      case 0x0f:
+        p += 24;
+      case 0x01 || 0x06:
+        p += pathLen(p);
+      case 0x09:
+        p += 21 + stopsLen(p + 21);
+      case 0x0a:
+        p += 17 + stopsLen(p + 17);
+      case 0x0b:
+        final kind = bytes[p + 14];
+        p += 15 + (kind == 0 ? 4 : kind == 1 ? 16 + stopsLen(p + 31) : 12 + stopsLen(p + 27));
+      case 0x0e:
+        p += 9 + view.getUint32(p + 5, Endian.little);
+    }
+    if (op != 0x10 && op != 0x11 && op != 0x12) {
+      out.add(Uint8List.sublistView(bytes, start, p));
+    }
+  }
+  return out.toBytes();
 }
