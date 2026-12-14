@@ -100,11 +100,11 @@
 <script>
 // ===== DATA: the controller edits only this block =====
 const DATA = {
-  updated: "2026-12-14 — P3b Task 8 xong",
+  updated: "2026-12-14 — P3b Task 9 xong",
   kpis: [
-    { v: "81", l: "commit trên feat/p3-interaction" },
+    { v: "83", l: "commit trên feat/p3-interaction" },
     { v: "643", l: "test Rust (tất cả xanh)" },
-    { v: "309", l: "test editor (TS)" },
+    { v: "313", l: "test editor (TS)" },
     { v: "96,3%", l: "coverage vbie-editor-core" }
   ],
   parts: [
@@ -134,7 +134,7 @@ const DATA = {
         { n: 6, t: "Tab Timeline | State Machine, vẽ graph, chọn/xoá", s: "done", note: "Thêm tab Timeline | State Machine, StateMachinePanel (chọn/đổi tên/thêm/xoá machine và layer), và StateGraph (vẽ node/edge, chọn, xoá an toàn giữ Entry/Any/Exit, phím tắt không chặn ⌘Z); 10 test mới + 295 test editor xanh." },
         { n: 7, t: "Kéo node (1 bước undo), kéo nối transition, zoom/pan", s: "done", note: "Thêm nodeAt/fitView, kéo node bằng LiveEdit (1 bước ⌘Z, thoát Esc/cancel/blur về vị trí cũ), drag gate chặn phím tắt và copy/paste khi đang kéo, kéo port nối transition bằng đường đứt nét, thanh thêm state và nút Fit, zoom/pan bằng chuột; 7 test mới + 302 test editor xanh, review Approved." },
         { n: 8, t: "Inspector: state, transition (đường cong easing), điều kiện", s: "done", note: "Thêm SmInspector và Conditions (Animation/Blend1D/Entry/Any/Exit, state events, transition Duration/Exit time/Interruptible, tái sử dụng Curve + PRESETS + elastic/spring, điều kiện bool/number/trigger), App đổi panel phải theo ngữ cảnh và xoá animation tự làm sạch graph + ⌘Z khôi phục; 7 test mới + 309 test editor xanh, review Approved." },
-        { n: 9, t: "Panel Inputs + Events, hàng ◆ event trên timeline", s: "todo" },
+        { n: 9, t: "Panel Inputs + Events, hàng ◆ event trên timeline", s: "done", note: "Thêm InputsPanel (thêm bool/number/trigger, đổi tên chống trùng, mặc định, xoá) và EventsPanel (thêm, đổi tên, payload, xoá) ở cột trái State Machine; thêm eventRow và hàng ◆ Events trên timeline (chọn/kéo/marquee/kẹp biên/⌫ và thêm Event key tại playhead); 4 test mới + 313 test editor xanh, review Approved." },
         { n: 10, t: "Panel Listeners", s: "todo" },
         { n: 11, t: "Chế độ Preview (⇧Space): bấm/hover trên canvas, input sống, log event", s: "todo" },
         { n: 12, t: "Dựng nút mẫu từ file trống trong editor, chạy trên 2 gallery; ADR", s: "todo" }
@@ -143,6 +143,7 @@ const DATA = {
       tasks: [] }
   ],
   log: [
+    { at: "12-14", m: "P3b Task 9 xong (ead09a7): thêm InputsPanel, EventsPanel và hàng ◆ Events trên timeline dùng chung chọn/kéo/⌫; review độc lập Approved, toàn bộ check-all xanh." },
     { at: "12-14", m: "P3b Task 8 xong (fff7533, 398b8a0): SmInspector, Conditions, đường cong easing cho transition, kiểm tra xoá animation làm sạch graph và khôi phục bằng ⌘Z; review độc lập Approved, toàn bộ check-all xanh." },
     { at: "12-14", m: "P3b Task 7 xong (5468019, 70b10de): kéo node (1 bước LiveEdit + drag gate), nối transition, thanh thêm state, zoom/pan và Fit; review độc lập Approved, toàn bộ check-all xanh." },
     { at: "12-14", m: "P3b Task 6 xong (8033cca, 5b5f653): tab Timeline | State Machine, bảng State Machine (machine, layer) và graph vẽ node/edge, chọn/xoá, review xong và đã sửa." },
