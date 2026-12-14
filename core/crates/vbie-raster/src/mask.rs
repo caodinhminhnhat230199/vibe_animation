@@ -114,6 +114,7 @@ mod tests {
             (0xffff_ffff, DrawMaskMode::Luminance, 255),
             (0xff00_ff00, DrawMaskMode::Luminance, 182),
             (0x80ff_ffff, DrawMaskMode::Luminance, 128),
+            (0x80ff_0000, DrawMaskMode::Luminance, 27),
             (0xff00_0000, DrawMaskMode::Luminance, 0),
             (0xff00_0000, DrawMaskMode::LuminanceInverted, 255),
         ] {
@@ -141,28 +142,44 @@ mod tests {
 
     #[test]
     fn mask_isolates_internal_transform_and_inherits_outer_clip() {
-        let mut e = Encoder::new();
-        e.define_path(1, &Path::rect(8.0, 8.0));
-        e.define_path(2, &Path::rect(4.0, 4.0));
-        e.define_path(3, &Path::rect(10.0, 10.0));
-        e.save();
-        // Outer clip: [0..8, 0..8].
-        e.clip_path(1, FillRule::NonZero, Mat2D([1., 0., 0., 1., 4., 4.]));
-        e.mask_begin(DrawMaskMode::Alpha);
-        // Un-restored transform + clip inside mask: [2..6, 2..6] at center (4,4). Must not leak to content!
-        e.transform(Mat2D([1., 0., 0., 1., 4., 4.]));
-        e.clip_path(2, FillRule::NonZero, Mat2D::IDENTITY);
-        e.fill_solid(2, 0xffff_ffff, FillRule::NonZero);
-        e.mask_content();
-        // Content draws across full [0..10, 0..10] relative to outer CTM (identity).
-        e.transform(Mat2D([1., 0., 0., 1., 5., 5.]));
-        e.fill_solid(3, 0xffff_0000, FillRule::NonZero);
-        e.mask_end();
-        e.restore();
-        let pix = render(e.as_bytes(), 10, 10).unwrap();
-        assert_eq!(px(&pix, 4, 4), [255, 0, 0, 255]); // inside outer clip & mask
-        assert_eq!(px(&pix, 7, 7), [0, 0, 0, 0]); // inside outer clip, outside mask
-        assert_eq!(px(&pix, 9, 9), [0, 0, 0, 0]); // outside outer clip
+        // (a) Outer clip [0..8, 0..8] clips mask [2..10, 2..10] + content [0..10, 0..10] at (9,9).
+        let mut outer = Encoder::new();
+        outer.define_path(1, &Path::rect(8.0, 8.0));
+        outer.define_path(2, &Path::rect(10.0, 10.0));
+        outer.save();
+        outer.clip_path(1, FillRule::NonZero, Mat2D([1., 0., 0., 1., 4., 4.]));
+        outer.mask_begin(DrawMaskMode::Alpha);
+        outer.save();
+        outer.transform(Mat2D([1., 0., 0., 1., 7., 7.]));
+        outer.fill_solid(1, 0xffff_ffff, FillRule::NonZero); // spans [3..11, 3..11], past outer clip!
+        outer.restore();
+        outer.mask_content();
+        outer.transform(Mat2D([1., 0., 0., 1., 5., 5.]));
+        outer.fill_solid(2, 0xffff_0000, FillRule::NonZero);
+        outer.mask_end();
+        outer.restore();
+        let pix = render(outer.as_bytes(), 10, 10).unwrap();
+        assert_eq!(px(&pix, 5, 5), [255, 0, 0, 255]); // inside outer clip & mask
+        assert_eq!(px(&pix, 1, 1), [0, 0, 0, 0]); // inside outer clip, outside mask
+        assert_eq!(px(&pix, 9, 9), [0, 0, 0, 0]); // inside mask & content, outside outer clip
+
+        // (b) Mask draws full [0..10, 0..10] first, then leaves un-restored transform(4,4) + clip([4..8]).
+        let mut inner = Encoder::new();
+        inner.define_path(1, &Path::rect(10.0, 10.0));
+        inner.define_path(2, &Path::rect(4.0, 4.0));
+        inner.mask_begin(DrawMaskMode::Alpha);
+        inner.save();
+        inner.transform(Mat2D([1., 0., 0., 1., 5., 5.]));
+        inner.fill_solid(1, 0xffff_ffff, FillRule::NonZero);
+        inner.restore();
+        inner.transform(Mat2D([1., 0., 0., 1., 4., 4.]));
+        inner.clip_path(2, FillRule::NonZero, Mat2D::IDENTITY);
+        inner.mask_content();
+        inner.transform(Mat2D([1., 0., 0., 1., 5., 5.]));
+        inner.fill_solid(1, 0xffff_0000, FillRule::NonZero);
+        inner.mask_end();
+        let pix_inner = render(inner.as_bytes(), 10, 10).unwrap();
+        assert_eq!(px(&pix_inner, 1, 1), [255, 0, 0, 255]);
     }
 
     #[test]
@@ -185,7 +202,10 @@ mod tests {
         for _ in 0..20 {
             deep.mask_end();
         }
-        assert!(render(deep.as_bytes(), 10, 10).is_ok());
+        assert_eq!(
+            px(&render(deep.as_bytes(), 10, 10).unwrap(), 5, 5),
+            [0, 255, 0, 255]
+        );
 
         // 2) Unmatched MASK_CONTENT/MASK_END, MASK_BEGIN+MASK_END without CONTENT, unclosed inner saves, EOF.
         let mut malformed = Encoder::new();
