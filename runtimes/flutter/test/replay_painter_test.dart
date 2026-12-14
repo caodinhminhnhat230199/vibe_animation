@@ -101,6 +101,11 @@ class Bytes {
     u32(id);
     [x, y, w, h, 1.0].forEach(f32);
   }
+  void maskBegin(int mode) => this
+    ..u8(0x10)
+    ..u8(mode);
+  void maskContent() => u8(0x11);
+  void maskEnd() => u8(0x12);
 
   Uint8List get bytes => _b.toBytes();
 }
@@ -556,5 +561,135 @@ void main() {
   test('a malformed command stops replay after the ones before it, balanced', () {
     final calls = spy(Uint8List.fromList([0x02, 0x02, 0x7f, 0x03]));
     expect(calls, [#save, #save, #getSaveCount, #restoreToCount]);
+  });
+
+  test('replays alpha, inverted-alpha, and luminance masks with exact alpha preservation', () async {
+    Future<List<int>> maskSample(int mode, int maskArgb, int x, int y) async {
+      final list = bytes(
+        (b) => b
+          ..rect(1, 3, 3, 4, 4)
+          ..rect(2, 0, 0, 12, 12)
+          ..maskBegin(mode)
+          ..fill(1, maskArgb)
+          ..maskContent()
+          ..fill(2, 0xffff0000)
+          ..maskEnd(),
+      );
+      final px = await render(12, 12, list, PathCache(), VbieImageCache());
+      final i = (y * 12 + x) * 4;
+      return [px[i], px[i + 1], px[i + 2], px[i + 3]];
+    }
+
+    // Alpha & inverted alpha
+    expect((await maskSample(0, 0xffffffff, 5, 5)), [255, 0, 0, 255]);
+    expect((await maskSample(0, 0x80ffffff, 5, 5))[3], inInclusiveRange(126, 130));
+    expect((await maskSample(0, 0x80ffffff, 1, 1))[3], 0);
+    expect((await maskSample(2, 0x80ffffff, 5, 5))[3], inInclusiveRange(125, 129));
+    expect((await maskSample(2, 0x80ffffff, 1, 1)), [255, 0, 0, 255]);
+
+    // Luminance & inverted luminance (opaque white, pure green 0.7152, 50% white ~128, 50% red ~27, black 0/255)
+    for (final (mode, argb, wantA) in [
+      (1, 0xffffffff, 255),
+      (1, 0xff00ff00, 182),
+      (1, 0x80ffffff, 128),
+      (1, 0x80ff0000, 27),
+      (1, 0xff000000, 0),
+      (3, 0xff000000, 255),
+    ]) {
+      final p = await maskSample(mode, argb, 5, 5);
+      expect((p[3] - wantA).abs(), lessThanOrEqualTo(2), reason: 'mode=$mode argb=$argb got=$p');
+    }
+  });
+
+  test('isolates internal mask transform/clip and inherits outer clip', () async {
+    final list = bytes(
+      (b) => b
+        ..rect(1, 0, 0, 8, 8) // outer clip [0..8, 0..8]
+        ..rect(2, 3, 3, 8, 8) // mask [3..11, 3..11]
+        ..rect(3, 0, 0, 4, 4) // inner mask clip [2..6] after transform
+        ..rect(4, 0, 0, 12, 12) // content [0..12, 0..12]
+        ..u8(0x02) // save
+        ..clip(1, 0, [1, 0, 0, 1, 0, 0])
+        ..maskBegin(0)
+        ..fill(2, 0xffffffff)
+        ..u8(0x04) // transform(5, 5) without restore inside mask -> inner clip [5..9, 5..9]
+        ..f32(1)
+        ..f32(0)
+        ..f32(0)
+        ..f32(1)
+        ..f32(5)
+        ..f32(5)
+        ..clip(3, 0, [1, 0, 0, 1, 0, 0])
+        ..maskContent()
+        ..fill(4, 0xffff0000)
+        ..maskEnd()
+        ..u8(0x03), // restore
+    );
+    final px = await render(12, 12, list, PathCache(), VbieImageCache());
+    List<int> at(int x, int y) => px.sublist((y * 12 + x) * 4, (y * 12 + x) * 4 + 4);
+    expect(at(3, 3), [255, 0, 0, 255]); // outside transform(5,5) & inner clip [5..9] -> fails if either leaked
+    expect(at(4, 4), [255, 0, 0, 255]);
+    expect(at(1, 1), [0, 0, 0, 0]); // outside mask
+    expect(at(9, 9), [0, 0, 0, 0]); // outside outer clip
+  });
+
+  test('caps mask depth at 32, handles malformed mask streams, and keeps saveCount balanced', () async {
+    // 1) 20 nested masks exceed maxLayerDepth=32 at mask 17 without crashing and keep saveCount balanced.
+    final deep = bytes((b) {
+      b.rect(1, 0, 0, 10, 10);
+      for (var i = 0; i < 20; i++) {
+        b
+          ..maskBegin(0)
+          ..fill(1, 0xffffffff)
+          ..maskContent();
+      }
+      b.fill(1, 0xff00ff00);
+      for (var i = 0; i < 20; i++) {
+        b.maskEnd();
+      }
+    });
+    final deepSpy = _SpyCanvas();
+    replay(deepSpy, deep, PathCache(), VbieImageCache());
+    // Each of the 16 active masks calls saveLayer twice (outer + srcIn); masks 17..20 act as save.
+    expect(deepSpy.calls.where((s) => s == #saveLayer).length, 32);
+
+    final rec = PictureRecorder();
+    final c = Canvas(rec);
+    final startSaves = c.getSaveCount();
+    replay(c, deep, PathCache(), VbieImageCache());
+    expect(c.getSaveCount(), startSaves);
+    final img = await rec.endRecording().toImage(10, 10);
+    final bd = (await img.toByteData(format: ImageByteFormat.rawRgba))!.buffer.asUint8List();
+    expect(bd.sublist((5 * 10 + 5) * 4, (5 * 10 + 5) * 4 + 4), [0, 255, 0, 255]);
+
+    // 2) Unmatched MASK_CONTENT/MASK_END, incomplete MASK_BEGIN+MASK_END, unclosed inner saves/layers, EOF.
+    final bad = bytes(
+      (b) => b
+        ..rect(1, 0, 0, 10, 10)
+        ..maskContent()
+        ..maskEnd()
+        ..maskBegin(0)
+        ..u8(0x02) // inner save
+        ..fill(1, 0xffff0000)
+        ..maskEnd() // incomplete mask without MASK_CONTENT must discard!
+        ..maskBegin(0)
+        ..u8(0x02)
+        ..layer(0.5, 0)
+        ..fill(1, 0xffffffff)
+        ..maskContent()
+        ..u8(0x02)
+        ..fill(1, 0xffff0000), // unclosed at EOF
+    );
+    final recBad = PictureRecorder();
+    final cBad = Canvas(recBad);
+    final baseSaves = cBad.getSaveCount();
+    replay(cBad, bad, PathCache(), VbieImageCache());
+    expect(cBad.getSaveCount(), baseSaves);
+    final pxBad =
+        (await (await recBad.endRecording().toImage(10, 10)).toByteData(format: ImageByteFormat.rawRgba))!
+            .buffer
+            .asUint8List();
+    // Unclosed inner LAYER_BEGIN 0.5 composited onto mask at ~128 -> red at ~128 alpha.
+    expect(pxBad[(5 * 10 + 5) * 4 + 3], inInclusiveRange(126, 130));
   });
 }

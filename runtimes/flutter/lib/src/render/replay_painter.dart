@@ -48,6 +48,19 @@ void replay(Canvas canvas, Uint8List drawList, PathCache paths, VbieImageCache i
   }
 }
 
+final _defaultLayerPaint = Paint();
+final _lumaLayerPaint = Paint()
+  ..colorFilter = const ColorFilter.matrix([
+    0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0,
+    0.2126, 0.7152, 0.0722, 0, 0,
+  ]);
+final _srcInPaint = Paint()..blendMode = BlendMode.srcIn;
+final _srcOutPaint = Paint()..blendMode = BlendMode.srcOut;
+
+enum _Kind { save, layer, maskPhase, maskContent, cappedMaskBegin, cappedMaskContent }
+
 final class _ReplaySink implements DrawListSink {
   _ReplaySink(this.canvas, this.paths, this.images);
   final Canvas canvas;
@@ -59,8 +72,8 @@ final class _ReplaySink implements DrawListSink {
     ..[10] = 1
     ..[15] = 1;
 
-  /// One entry per open SAVE or LAYER_BEGIN; true for a layer (Call 3).
-  final _stack = <bool>[];
+  /// Unified stack for SAVE, LAYER_BEGIN, and MASK_* blocks; tuple stores (_Kind, mode).
+  final _stack = <(_Kind, int)>[];
   var _layers = 0;
 
   /// Opacity and blend of the collapsed one-draw layer being drawn, else 1 and srcOver.
@@ -68,6 +81,15 @@ final class _ReplaySink implements DrawListSink {
   var _blendMode = BlendMode.srcOver;
 
   void close() {
+    while (_stack.any(
+      (e) =>
+          e.$1 == _Kind.maskPhase ||
+          e.$1 == _Kind.maskContent ||
+          e.$1 == _Kind.cappedMaskBegin ||
+          e.$1 == _Kind.cappedMaskContent,
+    )) {
+      _popEntry();
+    }
     if (_stack.isNotEmpty) canvas.restoreToCount(canvas.getSaveCount() - _stack.length);
   }
 
@@ -131,9 +153,9 @@ final class _ReplaySink implements DrawListSink {
     return true;
   }
 
-  void _push(bool layer) {
-    _stack.add(layer);
-    if (layer) _layers++;
+  void _push(_Kind kind, [int mode = 0]) {
+    _stack.add((kind, mode));
+    if (kind == _Kind.layer) _layers++;
   }
 
   @override
@@ -146,16 +168,40 @@ final class _ReplaySink implements DrawListSink {
   @override
   void save() {
     canvas.save();
-    _push(false);
+    _push(_Kind.save);
   }
 
   @override
   void restore() {
     if (_stack.isEmpty) return; // never pop the host's state
+    _popEntry();
+  }
+
+  void _popEntry() {
+    if (_stack.isEmpty) return;
     _alpha = 1;
     _blendMode = BlendMode.srcOver;
-    canvas.restore();
-    if (_stack.removeLast()) _layers--;
+    final (kind, mode) = _stack.removeLast();
+    switch (kind) {
+      case _Kind.save:
+      case _Kind.cappedMaskBegin:
+      case _Kind.cappedMaskContent:
+        canvas.restore();
+      case _Kind.layer:
+        canvas.restore();
+        _layers--;
+      case _Kind.maskPhase:
+        // Incomplete mask ended without MASK_CONTENT: discard mask without drawing onto parent.
+        if (mode == 1 || mode == 3) canvas.restore();
+        canvas.restore();
+        canvas.drawColor(const Color(0x00000000), BlendMode.clear);
+        canvas.restore();
+        _layers -= 2;
+      case _Kind.maskContent:
+        canvas.restore();
+        canvas.restore();
+        _layers -= 2;
+    }
   }
 
   @override
@@ -175,7 +221,7 @@ final class _ReplaySink implements DrawListSink {
       ..color = Color.fromRGBO(0, 0, 0, _unit(opacity))
       ..blendMode = _blend[blend];
     canvas.saveLayer(null, _layerPaint);
-    _push(true);
+    _push(_Kind.layer);
   }
 
   @override
@@ -242,13 +288,66 @@ final class _ReplaySink implements DrawListSink {
     );
   }
 
-  // Implemented in P3c Task 6.
+  int _findMask(bool allowContent) {
+    for (var k = _stack.length - 1; k >= 0; k--) {
+      final kind = _stack[k].$1;
+      if (kind == _Kind.save || kind == _Kind.layer) continue;
+      if (kind == _Kind.maskPhase || kind == _Kind.cappedMaskBegin) return k;
+      if (allowContent && (kind == _Kind.maskContent || kind == _Kind.cappedMaskContent)) return k;
+      return -1;
+    }
+    return -1;
+  }
+
   @override
-  void maskBegin(int mode) {}
+  void maskBegin(int mode) {
+    if (_layers + 2 > _maxLayerDepth) {
+      canvas.save();
+      _stack.add((_Kind.cappedMaskBegin, mode));
+      return;
+    }
+    canvas.saveLayer(null, _defaultLayerPaint);
+    _layers += 2;
+    canvas.save();
+    if (mode == 1 || mode == 3) {
+      canvas.saveLayer(null, _lumaLayerPaint);
+      // Opaque black backing ensures unpremultiplied ColorFilter.matrix scales luminance by alpha.
+      canvas.drawColor(const Color(0xFF000000), BlendMode.src);
+    }
+    _stack.add((_Kind.maskPhase, mode));
+  }
+
   @override
-  void maskContent() {}
+  void maskContent() {
+    final idx = _findMask(false);
+    if (idx < 0) return;
+    while (_stack.length > idx + 1) {
+      restore();
+    }
+    final (kind, mode) = _stack.removeLast();
+    _alpha = 1;
+    _blendMode = BlendMode.srcOver;
+    if (kind == _Kind.cappedMaskBegin) {
+      canvas.restore();
+      canvas.save();
+      _stack.add((_Kind.cappedMaskContent, mode));
+      return;
+    }
+    if (mode == 1 || mode == 3) canvas.restore();
+    canvas.restore();
+    canvas.saveLayer(null, (mode == 2 || mode == 3) ? _srcOutPaint : _srcInPaint);
+    _stack.add((_Kind.maskContent, mode));
+  }
+
   @override
-  void maskEnd() {}
+  void maskEnd() {
+    final idx = _findMask(true);
+    if (idx < 0) return;
+    while (_stack.length > idx + 1) {
+      restore();
+    }
+    _popEntry();
+  }
 }
 
 /// Paints the draw list that [drawList] returns for the current size.
