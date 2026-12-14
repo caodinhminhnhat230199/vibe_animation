@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { editable } from '../app/dom';
 import type { Edit } from '../app/edit';
 import type { EditorCore } from '../core/editor-core';
 import type { LiveEdit } from '../core/live';
-import type { AnimationInfo, Command, InputInfo, LayerInfo, Pt2, StateKind } from '../core/types';
+import type { AnimationInfo, Command, InputInfo, LayerInfo, Pt2 } from '../core/types';
 import { useStore, type Store } from '../store/store';
 import type { Camera, UiState } from '../store/ui';
 import { toArtboard, wheel } from '../viewport/camera';
@@ -21,15 +21,9 @@ const z = (n: number) => (n === 0 ? 0 : n);
 const viewTransform = (v: Camera) => `translate(${z(v.x)} ${z(v.y)}) scale(${v.zoom})`;
 
 export function StateGraph({ layer, nodes, edges, anims, inputs, ui, edit, core, live }: {
-  layer: LayerInfo;
-  nodes: GraphNode[];
-  edges: GraphEdge[];
-  anims: AnimationInfo[];
-  inputs: InputInfo[];
-  ui: Store<UiState>;
-  edit: Edit;
-  core: Pick<EditorCore, 'apply'>;
-  live: LiveEdit;
+  layer: LayerInfo; nodes: GraphNode[]; edges: GraphEdge[];
+  anims: AnimationInfo[]; inputs: InputInfo[];
+  ui: Store<UiState>; edit: Edit; core: Pick<EditorCore, 'apply'>; live: LiveEdit;
 }) {
   const graphSel = useStore(ui, (s) => s.graphSel);
   const [view, setView] = useState<Camera>({ x: 0, y: 0, zoom: 1 });
@@ -42,13 +36,21 @@ export function StateGraph({ layer, nodes, edges, anims, inputs, ui, edit, core,
   nodesRef.current = nodes;
   const drag = useRef<Drag | null>(null);
   const suppressClick = useRef(false);
+  const clickTimer = useRef(0);
+
+  const armSuppress = () => {
+    window.clearTimeout(clickTimer.current);
+    suppressClick.current = true;
+    clickTimer.current = window.setTimeout(() => { suppressClick.current = false; }, 0);
+  };
+  const clearSuppress = () => {
+    window.clearTimeout(clickTimer.current);
+    suppressClick.current = false;
+  };
 
   const readSize = () => {
     const r = svgRef.current?.getBoundingClientRect();
-    return {
-      w: r && r.width > 0 ? r.width : sizeRef.current.w,
-      h: r && r.height > 0 ? r.height : sizeRef.current.h,
-    };
+    return { w: r && r.width > 0 ? r.width : sizeRef.current.w, h: r && r.height > 0 ? r.height : sizeRef.current.h };
   };
 
   useEffect(() => {
@@ -69,19 +71,15 @@ export function StateGraph({ layer, nodes, edges, anims, inputs, ui, edit, core,
       e.preventDefault();
       const r = el.getBoundingClientRect();
       setView((c) => wheel(c, {
-        deltaX: e.deltaX,
-        deltaY: e.deltaY,
-        deltaMode: e.deltaMode,
-        mod: e.ctrlKey || e.metaKey,
-        x: e.clientX - r.left,
-        y: e.clientY - r.top,
+        deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode,
+        mod: e.ctrlKey || e.metaKey, x: e.clientX - r.left, y: e.clientY - r.top,
       }));
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const toGraph = (clientX: number, clientY: number): Pt2 => {
       const r = svgRef.current?.getBoundingClientRect();
       return toArtboard(viewRef.current, [clientX - (r?.left ?? 0), clientY - (r?.top ?? 0)]);
@@ -96,19 +94,25 @@ export function StateGraph({ layer, nodes, edges, anims, inputs, ui, edit, core,
       drag.current = null;
       if (!d) return;
       if (d.kind === 'node') {
-        if (d.dx === 0 && d.dy === 0) return;
-        if (!commit) live.cancel();
-        else if (live.open) {
-          edit(() => live.change(() => [
-            { op: 'set', id: d.id, key: 'x', value: d.x0 + d.dx },
-            { op: 'set', id: d.id, key: 'y', value: d.y0 + d.dy },
-          ], 'commit'), live);
+        if (d.dx === 0 && d.dy === 0) return clearSuppress();
+        if (!commit) {
+          clearSuppress();
+          live.cancel();
+        } else {
+          armSuppress();
+          if (live.open) {
+            edit(() => live.change(() => [
+              { op: 'set', id: d.id, key: 'x', value: d.x0 + d.dx },
+              { op: 'set', id: d.id, key: 'y', value: d.y0 + d.dy },
+            ], 'commit'), live);
+          }
         }
         return;
       }
       if (d.kind === 'connect') {
         setBand(null);
-        if (!commit || !upEvent) return;
+        if (!commit || !upEvent) return clearSuppress();
+        armSuppress();
         const target = nodeAt(nodesRef.current, toGraph(upEvent.clientX, upEvent.clientY));
         if (!target) return;
         if (target.kind === 'entry' || target.kind === 'any') {
@@ -121,8 +125,14 @@ export function StateGraph({ layer, nodes, edges, anims, inputs, ui, edit, core,
         });
         return;
       }
-      if (!commit && d.moved) setView(d.view0);
-      else if (commit && !d.moved && ui.get().graphSel) ui.set({ graphSel: null });
+      if (!commit) {
+        clearSuppress();
+        if (d.moved) setView(d.view0);
+      } else if (d.moved) {
+        armSuppress();
+      } else if (ui.get().graphSel) {
+        ui.set({ graphSel: null });
+      }
     };
 
     on('pointermove', (e) => {
@@ -136,7 +146,6 @@ export function StateGraph({ layer, nodes, edges, anims, inputs, ui, edit, core,
         if (dx === d.dx && dy === d.dy) return;
         d.dx = dx;
         d.dy = dy;
-        suppressClick.current = true;
         if (dx === 0 && dy === 0) live.cancel();
         else {
           edit(() => live.change(() => [
@@ -147,17 +156,13 @@ export function StateGraph({ layer, nodes, edges, anims, inputs, ui, edit, core,
         return;
       }
       if (d.kind === 'connect') {
-        suppressClick.current = true;
         const [x2, y2] = toGraph(e.clientX, e.clientY);
         setBand({ x1: d.from.x + NODE_W / 2, y1: d.from.y, x2, y2 });
         return;
       }
       const dx = e.clientX - d.startX;
       const dy = e.clientY - d.startY;
-      if (dx !== 0 || dy !== 0) {
-        d.moved = true;
-        suppressClick.current = true;
-      }
+      if (dx !== 0 || dy !== 0) d.moved = true;
       setView({ x: z(d.view0.x + dx), y: z(d.view0.y + dy), zoom: d.view0.zoom });
     });
 
@@ -167,9 +172,9 @@ export function StateGraph({ layer, nodes, edges, anims, inputs, ui, edit, core,
     on('pointerdown', (e) => drag.current && !own(e) && end(false), true);
     on('keydown', (e) => {
       if (!drag.current) return;
+      if (e.key === 'Escape') return end(false);
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (e.key === 'Escape') end(false);
     }, true);
     for (const type of ['copy', 'cut', 'paste'] as const) {
       on(type, (e) => {
@@ -181,6 +186,7 @@ export function StateGraph({ layer, nodes, edges, anims, inputs, ui, edit, core,
     on('blur', () => end(false));
     return () => {
       ac.abort();
+      clearSuppress();
       end(false);
     };
   }, [live, edit, core, ui]);
@@ -192,12 +198,9 @@ export function StateGraph({ layer, nodes, edges, anims, inputs, ui, edit, core,
       e.stopPropagation();
       const sel = ui.get().graphSel;
       if (!sel) return;
-      if (sel.kind === 'state') {
-        const node = nodes.find((n) => n.id === sel.id);
-        if (node?.fixed) {
-          ui.set({ status: 'Entry, Any and Exit states cannot be deleted' });
-          return;
-        }
+      if (sel.kind === 'state' && nodes.find((n) => n.id === sel.id)?.fixed) {
+        ui.set({ status: 'Entry, Any and Exit states cannot be deleted' });
+        return;
       }
       edit(() => {
         core.apply([{ op: 'delete', id: sel.id }]);
@@ -213,7 +216,7 @@ export function StateGraph({ layer, nodes, edges, anims, inputs, ui, edit, core,
   const center = (): Pt2 => {
     const { w, h } = readSize();
     const [gx, gy] = toArtboard(viewRef.current, [w / 2, h / 2]);
-    return [Math.round(gx), Math.round(gy)];
+    return [z(Math.round(gx)), z(Math.round(gy))];
   };
 
   const placeState = (cmd: Extract<Command, { op: 'addState' }>) => edit(() => {
@@ -222,7 +225,12 @@ export function StateGraph({ layer, nodes, edges, anims, inputs, ui, edit, core,
   });
 
   const firstNum = inputs.find((i) => i.type === 'number') ?? null;
-  const hasKind = (kind: StateKind) => layer.states.some((s) => s.kind === kind);
+  const addKind = (kind: 'entry' | 'any' | 'exit', label: string) =>
+    !layer.states.some((s) => s.kind === kind) && (
+      <button type="button" onClick={() => { const [x, y] = center(); placeState({ op: 'addState', layerId: layer.id, kind, x, y }); }}>
+        {label}
+      </button>
+    );
 
   return (
     <div
@@ -230,13 +238,7 @@ export function StateGraph({ layer, nodes, edges, anims, inputs, ui, edit, core,
       tabIndex={0}
       aria-label="State machine graph"
       onKeyDown={onKey}
-      onClick={() => {
-        if (suppressClick.current) {
-          suppressClick.current = false;
-          return;
-        }
-        if (ui.get().graphSel) ui.set({ graphSel: null });
-      }}
+      onClick={() => ui.get().graphSel && ui.set({ graphSel: null })}
     >
       <div className="sm-bar" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
         <Select
@@ -259,45 +261,27 @@ export function StateGraph({ layer, nodes, edges, anims, inputs, ui, edit, core,
             placeState({ op: 'addState', layerId: layer.id, kind: 'blend1D', x, y, inputId: firstNum.id });
           }}
         >Add blend state</button>
-        {!hasKind('entry') && (
-          <button type="button" onClick={() => { const [x, y] = center(); placeState({ op: 'addState', layerId: layer.id, kind: 'entry', x, y }); }}>
-            Add entry state
-          </button>
-        )}
-        {!hasKind('any') && (
-          <button type="button" onClick={() => { const [x, y] = center(); placeState({ op: 'addState', layerId: layer.id, kind: 'any', x, y }); }}>
-            Add any state
-          </button>
-        )}
-        {!hasKind('exit') && (
-          <button type="button" onClick={() => { const [x, y] = center(); placeState({ op: 'addState', layerId: layer.id, kind: 'exit', x, y }); }}>
-            Add exit state
-          </button>
-        )}
-        <button
-          type="button"
-          className="sm-fit"
-          onClick={() => {
-            const { w, h } = readSize();
-            setView(fitView(nodes, w, h));
-          }}
-        >Fit</button>
+        {addKind('entry', 'Add entry state')}
+        {addKind('any', 'Add any state')}
+        {addKind('exit', 'Add exit state')}
+        <button type="button" className="sm-fit" onClick={() => { const { w, h } = readSize(); setView(fitView(nodes, w, h)); }}>
+          Fit
+        </button>
       </div>
       <svg
         ref={svgRef}
         width="100%"
         height="100%"
+        onClickCapture={(e) => {
+          if (!suppressClick.current) return;
+          clearSuppress();
+          e.stopPropagation();
+        }}
         onPointerDown={(e) => {
           if (e.button !== 0 || drag.current) return;
+          clearSuppress();
           e.currentTarget.setPointerCapture?.(e.pointerId);
-          drag.current = {
-            kind: 'pan',
-            pointer: e.pointerId,
-            startX: e.clientX,
-            startY: e.clientY,
-            view0: viewRef.current,
-            moved: false,
-          };
+          drag.current = { kind: 'pan', pointer: e.pointerId, startX: e.clientX, startY: e.clientY, view0: viewRef.current, moved: false };
         }}
       >
         <defs>
@@ -340,19 +324,13 @@ export function StateGraph({ layer, nodes, edges, anims, inputs, ui, edit, core,
                 onPointerDown={(e) => {
                   if (e.button !== 0 || drag.current) return;
                   e.stopPropagation();
+                  clearSuppress();
                   e.currentTarget.setPointerCapture?.(e.pointerId);
                   ui.set({ graphSel: { kind: 'state', id: node.id } });
                   drag.current = {
-                    kind: 'node',
-                    pointer: e.pointerId,
-                    id: node.id,
-                    startX: e.clientX,
-                    startY: e.clientY,
-                    x0: node.x,
-                    y0: node.y,
-                    zoom: viewRef.current.zoom,
-                    dx: 0,
-                    dy: 0,
+                    kind: 'node', pointer: e.pointerId, id: node.id,
+                    startX: e.clientX, startY: e.clientY, x0: node.x, y0: node.y,
+                    zoom: viewRef.current.zoom, dx: 0, dy: 0,
                   };
                 }}
                 onClick={(e) => {
@@ -374,6 +352,7 @@ export function StateGraph({ layer, nodes, edges, anims, inputs, ui, edit, core,
                     onPointerDown={(e) => {
                       if (e.button !== 0 || drag.current) return;
                       e.stopPropagation();
+                      clearSuppress();
                       e.currentTarget.setPointerCapture?.(e.pointerId);
                       drag.current = { kind: 'connect', pointer: e.pointerId, from: node };
                     }}

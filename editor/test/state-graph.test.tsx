@@ -127,6 +127,20 @@ describe('StateGraph gestures', () => {
     fireEvent.pointerCancel(window, { pointerId: 1 });
     expect(log.at(-1)).toEqual(['rollback']);
     expect(log.some((e) => e[0] === 'commit')).toBe(false);
+
+    log.length = 0;
+    fireEvent.pointerDown(idle, { pointerId: 1, button: 0, clientX: 400, clientY: 60 });
+    fireEvent.pointerMove(window, { pointerId: 1, buttons: 1, clientX: 440, clientY: 80 });
+    fireEvent.blur(window);
+    expect(log.at(-1)).toEqual(['rollback']);
+    expect(log.some((e) => e[0] === 'commit')).toBe(false);
+
+    log.length = 0;
+    fireEvent.pointerDown(idle, { pointerId: 1, button: 0, clientX: 400, clientY: 60 });
+    fireEvent.pointerMove(window, { pointerId: 1, buttons: 1, clientX: 440, clientY: 80 });
+    fireEvent.pointerDown(window, { pointerId: 2, button: 0 });
+    expect(log.at(-1)).toEqual(['rollback']);
+    expect(log.some((e) => e[0] === 'commit')).toBe(false);
   });
 
   it('graph_drag_gate', () => {
@@ -159,16 +173,28 @@ describe('StateGraph gestures', () => {
     window.removeEventListener('paste', pasteSpy);
   });
 
-  it('connect_creates_one_transition', () => {
-    const { core, ui } = setup();
+  it('connect_creates_one_transition', async () => {
+    const { core, ui, view } = setup();
+    const graph = screen.getByLabelText('State machine graph');
     const port = screen.getByRole('button', { name: 'Connect Idle' });
+    const idle = screen.getByRole('button', { name: 'State Idle' });
 
     fireEvent.pointerDown(port, { pointerId: 1, button: 0, clientX: 460, clientY: 60 });
     fireEvent.pointerMove(window, { pointerId: 1, buttons: 1, clientX: 560, clientY: 60 });
+    expect(view.container.querySelector('.sm-band')).not.toBeNull();
     fireEvent.pointerUp(window, { pointerId: 1, clientX: 560, clientY: 60 });
+    expect(view.container.querySelector('.sm-band')).toBeNull();
     expect(core.apply).toHaveBeenCalledTimes(1);
     expect(core.apply).toHaveBeenCalledWith([{ op: 'addTransition', fromId: 65, toId: 66 }]);
     expect(ui.get().graphSel).toEqual({ kind: 'transition', id: 94 });
+
+    // A trailing click on a node after connect does not overwrite the new transition selection,
+    // and once cleared, a later background click clears selection normally.
+    fireEvent.click(idle);
+    expect(ui.get().graphSel).toEqual({ kind: 'transition', id: 94 });
+    await new Promise((r) => setTimeout(r, 0));
+    fireEvent.click(graph);
+    expect(ui.get().graphSel).toBeNull();
 
     core.apply.mockClear();
     fireEvent.pointerDown(port, { pointerId: 1, button: 0, clientX: 460, clientY: 60 });
@@ -208,9 +234,30 @@ describe('StateGraph gestures', () => {
 
     const blendBtn = screen.getByRole('button', { name: 'Add blend state' }) as HTMLButtonElement;
     expect(blendBtn.disabled).toBe(true);
-    expect(screen.getByRole('button', { name: 'Add exit state' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Add exit state' }));
+    expect(core.apply).toHaveBeenLastCalledWith([{
+      op: 'addState',
+      layerId: 62,
+      kind: 'exit',
+      x: 300,
+      y: 100,
+    }]);
     expect(screen.queryByRole('button', { name: 'Add entry state' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add any state' })).toBeNull();
+
+    cleanup();
+    const { core: blendCore } = setup([{ id: 59, type: 'number', name: 'level', value: 0 }]);
+    const enabledBlend = screen.getByRole('button', { name: 'Add blend state' }) as HTMLButtonElement;
+    expect(enabledBlend.disabled).toBe(false);
+    fireEvent.click(enabledBlend);
+    expect(blendCore.apply).toHaveBeenCalledWith([{
+      op: 'addState',
+      layerId: 62,
+      kind: 'blend1D',
+      x: 300,
+      y: 100,
+      inputId: 59,
+    }]);
   });
 
   it('zoom_and_pan', () => {
@@ -220,6 +267,16 @@ describe('StateGraph gestures', () => {
 
     fireEvent.wheel(svg, { ctrlKey: true, deltaY: -50, clientX: 0, clientY: 0 });
     expect(g.getAttribute('transform')).toBe('translate(0 0) scale(2)');
+
+    const idle = screen.getByRole('button', { name: 'State Idle' });
+    fireEvent.pointerDown(idle, { pointerId: 1, button: 0, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(window, { pointerId: 1, buttons: 1, clientX: 5, clientY: 3 });
+    fireEvent.pointerUp(window, { pointerId: 1, clientX: 5, clientY: 3 });
+    expect(core.apply).toHaveBeenLastCalledWith([
+      { op: 'set', id: 65, key: 'x', value: 403 },
+      { op: 'set', id: 65, key: 'y', value: 62 },
+    ]);
+    core.apply.mockClear();
 
     fireEvent.pointerDown(svg, { pointerId: 1, button: 0, clientX: 330, clientY: 120 });
     fireEvent.pointerMove(window, { pointerId: 1, buttons: 1, clientX: 350, clientY: 130 });
