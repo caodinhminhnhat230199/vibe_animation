@@ -100,12 +100,12 @@
 <script>
 // ===== DATA: the controller edits only this block =====
 const DATA = {
-  updated: "2026-12-14 — P3c Task 6 xong",
+  updated: "2026-12-14 — P3c Task 7 xong",
   kpis: [
-    { v: "104", l: "commit trên feat/p3-interaction" },
+    { v: "106", l: "commit trên feat/p3-interaction" },
     { v: "655", l: "test Rust (tất cả xanh)" },
-    { v: "131", l: "test Flutter (tất cả xanh)" },
-    { v: "96,3%", l: "coverage vbie-editor-core" }
+    { v: "257", l: "test Web (tất cả xanh)" },
+    { v: "136", l: "test Flutter (tất cả xanh)" }
   ],
   parts: [
     { key: "P3a", title: "Engine + runtime", desc: "State machine trong core Rust (layer, transition có mix, điều kiện, blend 1D, trigger, event, listener chuột), API setBool/setNumber/fireTrigger/onEvent/pointer trên Web, React, Flutter; nút mẫu idle/hover/pressed/success chạy giống nhau trên 3 nền tảng.",
@@ -147,12 +147,13 @@ const DATA = {
         { n: 4, t: "Renderer tham chiếu (vbie-raster): alpha, luminance, độ sâu và input lỗi", s: "done", note: "Tạo vbie-raster/src/mask.rs và cập nhật replay.rs (alpha/luminance Rec.709 premultiplied, invert, giao clip ngoài một lượt, giới hạn 2 slot/mask trong MAX_LAYER_DEPTH = 32, hoàn tác stream lỗi); 4 test mask (~99% line cov) + check-all xanh, sửa theo review xong và Approved." },
         { n: 5, t: "Canvas2D (@vbie/web): mask alpha GPU, luminance, pooled offscreen", s: "done", note: "Tách runtimes/web/src/render/mask.ts và cập nhật replay.ts dùng cặp maskCtx/contentCtx tái sử dụng (alpha thuần GPU, luminance Rec.709 * alpha qua ImageData, destination-in/out giữ clip ngoài, giới hạn MAX_LAYER_DEPTH = 32, hoàn tác stream lỗi); 244 test @vbie/web + check-all xanh, review Approved." },
         { n: 6, t: "Flutter (vbie_flutter): saveLayer + ColorFilter.matrix + srcIn/srcOut", s: "done", note: "Cài đặt maskBegin/maskContent/maskEnd trên Flutter dart:ui bằng saveLayer + nền đen 0xFF000000 (BlendMode.src) bên dưới ColorFilter.matrix để bảo toàn alpha khi tính luminance, srcIn/srcOut, BlendMode.clear cho mask dở, giới hạn 32 layer và cân bằng saveCount; 131/131 test + check-all xanh, review Approved." },
-        { n: 7, t: "Fixture masks.vbie.json, golden, conformance 3 nền tảng và kiểm tra 1.0 từ chối", s: "todo" },
+        { n: 7, t: "Fixture masks.vbie.json, golden, conformance 3 nền tảng và kiểm tra 1.0 từ chối", s: "done", note: "Tạo fixtures/masks.vbie.json (320×240, 75 object, format 1.1/1.1) đủ 4 chế độ, luminance gradient, clip ngoài, group lồng nhau và animation; sinh golden masks, 52 PNG conformance trên Web & Flutter đều đạt ngay sai số mặc định (không cần override), test âm tính bắt trượt khi thiếu mask, CLI 1.0 từ chối đúng UnsupportedVersion; check-all xanh và review Approved." },
         { n: 8, t: "Editor: menu chuột phải Use as mask, icon mask, Mask & Invert trong Design panel", s: "todo" },
         { n: 9, t: "Walkthrough, ảnh chụp, ADR-0007 (## P3c — Masks), AGENTS/HANDOFF và trang kết quả P3", s: "todo" }
       ] }
   ],
   log: [
+    { at: "12-14", m: "P3c Task 7 xong (cb14c7d): hoàn thành fixture masks.vbie.json, golden 3 nền tảng đạt sai số mặc định và kiểm tra CLI 1.0 từ chối UnsupportedVersion; review độc lập Approved, check-all xanh." },
     { at: "12-14", m: "P3c Task 6 xong (47ef055): hoàn thành phát lại mask GPU-native trên Flutter (saveLayer + ColorFilter.matrix nền đen + srcIn/srcOut), giữ nguyên hành vi close() cho file không mask; review độc lập Approved, toàn bộ check-all xanh." },
     { at: "12-14", m: "P3c Task 5 xong (a6772b1): hoàn thành phát lại mask alpha/luminance và invert trên Canvas2D (@vbie/web) kèm test pixel @napi-rs/canvas và stream lỗi; review độc lập Approved, toàn bộ check-all xanh." },
     { at: "12-14", m: "P3c Task 4 xong (801132c, b8d7f30): hoàn thành phát lại mask alpha/luminance và invert trên vbie-raster kèm 4 test pixel/độ sâu/stream lỗi; sửa chặt test cô lập theo rà soát và đạt Approved." },
