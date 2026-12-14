@@ -7,10 +7,11 @@ use tiny_skia::{
     FillRule, LineCap, LineJoin, Mask, MaskType, Paint, Path, PathBuilder, Pixmap, Shader, Stroke,
     Transform,
 };
-use vbie_draw::{Command, Mat2D, StrokeCap, StrokeJoin, StrokeStyle, Verb};
+use vbie_draw::{Command, DrawMaskMode, Mat2D, StrokeCap, StrokeJoin, StrokeStyle, Verb};
 
 use crate::image::Image;
 use crate::layer::{Layer, MAX_LAYER_DEPTH};
+use crate::mask;
 use crate::paint;
 
 /// What SAVE and LAYER_BEGIN push and RESTORE / LAYER_END bring back.
@@ -21,10 +22,19 @@ struct State {
     clip: Option<Rc<Mask>>,
 }
 
-/// One stack for SAVE and LAYER_BEGIN; `layer` is `Some` for a layer.
+/// Unified stack for SAVE, LAYER_BEGIN, and MASK_* blocks.
 struct Entry {
     state: State,
-    layer: Option<Layer>,
+    kind: EntryKind,
+}
+
+enum EntryKind {
+    Save,
+    Layer(Layer),
+    MaskPhase { mode: DrawMaskMode, parent: Pixmap },
+    MaskContent { mask: Mask, parent: Pixmap },
+    CappedMaskBegin,
+    CappedMaskContent,
 }
 
 struct Replay {
@@ -71,7 +81,7 @@ impl Replay {
             Command::FreePath { id } => {
                 self.paths.remove(id);
             }
-            Command::Save => self.push(None),
+            Command::Save => self.push(EntryKind::Save),
             Command::Restore | Command::LayerEnd => self.restore(),
             Command::Transform(m) => self.state.ctm = self.state.ctm.pre_concat(transform(*m)),
             Command::ClipPath {
@@ -116,11 +126,13 @@ impl Replay {
                 paint,
             } => self.stroke(*path_id, style, paint::shader(paint)),
             // Deeper than MAX_LAYER_DEPTH open layers: a SAVE (its LAYER_END restores).
-            Command::LayerBegin { .. } if self.layers >= MAX_LAYER_DEPTH => self.push(None),
+            Command::LayerBegin { .. } if self.layers >= MAX_LAYER_DEPTH => {
+                self.push(EntryKind::Save)
+            }
             Command::LayerBegin { opacity, blend } => {
                 let layer = Layer::begin(&mut self.target, *opacity, *blend);
                 self.layers += 1;
-                self.push(Some(layer));
+                self.push(EntryKind::Layer(layer));
             }
             Command::DefineImage { id, mime, bytes } => {
                 if let Some(img) = Image::define(self.images.get(id), *mime, bytes) {
@@ -133,14 +145,92 @@ impl Replay {
                     img.draw(&mut self.target, *rect, *opacity, ctm, clip);
                 }
             }
-            // Implemented in P3c Task 4.
-            Command::MaskBegin(_) | Command::MaskContent | Command::MaskEnd => {}
+            Command::MaskBegin(mode) => self.mask_begin(*mode),
+            Command::MaskContent => self.mask_content(),
+            Command::MaskEnd => self.mask_end(),
         }
     }
 
-    fn push(&mut self, layer: Option<Layer>) {
+    fn push(&mut self, kind: EntryKind) {
         let state = self.state.clone();
-        self.stack.push(Entry { state, layer });
+        self.stack.push(Entry { state, kind });
+    }
+
+    fn mask_begin(&mut self, mode: DrawMaskMode) {
+        if self.layers + 2 > MAX_LAYER_DEPTH {
+            self.push(EntryKind::CappedMaskBegin);
+            return;
+        }
+        let state = self.state.clone();
+        self.layers += 2;
+        let blank = mask::blank_like(&self.target);
+        let parent = std::mem::replace(&mut self.target, blank);
+        self.state.clip = None;
+        self.stack.push(Entry {
+            state,
+            kind: EntryKind::MaskPhase { mode, parent },
+        });
+    }
+
+    fn mask_content(&mut self) {
+        let mut idx = self.stack.len();
+        while idx > 0 {
+            idx -= 1;
+            match self.stack[idx].kind {
+                EntryKind::Save | EntryKind::Layer(_) => {}
+                EntryKind::MaskPhase { .. } | EntryKind::CappedMaskBegin => {
+                    while self.stack.len() > idx + 1 {
+                        self.restore();
+                    }
+                    let Some(e) = self.stack.pop() else { return };
+                    match e.kind {
+                        EntryKind::CappedMaskBegin => {
+                            self.state = e.state.clone();
+                            self.stack.push(Entry {
+                                state: e.state,
+                                kind: EntryKind::CappedMaskContent,
+                            });
+                        }
+                        EntryKind::MaskPhase { mode, parent } => {
+                            let content = mask::blank_like(&parent);
+                            let mask_pix = std::mem::replace(&mut self.target, content);
+                            let m = mask::into_mask(mask_pix, mode);
+                            self.state = State {
+                                ctm: e.state.ctm,
+                                clip: None,
+                            };
+                            self.stack.push(Entry {
+                                state: e.state,
+                                kind: EntryKind::MaskContent { mask: m, parent },
+                            });
+                        }
+                        _ => {}
+                    }
+                    return;
+                }
+                _ => return,
+            }
+        }
+    }
+
+    fn mask_end(&mut self) {
+        let mut idx = self.stack.len();
+        while idx > 0 {
+            idx -= 1;
+            match self.stack[idx].kind {
+                EntryKind::Save | EntryKind::Layer(_) => {}
+                EntryKind::MaskPhase { .. }
+                | EntryKind::MaskContent { .. }
+                | EntryKind::CappedMaskBegin
+                | EntryKind::CappedMaskContent => {
+                    while self.stack.len() > idx + 1 {
+                        self.restore();
+                    }
+                    self.restore();
+                    return;
+                }
+            }
+        }
     }
 
     /// Pops the top entry; an empty stack is a no-op. A layer gets the
@@ -149,9 +239,27 @@ impl Replay {
     fn restore(&mut self) {
         let Some(e) = self.stack.pop() else { return };
         self.state = e.state;
-        if let Some(layer) = e.layer {
-            self.layers -= 1;
-            layer.end(&mut self.target, self.state.clip.as_deref());
+        match e.kind {
+            EntryKind::Save | EntryKind::CappedMaskBegin | EntryKind::CappedMaskContent => {}
+            EntryKind::Layer(layer) => {
+                self.layers -= 1;
+                layer.end(&mut self.target, self.state.clip.as_deref());
+            }
+            EntryKind::MaskPhase { parent, .. } => {
+                // Incomplete mask without MASK_CONTENT: discard mask surface.
+                self.layers -= 2;
+                self.target = parent;
+            }
+            EntryKind::MaskContent { mask, parent } => {
+                self.layers -= 2;
+                let content = std::mem::replace(&mut self.target, parent);
+                mask::composite_masked(
+                    &mut self.target,
+                    &content,
+                    mask,
+                    self.state.clip.as_deref(),
+                );
+            }
         }
     }
 
