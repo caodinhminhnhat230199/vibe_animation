@@ -2,11 +2,12 @@ import { useEffect, useMemo, useRef, type KeyboardEvent } from 'react';
 import type { Edit } from '../app/edit';
 import type { EditorCore } from '../core/editor-core';
 import { LiveEdit } from '../core/live';
-import type { AnimationInfo, EventInfo, StateMachineInfo } from '../core/types';
+import type { AnimationInfo, EventInfo, StateMachineInfo, TreeNode } from '../core/types';
 import { useStore, type Store } from '../store/store';
 import type { UiState } from '../store/ui';
 import { EventsPanel } from './EventsPanel';
 import { InputsPanel } from './InputsPanel';
+import { ListenersPanel } from './ListenersPanel';
 import { Select } from './PaintSection';
 import { StateGraph } from './StateGraph';
 import { Tabs } from './Timeline';
@@ -14,16 +15,18 @@ import { graphEdges, graphNodes } from './sm-graph';
 
 const NO_EVENTS: EventInfo[] = [];
 
-export function StateMachinePanel({ core, ui, edit, anims, machines, events = NO_EVENTS }: {
+export function StateMachinePanel({ core, ui, edit, anims, machines, events = NO_EVENTS, tree = null }: {
   core: Pick<EditorCore, 'apply' | 'begin' | 'commit' | 'rollback'>;
   ui: Store<UiState>;
   edit: Edit;
   anims: AnimationInfo[];
   machines: StateMachineInfo[];
   events?: EventInfo[];
+  tree?: TreeNode | null;
 }) {
   const machineId = useStore(ui, (s) => s.machine);
   const layerId = useStore(ui, (s) => s.layer);
+  const selection = useStore(ui, (s) => s.selection);
   const machine = machines.find((m) => m.id === machineId) ?? machines[0] ?? null;
   const layer = machine ? (machine.layers.find((l) => l.id === layerId) ?? machine.layers[0] ?? null) : null;
 
@@ -82,7 +85,7 @@ export function StateMachinePanel({ core, ui, edit, anims, machines, events = NO
   };
 
   return (
-    <div className="sm-panel">
+    <div className={machine ? 'sm-panel has-machine' : 'sm-panel'}>
       <div className="sm-side">
         <header>
           <span>State Machines</span>
@@ -168,6 +171,17 @@ export function StateMachinePanel({ core, ui, edit, anims, machines, events = NO
           </>
         )}
       </div>
+      {machine && (
+        <ListenersPanel
+          machine={machine}
+          tree={tree}
+          events={events}
+          selection={selection}
+          edit={edit}
+          core={core}
+          ui={ui}
+        />
+      )}
     </div>
   );
 }

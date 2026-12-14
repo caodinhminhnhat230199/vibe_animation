@@ -130,6 +130,7 @@ button.chevron.closed::before { content: '▸'; }
 .key-toggle.key-animated { color: transparent; -webkit-text-stroke: 1px var(--accent); }
 .key-toggle.key-key { color: var(--accent); }
 .sm-panel { flex: 1; display: grid; grid-template-columns: 240px 1fr; min-height: 0; }
+.sm-panel.has-machine { grid-template-columns: 240px 1fr 280px; }
 .sm-side { display: flex; flex-direction: column; gap: 8px; padding: 8px; overflow: auto; border-right: 1px solid var(--border); }
 .sm-side header { display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
 .sm-head-actions { display: flex; gap: 4px; }
@@ -182,3 +183,8 @@ button.chevron.closed::before { content: '▸'; }
 .sm-inline-input, .sm-payload { flex: 1; min-width: 0; width: 0; background: var(--bg-canvas); border: 1px solid var(--border); border-radius: 2px; color: var(--text); font: inherit; padding: 1px 4px; }
 .sm-inline-input { border-color: var(--accent); }
 .sm-item > .field { flex: none; width: 64px; }
+.sm-listeners { display: flex; flex-direction: column; gap: 6px; padding: 8px; overflow: auto; border-left: 1px solid var(--border); }
+.sm-card { display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-canvas); }
+.sm-card-head, .sm-action-row { display: flex; align-items: center; gap: 4px; }
+.sm-card-head select, .sm-action-row select, .sm-card > select { min-width: 0; flex: 1; background: var(--bg-hover); border: 1px solid transparent; border-radius: 2px; color: var(--text); font: inherit; padding: 2px 4px; }
+.sm-action-row > .field { flex: none; width: 64px; }
