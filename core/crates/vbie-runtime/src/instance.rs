@@ -6,7 +6,7 @@ use std::sync::Arc;
 use vbie_draw::{Encoder, FillRule, Mat2D, Path};
 
 use crate::animation::{AnimationPlayer, KeyValue, Target, apply};
-use crate::emit::draw_scene;
+use crate::emit::{TextCache, draw_scene};
 use crate::fit::{Viewport, fit_matrix};
 use crate::model::artboard::ArtboardDef;
 use crate::model::paint::PaintKind;
@@ -17,7 +17,7 @@ use crate::state_machine::{
 };
 use crate::{File, RuntimeError};
 
-/// One Group, Shape or Image of the artboard, as the editor sees it.
+/// One Group, Shape, Image or Text node of the artboard, as the editor sees it.
 pub struct NodeView<'a> {
     pub id: u32,
     /// Artboard space, fit excluded; always finite.
@@ -39,6 +39,7 @@ pub struct Instance {
     floats: Vec<f32>,
     colors: Vec<u32>,
     paths: PathCache,
+    text_state: TextCache,
     images_sent: bool,
     sm: Option<StateMachineRun>,
     /// Waiting for `drain_events`, at most `MAX_EVENTS`.
@@ -92,6 +93,7 @@ impl Instance {
             None => &board.animations[animation.map_or(0..0, |a| a..a + 1)],
         };
         let paths = PathCache::new(&board.paths, &floats, posed.iter().flat_map(|a| &a.props));
+        let text_state = TextCache::new(board, &file.fonts, &floats);
         let mut inst = Instance {
             file: file.clone(),
             artboard: idx,
@@ -100,6 +102,7 @@ impl Instance {
             colors: board.slots.colors.clone(),
             floats,
             paths,
+            text_state,
             images_sent: false,
             sm,
             events: Vec::new(),
@@ -123,7 +126,7 @@ impl Instance {
             let board = &file.artboards[self.artboard];
             if sm.has_pointers() {
                 // Step 1 (Call 3): against the pose of the last advance.
-                let views = Instance::nodes_of(board, &self.floats, &self.paths);
+                let views = Instance::nodes_of(board, &self.floats, &self.paths, &self.text_state);
                 let def = &board.state_machines[sm.def];
                 sm.apply_pointers(def, &views, &mut self.events, &file.events);
             }
@@ -131,6 +134,7 @@ impl Instance {
             let changed = sm.advance(board, dt, floats, colors, &mut self.events, &file.events);
             if changed {
                 self.paths.regenerate(&board.paths, &self.floats);
+                self.text_state.sync(board, &file.fonts, &self.floats);
             }
             return changed;
         }
@@ -170,6 +174,7 @@ impl Instance {
         };
         self.view_inv = fit.invert().or(self.view_inv);
         self.paths.emit(&board.paths, out);
+        self.text_state.emit(out);
         if !self.images_sent {
             for &id in &board.images {
                 if let Some((mime, bytes)) = self.file.assets.get(id as usize - 1) {
@@ -184,6 +189,7 @@ impl Instance {
             &self.floats,
             &self.colors,
             self.paths.paths(),
+            self.text_state.paths(),
             out,
         );
     }
@@ -192,6 +198,7 @@ impl Instance {
     /// and `DEFINE_IMAGE`.
     pub fn invalidate_paths(&mut self) {
         self.paths.invalidate();
+        self.text_state.invalidate();
         self.images_sent = false;
     }
 
@@ -223,6 +230,10 @@ impl Instance {
             self.animation = animation;
         }
         self.apply_animation();
+        if self.animation.is_none() {
+            let board = &self.file.artboards[self.artboard];
+            self.text_state.sync(board, &self.file.fonts, &self.floats);
+        }
         true
     }
 
@@ -236,11 +247,11 @@ impl Instance {
         })
     }
 
-    /// Group, Shape and Image nodes in draw order (depth-first, file order).
+    /// Group, Shape, Image and Text nodes in draw order (depth-first, file order).
     /// Nodes with a non-finite world matrix are skipped.
     pub fn nodes(&self) -> Vec<NodeView<'_>> {
         let board = &self.file.artboards[self.artboard];
-        Instance::nodes_of(board, &self.floats, &self.paths)
+        Instance::nodes_of(board, &self.floats, &self.paths, &self.text_state)
     }
 
     /// [`Instance::nodes`] over borrowed parts, so a state machine can
@@ -249,6 +260,7 @@ impl Instance {
         board: &ArtboardDef,
         floats: &[f32],
         paths: &'a PathCache,
+        text_state: &TextCache,
     ) -> Vec<NodeView<'a>> {
         let worlds = world_transforms(board, floats);
         let mut out = Vec::new();
@@ -287,6 +299,13 @@ impl Instance {
                     }
                     fill = Some(FillRule::NonZero);
                 }
+                NodeKind::Text(t) => {
+                    let [w, h] = text_state.box_size(t.text_idx);
+                    if w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0 {
+                        geometry = Some(Cow::Owned(Path::rect(w, h)));
+                        fill = Some(FillRule::NonZero);
+                    }
+                }
             }
             out.push(NodeView {
                 id: n.id,
@@ -316,16 +335,47 @@ impl Instance {
     /// The view of the last draw is kept.
     pub fn reset(&mut self) {
         self.events.clear();
-        let board = &self.file.artboards[self.artboard];
-        let Some(run) = &mut self.sm else {
-            self.seek((!board.animations.is_empty()).then_some(0), 0.0);
-            return;
+        let has_anim = {
+            let board = &self.file.artboards[self.artboard];
+            self.text_state.reset(board);
+            !board.animations.is_empty()
         };
-        *run = StateMachineRun::new(run.def, &board.state_machines[run.def], board);
+        if self.sm.is_none() {
+            self.seek(has_anim.then_some(0), 0.0);
+            let board = &self.file.artboards[self.artboard];
+            self.text_state.sync(board, &self.file.fonts, &self.floats);
+            return;
+        }
+        let board = &self.file.artboards[self.artboard];
+        if let Some(run) = &mut self.sm {
+            *run = StateMachineRun::new(run.def, &board.state_machines[run.def], board);
+        }
         self.floats.clone_from(&board.slots.floats);
         self.colors.clone_from(&board.slots.colors);
         self.paths.regenerate(&board.paths, &self.floats);
+        self.text_state.sync(board, &self.file.fonts, &self.floats);
         self.advance(0.0);
+    }
+
+    /// Updates every `TextRun` named `run_name` and regenerates text geometry;
+    /// `false` if `run_name` is empty or no matching run exists.
+    pub fn set_text(&mut self, run_name: &str, value: &str) -> bool {
+        if !self.text_state.set_text(run_name, value) {
+            return false;
+        }
+        let board = &self.file.artboards[self.artboard];
+        self.text_state.sync(board, &self.file.fonts, &self.floats);
+        true
+    }
+
+    /// Returns the current text string of the first `TextRun` named `run_name`.
+    pub fn get_text(&self, run_name: &str) -> Option<&str> {
+        self.text_state.get_text(run_name)
+    }
+
+    /// Named `TextRun` `(name, current_text)` pairs of the active artboard, in file order.
+    pub fn text_runs(&self) -> Vec<(&str, &str)> {
+        self.text_state.text_runs()
     }
 
     /// Sets bool input `name` (Call 4). `false`, with nothing changed, for an
@@ -391,6 +441,7 @@ impl Instance {
         let (floats, colors) = (&mut self.floats, &mut self.colors);
         apply(&board.animations[a].props, p.time(), floats, colors);
         self.paths.regenerate(&board.paths, &self.floats);
+        self.text_state.sync(board, &self.file.fonts, &self.floats);
     }
 }
 

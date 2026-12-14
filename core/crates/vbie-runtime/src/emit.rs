@@ -8,6 +8,9 @@ use vbie_draw::{
 
 mod clip;
 mod mask;
+mod text;
+
+pub(crate) use text::TextCache;
 
 use crate::model::artboard::ArtboardDef;
 use crate::model::paint::{PaintKind, PaintSource, StopDef};
@@ -19,6 +22,7 @@ struct Frame<'a> {
     floats: &'a [f32],
     colors: &'a [u32],
     paths: &'a [Path],
+    text_paths: &'a [Path],
     /// Artboard-space transform per node; empty when no clip needs it.
     worlds: Vec<Mat2D>,
 }
@@ -29,6 +33,7 @@ pub(crate) fn draw_scene(
     floats: &[f32],
     colors: &[u32],
     paths: &[Path],
+    text_paths: &[Path],
     out: &mut Encoder,
 ) {
     let has_clips = !board.clips.is_empty() || board.nodes.iter().any(|n| !n.clips.is_empty());
@@ -37,6 +42,7 @@ pub(crate) fn draw_scene(
         floats,
         colors,
         paths,
+        text_paths,
         worlds: if has_clips {
             world_transforms(board, floats)
         } else {
@@ -75,7 +81,7 @@ pub(super) enum ShapeOp {
 }
 
 /// `clamp(round_half_away(a × factor), 0, 255)` on the alpha of `argb`.
-fn fold_alpha(argb: u32, factor: f32) -> u32 {
+pub(super) fn fold_alpha(argb: u32, factor: f32) -> u32 {
     if factor == 1.0 {
         return argb;
     }
@@ -198,6 +204,7 @@ impl Frame<'_> {
         }
         let blend = match &n.kind {
             NodeKind::Shape(s) => s.blend,
+            NodeKind::Text(t) => t.blend,
             _ => BlendMode::Normal,
         };
         let local = local_matrix(self.floats, &n.transform);
@@ -214,11 +221,20 @@ impl Frame<'_> {
         ) else {
             return;
         };
+        let text_clip = match &n.kind {
+            NodeKind::Text(t) => t
+                .clip_path
+                .and_then(|(slot, id)| (!self.text_paths[slot].verbs.is_empty()).then_some(id)),
+            _ => None,
+        };
         let layer = blend != BlendMode::Normal || (opacity < 1.0 && n.drawables > 1);
         out.save();
         out.transform(local);
         for (id, rule, m) in clips {
             out.clip_path(id, rule, m);
+        }
+        if let Some(id) = text_clip {
+            out.clip_path(id, FillRule::NonZero, Mat2D::IDENTITY);
         }
         let factor = if layer {
             out.layer_begin(factor * opacity, blend);
@@ -239,6 +255,7 @@ impl Frame<'_> {
                 }
             }
             NodeKind::Shape(s) => Self::emit_shape_ops(self.shape_ops(s, factor), out),
+            NodeKind::Text(t) => self.emit_text_node(t, factor, out),
         }
         if layer {
             out.layer_end();

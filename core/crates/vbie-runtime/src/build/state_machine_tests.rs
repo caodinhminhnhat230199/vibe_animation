@@ -248,7 +248,8 @@ fn an_over_budget_walk_disables_every_later_listener() {
         .unwrap()
         .0;
     let (_, events, _) = crate::build::events(&doc.objects);
-    let mut boards = crate::build::artboards(&doc.objects, &events);
+    let mut boards =
+        crate::build::artboards(&doc.objects, &events, &std::collections::HashMap::new());
     boards[0].state_machines.clear();
     let interps = interpolators(&doc.objects);
     let walked = super::add_with_budget(&doc.objects, &mut boards, &events, &interps, 10);

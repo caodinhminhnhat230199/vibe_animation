@@ -1,0 +1,206 @@
+//! Dynamic glyph outline path cache and draw-list emission for `Text` nodes.
+
+use vbie_draw::{Encoder, FillRule, Path};
+
+use super::{Frame, fold_alpha};
+use crate::model::artboard::ArtboardDef;
+use crate::model::scene::{NodeKind, TextDef};
+use crate::text::{FontData, MAX_TEXT_BYTES, RunSpec, TextLayoutSpec, layout_text, truncate_utf8};
+
+/// Per-instance cache of dynamic text glyph outline and overflow clip paths.
+pub(crate) struct TextCache {
+    paths: Vec<Path>,
+    defined: Vec<bool>,
+    dirty: Vec<bool>,
+    ids: Vec<u32>,
+    box_sizes: Vec<[f32; 2]>,
+    /// Current runtime string per text-run cache slot (`None` for clip slots).
+    slot_texts: Vec<Option<String>>,
+    /// `(run_name, cache_slot)` in file order.
+    runs: Vec<(String, usize)>,
+}
+
+impl TextCache {
+    pub fn new(board: &ArtboardDef, fonts: &[Option<FontData>], floats: &[f32]) -> Self {
+        let n = board.text_paths;
+        let base = board.paths.len() as u32 + 1;
+        let mut slot_texts = vec![None; n];
+        let mut runs = Vec::with_capacity(board.text_runs);
+        for node in &board.nodes {
+            if let NodeKind::Text(t) = &node.kind {
+                for r in &t.runs {
+                    if let Some(slot) = slot_texts.get_mut(r.cache_slot) {
+                        *slot = Some(r.initial_text.clone());
+                    }
+                    runs.push((r.name.clone(), r.cache_slot));
+                }
+            }
+        }
+        let mut cache = Self {
+            paths: vec![Path::default(); n],
+            defined: vec![false; n],
+            dirty: vec![false; n],
+            ids: (0..n).map(|i| base + i as u32).collect(),
+            box_sizes: vec![[0.0; 2]; board.text_nodes],
+            slot_texts,
+            runs,
+        };
+        cache.sync(board, fonts, floats);
+        cache.dirty.fill(false);
+        cache
+    }
+
+    pub fn paths(&self) -> &[Path] {
+        &self.paths
+    }
+
+    pub fn box_size(&self, text_idx: usize) -> [f32; 2] {
+        self.box_sizes.get(text_idx).copied().unwrap_or([0.0, 0.0])
+    }
+
+    pub fn set_text(&mut self, run_name: &str, value: &str) -> bool {
+        if run_name.is_empty() {
+            return false;
+        }
+        let bounded = truncate_utf8(value, MAX_TEXT_BYTES);
+        let mut matched = false;
+        for (name, slot) in &self.runs {
+            if name == run_name
+                && let Some(entry) = self.slot_texts.get_mut(*slot)
+            {
+                *entry = Some(bounded.to_owned());
+                matched = true;
+            }
+        }
+        matched
+    }
+
+    pub fn get_text(&self, run_name: &str) -> Option<&str> {
+        if run_name.is_empty() {
+            return None;
+        }
+        let (_, slot) = self.runs.iter().find(|(name, _)| name == run_name)?;
+        self.slot_texts.get(*slot).and_then(Option::as_deref)
+    }
+
+    pub fn text_runs(&self) -> Vec<(&str, &str)> {
+        self.runs
+            .iter()
+            .filter(|(name, _)| !name.is_empty())
+            .filter_map(|(name, slot)| {
+                Some((name.as_str(), self.slot_texts.get(*slot)?.as_deref()?))
+            })
+            .collect()
+    }
+
+    pub fn reset(&mut self, board: &ArtboardDef) {
+        for node in &board.nodes {
+            if let NodeKind::Text(t) = &node.kind {
+                for r in &t.runs {
+                    if let Some(slot) = self.slot_texts.get_mut(r.cache_slot) {
+                        *slot = Some(r.initial_text.clone());
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn sync(&mut self, board: &ArtboardDef, fonts: &[Option<FontData>], floats: &[f32]) {
+        if board.text_nodes == 0 {
+            return;
+        }
+        for node in &board.nodes {
+            let NodeKind::Text(t) = &node.kind else {
+                continue;
+            };
+            let (w, h) = (floats[t.width], floats[t.height]);
+            if let Some((slot, _)) = t.clip_path {
+                let clip = if w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0 {
+                    Path::rect(w, h)
+                } else {
+                    Path::default()
+                };
+                if clip != self.paths[slot] {
+                    self.paths[slot] = clip;
+                    self.dirty[slot] = true;
+                }
+            }
+            let specs: Vec<RunSpec<'_>> = t
+                .runs
+                .iter()
+                .map(|r| RunSpec {
+                    text: self
+                        .slot_texts
+                        .get(r.cache_slot)
+                        .and_then(Option::as_deref)
+                        .unwrap_or(""),
+                    font: r.font.and_then(|fi| fonts.get(fi)?.as_ref()),
+                    font_size: floats[r.font_size],
+                })
+                .collect();
+            let out = layout_text(&TextLayoutSpec {
+                width: w,
+                height: h,
+                align: t.align,
+                wrap: t.wrap,
+                line_height: floats[t.line_height],
+                letter_spacing: floats[t.letter_spacing],
+                runs: &specs,
+            });
+            let bw = if w.is_finite() && w > 0.0 {
+                w
+            } else {
+                out.content_width
+            };
+            let bh = if h.is_finite() && h > 0.0 {
+                h
+            } else {
+                out.content_height
+            };
+            if let Some(b) = self.box_sizes.get_mut(t.text_idx) {
+                *b = [bw, bh];
+            }
+            for (r, p) in t.runs.iter().zip(out.run_paths) {
+                if p != self.paths[r.cache_slot] {
+                    self.paths[r.cache_slot] = p;
+                    self.dirty[r.cache_slot] = true;
+                }
+            }
+        }
+    }
+
+    pub fn emit(&mut self, out: &mut Encoder) {
+        for (i, &id) in self.ids.iter().enumerate() {
+            let (path, defined) = (&self.paths[i], &mut self.defined[i]);
+            match (path.verbs.is_empty(), *defined) {
+                (true, true) => {
+                    out.free_path(id);
+                    *defined = false;
+                }
+                (false, false) => {
+                    out.define_path(id, path);
+                    *defined = true;
+                }
+                (false, true) if self.dirty[i] => out.update_path(id, path),
+                _ => {}
+            }
+            self.dirty[i] = false;
+        }
+    }
+
+    pub fn invalidate(&mut self) {
+        self.defined.fill(false);
+    }
+}
+
+impl Frame<'_> {
+    pub(super) fn emit_text_node(&self, t: &TextDef, factor: f32, out: &mut Encoder) {
+        for r in &t.runs {
+            if self.text_paths[r.cache_slot].verbs.is_empty() {
+                continue;
+            }
+            let argb = fold_alpha(self.colors[r.color], factor);
+            out.fill_solid(r.path_id, argb, FillRule::NonZero);
+        }
+    }
+}

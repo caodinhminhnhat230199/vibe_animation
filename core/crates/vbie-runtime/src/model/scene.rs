@@ -1,5 +1,5 @@
 use vbie_draw::{BlendMode, FillRule, Mat2D};
-use vbie_schema::MaskMode;
+use vbie_schema::{MaskMode, TextAlign, TextWrap};
 
 use super::artboard::ArtboardDef;
 use super::paint::PaintDef;
@@ -48,6 +48,34 @@ pub(crate) enum NodeKind {
         width: usize,
         height: usize,
     },
+    Text(TextDef),
+}
+
+pub(crate) struct TextRunDef {
+    pub font: Option<usize>,
+    pub name: String,
+    pub initial_text: String,
+    pub font_size: usize,
+    pub color: usize,
+    /// Zero-based index inside `ArtboardDef`'s dynamic text path list.
+    pub cache_slot: usize,
+    /// Draw-list path id (`> ArtboardDef::paths.len()`).
+    pub path_id: u32,
+}
+
+pub(crate) struct TextDef {
+    /// Zero-based index across this artboard's `Text` nodes.
+    pub text_idx: usize,
+    pub width: usize,
+    pub height: usize,
+    pub align: TextAlign,
+    pub wrap: TextWrap,
+    pub line_height: usize,
+    pub letter_spacing: usize,
+    pub blend: BlendMode,
+    /// `(cache_slot, path_id)` when `overflow == TextOverflow::Clip`.
+    pub clip_path: Option<(usize, u32)>,
+    pub runs: Vec<TextRunDef>,
 }
 
 pub(crate) struct ShapeDef {

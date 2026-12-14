@@ -25,6 +25,11 @@ pub(crate) struct SceneBuilder<'a> {
     pub slots: Slots,
     /// ImageAsset object id → 1-based image id.
     pub image_ids: &'a HashMap<u32, u32>,
+    /// FontAsset object id → index in `File::fonts`.
+    pub font_ids: &'a HashMap<u32, usize>,
+    pub text_nodes: usize,
+    pub text_runs: usize,
+    pub text_paths: usize,
     /// Object id → node index.
     pub node_ids: HashMap<u32, usize>,
     /// `(owner node or None for the artboard, source object id, rule)`, file order.
@@ -32,7 +37,7 @@ pub(crate) struct SceneBuilder<'a> {
 }
 
 impl<'a> SceneBuilder<'a> {
-    fn children_of(&self, o: &Object) -> impl Iterator<Item = &'a Object> + use<'a> {
+    pub(super) fn children_of(&self, o: &Object) -> impl Iterator<Item = &'a Object> + use<'a> {
         let objs = self.objs;
         self.children
             .get(&o.id())
@@ -52,7 +57,10 @@ impl<'a> SceneBuilder<'a> {
     }
 
     fn node(&mut self, o: &Object, depth: usize) -> Option<usize> {
-        if !matches!(o.type_key, types::GROUP | types::SHAPE | types::IMAGE) {
+        if !matches!(
+            o.type_key,
+            types::GROUP | types::SHAPE | types::IMAGE | types::TEXT
+        ) {
             return None;
         }
         let image_id = match o.type_key {
@@ -77,6 +85,9 @@ impl<'a> SceneBuilder<'a> {
                 height: s.float(o, props::HEIGHT),
             };
             (kind, Vec::new(), 1)
+        } else if o.type_key == types::TEXT {
+            let (text, drawables) = self.build_text(o);
+            (NodeKind::Text(text), Vec::new(), drawables)
         } else if o.type_key == types::GROUP {
             let children = self.nodes_under(o, depth);
             let drawables = children

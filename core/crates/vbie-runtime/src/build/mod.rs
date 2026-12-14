@@ -6,6 +6,9 @@ mod jpeg;
 mod scene;
 pub(crate) mod slots;
 mod state_machine;
+mod text;
+
+pub(crate) use text::fonts;
 
 use std::collections::HashMap;
 
@@ -85,7 +88,11 @@ pub(crate) fn events(objs: &[Object]) -> (Vec<EventDef>, HashMap<u32, usize>, us
 }
 
 /// `events`: Event object id -> index in `File::events`.
-pub(crate) fn artboards(objs: &[Object], events: &HashMap<u32, usize>) -> Vec<ArtboardDef> {
+pub(crate) fn artboards(
+    objs: &[Object],
+    events: &HashMap<u32, usize>,
+    font_ids: &HashMap<u32, usize>,
+) -> Vec<ArtboardDef> {
     let mut children: HashMap<u32, Vec<usize>> = HashMap::new();
     for (i, o) in objs.iter().enumerate() {
         if let Some(p) = o.parent_id() {
@@ -109,12 +116,17 @@ pub(crate) fn artboards(objs: &[Object], events: &HashMap<u32, usize>) -> Vec<Ar
                 paths: Vec::new(),
                 slots: Default::default(),
                 image_ids: &image_ids,
+                font_ids,
+                text_nodes: 0,
+                text_runs: 0,
+                text_paths: 0,
                 node_ids: HashMap::new(),
                 raw_clips: Vec::new(),
             };
             let roots = b.nodes_under(o, 0);
             b.add_clips(o, None);
             let clips = b.resolve_clips();
+            text::finalize_text_path_ids(&mut b.nodes, b.paths.len());
             let mut images: Vec<u32> = b
                 .nodes
                 .iter()
@@ -134,6 +146,9 @@ pub(crate) fn artboards(objs: &[Object], events: &HashMap<u32, usize>) -> Vec<Ar
                 images,
                 nodes: b.nodes,
                 paths: b.paths,
+                text_nodes: b.text_nodes,
+                text_runs: b.text_runs,
+                text_paths: b.text_paths,
                 slots: b.slots,
                 animations: Vec::new(),
                 state_machines: Vec::new(),
