@@ -136,15 +136,22 @@ button.chevron.closed::before { content: '▸'; }
 .sm-layers { display: flex; flex-direction: column; gap: 4px; padding: 8px; border-right: 1px solid var(--border); overflow: auto; }
 .sm-layers-head { display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
 .sm-empty { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--text-dim); }
-.sm-graph { position: relative; min-width: 0; min-height: 0; background: var(--bg-canvas); overflow: hidden; }
+.sm-graph { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg-canvas); overflow: hidden; }
 .sm-graph:focus { outline: none; }
 .sm-graph:focus-visible { box-shadow: inset 0 0 0 1px var(--accent); }
-.sm-graph svg { display: block; width: 100%; height: 100%; }
+.sm-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 8px; border-bottom: 1px solid var(--border); background: var(--bg-panel); }
+.sm-bar select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 2px; font: inherit; padding: 2px 4px; }
+.sm-bar button:disabled { opacity: 0.4; cursor: default; }
+.sm-bar .sm-fit { margin-left: auto; }
+.sm-graph svg { flex: 1; display: block; width: 100%; min-height: 0; }
 .sm-node { cursor: pointer; }
 .sm-node rect { fill: var(--bg-panel); stroke: var(--border); stroke-width: 1.5; }
 .sm-node.fixed rect { stroke: var(--text-dim); }
 .sm-node.selected rect { stroke: var(--accent); stroke-width: 2; }
 .sm-node text { fill: var(--text); font: var(--font); pointer-events: none; user-select: none; }
+.sm-port { fill: var(--bg-panel); stroke: var(--text-dim); stroke-width: 1.5; cursor: crosshair; }
+.sm-port:hover { fill: var(--accent); stroke: var(--accent); }
+.sm-band { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 4 3; pointer-events: none; }
 .sm-edge { cursor: pointer; }
 .sm-edge .hit { fill: none; stroke: transparent; stroke-width: 10; }
 .sm-edge .line { fill: none; stroke: var(--text-dim); stroke-width: 1.5; }

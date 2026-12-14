@@ -1,4 +1,6 @@
 import type { AnimationInfo, InputInfo, LayerInfo, Pt2, StateInfo, StateKind } from '../core/types';
+import type { Camera } from '../store/ui';
+import { zoomToRect } from '../viewport/camera';
 
 export const NODE_W = 120;
 export const NODE_H = 36;
@@ -74,4 +76,27 @@ export function graphEdges(layer: LayerInfo, nodes: GraphNode[]): GraphEdge[] {
     edges.push({ id: t.id, from: t.from, to: t.to, path, mid, label: `${a.label} → ${b.label}` });
   }
   return edges;
+}
+
+export function nodeAt(nodes: GraphNode[], p: Pt2): GraphNode | null {
+  for (let i = nodes.length - 1; i >= 0; i--) {
+    const n = nodes[i];
+    if (Math.abs(p[0] - n.x) <= NODE_W / 2 && Math.abs(p[1] - n.y) <= NODE_H / 2) return n;
+  }
+  return null;
+}
+
+export function fitView(nodes: GraphNode[], w: number, h: number): Camera {
+  if (nodes.length === 0) return { x: 0, y: 0, zoom: 1 };
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const n of nodes) {
+    minX = Math.min(minX, n.x - NODE_W / 2);
+    minY = Math.min(minY, n.y - NODE_H / 2);
+    maxX = Math.max(maxX, n.x + NODE_W / 2);
+    maxY = Math.max(maxY, n.y + NODE_H / 2);
+  }
+  return zoomToRect([minX, minY, maxX - minX, maxY - minY], w, h, 24);
 }

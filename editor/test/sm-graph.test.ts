@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AnimationInfo, InputInfo, LayerInfo } from '../src/core/types';
-import { border, edgePath, graphEdges, graphNodes } from '../src/panels/sm-graph';
+import { border, edgePath, fitView, graphEdges, graphNodes, nodeAt } from '../src/panels/sm-graph';
 
 const anim = (id: number, name: string): AnimationInfo => ({
   id, name, duration: 0.1, loop: 'oneShot', speed: 1, properties: [], events: [],
@@ -70,5 +70,19 @@ describe('sm-graph', () => {
     expect(edges[1].path).not.toBe(edges[2].path);
     expect(edges[1].mid[1]).not.toBe(60);
     expect(edges[2].mid[1]).not.toBe(60);
+  });
+
+  it('node_at', () => {
+    const a = { id: 1, kind: 'entry' as const, x: 80, y: 60, label: 'Entry', fixed: true };
+    const b = { id: 2, kind: 'animation' as const, x: 80, y: 60, label: 'Idle', fixed: false };
+    expect(nodeAt([a], [139, 77])).toBe(a);
+    expect(nodeAt([a], [141, 60])).toBeNull();
+    expect(nodeAt([a, b], [80, 60])).toBe(b);
+  });
+
+  it('fit_view', () => {
+    expect(fitView([], 600, 200)).toEqual({ x: 0, y: 0, zoom: 1 });
+    const n = { id: 1, kind: 'animation' as const, x: 60, y: 18, label: 'Idle', fixed: false };
+    expect(fitView([n], 168, 84)).toEqual({ x: 24, y: 24, zoom: 1 });
   });
 });

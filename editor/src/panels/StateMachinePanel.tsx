@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, type KeyboardEvent } from 'react';
 import type { Edit } from '../app/edit';
 import type { EditorCore } from '../core/editor-core';
+import { LiveEdit } from '../core/live';
 import type { AnimationInfo, StateMachineInfo } from '../core/types';
 import { useStore, type Store } from '../store/store';
 import type { UiState } from '../store/ui';
@@ -31,6 +32,8 @@ export function StateMachinePanel({ core, ui, edit, anims, machines }: {
   );
 
   const nameRef = useRef<HTMLInputElement>(null);
+  const live = useMemo(() => new LiveEdit(core), [core]);
+  useEffect(() => () => live.commit(), [live]);
   const latched = useRef<{ id: number; name: string } | null>(null);
   useEffect(() => {
     if (nameRef.current && document.activeElement !== nameRef.current) {
@@ -143,7 +146,17 @@ export function StateMachinePanel({ core, ui, edit, anims, machines }: {
               />
             </div>
             {layer && (
-              <StateGraph nodes={nodes} edges={edges} ui={ui} edit={edit} core={core} />
+              <StateGraph
+                layer={layer}
+                nodes={nodes}
+                edges={edges}
+                anims={anims}
+                inputs={machine.inputs}
+                ui={ui}
+                edit={edit}
+                core={core}
+                live={live}
+              />
             )}
           </>
         )}
