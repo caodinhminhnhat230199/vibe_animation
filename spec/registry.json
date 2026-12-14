@@ -27,7 +27,8 @@
     { "name": "ConditionOp", "values": [ { "name": "equal", "value": 0, "since": "1.1" }, { "name": "notEqual", "value": 1, "since": "1.1" }, { "name": "less", "value": 2, "since": "1.1" }, { "name": "lessOrEqual", "value": 3, "since": "1.1" }, { "name": "greater", "value": 4, "since": "1.1" }, { "name": "greaterOrEqual", "value": 5, "since": "1.1" } ] },
     { "name": "ListenerEvent", "values": [ { "name": "down", "value": 0, "since": "1.1" }, { "name": "up", "value": 1, "since": "1.1" }, { "name": "enter", "value": 2, "since": "1.1" }, { "name": "exit", "value": 3, "since": "1.1" }, { "name": "move", "value": 4, "since": "1.1" } ] },
     { "name": "StateEventWhen", "values": [ { "name": "enter", "value": 0, "since": "1.1" }, { "name": "exit", "value": 1, "since": "1.1" } ] },
-    { "name": "BoolChange", "values": [ { "name": "setFalse", "value": 0, "since": "1.1" }, { "name": "setTrue", "value": 1, "since": "1.1" }, { "name": "toggle", "value": 2, "since": "1.1" } ] }
+    { "name": "BoolChange", "values": [ { "name": "setFalse", "value": 0, "since": "1.1" }, { "name": "setTrue", "value": 1, "since": "1.1" }, { "name": "toggle", "value": 2, "since": "1.1" } ] },
+    { "name": "MaskMode", "values": [ { "name": "none", "value": 0, "since": "1.1" }, { "name": "alpha", "value": 1, "since": "1.1" }, { "name": "luminance", "value": 2, "since": "1.1" } ] }
   ],
   "types": [
     { "key": 1, "name": "Artboard", "parents": [] },
@@ -128,6 +129,8 @@
     { "key": 112, "name": "offset", "kind": "float", "owners": ["TrimPath", "Dash"], "default": 0 },
     { "key": 113, "name": "mode", "kind": "enum", "enum": "TrimMode", "owners": ["TrimPath"], "default": "sequential" },
     { "key": 114, "name": "length", "kind": "float", "owners": ["DashSegment"], "required": true },
+    { "key": 115, "name": "maskMode", "kind": "enum", "enum": "MaskMode", "owners": ["Shape"], "default": "none", "since": "1.1" },
+    { "key": 116, "name": "invert", "kind": "bool", "owners": ["Shape"], "default": false, "since": "1.1" },
     { "key": 202, "name": "thickness", "kind": "float", "owners": ["Stroke"], "default": 1 },
     { "key": 203, "name": "cap", "kind": "enum", "enum": "StrokeCap", "owners": ["Stroke"], "default": "butt" },
     { "key": 204, "name": "join", "kind": "enum", "enum": "StrokeJoin", "owners": ["Stroke"], "default": "miter" },

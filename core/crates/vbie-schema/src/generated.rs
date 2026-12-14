@@ -91,6 +91,8 @@ pub mod props {
     pub const OFFSET: u16 = 112;
     pub const MODE: u16 = 113;
     pub const LENGTH: u16 = 114;
+    pub const MASK_MODE: u16 = 115;
+    pub const INVERT: u16 = 116;
     pub const FILL_RULE: u16 = 200;
     pub const COLOR: u16 = 201;
     pub const THICKNESS: u16 = 202;
@@ -386,6 +388,24 @@ impl BoolChange {
             0 => Some(Self::SetFalse),
             1 => Some(Self::SetTrue),
             2 => Some(Self::Toggle),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MaskMode {
+    None = 0,
+    Alpha = 1,
+    Luminance = 2,
+}
+
+impl MaskMode {
+    pub const fn from_u32(v: u32) -> Option<Self> {
+        match v {
+            0 => Some(Self::None),
+            1 => Some(Self::Alpha),
+            2 => Some(Self::Luminance),
             _ => None,
         }
     }
@@ -1284,6 +1304,50 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
+    },
+    PropDef {
+        key: 115,
+        name: "maskMode",
+        kind: Kind::Enum,
+        owners: &[100],
+        required: false,
+        default: DefaultValue::Enum(0),
+        enum_values: &[
+            EnumValue {
+                name: "none",
+                value: 0,
+                since: (1, 1),
+            },
+            EnumValue {
+                name: "alpha",
+                value: 1,
+                since: (1, 1),
+            },
+            EnumValue {
+                name: "luminance",
+                value: 2,
+                since: (1, 1),
+            },
+        ],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 1),
+        skippable: false,
+    },
+    PropDef {
+        key: 116,
+        name: "invert",
+        kind: Kind::Bool,
+        owners: &[100],
+        required: false,
+        default: DefaultValue::Bool(false),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 1),
         skippable: false,
     },
     PropDef {

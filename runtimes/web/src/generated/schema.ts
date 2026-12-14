@@ -144,6 +144,8 @@ export const PropertyKey = {
   offset: 112,
   mode: 113,
   length: 114,
+  maskMode: 115,
+  invert: 116,
   fillRule: 200,
   color: 201,
   thickness: 202,
@@ -224,6 +226,8 @@ export const PropertyKeySince = {
   offset: "1.0",
   mode: "1.0",
   length: "1.0",
+  maskMode: "1.1",
+  invert: "1.1",
   fillRule: "1.0",
   color: "1.0",
   thickness: "1.0",
@@ -444,4 +448,16 @@ export const BoolChangeSince = {
   setFalse: "1.1",
   setTrue: "1.1",
   toggle: "1.1",
+} as const;
+
+export const MaskMode = {
+  none: 0,
+  alpha: 1,
+  luminance: 2,
+} as const;
+
+export const MaskModeSince = {
+  none: "1.1",
+  alpha: "1.1",
+  luminance: "1.1",
 } as const;

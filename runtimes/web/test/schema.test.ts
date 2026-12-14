@@ -4,6 +4,7 @@ import {
   ConditionOp,
   FillRule,
   LoopMode,
+  MaskMode,
   PropertyKey,
   TypeKey,
 } from '../src/generated/schema';
@@ -24,5 +25,12 @@ describe('schema', () => {
     expect(TypeKey.StateMachine).toBe(400);
     expect(PropertyKey.targetId).toBe(400);
     expect(ConditionOp.greaterOrEqual).toBe(5);
+  });
+  it('mask_keys', () => {
+    expect(PropertyKey.maskMode).toBe(115);
+    expect(PropertyKey.invert).toBe(116);
+    expect(MaskMode.none).toBe(0);
+    expect(MaskMode.alpha).toBe(1);
+    expect(MaskMode.luminance).toBe(2);
   });
 });

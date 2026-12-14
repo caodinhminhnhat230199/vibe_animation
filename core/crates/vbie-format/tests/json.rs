@@ -401,3 +401,36 @@ fn unknown_type_with_duplicate_still_seeds_orphans() {
     assert_eq!(d.objects[0].type_key, types::ARTBOARD);
     assert_eq!((r.unknown_types, r.dropped_objects), (1, 1));
 }
+
+#[test]
+fn mask_props_round_trip_and_raise_min_runtime() {
+    let masked = format!(r#"{ART},{SHAPE},"maskMode":"luminance","invert":true}}"#);
+    let text = wrap(r#"{"major":1,"minor":1}"#, "", &masked);
+    let (d, r) = read_json(text.as_bytes()).unwrap();
+    assert_eq!(
+        (r.unknown_types, r.unknown_properties, r.dropped_objects),
+        (0, 0, 0)
+    );
+    let out = write_json(&d);
+    assert!(out.contains(r#""version": { "major": 1, "minor": 1 }"#));
+    assert!(out.contains(r#""minRuntime": { "major": 1, "minor": 1 }"#));
+    assert!(out.contains(r#""maskMode": "luminance""#));
+    assert!(out.contains(r#""invert": true"#));
+    let (back, r2) = read_json(out.as_bytes()).unwrap();
+    assert_eq!(
+        (r2.unknown_types, r2.unknown_properties, r2.dropped_objects),
+        (0, 0, 0)
+    );
+    assert_eq!(back.min_runtime, v(1, 1));
+    assert_eq!(back.objects, d.objects);
+
+    let plain = write_json(&doc(vec![
+        artboard(),
+        obj(
+            types::SHAPE,
+            &[(props::ID, Value::Id(2)), (props::PARENT_ID, Value::Id(1))],
+        ),
+    ]));
+    assert!(plain.contains(r#""version": { "major": 1, "minor": 0 }"#));
+    assert!(plain.contains(r#""minRuntime": { "major": 1, "minor": 0 }"#));
+}

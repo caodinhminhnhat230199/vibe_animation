@@ -147,6 +147,8 @@ abstract final class PropertyKey {
   static const offset = 112;
   static const mode = 113;
   static const length = 114;
+  static const maskMode = 115;
+  static const invert = 116;
   static const fillRule = 200;
   static const color = 201;
   static const thickness = 202;
@@ -227,6 +229,8 @@ abstract final class PropertyKeySince {
   static const offset = '1.0';
   static const mode = '1.0';
   static const length = '1.0';
+  static const maskMode = '1.1';
+  static const invert = '1.1';
   static const fillRule = '1.0';
   static const color = '1.0';
   static const thickness = '1.0';
@@ -447,4 +451,16 @@ abstract final class BoolChangeSince {
   static const setFalse = '1.1';
   static const setTrue = '1.1';
   static const toggle = '1.1';
+}
+
+abstract final class MaskMode {
+  static const none = 0;
+  static const alpha = 1;
+  static const luminance = 2;
+}
+
+abstract final class MaskModeSince {
+  static const none = '1.1';
+  static const alpha = '1.1';
+  static const luminance = '1.1';
 }

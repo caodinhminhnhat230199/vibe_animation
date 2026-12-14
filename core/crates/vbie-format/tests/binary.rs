@@ -761,3 +761,41 @@ fn image_asset_reference_type_is_checked() {
         }
     );
 }
+
+#[test]
+fn mask_props_binary_round_trip_and_min_runtime() {
+    use vbie_schema::MaskMode;
+
+    for mode in [MaskMode::Alpha, MaskMode::Luminance] {
+        let d = doc(vec![
+            artboard(10.0),
+            obj(
+                types::SHAPE,
+                &[
+                    (props::ID, Value::Id(2)),
+                    (props::PARENT_ID, Value::Id(1)),
+                    (props::MASK_MODE, Value::Enum(mode as u32)),
+                    (props::INVERT, Value::Bool(true)),
+                ],
+            ),
+        ]);
+        let mut bin = write_binary(&d);
+        assert_eq!(&bin[4..12], &[1, 0, 1, 0, 1, 0, 1, 0]);
+        let (back, r) = read_binary(&bin).unwrap();
+        assert_eq!(
+            (r.unknown_types, r.unknown_properties, r.dropped_objects),
+            (0, 0, 0)
+        );
+        assert_eq!(back.min_runtime, v(1, 1));
+        assert_eq!(back.objects, d.objects);
+
+        // minRuntime 1.2 is rejected, minRuntime 1.1 is accepted.
+        bin[10] = 2;
+        assert_eq!(
+            read_binary(&bin).unwrap_err(),
+            FormatError::UnsupportedVersion(v(1, 2))
+        );
+        bin[10] = 1;
+        assert_eq!(read_binary(&bin).unwrap().0.min_runtime, v(1, 1));
+    }
+}

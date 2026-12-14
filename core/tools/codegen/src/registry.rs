@@ -620,7 +620,7 @@ mod tests {
     #[test]
     fn real_registry_is_valid() {
         let r = load(REAL).unwrap();
-        assert_eq!((r.types.len(), r.props.len(), r.enums.len()), (52, 77, 13));
+        assert_eq!((r.types.len(), r.props.len(), r.enums.len()), (52, 79, 14));
     }
 
     #[test]
@@ -709,16 +709,24 @@ mod tests {
     fn since_defaults_and_is_validated() {
         let r = load(REAL).unwrap();
         let by_key = |k: u16| if k < 400 { (1, 0) } else { (1, 1) };
+        let prop_since = |k: u16| {
+            if k >= 400 || k == 115 || k == 116 {
+                (1, 1)
+            } else {
+                (1, 0)
+            }
+        };
         assert!(r.types.iter().all(|t| t.since == by_key(t.key)));
-        assert!(r.props.iter().all(|p| p.since == by_key(p.key)));
-        let p3a = [
+        assert!(r.props.iter().all(|p| p.since == prop_since(p.key)));
+        let v1_1_enums = [
             "ConditionOp",
             "ListenerEvent",
             "StateEventWhen",
             "BoolChange",
+            "MaskMode",
         ];
         for e in &r.enums {
-            let since = if p3a.contains(&e.name.as_str()) {
+            let since = if v1_1_enums.contains(&e.name.as_str()) {
                 (1, 1)
             } else {
                 (1, 0)

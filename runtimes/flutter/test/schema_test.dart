@@ -17,4 +17,12 @@ void main() {
     expect(TypeKey.stateMachine, 400);
     expect(ListenerEvent.move, 4);
   });
+
+  test('p3c mask keys', () {
+    expect(PropertyKey.maskMode, 115);
+    expect(PropertyKey.invert, 116);
+    expect(MaskMode.none, 0);
+    expect(MaskMode.alpha, 1);
+    expect(MaskMode.luminance, 2);
+  });
 }
