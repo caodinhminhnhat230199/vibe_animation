@@ -1,6 +1,6 @@
 # ADR-0007: State machine and interaction (P3)
 
-Status: Accepted (P3a, P3b). P3c appends masks to this ADR.
+Status: Accepted (P3a, P3b, P3c). P3c completes masks in this ADR.
 
 ## Context
 
@@ -151,7 +151,6 @@ Why: file bytes, input names, pointer coordinates and `dt` are untrusted. These 
 
 ### Deferred
 
-- P3c: masks (not skippable; appended to this ADR).
 - `VbiePlayer.pointer()` (the public web method) is not gated by pause; the forwarding path is. Gate it like Flutter if a host forwards its own pointers to a paused player.
 - cbindgen still logs `Skip vbie-ffi::EMPTY - (not pub)` despite `[export] exclude`; the header is unaffected.
 
@@ -189,3 +188,35 @@ P3b adds state-machine authoring and interactive Preview to the editor (`vbie-ed
 - Deleting an input whose condition was the last condition on a transition cascades the condition out, leaving that transition unconditional.
 - Duplicate input names remain first-wins in the runtime (the UI blocks duplicate renames, while raw commands or hand-edited files can still create duplicates).
 - Preview re-queries `playInputs()` and `playCurrentStates()` each frame during `stepPreview` (negligible at interactive frame budgets, matching Animation playback).
+
+## P3c — Masks
+
+P3c adds non-skippable alpha and luminance masks (with `invert`) across the format, `vbie-draw`, `vbie-runtime`, `vbie-raster`, `@vbie/web`, `vbie_flutter`, and `@vbie/editor`.
+
+### Decisions (Calls 1–8)
+
+1. **Format registry (`spec/registry.json`, since `1.1`, not skippable).** Added `MaskMode` (`none = 0`, `alpha = 1`, `luminance = 2`, `since: "1.1"`) and non-skippable `Shape` properties `115 maskMode` (`MaskMode`, default `none`) and `116 invert` (`bool`, default `false`, `since: "1.1"`) inside the core `shapes` group. *Why:* a masked file looks completely wrong if an older runtime drops the mask; placing these outside `interaction` raises `minRuntime` to `1.1` whenever any `Shape` sets a non-default `maskMode` or `invert = true`, so pre-P3 readers reject it with `UnsupportedVersion` (verified by `scripts/check-forward-compat.sh`), while `1.0` files keep their `1.0` headers byte-identical. Neither property is animatable in P3c.
+2. **Draw list v1.1 opcodes (`0x10..0x12`, ADR-0004).** Added `0x10 MASK_BEGIN mode:u8` (`0` = alpha, `1` = luminance, `2` = alpha inverted, `3` = luminance inverted), `0x11 MASK_CONTENT`, and `0x12 MASK_END`. `minRuntime: 1.1` guarantees an older replayer rejects the binary file before decoding unknown opcodes.
+3. **Sibling mask scoping & emitter (`vbie-runtime/src/emit/mask.rs`).** Inside any parent's ordered children (`Artboard` or `Group`), a `Shape` with `maskMode != none` becomes a mask for the contiguous run of subsequent non-mask siblings `[m + 1 .. next_mask)`. A mask `Shape` is excluded from its parent's normal drawable count, emitted at parent opacity factor `1.0` and `Normal` blend (any multi-target outer parent `opacity < 1.0` wraps only the masked content run, or collapses onto a single-drawable target), and preserves any upstream `ClipPath` on outer `SAVE`/`LAYER_BEGIN`.
+   - **Degenerate masks:** a mask with `maskMode == none` or no target drawables emits nothing; an `invert: false` mask with zero mask paint operations hides its target run cleanly; an `invert: true` mask with zero mask paint operations lets the unmasked target run draw normally; animated shapes whose bounds collapse to empty on a frame emit a no-op mask pass under `MASK_BEGIN` so `invert: true` still reveals targets while `invert: false` reveals nothing.
+4. **Reference & platform replay parity (`vbie-raster`, `@vbie/web`, `vbie_flutter`).**
+   - `vbie-raster/src/mask.rs`: renders mask & content into temporary buffers at the outer layer transform, converts luminance via Rec.709 (`0.2126*R + 0.7152*G + 0.0722*B`) directly on premultiplied RGBA channels (since premultiplied RGB already equals `channel * alpha`, avoiding unpremultiply-divide drift), applies `invert` (`alpha = 255 - alpha`), combines with content (`src_in` / `src_out`), and writes through the active outer clip in one pass.
+   - `@vbie/web` (`runtimes/web/src/render/mask.ts`): uses a pooled pair of offscreen `maskCtx`/`contentCtx` canvases per active mask level (`alpha` masks stay 100% GPU via `destination-in` / `destination-out`; `luminance` masks run `getImageData` Rec.709 premultiplied conversion), safe on `0×0` canvases.
+   - `vbie_flutter` (`replay_painter.dart`): uses `canvas.saveLayer` + inner `BlendMode.srcIn` / `BlendMode.srcOut`. For luminance modes (`1`, `3`), draws an opaque black `0xFF000000` (`BlendMode.src`) backing layer underneath the `ColorFilter.matrix` luminance-to-alpha layer so Flutter's unpremultiplying `ColorFilter` scales luminance strictly by the mask's painted alpha (preserving semi-transparent edges identically to `vbie-raster` and `@vbie/web`).
+5. **Depth budget & malformed-stream safety.** Every replayer enforces a 2-slot share of `MAX_LAYER_DEPTH = 32` (`depth + 2 <= 32`) before allocating mask offscreen layers (degrading to clipped/save isolation beyond 16 concurrent nested masks/layers). Malformed streams (`MASK_CONTENT`/`MASK_END` without `MASK_BEGIN`, incomplete `MASK_BEGIN` hitting EOF or `MASK_END` without `MASK_CONTENT`) unwind cleanly and discard partial masks (`BlendMode.clear` / dropped scratch buffer) without leaking onto the parent layer or panicking.
+6. **Canonical fixture & 3-runtime conformance (`fixtures/masks.vbie.json`).** 320×240, 75 objects (`version 1.1`, `minRuntime 1.1`), testing all 4 mask modes (`alpha`, `alpha + invert`, gradient `luminance`, nested `Group` `luminance + invert`), upstream `ClipPath`, and animated mask/target keyframes. All 52 golden PNG comparisons across Web (`@napi-rs/canvas`) and Flutter (`dart:ui`) pass within default tolerances with zero `overrides.json` entries.
+7. **`tree()` `"mask"` field & `@vbie/editor` mask UI.** `vbie-editor-core`'s `tree()` attaches optional `"mask": "alpha" | "luminance"` on `Shape` nodes only when set; `LayersPanel` renders a compact `M`/`L` badge (`aria-label="Alpha mask"` / `"Luminance mask"`) and a `Shape`-only right-click menu (`"Use as mask"` / `"Stop using as mask"`); `DesignPanel` adds `Mask` (`None` / `Alpha` / `Luminance`) and conditional `Invert` without keyframe toggles.
+8. **Clean unsetting via `Command::Unset` (`unset` Ruling).** Because `Command::Set` in `vbie-editor-core/src/resolve.rs` rejects `null` values, disabling a mask (`"Stop using as mask"`, choosing `None`, or unchecking `Invert`) issues `{ op: 'unset', id, key }` so `maskMode`/`invert` leave `Object.properties`, returning `minRuntime` to `1.0` as soon as the last mask is removed.
+
+### Review Focus rulings
+
+- **Layer depth budget sharing:** Masks share the single `_layers` / `layer_depth` counter against `MAX_LAYER_DEPTH = 32` (`+2` per active mask) with `LAYER_BEGIN`, guaranteeing a bounded 32-surface budget even when masks and blend/opacity layers interleave.
+- **Unclosed & reordered mask safety:** Every `ReplaySink` / `Replayer` handles mid-mask `SAVE`/`LAYER_BEGIN`, `MASK_END` before `MASK_CONTENT`, and EOF mid-mask without panicking or leaking partial mask pixels.
+- **`M` / `L` layer badge vs `◐`:** Choosing `'M'` (Alpha) and `'L'` (Luminance) on `.layer-mask` gives designers an immediate mode distinction in the layer tree while keeping `aria-label` and tooltips descriptive.
+- **Native gallery parity verification:** Rebuilding `runtimes/flutter/ios/vbie_flutter/Frameworks/VbieFFI.xcframework` via `scripts/build-ios.sh` verified identical 60 fps mask rendering on real iOS Simulator Metal/Impeller as well as Skia tests and `@vbie/web`.
+
+### Known limitations (P3c)
+
+- `maskMode` and `invert` are static per `Shape` (no animation keyframes; animated masks animate their transform, geometry path, fills, or stop colors instead).
+- Mask targets are strictly subsequent siblings `[m + 1 .. next_mask)` inside the same parent `Artboard` or `Group` (non-`Shape` masks and multi-layer mask boolean compositing are out of scope).
+- Beyond `MAX_LAYER_DEPTH = 32` concurrent offscreen layers (`16` nested masks), extra masks degrade to `save`/isolation without offscreen compositing.

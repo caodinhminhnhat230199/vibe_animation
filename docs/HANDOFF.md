@@ -21,12 +21,14 @@ Full roadmap with done criteria for every phase: `docs/ROADMAP.md`; open items: 
 | P0 spike | done | ADR-0001, ADR-0002 |
 | P1 format v1 + runtimes (Web, React, Flutter) + image conformance | done | ADR-0003, ADR-0004, ADR-0005, `docs/progress/2026-12-09-p1-results.html` |
 | P2 editor (canvas, tools, pen, layers, design panel, SVG import, timeline, keyframes, graph easing, AI foundations) | done | ADR-0006, `docs/progress/2026-12-12-p2-results.html` |
-| P3a state machine engine + runtime APIs (setBool/setNumber/fireTrigger, pointer, events) on Web, React, Flutter | done (624 Rust, 238 web, 13 React, 283 editor, 126 Flutter tests; coverage 97.7%) | ADR-0007, `docs/progress/2026-12-12-p3-progress.html` |
-| P3b state machine editor (graph, inputs, transitions, listeners, events, Preview mode) | done (643 Rust, 238 web, 13 React, 324 editor, 126 Flutter tests; 96.3% `vbie-editor-core`) | ADR-0007 (`## P3b — Editor`), `docs/progress/2026-12-12-p3-progress.html` |
-| **P3c masks** (alpha/luminance on every runtime + editor) + ADR + P3 results page | **next: plan ready, not started** | `docs/superpowers/plans/2026-12-14-vbie-p3c-masks.md`, spec: `docs/superpowers/specs/2026-12-12-vbie-p3-design.md` |
-| P4 rig/text, P5 expansion, P6 AI agent | later | architecture spec §19 |
+| P3a state machine engine + runtime APIs (setBool/setNumber/fireTrigger, pointer, events) on Web, React, Flutter | done | ADR-0007, `docs/progress/2026-12-12-p3-progress.html` |
+| P3b state machine editor (graph, inputs, transitions, listeners, events, Preview mode) | done | ADR-0007 (`## P3b — Editor`), `docs/progress/2026-12-12-p3-progress.html` |
+| P3c masks (alpha/luminance + invert on all runtimes & editor, format/draw-list v1.1) | **done** (657 Rust, 257 web, 13 React, 327 editor, 136 Flutter plugin + 7 gallery tests) | ADR-0007 (`## P3c — Masks`), `docs/progress/2026-12-14-p3-results.html` |
+| P4 rig/text, P5 expansion, P6 AI agent | **next: P4 or P6 per owner** | `docs/ROADMAP.md` §3–§6 |
 
-Proof that P3a meets its done criterion: the button fixture (`fixtures/button.vbie.json`, states idle/hover/pressed/success) runs a scripted pointer-and-trigger scenario (`fixtures/scenarios/button.json`). The draw lists are byte-identical on Rust, TS (WASM) and Dart (FFI). Both galleries play it with a "Fire success" button.
+Proof that P3 meets its done criteria:
+- Interaction: the button fixture (`fixtures/button.vbie.json`, plus the editor-authored walkthrough verified on both galleries) runs `fixtures/scenarios/button.json` (11 steps) with byte-identical draw lists across Rust, TS (WASM) and Dart (FFI), and image goldens match.
+- Masks: `fixtures/masks.vbie.json` matches all 52 golden images across `vbie-raster`, `@vbie/web` (`@napi-rs/canvas`) and `vbie_flutter` (`dart:ui`) within default tolerances (plus verified at 60 fps on iOS Simulator Metal/Impeller), and pre-P3 `1.0` runtimes reject `minRuntime: 1.1` masked files cleanly.
 
 ## Branches
 
@@ -57,23 +59,17 @@ You also need wasm-pack and cargo-llvm-cov. Xcode is needed only for the iOS bui
 
 Try it:
 - Editor: `pnpm --filter @vbie/editor dev`.
-- Web gallery: `pnpm --filter web-gallery dev`. Choose `button.vbie` and the state machine `Button`.
+- Web gallery: `pnpm --filter web-gallery dev`. Choose `button.vbie.json` (state machine `Button`) or `masks.vbie.json` (leave State machine empty).
 - Flutter gallery: `cd examples/flutter-gallery && fvm flutter run`.
 
 Which file each agent product reads first (Codex, Gemini, Claude Code, others) and Codex sandbox notes: `docs/process/README.md` § Agent products.
 
-## How to continue (P3c)
+## How to continue (P4 or P6)
 
 0. Read `RULES.md`; it binds every agent.
-1. Read `docs/process/README.md`, `DEVELOPMENT.md` and `TESTING.md`; it describes the loop every phase used. Then read `editor/AGENTS.md` (interaction rules), ADR-0003/0004 (opcodes & minRuntime), ADR-0006 and ADR-0007.
-2. The P3c plan (`docs/superpowers/plans/2026-12-14-vbie-p3c-masks.md`, 9 tasks) is split into briefs in `.sdd/2026-12-14-vbie-p3c-masks/`, which is git-ignored and exists on this machine (recreate with `scripts/sdd/new-plan.sh docs/superpowers/plans/2026-12-14-vbie-p3c-masks.md` if missing).
-3. Do the tasks in order, 1 → 9. For each task:
-   - implement with TDD;
-   - run `scripts/check-all.sh`;
-   - get an independent review using `docs/process/reviewer.md` on `scripts/sdd/mkdiff.sh`;
-   - fix the findings;
-   - log the result in the ledger;
-   - update the progress page.
+1. Read `docs/ROADMAP.md` (§3 and §6), `docs/BACKLOG.md`, `docs/process/README.md`, `DEVELOPMENT.md` and `TESTING.md`. Then read ADR-0003/0004 (registry & draw-list opcodes), ADR-0006 (`@vbie/editor`) and ADR-0007 (state machine + P3b editor + P3c masks).
+2. Confirm with the owner whether the next milestone is **P6** (AI agent in the editor, whose `command_schema` / `summary` / `render_frame` / `keyed` foundations are in place) or **P4** (text + bones/rig), write the design spec + plan in `docs/superpowers/`, split tasks into `.sdd/`, and run each task through TDD, `scripts/check-all.sh`, and independent review per `docs/process/reviewer.md`.
+   - Note: when shipping runtime changes to iOS Flutter, also rebuild `runtimes/flutter/ios/vbie_flutter/Frameworks/VbieFFI.xcframework` with `scripts/build-ios.sh` (as done in P3c so iOS Impeller uses the latest static core).
 
 ## Known open items
 

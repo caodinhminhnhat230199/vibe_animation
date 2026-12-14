@@ -37,12 +37,12 @@ The project fails if:
 | P2 | Editor core | ✅ | a designer builds a loading/success animation from scratch and exports `.vbie`, with no developer | ADR-0006, `docs/progress/2026-12-12-p2-results.html` |
 | P3a | State machine engine + runtime APIs | ✅ | a button with idle/hover/pressed/success runs on Web, React and Flutter, driven only by `fireTrigger` and pointer input, and identical everywhere | ADR-0007, `docs/progress/2026-12-12-p3-progress.html` |
 | P3b | State machine editor | ✅ | the same button is built from an empty file in the editor UI and plays in both galleries | ADR-0007 (`## P3b — Editor`), `docs/progress/2026-12-12-p3-progress.html` |
-| P3c | Masks + P3 close-out | 🟡 **next** (plan ready) | alpha/luminance masks render identically on all runtimes and are editable; P3 results page | plan `2026-12-14-vbie-p3c-masks.md` |
-| P4 | Text + rig | ⬜ | a character with bones runs identically on every runtime; text renders identically | spec §19 |
+| P3c | Masks + P3 close-out | ✅ | alpha/luminance masks render identically on all runtimes and are editable; P3 results page | ADR-0007 (`## P3c — Masks`), `docs/progress/2026-12-14-p3-results.html` |
+| P4 | Text + rig | ⬜ (next option, per owner) | a character with bones runs identically on every runtime; text renders identically | spec §19 |
 | P5 | Expansion and opening up | 💤 | per workstream (§6 below) | spec §19 |
-| P6 | AI agent in the editor | ⬜ (foundations done in P2) | a designer describes an animation in words, the agent drafts it correctly in more than 50% of cases, and the designer refines it by hand | spec §8, §19 |
+| P6 | AI agent in the editor | ⬜ (foundations done in P2; next option, per owner) | a designer describes an animation in words, the agent drafts it correctly in more than 50% of cases, and the designer refines it by hand | spec §8, §19 |
 
-**Order:** P3c → then the owner chooses between **P6** (the spec allows it right after P3) and **P4**. P5 workstreams start only when a real product needs them.
+**Order:** P3 done (P3a, P3b, P3c) → the owner chooses between **P6** (the spec allows it right after P3) and **P4**. P5 workstreams start only when a real product needs them.
 
 ---
 
@@ -92,27 +92,17 @@ The project fails if:
 - UI: bottom panel tabs (`Timeline | State Machine`), `StateMachinePanel` + `StateGraph` (pan/zoom/fit, node drags as one `LiveEdit`, transition connect), `SmInspector` + `Conditions` (cubic curve reuse), `InputsPanel` + `EventsPanel` + Timeline `Events` row, `ListenersPanel`, and interactive Preview mode (`⇧Space`/`Esc`, live inputs, event log, active state highlighting, read-only guards).
 - Built the idle/hover/pressed/success button from an empty document in the editor UI, previewed and exported `.vbie`, and verified `press` / `success done` playback in both Web Gallery and Flutter Gallery (iOS Simulator). Record: ADR-0007 (`## P3b — Editor`) and `docs/progress/2026-12-12-p3-progress.html`.
 
----
-
-## 4. Next: P3c — masks and P3 close-out 🟡
-
-Masks were moved from P2, because they need offscreen layers on every platform. Plan: `docs/superpowers/plans/2026-12-14-vbie-p3c-masks.md` (9 tasks; briefs in `.sdd/2026-12-14-vbie-p3c-masks/`). Summary:
-
-| # | Task | Notes |
-|---|---|---|
-| 1 | Registry: `MaskMode`, `Shape.maskMode` (`115`), and `Shape.invert` (`116`) in `shapes` (`since: 1.1`, **not skippable** so `minRuntime` rises to `1.1`) | ADR-0003 rules |
-| 2 | Draw list v1.1 opcodes `0x10 MASK_BEGIN mode`, `0x11 MASK_CONTENT`, `0x12 MASK_END` across Rust, TS, Dart; contract golden; ADR-0004 update | old replayers reject `0x10`, hence `minRuntime: 1.1` |
-| 3 | Core: sibling mask scope and emission (`vbie-runtime`: `emit/mask.rs`, `factor = 1.0` for mask, edge cases for empty/inverted) | existing goldens untouched |
-| 4 | `vbie-raster` reference: premultiplied RGBA / luminance-to-alpha mask replay + depth/malformed tests | `MAX_LAYER_DEPTH = 32` (`2` slots/mask) |
-| 5 | Canvas2D replay (`@vbie/web`): pooled offscreen mask & content canvases, GPU alpha path, luminance `ImageData` conversion | zero-size & depth caps |
-| 6 | dart:ui replay (`vbie_flutter`): GPU `saveLayer` stack + `ColorFilter.matrix` black-backing luminance + `srcIn`/`srcOut` | preserves semi-transparent alpha |
-| 7 | `fixtures/masks.vbie.json`, goldens, image conformance on 3 runtimes (including negative tests) + pre-P3 `1.0` rejection check | `scripts/check-forward-compat.sh` |
-| 8 | Editor: `tree` query `"mask"` field, `LayersPanel` `"Use as mask"` context menu + mask badge, `DesignPanel` Mask + Invert | through `edit()`, clean unset to `null` |
-| 9 | Walkthrough + `p3c-*.png` screenshots, ADR-0007 (`## P3c — Masks`), AGENTS/HANDOFF updates, **P3 results page** (`docs/progress/2026-12-14-p3-results.html`) | |
-
-**P3c done when:** masked fixtures render identically on Rust, Web and Flutter within tolerance; a designer can create a mask in the editor; the P3 results page is published.
+### P3c — masks ✅
+- Format `1.1` non-skippable `MaskMode` (`none`/`alpha`/`luminance`), `Shape.maskMode` (`115`) and `Shape.invert` (`116`); draw list v1.1 opcodes `0x10 MASK_BEGIN`, `0x11 MASK_CONTENT`, `0x12 MASK_END` across Rust, TS and Dart (raising `minRuntime` to `1.1`, pre-P3 readers reject cleanly).
+- `vbie-runtime` sibling mask grouping (`emit/mask.rs`, `factor = 1.0` + `Normal` blend on masks, degenerate mask handling) and three matching offscreen mask renderers: `vbie-raster` (`mask.rs`, premultiplied Rec.709 luminance), `@vbie/web` (`mask.ts`, pooled canvases), and `vbie_flutter` (`replay_painter.dart`, `saveLayer` + black-backed `ColorFilter.matrix` + `srcIn`/`srcOut`, verified on iOS Simulator Metal/Impeller). Shared `MAX_LAYER_DEPTH = 32` budget and malformed-stream unwinding.
+- Editor: `tree()` `"mask"` field on `Shape`, `LayersPanel` context menu (`"Use as mask"` / `"Stop using as mask"`) + `M`/`L` badge, `DesignPanel` `Mask` select + conditional `Invert` checkbox (`Command::Unset` drops `minRuntime` back to `1.0`).
+- Canonical `fixtures/masks.vbie.json` conformance passes all 52 images on Web and Flutter under default tolerances (zero overrides); editor walkthrough & both galleries verified; results published in `docs/progress/2026-12-14-p3-results.html`.
 
 Still open from the P3 spec but out of P3 scope: 2D blend states, nested artboards / components, keyboard listeners. These go to P5 (§6) unless the owner pulls them in.
+
+---
+
+## 4. Next: P4 (text and rig) or P6 (AI agent), per owner ⬜
 
 ---
 
