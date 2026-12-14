@@ -100,9 +100,9 @@
 <script>
 // ===== DATA: the controller edits only this block =====
 const DATA = {
-  updated: "2026-12-14 — P3b Task 11 xong",
+  updated: "2026-12-14 — P3b HOÀN THÀNH (12/12 task)",
   kpis: [
-    { v: "88", l: "commit trên feat/p3-interaction" },
+    { v: "91", l: "commit trên feat/p3-interaction" },
     { v: "643", l: "test Rust (tất cả xanh)" },
     { v: "324", l: "test editor (TS)" },
     { v: "96,3%", l: "coverage vbie-editor-core" }
@@ -124,7 +124,7 @@ const DATA = {
         { n: 12, t: "Kịch bản nút chạy trên Web và Flutter, so từng byte với Rust + so ảnh", s: "done", note: "Bằng chứng P3: kịch bản nút 11 bước cho draw list giống hệt từng byte trên Rust, Web và Flutter; ảnh khớp trong sai số mặc định." },
         { n: 13, t: "Gallery có nút bấm được + log event; ADR-0007", s: "done", note: "Gallery Web + Flutter: nút hover/bấm được, nút 'Fire success', log event; ADR-0007 ghi toàn bộ quyết định engine." }
       ] },
-    { key: "P3b", title: "Editor state machine", desc: "Panel graph state machine (kéo thả state, nối transition), input, điều kiện, listener, event; chế độ Preview bấm/hover thử ngay trên canvas. Plan xong; bàn giao cho agent tiếp theo.",
+    { key: "P3b", title: "Editor state machine", desc: "Panel graph state machine (kéo thả state, nối transition), input, điều kiện, listener, event; chế độ Preview bấm/hover thử ngay trên canvas. Đã hoàn thành 12/12 task: dựng nút mẫu từ file trống trong editor, xem trước trên canvas và chạy giống hệt trên Web và Flutter gallery.",
       tasks: [
         { n: 1, t: "Core: truy vấn stateMachines (graph) và events", s: "done", note: "Truy vấn stateMachines (input, layer, state kèm toạ độ lưới mặc định, transition theo thứ tự file, condition, listener) và events; 4 test tích hợp xanh, review độc lập Approved." },
         { n: 2, t: "Core: lệnh addStateMachine/Layer/State/Input/Listener/Event, xoá không để lại tham chiếu treo", s: "done", note: "Thêm 7 command cấu trúc (Entry/Any/Exit tự tạo theo layer, kiểm tra đầy đủ loại/artboard/machine, schema AI sạch), kiểm tra 7 kịch bản xoá dây chuyền không để lại tham chiếu treo; 10 test state_machine + 7 test ai xanh, review Approved." },
@@ -137,12 +137,13 @@ const DATA = {
         { n: 9, t: "Panel Inputs + Events, hàng ◆ event trên timeline", s: "done", note: "Thêm InputsPanel (thêm bool/number/trigger, đổi tên chống trùng, mặc định, xoá) và EventsPanel (thêm, đổi tên, payload, xoá) ở cột trái State Machine; thêm eventRow và hàng ◆ Events trên timeline (chọn/kéo/marquee/kẹp biên/⌫ và thêm Event key tại playhead); 4 test mới + 313 test editor xanh, review Approved." },
         { n: 10, t: "Panel Listeners", s: "done", note: "Thêm ListenersPanel (chọn target theo selection hoặc thứ tự cây, Target có thụt lề theo nhóm, Pointer down/up/enter/exit/move, đủ 4 action setBool/setNumber/fireTrigger/fireEvent kèm LiveEdit cho Value, vô hiệu hoá loại action thiếu input/event) ở cột phải State Machine; 3 test mới + 316 test editor xanh, review Approved." },
         { n: 11, t: "Chế độ Preview (⇧Space): bấm/hover trên canvas, input sống, log event", s: "done", note: "Chế độ Preview (⇧Space/Esc, Toolbar Preview): Viewport chuyển tiếp chuột/chạm theo toạ độ artboard, InputsPanel hiển thị input sống + Event log (tối đa 50 dòng), StateGraph tô sáng state đang chạy, makeEdit + inert khoá mọi sửa đổi và khôi phục nguyên công cụ/vùng chọn khi thoát; sửa vòng 1 giữ Esc/⇧Space hoạt động từ input sống và prune khi phiên tự dừng; 8 test mới + 324 test editor xanh, review Approved." },
-        { n: 12, t: "Dựng nút mẫu từ file trống trong editor, chạy trên 2 gallery; ADR", s: "todo" }
+        { n: 12, t: "Dựng nút mẫu từ file trống trong editor, chạy trên 2 gallery; ADR", s: "done", note: "Walkthrough từ file trống trong editor: dựng Body/Check, 4 animation, Events + EventKey, state machine Button (8 transition, ease, exitTime 1, StateEvent press, 4 listener), chạy thử Preview (press + success done) và export .vbie (vbie validate: 106 object, format 1.1); chạy giống hệt trên Web Gallery (60,5 fps) và Flutter iOS Simulator (59 fps); chụp 6 ảnh minh hoạ; cập nhật ADR-0007 (## P3b — Editor), AGENTS.md, ROADMAP.md, HANDOFF.md; check-all xanh và review độc lập Approved." }
       ] },
     { key: "P3c", title: "Mask + tổng kết", desc: "Mask alpha/luminance trên mọi runtime và trong editor; ADR 0007; trang kết quả.",
       tasks: [] }
   ],
   log: [
+    { at: "12-14", m: "P3b Task 12 xong (a11722b, 8ffb385): dựng nút mẫu từ file trống trong editor, chạy thử Preview và xác nhận chạy giống hệt trên Web và Flutter gallery, chụp 6 ảnh minh hoạ, cập nhật ADR-0007 và AGENTS/ROADMAP/HANDOFF; review độc lập Approved. P3b HOÀN THÀNH (12/12 task)!" },
     { at: "12-14", m: "P3b Task 11 xong (2de4540, 13ded85): chế độ Preview (⇧Space/Esc) chạy state machine thật trên canvas, input sống, log event, tô sáng state đang chạy và khoá sửa document; review độc lập Approved, toàn bộ check-all xanh." },
     { at: "12-14", m: "P3b Task 10 xong (f68a99a): ListenersPanel quản lý listener và 4 loại action ở cột phải State Machine; review độc lập Approved, toàn bộ check-all xanh." },
     { at: "12-14", m: "P3b Task 9 xong (ead09a7): thêm InputsPanel, EventsPanel và hàng ◆ Events trên timeline dùng chung chọn/kéo/⌫; review độc lập Approved, toàn bộ check-all xanh." },
@@ -172,6 +173,12 @@ const DATA = {
     { at: "12-12", m: "Viết design P3 (docs/superpowers/specs/2026-12-12-vbie-p3-design.md), tạo branch feat/p3-interaction từ feat/p2-editor. Đang viết plan P3a." }
   ],
   shots: [
+    { src: "img/p3b-preview.png", cap: "P3b: chế độ Preview trên nút mẫu dựng từ file trống — nút xanh #2FB344, dấu tick vẽ hoàn chỉnh, state Success sáng cam, Event log ghi nhận 'press' và 'success done'." },
+    { src: "img/p3b-graph.png", cap: "P3b: graph state machine Button với Entry, Any, Exit, 4 state animation và 8 transition; state Pressed đang chọn kèm StateEvent 'press' ở inspector." },
+    { src: "img/p3b-transition.png", cap: "P3b: SmInspector chỉnh transition Idle → Hover (Duration 0.1s, Interruptible, đường cong Ease và điều kiện bool hover Is)." },
+    { src: "img/p3b-listeners.png", cap: "P3b: ListenersPanel trên Body với 4 listener chuột (enter, exit, down, up) và các action setBool." },
+    { src: "img/p3b-gallery-web.png", cap: "P3b: web gallery mở button-editor.vbie export từ editor, chạy state machine Button (60.5 fps), bấm nút và Fire success ghi log 'press' + 'success done'." },
+    { src: "img/p3b-gallery-flutter.png", cap: "P3b: Flutter gallery (iOS Simulator) mở button-editor.vbie export từ editor, chạy state machine Button (59 fps), bấm nút và Fire success ghi log 'press' + 'success done'." },
     { src: "img/p3a-gallery-flutter.png", cap: "P3a: Flutter (iOS simulator) — nút mẫu chạy state machine, bấm thì log 'press', nút Fire success gọi fireTrigger và log 'success done'." },
     { src: "img/p3a-gallery-success.png", cap: "P3a: web gallery — trạng thái success sau fireTrigger('success')." },
     { src: "img/p3a-gallery-hover.png", cap: "P3a: web gallery — rê chuột vào nút: trạng thái hover (sáng, to hơn)." },
