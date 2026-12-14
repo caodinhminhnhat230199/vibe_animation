@@ -98,4 +98,30 @@ void main() {
     inst.reset();
     expect(inst.getBool('hover'), isFalse);
   }, skip: skip);
+
+  test('setText and getText round trip and restore on reset', () {
+    const doc = '''
+    {
+      "format": "vbie",
+      "version": { "major": 1, "minor": 2 },
+      "minRuntime": { "major": 1, "minor": 2 },
+      "objects": [
+        { "type": "Artboard", "id": 1, "name": "Main", "width": 200, "height": 100 },
+        { "type": "Text", "id": 2, "parentId": 1, "name": "Title", "width": 160, "height": 40 },
+        { "type": "TextRun", "id": 3, "parentId": 2, "name": "label", "text": "Hello", "color": "#FF000000" }
+      ]
+    }
+    ''';
+    final inst = NativeInstance.load(Uint8List.fromList(utf8.encode(doc)));
+    addTearDown(inst.dispose);
+    expect(inst.getText('label'), 'Hello');
+    expect(inst.getText('missing'), isNull);
+    expect(inst.setText('label', 'Xin chào'), isTrue);
+    expect(inst.getText('label'), 'Xin chào');
+    expect(inst.setText('label', ''), isTrue);
+    expect(inst.getText('label'), '');
+    expect(inst.setText('missing', 'ignored'), isFalse);
+    inst.reset();
+    expect(inst.getText('label'), 'Hello');
+  }, skip: skip);
 }

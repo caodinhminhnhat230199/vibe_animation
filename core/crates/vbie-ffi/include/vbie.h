@@ -25,7 +25,7 @@
 typedef struct VbieFile VbieFile;
 
 // Opaque handle to a playing instance; owns the buffers `vbie_draw_list`,
-// `vbie_inputs` and `vbie_events` return.
+// `vbie_inputs`, `vbie_events`, and `vbie_get_text` return.
 typedef struct VbieInstance VbieInstance;
 
 // Borrowed bytes owned by the instance. How long they stay valid is stated
@@ -164,6 +164,25 @@ bool vbie_pointer(struct VbieInstance *inst, uint32_t kind, float x, float y);
 // # Safety
 // `inst` must be null or live, with no concurrent use.
 void vbie_reset(struct VbieInstance *inst);
+
+// Sets every `TextRun` named `name` to `value` (UTF-8) and updates text paths.
+// False for null/invalid UTF-8 args, an empty `name`, or an unknown run name.
+//
+// # Safety
+// `inst` must be null or live, with no concurrent use; `name` and `value` must
+// be null or NUL-terminated.
+bool vbie_set_text(struct VbieInstance *inst, const char *name, const char *value);
+
+// Writes the current string of `TextRun` `name` as UTF-8 bytes into `*out_buf`
+// and returns true. False (`*out_buf` untouched) for null/invalid args or an
+// unknown run name. The buffer is owned by the instance and valid until the
+// next `vbie_get_text`, `vbie_inputs`, `vbie_events`, or `vbie_instance_free`.
+// Callers must check `len == 0` before dereferencing `ptr`.
+//
+// # Safety
+// `inst` must be null or live, with no concurrent use; `name` null or
+// NUL-terminated; `out_buf` null or valid for writing a `VbieBuffer`.
+bool vbie_get_text(struct VbieInstance *inst, const char *name, struct VbieBuffer *out_buf);
 
 #ifdef __cplusplus
 }  // extern "C"

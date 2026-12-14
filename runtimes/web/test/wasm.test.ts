@@ -89,4 +89,30 @@ describe.skipIf(!built)('state machine', () => {
     expect(() => new WasmInstance(file, undefined, 'Nope')).toThrow('state machine "Nope" not found');
     file.free();
   });
+
+  it('text_set_get_and_reset_round_trip', async () => {
+    const { ensureWasm, WasmFile, WasmInstance } = await load();
+    await ensureWasm(readFileSync(wasmUrl));
+    const doc = JSON.stringify({
+      format: 'vbie',
+      version: { major: 1, minor: 2 },
+      minRuntime: { major: 1, minor: 2 },
+      objects: [
+        { type: 'Artboard', id: 1, name: 'Main', width: 200, height: 100 },
+        { type: 'Text', id: 2, parentId: 1, name: 'Title', width: 160, height: 40 },
+        { type: 'TextRun', id: 3, parentId: 2, name: 'label', text: 'Initial', color: '#FF000000' },
+      ],
+    });
+    const file = WasmFile.load(new TextEncoder().encode(doc));
+    const inst = new WasmInstance(file, undefined, undefined);
+    expect(inst.get_text('label')).toBe('Initial');
+    expect(inst.get_text('missing')).toBeUndefined();
+    expect(inst.set_text('label', 'Xin chào')).toBe(true);
+    expect(inst.get_text('label')).toBe('Xin chào');
+    expect(inst.set_text('missing', 'x')).toBe(false);
+    inst.reset();
+    expect(inst.get_text('label')).toBe('Initial');
+    inst.free();
+    file.free();
+  });
 });

@@ -76,7 +76,7 @@ unsafe fn read_input<T>(
 }
 
 /// Stores `s` in the instance and lends it out.
-fn lend(inst: &mut VbieInstance, s: String) -> VbieBuffer {
+pub(crate) fn lend(inst: &mut VbieInstance, s: String) -> VbieBuffer {
     inst.text = s;
     VbieBuffer {
         ptr: inst.text.as_ptr(),

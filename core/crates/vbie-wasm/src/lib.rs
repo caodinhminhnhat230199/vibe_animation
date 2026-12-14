@@ -109,6 +109,14 @@ impl WasmInstance {
     pub fn reset(&mut self) {
         self.inner.reset();
     }
+
+    pub fn set_text(&mut self, name: &str, value: &str) -> bool {
+        self.inner.set_text(name, value)
+    }
+
+    pub fn get_text(&self, name: &str) -> Option<String> {
+        self.inner.get_text(name).map(str::to_owned)
+    }
 }
 
 #[cfg(test)]
@@ -156,5 +164,28 @@ mod tests {
         assert_eq!(inst.get_bool("hover"), Some(true));
         inst.reset();
         assert_eq!(inst.get_bool("hover"), Some(false));
+    }
+
+    #[test]
+    fn text_api() {
+        let src = r##"{
+          "format": "vbie",
+          "version": { "major": 1, "minor": 2 },
+          "minRuntime": { "major": 1, "minor": 2 },
+          "objects": [
+            { "type": "Artboard", "id": 1, "name": "Main", "width": 200, "height": 100 },
+            { "type": "Text", "id": 2, "parentId": 1, "name": "Title", "width": 160, "height": 40 },
+            { "type": "TextRun", "id": 3, "parentId": 2, "name": "label", "text": "Initial", "color": "#FF000000" }
+          ]
+        }"##;
+        let file = WasmFile::load(src.as_bytes()).ok().unwrap();
+        let mut inst = WasmInstance::new(&file, None, None).ok().unwrap();
+        assert_eq!(inst.get_text("label").as_deref(), Some("Initial"));
+        assert_eq!(inst.get_text("missing"), None);
+        assert!(inst.set_text("label", "Updated"));
+        assert_eq!(inst.get_text("label").as_deref(), Some("Updated"));
+        assert!(!inst.set_text("missing", "x"));
+        inst.reset();
+        assert_eq!(inst.get_text("label").as_deref(), Some("Initial"));
     }
 }

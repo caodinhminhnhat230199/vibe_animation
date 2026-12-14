@@ -15,6 +15,7 @@ export const h = {
   calls: [] as unknown[][],
   events: [] as string[],
   number: undefined as number | undefined,
+  textValues: new Map<string, string>(),
   inputsJson: '[]',
   dom: new Map<string, (e: unknown) => void>(),
 };
@@ -60,6 +61,15 @@ export const wasmMock = {
     }
     inputs() {
       return h.inputsJson;
+    }
+    set_text(name: string, value: string) {
+      h.calls.push(['set_text', name, value]);
+      if (name === 'nope') return false;
+      h.textValues.set(name, value);
+      return true;
+    }
+    get_text(name: string) {
+      return h.textValues.get(name);
     }
     reset() {
       h.calls.push(['reset']);

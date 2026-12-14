@@ -12,6 +12,7 @@ class VbieController extends ChangeNotifier {
   bool _playing = true;
   NativeInstance? _instance;
   VoidCallback? _onReset;
+  VoidCallback? _onRepaint;
   // Insertion-ordered; re-setting a key keeps its place. Triggers and reset get unique keys.
   final _pending = <Object, void Function(NativeInstance)>{};
   final _warned = <String>{};
@@ -53,6 +54,18 @@ class VbieController extends ChangeNotifier {
 
   List<VbieInput> get inputs => _instance?.inputs() ?? const [];
 
+  /// Updates every text run named [name] to [value]; queues pre-load and repaints a paused view.
+  void setText(String name, String value) => _run((i) {
+    if (i.setText(name, value)) {
+      _onRepaint?.call();
+    } else {
+      _warn('\u0000text $name', 'vbie: unknown text run "$name"');
+    }
+  }, (String, name));
+
+  /// Current text of run [name], or null before load or when no matching run exists.
+  String? getText(String name) => _instance?.getText(name);
+
   void _set(bool playing) {
     if (_playing == playing) return;
     _playing = playing;
@@ -74,9 +87,10 @@ class VbieController extends ChangeNotifier {
   }
 
   /// [onReset] runs after a [reset] reaches [inst] (the view repaints and drops pointer state).
-  void _attach(NativeInstance inst, VoidCallback onReset) {
+  void _attach(NativeInstance inst, VoidCallback onReset, [VoidCallback? onRepaint]) {
     _instance = inst;
     _onReset = onReset;
+    _onRepaint = onRepaint ?? onReset;
     final calls = List.of(_pending.values);
     _pending.clear();
     for (final call in calls) {
@@ -88,5 +102,6 @@ class VbieController extends ChangeNotifier {
     if (inst == null || !identical(inst, _instance)) return;
     _instance = null;
     _onReset = null;
+    _onRepaint = null;
   }
 }

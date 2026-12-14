@@ -64,7 +64,7 @@ class _VbieViewState extends State<VbieView> with SingleTickerProviderStateMixin
       old.controller?.removeListener(_syncTicker);
       old.controller?._detach(_instance);
       widget.controller?.addListener(_syncTicker);
-      if (_instance case final inst?) widget.controller?._attach(inst, _afterReset);
+      if (_instance case final inst?) widget.controller?._attach(inst, _afterReset, _repaint);
       _syncTicker();
     }
     if (old.source != widget.source ||
@@ -91,12 +91,16 @@ class _VbieViewState extends State<VbieView> with SingleTickerProviderStateMixin
         _instance = inst;
         _down = null;
         _resetCache();
-        widget.controller?._attach(inst, _afterReset); // replays the calls made before load
+        widget.controller?._attach(
+          inst,
+          _afterReset,
+          _repaint,
+        ); // replays the calls made before load
       });
     } catch (e, s) {
       // A failed reload keeps the old file on screen, so the controller drives it again.
       if (mounted && id == _loadId && _instance != null) {
-        widget.controller?._attach(_instance!, _afterReset);
+        widget.controller?._attach(_instance!, _afterReset, _repaint);
       }
       FlutterError.reportError(
         FlutterErrorDetails(

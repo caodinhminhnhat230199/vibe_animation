@@ -27,6 +27,8 @@ export function fakePlayer() {
     getBool: () => true,
     getNumber: () => 0.5,
     inputs: () => [{ name: 'hover', type: 'bool', value: true }],
+    setText: rec('setText'),
+    getText: (name: string) => (name === 'label' ? 'Hello' : undefined),
   };
 }
 

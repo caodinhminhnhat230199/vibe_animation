@@ -138,3 +138,15 @@ final vbieReset = _lib
       'vbie_reset',
       isLeaf: true,
     );
+
+final vbieSetText = _lib
+    .lookupFunction<
+      Bool Function(Pointer<VbieInstance>, Pointer<Utf8>, Pointer<Utf8>),
+      bool Function(Pointer<VbieInstance>, Pointer<Utf8>, Pointer<Utf8>)
+    >('vbie_set_text', isLeaf: true);
+
+final vbieGetText = _lib
+    .lookupFunction<
+      Bool Function(Pointer<VbieInstance>, Pointer<Utf8>, Pointer<VbieBuffer>),
+      bool Function(Pointer<VbieInstance>, Pointer<Utf8>, Pointer<VbieBuffer>)
+    >('vbie_get_text', isLeaf: true);

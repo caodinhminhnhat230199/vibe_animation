@@ -147,6 +147,29 @@ describe('useVbie', () => {
     await flush();
     expect(api.getBool('hover')).toBeUndefined();
     expect(api.getNumber('x')).toBeUndefined();
+    expect(api.getText('label')).toBeUndefined();
     expect(api.inputs()).toEqual([]);
+  });
+
+  it('text_calls_queue_before_load_and_respect_reset', async () => {
+    const resolve = deferCreate();
+    render(
+      <App
+        onMount={(vbie) => {
+          vbie.setText('label', 'dropped');
+          vbie.reset();
+          vbie.setText('label', 'first');
+          vbie.setText('label', 'latest');
+        }}
+      />,
+    );
+    expect(api.getText('label')).toBeUndefined();
+    const p = fakePlayer();
+    await resolve(p);
+    expect(p.calls).toEqual([
+      ['reset'],
+      ['setText', 'label', 'latest'],
+    ]);
+    expect(api.getText('label')).toBe('Hello');
   });
 });

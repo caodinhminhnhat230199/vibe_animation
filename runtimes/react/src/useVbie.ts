@@ -15,6 +15,8 @@ export function useVbie(): VbieHandle & { ref: RefObject<VbieHandle> } {
     getBool: (name: string) => ref.current?.getBool(name),
     getNumber: (name: string) => ref.current?.getNumber(name),
     inputs: () => ref.current?.inputs() ?? [],
+    setText: (name: string, value: string) => ref.current?.setText(name, value),
+    getText: (name: string) => ref.current?.getText(name),
   }));
   return vbie;
 }

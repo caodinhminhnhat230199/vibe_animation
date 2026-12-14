@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -298,5 +299,56 @@ void main() {
     await mouse.moveTo(o + const Offset(131, 100));
     await frames(tester, 0.1);
     expect(controller.getBool('hover'), isTrue);
+  }, skip: skip);
+
+  testWidgets('text controller queues pre-load calls, resets, and warns once on unknown runs', (
+    tester,
+  ) async {
+    const doc = '''
+    {
+      "format": "vbie",
+      "version": { "major": 1, "minor": 2 },
+      "minRuntime": { "major": 1, "minor": 2 },
+      "objects": [
+        { "type": "Artboard", "id": 1, "name": "Main", "width": 200, "height": 100 },
+        { "type": "Text", "id": 2, "parentId": 1, "name": "Title", "width": 160, "height": 40 },
+        { "type": "TextRun", "id": 3, "parentId": 2, "name": "label", "text": "Initial", "color": "#FF000000" }
+      ]
+    }
+    ''';
+    final source = VbieSource.bytes(Uint8List.fromList(utf8.encode(doc)));
+    final lines = <String?>[];
+    final prevPrint = debugPrint;
+    debugPrint = (message, {wrapWidth}) => lines.add(message);
+    addTearDown(() => debugPrint = prevPrint);
+
+    final controller = newController();
+    controller.setText('label', 'dropped');
+    controller.reset();
+    controller.setText('label', 'first');
+    controller.setText('label', 'queued');
+    expect(controller.getText('label'), isNull);
+
+    await tester.pumpWidget(
+      Center(
+        child: SizedBox(
+          width: 200,
+          height: 100,
+          child: VbieView(source: source, controller: controller),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(controller.getText('label'), 'queued');
+
+    controller.pause();
+    await tester.pump();
+    controller.setText('label', 'paused edit');
+    expect(controller.getText('label'), 'paused edit');
+    controller.setText('unknown_run', 'x');
+    controller.setText('unknown_run', 'y');
+    expect(lines, ['vbie: unknown text run "unknown_run"']);
+    debugPrint = prevPrint;
   }, skip: skip);
 }

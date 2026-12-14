@@ -315,10 +315,72 @@ fn null_instance_is_safe() {
         assert!(!vbie_fire_trigger(null, c"success".as_ptr()));
         assert!(!vbie_get_bool(null, c"hover".as_ptr(), &mut b));
         assert!(!vbie_get_number(null, c"hover".as_ptr(), &mut n));
+        assert!(!vbie_set_text(null, c"title".as_ptr(), c"hi".as_ptr()));
+        let mut buf = VbieBuffer {
+            ptr: ptr::null(),
+            len: 0,
+        };
+        assert!(!vbie_get_text(null, c"title".as_ptr(), &mut buf));
         assert_eq!(vbie_inputs(null).len, 0);
         assert_eq!(vbie_events(null).len, 0);
         assert!(!vbie_pointer(null, 2, 1.0, 1.0));
         vbie_reset(null);
+    }
+}
+
+#[test]
+fn text_set_get_empty_null_and_reset() {
+    let bytes = br##"{
+      "format": "vbie",
+      "version": { "major": 1, "minor": 2 },
+      "minRuntime": { "major": 1, "minor": 2 },
+      "objects": [
+        { "type": "Artboard", "id": 1, "name": "Main", "width": 200, "height": 100 },
+        { "type": "Text", "id": 2, "parentId": 1, "name": "Title", "width": 160, "height": 40 },
+        { "type": "TextRun", "id": 3, "parentId": 2, "name": "label", "text": "Hello", "color": "#FF000000" }
+      ]
+    }"##;
+    let mut err = -1;
+    // SAFETY: `bytes` and `err` are live; NUL-terminated literals outlive calls.
+    unsafe {
+        let file = vbie_file_load(bytes.as_ptr(), bytes.len(), &mut err);
+        assert!(!file.is_null(), "load failed with err={err}");
+        assert_eq!(err, VBIE_OK);
+        let inst = vbie_instance_new(file, ptr::null(), ptr::null(), &mut err);
+        assert!(!inst.is_null());
+
+        let mut buf = VbieBuffer {
+            ptr: ptr::null(),
+            len: 99,
+        };
+        assert!(!vbie_get_text(inst, c"missing".as_ptr(), &mut buf));
+        assert_eq!(buf.len, 99); // untouched
+        assert!(!vbie_get_text(inst, ptr::null(), &mut buf));
+        assert!(!vbie_get_text(inst, c"label".as_ptr(), ptr::null_mut()));
+        assert!(!vbie_set_text(inst, ptr::null(), c"x".as_ptr()));
+        assert!(!vbie_set_text(inst, c"label".as_ptr(), ptr::null()));
+        assert!(!vbie_set_text(inst, c"missing".as_ptr(), c"x".as_ptr()));
+
+        assert!(vbie_get_text(inst, c"label".as_ptr(), &mut buf));
+        assert_eq!(std::slice::from_raw_parts(buf.ptr, buf.len), b"Hello");
+
+        assert!(vbie_set_text(inst, c"label".as_ptr(), c"Xin chào".as_ptr()));
+        assert!(vbie_get_text(inst, c"label".as_ptr(), &mut buf));
+        assert_eq!(
+            std::slice::from_raw_parts(buf.ptr, buf.len),
+            "Xin chào".as_bytes()
+        );
+
+        assert!(vbie_set_text(inst, c"label".as_ptr(), c"".as_ptr()));
+        assert!(vbie_get_text(inst, c"label".as_ptr(), &mut buf));
+        assert_eq!(buf.len, 0);
+
+        vbie_reset(inst);
+        assert!(vbie_get_text(inst, c"label".as_ptr(), &mut buf));
+        assert_eq!(std::slice::from_raw_parts(buf.ptr, buf.len), b"Hello");
+
+        vbie_instance_free(inst);
+        vbie_file_free(file);
     }
 }
 

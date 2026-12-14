@@ -12,7 +12,9 @@ use vbie_format::FormatError;
 use vbie_runtime::{File, Fit, Instance, RuntimeError, Viewport};
 
 mod state_machine;
+mod text;
 pub use state_machine::*;
+pub use text::*;
 
 pub const VBIE_OK: i32 = 0;
 pub const VBIE_ERR_PARSE: i32 = 1;
@@ -26,7 +28,7 @@ pub const VBIE_ERR_NULL_ARG: i32 = 6;
 pub struct VbieFile(Arc<File>);
 
 /// Opaque handle to a playing instance; owns the buffers `vbie_draw_list`,
-/// `vbie_inputs` and `vbie_events` return.
+/// `vbie_inputs`, `vbie_events`, and `vbie_get_text` return.
 pub struct VbieInstance {
     inner: Instance,
     out: Encoder,

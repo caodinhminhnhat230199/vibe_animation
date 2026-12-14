@@ -174,6 +174,19 @@ class NativeInstance implements Finalizable {
   /// Back to the state after [load]: inputs to defaults, queues cleared.
   void reset() => vbieReset(_ptr);
 
+  /// Updates every text run named [name] to [value]; false if unknown or empty [name].
+  bool setText(String name, String value) =>
+      using((a) => vbieSetText(_ptr, _str(name, a), _str(value, a)));
+
+  /// Current text string of run [name], or null if unknown or empty [name].
+  String? getText(String name) => using((a) {
+    final out = a<VbieBuffer>();
+    if (!vbieGetText(_ptr, _str(name, a), out)) return null;
+    final buf = out.ref;
+    if (buf.len == 0) return '';
+    return utf8.decode(buf.ptr.asTypedList(buf.len));
+  });
+
   static Pointer<Utf8> _str(String s, Arena a) => s.toNativeUtf8(allocator: a);
 
   /// Decodes a JSON buffer at once (it is valid only until the next inputs/events call).

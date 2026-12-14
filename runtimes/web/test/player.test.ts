@@ -12,7 +12,7 @@ import { DecodeError } from '../src/render/decode';
 import { VbiePlayer } from '../src/api/player';
 
 beforeEach(() => {
-  Object.assign(h, { ticks: [], starts: 0, stops: 0, adds: 0, freed: 0, drawCalls: 0, replays: [], decoded: undefined, cleared: 0, decodeError: undefined, resized: [], layoutReads: 0, calls: [], events: [], number: undefined, inputsJson: '[]', dom: new Map() });
+  Object.assign(h, { ticks: [], starts: 0, stops: 0, adds: 0, freed: 0, drawCalls: 0, replays: [], decoded: undefined, cleared: 0, decodeError: undefined, resized: [], layoutReads: 0, calls: [], events: [], number: undefined, textValues: new Map([['label', 'Hello']]), inputsJson: '[]', dom: new Map() });
   Object.assign(size, { w: 100, h: 50 });
   vi.stubGlobal('window', { devicePixelRatio: 1 });
   vi.stubGlobal(
@@ -328,5 +328,25 @@ describe('VbiePlayer inputs', () => {
     expect(h.calls.slice(-2)).toEqual([['reset'], ['draw']]);
     expect(h.drawCalls).toBe(draws + 1);
     p.destroy();
+  });
+
+  it('text_set_get_warns_once_and_redraws_paused_player', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const p = await make();
+    h.ticks[0](0.016);
+    p.pause();
+    const draws = h.drawCalls;
+    expect(p.getText('label')).toBe('Hello');
+    p.setText('label', 'Updated');
+    expect(p.getText('label')).toBe('Updated');
+    expect(h.drawCalls).toBe(draws + 1);
+    p.setText('nope', 'ignored');
+    p.setText('nope', 'ignored again');
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith('vbie: unknown text run "nope"');
+    p.destroy();
+    expect(p.getText('label')).toBeUndefined();
+    p.setText('label', 'after destroy');
+    warn.mockRestore();
   });
 });

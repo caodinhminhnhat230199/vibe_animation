@@ -11,6 +11,8 @@ export interface VbieHandle {
   getBool(name: string): boolean | undefined;
   getNumber(name: string): number | undefined;
   inputs(): VbieInput[];
+  setText(name: string, value: string): void;
+  getText(name: string): string | undefined;
 }
 
 export interface VbiePlayerProps extends Omit<CanvasHTMLAttributes<HTMLCanvasElement>, 'src'> {
@@ -60,6 +62,8 @@ export const VbiePlayer = forwardRef<VbieHandle, VbiePlayerProps>(function VbieP
       getBool: (name) => player.current?.getBool(name),
       getNumber: (name) => player.current?.getNumber(name),
       inputs: () => player.current?.inputs() ?? [],
+      setText: (name, value) => run((p) => p.setText(name, value), `text ${name}`),
+      getText: (name) => player.current?.getText(name),
     };
   }, []);
 

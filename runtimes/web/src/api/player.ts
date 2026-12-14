@@ -168,6 +168,22 @@ export class VbiePlayer {
     return this.destroyed ? [] : (JSON.parse(this.instance.inputs()) as VbieInput[]);
   }
 
+  /** Updates every text run named `name` and marks a paused player dirty. */
+  setText(name: string, value: string): void {
+    if (this.destroyed) return;
+    if (this.instance.set_text(name, value)) {
+      this.dirty = true;
+      if (!this.playing) this.render();
+    } else {
+      this.warnOnce(`\0text ${name}`, `vbie: unknown text run "${name}"`);
+    }
+  }
+
+  /** Returns the current string of text run `name`, or undefined if unknown or destroyed. */
+  getText(name: string): string | undefined {
+    return this.destroyed ? undefined : this.instance.get_text(name);
+  }
+
   /** Queues a pointer event in canvas backing-store pixels (the view of the last draw). */
   pointer(kind: VbiePointerKind, x: number, y: number): void {
     if (!this.destroyed && Object.hasOwn(POINTER_KIND, kind)) this.instance.pointer(POINTER_KIND[kind], x, y);
