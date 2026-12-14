@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vbie P3 — Tương tác &amp; Mask: kết quả</title>
+<style>
+  :root {
+    --bg: #f6f6f3; --surface: #ffffff; --surface-2: #efeee9; --fg: #1c1c1a; --muted: #65645e; --line: #dcdad2;
+    --ok: #13795b; --ok-soft: #dff3ea; --warn: #a15c00; --warn-soft: #fbefdb; --todo: #8a8980; --todo-soft: #ecebe6;
+    --accent: #3b5bdb; --accent-soft: #e5eafb; --bad: #b42318; --bad-soft: #fde8e6; --orange: #e8590c;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #131312; --surface: #1c1c1b; --surface-2: #252523; --fg: #ecebe6; --muted: #a2a098; --line: #383733;
+      --ok: #5fd3a8; --ok-soft: #173127; --warn: #f0b45a; --warn-soft: #382a12; --todo: #8f8e86; --todo-soft: #2a2a28;
+      --accent: #8da2fb; --accent-soft: #222a44; --bad: #ff8a80; --bad-soft: #3a1c19; --orange: #ff9a52;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 var(--sans); }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 32px 16px 80px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0 0 6px; letter-spacing: -.01em; }
+  h2 { font-size: 19px; margin: 44px 0 14px; }
+  h3 { font-size: 15px; margin: 0 0 8px; }
+  .sub { color: var(--muted); margin: 0 0 18px; }
+  code { font-family: var(--mono); font-size: .88em; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+  .grid { display: grid; gap: 14px; }
+  .kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .kpi .v { font-size: 26px; font-weight: 700; letter-spacing: -.02em; }
+  .kpi .l { color: var(--muted); font-size: 13px; }
+  .three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  ul.plain { margin: 8px 0 0; padding-left: 18px; }
+  ul.plain li { margin: 3px 0; }
+  .k { font: 700 18px var(--mono); color: var(--accent); }
+  .meta { font-size: 12.5px; color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
+  .tw { overflow-x: auto; }
+  .shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .shots figure { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+  .shots img { width: 100%; display: block; border-radius: 8px; }
+  .shots figcaption { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+  .flow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+  .flow .box { background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-family: var(--mono); }
+  .flow .arr { color: var(--muted); }
+  .hero { border-left: 4px solid var(--ok); }
+  details { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; margin-top: 10px; }
+  summary { cursor: pointer; font-weight: 600; }
+  pre { font-family: var(--mono); font-size: 13px; background: var(--surface-2); border-radius: 10px; padding: 12px 14px; overflow-x: auto; margin: 8px 0 0; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .tabs button { font: 600 13px var(--sans); border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 999px; padding: 5px 12px; cursor: pointer; }
+  .tabs button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  a { color: var(--accent); }
+  @media (max-width: 900px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } .three, .two, .shots { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>vbie P3 — Tương tác &amp; Mask: kết quả</h1>
+  <p class="sub">Branch <code>feat/p3-interaction</code> · 3 phần (P3a 13 task, P3b 12 task, P3c 9 task = 34 task) · tất cả commit local (chưa push), mỗi task qua TDD + review độc lập + toàn bộ CI gate</p>
+
+  <div class="card hero" style="margin-bottom:14px">
+    <span class="pill ok"><span class="dot"></span>P3 hoàn thành</span>
+    <p style="margin:10px 0 0"><b>Tiêu chí hoàn thành đã đạt trên cả 3 mặt:</b> (1) designer tự dựng nút tương tác <code>idle / hover / pressed / success</code> từ file trống trong <code>@vbie/editor</code>, chạy thử ngay ở chế độ Preview (⇧Space), xuất <code>.vbie</code> và chạy giống hệt trên Web, React và Flutter; (2) kịch bản 11 bước cho draw list khớp <b>từng byte</b> trên Rust, Web và Flutter; (3) <b>Mask alpha &amp; luminance (kèm invert)</b> hoạt động trên editor và render khớp toàn bộ <b>52 ảnh golden</b> (gồm iOS Simulator Metal/Impeller 60 fps), trong khi runtime 1.0 vẫn mở được file tương tác (bỏ qua nhóm 400–499) và từ chối sạch file có mask (<code>minRuntime 1.1</code>).</p>
+  </div>
+
+  <div class="grid kpis">
+    <div class="card kpi"><div class="v">657</div><div class="l">test Rust (toàn workspace)</div></div>
+    <div class="card kpi"><div class="v">597</div><div class="l">test JS/TS (257 Web + 13 React + 327 Editor)</div></div>
+    <div class="card kpi"><div class="v">143</div><div class="l">test Flutter (136 plugin + 7 gallery)</div></div>
+    <div class="card kpi"><div class="v">97,60%</div><div class="l">line coverage 6 crate lõi</div></div>
+    <div class="card kpi"><div class="v">52</div><div class="l">ảnh conformance khớp (0 override)</div></div>
+    <div class="card kpi"><div class="v">11</div><div class="l">bước button khớp từng byte</div></div>
+  </div>
+
+  <h2>vbie P3 làm được gì</h2>
+  <div class="grid three">
+    <div class="card"><div class="k">P3a</div><h3>Engine state machine + Runtime</h3>
+      <ul class="plain">
+        <li>Nhóm format tương tác 400–499 (<code>skippable</code>): <code>StateMachine</code>, <code>Layer</code>, <code>Entry/Any/Exit/Animation/Blend1D</code>, transition có điều kiện, exit time và mix có easing (ngắt giữa chừng không giật).</li>
+        <li>Input <code>Bool / Number / Trigger</code>, listener chuột (<code>down/up/enter/exit/move</code> cho Shape, Group, Image), event (<code>EventKey</code> cả khi lặp + <code>StateEvent</code>, giới hạn 64/frame).</li>
+        <li>Hit-test hợp nhất một bản trong <code>vbie_runtime::hit</code> dùng chung với editor; ngân sách chống file độc.</li>
+        <li>API thống nhất: <code>setBool / setNumber / fireTrigger / reset / on('event')</code> trên Web (487 KB WASM), React (<code>useVbie</code> + hàng đợi trước khi load) và Flutter (FFI).</li>
+      </ul></div>
+    <div class="card"><div class="k">P3b</div><h3>Editor state machine + Preview</h3>
+      <ul class="plain">
+        <li>10 lệnh mới trong <code>vbie-editor-core</code> (xoá dây chuyền không để lại id treo, ⌘Z hoàn nguyên chính xác) + phiên <code>Editor::play_*</code> chạy runtime thật trong WASM.</li>
+        <li>Tab <code>Timeline | State Machine</code>: vẽ graph node/edge, kéo node (1 bước ⌘Z), kéo port nối transition, pan/zoom/Fit.</li>
+        <li><code>SmInspector</code> + <code>Conditions</code> (tái dùng đồ thị easing của P2c), <code>InputsPanel</code> (chặn trùng tên), <code>EventsPanel</code> + hàng ◆ Events trên timeline, <code>ListenersPanel</code>.</li>
+        <li>Chế độ <b>Preview (⇧Space / Esc)</b>: click/hover ngay trên canvas, bảng input sống, tô sáng state đang chạy, log event, khoá sửa document.</li>
+      </ul></div>
+    <div class="card"><div class="k">P3c</div><h3>Mask alpha &amp; luminance</h3>
+      <ul class="plain">
+        <li>Format <code>1.1</code> không skippable: <code>MaskMode</code> (<code>none/alpha/luminance</code>), <code>Shape.maskMode</code> (115), <code>Shape.invert</code> (116) — tự tăng <code>minRuntime</code> lên <code>1.1</code> khi có mask, hạ về <code>1.0</code> khi bỏ.</li>
+        <li>Draw list v1.1: <code>0x10 MASK_BEGIN</code> (alpha/luminance + invert), <code>0x11 MASK_CONTENT</code>, <code>0x12 MASK_END</code>; giới hạn chung <code>MAX_LAYER_DEPTH = 32</code> (2 slot/mask) và tự hoàn tác nếu stream lỗi.</li>
+        <li>Phát lại giống nhau trên <code>vbie-raster</code>, <code>@vbie/web</code> (GPU cho alpha, Rec.709 premultiplied cho luminance) và <code>vbie_flutter</code> (<code>saveLayer</code> + nền đen dưới <code>ColorFilter.matrix</code> + <code>srcIn/srcOut</code>).</li>
+        <li>Editor UI: chuột phải Shape → <code>Use as mask / Stop using as mask</code>, badge <code>M / L</code>, panel phải <code>Mask</code> + <code>Invert</code> (dùng <code>unset</code> sạch sẽ, không keyframe).</li>
+      </ul></div>
+  </div>
+
+  <h2>Bằng chứng đa nền tảng &amp; tương thích phiên bản</h2>
+  <div class="card">
+    <div class="flow">
+      <span class="box">fixtures/masks.vbie.json (1.1 / 1.1)</span><span class="arr">+</span>
+      <span class="box">fixtures/scenarios/button.json (1.1 / 1.0)</span><span class="arr">→</span>
+      <span class="box">Rust (vbie-raster) · Web (@napi-rs/canvas) · Flutter (dart:ui + iOS Impeller)</span>
+    </div>
+    <div class="tw" style="margin-top:12px"><table>
+      <thead><tr><th>Kiểm tra</th><th>Phạm vi</th><th>Kết quả</th></tr></thead>
+      <tbody>
+        <tr><td>Kịch bản tương tác <code>button.json</code></td><td>11 bước hover / press / release / fireTrigger('success') / exit</td><td>Draw list giống <b>từng byte</b> trên Rust, Web (WASM) và Flutter (FFI); ảnh khớp golden mặc định.</td></tr>
+        <tr><td>Conformance ảnh <code>golden_img</code></td><td>52 ảnh PNG gồm toàn bộ P1/P2, <code>button</code> và <code>masks</code> (t0000–t1000)</td><td>Web và Flutter đều đạt ngay sai số mặc định (<code>maxChannelDiff = 8</code>, <code>maxBeyondPermille = 5</code>), <b>0 override</b>; test âm tính bắt trượt ngay nếu bỏ mask.</td></tr>
+        <tr><td>Tương thích tiến <code>check-forward-compat.sh</code></td><td>CLI trước P3 (format 1.0)</td><td>Mở và vẽ được <code>button.vbie.json</code> &amp; <code>button-editor.vbie</code> (bỏ qua state machine), đồng thời từ chối <code>masks.vbie.json</code> bằng <code>UnsupportedVersion</code>.</td></tr>
+        <tr><td>Chạy trực tiếp trên app mẫu (P3b + P3c)</td><td>Editor export <code>.vbie</code> → Web Gallery + Flutter iOS Simulator</td><td>Web Gallery <code>masks.vbie.json</code> đạt <b>62,8 fps</b>; iOS Simulator (Metal/Impeller, sau rebuild <code>VbieFFI.xcframework</code>) đạt <b>60 fps</b> (<code>build p90 1,6 ms</code>, <code>raster p90 2,8 ms</code>).</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+
+  <h2>Ảnh chụp qua P3a, P3b và P3c</h2>
+  <div class="tabs" role="group" aria-label="Lọc ảnh">
+    <button aria-pressed="true" data-f="all">Tất cả (14)</button>
+    <button aria-pressed="false" data-f="p3c">P3c — Mask (3)</button>
+    <button aria-pressed="false" data-f="p3b">P3b — Editor SM (6)</button>
+    <button aria-pressed="false" data-f="p3a">P3a — Nút mẫu &amp; Gallery (5)</button>
+  </div>
+  <div class="shots" id="shots"></div>
+
+  <h2>Những lỗi nghiêm trọng reviewer &amp; kiểm thử thực tế đã chặn</h2>
+  <div class="card tw"><table>
+    <thead><tr><th>Phần</th><th>Vấn đề phát hiện</th><th>Cách xử lý &amp; kết quả</th></tr></thead>
+    <tbody>
+      <tr><td>P3a</td><td>File độc hại cài listener / event dài vô hạn có thể ăn 975 MB+ RAM hoặc khiến transition mix phụ thuộc fps và giật khi ngắt.</td><td>Giới hạn độ dài tên/payload, số node listener, tách pha mix độc lập fps và chuyển về trạng thái nguồn khi ngắt.</td></tr>
+      <tr><td>P3b</td><td>Kéo node bị kẹt phím tắt/clipboard, xoá animation/input để lại tham chiếu treo, phím <code>Esc</code> bị input sống nuốt trong Preview.</td><td>Thêm drag gate capture-phase, xoá dây chuyền tự động trong core, sửa <code>editable()</code> để <code>Esc / ⇧Space</code> luôn thoát Preview sạch.</td></tr>
+      <tr><td>P3c</td><td>Trên Flutter <code>ColorFilter.matrix</code> tính luminance từ kênh alpha chưa nhân trước, làm mép bán trong suốt bị sai alpha so với Web/Rust.</td><td>Vẽ nền đen đục <code>0xFF000000</code> (<code>BlendMode.src</code>) dưới lớp filter để nhân hệ số luminance theo đúng alpha gốc của mask.</td></tr>
+      <tr><td>P3c</td><td><code>Command::Set</code> từ chối <code>null</code>, còn ảnh chụp Flutter iOS Simulator lần đầu không ra mask vì <code>VbieFFI.xcframework</code> còn ở bản P3a.</td><td>Editor dùng <code>{ op: 'unset' }</code> để bỏ <code>maskMode/invert</code> (trả <code>minRuntime</code> về <code>1.0</code>); rebuild <code>VbieFFI.xcframework</code> qua <code>scripts/build-ios.sh</code> giúp iOS Impeller vẽ khớp 100%.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>Giới hạn đã biết &amp; việc kiểm tay còn nợ</h2>
+  <div class="grid two">
+    <div class="card"><h3>Giới hạn kỹ thuật (ghi trong ADR-0007)</h3><ul class="plain">
+      <li><code>maskMode</code> và <code>invert</code> chỉ áp dụng cho <code>Shape</code>, dùng phạm vi anh em kế tiếp (<code>[m+1 .. next_mask)</code>) và không keyframe trực tiếp (thay vào đó animate transform/path/paint của mask).</li>
+      <li>Khi lồng quá ngân sách <code>MAX_LAYER_DEPTH = 32</code> (16 mask lồng nhau), mask vượt ngưỡng hạ cấp thành cô lập bằng <code>save()</code>.</li>
+      <li>Hit-test chưa tính che khuất hay clip/opacity; click down+up trong cùng một frame nhảy qua <code>Pressed</code>; trigger bắn giữa mix không ngắt được sẽ bị bỏ qua.</li>
+      <li><code>VbiePlayer.pointer()</code> (API public Web) chưa chặn khi pause như đường forwarding; blend 2D, nested component và keyboard listener dời sang P5.</li>
+    </ul></div>
+    <div class="card"><h3>Chưa tự động hoàn toàn — cần lưu ý</h3><ul class="plain">
+      <li>Hộp chọn file gốc (File System Access), clipboard hệ thống thật ⌘C/⌘V và bảng màu macOS vẫn chờ người dùng thử tay định kỳ (<code>docs/BACKLOG.md</code>).</li>
+      <li>Đo fps thực tế 120 Hz trên thiết bị iPhone/Android thật (P0/P3 mới đo trên Simulator iPhone 12 Pro ở 60 fps).</li>
+      <li>Khi thay đổi core Rust và test trên app iOS Flutter, luôn chạy lại <code>scripts/build-ios.sh</code> để cập nhật <code>VbieFFI.xcframework</code>.</li>
+    </ul></div>
+  </div>
+
+  <h2>Chạy kiểm thử &amp; bước tiếp theo</h2>
+  <div class="grid two">
+    <div class="card">
+      <h3>Chạy thử nhanh</h3>
+      <pre>scripts/check-all.sh
+pnpm --filter @vbie/editor dev
+pnpm --filter web-gallery dev
+cd examples/flutter-gallery &amp;&amp; fvm flutter run</pre>
+    </div>
+    <div class="card">
+      <h3>Tiếp theo (chọn giữa P4 và P6)</h3>
+      <p style="margin:0">P3 (bao gồm P3a, P3b, P3c) đã hoàn tất trên branch <code>feat/p3-interaction</code>. Theo <code>docs/ROADMAP.md</code>, chủ dự án quyết định đi tiếp sang <b>P6 (AI agent trong editor</b> — các nền tảng <code>command_schema</code>, <code>summary</code>, <code>render_frame</code>, <code>keyed</code> đã có từ P2) hay <b>P4 (Text &amp; Rig xương/IK)</b>.</p>
+    </div>
+  </div>
+
+  <details open><summary>Tài liệu liên quan</summary><ul class="plain">
+    <li><a href="../adr/0007-state-machine.md">ADR-0007 — State machine, Editor P3b &amp; Masks P3c</a></li>
+    <li><a href="../adr/0004-draw-list-v1.md">ADR-0004 — Draw list v1 / v1.1 (opcodes 0x10..0x12)</a></li>
+    <li><a href="2026-12-12-p3-progress.html">Trang tiến độ P3 (34/34 task)</a> · <a href="2026-12-12-p2-results.html">Trang kết quả P2</a></li>
+    <li><a href="../ROADMAP.md">Roadmap dự án</a> · <a href="../HANDOFF.md">Tài liệu bàn giao (HANDOFF)</a></li>
+  </ul></details>
+</div>
+<script>
+const SHOTS = [
+  ["p3c", "img/p3c-editor-masks.png", "Dựng SpotlightMask gradient trong @vbie/editor — chuột phải Use as mask, Luminance + Invert, badge [L]"],
+  ["p3c", "img/p3c-gallery-web.png", "Web Gallery mở fixtures/masks.vbie.json (62,8 fps) — đủ 4 chế độ Alpha, Alpha Invert, Luminance, Luminance Invert"],
+  ["p3c", "img/p3c-gallery-flutter.png", "Flutter Gallery trên iOS Simulator (Metal/Impeller, 60 fps) mở fixtures/masks.vbie.json khớp với Web & Rust"],
+  ["p3b", "img/p3b-preview.png", "Chế độ Preview trên nút mẫu dựng từ file trống — state Success sáng cam, Event log ghi nhận press & success done"],
+  ["p3b", "img/p3b-graph.png", "Graph state machine Button (Entry, Any, Exit, 4 state, 8 transition) cùng StateEvent 'press'"],
+  ["p3b", "img/p3b-transition.png", "SmInspector chỉnh transition Idle → Hover (Duration 0.1s, Interruptible, Ease, condition bool hover)"],
+  ["p3b", "img/p3b-listeners.png", "ListenersPanel trên Body với 4 listener enter/exit/down/up và action setBool"],
+  ["p3b", "img/p3b-gallery-web.png", "Web Gallery chạy button-editor.vbie export từ editor (60,5 fps) với đầy đủ event press + success done"],
+  ["p3b", "img/p3b-gallery-flutter.png", "Flutter Gallery (iOS Simulator) chạy button-editor.vbie export từ editor (59 fps)"],
+  ["p3a", "img/p3a-button-scenario.png", "11 bước kịch bản button.json render bằng core — idle → hover → pressed → success → idle"],
+  ["p3a", "img/p3a-gallery-hover.png", "Web Gallery P3a — rê chuột vào nút: trạng thái hover sáng và to hơn"],
+  ["p3a", "img/p3a-gallery-pressed.png", "Web Gallery P3a — nhấn giữ: trạng thái pressed tối và thu nhỏ"],
+  ["p3a", "img/p3a-gallery-success.png", "Web Gallery P3a — kích hoạt fireTrigger('success'): nút xanh và dấu tick"],
+  ["p3a", "img/p3a-gallery-flutter.png", "Flutter Gallery P3a (iOS Simulator) — chạy nút mẫu và log sự kiện"]
+];
+const box = document.getElementById("shots");
+const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function show(f) {
+  box.innerHTML = SHOTS.filter(s => f === "all" || s[0] === f)
+    .map(([p, src, cap]) => `<figure><img src="${esc(src)}" alt="${esc(cap)}" loading="lazy"><figcaption><b>${p.toUpperCase()}</b> · ${esc(cap)}</figcaption></figure>`).join("");
+}
+document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll(".tabs button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  show(b.dataset.f);
+}));
+show("all");
+</script>
+</body>
+</html>

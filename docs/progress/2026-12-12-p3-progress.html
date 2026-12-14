@@ -100,10 +100,10 @@
 <script>
 // ===== DATA: the controller edits only this block =====
 const DATA = {
-  updated: "2026-12-14 — P3c Task 8 xong",
+  updated: "2026-12-14 — P3 HOÀN THÀNH (P3a 13/13, P3b 12/12, P3c 9/9)",
   kpis: [
-    { v: "108", l: "commit trên feat/p3-interaction" },
-    { v: "657", l: "test Rust (tất cả xanh)" },
+    { v: "111", l: "commit trên feat/p3-interaction" },
+    { v: "657", l: "test Rust (coverage 97,6%)" },
     { v: "597", l: "test Web/React/Editor (257 + 13 + 327)" },
     { v: "143", l: "test Flutter (136 plugin + 7 gallery)" }
   ],
@@ -139,7 +139,7 @@ const DATA = {
         { n: 11, t: "Chế độ Preview (⇧Space): bấm/hover trên canvas, input sống, log event", s: "done", note: "Chế độ Preview (⇧Space/Esc, Toolbar Preview): Viewport chuyển tiếp chuột/chạm theo toạ độ artboard, InputsPanel hiển thị input sống + Event log (tối đa 50 dòng), StateGraph tô sáng state đang chạy, makeEdit + inert khoá mọi sửa đổi và khôi phục nguyên công cụ/vùng chọn khi thoát; sửa vòng 1 giữ Esc/⇧Space hoạt động từ input sống và prune khi phiên tự dừng; 8 test mới + 324 test editor xanh, review Approved." },
         { n: 12, t: "Dựng nút mẫu từ file trống trong editor, chạy trên 2 gallery; ADR", s: "done", note: "Walkthrough từ file trống trong editor: dựng Body/Check, 4 animation, Events + EventKey, state machine Button (8 transition, ease, exitTime 1, StateEvent press, 4 listener), chạy thử Preview (press + success done) và export .vbie (vbie validate: 106 object, format 1.1); chạy giống hệt trên Web Gallery (60,5 fps) và Flutter iOS Simulator (59 fps); chụp 6 ảnh minh hoạ; cập nhật ADR-0007 (## P3b — Editor), AGENTS.md, ROADMAP.md, HANDOFF.md; check-all xanh và review độc lập Approved." }
       ] },
-    { key: "P3c", title: "Mask + tổng kết", desc: "Mask alpha/luminance (kèm invert) trên Rust/Web/Flutter, opcode draw list v1.1 (0x10..0x12), editor UI (Use as mask, badge, Mask + Invert), fixture/golden, ADR-0007 và trang kết quả P3. Plan xong (9 task), sẵn sàng thực thi.",
+    { key: "P3c", title: "Mask + tổng kết", desc: "Mask alpha/luminance (kèm invert) trên Rust/Web/Flutter, opcode draw list v1.1 (0x10..0x12), editor UI (Use as mask, badge M/L, Mask + Invert), fixture/golden, ADR-0007 và trang kết quả P3. Hoàn thành 9/9 task.",
       tasks: [
         { n: 1, t: "Registry + codegen cho MaskMode, Shape.maskMode (115) và Shape.invert (116)", s: "done", note: "Thêm enum MaskMode (none=0, alpha=1, luminance=2) và Shape.maskMode (115), Shape.invert (116) với since 1.1 không skippable để tăng minRuntime lên 1.1 cho file có mask; regenerate schema Rust/TS/Dart, test JSON/binary/TS/Dart xanh, check-all & review Approved." },
         { n: 2, t: "Draw list v1.1 (MASK_BEGIN/CONTENT/END) trên Rust, TS, Dart + ADR-0004", s: "done", note: "Thêm opcode v1.1 0x10..0x12 (MASK_BEGIN alpha/luminance kèm invert, MASK_CONTENT, MASK_END) trên vbie-draw, decode.ts, draw_list.dart/debug_dump.dart; cập nhật ADR-0004, tái tạo contract drawlist.{bin,txt} + decode-errors.txt; check-all xanh và review Approved." },
@@ -149,10 +149,11 @@ const DATA = {
         { n: 6, t: "Flutter (vbie_flutter): saveLayer + ColorFilter.matrix + srcIn/srcOut", s: "done", note: "Cài đặt maskBegin/maskContent/maskEnd trên Flutter dart:ui bằng saveLayer + nền đen 0xFF000000 (BlendMode.src) bên dưới ColorFilter.matrix để bảo toàn alpha khi tính luminance, srcIn/srcOut, BlendMode.clear cho mask dở, giới hạn 32 layer và cân bằng saveCount; 131/131 test + check-all xanh, review Approved." },
         { n: 7, t: "Fixture masks.vbie.json, golden, conformance 3 nền tảng và kiểm tra 1.0 từ chối", s: "done", note: "Tạo fixtures/masks.vbie.json (320×240, 75 object, format 1.1/1.1) đủ 4 chế độ, luminance gradient, clip ngoài, group lồng nhau và animation; sinh golden masks, 52 PNG conformance trên Web & Flutter đều đạt ngay sai số mặc định (không cần override), test âm tính bắt trượt khi thiếu mask, CLI 1.0 từ chối đúng UnsupportedVersion; check-all xanh và review Approved." },
         { n: 8, t: "Editor: menu chuột phải Use as mask, icon mask, Mask & Invert trong Design panel", s: "done", note: "Cập nhật tree() phát mask cho Shape, badge M/L + menu chuột phải Use as mask/Stop using as mask trong LayersPanel (đủ thoát Esc/click ngoài/blur/cuộn + không cho Artboard/Group/Image), Mask select & Invert checkbox dùng op: unset để trả minRuntime về 1.0, không cho keyframe và khoá trong Preview; 327 test editor + toàn bộ check-all xanh, review Approved." },
-        { n: 9, t: "Walkthrough, ảnh chụp, ADR-0007 (## P3c — Masks), AGENTS/HANDOFF và trang kết quả P3", s: "todo" }
+        { n: 9, t: "Walkthrough, ảnh chụp, ADR-0007 (## P3c — Masks), AGENTS/HANDOFF và trang kết quả P3", s: "done", note: "Walkthrough vẽ shape dùng mask từ file trống trong editor, thử Alpha/Luminance/Invert/None + Undo và export .vbie (15 object, format 1.1); rebuild VbieFFI.xcframework cho iOS Impeller, xác nhận chạy giống hệt trên Web Gallery (62,8 fps) và Flutter iOS Simulator (60 fps); chụp 3 ảnh p3c-*.png; cập nhật ADR-0007, AGENTS/ROADMAP/HANDOFF và xuất bản trang kết quả P3; check-all xanh và review Approved." }
       ] }
   ],
   log: [
+    { at: "12-14", m: "P3c Task 9 xong: walkthrough editor/Web/iOS Impeller (60 fps), chụp 3 ảnh p3c-*.png, cập nhật ADR-0007 (## P3c — Masks) & AGENTS/ROADMAP/HANDOFF, xuất bản trang kết quả P3 (2026-12-14-p3-results.html). P3c (9/9) và toàn bộ P3 HOÀN THÀNH!" },
     { at: "12-14", m: "P3c Task 8 xong (eb30f58): thêm badge M/L + menu chuột phải Use as mask trên LayersPanel, Mask/Invert trên DesignPanel (unset trả minRuntime 1.0, khoá trong Preview); 327 test editor + toàn bộ check-all xanh, review độc lập Approved." },
     { at: "12-14", m: "P3c Task 7 xong (cb14c7d): hoàn thành fixture masks.vbie.json, golden 3 nền tảng đạt sai số mặc định và kiểm tra CLI 1.0 từ chối UnsupportedVersion; review độc lập Approved, check-all xanh." },
     { at: "12-14", m: "P3c Task 6 xong (47ef055): hoàn thành phát lại mask GPU-native trên Flutter (saveLayer + ColorFilter.matrix nền đen + srcIn/srcOut), giữ nguyên hành vi close() cho file không mask; review độc lập Approved, toàn bộ check-all xanh." },
@@ -192,6 +193,9 @@ const DATA = {
     { at: "12-12", m: "Viết design P3 (docs/superpowers/specs/2026-12-12-vbie-p3-design.md), tạo branch feat/p3-interaction từ feat/p2-editor. Đang viết plan P3a." }
   ],
   shots: [
+    { src: "img/p3c-editor-masks.png", cap: "P3c: dựng SpotlightMask gradient từ file trống trong editor — chuột phải Use as mask, chọn Luminance + Invert trong Design panel, cây layer hiện badge [L]." },
+    { src: "img/p3c-gallery-web.png", cap: "P3c: web gallery mở fixtures/masks.vbie.json (62,8 fps) — hiển thị đủ 4 chế độ Alpha, Alpha Invert, Luminance Gradient, Luminance Invert khớp hoàn toàn golden." },
+    { src: "img/p3c-gallery-flutter.png", cap: "P3c: Flutter gallery (iOS Simulator Metal/Impeller, 60 fps) mở fixtures/masks.vbie.json — khớp từng vùng Alpha, Luminance và Invert với Web và vbie-raster." },
     { src: "img/p3b-preview.png", cap: "P3b: chế độ Preview trên nút mẫu dựng từ file trống — nút xanh #2FB344, dấu tick vẽ hoàn chỉnh, state Success sáng cam, Event log ghi nhận 'press' và 'success done'." },
     { src: "img/p3b-graph.png", cap: "P3b: graph state machine Button với Entry, Any, Exit, 4 state animation và 8 transition; state Pressed đang chọn kèm StateEvent 'press' ở inspector." },
     { src: "img/p3b-transition.png", cap: "P3b: SmInspector chỉnh transition Idle → Hover (Duration 0.1s, Interruptible, đường cong Ease và điều kiện bool hover Is)." },
@@ -214,6 +218,8 @@ const DATA = {
     "Chỉ commit local, không push."
   ],
   docs: [
+    ["Kết quả P3 (tổng hợp)", "2026-12-14-p3-results.html"],
+    ["ADR 0007 — P3", "../adr/0007-state-machine.md"],
     ["Design P3", "../superpowers/specs/2026-12-12-vbie-p3-design.md"],
     ["Plan P3a", "../superpowers/plans/2026-12-12-vbie-p3a-engine-runtimes.md"],
     ["Plan P3b", "../superpowers/plans/2026-12-13-vbie-p3b-editor.md"],
