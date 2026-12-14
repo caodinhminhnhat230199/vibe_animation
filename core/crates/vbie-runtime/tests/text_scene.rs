@@ -112,10 +112,15 @@ fn draw(inst: &mut Instance) -> Vec<Command> {
 
 #[test]
 fn text_emits_glyph_paths_clip_and_layer_for_multi_run() {
-    let file = Arc::new(File::from_document(&basic_text_doc(
-        TextOverflow::Clip,
-        vec![],
-    )));
+    let mut doc = basic_text_doc(TextOverflow::Clip, vec![]);
+    if let Some(t) = doc.objects.iter_mut().find(|o| o.type_key == types::TEXT) {
+        t.properties.push(prop(props::OPACITY, Value::Float(0.5)));
+        t.properties.push(prop(
+            props::BLEND_MODE,
+            Value::Enum(BlendMode::Multiply as u32),
+        ));
+    }
+    let file = Arc::new(File::from_document(&doc));
     assert_eq!(file.rejected_fonts(), 0);
     let mut inst = match Instance::new(file, None, None) {
         Ok(i) => i,
@@ -127,19 +132,105 @@ fn text_emits_glyph_paths_clip_and_layer_for_multi_run() {
         .filter(|c| matches!(c, Command::DefinePath { .. }))
         .count();
     assert_eq!(define_count, 3); // 2 text runs + 1 clip rect
-    assert!(cmds.iter().any(|c| matches!(c, Command::ClipPath { .. })));
-    let fills: Vec<u32> = cmds
+
+    // Verify exact emission sequence for Text node: Save -> Transform -> ClipPath -> LayerBegin -> FillSolid* -> LayerEnd -> Restore.
+    let node_ops: Vec<&str> = cmds
         .iter()
+        .skip_while(|c| !matches!(c, Command::Transform { .. }))
+        .skip(1) // skip outer artboard fit Transform
         .filter_map(|c| match c {
+            Command::Save => Some("Save"),
+            Command::Transform { .. } => Some("Transform"),
+            Command::ClipPath { .. } => Some("ClipPath"),
+            Command::LayerBegin { opacity, blend } => {
+                assert!((*opacity - 0.5).abs() < 1e-4);
+                assert_eq!(*blend, vbie_draw::BlendMode::Multiply);
+                Some("LayerBegin")
+            }
             Command::FillSolid {
                 argb,
                 rule: FillRule::NonZero,
                 ..
-            } => Some(*argb),
+            } => {
+                assert!(*argb == 0xFFFF0000 || *argb == 0xFF00AAFF);
+                Some("FillSolid")
+            }
+            Command::LayerEnd => Some("LayerEnd"),
+            Command::Restore => Some("Restore"),
             _ => None,
         })
         .collect();
-    assert_eq!(fills, [0xFFFF0000, 0xFF00AAFF]);
+    assert_eq!(
+        node_ops,
+        [
+            "Save",
+            "Transform",
+            "ClipPath",
+            "LayerBegin",
+            "FillSolid",
+            "FillSolid",
+            "LayerEnd",
+            "Restore", // node Restore
+            "Restore", // outer artboard fit Restore
+        ]
+    );
+
+    // Fixed width + auto-height (`height: 0.0`) with `TextOverflow::Clip` still clips to `[w, content_height]`.
+    let mut auto_h_clip = basic_text_doc(TextOverflow::Clip, vec![]);
+    if let Some(t) = auto_h_clip
+        .objects
+        .iter_mut()
+        .find(|o| o.type_key == types::TEXT)
+    {
+        for p in &mut t.properties {
+            if p.key == props::HEIGHT {
+                p.value = Value::Float(0.0);
+            }
+        }
+    }
+    let auto_h_file = Arc::new(File::from_document(&auto_h_clip));
+    let Ok(mut auto_h) = Instance::new(auto_h_file, None, None) else {
+        panic!("auto_h failed");
+    };
+    let auto_h_cmds = draw(&mut auto_h);
+    assert!(
+        auto_h_cmds
+            .iter()
+            .any(|c| matches!(c, Command::ClipPath { .. }))
+    );
+
+    // Empty clipped box (`text = ""`, `width = 0.0`, `height = 0.0`, `Clip`) never falls back to unclipped drawing.
+    let mut zero_clip = basic_text_doc(TextOverflow::Clip, vec![]);
+    if let Some(t) = zero_clip
+        .objects
+        .iter_mut()
+        .find(|o| o.type_key == types::TEXT)
+    {
+        for p in &mut t.properties {
+            if p.key == props::WIDTH || p.key == props::HEIGHT {
+                p.value = Value::Float(0.0);
+            }
+        }
+    }
+    for o in &mut zero_clip.objects {
+        if o.type_key == types::TEXT_RUN {
+            for p in &mut o.properties {
+                if p.key == props::TEXT {
+                    p.value = Value::String(String::new());
+                }
+            }
+        }
+    }
+    let zero_file = Arc::new(File::from_document(&zero_clip));
+    let Ok(mut zero_inst) = Instance::new(zero_file, None, None) else {
+        panic!("zero_inst failed");
+    };
+    let zero_cmds = draw(&mut zero_inst);
+    assert!(
+        !zero_cmds
+            .iter()
+            .any(|c| matches!(c, Command::FillSolid { .. }))
+    );
 
     // Visible overflow emits no clip rect path.
     let vis_file = Arc::new(File::from_document(&basic_text_doc(
@@ -333,18 +424,57 @@ fn animates_text_properties_and_handles_mask_and_listener() {
         ),
     ];
 
-    let file = Arc::new(File::from_document(&basic_text_doc(
-        TextOverflow::Visible,
-        extra,
-    )));
+    let mut doc_animated = basic_text_doc(TextOverflow::Visible, extra);
+    // Add letterSpacing keyframe on Text id 3 to verify text-level animated float tracking.
+    doc_animated.objects.push(obj(
+        types::KEYED_PROPERTY,
+        vec![
+            prop(props::ID, Value::Id(28)),
+            prop(props::PARENT_ID, Value::Id(10)),
+            prop(props::OBJECT_ID, Value::Id(3)),
+            prop(
+                props::PROPERTY,
+                Value::Uint(u32::from(props::LETTER_SPACING)),
+            ),
+        ],
+    ));
+    doc_animated.objects.push(obj(
+        types::KEYFRAME,
+        vec![
+            prop(props::ID, Value::Id(29)),
+            prop(props::PARENT_ID, Value::Id(28)),
+            prop(props::TIME, Value::Float(0.0)),
+            prop(props::VALUE, Value::Float(0.0)),
+        ],
+    ));
+    doc_animated.objects.push(obj(
+        types::KEYFRAME,
+        vec![
+            prop(props::ID, Value::Id(30)),
+            prop(props::PARENT_ID, Value::Id(28)),
+            prop(props::TIME, Value::Float(1.0)),
+            prop(props::VALUE, Value::Float(6.0)),
+        ],
+    ));
+
+    let file = Arc::new(File::from_document(&doc_animated));
     let Ok(mut anim_inst) = Instance::new(file.clone(), None, None) else {
         panic!("anim instance failed");
     };
+    let fills_of = |cmds: &[Command]| -> Vec<u32> {
+        cmds.iter()
+            .filter_map(|c| match c {
+                Command::FillSolid { argb, .. } => Some(*argb),
+                _ => None,
+            })
+            .collect()
+    };
     let c0 = draw(&mut anim_inst);
+    assert_eq!(fills_of(&c0), [0xFF000000, 0xFF00AAFF]);
     assert!(anim_inst.advance(1.0));
     let c1 = draw(&mut anim_inst);
     assert!(c1.iter().any(|c| matches!(c, Command::UpdatePath { .. })));
-    assert_ne!(c0, c1);
+    assert_eq!(fills_of(&c1), [0xFF00FF00, 0xFF00AAFF]);
     assert!(anim_inst.seek(None, 0.0));
     let c_base = draw(&mut anim_inst);
     assert!(
@@ -352,6 +482,7 @@ fn animates_text_properties_and_handles_mask_and_listener() {
             .iter()
             .any(|c| matches!(c, Command::UpdatePath { .. }))
     );
+    assert_eq!(fills_of(&c_base), [0xFFFF0000, 0xFF00AAFF]);
 
     // Hit-test via StateMachine listener targeting Text id 3.
     let Ok(mut sm_inst) = Instance::new(file, None, Some("SM")) else {
@@ -368,7 +499,7 @@ fn animates_text_properties_and_handles_mask_and_listener() {
     assert_eq!(ev.len(), 1);
     assert_eq!(ev[0].name.as_ref(), "clicked_text");
 
-    // Mask Shape + Text blending & rejected corrupt font.
+    // Mask Shape + Text blending & rejected corrupt font: actually instantiate and draw cleanly.
     let masked = doc_with(vec![
         obj(
             types::ARTBOARD,
@@ -439,6 +570,24 @@ fn animates_text_properties_and_handles_mask_and_listener() {
             ],
         ),
     ]);
-    let mf = File::from_document(&masked);
+    let mf = Arc::new(File::from_document(&masked));
     assert_eq!(mf.rejected_fonts(), 1);
+    let Ok(mut m_inst) = Instance::new(mf, None, None) else {
+        panic!("masked instance failed");
+    };
+    let m_cmds = draw(&mut m_inst);
+    assert!(
+        m_cmds
+            .iter()
+            .any(|c| matches!(c, Command::MaskBegin { .. }))
+    );
+    assert!(m_cmds.iter().any(|c| matches!(c, Command::MaskContent)));
+    assert!(m_cmds.iter().any(|c| matches!(
+        c,
+        Command::LayerBegin {
+            blend: vbie_draw::BlendMode::Multiply,
+            ..
+        }
+    )));
+    assert!(m_cmds.iter().any(|c| matches!(c, Command::MaskEnd)));
 }

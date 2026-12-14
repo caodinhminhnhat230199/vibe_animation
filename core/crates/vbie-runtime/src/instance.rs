@@ -22,9 +22,9 @@ pub struct NodeView<'a> {
     pub id: u32,
     /// Artboard space, fit excluded; always finite.
     pub world: Mat2D,
-    /// Shape: base path (`None` when empty); Image: its centered rect; Group: `None`.
+    /// Shape: base path (`None` when empty); Image or Text: centered bounds rect; Group: `None`.
     pub geometry: Option<Cow<'a, Path>>,
-    /// Rule of the Shape's first Fill; `NonZero` for an Image (filled rect).
+    /// Rule of the Shape's first Fill; `NonZero` for Image and Text (filled rect).
     pub fill: Option<FillRule>,
     /// Largest positive finite Stroke thickness, else 0.
     pub stroke: f32,
@@ -93,7 +93,12 @@ impl Instance {
             None => &board.animations[animation.map_or(0..0, |a| a..a + 1)],
         };
         let paths = PathCache::new(&board.paths, &floats, posed.iter().flat_map(|a| &a.props));
-        let text_state = TextCache::new(board, &file.fonts, &floats);
+        let text_state = TextCache::new(
+            board,
+            &file.fonts,
+            &floats,
+            posed.iter().flat_map(|a| &a.props),
+        );
         let mut inst = Instance {
             file: file.clone(),
             artboard: idx,
@@ -134,7 +139,8 @@ impl Instance {
             let changed = sm.advance(board, dt, floats, colors, &mut self.events, &file.events);
             if changed {
                 self.paths.regenerate(&board.paths, &self.floats);
-                self.text_state.sync(board, &file.fonts, &self.floats);
+                self.text_state
+                    .sync(board, &file.fonts, &self.floats, false);
             }
             return changed;
         }
@@ -227,12 +233,15 @@ impl Instance {
         if animation != self.animation {
             let props = animation.map_or(&[][..], |a| &board.animations[a].props);
             self.paths = PathCache::new(&board.paths, &self.floats, props);
+            self.text_state
+                .update_dynamic(board, self.floats.len(), props);
             self.animation = animation;
         }
         self.apply_animation();
         if self.animation.is_none() {
             let board = &self.file.artboards[self.artboard];
-            self.text_state.sync(board, &self.file.fonts, &self.floats);
+            self.text_state
+                .sync(board, &self.file.fonts, &self.floats, true);
         }
         true
     }
@@ -342,8 +351,6 @@ impl Instance {
         };
         if self.sm.is_none() {
             self.seek(has_anim.then_some(0), 0.0);
-            let board = &self.file.artboards[self.artboard];
-            self.text_state.sync(board, &self.file.fonts, &self.floats);
             return;
         }
         let board = &self.file.artboards[self.artboard];
@@ -353,7 +360,8 @@ impl Instance {
         self.floats.clone_from(&board.slots.floats);
         self.colors.clone_from(&board.slots.colors);
         self.paths.regenerate(&board.paths, &self.floats);
-        self.text_state.sync(board, &self.file.fonts, &self.floats);
+        self.text_state
+            .sync(board, &self.file.fonts, &self.floats, true);
         self.advance(0.0);
     }
 
@@ -364,7 +372,8 @@ impl Instance {
             return false;
         }
         let board = &self.file.artboards[self.artboard];
-        self.text_state.sync(board, &self.file.fonts, &self.floats);
+        self.text_state
+            .sync(board, &self.file.fonts, &self.floats, false);
         true
     }
 
@@ -441,7 +450,8 @@ impl Instance {
         let (floats, colors) = (&mut self.floats, &mut self.colors);
         apply(&board.animations[a].props, p.time(), floats, colors);
         self.paths.regenerate(&board.paths, &self.floats);
-        self.text_state.sync(board, &self.file.fonts, &self.floats);
+        self.text_state
+            .sync(board, &self.file.fonts, &self.floats, false);
     }
 }
 

@@ -3,6 +3,7 @@
 use vbie_draw::{Encoder, FillRule, Path};
 
 use super::{Frame, fold_alpha};
+use crate::animation::{KeyedProperty, Target};
 use crate::model::artboard::ArtboardDef;
 use crate::model::scene::{NodeKind, TextDef};
 use crate::text::{FontData, MAX_TEXT_BYTES, RunSpec, TextLayoutSpec, layout_text, truncate_utf8};
@@ -14,14 +15,49 @@ pub(crate) struct TextCache {
     dirty: Vec<bool>,
     ids: Vec<u32>,
     box_sizes: Vec<[f32; 2]>,
+    /// True for `Text` nodes whose layout floats are keyed by the active animation(s).
+    dynamic: Vec<bool>,
+    /// Marked dirty by `set_text` / `reset` / animation switches so the next `sync` updates them.
+    needs_layout: Vec<bool>,
     /// Current runtime string per text-run cache slot (`None` for clip slots).
     slot_texts: Vec<Option<String>>,
-    /// `(run_name, cache_slot)` in file order.
-    runs: Vec<(String, usize)>,
+    /// `(run_name, cache_slot, text_idx)` in file order.
+    runs: Vec<(String, usize, usize)>,
+}
+
+fn compute_dynamic<'a>(
+    board: &ArtboardDef,
+    float_count: usize,
+    props: impl IntoIterator<Item = &'a KeyedProperty>,
+) -> Vec<bool> {
+    let mut keyed = vec![false; float_count];
+    for p in props {
+        if let Target::Float(i) = p.target
+            && let Some(slot) = keyed.get_mut(i)
+        {
+            *slot = true;
+        }
+    }
+    let mut dynamic = vec![false; board.text_nodes];
+    for node in &board.nodes {
+        if let NodeKind::Text(t) = &node.kind {
+            dynamic[t.text_idx] = keyed[t.width]
+                || keyed[t.height]
+                || keyed[t.line_height]
+                || keyed[t.letter_spacing]
+                || t.runs.iter().any(|r| keyed[r.font_size]);
+        }
+    }
+    dynamic
 }
 
 impl TextCache {
-    pub fn new(board: &ArtboardDef, fonts: &[Option<FontData>], floats: &[f32]) -> Self {
+    pub fn new<'a>(
+        board: &ArtboardDef,
+        fonts: &[Option<FontData>],
+        floats: &[f32],
+        props: impl IntoIterator<Item = &'a KeyedProperty>,
+    ) -> Self {
         let n = board.text_paths;
         let base = board.paths.len() as u32 + 1;
         let mut slot_texts = vec![None; n];
@@ -32,7 +68,7 @@ impl TextCache {
                     if let Some(slot) = slot_texts.get_mut(r.cache_slot) {
                         *slot = Some(r.initial_text.clone());
                     }
-                    runs.push((r.name.clone(), r.cache_slot));
+                    runs.push((r.name.clone(), r.cache_slot, t.text_idx));
                 }
             }
         }
@@ -42,12 +78,24 @@ impl TextCache {
             dirty: vec![false; n],
             ids: (0..n).map(|i| base + i as u32).collect(),
             box_sizes: vec![[0.0; 2]; board.text_nodes],
+            dynamic: compute_dynamic(board, floats.len(), props),
+            needs_layout: vec![false; board.text_nodes],
             slot_texts,
             runs,
         };
-        cache.sync(board, fonts, floats);
+        cache.sync(board, fonts, floats, true);
         cache.dirty.fill(false);
         cache
+    }
+
+    pub fn update_dynamic<'a>(
+        &mut self,
+        board: &ArtboardDef,
+        float_count: usize,
+        props: impl IntoIterator<Item = &'a KeyedProperty>,
+    ) {
+        self.dynamic = compute_dynamic(board, float_count, props);
+        self.needs_layout.fill(true);
     }
 
     pub fn paths(&self) -> &[Path] {
@@ -64,11 +112,14 @@ impl TextCache {
         }
         let bounded = truncate_utf8(value, MAX_TEXT_BYTES);
         let mut matched = false;
-        for (name, slot) in &self.runs {
+        for (name, slot, text_idx) in &self.runs {
             if name == run_name
                 && let Some(entry) = self.slot_texts.get_mut(*slot)
             {
                 *entry = Some(bounded.to_owned());
+                if let Some(flag) = self.needs_layout.get_mut(*text_idx) {
+                    *flag = true;
+                }
                 matched = true;
             }
         }
@@ -79,15 +130,15 @@ impl TextCache {
         if run_name.is_empty() {
             return None;
         }
-        let (_, slot) = self.runs.iter().find(|(name, _)| name == run_name)?;
+        let (_, slot, _) = self.runs.iter().find(|(name, _, _)| name == run_name)?;
         self.slot_texts.get(*slot).and_then(Option::as_deref)
     }
 
     pub fn text_runs(&self) -> Vec<(&str, &str)> {
         self.runs
             .iter()
-            .filter(|(name, _)| !name.is_empty())
-            .filter_map(|(name, slot)| {
+            .filter(|(name, _, _)| !name.is_empty())
+            .filter_map(|(name, slot, _)| {
                 Some((name.as_str(), self.slot_texts.get(*slot)?.as_deref()?))
             })
             .collect()
@@ -103,9 +154,16 @@ impl TextCache {
                 }
             }
         }
+        self.needs_layout.fill(true);
     }
 
-    pub fn sync(&mut self, board: &ArtboardDef, fonts: &[Option<FontData>], floats: &[f32]) {
+    pub fn sync(
+        &mut self,
+        board: &ArtboardDef,
+        fonts: &[Option<FontData>],
+        floats: &[f32],
+        force_all: bool,
+    ) {
         if board.text_nodes == 0 {
             return;
         }
@@ -113,18 +171,11 @@ impl TextCache {
             let NodeKind::Text(t) = &node.kind else {
                 continue;
             };
-            let (w, h) = (floats[t.width], floats[t.height]);
-            if let Some((slot, _)) = t.clip_path {
-                let clip = if w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0 {
-                    Path::rect(w, h)
-                } else {
-                    Path::default()
-                };
-                if clip != self.paths[slot] {
-                    self.paths[slot] = clip;
-                    self.dirty[slot] = true;
-                }
+            if !force_all && !self.dynamic[t.text_idx] && !self.needs_layout[t.text_idx] {
+                continue;
             }
+            self.needs_layout[t.text_idx] = false;
+            let (w, h) = (floats[t.width], floats[t.height]);
             let specs: Vec<RunSpec<'_>> = t
                 .runs
                 .iter()
@@ -159,6 +210,17 @@ impl TextCache {
             };
             if let Some(b) = self.box_sizes.get_mut(t.text_idx) {
                 *b = [bw, bh];
+            }
+            if let Some((slot, _)) = t.clip_path {
+                let clip = if bw.is_finite() && bh.is_finite() && bw > 0.0 && bh > 0.0 {
+                    Path::rect(bw, bh)
+                } else {
+                    Path::default()
+                };
+                if clip != self.paths[slot] {
+                    self.paths[slot] = clip;
+                    self.dirty[slot] = true;
+                }
             }
             for (r, p) in t.runs.iter().zip(out.run_paths) {
                 if p != self.paths[r.cache_slot] {

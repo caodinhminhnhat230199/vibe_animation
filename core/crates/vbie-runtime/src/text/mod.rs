@@ -12,7 +12,7 @@ use vbie_schema::{TextAlign, TextWrap};
 pub const MAX_FONTS: usize = 32;
 /// Maximum byte size of a single embedded font binary (4 MiB).
 pub const MAX_FONT_BYTES: usize = 4 * 1024 * 1024;
-/// Maximum `TextRun` objects built per file.
+/// Maximum `TextRun` objects built per artboard.
 pub const MAX_TEXT_RUNS: usize = 1024;
 /// Maximum UTF-8 bytes accepted per `TextRun`.
 pub const MAX_TEXT_BYTES: usize = 16 * 1024;

@@ -222,9 +222,15 @@ impl Frame<'_> {
             return;
         };
         let text_clip = match &n.kind {
-            NodeKind::Text(t) => t
-                .clip_path
-                .and_then(|(slot, id)| (!self.text_paths[slot].verbs.is_empty()).then_some(id)),
+            NodeKind::Text(t) => match t.clip_path {
+                Some((slot, id)) => {
+                    if self.text_paths[slot].verbs.is_empty() {
+                        return;
+                    }
+                    Some(id)
+                }
+                None => None,
+            },
             _ => None,
         };
         let layer = blend != BlendMode::Normal || (opacity < 1.0 && n.drawables > 1);
