@@ -100,11 +100,11 @@
 <script>
 // ===== DATA: the controller edits only this block =====
 const DATA = {
-  updated: "2026-12-14 — P3b Task 10 xong",
+  updated: "2026-12-14 — P3b Task 11 xong",
   kpis: [
-    { v: "85", l: "commit trên feat/p3-interaction" },
+    { v: "88", l: "commit trên feat/p3-interaction" },
     { v: "643", l: "test Rust (tất cả xanh)" },
-    { v: "316", l: "test editor (TS)" },
+    { v: "324", l: "test editor (TS)" },
     { v: "96,3%", l: "coverage vbie-editor-core" }
   ],
   parts: [
@@ -136,13 +136,14 @@ const DATA = {
         { n: 8, t: "Inspector: state, transition (đường cong easing), điều kiện", s: "done", note: "Thêm SmInspector và Conditions (Animation/Blend1D/Entry/Any/Exit, state events, transition Duration/Exit time/Interruptible, tái sử dụng Curve + PRESETS + elastic/spring, điều kiện bool/number/trigger), App đổi panel phải theo ngữ cảnh và xoá animation tự làm sạch graph + ⌘Z khôi phục; 7 test mới + 309 test editor xanh, review Approved." },
         { n: 9, t: "Panel Inputs + Events, hàng ◆ event trên timeline", s: "done", note: "Thêm InputsPanel (thêm bool/number/trigger, đổi tên chống trùng, mặc định, xoá) và EventsPanel (thêm, đổi tên, payload, xoá) ở cột trái State Machine; thêm eventRow và hàng ◆ Events trên timeline (chọn/kéo/marquee/kẹp biên/⌫ và thêm Event key tại playhead); 4 test mới + 313 test editor xanh, review Approved." },
         { n: 10, t: "Panel Listeners", s: "done", note: "Thêm ListenersPanel (chọn target theo selection hoặc thứ tự cây, Target có thụt lề theo nhóm, Pointer down/up/enter/exit/move, đủ 4 action setBool/setNumber/fireTrigger/fireEvent kèm LiveEdit cho Value, vô hiệu hoá loại action thiếu input/event) ở cột phải State Machine; 3 test mới + 316 test editor xanh, review Approved." },
-        { n: 11, t: "Chế độ Preview (⇧Space): bấm/hover trên canvas, input sống, log event", s: "todo" },
+        { n: 11, t: "Chế độ Preview (⇧Space): bấm/hover trên canvas, input sống, log event", s: "done", note: "Chế độ Preview (⇧Space/Esc, Toolbar Preview): Viewport chuyển tiếp chuột/chạm theo toạ độ artboard, InputsPanel hiển thị input sống + Event log (tối đa 50 dòng), StateGraph tô sáng state đang chạy, makeEdit + inert khoá mọi sửa đổi và khôi phục nguyên công cụ/vùng chọn khi thoát; sửa vòng 1 giữ Esc/⇧Space hoạt động từ input sống và prune khi phiên tự dừng; 8 test mới + 324 test editor xanh, review Approved." },
         { n: 12, t: "Dựng nút mẫu từ file trống trong editor, chạy trên 2 gallery; ADR", s: "todo" }
       ] },
     { key: "P3c", title: "Mask + tổng kết", desc: "Mask alpha/luminance trên mọi runtime và trong editor; ADR 0007; trang kết quả.",
       tasks: [] }
   ],
   log: [
+    { at: "12-14", m: "P3b Task 11 xong (2de4540, 13ded85): chế độ Preview (⇧Space/Esc) chạy state machine thật trên canvas, input sống, log event, tô sáng state đang chạy và khoá sửa document; review độc lập Approved, toàn bộ check-all xanh." },
     { at: "12-14", m: "P3b Task 10 xong (f68a99a): ListenersPanel quản lý listener và 4 loại action ở cột phải State Machine; review độc lập Approved, toàn bộ check-all xanh." },
     { at: "12-14", m: "P3b Task 9 xong (ead09a7): thêm InputsPanel, EventsPanel và hàng ◆ Events trên timeline dùng chung chọn/kéo/⌫; review độc lập Approved, toàn bộ check-all xanh." },
     { at: "12-14", m: "P3b Task 8 xong (fff7533, 398b8a0): SmInspector, Conditions, đường cong easing cho transition, kiểm tra xoá animation làm sạch graph và khôi phục bằng ⌘Z; review độc lập Approved, toàn bộ check-all xanh." },
