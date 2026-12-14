@@ -1,7 +1,7 @@
 # draw-list bytes (hex) -> DecodeError Display. Rust is the oracle; TS and Dart must match.
 7f unknown opcode 0x7f at offset 0
 00 unknown opcode 0x00 at offset 0
-0210 unknown opcode 0x10 at offset 1
+0213 unknown opcode 0x13 at offset 1
 06 buffer truncated at offset 1
 05010000 buffer truncated at offset 1
 0101000000010000000900000000 unknown path verb 9 at offset 9
@@ -18,3 +18,4 @@
 0c0000803f0c unknown blend 12 at offset 5
 0e010000000200000000 unknown mime 2 at offset 5
 0e0100000000ffffffff buffer truncated at offset 10
+1004 unknown mask 4 at offset 1

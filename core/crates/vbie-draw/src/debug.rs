@@ -1,5 +1,6 @@
 use crate::{
-    BlendMode, Command, FillRule, GradientStop, ImageMime, Paint, Path, StrokeCap, StrokeJoin, Verb,
+    BlendMode, Command, DrawMaskMode, FillRule, GradientStop, ImageMime, Paint, Path, StrokeCap,
+    StrokeJoin, Verb,
 };
 use std::fmt::Write;
 
@@ -203,6 +204,17 @@ pub fn debug_dump(commands: &[Command]) -> String {
                 }
                 let _ = write!(out, " {}", num(*opacity));
             }
+            Command::MaskBegin(mode) => {
+                let name = match mode {
+                    DrawMaskMode::Alpha => "alpha",
+                    DrawMaskMode::Luminance => "luminance",
+                    DrawMaskMode::AlphaInverted => "alpha-inverted",
+                    DrawMaskMode::LuminanceInverted => "luminance-inverted",
+                };
+                let _ = write!(out, "MASK_BEGIN {name}");
+            }
+            Command::MaskContent => out.push_str("MASK_CONTENT"),
+            Command::MaskEnd => out.push_str("MASK_END"),
             Command::Save => out.push_str("SAVE"),
             Command::Restore => out.push_str("RESTORE"),
             Command::Transform(m) => {

@@ -145,6 +145,9 @@ fn opcode(c: &Command) -> u8 {
         Command::LayerEnd => 0x0D,
         Command::DefineImage { .. } => 0x0E,
         Command::Image { .. } => 0x0F,
+        Command::MaskBegin(_) => 0x10,
+        Command::MaskContent => 0x11,
+        Command::MaskEnd => 0x12,
     }
 }
 

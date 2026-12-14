@@ -67,4 +67,33 @@ void main() {
       expect(formatNum(v), want, reason: hex);
     }
   });
+
+  test('v1.1 mask opcodes match rust and reject bad mode', () {
+    final bytes = hexBytes('10001112100111121002111210031112');
+    expect(
+      debugDump(bytes),
+      'MASK_BEGIN alpha\n'
+      'MASK_CONTENT\n'
+      'MASK_END\n'
+      'MASK_BEGIN luminance\n'
+      'MASK_CONTENT\n'
+      'MASK_END\n'
+      'MASK_BEGIN alpha-inverted\n'
+      'MASK_CONTENT\n'
+      'MASK_END\n'
+      'MASK_BEGIN luminance-inverted\n'
+      'MASK_CONTENT\n'
+      'MASK_END\n',
+    );
+    expect(
+      () => debugDump(hexBytes('1004')),
+      throwsA(isA<FormatException>().having((e) => e.message, 'message', 'unknown mask 4 at offset 1')),
+    );
+    expect(
+      () => debugDump(hexBytes('10')),
+      throwsA(
+        isA<FormatException>().having((e) => e.message, 'message', 'buffer truncated at offset 1'),
+      ),
+    );
+  });
 }

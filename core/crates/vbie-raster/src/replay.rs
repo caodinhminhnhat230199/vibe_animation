@@ -133,6 +133,8 @@ impl Replay {
                     img.draw(&mut self.target, *rect, *opacity, ctm, clip);
                 }
             }
+            // Implemented in P3c Task 4.
+            Command::MaskBegin(_) | Command::MaskContent | Command::MaskEnd => {}
         }
     }
 

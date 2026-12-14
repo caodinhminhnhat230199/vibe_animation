@@ -21,6 +21,7 @@ const _blendNames = [
 const _capNames = ['butt', 'round', 'square'];
 const _joinNames = ['miter', 'round', 'bevel'];
 const _mimeNames = ['png', 'jpeg'];
+const _maskNames = ['alpha', 'luminance', 'alpha-inverted', 'luminance-inverted'];
 const _maxExact = 9007199254740991.0; // 2^53 - 1
 
 /// Debug-text number: round(v * 1000) half away from zero, clamped to ±(2^53 − 1),
@@ -147,4 +148,11 @@ final class _DumpSink implements DrawListSink {
     _nums([x, y, width, height, opacity]);
     out.writeln();
   }
+
+  @override
+  void maskBegin(int mode) => out.writeln('MASK_BEGIN ${_maskNames[mode]}');
+  @override
+  void maskContent() => out.writeln('MASK_CONTENT');
+  @override
+  void maskEnd() => out.writeln('MASK_END');
 }

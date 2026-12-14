@@ -9,7 +9,7 @@ mod path;
 
 pub use debug::debug_dump;
 pub use decoder::{Command, DecodeError, decode};
-pub use encoder::{Encoder, FillRule};
+pub use encoder::{DrawMaskMode, Encoder, FillRule};
 pub use mat2d::Mat2D;
 pub use paint::{BlendMode, GradientStop, ImageMime, Paint, StrokeCap, StrokeJoin, StrokeStyle};
 pub use path::{Path, Verb};

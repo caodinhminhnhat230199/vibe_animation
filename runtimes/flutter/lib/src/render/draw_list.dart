@@ -64,6 +64,11 @@ abstract interface class DrawListSink {
   /// [bytes] is a view into the input: copy to keep.
   void defineImage(int id, int mime, Uint8List bytes);
   void image(int id, double x, double y, double width, double height, double opacity);
+
+  /// Masking opcodes (draw list v1.1): mode 0 alpha, 1 luminance, 2 alpha-inverted, 3 luminance-inverted.
+  void maskBegin(int mode);
+  void maskContent();
+  void maskEnd();
 }
 
 /// Calls [sink] once per command of a draw list v1 (little-endian, no padding).
@@ -205,6 +210,12 @@ void walkDrawList(Uint8List bytes, DrawListSink sink) {
         final id = u32();
         final (x, y, w, h, o) = (f32(), f32(), f32(), f32(), f32());
         sink.image(id, x, y, w, h, o);
+      case 0x10:
+        sink.maskBegin(enumU8('mask', 4));
+      case 0x11:
+        sink.maskContent();
+      case 0x12:
+        sink.maskEnd();
       default:
         throw err('unknown opcode 0x${opcode.toRadixString(16).padLeft(2, '0')} at offset $start');
     }

@@ -15,6 +15,31 @@ pub(crate) const OP_LAYER_BEGIN: u8 = 0x0C;
 pub(crate) const OP_LAYER_END: u8 = 0x0D;
 pub(crate) const OP_DEFINE_IMAGE: u8 = 0x0E;
 pub(crate) const OP_IMAGE: u8 = 0x0F;
+pub(crate) const OP_MASK_BEGIN: u8 = 0x10;
+pub(crate) const OP_MASK_CONTENT: u8 = 0x11;
+pub(crate) const OP_MASK_END: u8 = 0x12;
+
+/// Mask mode byte encoded in `OP_MASK_BEGIN` (draw list v1.1).
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DrawMaskMode {
+    Alpha = 0,
+    Luminance = 1,
+    AlphaInverted = 2,
+    LuminanceInverted = 3,
+}
+
+impl DrawMaskMode {
+    pub fn from_u8(v: u8) -> Option<Self> {
+        match v {
+            0 => Some(Self::Alpha),
+            1 => Some(Self::Luminance),
+            2 => Some(Self::AlphaInverted),
+            3 => Some(Self::LuminanceInverted),
+            _ => None,
+        }
+    }
+}
 
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -154,6 +179,19 @@ impl Encoder {
             self.f32(v);
         }
         self.f32(opacity);
+    }
+
+    pub fn mask_begin(&mut self, mode: DrawMaskMode) {
+        self.buf.push(OP_MASK_BEGIN);
+        self.buf.push(mode as u8);
+    }
+
+    pub fn mask_content(&mut self) {
+        self.buf.push(OP_MASK_CONTENT);
+    }
+
+    pub fn mask_end(&mut self) {
+        self.buf.push(OP_MASK_END);
     }
 
     fn linear_body(&mut self, start: [f32; 2], end: [f32; 2], stops: &[GradientStop]) {

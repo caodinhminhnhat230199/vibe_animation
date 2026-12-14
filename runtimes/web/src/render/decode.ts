@@ -28,7 +28,12 @@ export type Command =
     }
   | { op: 'layerBegin'; opacity: number; blend: number }
   | { op: 'defineImage'; id: number; mime: 0 | 1; bytes: Uint8Array }
-  | { op: 'image'; id: number; x: number; y: number; width: number; height: number; opacity: number };
+  | { op: 'image'; id: number; x: number; y: number; width: number; height: number; opacity: number }
+  | { op: 'maskBegin'; mode: MaskMode }
+  | { op: 'maskContent' }
+  | { op: 'maskEnd' };
+
+export type MaskMode = 0 | 1 | 2 | 3; // 0 alpha, 1 luminance, 2 alpha-inverted, 3 luminance-inverted
 
 /** Message is the Rust `DecodeError` Display text; `commands` are the ones decoded before the error. */
 export class DecodeError extends Error {
@@ -54,6 +59,7 @@ const BLEND_NAMES = [
 const CAP_NAMES = ['butt', 'round', 'square'];
 const JOIN_NAMES = ['miter', 'round', 'bevel'];
 const MIME_NAMES = ['png', 'jpeg'];
+const MASK_NAMES = ['alpha', 'luminance', 'alpha-inverted', 'luminance-inverted'];
 
 /** Decodes a draw list v1 (little-endian, no padding), copying out of `bytes`. Throws `DecodeError`. */
 export function decode(bytes: Uint8Array): Command[] {
@@ -196,6 +202,15 @@ export function decode(bytes: Uint8Array): Command[] {
         cmds.push({ op: 'image', id, x, y, width, height, opacity });
         break;
       }
+      case 0x10:
+        cmds.push({ op: 'maskBegin', mode: enumU8('mask', 4) as MaskMode });
+        break;
+      case 0x11:
+        cmds.push({ op: 'maskContent' });
+        break;
+      case 0x12:
+        cmds.push({ op: 'maskEnd' });
+        break;
       default:
         throw fail(`unknown opcode 0x${opcode.toString(16).padStart(2, '0')} at offset ${start}`);
     }
@@ -290,6 +305,15 @@ export function debugDump(cmds: Command[]): string {
         break;
       case 'image':
         out += `IMAGE ${c.id} ${nums(c.x, c.y, c.width, c.height, c.opacity)}`;
+        break;
+      case 'maskBegin':
+        out += `MASK_BEGIN ${MASK_NAMES[c.mode]}`;
+        break;
+      case 'maskContent':
+        out += 'MASK_CONTENT';
+        break;
+      case 'maskEnd':
+        out += 'MASK_END';
         break;
     }
     out += '\n';

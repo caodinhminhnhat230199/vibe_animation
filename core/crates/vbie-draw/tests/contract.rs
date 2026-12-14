@@ -69,6 +69,16 @@ fn build() -> Vec<u8> {
         e.layer_begin(1., BlendMode::from_u8(v).unwrap());
         e.layer_end();
     }
+    for mode in [
+        DrawMaskMode::Alpha,
+        DrawMaskMode::Luminance,
+        DrawMaskMode::AlphaInverted,
+        DrawMaskMode::LuminanceInverted,
+    ] {
+        e.mask_begin(mode);
+        e.mask_content();
+        e.mask_end();
+    }
     e.layer_end();
     e.restore();
     e.free_path(1);
@@ -111,6 +121,7 @@ fn contract_covers_everything() {
     let mut paints = HashSet::new();
     let mut blends = HashSet::new();
     let mut mimes = HashSet::new();
+    let mut mask_modes = HashSet::new();
     let mut argbs = Vec::new();
     for cmd in golden_commands() {
         let mut paint_kind = |p: &Paint| {
@@ -168,10 +179,16 @@ fn contract_covers_everything() {
                 0x0E
             }
             Command::Image { .. } => 0x0F,
+            Command::MaskBegin(mode) => {
+                mask_modes.insert(*mode as u8);
+                0x10
+            }
+            Command::MaskContent => 0x11,
+            Command::MaskEnd => 0x12,
         };
         ops.insert(op);
     }
-    assert_eq!(ops, (1..=0x0F).collect());
+    assert_eq!(ops, (1..=0x12).collect());
     assert_eq!(verbs.len(), 4);
     assert_eq!(rules.len(), 2);
     assert_eq!(caps.len(), 3);
@@ -179,6 +196,7 @@ fn contract_covers_everything() {
     assert_eq!(paints.len(), 3);
     assert_eq!(blends.len(), 12);
     assert_eq!(mimes.len(), 2);
+    assert_eq!(mask_modes.len(), 4);
     assert!(argbs.iter().any(|a| !matches!(a >> 24, 0x00 | 0xff)));
 }
 

@@ -320,3 +320,48 @@ fn shared_error_vectors() {
         );
     }
 }
+
+#[test]
+fn decode_mask_opcodes_and_errors() {
+    use crate::DrawMaskMode;
+
+    let mut e = Encoder::new();
+    for mode in [
+        DrawMaskMode::Alpha,
+        DrawMaskMode::Luminance,
+        DrawMaskMode::AlphaInverted,
+        DrawMaskMode::LuminanceInverted,
+    ] {
+        e.mask_begin(mode);
+        e.mask_content();
+        e.mask_end();
+    }
+    assert_eq!(
+        decode(e.as_bytes()).unwrap(),
+        vec![
+            Command::MaskBegin(DrawMaskMode::Alpha),
+            Command::MaskContent,
+            Command::MaskEnd,
+            Command::MaskBegin(DrawMaskMode::Luminance),
+            Command::MaskContent,
+            Command::MaskEnd,
+            Command::MaskBegin(DrawMaskMode::AlphaInverted),
+            Command::MaskContent,
+            Command::MaskEnd,
+            Command::MaskBegin(DrawMaskMode::LuminanceInverted),
+            Command::MaskContent,
+            Command::MaskEnd,
+        ]
+    );
+    let err = decode(&[0x10, 4]).unwrap_err();
+    assert_eq!(
+        err,
+        DecodeError::UnknownValue {
+            offset: 1,
+            field: "mask",
+            value: 4
+        }
+    );
+    assert_eq!(err.to_string(), "unknown mask 4 at offset 1");
+    assert_eq!(decode(&[0x10]), Err(DecodeError::Truncated { offset: 1 }));
+}

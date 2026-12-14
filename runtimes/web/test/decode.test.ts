@@ -83,4 +83,31 @@ describe('decode', () => {
     copy.fill(0);
     expect(debugDump(cmds)).toBe(txt);
   });
+
+  it('decodes_and_dumps_v1_1_mask_opcodes_matching_rust', () => {
+    const bytes = hexBytes('10001112' + '10011112' + '10021112' + '10031112');
+    expect(debugDump(decode(bytes))).toBe(
+      [
+        'MASK_BEGIN alpha',
+        'MASK_CONTENT',
+        'MASK_END',
+        'MASK_BEGIN luminance',
+        'MASK_CONTENT',
+        'MASK_END',
+        'MASK_BEGIN alpha-inverted',
+        'MASK_CONTENT',
+        'MASK_END',
+        'MASK_BEGIN luminance-inverted',
+        'MASK_CONTENT',
+        'MASK_END',
+        '',
+      ].join('\n'),
+    );
+    expect(() => decode(hexBytes('1004'))).toThrowError(
+      new DecodeError('unknown mask 4 at offset 1'),
+    );
+    expect(() => decode(hexBytes('10'))).toThrowError(
+      new DecodeError('buffer truncated at offset 1'),
+    );
+  });
 });

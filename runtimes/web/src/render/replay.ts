@@ -273,6 +273,11 @@ export class Replayer {
             target.restore();
             break;
           }
+          // Implemented in P3c Task 5.
+          case 'maskBegin':
+          case 'maskContent':
+          case 'maskEnd':
+            break;
         }
       }
     } finally {

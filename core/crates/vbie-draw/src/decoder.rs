@@ -1,11 +1,11 @@
 use crate::encoder::{
     OP_CLIP_PATH, OP_DEFINE_IMAGE, OP_DEFINE_PATH, OP_FILL_LINEAR, OP_FILL_RADIAL, OP_FILL_SOLID,
-    OP_FREE_PATH, OP_IMAGE, OP_LAYER_BEGIN, OP_LAYER_END, OP_RESTORE, OP_SAVE, OP_STROKE,
-    OP_TRANSFORM, OP_UPDATE_PATH,
+    OP_FREE_PATH, OP_IMAGE, OP_LAYER_BEGIN, OP_LAYER_END, OP_MASK_BEGIN, OP_MASK_CONTENT,
+    OP_MASK_END, OP_RESTORE, OP_SAVE, OP_STROKE, OP_TRANSFORM, OP_UPDATE_PATH,
 };
 use crate::{
-    BlendMode, FillRule, GradientStop, ImageMime, Mat2D, Paint, Path, StrokeCap, StrokeJoin,
-    StrokeStyle, Verb,
+    BlendMode, DrawMaskMode, FillRule, GradientStop, ImageMime, Mat2D, Paint, Path, StrokeCap,
+    StrokeJoin, StrokeStyle, Verb,
 };
 use thiserror::Error;
 
@@ -69,6 +69,9 @@ pub enum Command {
         rect: [f32; 4],
         opacity: f32,
     },
+    MaskBegin(DrawMaskMode),
+    MaskContent,
+    MaskEnd,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -259,6 +262,9 @@ pub fn decode(bytes: &[u8]) -> Result<Vec<Command>, DecodeError> {
                     opacity: c.f32()?,
                 }
             }
+            OP_MASK_BEGIN => Command::MaskBegin(c.enum_u8("mask", DrawMaskMode::from_u8)?),
+            OP_MASK_CONTENT => Command::MaskContent,
+            OP_MASK_END => Command::MaskEnd,
             opcode => return Err(DecodeError::UnknownOpcode { offset, opcode }),
         });
     }

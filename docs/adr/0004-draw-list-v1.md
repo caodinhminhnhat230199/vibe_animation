@@ -29,10 +29,13 @@ Little-endian, no padding, one buffer per frame. `0x01-0x05` are unchanged from 
 | 0x0D | LAYER_END | none (composites with the opacity and blend of the matching LAYER_BEGIN; restores like RESTORE) |
 | 0x0E | DEFINE_IMAGE | `id u32 \| mime u8 \| byteLength u32 \| bytes` |
 | 0x0F | IMAGE | `id u32 \| x y width height f32 × 4 \| opacity f32` (rect in the current CTM) |
+| 0x10 | MASK_BEGIN | `mode u8` (`0 alpha`, `1 luminance`, `2 alpha-inverted`, `3 luminance-inverted`) — P3c (v1.1) |
+| 0x11 | MASK_CONTENT | none — switches mask block from mask shapes to masked content — P3c (v1.1) |
+| 0x12 | MASK_END | none — composites masked content through mask onto parent — P3c (v1.1) |
 
 STROKE `paint`: paintKind 0 = solid `argb u32`; 1 = linear `x0 y0 x1 y1 f32 × 4, stopCount u32, stops`; 2 = radial `cx cy radius f32 × 3, stopCount u32, stops`.
 
-Enum bytes: verb Move 0, Line 1, Cubic 2, Close 3; rule nonzero 0, evenodd 1; cap butt 0, round 1, square 2; join miter 0, round 1, bevel 2; blend normal 0, multiply 1, screen 2, overlay 3, darken 4, lighten 5, colorDodge 6, colorBurn 7, hardLight 8, softLight 9, difference 10, exclusion 11; mime png 0, jpeg 1; paintKind solid 0, linear 1, radial 2. Unknown values are decode errors: `UnknownFillRule` for rules, `UnknownValue { offset, field, value }` for `cap`, `join`, `paint`, `blend` and `mime` (Display `unknown {field} {value} at offset {offset}`, offset = that byte).
+Enum bytes: verb Move 0, Line 1, Cubic 2, Close 3; rule nonzero 0, evenodd 1; cap butt 0, round 1, square 2; join miter 0, round 1, bevel 2; blend normal 0, multiply 1, screen 2, overlay 3, darken 4, lighten 5, colorDodge 6, colorBurn 7, hardLight 8, softLight 9, difference 10, exclusion 11; mime png 0, jpeg 1; paintKind solid 0, linear 1, radial 2; mask alpha 0, luminance 1, alpha-inverted 2, luminance-inverted 3. Unknown values are decode errors: `UnknownFillRule` for rules, `UnknownValue { offset, field, value }` for `cap`, `join`, `paint`, `blend`, `mime` and `mask` (Display `unknown {field} {value} at offset {offset}`, offset = that byte).
 
 ### Debug text
 
@@ -58,9 +61,12 @@ LAYER_BEGIN <opacity> <blend>
 LAYER_END
 DEFINE_IMAGE <id> <mime> <byteLength>
 IMAGE <id> <x> <y> <width> <height> <opacity>
+MASK_BEGIN <alpha|luminance|alpha-inverted|luminance-inverted>
+MASK_CONTENT
+MASK_END
 ```
 
-Names: rule `nonzero|evenodd`; cap `butt|round|square`; join `miter|round|bevel`; mime `png|jpeg`; blend `normal multiply screen overlay darken lighten color-dodge color-burn hard-light soft-light difference exclusion` (CSS spelling, index = value). The exact `SAVE`, `RESTORE`, `TRANSFORM`, `FILL_SOLID` and `DEFINE_PATH` spellings are those of the P0 goldens and are not changed.
+Names: rule `nonzero|evenodd`; cap `butt|round|square`; join `miter|round|bevel`; mime `png|jpeg`; blend `normal multiply screen overlay darken lighten color-dodge color-burn hard-light soft-light difference exclusion` (CSS spelling, index = value); mask `alpha|luminance|alpha-inverted|luminance-inverted`. The exact `SAVE`, `RESTORE`, `TRANSFORM`, `FILL_SOLID` and `DEFINE_PATH` spellings are those of the P0 goldens and are not changed.
 
 ### Frame structure
 

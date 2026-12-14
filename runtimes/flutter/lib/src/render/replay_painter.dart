@@ -241,6 +241,14 @@ final class _ReplaySink implements DrawListSink {
         ..color = Color.fromRGBO(0, 0, 0, _unit(opacity) * _alpha),
     );
   }
+
+  // Implemented in P3c Task 6.
+  @override
+  void maskBegin(int mode) {}
+  @override
+  void maskContent() {}
+  @override
+  void maskEnd() {}
 }
 
 /// Paints the draw list that [drawList] returns for the current size.
