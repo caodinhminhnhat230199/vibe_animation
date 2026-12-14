@@ -8,6 +8,7 @@ const anim = (id: number, duration: number, keys: number[]): AnimationInfo => ({
   id, name: `A${id}`, duration, loop: 'oneShot', speed: 1,
   properties: [{ id: 100, objectId: 2, nodeId: 2, objectType: 'Rect', key: 'x',
     keyframes: keys.map((k) => ({ id: k, time: 0, value: 0, interpolation: { type: 'linear' } })) }],
+  events: [],
 });
 
 describe('animate', () => {

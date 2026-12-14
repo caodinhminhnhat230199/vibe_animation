@@ -17,6 +17,7 @@ const BOUNCE: AnimationInfo = {
   id: 6, name: 'Bounce', duration: 1, loop: 'pingPong', speed: 1,
   properties: [{ id: 8, objectId: 2, nodeId: 2, objectType: 'Shape', key: 'y', keyframes: [
     { id: 9, time: 0, value: 40, interpolation: linear }, { id: 10, time: 1, value: 160, interpolation: linear }] }],
+  events: [],
 };
 const FILL: ShapeInfo['fills'] = [{ id: 4, index: 1, fillRule: 'nonzero', paint: { id: 5, type: 'SolidColor', color: '#FF3B5BDB' } }];
 

@@ -68,6 +68,47 @@ impl WasmEditor {
         let value = serde_json::from_str(json).map_err(|_| EditError::BadEditorBlock)?;
         self.0.set_editor_block(value)
     }
+
+    fn play_start_json(&mut self, id: u32) -> Result<(), EditError> {
+        self.0.play_start(id)
+    }
+
+    fn play_advance_json(&mut self, dt: f32) -> Result<bool, EditError> {
+        self.0.play_advance(dt)
+    }
+
+    fn play_pointer_json(&mut self, kind: u32, x: f32, y: f32) -> Result<bool, EditError> {
+        self.0.play_pointer(kind, x, y)
+    }
+
+    fn play_set_bool_json(&mut self, name: &str, v: bool) -> Result<bool, EditError> {
+        self.0.play_set_bool(name, v)
+    }
+
+    fn play_set_number_json(&mut self, name: &str, v: f32) -> Result<bool, EditError> {
+        self.0.play_set_number(name, v)
+    }
+
+    fn play_fire_trigger_json(&mut self, name: &str) -> Result<bool, EditError> {
+        self.0.play_fire_trigger(name)
+    }
+
+    fn play_inputs_json(&self) -> Result<String, EditError> {
+        self.0.play_inputs()
+    }
+
+    fn play_events_json(&mut self) -> Result<String, EditError> {
+        self.0.play_events()
+    }
+
+    fn play_current_states_json(&self) -> Result<String, EditError> {
+        let states = self.0.play_current_states()?;
+        Ok(serde_json::to_string(&states).unwrap_or_else(|_| "[]".into()))
+    }
+
+    fn play_draw_json(&mut self) -> Result<usize, EditError> {
+        self.0.play_draw()
+    }
 }
 
 #[wasm_bindgen]
@@ -177,6 +218,54 @@ impl WasmEditor {
     pub fn set_clip_source(&mut self, source: &str) {
         self.0.set_clip_source(source);
     }
+
+    pub fn play_start(&mut self, id: u32) -> Result<(), JsError> {
+        self.play_start_json(id).map_err(js)
+    }
+
+    pub fn play_stop(&mut self) {
+        self.0.play_stop();
+    }
+
+    pub fn playing(&self) -> bool {
+        self.0.playing()
+    }
+
+    pub fn play_advance(&mut self, dt: f32) -> Result<bool, JsError> {
+        self.play_advance_json(dt).map_err(js)
+    }
+
+    pub fn play_pointer(&mut self, kind: u32, x: f32, y: f32) -> Result<bool, JsError> {
+        self.play_pointer_json(kind, x, y).map_err(js)
+    }
+
+    pub fn play_set_bool(&mut self, name: &str, v: bool) -> Result<bool, JsError> {
+        self.play_set_bool_json(name, v).map_err(js)
+    }
+
+    pub fn play_set_number(&mut self, name: &str, v: f32) -> Result<bool, JsError> {
+        self.play_set_number_json(name, v).map_err(js)
+    }
+
+    pub fn play_fire_trigger(&mut self, name: &str) -> Result<bool, JsError> {
+        self.play_fire_trigger_json(name).map_err(js)
+    }
+
+    pub fn play_inputs(&self) -> Result<String, JsError> {
+        self.play_inputs_json().map_err(js)
+    }
+
+    pub fn play_events(&mut self) -> Result<String, JsError> {
+        self.play_events_json().map_err(js)
+    }
+
+    pub fn play_current_states(&self) -> Result<String, JsError> {
+        self.play_current_states_json().map_err(js)
+    }
+
+    pub fn play_draw(&mut self) -> Result<usize, JsError> {
+        self.play_draw_json().map_err(js)
+    }
 }
 
 /// The JSON Schema of one `apply` command.
@@ -190,6 +279,7 @@ mod tests {
     use super::*;
 
     const BOUNCE: &[u8] = include_bytes!("../../../../fixtures/bounce.vbie.json");
+    const BUTTON: &[u8] = include_bytes!("../../../../fixtures/button.vbie.json");
 
     #[test]
     fn error_json_has_code_and_message() {
@@ -286,5 +376,18 @@ mod tests {
             e.set_editor_block_json("[1"),
             Err(EditError::BadEditorBlock)
         ));
+    }
+
+    #[test]
+    fn play_round_trip() {
+        let mut e = WasmEditor::open_inner(BUTTON).unwrap();
+        e.play_start_json(58).unwrap();
+        assert!(e.playing());
+        assert!(e.play_draw_json().unwrap() > 0);
+        assert_eq!(e.play_events_json().unwrap(), "[]");
+        assert_eq!(e.play_current_states_json().unwrap(), "[65]");
+        let err = e.play_start_json(2).unwrap_err();
+        let j: serde_json::Value = serde_json::from_str(&error_json(&err)).unwrap();
+        assert_eq!(j["code"], "notStateMachine");
     }
 }

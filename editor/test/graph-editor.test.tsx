@@ -16,6 +16,7 @@ const bounce = (first: Interpolation = ease, second: Interpolation = ease): Anim
     { id: 11, objectId: 2, nodeId: 2, objectType: 'Shape', key: 'rotation', keyframes: [
       { id: 12, time: 0, value: 0, interpolation: second }, { id: 13, time: 1, value: 3.14, interpolation: { type: 'linear' } }] },
   ],
+  events: [],
 });
 
 /** The fake core records every call in order. */

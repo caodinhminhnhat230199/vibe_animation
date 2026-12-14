@@ -15,9 +15,10 @@ const BOUNCE: AnimationInfo = {
       { id: 10, time: 1, value: 160, interpolation: { type: 'linear' } },
     ],
   }],
+  events: [],
 };
 
-const SPIN: AnimationInfo = { id: 20, name: 'Spin', duration: 0.5, loop: 'loop', speed: 1, properties: [] };
+const SPIN: AnimationInfo = { id: 20, name: 'Spin', duration: 0.5, loop: 'loop', speed: 1, properties: [], events: [] };
 
 function setup(patch: Partial<typeof initialUi> = {}, anims = [BOUNCE]) {
   const apply = vi.fn((cmds: Command[]) => cmds.map(() => 12));

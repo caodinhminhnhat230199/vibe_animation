@@ -6,6 +6,39 @@ export type ShapeKind = 'rect' | 'ellipse' | 'polygon' | 'star';
 export interface NewObject { type: string | number; id?: number; parentId?: number; props?: Record<string, JsonValue>; children?: NewObject[] }
 /** In the parent's space; handles are relative to the anchor (default 0). */
 export interface VertexIn { x: number; y: number; inX?: number; inY?: number; outX?: number; outY?: number }
+export type StateKind = 'entry' | 'any' | 'exit' | 'animation' | 'blend1D';
+export type InputType = 'bool' | 'number' | 'trigger';
+export type ConditionOp = 'equal' | 'notEqual' | 'less' | 'lessOrEqual' | 'greater' | 'greaterOrEqual';
+export type ListenerEvent = 'down' | 'up' | 'enter' | 'exit' | 'move';
+export type BoolChange = 'setFalse' | 'setTrue' | 'toggle';
+export type ListenerAction =
+  | { type: 'setBool'; inputId: number; change?: BoolChange }
+  | { type: 'setNumber'; inputId: number; value: number }
+  | { type: 'fireTrigger'; inputId: number }
+  | { type: 'fireEvent'; eventId: number };
+export type ListenerActionInfo = ListenerAction & { id: number };
+export type InputInfo =
+  | { id: number; type: 'bool'; name: string; value: boolean }
+  | { id: number; type: 'number'; name: string; value: number }
+  | { id: number; type: 'trigger'; name: string };
+export interface StateEventInfo { id: number; eventId: number; when: 'enter' | 'exit' }
+export interface BlendInfo { id: number; animationId: number; value: number }
+export interface StateInfo { id: number; kind: StateKind; x: number; y: number; animationId?: number; speed?: number; inputId?: number; blend?: BlendInfo[]; events?: StateEventInfo[] }
+export type ConditionInfo =
+  | { id: number; type: 'bool'; inputId: number; op: ConditionOp }
+  | { id: number; type: 'number'; inputId: number; op: ConditionOp; value: number }
+  | { id: number; type: 'trigger'; inputId: number };
+export interface TransitionInfo { id: number; from: number; to: number; duration: number; exitTime: number; interruptible: boolean; interpolation: Interpolation; conditions: ConditionInfo[] }
+export interface LayerInfo { id: number; name: string; states: StateInfo[]; transitions: TransitionInfo[] }
+export interface ListenerInfo { id: number; targetId: number; pointerEvent: ListenerEvent; actions: ListenerActionInfo[] }
+export interface StateMachineInfo { id: number; name: string; inputs: InputInfo[]; layers: LayerInfo[]; listeners: ListenerInfo[] }
+export interface EventInfo { id: number; name: string; payload: string }
+export interface EventKeyInfo { id: number; eventId: number; time: number }
+export interface LiveInput { name: string; type: InputType; value?: boolean | number }
+export interface PlayEvent { name: string; payload: string }
+export const POINTER = { down: 0, up: 1, move: 2, leave: 3 } as const;
+export type PointerKind = (typeof POINTER)[keyof typeof POINTER];
+
 export type Command =
   | { op: 'create'; object: NewObject; index?: number }
   | { op: 'delete'; id: number }
@@ -28,6 +61,16 @@ export type Command =
   | { op: 'deleteKeyframe'; ids: number[] }
   | { op: 'moveKeyframe'; ids: number[]; delta: number }
   | { op: 'setInterpolation'; ids: number[]; interpolation: Interpolation }
+  | { op: 'addStateMachine'; name?: string }
+  | { op: 'addLayer'; stateMachineId: number; name?: string }
+  | { op: 'addState'; layerId: number; kind: StateKind; x: number; y: number; animationId?: number; inputId?: number }
+  | { op: 'addInput'; stateMachineId: number; kind: InputType; name?: string; value?: boolean | number }
+  | { op: 'addListener'; stateMachineId: number; targetId: number; pointerEvent?: ListenerEvent; actions?: ListenerAction[] }
+  | { op: 'addListenerAction'; listenerId: number; action: ListenerAction }
+  | { op: 'addEvent'; name?: string; payload?: string }
+  | { op: 'addTransition'; fromId: number; toId: number; duration?: number; exitTime?: number; interruptible?: boolean }
+  | { op: 'addCondition'; transitionId: number; inputId: number; operator?: ConditionOp; value?: number }
+  | { op: 'addEventKey'; animationId: number; eventId: number; time: number }
   /** Animate-mode routing: animatable sets, `transform` and `setSize` become keyframes at `time`. */
   | { op: 'keyed'; animationId: number; time: number; commands: Command[] };
 export type LoopMode = 'oneShot' | 'loop' | 'pingPong';
@@ -41,7 +84,7 @@ export type Interpolation =
 export interface KeyframeInfo { id: number; time: number; value: number | string; interpolation: Interpolation }
 /** `nodeId`: the nearest Group/Shape/Image at or above `objectId`, null if none. */
 export interface KeyedInfo { id: number; objectId: number; nodeId: number | null; objectType: string; key: string; keyframes: KeyframeInfo[] }
-export interface AnimationInfo { id: number; name: string; duration: number; loop: LoopMode; speed: number; properties: KeyedInfo[] }
+export interface AnimationInfo { id: number; name: string; duration: number; loop: LoopMode; speed: number; properties: KeyedInfo[]; events: EventKeyInfo[] }
 /** An Animation object id and a time in seconds; null pose = base values. */
 export interface Pose { animation: number; time: number }
 export interface Clip { vbie: 'nodes'; version: 1; source: string; objects: NewObject[] }
@@ -75,7 +118,7 @@ export interface EditorBlock { version: 1; selection: number[]; view: { x: numbe
 export type ErrorCode =
   | 'badCommand' | 'badQuery' | 'unknownId' | 'unknownType' | 'unknownProperty' | 'notOwned' | 'wrongKind' | 'nonFinite'
   | 'wrongParent' | 'noParentAllowed' | 'duplicateId' | 'readOnlyKey' | 'requiredKey' | 'cycle' | 'notTransformable' | 'notShape'
-  | 'notAnimation' | 'notAnimatable' | 'notKeyframe' | 'badSvg' | 'render' | 'noArtboard' | 'transactionOpen' | 'noTransaction'
+  | 'notAnimation' | 'notAnimatable' | 'notKeyframe' | 'notStateMachine' | 'notPlaying' | 'badSvg' | 'render' | 'noArtboard' | 'transactionOpen' | 'noTransaction'
   | 'invalid' | 'badFile' | 'badEditorBlock';
 
 export class EditorError extends Error {

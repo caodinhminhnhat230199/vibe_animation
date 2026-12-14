@@ -1,8 +1,9 @@
 import init, { command_schema, WasmEditor, type InitInput, type InitOutput } from '../wasm/vbie_editor_wasm.js';
 import {
   EditorError, type ErrorCode,
-  type AnimationInfo, type ArtboardInfo, type Bounds, type Clip, type Command, type EditorBlock, type ImportReport, type PathInfo,
-  type Pose, type PropInfo, type Pt2, type Rect, type ShapeInfo, type TreeNode,
+  type AnimationInfo, type ArtboardInfo, type Bounds, type Clip, type Command, type EditorBlock, type EventInfo,
+  type ImportReport, type LiveInput, type PathInfo, type PlayEvent, type PointerKind, type Pose, type PropInfo,
+  type Pt2, type Rect, type ShapeInfo, type StateMachineInfo, type TreeNode,
 } from './types';
 
 let ready: Promise<InitOutput> | undefined;
@@ -29,6 +30,7 @@ export class EditorCore {
   #revision = 0;
   #generation = 0;
   #pose: Pose | null = null;
+  #playing = false;
 
   private constructor(private readonly memory: WebAssembly.Memory) {
     this.wasm = new WasmEditor();
@@ -49,6 +51,7 @@ export class EditorCore {
   get canRedo(): boolean { return this.wasm.can_redo(); }
   /** Draws and queries read this pose; with one, `apply` keys at it. Null = base values (Design mode). */
   get pose(): Pose | null { return this.#pose; }
+  get playing(): boolean { return this.#playing; }
 
   /**
    * A change notifies subscribers (redraw, panels re-query); an equal pose does nothing. A non-finite time throws.
@@ -79,6 +82,7 @@ export class EditorCore {
     const r = this.wasm.revision();
     if (r === this.lastWasmRevision) return;
     this.lastWasmRevision = r;
+    this.#playing = false;
     // ponytail: one animations query per revision while posed; an id-only query if it ever shows in profiles.
     const p = this.#pose;
     if (p && !(JSON.parse(this.wasm.query('{"query":"animations"}')) as { id: number }[]).some((a) => a.id === p.animation)) {
@@ -106,6 +110,7 @@ export class EditorCore {
     this.lastWasmRevision = fresh.revision();
     this.#generation++;
     this.#pose = null;
+    this.#playing = false;
     this.bump();
   }
 
@@ -150,15 +155,75 @@ export class EditorCore {
   /** At the base pose, like the structural commands. */
   copy(ids: number[]): Clip { return this.query({ query: 'copy', ids }); }
   animations(): AnimationInfo[] { return this.query({ query: 'animations' }); }
+  stateMachines(): StateMachineInfo[] { return this.query({ query: 'stateMachines' }); }
+  events(): EventInfo[] { return this.query({ query: 'events' }); }
   /** Compact document JSON for an LLM. */
   summary(): Record<string, unknown> { return this.query({ query: 'summary' }); }
+
+  private runPlay<T>(f: () => T): T {
+    try {
+      return this.run(f);
+    } catch (e) {
+      if (e instanceof EditorError && e.code === 'notPlaying') this.#playing = false;
+      throw e;
+    }
+  }
+
+  playStart(machine: number): void {
+    this.run(() => this.wasm.play_start(machine));
+    this.#playing = true;
+    this.bump();
+  }
+
+  playStop(): void {
+    if (!this.#playing) return;
+    this.wasm.play_stop();
+    this.#playing = false;
+    this.bump();
+  }
+
+  playAdvance(dt: number): boolean {
+    const changed = this.runPlay(() => this.wasm.play_advance(dt));
+    if (changed) this.bump();
+    return changed;
+  }
+
+  playPointer(kind: PointerKind, x: number, y: number): boolean {
+    return this.runPlay(() => this.wasm.play_pointer(kind, x, y));
+  }
+
+  playSetBool(name: string, v: boolean): boolean {
+    const ok = this.runPlay(() => this.wasm.play_set_bool(name, v));
+    this.bump();
+    return ok;
+  }
+
+  playSetNumber(name: string, v: number): boolean {
+    const ok = this.runPlay(() => this.wasm.play_set_number(name, v));
+    this.bump();
+    return ok;
+  }
+
+  playFireTrigger(name: string): boolean {
+    const ok = this.runPlay(() => this.wasm.play_fire_trigger(name));
+    this.bump();
+    return ok;
+  }
+
+  playInputs(): LiveInput[] { return JSON.parse(this.runPlay(() => this.wasm.play_inputs())) as LiveInput[]; }
+  playEvents(): PlayEvent[] { return JSON.parse(this.runPlay(() => this.wasm.play_events())) as PlayEvent[]; }
+  playCurrentStates(): (number | null)[] {
+    return JSON.parse(this.runPlay(() => this.wasm.play_current_states())) as (number | null)[];
+  }
 
   /** Tags this document's clips: a paste binds outside references only to a clip with this source. */
   setClipSource(source: string): void { this.wasm.set_clip_source(source); }
 
   /** Zero-copy view (ADR-0005) at the pose: valid until the next WASM call, decode it at once. */
   drawList(): Uint8Array {
-    const len = this.run(() => this.wasm.draw(this.#pose?.animation, this.#pose?.time ?? 0));
+    const len = this.#playing
+      ? this.runPlay(() => this.wasm.play_draw())
+      : this.run(() => this.wasm.draw(this.#pose?.animation, this.#pose?.time ?? 0));
     const ptr = this.wasm.draw_list_ptr();
     return new Uint8Array(this.memory.buffer, ptr, len); // buffer read after draw: growth detaches the old one
   }

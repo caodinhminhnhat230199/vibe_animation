@@ -1,12 +1,13 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { commandSchema, EditorCore } from '../src/core/editor-core';
-import { EditorError } from '../src/core/types';
+import { EditorError, POINTER } from '../src/core/types';
 
 const fixtures = new URL('../../fixtures/', import.meta.url);
 const wasmUrl = new URL('../src/wasm/vbie_editor_wasm_bg.wasm', import.meta.url);
 const built = existsSync(wasmUrl) && existsSync(new URL('../src/wasm/vbie_editor_wasm.js', import.meta.url));
 const bounce = () => new Uint8Array(readFileSync(new URL('bounce.vbie.json', fixtures)));
+const button = () => new Uint8Array(readFileSync(new URL('button.vbie.json', fixtures)));
 const make = () => EditorCore.create(readFileSync(wasmUrl));
 
 // Without the WASM build the suite skips locally but runs (and fails) in CI.
@@ -208,5 +209,43 @@ describe.skipIf(!built && !process.env.CI)('EditorCore', () => {
     const fresh = await Fresh.create(readFileSync(wasmUrl));
     expect(fresh.tree()?.type).toBe('Artboard');
     fresh.free();
+  });
+
+  it('state_machine_bridge', () => {
+    core.open(button());
+    expect(core.stateMachines()[0].layers[0].transitions.length).toBe(8);
+    expect(core.events().map((e) => e.name)).toEqual(['press', 'success']);
+    expect(core.animations()[3].events).toEqual([{ id: 56, eventId: 15, time: 0.4 }]);
+    expect(core.apply([{ op: 'addInput', stateMachineId: 58, kind: 'number' }])).toEqual([94]);
+  });
+
+  it('play_bridge', () => {
+    core.open(button());
+    let n = 0;
+    core.subscribe(() => n++);
+    core.playStart(58);
+    expect([n, core.playing]).toEqual([1, true]);
+    expect(core.playCurrentStates()).toEqual([65]);
+    expect(core.drawList().length).toBeGreaterThan(0);
+    expect(core.playPointer(POINTER.move, 100, 100)).toBe(true);
+    expect(core.playAdvance(0.1)).toBe(true);
+    expect(n).toBe(2);
+    expect(core.playInputs()[0]).toEqual({ name: 'hover', type: 'bool', value: true });
+    expect(core.playFireTrigger('success')).toBe(true);
+    core.playAdvance(0.2);
+    core.playAdvance(0.25);
+    expect(core.playEvents()).toEqual([{ name: 'success', payload: 'done' }]);
+
+    core.apply([{ op: 'set', id: 2, key: 'name', value: 'B' }]);
+    expect(core.playing).toBe(false);
+    let err: unknown;
+    try {
+      core.playAdvance(0.1);
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(EditorError);
+    expect((err as EditorError).code).toBe('notPlaying');
+    expect(core.playing).toBe(false);
   });
 });
