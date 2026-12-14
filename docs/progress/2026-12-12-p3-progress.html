@@ -100,9 +100,9 @@
 <script>
 // ===== DATA: the controller edits only this block =====
 const DATA = {
-  updated: "2026-12-14 — P3c Task 4 xong",
+  updated: "2026-12-14 — P3c Task 5 xong",
   kpis: [
-    { v: "100", l: "commit trên feat/p3-interaction" },
+    { v: "102", l: "commit trên feat/p3-interaction" },
     { v: "655", l: "test Rust (tất cả xanh)" },
     { v: "324", l: "test editor (TS)" },
     { v: "96,3%", l: "coverage vbie-editor-core" }
@@ -145,7 +145,7 @@ const DATA = {
         { n: 2, t: "Draw list v1.1 (MASK_BEGIN/CONTENT/END) trên Rust, TS, Dart + ADR-0004", s: "done", note: "Thêm opcode v1.1 0x10..0x12 (MASK_BEGIN alpha/luminance kèm invert, MASK_CONTENT, MASK_END) trên vbie-draw, decode.ts, draw_list.dart/debug_dump.dart; cập nhật ADR-0004, tái tạo contract drawlist.{bin,txt} + decode-errors.txt; check-all xanh và review Approved." },
         { n: 3, t: "Core: phạm vi mask anh em kế tiếp và phát draw list (vbie-runtime)", s: "done", note: "Thêm ShapeDef.mask và vbie-runtime/src/emit/mask.rs nhóm từng mask với dãy anh em kế tiếp, giữ factor 1.0 + Normal trên mask, gập opacity cho Group chứa 1 target, xử lý mask tắt/suy biến (invert vs non-invert) và giữ ClipPath nguồn; 6 test scene mới + toàn bộ check-all xanh, review Approved." },
         { n: 4, t: "Renderer tham chiếu (vbie-raster): alpha, luminance, độ sâu và input lỗi", s: "done", note: "Tạo vbie-raster/src/mask.rs và cập nhật replay.rs (alpha/luminance Rec.709 premultiplied, invert, giao clip ngoài một lượt, giới hạn 2 slot/mask trong MAX_LAYER_DEPTH = 32, hoàn tác stream lỗi); 4 test mask (~99% line cov) + check-all xanh, sửa theo review xong và Approved." },
-        { n: 5, t: "Canvas2D (@vbie/web): mask alpha GPU, luminance, pooled offscreen", s: "todo" },
+        { n: 5, t: "Canvas2D (@vbie/web): mask alpha GPU, luminance, pooled offscreen", s: "done", note: "Tách runtimes/web/src/render/mask.ts và cập nhật replay.ts dùng cặp maskCtx/contentCtx tái sử dụng (alpha thuần GPU, luminance Rec.709 * alpha qua ImageData, destination-in/out giữ clip ngoài, giới hạn MAX_LAYER_DEPTH = 32, hoàn tác stream lỗi); 244 test @vbie/web + check-all xanh, review Approved." },
         { n: 6, t: "Flutter (vbie_flutter): saveLayer + ColorFilter.matrix + srcIn/srcOut", s: "todo" },
         { n: 7, t: "Fixture masks.vbie.json, golden, conformance 3 nền tảng và kiểm tra 1.0 từ chối", s: "todo" },
         { n: 8, t: "Editor: menu chuột phải Use as mask, icon mask, Mask & Invert trong Design panel", s: "todo" },
@@ -153,6 +153,7 @@ const DATA = {
       ] }
   ],
   log: [
+    { at: "12-14", m: "P3c Task 5 xong (a6772b1): hoàn thành phát lại mask alpha/luminance và invert trên Canvas2D (@vbie/web) kèm test pixel @napi-rs/canvas và stream lỗi; review độc lập Approved, toàn bộ check-all xanh." },
     { at: "12-14", m: "P3c Task 4 xong (801132c, b8d7f30): hoàn thành phát lại mask alpha/luminance và invert trên vbie-raster kèm 4 test pixel/độ sâu/stream lỗi; sửa chặt test cô lập theo rà soát và đạt Approved." },
     { at: "12-14", m: "P3c Task 3 xong (122f31f): hoàn thành gom nhóm và phát opcode mask theo phạm vi anh em trong vbie-runtime, giữ nguyên 100% golden cũ; review độc lập Approved, toàn bộ check-all xanh." },
     { at: "12-14", m: "P3c Task 2 xong (457a7d4): thêm opcode draw list v1.1 0x10..0x12 (MASK_BEGIN/CONTENT/END) đồng bộ trên Rust, TS và Dart, cập nhật ADR-0004 và tái tạo contract golden; review độc lập Approved, toàn bộ check-all xanh." },
