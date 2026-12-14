@@ -31,7 +31,13 @@ body { background: var(--bg-panel); color: var(--text); font: var(--font); }
 .viewport { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 .toolbar .status { color: var(--text-dim); margin-right: 8px; }
 .layers, .design { overflow: auto; }
-.layer { padding: 4px 8px; user-select: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
+.layer { display: flex; align-items: center; gap: 4px; padding: 4px 8px; user-select: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
+.layer-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.layer-mask { margin-left: auto; flex: none; padding: 0 4px; border: 1px solid var(--border); border-radius: 3px; font-size: 9px; line-height: 14px; color: var(--text-dim); }
+.layer[aria-selected='true'] .layer-mask { color: var(--text); border-color: rgba(255, 255, 255, 0.45); }
+.layer-menu { position: fixed; z-index: 20; min-width: 144px; padding: 4px; background: var(--bg-panel); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35); }
+.layer-menu button { display: block; width: 100%; padding: 5px 8px; border: 0; border-radius: 2px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.layer-menu button:hover { background: var(--bg-hover); }
 .layer:hover { background: var(--bg-hover); }
 .layer[aria-selected='true'] { background: var(--accent); }
 .layer .chevron { display: inline-block; width: 12px; padding: 0; border: 0; background: none; color: var(--text-dim); font: inherit; cursor: default; }
@@ -46,7 +52,8 @@ button.chevron.closed::before { content: '▸'; }
 .field input, .field select { min-width: 0; width: 100%; background: var(--bg-hover); border: 1px solid transparent; border-radius: 2px; color: var(--text); font: inherit; padding: 4px 6px; }
 .field input:focus, .field select:focus { border-color: var(--accent); outline: none; }
 .field > span { flex: none; user-select: none; }
-.field.blend { grid-column: 1 / -1; }
+.field.blend, .field.mask, .field.mask-invert { grid-column: 1 / -1; }
+.field.mask-invert input { width: auto; }
 .paint { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; }
 .paint header { display: flex; justify-content: space-between; align-items: center; padding-top: 8px; border-top: 1px solid var(--border); font-weight: 600; }
 .paint button { background: none; border: 0; border-radius: 2px; color: var(--text-dim); font: inherit; padding: 2px 6px; cursor: pointer; }

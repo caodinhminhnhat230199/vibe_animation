@@ -195,6 +195,53 @@ describe('DesignPanel', () => {
     setup([]);
     expect(screen.queryByRole('textbox')).toBeNull();
   });
+
+  it('edits_mask_mode_and_invert_cleanly_without_keyframes', () => {
+    // 1) Plain Shape shows Mask=none, hides Invert, has no keyframe toggle on Mask.
+    const plain = setup([2], {
+      opacity: info(1),
+      blendMode: info('normal'),
+      maskMode: info('none'),
+      invert: info(false),
+    });
+    const maskSelect = () => screen.getByLabelText('Mask') as HTMLSelectElement;
+    expect(Array.from(maskSelect().options).map((o) => o.text)).toEqual(['None', 'Alpha', 'Luminance']);
+    expect(maskSelect().value).toBe('none');
+    expect(screen.queryByLabelText('Invert')).toBeNull();
+    fireEvent.change(maskSelect(), { target: { value: 'alpha' } });
+    expect(plain.apply).toHaveBeenLastCalledWith([{ op: 'set', id: 2, key: 'maskMode', value: 'alpha' }]);
+
+    cleanup();
+    // 2) Masked Shape shows Invert, commits invert, unsets both on None, and never renders a diamond toggle.
+    const masked = setup(
+      [2],
+      { opacity: info(1), blendMode: info('normal'), maskMode: info('luminance'), invert: info(false) },
+      { animation: BOUNCE, time: 0 },
+    );
+    const invBox = screen.getByLabelText('Invert') as HTMLInputElement;
+    expect(invBox.checked).toBe(false);
+    expect(maskSelect().closest('.key-row')).toBeNull();
+    expect(invBox.closest('.key-row')).toBeNull();
+    fireEvent.click(invBox);
+    expect(masked.apply).toHaveBeenLastCalledWith([{ op: 'set', id: 2, key: 'invert', value: true }]);
+    fireEvent.change(maskSelect(), { target: { value: 'none' } });
+    expect(masked.apply).toHaveBeenLastCalledWith([
+      { op: 'unset', id: 2, key: 'maskMode' },
+      { op: 'unset', id: 2, key: 'invert' },
+    ]);
+
+    cleanup();
+    // 3) Mixed maskMode/invert shows disabled Mixed and indeterminate checkbox.
+    setup([2, 5], {
+      opacity: info(1),
+      blendMode: info('normal'),
+      maskMode: info(null, true),
+      invert: info(null, true),
+    });
+    expect(maskSelect().value).toBe('');
+    expect(Array.from(maskSelect().options)[0].text).toBe('Mixed');
+    expect((screen.getByLabelText('Invert') as HTMLInputElement).indeterminate).toBe(true);
+  });
 });
 
 const wasmUrl = join(import.meta.dirname, '../src/wasm/vbie_editor_wasm_bg.wasm');

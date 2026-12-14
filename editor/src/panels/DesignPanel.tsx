@@ -126,6 +126,52 @@ export function DesignPanel({ core, selection, revision, edit, keys = null }: {
           </select>
         </label>
       )}
+      {props.maskMode && props.invert && (
+        <>
+          <label className="field mask">
+            <span>Mask</span>
+            <select
+              aria-label="Mask"
+              value={props.maskMode.mixed ? '' : String(props.maskMode.value)}
+              onChange={(e) => {
+                const mode = e.target.value;
+                panelChange(
+                  () => mode === 'none'
+                    ? ids.flatMap((id) => [{ op: 'unset', id, key: 'maskMode' }, { op: 'unset', id, key: 'invert' }])
+                    : set(ids, 'maskMode', mode),
+                  'commit',
+                );
+                e.currentTarget.blur();
+              }}
+            >
+              {props.maskMode.mixed && <option value="" disabled>Mixed</option>}
+              <option value="none">None</option>
+              <option value="alpha">Alpha</option>
+              <option value="luminance">Luminance</option>
+            </select>
+          </label>
+          {(props.maskMode.mixed || props.maskMode.value !== 'none') && (
+            <label className="field mask-invert">
+              <span>Invert</span>
+              <input
+                ref={(el) => { if (el) el.indeterminate = Boolean(props.invert?.mixed); }}
+                type="checkbox"
+                aria-label="Invert"
+                checked={!props.invert.mixed && props.invert.value === true}
+                onChange={(e) => {
+                  const checked = e.currentTarget.checked;
+                  panelChange(
+                    () => checked
+                      ? set(ids, 'invert', true)
+                      : ids.map((id) => ({ op: 'unset', id, key: 'invert' })),
+                    'commit',
+                  );
+                }}
+              />
+            </label>
+          )}
+        </>
+      )}
       {shape && <PaintSection live={live} edit={edit} info={shape} shapeId={ids[0]} keying={k} />}
       {shape && <EffectsSection live={live} edit={edit} info={shape} keying={k} />}
     </div>

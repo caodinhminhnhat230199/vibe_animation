@@ -326,6 +326,9 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
           onSelect={(ids) => ui.set({ selection: ids.filter((id) => id !== tree?.id), graphSel: null })}
           onRename={(id, value) => edit(() => core.apply([{ op: 'set', id, key: 'name', value }]))}
           onPlace={(ids, target) => edit(() => core.apply([{ op: 'place', ids, ...target }]))}
+          onMask={(id, masked) => edit(() => core.apply(masked
+            ? [{ op: 'set', id, key: 'maskMode', value: 'alpha' }]
+            : [{ op: 'unset', id, key: 'maskMode' }, { op: 'unset', id, key: 'invert' }]))}
         />
       </div>
       <div

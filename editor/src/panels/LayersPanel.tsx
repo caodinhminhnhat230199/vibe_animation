@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import type { TreeNode } from '../core/types';
 import { dropTarget, lastRow, rows, zoneAt, type Zone } from './layers';
 
@@ -10,17 +10,48 @@ interface Props {
   onSelect(ids: number[]): void;
   onRename(id: number, name: string): void;
   onPlace(ids: number[], target: PlaceTarget): void;
+  onMask?: (id: number, masked: boolean) => void;
 }
+
+type LayerMenu = { id: number; masked: boolean; left: number; top: number };
+
+const MASK_LABEL = { alpha: 'Alpha mask', luminance: 'Luminance mask' } as const;
 
 /**
  * Layer tree, top first. Click selects a row; shift- or mod-click toggles it. Double-click renames.
- * Rows drag to reorder or reparent (a selected row drags the whole selection); chevrons collapse.
+ * Right-click on a Shape toggles mask mode via context menu. Rows drag to reorder or reparent; chevrons collapse.
  */
-export function LayersPanel({ tree, selection, onSelect, onRename, onPlace }: Props) {
+export function LayersPanel({ tree, selection, onSelect, onRename, onPlace, onMask }: Props) {
   const [collapsed, setCollapsed] = useState<ReadonlySet<number>>(new Set());
   const [renaming, setRenaming] = useState<number | null>(null);
   const [drop, setDrop] = useState<{ id: number; zone: Zone } | null>(null);
+  const [menu, setMenu] = useState<LayerMenu | null>(null);
   const dragged = useRef<number[]>([]);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!menu) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setMenu(null);
+      }
+    };
+    const onPointerDown = (e: globalThis.PointerEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node | null)) setMenu(null);
+    };
+    const dismiss = () => setMenu(null);
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('blur', dismiss);
+    window.addEventListener('scroll', dismiss, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('blur', dismiss);
+      window.removeEventListener('scroll', dismiss, true);
+    };
+  }, [menu]);
 
   const click = (id: number, e: MouseEvent) => {
     if (!(e.shiftKey || e.metaKey || e.ctrlKey)) return onSelect([id]);
@@ -67,6 +98,17 @@ export function LayersPanel({ tree, selection, onSelect, onRename, onPlace }: Pr
     onPlace(dragged.current, d.t);
   };
 
+  const contextMenu = (node: TreeNode, depth: number, e: MouseEvent) => {
+    if (depth === 0 || node.type !== 'Shape') {
+      setMenu(null);
+      return;
+    }
+    e.preventDefault();
+    const left = Math.max(0, Math.min(e.clientX, window.innerWidth - 160));
+    const top = Math.max(0, Math.min(e.clientY, window.innerHeight - 40));
+    setMenu({ id: node.id, masked: Boolean(node.mask), left, top });
+  };
+
   return (
     <div
       role="tree"
@@ -84,6 +126,7 @@ export function LayersPanel({ tree, selection, onSelect, onRename, onPlace }: Pr
           draggable={depth > 0 && renaming !== node.id}
           onClick={(e) => click(node.id, e)}
           onDoubleClick={() => setRenaming(node.id)}
+          onContextMenu={(e) => contextMenu(node, depth, e)}
           onDragStart={(e) => {
             dragged.current = selection.includes(node.id) ? selection : [node.id];
             e.dataTransfer.setData('text/plain', String(node.id));
@@ -110,9 +153,42 @@ export function LayersPanel({ tree, selection, onSelect, onRename, onPlace }: Pr
                 onClick={(e) => e.stopPropagation()} // not a row click
               />
             )
-            : node.name || node.type}
+            : (
+              <>
+                <span className="layer-name">{node.name || node.type}</span>
+                {node.mask && (
+                  <span
+                    className="layer-mask"
+                    aria-label={MASK_LABEL[node.mask]}
+                    title={MASK_LABEL[node.mask]}
+                  >
+                    {node.mask === 'luminance' ? 'L' : 'M'}
+                  </span>
+                )}
+              </>
+            )}
         </div>
       ))}
+      {menu && (
+        <div
+          ref={menuRef}
+          role="menu"
+          aria-label="Layer menu"
+          className="layer-menu"
+          style={{ left: menu.left, top: menu.top }}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              onMask?.(menu.id, !menu.masked);
+              setMenu(null);
+            }}
+          >
+            {menu.masked ? 'Stop using as mask' : 'Use as mask'}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

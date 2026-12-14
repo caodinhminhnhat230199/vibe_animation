@@ -4,16 +4,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TreeNode } from '../src/core/types';
 import { LayersPanel } from '../src/panels/LayersPanel';
 
-const node = (id: number, name: string, children: TreeNode[] = [], type = 'Shape'): TreeNode => ({ id, type, name, children });
+const node = (id: number, name: string, children: TreeNode[] = [], type = 'Shape', mask?: TreeNode['mask']): TreeNode =>
+  ({ id, type, name, ...(mask ? { mask } : {}), children });
 const tree = node(1, 'Groups', [node(2, 'Outer', [], 'Group'), node(8, 'Layered', [node(9, 'Red'), node(13, 'Green')], 'Group')], 'Artboard');
 
-function setup(selection: number[] = []) {
+function setup(selection: number[] = [], customTree: TreeNode = tree) {
   const onSelect = vi.fn();
   const onRename = vi.fn();
   const onPlace = vi.fn();
-  render(<LayersPanel tree={tree} selection={selection} onSelect={onSelect} onRename={onRename} onPlace={onPlace} />);
+  const onMask = vi.fn();
+  render(<LayersPanel tree={customTree} selection={selection} onSelect={onSelect} onRename={onRename} onPlace={onPlace} onMask={onMask} />);
   const row = (name: string) => screen.getByText(name).closest('[role="treeitem"]')!;
-  return { onSelect, onRename, onPlace, row };
+  return { onSelect, onRename, onPlace, onMask, row };
 }
 
 const names = () => screen.getAllByRole('treeitem').map((r) => r.textContent);
@@ -126,5 +128,52 @@ describe('LayersPanel', () => {
     const { row } = setup();
     fireEvent.click(within(row('Layered') as HTMLElement).getByRole('button'));
     expect(names()).toEqual(['Groups', 'Layered', 'Outer']);
+  });
+
+  it('context_menu_toggles_shape_mask_and_renders_badges', () => {
+    const maskedTree = node(1, 'Board', [
+      node(2, 'Grp', [], 'Group'),
+      node(3, 'Plain'),
+      node(4, 'Alpha', [], 'Shape', 'alpha'),
+      node(5, 'Lum', [], 'Shape', 'luminance'),
+      node(6, 'Pic', [], 'Image'),
+    ], 'Artboard');
+    const { onMask, row } = setup([], maskedTree);
+
+    // Mask badges show on alpha & luminance Shapes only.
+    expect(within(row('Alpha') as HTMLElement).getByLabelText('Alpha mask')).toBeTruthy();
+    expect(within(row('Lum') as HTMLElement).getByLabelText('Luminance mask')).toBeTruthy();
+    expect(within(row('Plain') as HTMLElement).queryByLabelText(/mask/i)).toBeNull();
+
+    // Non-Shapes (Artboard, Group, Image) never open "Use as mask".
+    for (const label of ['Board', 'Grp', 'Pic']) {
+      fireEvent.contextMenu(row(label));
+      expect(screen.queryByRole('menu', { name: 'Layer menu' }), label).toBeNull();
+    }
+
+    // Shape without mask -> "Use as mask" -> onMask(3, true), menu closes.
+    fireEvent.contextMenu(row('Plain'), { clientX: 40, clientY: 50 });
+    const menu = screen.getByRole('menu', { name: 'Layer menu' });
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Use as mask' }));
+    expect(onMask).toHaveBeenCalledWith(3, true);
+    expect(screen.queryByRole('menu', { name: 'Layer menu' })).toBeNull();
+
+    // Masked Shape -> "Stop using as mask" -> onMask(4, false).
+    fireEvent.contextMenu(row('Alpha'), { clientX: 40, clientY: 70 });
+    fireEvent.click(within(screen.getByRole('menu', { name: 'Layer menu' })).getByRole('menuitem', { name: 'Stop using as mask' }));
+    expect(onMask).toHaveBeenCalledWith(4, false);
+
+    // Escape, outside pointerdown, window blur, and scroll all close the menu cleanly.
+    for (const dismiss of [
+      () => fireEvent.keyDown(window, { key: 'Escape' }),
+      () => fireEvent.pointerDown(document.body),
+      () => fireEvent(window, new Event('blur')),
+      () => fireEvent.scroll(window),
+    ]) {
+      fireEvent.contextMenu(row('Plain'), { clientX: 20, clientY: 30 });
+      expect(screen.getByRole('menu', { name: 'Layer menu' })).toBeTruthy();
+      dismiss();
+      expect(screen.queryByRole('menu', { name: 'Layer menu' })).toBeNull();
+    }
   });
 });

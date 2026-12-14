@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { decode } from '@vbie/web/render';
 import { App } from '../src/app/App';
 import { stepPreview } from '../src/app/preview';
 import { EditorCore } from '../src/core/editor-core';
@@ -387,5 +388,43 @@ describe.skipIf(!built && !process.env.CI)('App state machine inspector', () => 
     expect(ui.get().status).toBe('Preview stopped');
     expect(ui.get().animation).toBe(core.animations()[0].id);
     expect(core.pose).toEqual({ animation: core.animations()[0].id, time: 0 });
+  });
+
+  it('toggles_shape_mask_in_layers_undoes_cleanly_and_blocks_in_preview', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as CanvasRenderingContext2D);
+    core = await EditorCore.create(readFileSync(wasmUrl));
+    // Two sibling Shapes under Artboard: id 2 (first) + id 5 (second).
+    core.apply([
+      { op: 'addShape', parentId: 1, kind: 'rect', rect: [0, 0, 50, 50] },
+      { op: 'addShape', parentId: 1, kind: 'rect', rect: [0, 0, 80, 80] },
+    ]);
+    const tree0 = core.tree()!;
+    const shape1Id = tree0.children[0].id;
+    const ui = createStore<UiState>({ ...initialUi, selection: [shape1Id] });
+    const view = render(<App core={core} ui={ui} />);
+
+    // Right-click first Shape -> "Use as mask"
+    const row = screen.getByText(tree0.children[0].name).closest('[role="treeitem"]')!;
+    fireEvent.contextMenu(row, { clientX: 20, clientY: 20 });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Use as mask' }));
+    expect(core.tree()!.children[0].mask).toBe('alpha');
+    expect(decode(core.drawList()).some((c) => c.op === 'maskBegin')).toBe(true);
+    const block = { version: 1 as const, selection: [] as number[], view: { x: 0, y: 0, zoom: 1 } };
+    expect(JSON.parse(core.saveJson(block)).minRuntime).toEqual({ major: 1, minor: 1 });
+
+    // Undo restores unmasked state and minRuntime 1.0
+    fireEvent.keyDown(window, { key: 'z', code: 'KeyZ', metaKey: true });
+    expect(core.tree()!.children[0].mask).toBeUndefined();
+    expect(decode(core.drawList()).some((c) => c.op === 'maskBegin')).toBe(false);
+    expect(JSON.parse(core.saveJson(block)).minRuntime).toEqual({ major: 1, minor: 0 });
+
+    // Re-enable mask + Preview mode: layers panel is inert and menu cannot edit
+    fireEvent.contextMenu(screen.getByText(tree0.children[0].name).closest('[role="treeitem"]')!);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Use as mask' }));
+    act(() => core!.open(button));
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    expect(view.container.querySelector('.layers')!.hasAttribute('inert')).toBe(true);
   });
 });

@@ -242,7 +242,18 @@ fn tree(kids: &HashMap<u32, Vec<&Object>>, o: &Object, depth: usize) -> Json {
         _ => Vec::new(),
     };
     let type_name = type_def(o.type_key).map_or("", |t| t.name);
-    json!({"id": o.id(), "type": type_name, "name": name(o), "children": children})
+    let mask = (o.type_key == types::SHAPE)
+        .then(|| value_json(o, props::MASK_MODE))
+        .and_then(|v| match v.as_str() {
+            Some("alpha") => Some("alpha"),
+            Some("luminance") => Some("luminance"),
+            _ => None,
+        });
+    let mut node = json!({"id": o.id(), "type": type_name, "name": name(o), "children": children});
+    if let (Some(m), Some(obj)) = (mask, node.as_object_mut()) {
+        obj.insert("mask".to_owned(), Json::String(m.to_owned()));
+    }
+    node
 }
 
 fn default_value(def: &PropDef) -> Option<Value> {

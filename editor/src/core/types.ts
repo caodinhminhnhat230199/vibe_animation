@@ -108,7 +108,7 @@ export interface ShapeInfo {
 export interface VertexInfo { id: number; x: number; y: number; inX: number; inY: number; outX: number; outY: number; cubic: boolean }
 export interface ImportReport { width: number; height: number; paths: number; skipped: Record<string, number> }
 export interface PathInfo { world: Matrix | null; paths: { id: number; closed: boolean; vertices: VertexInfo[] }[] }
-export interface TreeNode { id: number; type: string; name: string; children: TreeNode[] }
+export interface TreeNode { id: number; type: string; name: string; mask?: 'alpha' | 'luminance'; children: TreeNode[] }
 export interface ArtboardInfo { id: number; name: string; width: number; height: number }
 export interface PropInfo { value: JsonValue | null; mixed: boolean; animated: boolean }
 export interface Bounds { aabb: Rect; obb: { corners: [Pt2, Pt2, Pt2, Pt2]; width: number; height: number; rotation: number } }

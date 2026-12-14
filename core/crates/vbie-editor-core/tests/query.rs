@@ -268,3 +268,18 @@ fn bad_query() {
         assert_eq!(err.code(), "badQuery");
     }
 }
+
+#[test]
+fn tree_reports_shape_mask_mode_only_when_set() {
+    let mut e = open("masks");
+    let tree = q(&mut e, r#"{"query":"tree"}"#);
+    // Shape 2 ("Bg") has no maskMode -> omits "mask" field cleanly.
+    assert!(find(&tree, 2).unwrap().get("mask").is_none(), "{tree}");
+    // Shape 11 ("AlphaMask") -> "mask": "alpha"; Shape 32 ("LumMaskA") -> "mask": "luminance".
+    assert_eq!(find(&tree, 11).unwrap()["mask"], "alpha");
+    assert_eq!(find(&tree, 32).unwrap()["mask"], "luminance");
+    // Unmasked bounce shape keeps existing schema with no "mask" field.
+    let mut b = open("bounce");
+    let bt = q(&mut b, r#"{"query":"tree"}"#);
+    assert!(find(&bt, 2).unwrap().get("mask").is_none());
+}
