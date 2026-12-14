@@ -255,9 +255,79 @@ fn handles_empty_runs_auto_size_and_non_finite_metrics() {
 }
 
 #[test]
+fn letter_spacing_keeps_combining_marks_aligned_to_base_glyph() {
+    let font = roboto();
+    let plain = layout_text(&TextLayoutSpec {
+        width: 300.0,
+        height: 80.0,
+        align: TextAlign::Left,
+        wrap: TextWrap::NoWrap,
+        line_height: 1.2,
+        letter_spacing: 0.0,
+        runs: &[RunSpec {
+            text: "a\u{0301}b",
+            font: Some(&font),
+            font_size: 24.0,
+        }],
+    });
+    let spaced = layout_text(&TextLayoutSpec {
+        width: 300.0,
+        height: 80.0,
+        align: TextAlign::Left,
+        wrap: TextWrap::NoWrap,
+        line_height: 1.2,
+        letter_spacing: 24.0,
+        runs: &[RunSpec {
+            text: "a\u{0301}b",
+            font: Some(&font),
+            font_size: 24.0,
+        }],
+    });
+    // The acute accent renders above 'a' (near the left edge of the box) with or without letter_spacing,
+    // while 'b' shifts by +24px. Find the highest subpath contour (the accent) and confirm its X did not shift +24px.
+    let highest_x = |path: &Path| -> f32 {
+        let mut best_y = f32::MAX;
+        let mut best_x = 0.0;
+        let mut pt_i = 0;
+        for &v in &path.verbs {
+            match v {
+                Verb::Move | Verb::Line => {
+                    let [px, py] = path.points[pt_i];
+                    pt_i += 1;
+                    if py < best_y {
+                        best_y = py;
+                        best_x = px;
+                    }
+                }
+                Verb::Cubic => {
+                    for p in &path.points[pt_i..pt_i + 3] {
+                        if p[1] < best_y {
+                            best_y = p[1];
+                            best_x = p[0];
+                        }
+                    }
+                    pt_i += 3;
+                }
+                Verb::Close => {}
+            }
+        }
+        best_x
+    };
+    let (_, _, max_x_p, _) = bounds(&plain.run_paths[0]).unwrap_or_default();
+    let (_, _, max_x_s, _) = bounds(&spaced.run_paths[0]).unwrap_or_default();
+    assert!(max_x_s > max_x_p + 20.0);
+    let accent_x_plain = highest_x(&plain.run_paths[0]);
+    let accent_x_spaced = highest_x(&spaced.run_paths[0]);
+    assert!(
+        (accent_x_spaced - accent_x_plain).abs() < 1.0,
+        "combining accent shifted horizontally under letterSpacing: {accent_x_plain} -> {accent_x_spaced}"
+    );
+}
+
+#[test]
 fn bounds_hostile_text_and_glyph_counts() {
     let font = roboto();
-    let huge_str = "A".repeat(MAX_TEXT_BYTES + 2048);
+    let huge_str = "@".repeat(MAX_TEXT_BYTES + 2048);
     let out = layout_text(&TextLayoutSpec {
         width: 1000.0,
         height: 1000.0,
@@ -273,7 +343,39 @@ fn bounds_hostile_text_and_glyph_counts() {
     });
     assert_eq!(out.run_paths.len(), 1);
     assert!(out.run_paths[0].verbs.len() <= MAX_OUTLINE_VERBS);
-    assert!(out.run_paths[0].verbs.len() <= MAX_GLYPHS_PER_TEXT * 64);
+    assert!(out.run_paths[0].verbs.len() > MAX_OUTLINE_VERBS - 128);
+    let expected_pts: usize = out.run_paths[0]
+        .verbs
+        .iter()
+        .map(|v| match v {
+            Verb::Move | Verb::Line => 1,
+            Verb::Cubic => 3,
+            Verb::Close => 0,
+        })
+        .sum();
+    assert_eq!(out.run_paths[0].points.len(), expected_pts);
+
+    // 5,000 '.' glyphs cap cleanly at MAX_GLYPHS_PER_TEXT.
+    let dots = ".".repeat(MAX_GLYPHS_PER_TEXT + 500);
+    let dots_out = layout_text(&TextLayoutSpec {
+        width: 1000.0,
+        height: 1000.0,
+        align: TextAlign::Left,
+        wrap: TextWrap::NoWrap,
+        line_height: 1.2,
+        letter_spacing: 0.0,
+        runs: &[RunSpec {
+            text: &dots,
+            font: Some(&font),
+            font_size: 24.0,
+        }],
+    });
+    let close_count = dots_out.run_paths[0]
+        .verbs
+        .iter()
+        .filter(|v| matches!(v, Verb::Close))
+        .count();
+    assert_eq!(close_count, MAX_GLYPHS_PER_TEXT);
 
     // Missing font yields empty path without panic.
     let no_font = layout_text(&TextLayoutSpec {

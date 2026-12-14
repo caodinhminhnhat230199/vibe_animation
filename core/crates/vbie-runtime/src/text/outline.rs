@@ -101,7 +101,11 @@ pub(crate) fn append_glyph_outline(
     if face.outline_glyph(GlyphId(gid), &mut collector).is_none() {
         return;
     }
-    if !collector.valid || collector.verbs.is_empty() || collector.verbs.len() > *remaining_verbs {
+    if !collector.valid || collector.verbs.is_empty() {
+        return;
+    }
+    if collector.verbs.len() > *remaining_verbs {
+        *remaining_verbs = 0;
         return;
     }
     *remaining_verbs -= collector.verbs.len();

@@ -88,44 +88,60 @@ fn split_paragraphs<'a>(runs: &[RunSpec<'a>], line_height: f32) -> Vec<Vec<Segme
     paragraphs
 }
 
-fn shape_segment(seg: &Segment<'_>, letter_spacing: f32) -> Vec<GlyphItem> {
-    let Some(font) = seg.font else {
-        return Vec::new();
-    };
-    if seg.text.is_empty() {
+fn shape_segment(
+    seg: &Segment<'_>,
+    rb_face: Option<&rustybuzz::Face<'_>>,
+    letter_spacing: f32,
+    remaining_glyphs: &mut usize,
+) -> Vec<GlyphItem> {
+    if *remaining_glyphs == 0 || seg.text.is_empty() {
         return Vec::new();
     }
-    let Some(rb_face) = rustybuzz::Face::from_slice(font.bytes(), 0) else {
+    let (Some(font), Some(rb_face)) = (seg.font, rb_face) else {
         return Vec::new();
     };
     let mut buffer = rustybuzz::UnicodeBuffer::new();
     buffer.push_str(seg.text);
-    let output = rustybuzz::shape(&rb_face, &[], buffer);
+    let output = rustybuzz::shape(rb_face, &[], buffer);
     let scale = seg.size / font.units_per_em();
     let infos = output.glyph_infos();
     let positions = output.glyph_positions();
-    let mut items = Vec::with_capacity(infos.len());
-    for (info, pos) in infos.iter().zip(positions.iter()) {
+    let take = infos.len().min(*remaining_glyphs);
+    *remaining_glyphs -= take;
+    let mut items: Vec<GlyphItem> = Vec::with_capacity(take);
+    // Defer spacing until the end of each advancing cluster so trailing combining marks stay aligned.
+    let mut pending_spacing = 0.0f32;
+    for (info, pos) in infos.iter().zip(positions.iter()).take(take) {
         let raw_adv = (pos.x_advance as f32) * scale;
+        if raw_adv > 0.0 && pending_spacing != 0.0 {
+            if let Some(prev) = items.last_mut() {
+                prev.x_advance += pending_spacing;
+            }
+            pending_spacing = 0.0;
+        }
+        if raw_adv > 0.0 {
+            let spaced = (raw_adv + letter_spacing).max(0.0);
+            pending_spacing = spaced - raw_adv;
+        }
         let is_space = seg
             .text
             .get(info.cluster as usize..)
             .and_then(|s| s.chars().next())
             .is_some_and(char::is_whitespace);
-        let spaced = if raw_adv > 0.0 {
-            (raw_adv + letter_spacing).max(0.0)
-        } else {
-            raw_adv
-        };
         items.push(GlyphItem {
             run_idx: seg.run_idx,
             glyph_id: info.glyph_id,
-            x_advance: spaced,
+            x_advance: raw_adv,
             x_offset: (pos.x_offset as f32) * scale,
             y_offset: (pos.y_offset as f32) * scale,
             is_space,
             cluster: info.cluster,
         });
+    }
+    if pending_spacing != 0.0
+        && let Some(last) = items.last_mut()
+    {
+        last.x_advance += pending_spacing;
     }
     items
 }
@@ -145,11 +161,18 @@ fn paragraph_metrics(segs: &[Segment<'_>]) -> (f32, f32) {
 }
 
 /// Breaks shaped paragraph items into word/whitespace tokens and wraps to `max_w` when positive.
-fn wrap_paragraph(segs: &[Segment<'_>], letter_spacing: f32, max_w: Option<f32>) -> Vec<Line> {
+fn wrap_paragraph(
+    segs: &[Segment<'_>],
+    rb_faces: &[Option<rustybuzz::Face<'_>>],
+    letter_spacing: f32,
+    max_w: Option<f32>,
+    remaining_glyphs: &mut usize,
+) -> Vec<Line> {
     let (ascent, height) = paragraph_metrics(segs);
     let mut shaped = Vec::new();
     for s in segs {
-        shaped.extend(shape_segment(s, letter_spacing));
+        let face = rb_faces.get(s.run_idx).and_then(Option::as_ref);
+        shaped.extend(shape_segment(s, face, letter_spacing, remaining_glyphs));
     }
     if shaped.is_empty() || max_w.is_none() {
         let width: f32 = shaped.iter().map(|g| g.x_advance).sum();
@@ -231,8 +254,9 @@ fn wrap_paragraph(segs: &[Segment<'_>], letter_spacing: f32, max_w: Option<f32>)
 
 /// Shapes, wraps, aligns, and extracts Y-down glyph outline paths for each run in `spec`.
 pub fn layout_text(spec: &TextLayoutSpec<'_>) -> TextLayoutOutput {
-    let mut run_paths = vec![Path::default(); spec.runs.len()];
-    if spec.runs.is_empty() {
+    let runs = &spec.runs[..spec.runs.len().min(super::MAX_TEXT_RUNS)];
+    let mut run_paths = vec![Path::default(); runs.len()];
+    if runs.is_empty() {
         return TextLayoutOutput::default();
     }
     let line_height = clamp_line_height(spec.line_height);
@@ -240,10 +264,24 @@ pub fn layout_text(spec: &TextLayoutSpec<'_>) -> TextLayoutOutput {
     let wrap_limit = (spec.wrap == TextWrap::Wrap && spec.width.is_finite() && spec.width > 0.0)
         .then_some(spec.width);
 
-    let paragraphs = split_paragraphs(spec.runs, line_height);
+    let rb_faces: Vec<Option<rustybuzz::Face<'_>>> = runs
+        .iter()
+        .map(|r| {
+            r.font
+                .and_then(|f| rustybuzz::Face::from_slice(f.bytes(), 0))
+        })
+        .collect();
+    let paragraphs = split_paragraphs(runs, line_height);
     let mut lines = Vec::new();
+    let mut remaining_shape_glyphs = MAX_GLYPHS_PER_TEXT;
     for p in paragraphs {
-        lines.extend(wrap_paragraph(&p, letter_spacing, wrap_limit));
+        lines.extend(wrap_paragraph(
+            &p,
+            &rb_faces,
+            letter_spacing,
+            wrap_limit,
+            &mut remaining_shape_glyphs,
+        ));
     }
 
     let content_width = lines.iter().map(|l| l.width).fold(0.0f32, f32::max);
@@ -262,8 +300,7 @@ pub fn layout_text(spec: &TextLayoutSpec<'_>) -> TextLayoutOutput {
     let top = -box_h / 2.0;
 
     // Pre-parse ttf_parser faces once per font run for outline extraction.
-    let parsed_faces: Vec<Option<(ttf_parser::Face<'_>, f32)>> = spec
-        .runs
+    let parsed_faces: Vec<Option<(ttf_parser::Face<'_>, f32)>> = runs
         .iter()
         .map(|r| {
             let f = r.font?;
@@ -276,7 +313,7 @@ pub fn layout_text(spec: &TextLayoutSpec<'_>) -> TextLayoutOutput {
     let mut remaining_glyphs = MAX_GLYPHS_PER_TEXT;
     let mut remaining_verbs = MAX_OUTLINE_VERBS;
     let mut y = top;
-    for line in &lines {
+    'lines: for line in &lines {
         let baseline_y = y + line.ascent;
         let mut x = match spec.align {
             TextAlign::Left => left,
@@ -285,7 +322,7 @@ pub fn layout_text(spec: &TextLayoutSpec<'_>) -> TextLayoutOutput {
         };
         for g in &line.glyphs {
             if remaining_glyphs == 0 || remaining_verbs == 0 {
-                break;
+                break 'lines;
             }
             remaining_glyphs -= 1;
             if let Some(Some((face, scale))) = parsed_faces.get(g.run_idx) {
