@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -13,6 +13,7 @@ import { initialUi } from '../src/store/ui';
 
 // jsdom's URL rejects file: paths for fs, so paths are joined instead.
 const bounce = new Uint8Array(readFileSync(join(import.meta.dirname, '../../fixtures/bounce.vbie.json')));
+const button = new Uint8Array(readFileSync(join(import.meta.dirname, '../../fixtures/button.vbie.json')));
 // `picked.next`: what the next openFile returns (or throws); bounce by default.
 const picked = vi.hoisted(() => ({ next: null as null | (() => unknown) }));
 vi.mock('../src/io/files', async (load) => ({
@@ -270,5 +271,60 @@ describe.skipIf(!built && !process.env.CI)('App modes', () => {
     expect(live.open).toBe(false);
     expect(name()).toBe('Box');
     expect(ui.get().status).toBe('');
+  });
+});
+
+describe.skipIf(!built && !process.env.CI)('App state machine inspector', () => {
+  let core: EditorCore | undefined;
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    core?.free();
+    core = undefined;
+  });
+
+  async function mountButton() {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as CanvasRenderingContext2D);
+    core = await EditorCore.create(readFileSync(wasmUrl));
+    core.open(button);
+    const ui = createStore(initialUi);
+    const view = render(<App core={core} ui={ui} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Animate' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'State Machine' }));
+    return { core, ui, view };
+  }
+
+  it('right_panel_switches_to_state_machine_context', async () => {
+    const { ui, view } = await mountButton();
+    const design = view.container.querySelector('.design') as HTMLElement;
+    const canvas = view.container.querySelector('.canvas') as HTMLElement;
+
+    fireEvent.click(screen.getByRole('button', { name: 'State Idle' }));
+    expect(within(design).getByLabelText('Animation')).toBeTruthy();
+
+    fireEvent.pointerDown(canvas);
+    expect(ui.get().graphSel).toBeNull();
+    expect(within(design).queryByLabelText('Animation')).toBeNull();
+  });
+
+  it('deleting_an_animation_prunes_the_graph', async () => {
+    const { core, ui } = await mountButton();
+    fireEvent.click(screen.getByRole('button', { name: 'State Idle' }));
+    expect(ui.get().graphSel).toEqual({ kind: 'state', id: 65 });
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Timeline' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete animation Idle' }));
+
+    expect(ui.get().graphSel).toBeNull();
+    expect(core.stateMachines()[0].layers[0].states.some((s) => s.id === 65)).toBe(false);
+
+    fireEvent.keyDown(window, { key: 'z', code: 'KeyZ', metaKey: true });
+    const layer = core.stateMachines()[0].layers[0];
+    expect(layer.states.some((s) => s.id === 65)).toBe(true);
+    const trIds = new Set(layer.transitions.map((t) => t.id));
+    for (const id of [70, 71, 73, 80, 84]) expect(trIds.has(id)).toBe(true);
   });
 });

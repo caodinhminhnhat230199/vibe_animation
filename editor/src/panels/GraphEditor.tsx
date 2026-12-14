@@ -14,10 +14,10 @@ const M = 8;
 type Move = (next: Cubic, which: 1 | 2, phase: Phase) => void;
 type Elastic = Extract<Interpolation, { type: 'elastic' }>;
 
-const TYPES: [Interpolation['type'], string][] = [['linear', 'Linear'], ['hold', 'Hold'], ['cubic', 'Cubic'], ['elastic', 'Elastic'], ['spring', 'Spring']];
-const EASINGS: [NonNullable<Elastic['easing']>, string][] = [['easeIn', 'Ease in'], ['easeOut', 'Ease out'], ['easeInOut', 'Ease in-out']];
+export const TYPES: [Interpolation['type'], string][] = [['linear', 'Linear'], ['hold', 'Hold'], ['cubic', 'Cubic'], ['elastic', 'Elastic'], ['spring', 'Spring']];
+export const EASINGS: [NonNullable<Elastic['easing']>, string][] = [['easeIn', 'Ease in'], ['easeOut', 'Ease out'], ['easeInOut', 'Ease in-out']];
 /** What the type select applies: cubic starts as ease-in-out, elastic and spring as the runtime defaults. */
-const DEFAULTS: Record<Interpolation['type'], Interpolation> = {
+export const DEFAULTS: Record<Interpolation['type'], Interpolation> = {
   linear: { type: 'linear' }, hold: { type: 'hold' }, cubic: { type: 'cubic', x1: 0.42, y1: 0, x2: 0.58, y2: 1 },
   elastic: { type: 'elastic' }, spring: { type: 'spring' },
 };
@@ -36,7 +36,7 @@ const same = (a: Cubic, b: Cubic) => a.x1 === b.x1 && a.y1 === b.y1 && a.x2 === 
  * commits. It listens on window, so it survives re-renders; Esc, a lost pointer-up, pointer-cancel, lost capture,
  * window blur, a second pointer and unmount roll it back.
  */
-function Curve({ c, live, move }: { c: Cubic; live: LiveEdit; move: Move }) {
+export function Curve({ c, live, move }: { c: Cubic; live: LiveEdit; move: Move }) {
   const drag = useRef<Drag | null>(null);
 
   useEffect(() => {

@@ -8,6 +8,7 @@ import { restoreView } from '../io/view';
 import { BottomPanel } from '../panels/BottomPanel';
 import { DesignPanel } from '../panels/DesignPanel';
 import { LayersPanel } from '../panels/LayersPanel';
+import { SmInspector } from '../panels/SmInspector';
 import { useStore, type Store } from '../store/store';
 import type { Mode, ToolName, UiState } from '../store/ui';
 import { SelectTool } from '../tools/select';
@@ -65,6 +66,10 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   const selection = useStore(ui, (s) => s.selection);
   const editing = useStore(ui, (s) => s.editing);
   const mode = useStore(ui, (s) => s.mode);
+  const tab = useStore(ui, (s) => s.tab);
+  const machineId = useStore(ui, (s) => s.machine);
+  const layerId = useStore(ui, (s) => s.layer);
+  const graphSel = useStore(ui, (s) => s.graphSel);
   const playing = useStore(ui, (s) => s.playing);
   const animation = useStore(ui, (s) => s.animation);
   const time = useStore(ui, (s) => s.time);
@@ -74,6 +79,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   const tree = useMemo(() => core.tree(), [core, revision]); // revision: re-query on every document change
   const anims = useMemo(() => core.animations(), [core, revision]);
   const machines = useMemo(() => core.stateMachines(), [core, revision]);
+  const events = useMemo(() => core.events(), [core, revision]);
   // The design panel's ◆ toggles read the selected animation at the playhead (Animate mode only).
   const keys = useMemo(() => {
     const a = mode === 'animate' ? anims.find((x) => x.id === animation) : undefined;
@@ -289,6 +295,18 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
     }
   };
 
+  const smCtx = useMemo(() => {
+    if (mode !== 'animate' || tab !== 'stateMachine' || !graphSel) return null;
+    const machine = machines.find((m) => m.id === machineId) ?? machines[0];
+    if (!machine) return null;
+    const layer = machine.layers.find((l) => l.id === layerId) ?? machine.layers[0];
+    if (!layer) return null;
+    const ok = graphSel.kind === 'state'
+      ? layer.states.some((s) => s.id === graphSel.id)
+      : layer.transitions.some((t) => t.id === graphSel.id);
+    return ok ? { machine, layer, sel: graphSel } : null;
+  }, [mode, tab, machines, machineId, layerId, graphSel]);
+
   return (
     <div className={mode === 'animate' ? 'app animate' : 'app'}>
       <Toolbar ui={ui} files={files} onMode={onMode} />
@@ -310,7 +328,9 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         <Toast ui={ui} />
       </div>
       <div className="design">
-        <DesignPanel core={core} selection={live} revision={revision} edit={edit} keys={keys} />
+        {smCtx
+          ? <SmInspector core={core} machine={smCtx.machine} layer={smCtx.layer} sel={smCtx.sel} anims={anims} events={events} edit={edit} />
+          : <DesignPanel core={core} selection={live} revision={revision} edit={edit} keys={keys} />}
       </div>
       {mode === 'animate' && <BottomPanel core={core} ui={ui} edit={edit} anims={anims} machines={machines} nodes={nodes} />}
     </div>
