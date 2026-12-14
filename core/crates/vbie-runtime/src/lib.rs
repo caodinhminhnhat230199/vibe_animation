@@ -12,6 +12,7 @@ mod instance;
 mod model;
 mod path_cache;
 mod state_machine;
+pub mod text;
 
 // Lets unit tests share `tests/common` (written against the public paths).
 #[cfg(test)]
