@@ -100,12 +100,12 @@
 <script>
 // ===== DATA: the controller edits only this block =====
 const DATA = {
-  updated: "2026-12-14 — P3b Task 2 xong",
+  updated: "2026-12-14 — P3b Task 3 xong",
   kpis: [
-    { v: "66", l: "commit trên feat/p3-interaction" },
-    { v: "634", l: "test Rust (tất cả xanh)" },
+    { v: "68", l: "commit trên feat/p3-interaction" },
+    { v: "638", l: "test Rust (tất cả xanh)" },
     { v: "283", l: "test editor (TS)" },
-    { v: "96,4%", l: "coverage vbie-editor-core" }
+    { v: "96,6%", l: "coverage vbie-editor-core" }
   ],
   parts: [
     { key: "P3a", title: "Engine + runtime", desc: "State machine trong core Rust (layer, transition có mix, điều kiện, blend 1D, trigger, event, listener chuột), API setBool/setNumber/fireTrigger/onEvent/pointer trên Web, React, Flutter; nút mẫu idle/hover/pressed/success chạy giống nhau trên 3 nền tảng.",
@@ -128,7 +128,7 @@ const DATA = {
       tasks: [
         { n: 1, t: "Core: truy vấn stateMachines (graph) và events", s: "done", note: "Truy vấn stateMachines (input, layer, state kèm toạ độ lưới mặc định, transition theo thứ tự file, condition, listener) và events; 4 test tích hợp xanh, review độc lập Approved." },
         { n: 2, t: "Core: lệnh addStateMachine/Layer/State/Input/Listener/Event, xoá không để lại tham chiếu treo", s: "done", note: "Thêm 7 command cấu trúc (Entry/Any/Exit tự tạo theo layer, kiểm tra đầy đủ loại/artboard/machine, schema AI sạch), kiểm tra 7 kịch bản xoá dây chuyền không để lại tham chiếu treo; 10 test state_machine + 7 test ai xanh, review Approved." },
-        { n: 3, t: "Core: addTransition/Condition/EventKey", s: "todo" },
+        { n: 3, t: "Core: addTransition/Condition/EventKey", s: "done", note: "Thêm addTransition, addCondition, addEventKey (tái dùng key trùng event trong 1e-4 s), mở rộng moveKeyframe/deleteKeyframe cho EventKey và setInterpolation cho StateTransition, thêm events vào AnimationInfo; 14 test state_machine + 14 test animation + 7 test ai xanh, review Approved." },
         { n: 4, t: "Core: phiên Preview chạy state machine thật; dựng lại nút mẫu bằng lệnh mới", s: "todo" },
         { n: 5, t: "Cầu nối WASM/TS", s: "todo" },
         { n: 6, t: "Tab Timeline | State Machine, vẽ graph, chọn/xoá", s: "todo" },
@@ -143,6 +143,7 @@ const DATA = {
       tasks: [] }
   ],
   log: [
+    { at: "12-14", m: "P3b Task 3 xong (8168ced): addTransition, addCondition, addEventKey và mở rộng moveKeyframe/deleteKeyframe/setInterpolation; review độc lập Approved, toàn bộ check-all xanh." },
     { at: "12-14", m: "P3b Task 2 xong (d916061): thêm 7 command cấu trúc state machine + xoá dây chuyền không để lại id treo; review độc lập Approved, toàn bộ check-all xanh." },
     { at: "12-14", m: "P3b Task 1 xong (a7010a9): truy vấn stateMachines và events trong vbie-editor-core; review độc lập Approved, toàn bộ check-all xanh." },
     { at: "12-09", m: "Review tổng P3a + đợt sửa cuối xong: chặn file độc làm event ngốn GB RAM (giới hạn độ dài tên/payload), thêm current_states() cho Preview P3b. P3a HOÀN THÀNH. Plan P3b (12 task) xong. Chuẩn bị môi trường cho agent tiếp theo: GEMINI.md, docs/HANDOFF.md, scripts/doctor.sh, scripts/check-all.sh, quy trình trong docs/process/." },
