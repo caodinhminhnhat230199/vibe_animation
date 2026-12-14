@@ -1,6 +1,7 @@
 //! Read-only queries: the `Query` enum and `run`, plus tree and artboard; geometry
 //! (bounds, hitTest, inRect) is in `measure.rs`, `props` in `props.rs`, `animations` in
-//! `animations.rs`, `summary` in `summary.rs`, and `shape`, `path` and `snapTargets` in `inspect.rs`.
+//! `animations.rs`, `stateMachines` and `events` in `sm_query.rs`, `summary` in
+//! `summary.rs`, and `shape`, `path` and `snapTargets` in `inspect.rs`.
 
 use crate::doc::float_or_default as float;
 use crate::measure::{Box4, bounds, hit, in_rect};
@@ -74,6 +75,10 @@ pub enum Query {
     },
     /// Every Animation with its KeyedProperties and keyframes (P2c Call 6); see `animations.rs`.
     Animations,
+    /// Every StateMachine with its inputs, layers and listeners; see `sm_query.rs`.
+    StateMachines,
+    /// Every root Event in file order; see `sm_query.rs`.
+    Events,
     /// The document as compact JSON for an LLM (P2c Call 14); see `summary.rs`.
     Summary,
     /// The artboard rect, then the AABB of each top-level node not in or above `exclude`.
@@ -188,6 +193,8 @@ pub(crate) fn run(
             crate::inspect::snap_targets(doc, &nodes.unwrap_or_default(), exclude)
         }
         Query::Animations => crate::animations::animations(doc),
+        Query::StateMachines => crate::sm_query::state_machines(doc),
+        Query::Events => crate::sm_query::events(doc),
         Query::Summary => crate::summary::summary(doc),
         Query::Copy { ids } => {
             let nodes = preview.instance(d, pose).map(|i| i.nodes());

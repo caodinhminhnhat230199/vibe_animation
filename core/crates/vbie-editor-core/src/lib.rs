@@ -24,6 +24,7 @@ mod render;
 mod resolve;
 mod schema;
 mod size;
+mod sm_query;
 mod structure;
 mod summary;
 mod svg;
