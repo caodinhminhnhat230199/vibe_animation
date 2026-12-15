@@ -1,0 +1,105 @@
+import { describe, expect, it, vi } from 'vitest';
+import { ProviderPlanner, type ToolDefinition } from '../src/providers.js';
+
+const tools: ToolDefinition[] = [{ name: 'create_shape', description: 'Create shape', inputSchema: {
+  type: 'object', properties: { kind: { type: 'string' } }, required: ['kind'],
+} }];
+const result = { kind: 'json', value: { created: [2] } };
+
+function responder(replies: unknown[]) {
+  const requests: Array<{ url: string; init: RequestInit; body: Record<string, unknown> }> = [];
+  const fetcher = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    requests.push({ url: String(url), init: init!, body: JSON.parse(String(init?.body)) as Record<string, unknown> });
+    return new Response(JSON.stringify(replies.shift()), { status: 200 });
+  });
+  return { fetcher, requests };
+}
+
+describe('provider tool adapters', () => {
+  it('normalizes OpenAI Responses calls and replays their exact call ID', async () => {
+    const { fetcher, requests } = responder([
+      { output: [{ type: 'function_call', call_id: 'call_1', name: 'create_shape', arguments: '{"kind":"rect"}' }] },
+      { output: [{ type: 'message', content: [{ type: 'output_text', text: 'Done' }] }] },
+    ]);
+    const planner = new ProviderPlanner('openai', tools, { key: 'secret', model: 'test-model', fetcher });
+    const signal = new AbortController().signal;
+    const call = await planner.next('Draw a box', [], signal);
+    expect(call).toEqual({ name: 'create_shape', args: { kind: 'rect' } });
+    expect(requests[0]?.url).toBe('https://api.openai.com/v1/responses');
+    expect(requests[0]?.body).toMatchObject({ store: false, parallel_tool_calls: false,
+      tools: [{ type: 'function', name: 'create_shape', parameters: tools[0]?.inputSchema }] });
+    expect((requests[0]?.init.headers as Record<string, string>).Authorization).toBe('Bearer secret');
+    expect(await planner.next('Draw a box', [{ ...call!, result }], signal)).toBeNull();
+    expect(requests[1]?.body.input).toEqual([
+      { role: 'user', content: 'Draw a box' },
+      { type: 'function_call', call_id: 'call_1', name: 'create_shape', arguments: '{"kind":"rect"}' },
+      { type: 'function_call_output', call_id: 'call_1', output: JSON.stringify(result) },
+    ]);
+  });
+
+  it('uses Claude tool_use and tool_result blocks', async () => {
+    const content = [{ type: 'tool_use', id: 'toolu_1', name: 'create_shape', input: { kind: 'rect' } }];
+    const { fetcher, requests } = responder([{ content }, { content: [{ type: 'text', text: 'Done' }] }]);
+    const planner = new ProviderPlanner('anthropic', tools, { key: 'secret', model: 'test-model', fetcher });
+    const signal = new AbortController().signal;
+    const call = await planner.next('Draw a box', [], signal);
+    expect(call).toEqual({ name: 'create_shape', args: { kind: 'rect' } });
+    expect(requests[0]?.url).toBe('https://api.anthropic.com/v1/messages');
+    expect(requests[0]?.body).toMatchObject({ tool_choice: { type: 'auto', disable_parallel_tool_use: true },
+      tools: [{ name: 'create_shape', input_schema: tools[0]?.inputSchema }] });
+    expect(await planner.next('Draw a box', [{ ...call!, result }], signal)).toBeNull();
+    expect(requests[1]?.body.messages).toEqual([
+      { role: 'user', content: 'Draw a box' },
+      { role: 'assistant', content },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: JSON.stringify(result) }] },
+    ]);
+  });
+
+  it('replays Gemini thought steps in stateless mode with a matched function_result', async () => {
+    const steps = [{ type: 'thought', signature: 'opaque' },
+      { type: 'function_call', id: 'call_1', name: 'create_shape', arguments: { kind: 'rect' } }];
+    const { fetcher, requests } = responder([{ steps }, { steps: [{ type: 'model_output', content: [] }] }]);
+    const planner = new ProviderPlanner('gemini', tools, { key: 'secret', model: 'test-model', fetcher });
+    const signal = new AbortController().signal;
+    const call = await planner.next('Draw a box', [], signal);
+    expect(call).toEqual({ name: 'create_shape', args: { kind: 'rect' } });
+    expect(requests[0]?.url).toBe('https://generativelanguage.googleapis.com/v1beta/interactions');
+    expect(requests[0]?.body).toMatchObject({ store: false,
+      tools: [{ type: 'function', name: 'create_shape', parameters: tools[0]?.inputSchema }] });
+    expect(await planner.next('Draw a box', [{ ...call!, result }], signal)).toBeNull();
+    expect(requests[1]?.body.input).toEqual([
+      { type: 'user_input', content: [{ type: 'text', text: 'Draw a box' }] },
+      ...steps,
+      { type: 'function_result', name: 'create_shape', call_id: 'call_1',
+        result: [{ type: 'text', text: JSON.stringify(result) }] },
+    ]);
+  });
+
+  it('rejects malformed or parallel provider calls without executing any tool', async () => {
+    const { fetcher } = responder([{ output: [
+      { type: 'function_call', call_id: 'a', name: 'create_shape', arguments: '{}' },
+      { type: 'function_call', call_id: 'b', name: 'create_shape', arguments: '{}' },
+    ] }]);
+    const planner = new ProviderPlanner('openai', tools, { key: 'secret', model: 'test-model', fetcher });
+    await expect(planner.next('Draw', [], new AbortController().signal)).rejects.toThrow('providerParallelCalls');
+  });
+
+  it('rejects oversized provider responses before parsing them', async () => {
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({ output: 'x'.repeat(2_100_000) })));
+    const planner = new ProviderPlanner('openai', tools, { key: 'secret', model: 'test-model', fetcher });
+    await expect(planner.next('Draw', [], new AbortController().signal)).rejects.toThrow('providerResponseTooLarge');
+  });
+
+  it('sends only image metadata back to a provider', async () => {
+    const { fetcher, requests } = responder([
+      { output: [{ type: 'function_call', call_id: 'call_1', name: 'create_shape', arguments: '{}' }] },
+      { output: [] },
+    ]);
+    const planner = new ProviderPlanner('openai', tools, { key: 'secret', model: 'test-model', fetcher });
+    const signal = new AbortController().signal;
+    const call = await planner.next('Draw', [], signal);
+    await planner.next('Draw', [{ ...call!, result: { kind: 'png', base64: 'AAAA' } }], signal);
+    expect(JSON.stringify(requests[1]?.body)).toContain('base64Length');
+    expect(JSON.stringify(requests[1]?.body)).not.toContain('AAAA');
+  });
+});

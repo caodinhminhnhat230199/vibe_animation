@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { BuiltInPlanner, type Exchange, type Planner } from './planner.js';
+import { ProviderPlanner, type ProviderName, type ToolDefinition } from './providers.js';
 
 const MAX_RUN_BODY = 64 * 1024;
 // Agent render proposals are capped at 1M pixels: RGBA PNG + base64 fits under 8 MiB.
@@ -61,6 +62,22 @@ async function body(request: IncomingMessage, limit: number): Promise<{ value: u
 
 function object(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function liveProvider(value: unknown): value is ProviderName {
+  return value === 'openai' || value === 'anthropic' || value === 'gemini';
+}
+
+function definitions(value: unknown, allowed: Set<string>): value is ToolDefinition[] {
+  if (!Array.isArray(value) || value.length !== allowed.size) return false;
+  const seen = new Set<string>();
+  return value.every((item) => {
+    if (!object(item) || typeof item.name !== 'string' || !allowed.has(item.name)
+      || seen.has(item.name) || typeof item.description !== 'string'
+      || !object(item.inputSchema) || item.inputSchema.type !== 'object') return false;
+    seen.add(item.name);
+    return true;
+  });
 }
 
 function json(response: ServerResponse, status: number, value: unknown): void {
@@ -151,7 +168,9 @@ async function execute(run: Run, planner: Planner, runs: Map<string, Run>, plann
 }
 
 export function createGateway(
-  planner: Planner = new BuiltInPlanner(), options: { plannerTimeoutMs?: number } = {},
+  planner: Planner = new BuiltInPlanner(), options: {
+    plannerTimeoutMs?: number; providerFetch?: typeof fetch; providerEnv?: NodeJS.ProcessEnv;
+  } = {},
 ): Server {
   const runs = new Map<string, Run>();
   let activeSlots = 0;
@@ -175,13 +194,29 @@ export function createGateway(
         reserved = true;
         const { value: input } = await body(request, MAX_RUN_BODY);
         if (!object(input) || typeof input.prompt !== 'string' || !input.prompt.trim() || input.prompt.length > 8192
-          || input.provider !== 'mock' || (input.allowedTools !== undefined &&
+          || (input.provider !== 'mock' && !liveProvider(input.provider)) || (input.allowedTools !== undefined &&
             (!Array.isArray(input.allowedTools) || input.allowedTools.length > TOOLS.size ||
               !input.allowedTools.every((name) => typeof name === 'string' && TOOLS.has(name))))) {
           throw new HttpError(400, 'badRun');
         }
+        const allowed = new Set<string>((input.allowedTools as string[] | undefined) ?? TOOLS);
+        let runPlanner = planner;
+        if (liveProvider(input.provider)) {
+          const env = options.providerEnv ?? process.env;
+          if (env.VBIE_AI_LIVE_ENABLED !== '1') throw new HttpError(403, 'liveDisabled');
+          if (!definitions(input.toolDefinitions, allowed)) throw new HttpError(400, 'badToolDefinitions');
+          const config = {
+            openai: [env.OPENAI_API_KEY, env.VBIE_OPENAI_MODEL],
+            anthropic: [env.ANTHROPIC_API_KEY, env.VBIE_ANTHROPIC_MODEL],
+            gemini: [env.GEMINI_API_KEY, env.VBIE_GEMINI_MODEL],
+          }[input.provider];
+          const [key, model] = config;
+          if (!key || !model) throw new HttpError(503, 'providerNotConfigured');
+          runPlanner = new ProviderPlanner(input.provider, input.toolDefinitions,
+            { key, model, fetcher: options.providerFetch });
+        }
         const run: Run = { id: randomUUID(), response, prompt: input.prompt,
-          allowed: new Set(input.allowedTools ?? TOOLS), history: [], cancelled: false,
+          allowed, history: [], cancelled: false,
           resultBytes: 0, controller: new AbortController() };
         created = run;
         runs.set(run.id, run);
@@ -194,7 +229,7 @@ export function createGateway(
             runs.delete(run.id);
           }
         });
-        void execute(run, planner, runs, plannerTimeoutMs).finally(() => { activeSlots--; });
+        void execute(run, runPlanner, runs, plannerTimeoutMs).finally(() => { activeSlots--; });
         reserved = false;
         return;
       }

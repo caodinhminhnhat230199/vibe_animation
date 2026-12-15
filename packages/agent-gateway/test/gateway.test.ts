@@ -3,6 +3,7 @@ import type { Server } from 'node:http';
 import { request, type ClientRequest } from 'node:http';
 import { createGateway } from '../src/gateway.js';
 import type { Planner } from '../src/planner.js';
+import type { ToolDefinition } from '../src/providers.js';
 
 const servers: Server[] = [];
 
@@ -48,6 +49,53 @@ afterEach(async () => {
 });
 
 describe('agent gateway HTTP tool loop', () => {
+  it('keeps live providers disabled until explicitly configured', async () => {
+    const url = await base();
+    const response = await post(`${url}/v1/agent/run`, {
+      provider: 'openai', prompt: 'Draw a box', toolDefinitions: [],
+    });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: 'liveDisabled' });
+  });
+
+  it('runs a live adapter only with server-side key and matching tool definitions', async () => {
+    const requests: Record<string, unknown>[] = [];
+    const providerFetch = async (_url: string | URL | Request, init?: RequestInit): Promise<Response> => {
+      requests.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      const output = requests.length === 1
+        ? [{ type: 'function_call', call_id: 'provider_1', name: 'create_shape', arguments: '{"kind":"rect"}' }]
+        : [{ type: 'message', content: [{ type: 'output_text', text: 'Done' }] }];
+      return new Response(JSON.stringify({ output }));
+    };
+    const server = createGateway(undefined, { providerFetch, providerEnv: {
+      VBIE_AI_LIVE_ENABLED: '1', OPENAI_API_KEY: 'server-only', VBIE_OPENAI_MODEL: 'test-model',
+    } });
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('missing TCP address');
+    const url = `http://127.0.0.1:${address.port}`;
+    const definition: ToolDefinition = { name: 'create_shape', description: 'Create shape',
+      inputSchema: { type: 'object', properties: { kind: { type: 'string' } } } };
+    const bad = await post(`${url}/v1/agent/run`, { provider: 'openai', prompt: 'Draw a box',
+      allowedTools: ['create_shape'], toolDefinitions: [{ ...definition, name: 'unknown' }] });
+    expect(bad.status).toBe(400);
+    const response = await post(`${url}/v1/agent/run`, { provider: 'openai', prompt: 'Draw a box',
+      allowedTools: ['create_shape'], toolDefinitions: [definition] });
+    expect(response.status).toBe(200);
+    const stream = events(response.body!)[Symbol.asyncIterator]();
+    const plan = (await stream.next()).value;
+    const call = (await stream.next()).value;
+    expect(call).toMatchObject({ type: 'tool_call', name: 'create_shape', args: { kind: 'rect' } });
+    expect((await post(`${url}/v1/agent/runs/${plan.runId}/results`, {
+      callId: call.callId, result: { kind: 'json', value: { created: [2] } },
+    })).status).toBe(204);
+    expect((await stream.next()).value.type).toBe('tool_result');
+    expect((await stream.next()).value.type).toBe('done');
+    expect(JSON.stringify(requests)).not.toContain('server-only');
+    expect(requests).toHaveLength(2);
+  });
+
   it('streams a plan, waits for browser tool results, and completes without holding a document', async () => {
     const url = await base();
     expect((await fetch(`${url}/health`).then((r) => r.json()))).toEqual({ ok: true });
