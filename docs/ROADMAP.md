@@ -38,11 +38,11 @@ The project fails if:
 | P3a | State machine engine + runtime APIs | ✅ | a button with idle/hover/pressed/success runs on Web, React and Flutter, driven only by `fireTrigger` and pointer input, and identical everywhere | ADR-0007, `docs/progress/2026-12-12-p3-progress.html` |
 | P3b | State machine editor | ✅ | the same button is built from an empty file in the editor UI and plays in both galleries | ADR-0007 (`## P3b — Editor`), `docs/progress/2026-12-12-p3-progress.html` |
 | P3c | Masks + P3 close-out | ✅ | alpha/luminance masks render identically on all runtimes and are editable; P3 results page | ADR-0007 (`## P3c — Masks`), `docs/progress/2026-12-14-p3-results.html` |
-| P4 | Text + rig | ⬜ (next option, per owner) | a character with bones runs identically on every runtime; text renders identically | spec §19 |
+| P4 | Text + rig | 🟡 (P4a ✅; P4b/P4c next) | a character with bones runs identically on every runtime; text renders identically | ADR-0008, `docs/progress/2026-12-15-p4-progress.html` |
 | P5 | Expansion and opening up | 💤 | per workstream (§6 below) | spec §19 |
-| P6 | AI agent in the editor | ⬜ (foundations done in P2; next option, per owner) | a designer describes an animation in words, the agent drafts it correctly in more than 50% of cases, and the designer refines it by hand | spec §8, §19 |
+| P6 | AI agent in the editor | ⬜ (foundations done in P2; queued after P4) | a designer describes an animation in words, the agent drafts it correctly in more than 50% of cases, and the designer refines it by hand | spec §8, §19 |
 
-**Order:** P3 done (P3a, P3b, P3c) → the owner chooses between **P6** (the spec allows it right after P3) and **P4**. P5 workstreams start only when a real product needs them.
+**Order:** P3 done (P3a, P3b, P3c) → **P4 (P4a ✅ → P4b → P4c)** → **P6 (AI agent)**. P5 workstreams start only when a real product needs them.
 
 ---
 
@@ -122,8 +122,8 @@ Registry ranges: text 500–599 (format `1.2`, non-skippable), rig 600–699 (re
 | Part | Scope | Done when | Status |
 |---|---|---|---|
 | P4a Text | embedded fonts (`FontAsset`), static and runtime-settable text (`setText`/`getText`), alignment, wrapping, clip overflow, size/color/spacing animation; pure-Rust shaping in core (`rustybuzz` + `ttf-parser`); editor text tool and `TextSection`; text runs in draw lists as paths | the same text renders identically on all runtimes; designer can place and animate text; binary size impact measured and recorded (`429 KB` gz WASM, `1.77 MB` dylib) | ✅ |
-| P4b Bones and skin | Bone hierarchy, skin binding with vertex weights, mesh deform; new opcode `VERTICES` (reserved since P1) in every replayer; editor bone tool, bind and weight painting (basic) | a character with bones animates identically on all runtimes |
-| P4c Constraints and IK | IK (2-bone and chain), follow path, distance, rotation, scale and transform constraints, evaluated in a fixed system order in core; editor constraint panel | constraint fixtures byte-identical across runtimes |
+| P4b Bones and skin | Bone hierarchy, skin binding with vertex weights, mesh deform; new opcode `VERTICES` (reserved since P1) in every replayer; editor bone tool, bind and weight painting (basic) | a character with bones animates identically on all runtimes | ⬜ |
+| P4c Constraints and IK | IK (2-bone and chain), follow path, distance, rotation, scale and transform constraints, evaluated in a fixed system order in core; editor constraint panel | constraint fixtures byte-identical across runtimes | ⬜ |
 
 Risks: a font stack in WASM and mobile binaries (size budget: spec §20 says roughly 1–3 MB per mobile architecture, 300 KB–1 MB WASM); a shaping engine choice that must be pure Rust and deterministic.
 
@@ -179,7 +179,7 @@ These gaps against the architecture spec (§14, §16, §18) should be closed bef
 ## 8. Decisions owed by the owner
 
 1. **Merging.** Decided 2026-12-14: the repo lives at `origin` (github.com/caodinhminhnhat230199/vibe_animation) and `main` = `feat/p3-interaction`. Still owed: how later phase branches merge into `main` (fast-forward or PR).
-2. **After P3: P6 (AI agent) or P4 (text and rig) first.**
+2. **After P3:** Decided 2026-12-15: execute **P4 (text and rig)** continuously followed by **P6 (AI agent)**, with local fast-forward merge into `main` allowed as each phase completes.
 3. **LLM provider and where the agent gateway runs** (cost, data privacy).
 4. **License** (legal confirmation; MIT/Apache-2.0 is proposed for spec, core and runtimes).
 5. **The first real product consumer.** It drives which P5 workstreams start.
