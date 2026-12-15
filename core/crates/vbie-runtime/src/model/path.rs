@@ -8,6 +8,8 @@ pub(crate) struct PathDef {
     pub source: PathSource,
     /// Every float slot `generate` reads; an effect path includes its base's inputs.
     pub inputs: Vec<usize>,
+    /// True when this path (or its base path) binds a linear blend `Skin`.
+    pub uses_skin: bool,
 }
 
 pub(crate) enum PathSource {
@@ -268,6 +270,7 @@ mod tests {
                 GeomDef::Rect { w: 2, h: 0, r: 2 },
             ]),
             inputs: vec![0, 1, 2],
+            uses_skin: false,
         };
         let p = generate(&def, &[4.0, -6.0, -1.0], &[], None, usize::MAX).unwrap();
         assert_eq!(p.verbs.len(), 10);
@@ -282,6 +285,7 @@ mod tests {
             id: 1,
             source: PathSource::Geometry(vec![rect(), rect(), rect()]),
             inputs: vec![0, 1, 2],
+            uses_skin: false,
         };
         let floats = [4.0, 4.0, 0.0];
         assert_eq!(
@@ -298,6 +302,7 @@ mod tests {
             id: 1,
             source: PathSource::Geometry(vec![GeomDef::Rect { w: 0, h: 1, r: 2 }]),
             inputs: vec![0, 1, 2],
+            uses_skin: false,
         };
         let effect = PathDef {
             id: 2,
@@ -310,6 +315,7 @@ mod tests {
                 }),
             },
             inputs: vec![0, 1, 2, 3],
+            uses_skin: false,
         };
         let floats = [40.0, 40.0, 0.0, 1.0];
         let base = generate(&base, &floats, &[], None, 10_000).unwrap();

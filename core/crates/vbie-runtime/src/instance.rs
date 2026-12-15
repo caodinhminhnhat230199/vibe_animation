@@ -6,7 +6,7 @@ use std::sync::Arc;
 use vbie_draw::{Encoder, FillRule, Mat2D, Path};
 
 use crate::animation::{AnimationPlayer, KeyValue, Target, apply};
-use crate::emit::{TextCache, draw_scene};
+use crate::emit::{SceneInput, TextCache, draw_scene};
 use crate::fit::{Viewport, fit_matrix};
 use crate::model::artboard::ArtboardDef;
 use crate::model::paint::PaintKind;
@@ -40,6 +40,9 @@ pub struct Instance {
     colors: Vec<u32>,
     paths: PathCache,
     text_state: TextCache,
+    /// Solved node locals and worlds when `board.has_constraints` is true.
+    locals: Vec<Mat2D>,
+    worlds: Vec<Mat2D>,
     images_sent: bool,
     sm: Option<StateMachineRun>,
     /// Waiting for `drain_events`, at most `MAX_EVENTS`.
@@ -92,11 +95,13 @@ impl Instance {
             Some(_) => &board.animations[..],
             None => &board.animations[animation.map_or(0..0, |a| a..a + 1)],
         };
-        let worlds = board.has_skins.then(|| world_transforms(board, &floats));
+        let initial_worlds =
+            (!board.has_constraints && board.has_skins).then(|| world_transforms(board, &floats));
         let paths = PathCache::new(
             &board.paths,
             &floats,
-            worlds.as_deref(),
+            initial_worlds.as_deref(),
+            board.has_constraints,
             posed.iter().flat_map(|a| &a.props),
         );
         let text_state = TextCache::new(
@@ -114,6 +119,8 @@ impl Instance {
             floats,
             paths,
             text_state,
+            locals: Vec::new(),
+            worlds: Vec::new(),
             images_sent: false,
             sm,
             events: Vec::new(),
@@ -121,7 +128,11 @@ impl Instance {
             fired: Fired::default(),
             view_inv: None,
         };
-        inst.apply_animation();
+        if inst.animation.is_some() {
+            inst.apply_animation();
+        } else if board.has_constraints {
+            inst.sync_dynamic(false);
+        }
         if inst.sm.is_some() {
             // The first draw shows the initial state (Call 3).
             inst.advance(0.0);
@@ -137,7 +148,13 @@ impl Instance {
             let board = &file.artboards[self.artboard];
             if sm.has_pointers() {
                 // Step 1 (Call 3): against the pose of the last advance.
-                let views = Instance::nodes_of(board, &self.floats, &self.paths, &self.text_state);
+                let views = Instance::nodes_of(
+                    board,
+                    &self.floats,
+                    &self.paths,
+                    &self.text_state,
+                    board.has_constraints.then_some(&self.worlds[..]),
+                );
                 let def = &board.state_machines[sm.def];
                 sm.apply_pointers(def, &views, &mut self.events, &file.events);
             }
@@ -196,10 +213,15 @@ impl Instance {
         draw_scene(
             board,
             fit,
-            &self.floats,
-            &self.colors,
-            self.paths.paths(),
-            self.text_state.paths(),
+            SceneInput {
+                floats: &self.floats,
+                colors: &self.colors,
+                paths: self.paths.paths(),
+                text_paths: self.text_state.paths(),
+                solved: board
+                    .has_constraints
+                    .then_some((&self.locals[..], &self.worlds[..])),
+            },
             out,
         );
     }
@@ -236,10 +258,15 @@ impl Instance {
         });
         if animation != self.animation {
             let props = animation.map_or(&[][..], |a| &board.animations[a].props);
-            let worlds = board
-                .has_skins
+            let worlds = (!board.has_constraints && board.has_skins)
                 .then(|| world_transforms(board, &self.floats));
-            self.paths = PathCache::new(&board.paths, &self.floats, worlds.as_deref(), props);
+            self.paths = PathCache::new(
+                &board.paths,
+                &self.floats,
+                worlds.as_deref(),
+                board.has_constraints,
+                props,
+            );
             self.text_state
                 .update_dynamic(board, self.floats.len(), props);
             self.animation = animation;
@@ -247,8 +274,12 @@ impl Instance {
         self.apply_animation();
         if self.animation.is_none() {
             let board = &self.file.artboards[self.artboard];
-            self.text_state
-                .sync(board, &self.file.fonts, &self.floats, true);
+            if board.has_constraints || board.has_skins {
+                self.sync_dynamic(true);
+            } else {
+                self.text_state
+                    .sync(board, &self.file.fonts, &self.floats, true);
+            }
         }
         true
     }
@@ -267,7 +298,13 @@ impl Instance {
     /// Nodes with a non-finite world matrix are skipped.
     pub fn nodes(&self) -> Vec<NodeView<'_>> {
         let board = &self.file.artboards[self.artboard];
-        Instance::nodes_of(board, &self.floats, &self.paths, &self.text_state)
+        Instance::nodes_of(
+            board,
+            &self.floats,
+            &self.paths,
+            &self.text_state,
+            board.has_constraints.then_some(&self.worlds[..]),
+        )
     }
 
     /// [`Instance::nodes`] over borrowed parts, so a state machine can
@@ -277,8 +314,16 @@ impl Instance {
         floats: &[f32],
         paths: &'a PathCache,
         text_state: &TextCache,
+        solved_worlds: Option<&[Mat2D]>,
     ) -> Vec<NodeView<'a>> {
-        let worlds = world_transforms(board, floats);
+        let owned_worlds;
+        let worlds = match solved_worlds {
+            Some(w) if w.len() == board.nodes.len() => w,
+            _ => {
+                owned_worlds = world_transforms(board, floats);
+                &owned_worlds
+            }
+        };
         let mut out = Vec::new();
         let mut stack: Vec<usize> = board.roots.iter().rev().copied().collect();
         while let Some(i) = stack.pop() {
@@ -459,11 +504,31 @@ impl Instance {
 
     fn sync_dynamic(&mut self, force_text: bool) {
         let board = &self.file.artboards[self.artboard];
-        let worlds = board
-            .has_skins
-            .then(|| world_transforms(board, &self.floats));
-        self.paths
-            .regenerate(&board.paths, &self.floats, worlds.as_deref());
+        if board.has_constraints {
+            self.paths
+                .regenerate_matching(&board.paths, &self.floats, None, false);
+            crate::geom::solve_constraints(
+                board,
+                &self.floats,
+                self.paths.paths(),
+                &mut self.locals,
+                &mut self.worlds,
+            );
+            if board.has_skins {
+                self.paths.regenerate_matching(
+                    &board.paths,
+                    &self.floats,
+                    Some(&self.worlds),
+                    true,
+                );
+            }
+        } else {
+            let worlds = board
+                .has_skins
+                .then(|| world_transforms(board, &self.floats));
+            self.paths
+                .regenerate(&board.paths, &self.floats, worlds.as_deref());
+        }
         self.text_state
             .sync(board, &self.file.fonts, &self.floats, force_text);
     }

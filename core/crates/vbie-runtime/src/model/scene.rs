@@ -19,6 +19,8 @@ pub(crate) struct TransformSlots {
 pub(crate) struct NodeDef {
     /// Object id.
     pub id: u32,
+    /// Parent node index in `ArtboardDef::nodes`, `None` for artboard roots.
+    pub parent: Option<usize>,
     pub transform: TransformSlots,
     /// Child node indices, file order.
     pub children: Vec<usize>,
@@ -42,7 +44,6 @@ pub(crate) struct ClipDef {
 pub(crate) enum NodeKind {
     Group,
     Bone {
-        #[allow(dead_code)]
         length: usize,
     },
     Shape(ShapeDef),

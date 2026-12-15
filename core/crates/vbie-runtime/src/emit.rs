@@ -1,6 +1,8 @@
 //! Scene → draw list, from the fit `SAVE` on: transforms, opacity fold vs
 //! layer (Call 10), blend layers (Call 9) and paint ops.
 
+use std::borrow::Cow;
+
 use vbie_draw::{
     BlendMode, Encoder, FillRule, GradientStop, Mat2D, Paint, Path, StrokeCap, StrokeJoin,
     StrokeStyle,
@@ -23,31 +25,46 @@ struct Frame<'a> {
     colors: &'a [u32],
     paths: &'a [Path],
     text_paths: &'a [Path],
-    /// Artboard-space transform per node; empty when no clip needs it.
-    worlds: Vec<Mat2D>,
+    /// Solved node locals when constraints are active; otherwise evaluated on the fly.
+    locals: Option<&'a [Mat2D]>,
+    /// Artboard-space transform per node; empty when neither constraints nor clips need it.
+    worlds: Cow<'a, [Mat2D]>,
+}
+
+pub(crate) struct SceneInput<'a> {
+    pub floats: &'a [f32],
+    pub colors: &'a [u32],
+    pub paths: &'a [Path],
+    pub text_paths: &'a [Path],
+    pub solved: Option<(&'a [Mat2D], &'a [Mat2D])>,
 }
 
 pub(crate) fn draw_scene(
     board: &ArtboardDef,
     fit: Mat2D,
-    floats: &[f32],
-    colors: &[u32],
-    paths: &[Path],
-    text_paths: &[Path],
+    input: SceneInput<'_>,
     out: &mut Encoder,
 ) {
     let has_clips = !board.clips.is_empty() || board.nodes.iter().any(|n| !n.clips.is_empty());
+    let (locals, worlds) = match input.solved {
+        Some((l, w)) => (Some(l), Cow::Borrowed(w)),
+        None => (
+            None,
+            Cow::Owned(if has_clips {
+                world_transforms(board, input.floats)
+            } else {
+                Vec::new()
+            }),
+        ),
+    };
     let f = Frame {
         board,
-        floats,
-        colors,
-        paths,
-        text_paths,
-        worlds: if has_clips {
-            world_transforms(board, floats)
-        } else {
-            Vec::new()
-        },
+        floats: input.floats,
+        colors: input.colors,
+        paths: input.paths,
+        text_paths: input.text_paths,
+        locals,
+        worlds,
     };
     // A clip that cannot be expressed skips everything it clips (Call 12).
     let Some(clips) = f.clip_ops(&board.clips, Mat2D::IDENTITY, fit) else {
@@ -194,6 +211,13 @@ fn stroke_style(
 }
 
 impl Frame<'_> {
+    pub(super) fn local_mat(&self, i: usize) -> Mat2D {
+        match self.locals {
+            Some(l) => l[i],
+            None => local_matrix(self.floats, &self.board.nodes[i].transform),
+        }
+    }
+
     /// `factor` is the inherited opacity folded into paint alpha; `ctm` is the
     /// parent's `fit·world` in f32, as the platform composes it.
     fn node(&self, i: usize, factor: f32, ctm: Mat2D, out: &mut Encoder) {
@@ -207,7 +231,7 @@ impl Frame<'_> {
             NodeKind::Text(t) => t.blend,
             _ => BlendMode::Normal,
         };
-        let local = local_matrix(self.floats, &n.transform);
+        let local = self.local_mat(i);
         // A non-finite local matrix (a huge scale times an origin) or a product
         // that overflows (nested huge scales) skips the subtree.
         let ctm = ctm * local;

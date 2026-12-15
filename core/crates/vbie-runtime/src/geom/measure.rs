@@ -198,6 +198,97 @@ impl Contour {
     }
 }
 
+fn cubic_tangent(c: [Pt; 4], t: f32) -> [f32; 2] {
+    let u = f64::from(t);
+    let om = 1.0 - u;
+    let d01x = f64::from(c[1][0]) - f64::from(c[0][0]);
+    let d01y = f64::from(c[1][1]) - f64::from(c[0][1]);
+    let d12x = f64::from(c[2][0]) - f64::from(c[1][0]);
+    let d12y = f64::from(c[2][1]) - f64::from(c[1][1]);
+    let d23x = f64::from(c[3][0]) - f64::from(c[2][0]);
+    let d23y = f64::from(c[3][1]) - f64::from(c[2][1]);
+    let mut dx = 3.0 * om * om * d01x + 6.0 * om * u * d12x + 3.0 * u * u * d23x;
+    let mut dy = 3.0 * om * om * d01y + 6.0 * om * u * d12y + 3.0 * u * u * d23y;
+    if dx.hypot(dy) <= 1e-9 {
+        let (ax, ay) = if u < 0.5 {
+            (
+                f64::from(c[2][0]) - f64::from(c[0][0]),
+                f64::from(c[2][1]) - f64::from(c[0][1]),
+            )
+        } else {
+            (
+                f64::from(c[3][0]) - f64::from(c[1][0]),
+                f64::from(c[3][1]) - f64::from(c[1][1]),
+            )
+        };
+        if ax.hypot(ay) > 1e-9 {
+            (dx, dy) = (ax, ay);
+        } else {
+            dx = f64::from(c[3][0]) - f64::from(c[0][0]);
+            dy = f64::from(c[3][1]) - f64::from(c[0][1]);
+        }
+    }
+    let h = dx.hypot(dy);
+    if h > 1e-12 && h.is_finite() {
+        [(dx / h) as f32, (dy / h) as f32]
+    } else {
+        [1.0, 0.0]
+    }
+}
+
+/// Samples position and unit tangent along the first non-empty contour of `path`
+/// at normalized arc-length fraction `t` (wrapped `[0, 1)` when closed, clamped
+/// `[0, 1]` when open). Non-finite `t` defaults to `0.0`.
+pub(crate) fn sample_point_and_tangent(path: &Path, t: f32) -> Option<(Pt, [f32; 2])> {
+    let contours = measure(path);
+    let c = contours.first()?;
+    if c.length <= 0.0 || !c.length.is_finite() {
+        return None;
+    }
+    let t = if t.is_finite() { t } else { 0.0 };
+    let u = if c.closed {
+        let wrapped = t.rem_euclid(1.0);
+        if wrapped >= 1.0 { 0.0 } else { wrapped }
+    } else {
+        t.clamp(0.0, 1.0)
+    };
+    let d = (f64::from(u) * f64::from(c.length)) as f32;
+    let piece = c
+        .pieces
+        .iter()
+        .find(|p| p.len > 0.0 && d <= p.start + p.len)
+        .or_else(|| c.pieces.iter().rfind(|p| p.len > 0.0))?;
+    let local_d = (d - piece.start).clamp(0.0, piece.len);
+    match &piece.seg {
+        Seg::Line(a, b) => {
+            let frac = if piece.len > 0.0 {
+                local_d / piece.len
+            } else {
+                0.0
+            };
+            let pos = lerp(*a, *b, frac);
+            let dx = f64::from(b[0]) - f64::from(a[0]);
+            let dy = f64::from(b[1]) - f64::from(a[1]);
+            let h = dx.hypot(dy);
+            if h <= 1e-12 || !h.is_finite() {
+                return None;
+            }
+            Some((pos, [(dx / h) as f32, (dy / h) as f32]))
+        }
+        Seg::Cubic(pts, table) => {
+            let ct = if local_d <= 0.0 {
+                0.0
+            } else if local_d >= piece.len {
+                1.0
+            } else {
+                t_at(table, local_d)
+            };
+            let pos = split(*pts, ct).0[3];
+            Some((pos, cubic_tangent(*pts, ct)))
+        }
+    }
+}
+
 /// Splits `path` into contours (one per `M`); zero-length and non-finite contours are dropped.
 pub(crate) fn measure(path: &Path) -> Vec<Contour> {
     let mut out = Vec::new();
@@ -355,5 +446,46 @@ mod tests {
         let c = measure(&p);
         assert_eq!(c.len(), 2);
         assert_eq!(c[1].length(), 25.);
+    }
+
+    #[test]
+    fn sample_point_and_tangent_open_closed_and_cubic() {
+        assert!(sample_point_and_tangent(&Path::default(), 0.5).is_none());
+
+        let seg = line(0., 10., 100., 10.);
+        let (p0, t0) = sample_point_and_tangent(&seg, -1.0).unwrap();
+        let (p1, t1) = sample_point_and_tangent(&seg, 2.0).unwrap();
+        let (p_nan, _) = sample_point_and_tangent(&seg, f32::NAN).unwrap();
+        assert_eq!(p0, [0., 10.]);
+        assert_eq!(p_nan, [0., 10.]);
+        assert_eq!(p1, [100., 10.]);
+        assert!((t0[0] - 1.0).abs() < 1e-5 && t0[1].abs() < 1e-5);
+        assert!((t1[0] - 1.0).abs() < 1e-5 && t1[1].abs() < 1e-5);
+
+        // Closed rectangle wraps t outside [0, 1) cleanly.
+        let rect = Path::rect(100., 50.);
+        assert_eq!(
+            sample_point_and_tangent(&rect, 0.25),
+            sample_point_and_tangent(&rect, 1.25)
+        );
+        assert_eq!(
+            sample_point_and_tangent(&rect, 0.75),
+            sample_point_and_tangent(&rect, -0.25)
+        );
+
+        // Quarter circle cubic derivative tangent at midpoint (-sin45, cos45).
+        let (pm, tm) = sample_point_and_tangent(&quarter_circle(), 0.5).unwrap();
+        assert!((pm[0] - 70.71).abs() < 0.5 && (pm[1] - 70.71).abs() < 0.5);
+        assert!((tm[0] + std::f32::consts::FRAC_1_SQRT_2).abs() < 0.02);
+        assert!((tm[1] - std::f32::consts::FRAC_1_SQRT_2).abs() < 0.02);
+
+        // Zero control handle at start falls back cleanly without NaN.
+        let degenerate_handle = Path {
+            verbs: vec![Verb::Move, Verb::Cubic],
+            points: vec![[0., 0.], [0., 0.], [50., 0.], [100., 0.]],
+        };
+        let (pd, td) = sample_point_and_tangent(&degenerate_handle, 0.0).unwrap();
+        assert_eq!(pd, [0., 0.]);
+        assert!((td[0] - 1.0).abs() < 1e-5 && td[1].abs() < 1e-5);
     }
 }

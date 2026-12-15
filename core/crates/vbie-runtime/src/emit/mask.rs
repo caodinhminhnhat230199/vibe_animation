@@ -4,7 +4,7 @@ use vbie_draw::{BlendMode, DrawMaskMode, Encoder, FillRule, Mat2D};
 use vbie_schema::MaskMode;
 
 use super::{Frame, ShapeOp, finite};
-use crate::model::scene::{NodeKind, local_matrix};
+use crate::model::scene::NodeKind;
 
 struct PreparedMask {
     local: Mat2D,
@@ -74,7 +74,7 @@ impl Frame<'_> {
         if opacity <= 0.0 {
             return None;
         }
-        let local = local_matrix(self.floats, &n.transform);
+        let local = self.local_mat(idx);
         let mask_ctm = parent_ctm * local;
         if !finite(mask_ctm) {
             return None;

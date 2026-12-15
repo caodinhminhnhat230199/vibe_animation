@@ -53,6 +53,7 @@ impl PathCache {
         defs: &[PathDef],
         floats: &[f32],
         worlds: Option<&[Mat2D]>,
+        has_constraints: bool,
         props: impl IntoIterator<Item = &'a KeyedProperty>,
     ) -> PathCache {
         let mut keyed = vec![false; floats.len()];
@@ -73,7 +74,7 @@ impl PathCache {
             dirty: vec![false; defs.len()],
             dynamic: defs
                 .iter()
-                .map(|d| d.inputs.iter().any(|&i| keyed[i]))
+                .map(|d| (has_constraints && d.uses_skin) || d.inputs.iter().any(|&i| keyed[i]))
                 .collect(),
             over_budget,
         }
@@ -86,13 +87,34 @@ impl PathCache {
     /// Regenerates the dynamic paths in id order, so effects see their updated base,
     /// and re-applies the point budget to every path.
     pub fn regenerate(&mut self, defs: &[PathDef], floats: &[f32], worlds: Option<&[Mat2D]>) {
+        self.regenerate_inner(defs, floats, worlds, None);
+    }
+
+    /// Regenerates only paths matching `uses_skin`, allowing unskinned constraint paths
+    /// to update before constraints run and skinned paths to deform afterwards.
+    pub fn regenerate_matching(
+        &mut self,
+        defs: &[PathDef],
+        floats: &[f32],
+        worlds: Option<&[Mat2D]>,
+        uses_skin: bool,
+    ) {
+        self.regenerate_inner(defs, floats, worlds, Some(uses_skin));
+    }
+
+    fn regenerate_inner(
+        &mut self,
+        defs: &[PathDef],
+        floats: &[f32],
+        worlds: Option<&[Mat2D]>,
+        uses_skin_filter: Option<bool>,
+    ) {
         // A path the budget emptied may fit again once a dynamic one shrinks.
-        // ponytail: regenerates every path per pose while over budget; track the
-        // emptied ids if animated files near the budget need it.
         let all = std::mem::take(&mut self.over_budget) && self.dynamic.contains(&true);
         let mut used = 0;
         for (i, def) in defs.iter().enumerate() {
-            let p = if all || self.dynamic[i] {
+            let matches_filter = uses_skin_filter.is_none_or(|f| def.uses_skin == f);
+            let p = if matches_filter && (all || self.dynamic[i]) {
                 within_budget(
                     def,
                     floats,

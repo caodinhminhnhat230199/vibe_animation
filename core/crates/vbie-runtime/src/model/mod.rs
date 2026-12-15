@@ -2,6 +2,7 @@
 //! into the artboard's `Slots`.
 
 pub(crate) mod artboard;
+pub(crate) mod constraints;
 pub(crate) mod paint;
 pub(crate) mod path;
 pub(crate) mod scene;

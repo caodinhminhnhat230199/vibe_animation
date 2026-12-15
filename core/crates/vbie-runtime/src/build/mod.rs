@@ -2,6 +2,7 @@
 //! (unknown parents, wrong types) are skipped: validation already reported them.
 
 mod anim;
+mod constraints;
 mod jpeg;
 mod scene;
 mod skin;
@@ -124,11 +125,14 @@ pub(crate) fn artboards(
                 node_ids: HashMap::new(),
                 raw_clips: Vec::new(),
                 raw_skins: Vec::new(),
+                raw_constraints: Vec::new(),
             };
             let roots = b.nodes_under(o, 0);
             b.add_clips(o, None);
             let clips = b.resolve_clips();
             let has_skins = b.resolve_skins();
+            let constraints = b.resolve_constraints();
+            let has_constraints = !constraints.is_empty();
             text::finalize_text_path_ids(&mut b.nodes, b.paths.len());
             let mut images: Vec<u32> = b
                 .nodes
@@ -150,6 +154,8 @@ pub(crate) fn artboards(
                 nodes: b.nodes,
                 paths: b.paths,
                 has_skins,
+                constraints,
+                has_constraints,
                 text_nodes: b.text_nodes,
                 text_runs: b.text_runs,
                 text_paths: b.text_paths,

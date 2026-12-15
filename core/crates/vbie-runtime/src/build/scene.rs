@@ -37,6 +37,8 @@ pub(crate) struct SceneBuilder<'a> {
     pub raw_clips: Vec<(Option<usize>, u32, FillRule)>,
     /// Unresolved `Skin` bindings on `PointsPath`s, resolved after the artboard tree is built.
     pub raw_skins: Vec<RawSkin<'a>>,
+    /// `(owner_node, constraint Object)` collected in file order within this artboard.
+    pub raw_constraints: Vec<(usize, &'a Object)>,
 }
 
 impl<'a> SceneBuilder<'a> {
@@ -114,6 +116,7 @@ impl<'a> SceneBuilder<'a> {
         };
         self.nodes.push(NodeDef {
             id: o.id(),
+            parent: None,
             transform,
             children,
             drawables,
@@ -121,8 +124,12 @@ impl<'a> SceneBuilder<'a> {
             clips: Vec::new(),
         });
         let idx = self.nodes.len() - 1;
+        for &c in &self.nodes[idx].children.clone() {
+            self.nodes[c].parent = Some(idx);
+        }
         self.node_ids.insert(o.id(), idx);
         self.add_clips(o, Some(idx));
+        self.add_constraints(o, idx);
         Some(idx)
     }
 
@@ -243,6 +250,7 @@ impl<'a> SceneBuilder<'a> {
             id: index as u32 + 1, // at most MAX_OBJECTS paths
             source,
             inputs,
+            uses_skin: false,
         });
         index
     }

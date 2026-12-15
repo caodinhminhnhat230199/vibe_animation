@@ -180,6 +180,7 @@ impl<'a> SceneBuilder<'a> {
                 *skin = Some(SkinDef { shape_node, bones });
             }
 
+            self.paths[raw.path_idx].uses_skin = true;
             let inputs = &mut self.paths[raw.path_idx].inputs;
             inputs.extend(extra_inputs);
             inputs.sort_unstable();
@@ -189,11 +190,13 @@ impl<'a> SceneBuilder<'a> {
         if has_skins {
             for i in 0..self.paths.len() {
                 if let PathSource::Effect { base, .. } = self.paths[i].source {
+                    let base_skin = self.paths[base].uses_skin;
                     let base_inputs = self.paths[base].inputs.clone();
-                    let inputs = &mut self.paths[i].inputs;
-                    inputs.extend(base_inputs);
-                    inputs.sort_unstable();
-                    inputs.dedup();
+                    let path_def = &mut self.paths[i];
+                    path_def.uses_skin = base_skin;
+                    path_def.inputs.extend(base_inputs);
+                    path_def.inputs.sort_unstable();
+                    path_def.inputs.dedup();
                 }
             }
         }

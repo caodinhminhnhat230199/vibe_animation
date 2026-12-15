@@ -1,12 +1,15 @@
 //! Pure geometry generators (shapes → `Path`) and path effects (trim, dash).
 
+mod constraints;
 mod dash;
 mod measure;
 mod shapes;
 mod skin;
 mod trim;
 
+pub(crate) use constraints::solve_constraints;
 pub(crate) use dash::dash;
+pub(crate) use measure::sample_point_and_tangent;
 pub(crate) use shapes::{PathVertex, ellipse, points_path, polygon, rect, star};
 pub(crate) use skin::{
     MAX_BONES_PER_SKIN, MAX_WEIGHTS_PER_VERTEX, deform_vertex, invert_mat2d_f64, mat2d_to_f64,
