@@ -6,8 +6,8 @@ import type { Planner } from '../src/planner.js';
 
 const servers: Server[] = [];
 
-async function base(planner?: Planner): Promise<string> {
-  const server = createGateway(planner);
+async function base(planner?: Planner, plannerTimeoutMs?: number): Promise<string> {
+  const server = createGateway(planner, { plannerTimeoutMs });
   servers.push(server);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
@@ -128,5 +128,66 @@ describe('agent gateway HTTP tool loop', () => {
     expect((await stream.next()).value).toMatchObject({ type: 'tool_result', callId: call.callId,
       result: { kind: 'png', base64Length: 1_100_000 } });
     expect((await stream.next()).value).toMatchObject({ type: 'done', steps: 1 });
+  });
+
+  it('rejects render proposals above the gateway image pixel budget', async () => {
+    const planner: Planner = {
+      describe: () => 'Render',
+      next: async (prompt, history) => history.length ? null :
+        ({ name: 'render_frame', args: { width: prompt === 'At limit' ? 1024 : 1025, height: 1024 } }),
+    };
+    const url = await base(planner);
+    const response = await post(`${url}/v1/agent/run`, { provider: 'mock', prompt: 'Render' });
+    const stream = events(response.body!)[Symbol.asyncIterator]();
+    expect((await stream.next()).value.type).toBe('plan');
+    expect((await stream.next()).value).toMatchObject({ type: 'error', code: 'imageBudget' });
+    expect((await stream.next()).done).toBe(true);
+    const boundary = await post(`${url}/v1/agent/run`, { provider: 'mock', prompt: 'At limit' });
+    const allowed = events(boundary.body!)[Symbol.asyncIterator]();
+    const plan = (await allowed.next()).value;
+    const call = (await allowed.next()).value;
+    expect(call).toMatchObject({ type: 'tool_call', args: { width: 1024, height: 1024 } });
+    expect((await post(`${url}/v1/agent/runs/${plan.runId}/results`, {
+      callId: call.callId, result: { kind: 'png', base64: 'AA==' },
+    })).status).toBe(204);
+    expect((await allowed.next()).value.type).toBe('tool_result');
+    expect((await allowed.next()).value.type).toBe('done');
+  });
+
+  it('releases all run slots when planners never resolve', async () => {
+    const planner: Planner = {
+      describe: () => 'Waiting',
+      next: async () => new Promise(() => {}),
+    };
+    const url = await base(planner, 30);
+    const responses = await Promise.all(Array.from({ length: 8 }, () =>
+      post(`${url}/v1/agent/run`, { provider: 'mock', prompt: 'Wait' })));
+    for (const response of responses) {
+      const stream = events(response.body!)[Symbol.asyncIterator]();
+      expect((await stream.next()).value.type).toBe('plan');
+      expect((await stream.next()).value).toMatchObject({ type: 'error', code: 'plannerTimeout' });
+    }
+    const ninth = await post(`${url}/v1/agent/run`, { provider: 'mock', prompt: 'Wait' });
+    expect(ninth.status).toBe(200);
+    await ninth.body?.cancel();
+  });
+
+  it('aborts a planner when the browser closes its stream', async () => {
+    let aborted = false;
+    const planner: Planner = {
+      describe: () => 'Waiting',
+      next: async (_prompt, _history, signal) => new Promise((resolve) => {
+        signal.addEventListener('abort', () => { aborted = true; resolve(null); }, { once: true });
+      }),
+    };
+    const url = await base(planner, 1000);
+    const response = await post(`${url}/v1/agent/run`, { provider: 'mock', prompt: 'Wait' });
+    const reader = response.body!.getReader();
+    expect(new TextDecoder().decode((await reader.read()).value)).toContain('"type":"plan"');
+    await reader.cancel();
+    for (let attempt = 0; attempt < 20 && !aborted; attempt++) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 10));
+    }
+    expect(aborted).toBe(true);
   });
 });

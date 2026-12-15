@@ -3,7 +3,7 @@ export interface ToolCall { name: string; args: Record<string, unknown> }
 export interface Exchange extends ToolCall { result: unknown }
 export interface Planner {
   describe(prompt: string): string;
-  next(prompt: string, history: readonly Exchange[]): Promise<ToolCall | null>;
+  next(prompt: string, history: readonly Exchange[], signal: AbortSignal): Promise<ToolCall | null>;
 }
 
 /** Small deterministic planner used by the HTTP loop tests; more patterns follow in P6b. */

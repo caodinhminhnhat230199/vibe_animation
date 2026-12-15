@@ -3,11 +3,14 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { BuiltInPlanner, type Exchange, type Planner } from './planner.js';
 
 const MAX_RUN_BODY = 64 * 1024;
-// 4M RGBA pixels can encode to roughly 16 MiB of PNG; base64 needs under 24 MiB.
-const MAX_RESULT_BODY = 24 * 1024 * 1024;
+// Agent render proposals are capped at 1M pixels: RGBA PNG + base64 fits under 8 MiB.
+const MAX_IMAGE_PIXELS = 1024 * 1024;
+const MAX_RESULT_BODY = 8 * 1024 * 1024;
+const MAX_RUN_RESULT_BYTES = 32 * 1024 * 1024;
 const MAX_RUNS = 8;
 const MAX_STEPS = 12;
 const RESULT_TIMEOUT_MS = 30_000;
+const PLANNER_TIMEOUT_MS = 10_000;
 const TOOLS = new Set([
   'get_document_summary', 'get_selection', 'query_nodes', 'get_animation', 'get_state_machines',
   'get_rig', 'render_frame', 'render_strip', 'apply_commands', 'create_shape', 'set_property',
@@ -18,6 +21,7 @@ interface Pending { callId: string; resolve: (value: unknown) => void; reject: (
 interface Run {
   id: string; response: ServerResponse; prompt: string; allowed: Set<string>;
   history: Exchange[]; pending?: Pending; cancelled: boolean; resultBytes: number;
+  controller: AbortController;
 }
 
 class HttpError extends Error {
@@ -75,12 +79,45 @@ function resultEvent(value: unknown): unknown {
   return value;
 }
 
-async function execute(run: Run, planner: Planner, runs: Map<string, Run>): Promise<void> {
+function imageAllowed(name: string, args: Record<string, unknown>): boolean {
+  if (name !== 'render_frame' && name !== 'render_strip') return true;
+  const { width, height } = args;
+  const count = name === 'render_strip' ? args.count : 1;
+  if (!Number.isInteger(width) || !Number.isInteger(height) || !Number.isInteger(count)
+    || (width as number) < 1 || (height as number) < 1 || (count as number) < 1
+    || (count as number) > 16) return false;
+  const totalWidth = (width as number) * (count as number) + (count as number) - 1;
+  return totalWidth <= 8192 && (height as number) <= 8192 &&
+    totalWidth * (height as number) <= MAX_IMAGE_PIXELS;
+}
+
+async function nextWithDeadline(run: Run, planner: Planner, timeoutMs: number) {
+  let timer: NodeJS.Timeout | undefined;
+  let onAbort: (() => void) | undefined;
+  try {
+    const deadline = new Promise<never>((_resolve, reject) => {
+      onAbort = () => reject(new Error('clientClosed'));
+      run.controller.signal.addEventListener('abort', onAbort, { once: true });
+      timer = setTimeout(() => {
+        reject(new Error('plannerTimeout'));
+        run.controller.abort();
+      }, timeoutMs);
+    });
+    return await Promise.race([
+      planner.next(run.prompt, run.history, run.controller.signal), deadline,
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+    if (onAbort) run.controller.signal.removeEventListener('abort', onAbort);
+  }
+}
+
+async function execute(run: Run, planner: Planner, runs: Map<string, Run>, plannerTimeoutMs: number): Promise<void> {
   try {
     event(run, { type: 'plan', runId: run.id, text: planner.describe(run.prompt) });
     for (let step = 0; step < MAX_STEPS; step++) {
       if (run.cancelled) return;
-      const proposal = await planner.next(run.prompt, run.history);
+      const proposal = await nextWithDeadline(run, planner, plannerTimeoutMs);
       if (run.cancelled) return;
       if (!proposal) {
         event(run, { type: 'done', runId: run.id, steps: run.history.length });
@@ -88,6 +125,10 @@ async function execute(run: Run, planner: Planner, runs: Map<string, Run>): Prom
       }
       if (!TOOLS.has(proposal.name) || !run.allowed.has(proposal.name)) {
         event(run, { type: 'error', runId: run.id, code: 'toolDenied' });
+        return;
+      }
+      if (!imageAllowed(proposal.name, proposal.args)) {
+        event(run, { type: 'error', runId: run.id, code: 'imageBudget' });
         return;
       }
       const callId = randomUUID();
@@ -109,9 +150,12 @@ async function execute(run: Run, planner: Planner, runs: Map<string, Run>): Prom
   }
 }
 
-export function createGateway(planner: Planner = new BuiltInPlanner()): Server {
+export function createGateway(
+  planner: Planner = new BuiltInPlanner(), options: { plannerTimeoutMs?: number } = {},
+): Server {
   const runs = new Map<string, Run>();
   let activeSlots = 0;
+  const plannerTimeoutMs = Math.min(PLANNER_TIMEOUT_MS, Math.max(1, options.plannerTimeoutMs ?? PLANNER_TIMEOUT_MS));
   const server = createServer(async (request, response) => {
     const origin = request.headers.origin;
     if (origin === (process.env.VBIE_AI_ORIGIN ?? 'http://localhost:5173')) {
@@ -137,18 +181,20 @@ export function createGateway(planner: Planner = new BuiltInPlanner()): Server {
           throw new HttpError(400, 'badRun');
         }
         const run: Run = { id: randomUUID(), response, prompt: input.prompt,
-          allowed: new Set(input.allowedTools ?? TOOLS), history: [], cancelled: false, resultBytes: 0 };
+          allowed: new Set(input.allowedTools ?? TOOLS), history: [], cancelled: false,
+          resultBytes: 0, controller: new AbortController() };
         created = run;
         runs.set(run.id, run);
         response.writeHead(200, { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store' });
         response.on('close', () => {
           if (!response.writableEnded) {
             run.cancelled = true;
+            run.controller.abort();
             run.pending?.reject(new Error('clientClosed'));
             runs.delete(run.id);
           }
         });
-        void execute(run, planner, runs).finally(() => { activeSlots--; });
+        void execute(run, planner, runs, plannerTimeoutMs).finally(() => { activeSlots--; });
         reserved = false;
         return;
       }
@@ -162,7 +208,7 @@ export function createGateway(planner: Planner = new BuiltInPlanner()): Server {
           if (error instanceof HttpError && error.status === 413) run.pending?.reject(new Error('resultTooLarge'));
           throw error;
         }
-        if (run.resultBytes + payload.bytes > MAX_RESULT_BODY) {
+        if (run.resultBytes + payload.bytes > MAX_RUN_RESULT_BYTES) {
           run.pending?.reject(new Error('resultBudgetExceeded'));
           throw new HttpError(413, 'resultBudgetExceeded');
         }
