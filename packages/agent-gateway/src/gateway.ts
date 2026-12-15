@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { BuiltInPlanner, type Exchange, type Planner } from './planner.js';
 import { ProviderPlanner, type ProviderName, type ToolDefinition } from './providers.js';
+import { CORE_TOOL_DEFINITIONS } from './core-tools.generated.js';
 
 const MAX_RUN_BODY = 64 * 1024;
 // Agent render proposals are capped at 1M pixels: RGBA PNG + base64 fits under 8 MiB.
@@ -12,11 +13,9 @@ const MAX_RUNS = 8;
 const MAX_STEPS = 12;
 const RESULT_TIMEOUT_MS = 30_000;
 const PLANNER_TIMEOUT_MS = 10_000;
-const TOOLS = new Set([
-  'get_document_summary', 'get_selection', 'query_nodes', 'get_animation', 'get_state_machines',
-  'get_rig', 'render_frame', 'render_strip', 'apply_commands', 'create_shape', 'set_property',
-  'add_keyframes', 'set_interpolation', 'create_state_machine', 'add_transition', 'validate', 'perf_report',
-]);
+const TOOLS = new Set<string>(CORE_TOOL_DEFINITIONS.map((tool) => tool.name));
+const CORE_TOOLS = new Map<string, ToolDefinition>(
+  CORE_TOOL_DEFINITIONS.map((tool) => [tool.name, tool]));
 
 interface Pending { callId: string; resolve: (value: unknown) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }
 interface Run {
@@ -76,7 +75,7 @@ function definitions(value: unknown, allowed: Set<string>): value is ToolDefinit
       || seen.has(item.name) || typeof item.description !== 'string'
       || !object(item.inputSchema) || item.inputSchema.type !== 'object') return false;
     seen.add(item.name);
-    return true;
+    return JSON.stringify(item) === JSON.stringify(CORE_TOOLS.get(item.name));
   });
 }
 
@@ -212,7 +211,8 @@ export function createGateway(
           }[input.provider];
           const [key, model] = config;
           if (!key || !model) throw new HttpError(503, 'providerNotConfigured');
-          runPlanner = new ProviderPlanner(input.provider, input.toolDefinitions,
+          runPlanner = new ProviderPlanner(input.provider,
+            [...allowed].flatMap((name) => CORE_TOOLS.get(name) ?? []),
             { key, model, fetcher: options.providerFetch });
         }
         const run: Run = { id: randomUUID(), response, prompt: input.prompt,

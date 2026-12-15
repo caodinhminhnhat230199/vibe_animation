@@ -12,6 +12,7 @@ step() { printf '\n==> %s\n' "$1"; }
 step "Rust: codegen is up to date"
 (cd core && cargo run -q -p vbie-codegen \
   && test -z "$(git status --porcelain -- crates/vbie-schema/src/generated.rs ../runtimes/web/src/generated ../runtimes/flutter/lib/src/generated)")
+scripts/export-agent-tools.sh --check
 
 step "Fixtures validate"
 (cd core && for f in ../fixtures/*.vbie.json ../fixtures/*.vbie; do cargo run -q -p vbie-cli -- validate "$f" >/dev/null || exit 1; done)
