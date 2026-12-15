@@ -92,9 +92,9 @@
 
 <script>
 const DATA = {
-  updated: "2026-12-15 — P4a Task 7 xong (bắt đầu Task 8)",
+  updated: "2026-12-15 — P4a (Text) hoàn tất 8/8 task (sẵn sàng chuyển sang P4b)",
   kpis: [
-    { v: "7/8", l: "task P4a xong" },
+    { v: "8/8", l: "task P4a xong" },
     { v: "675", l: "test Rust (14 thư mục golden)" },
     { v: "622", l: "test JS/TS (273 + 14 + 335)" },
     { v: "151", l: "test Flutter (144 plugin + 7 gallery)" }
@@ -109,7 +109,7 @@ const DATA = {
         { n: 5, t: "Fixture text.vbie.json, golden, conformance 3 nền tảng & đo kích thước WASM/FFI", s: "done", note: "Tạo fixtures/text.vbie.json chuẩn (1.2, tiếng Việt, wrap/clip, multi-run, animation), sinh golden text (112 bin/txt, 56 PNG), conformance Rust/Web/Flutter + test âm tính (overrides 36‰), CLI 1.0 từ chối 1.2, đo WASM 429 KB gz / FFI 1.77 MB; check-all xanh, review Approved." },
         { n: 6, t: "Editor core: addFont, addText, queries text/fonts, bounds/keyed & cầu nối WASM/TS", s: "done", note: "Cài đặt AddFont/AddText, queries fonts/text, hỗ trợ đầy đủ Text trong tree/bounds/hitTest/inRect/transform/setSize/props/keyed/addListener/delete + undo/redo và summary; review vòng 1 chỉ ra fallback Text width/height<=0 khi setSize, giới hạn base64 trước giải mã và thông báo Listener, đã sửa xong (96.42% coverage vbie-editor-core), check-all xanh và Approved." },
         { n: 7, t: "Editor UI: công cụ Text (T) & inspector TextSection (sửa run, import font, keyframe)", s: "done", note: "Thêm TextTool (T), đóng gói Roboto-Regular.ttf, TextSection (align/wrap/overflow/lineHeight/letterSpacing, sửa run/import .ttf/.otf, ◆ keyframe) và chặn bug blendMode trong DesignPanel; sửa xong review (DefaultFontLoader, unmount cleanup RunTextControl, bắt lỗi qua makeEdit), 335/335 test editor, check-all xanh, review Approved." },
-        { n: 8, t: "Walkthrough, iOS rebuild, ảnh chụp p4a-*, ADR-0008 (P4a) & docs", s: "doing" }
+        { n: 8, t: "Walkthrough, iOS rebuild, ảnh chụp p4a-*, ADR-0008 (P4a) & docs", s: "done", note: "Walkthrough editor tạo text tiếng Việt multi-run + keyframe (export .vbie format 1.2 hợp lệ qua vbie-cli), rebuild VbieFFI.xcframework, chụp 3 ảnh p4a-{editor-text,gallery-web,gallery-flutter}.png rõ nét, viết ADR-0008 (P4a), cập nhật HANDOFF/ROADMAP/AGENTS/ledger." }
       ] },
     { key: "P4b", title: "Bones & Skin", desc: "Phân cấp xương (Bone 600–699), gắn trọng số đỉnh (Skin / Weight), biến dạng path & mesh qua xương trong core, công cụ vẽ xương & gắn trọng số trong editor.",
       tasks: [] },
@@ -117,6 +117,7 @@ const DATA = {
       tasks: [] }
   ],
   log: [
+    { at: "12-15", m: "P4a Task 8 xong: walkthrough Text trong @vbie/editor (export .vbie format 1.2 chuẩn), rebuild iOS VbieFFI.xcframework, chụp 3 ảnh p4a-*, viết ADR-0008 (P4a), cập nhật docs & archive ledger. Hoàn tất P4a (8/8), chuẩn bị P4b." },
     { at: "12-15", m: "P4a Task 7 xong (0651bbb, 140d0ae): hoàn thành công cụ Text (T) & inspector TextSection trong @vbie/editor (335/335 test editor, vite build + check-all xanh); review độc lập Approved. Bắt đầu Task 8 (walkthrough, iOS, ADR-0008)." },
     { at: "12-15", m: "P4a Task 6 xong (1761d2c, c58e1a4): thêm AddFont/AddText, query fonts/text, đầy đủ ops Text trong vbie-editor-core (96.42% coverage), rebuild WASM & cầu nối TS (328/328 test editor); check-all xanh, review Approved. Bắt đầu Task 7." },
     { at: "12-15", m: "P4a Task 5 xong (a5da4f4): tạo fixtures/text.vbie.json + golden, conformance 3 nền tảng xanh (Web 273, Flutter 144), pre-P3 1.0 từ chối 1.2, đo WASM 1.28 MB raw / 429 KB gz & FFI 1.77 MB; review Approved." },
@@ -127,7 +128,11 @@ const DATA = {
     { at: "12-15", m: "Hoàn tất đóng gói P3 (archive ledger P3b/P3c, merge local feat/p3-interaction vào main ở 1bb9e0d) và mở branch feat/p4-text-rig." },
     { at: "12-15", m: "Viết xong Spec P4 (docs/superpowers/specs/2026-12-15-vbie-p4-design.md) và Plan P4a (docs/superpowers/plans/2026-12-15-vbie-p4a-text.md, 8 task). Bắt đầu Task 1." }
   ],
-  shots: [],
+  shots: [
+    { src: "img/p4a-editor-text.png", cap: "Editor (@vbie/editor): công cụ Text (T), 2 run \"Xin chào vbie 1.2!\", căn giữa + keyframe fontSize & color trong chế độ Animate." },
+    { src: "img/p4a-gallery-web.png", cap: "Web Gallery (@vbie/web): render text.vbie.json — tiếng Việt ngắt dòng, cắt khung tràn và animation đa run." },
+    { src: "img/p4a-gallery-flutter.png", cap: "Flutter Gallery trên iOS Simulator (Metal/Impeller): render text.vbie.json ~52 fps, khớp pixel với bản Web và Rust." }
+  ],
   decisions: [
     "Core Rust định hình văn bản bằng rustybuzz + ttf-parser (pure safe Rust) và phát nét glyph thành vbie_draw Path chuẩn: mọi nền tảng vẽ giống hệt 100%, không phụ thuộc font renderer của OS.",
     "Nhóm text (500–599) dùng format 1.2 KHÔNG skippable: file có Text tăng minRuntime lên 1.2 để runtime cũ từ chối sạch thay vì bỏ qua chữ.",
@@ -137,6 +142,7 @@ const DATA = {
   docs: [
     ["Spec P4 (Text & Rig)", "../superpowers/specs/2026-12-15-vbie-p4-design.md"],
     ["Plan P4a (Text)", "../superpowers/plans/2026-12-15-vbie-p4a-text.md"],
+    ["ADR-0008 (Text & Rig — P4a)", "../adr/0008-text-and-rig.md"],
     ["Kết quả P3", "2026-12-14-p3-results.html"],
     ["Bàn giao (HANDOFF)", "../HANDOFF.md"],
     ["Roadmap", "../ROADMAP.md"]

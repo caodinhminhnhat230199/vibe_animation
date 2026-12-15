@@ -2,7 +2,7 @@
 
 The single place that says **what vbie will become, in what order, what is done, and what "done" means for each step**. Any agent or human picking up the project starts here, after `RULES.md`.
 
-- **Status date:** 2026-12-14. The current work branch is `feat/p3-interaction`.
+- **Status date:** 2026-12-15. The current work branch is `feat/p4-text-rig` (branched from `main` after P3 merge `1bb9e0d`).
 - **Source of truth:** the architecture spec `docs/superpowers/specs/2026-11-30-vbie-architecture-design.html` (§3 feature scope, §7 editor phases, §8 AI agent, §9–11 platforms, §18 opening up, §19 roadmap, §20 risks). Phase designs live in `docs/superpowers/specs/`, plans in `docs/superpowers/plans/`, and decisions in `docs/adr/`.
 - **Open items list:** `docs/BACKLOG.md` (deferred fixes, limitations, manual checks), with priorities.
 - **Keeping it current:** when a phase or part finishes, update its row, its "Done when" check and the "Next" pointer here, in the same change as the phase's results page.
@@ -102,19 +102,26 @@ Still open from the P3 spec but out of P3 scope: 2D blend states, nested artboar
 
 ---
 
-## 4. Next: P4 (text and rig) or P6 (AI agent), per owner ⬜
+## 4. Next: P4b (Bones & Skin) → P4c (Constraints & IK) 🟡
+
+### P4a — text ✅
+- Format `1.2` non-skippable `text` group (`500–599`): `FontAsset`, `Text`, `TextRun`, `TextAlign`/`TextWrap`/`TextOverflow`, props `500–507` (`minRuntime: 1.2`, pre-P3 `1.0` CLI rejects with `UnsupportedVersion`).
+- Pure safe Rust text shaping & outline pipeline (`vbie-runtime/src/text/` via `rustybuzz = "=0.20.1"` + `ttf-parser = "=0.25.1"`), Y-down glyph emission via standard `DefinePath`/`UpdatePath`/`DrawPath`/`FreePath` opcodes, `TextCache` with `dynamic` invalidation, `[bw, bh]` clip overflow guard, `Listener` hit-testing, keyframe animation (`fontSize`, `color`, `lineHeight`, `letterSpacing`), and `set_text`/`get_text`/`text_runs`.
+- Cross-runtime `setText`/`getText` API across `vbie-ffi` (`vbie_set_text`/`vbie_get_text` + keep-alive), `vbie-wasm`, `@vbie/web`, `@vbie/react` (pre-load queue), and `vbie_flutter` (NativeInstance + VbieController pre-load queue + paused-view repaint).
+- `vbie-editor-core` (`AddFont`/`AddText`, `fonts`/`text` queries, `size::expand`, transforms, keyframes, summary) + `@vbie/editor` `Text (T)` tool (bundled Apache-2.0 `Roboto-Regular.ttf`) and `TextSection` inspector (multi-run edits, `.ttf`/`.otf` import, Animate ◆ key toggles).
+- Canonical `fixtures/text.vbie.json` conformance passes on Rust, Web, and Flutter (with `36‰` override in `fixtures/golden-img/overrides.json`); WASM release size measured (`1,278,829 B` raw / `429,060 B` `gzip -9`), `libvbie_ffi.dylib` `1,769,168 B`. Editor walkthrough, web gallery, and iOS Simulator gallery verified visually (`docs/progress/2026-12-15-p4-progress.html`, ADR-0008 `## P4a — Text`).
 
 ---
 
 ## 6. Later phases (detailed scope, so the next planner has a starting point)
 
-### P4 — text and rig ⬜
+### P4 — text and rig 🟡 (P4a ✅, P4b/P4c next)
 
-Registry ranges: text 500–599, rig 600–699 (reserved). The spec's interim decision: the **core lays out and shapes text and emits glyphs as paths** (DEFINE_PATH). That needs no text opcode and gives identical output on every platform, at the cost of binary size (font stack). Until P4, text is converted to paths at export.
+Registry ranges: text 500–599 (format `1.2`, non-skippable), rig 600–699 (reserved). P4a ships pure safe Rust text shaping (`rustybuzz` + `ttf-parser`) emitting glyphs as paths (`DEFINE_PATH`/`UPDATE_PATH`), documented in ADR-0008.
 
-| Part | Scope | Done when |
-|---|---|---|
-| P4a Text | embedded fonts (subset), static and runtime-settable text, alignment, wrapping, size/color/letter-spacing animation; shaping in core (choose a pure-Rust shaper, pin exactly); editor text tool and panel; text runs in draw lists as paths | the same text renders identically on all runtimes; designer can place and animate text; binary size impact measured and recorded |
+| Part | Scope | Done when | Status |
+|---|---|---|---|
+| P4a Text | embedded fonts (`FontAsset`), static and runtime-settable text (`setText`/`getText`), alignment, wrapping, clip overflow, size/color/spacing animation; pure-Rust shaping in core (`rustybuzz` + `ttf-parser`); editor text tool and `TextSection`; text runs in draw lists as paths | the same text renders identically on all runtimes; designer can place and animate text; binary size impact measured and recorded (`429 KB` gz WASM, `1.77 MB` dylib) | ✅ |
 | P4b Bones and skin | Bone hierarchy, skin binding with vertex weights, mesh deform; new opcode `VERTICES` (reserved since P1) in every replayer; editor bone tool, bind and weight painting (basic) | a character with bones animates identically on all runtimes |
 | P4c Constraints and IK | IK (2-bone and chain), follow path, distance, rotation, scale and transform constraints, evaluated in a fixed system order in core; editor constraint panel | constraint fixtures byte-identical across runtimes |
 
