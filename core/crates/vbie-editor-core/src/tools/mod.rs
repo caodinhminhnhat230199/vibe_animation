@@ -11,6 +11,10 @@ use crate::{EditError, Editor, Query};
 
 pub use schema::tool_definitions;
 
+/// Limits the memory that parsing a tool argument can duplicate. Hosts also cap raw request bytes.
+pub const MAX_TOOL_ARG_BYTES: usize = 1024 * 1024;
+const MAX_TOOL_ARG_DEPTH: usize = 64;
+
 /// A tool returns structured JSON or PNG bytes; hosts choose their own wire encoding.
 #[derive(Debug, PartialEq)]
 pub enum ToolResult {
@@ -20,6 +24,37 @@ pub enum ToolResult {
 
 fn args<T: DeserializeOwned>(value: &Json) -> Result<T, EditError> {
     serde_json::from_value(value.clone()).map_err(|error| EditError::BadQuery(error.to_string()))
+}
+
+fn bounded(value: &Json, depth: usize, remaining: &mut usize) -> Result<(), EditError> {
+    if depth > MAX_TOOL_ARG_DEPTH {
+        return Err(EditError::BadQuery("tool arguments are too deep".into()));
+    }
+    // Each Value and map entry has allocation overhead beyond its serialized bytes.
+    let charge = 32usize.saturating_add(match value {
+        Json::String(s) => s.len(),
+        _ => 0,
+    });
+    *remaining = remaining
+        .checked_sub(charge)
+        .ok_or_else(|| EditError::BadQuery("tool arguments exceed 1 MiB".into()))?;
+    match value {
+        Json::Array(items) => {
+            for item in items {
+                bounded(item, depth + 1, remaining)?;
+            }
+        }
+        Json::Object(entries) => {
+            for (key, item) in entries {
+                *remaining = remaining
+                    .checked_sub(key.len().saturating_add(32))
+                    .ok_or_else(|| EditError::BadQuery("tool arguments exceed 1 MiB".into()))?;
+                bounded(item, depth + 1, remaining)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
 }
 
 fn query(editor: &mut Editor, name: &str, value: &Json) -> Result<ToolResult, EditError> {
@@ -81,6 +116,8 @@ pub fn call_tool(
     value: &Json,
     selection: &[u32],
 ) -> Result<ToolResult, EditError> {
+    let mut remaining = MAX_TOOL_ARG_BYTES;
+    bounded(value, 0, &mut remaining)?;
     match name {
         "get_document_summary" => query(editor, "summary", value),
         "get_selection" => {

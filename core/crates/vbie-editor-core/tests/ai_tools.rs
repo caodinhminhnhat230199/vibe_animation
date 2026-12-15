@@ -50,6 +50,13 @@ fn read_and_check_tools_share_core_queries() {
             .iter()
             .all(|d| d["inputSchema"].is_object())
     );
+    assert_eq!(defs[3]["inputSchema"]["properties"]["id"]["minimum"], 0);
+    assert_eq!(
+        defs[3]["inputSchema"]["properties"]["id"]["maximum"],
+        u32::MAX
+    );
+    assert_eq!(defs[3]["inputSchema"]["required"], json!(["id"]));
+    assert_eq!(defs[3]["inputSchema"]["additionalProperties"], false);
 
     let mut editor = open("bounce");
     assert_eq!(
@@ -170,4 +177,45 @@ fn see_tools_return_png_and_reject_bad_arguments() {
             .code(),
         "badQuery"
     );
+}
+
+#[test]
+fn tool_arguments_are_bounded_before_cloning() {
+    let mut editor = Editor::new();
+    let oversized = json!({"nameContains": "x".repeat(1024 * 1024)});
+    assert_eq!(
+        call_tool(&mut editor, "query_nodes", &oversized, &[])
+            .unwrap_err()
+            .code(),
+        "badQuery"
+    );
+    let mut deep = json!(null);
+    for _ in 0..65 {
+        deep = json!([deep]);
+    }
+    assert_eq!(
+        call_tool(&mut editor, "get_animation", &deep, &[])
+            .unwrap_err()
+            .code(),
+        "badQuery"
+    );
+}
+
+#[test]
+fn validate_reports_an_invalid_draft_without_committing_it() {
+    let mut editor = open("bounce");
+    editor.begin().unwrap();
+    editor
+        .apply(
+            &vbie_editor_core::parse_commands(
+                r#"[{"op":"create","object":{"type":"Rect","parentId":2}}]"#,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+    let report = data(&mut editor, "validate", json!({}), &[]);
+    assert_eq!(report["valid"], false);
+    assert_eq!(report["issues"].as_array().unwrap().len(), 1);
+    editor.rollback().unwrap();
+    assert_eq!(data(&mut editor, "validate", json!({}), &[])["valid"], true);
 }
