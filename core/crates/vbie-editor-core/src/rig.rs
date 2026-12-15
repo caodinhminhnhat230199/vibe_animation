@@ -234,13 +234,14 @@ pub(crate) fn bind_skin(
     }
 
     let mut cmds = Vec::new();
-    for old_skin in kids(doc, path_id, &[types::SKIN]) {
-        cmds.push(Command::Delete { id: old_skin.id() });
-    }
     let vertices = kids(doc, path_id, &[types::VERTEX]);
-    for &v in &vertices {
-        for old_vw in kids(doc, v.id(), &[types::VERTEX_WEIGHT]) {
-            cmds.push(Command::Delete { id: old_vw.id() });
+    let vertex_set: HashSet<u32> = vertices.iter().map(|v| v.id()).collect();
+    for o in &doc.document().objects {
+        let is_old_skin = o.type_key == types::SKIN && o.parent_id() == Some(path_id);
+        let is_old_weight = o.type_key == types::VERTEX_WEIGHT
+            && o.parent_id().is_some_and(|p| vertex_set.contains(&p));
+        if is_old_skin || is_old_weight {
+            cmds.push(Command::Delete { id: o.id() });
         }
     }
 

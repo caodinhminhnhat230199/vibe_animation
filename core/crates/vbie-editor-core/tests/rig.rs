@@ -219,6 +219,60 @@ fn bind_skin_auto_weights_replaces_and_deforms_when_posed() {
     let tip = posed_rig["bones"][1]["tip"].as_array().unwrap();
     assert!((tip[0].as_f64().unwrap() - 100.0).abs() < 1e-3, "{tip:?}");
     assert!((tip[1].as_f64().unwrap() - 150.0).abs() < 1e-3, "{tip:?}");
+    // Posed SetSize via `keyed` measures posed boneLength cleanly.
+    apply(
+        &mut e,
+        json!([
+            {"op": "setKeyframe", "animationId": anim, "id": b2, "key": "boneLength", "time": 1, "value": 80},
+        ]),
+    );
+    let posed_bounds = query(
+        &mut e,
+        json!({"query": "bounds", "ids": [b2], "animation": anim, "time": 1.0}),
+    );
+    assert!((posed_bounds["obb"]["width"].as_f64().unwrap() - 80.0).abs() < 1e-3);
+    apply(
+        &mut e,
+        json!([{"op": "keyed", "animationId": anim, "time": 1.0, "commands": [{"op": "setSize", "ids": [b2], "width": 160}]}]),
+    );
+    let scaled_bounds = query(
+        &mut e,
+        json!({"query": "bounds", "ids": [b2], "animation": anim, "time": 1.0}),
+    );
+    assert!((scaled_bounds["obb"]["width"].as_f64().unwrap() - 160.0).abs() < 1e-3);
+    // Place `shape` behind `b1`/`b2` so posed hitTest selects `b2` on top, and misses unrotated bind segment.
+    apply(
+        &mut e,
+        json!([{"op": "place", "ids": [shape], "parentId": 1, "index": 0}]),
+    );
+    assert_eq!(
+        query(
+            &mut e,
+            json!({"query": "hitTest", "x": 100, "y": 175, "tolerance": 2, "animation": anim, "time": 1.0})
+        ),
+        json!([b2, b1])
+    );
+    assert_eq!(
+        query(
+            &mut e,
+            json!({"query": "hitTest", "x": 175, "y": 100, "tolerance": 0, "animation": anim, "time": 1.0})
+        ),
+        json!(null)
+    );
+    // BindSkin executed inside `keyed` captures Pose::BASE bind matrices, so vertex 2 keeps weight 1 on b2.
+    apply(
+        &mut e,
+        json!([{"op": "keyed", "animationId": anim, "time": 1.0, "commands": [{"op": "bindSkin", "pathId": path_id, "boneIds": [b1, b2]}]}]),
+    );
+    let rig_after_keyed_bind = query(
+        &mut e,
+        json!({"query": "rig", "animation": anim, "time": 1.0}),
+    );
+    assert_eq!(rig_after_keyed_bind["skins"][0]["boneIds"], json!([b1, b2]));
+    assert_eq!(
+        rig_after_keyed_bind["skins"][0]["vertices"][2]["weights"],
+        json!([{"boneId": b2, "weight": 1.0}])
+    );
     assert!(e.draw(Some(anim), 1.0).unwrap() > 0);
 }
 

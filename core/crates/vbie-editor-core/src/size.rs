@@ -8,7 +8,7 @@ use crate::transform::{Base, inverse, mul, roots};
 use crate::{EditDocument, EditError};
 use serde_json::json;
 use std::collections::HashSet;
-use vbie_runtime::NodeView;
+use vbie_runtime::{Instance, NodeView};
 use vbie_schema::{props, types};
 
 const PARAMETRIC: &[u16] = &[types::RECT, types::ELLIPSE, types::POLYGON, types::STAR];
@@ -24,6 +24,7 @@ pub(crate) fn expand(
     width: Option<f32>,
     height: Option<f32>,
     base: Base,
+    posed: Option<&Instance>,
 ) -> Result<Expansion, EditError> {
     for (key, v) in [("width", width), ("height", height)] {
         match v {
@@ -34,10 +35,10 @@ pub(crate) fn expand(
             _ => {}
         }
     }
-    roots(doc, ids)?; // only checks: every id is a Group, Shape, Image or Text
+    roots(doc, ids)?; // only checks: every id is a Group, Bone, Shape, Image or Text
     let set: HashSet<u32> = ids.iter().copied().collect();
     let single = (ids.len() == 1).then(|| ids[0]);
-    let m = match measure(doc, nodes, None, &set, single) {
+    let m = match measure(doc, nodes, posed, &set, single) {
         Some(m) if width.is_some() || height.is_some() => m,
         _ => return Ok(Expansion::default()),
     };

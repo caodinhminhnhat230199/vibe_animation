@@ -190,7 +190,8 @@ impl Editor {
             }
             return Ok(());
         }
-        let Some(x) = compound::expand(&self.doc, &nodes, cmd, &self.clip_source, &base)? else {
+        let Some(x) = compound::expand(&self.doc, &nodes, cmd, &self.clip_source, &base, posed)?
+        else {
             let r = resolve(&self.doc, cmd)?;
             records.extend(apply(&mut self.doc, r, created));
             return Ok(());

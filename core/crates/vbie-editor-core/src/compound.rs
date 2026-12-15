@@ -8,7 +8,7 @@ use crate::transform::Base;
 use crate::{EditDocument, EditError, clip, keyframe, keyframe_edit, sm_edit, sm_link, structure};
 use serde_json::{Map, Value as Json, json};
 use vbie_format::Value;
-use vbie_runtime::NodeView;
+use vbie_runtime::{Instance, NodeView};
 use vbie_schema::props;
 
 /// Commands to apply in order (compound ones expand in turn, against the live document),
@@ -27,6 +27,7 @@ pub(crate) fn expand(
     cmd: &Command,
     clip_source: &str,
     base: Base,
+    posed: Option<&Instance>,
 ) -> Result<Option<Expansion>, EditError> {
     Ok(Some(match cmd {
         Command::Create { object, index } if !object.children.is_empty() => {
@@ -107,7 +108,7 @@ pub(crate) fn expand(
             })?
         }
         Command::SetSize { ids, width, height } => {
-            crate::size::expand(doc, nodes, ids, *width, *height, base)?
+            crate::size::expand(doc, nodes, ids, *width, *height, base, posed)?
         }
         Command::AddAnimation {
             name,
