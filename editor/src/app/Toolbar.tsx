@@ -8,6 +8,7 @@ const button = (name: ToolName, icon: string, label: string, key: string): Butto
 const SHAPES = [button('select', '▸', 'Move', 'V'), button('rect', '▭', 'Rectangle', 'R'), button('ellipse', '◯', 'Ellipse', 'O')];
 const PEN = button('pen', '✒', 'Pen', 'P');
 const TEXT = button('text', 'T', 'Text', 'T');
+const BONE = button('bone', '🦴', 'Bone', 'B');
 const HAND = button('hand', '✋', 'Hand', 'H');
 
 function ToolButton({ ui, tool, b }: { ui: Store<UiState>; tool: ToolName; b: Button }) {
@@ -60,6 +61,7 @@ export function Toolbar({ ui, files, onMode, hasMachines = false, onPreview }: {
         </select>
         <ToolButton ui={ui} tool={tool} b={PEN} />
         <ToolButton ui={ui} tool={tool} b={TEXT} />
+        <ToolButton ui={ui} tool={tool} b={BONE} />
         <ToolButton ui={ui} tool={tool} b={HAND} />
         <ModeSwitch ui={ui} onMode={onMode} />
       </div>

@@ -6,13 +6,14 @@ import { pointerKinds } from '../app/preview';
 import { pruneSelection } from '../app/selection';
 import { allowedInPreview, allowedWhileDragging, keepsPlaying, shortcut, type Action } from '../app/shortcuts';
 import type { EditorCore } from '../core/editor-core';
-import type { ArtboardInfo, PointerKind, Pt2 } from '../core/types';
+import type { ArtboardInfo, BoneInfo, PointerKind, Pt2 } from '../core/types';
 import type { Store } from '../store/store';
 import type { UiState } from '../store/ui';
 import { HandTool } from '../tools/hand';
 import type { PointerIn, Tool } from '../tools/tool';
 import { toArtboard, wheel, zoom100, zoomToRect } from './camera';
 import { watchDpr } from './dpr';
+import { drawBones } from './overlay';
 import { renderFrame } from './render';
 
 /** Decodes at once (ADR-0005); a damaged list draws what decoded before the error. */
@@ -67,6 +68,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
     let docDirty = true;
     let cmds: Command[] = [];
     let artboard: ArtboardInfo | null = null;
+    let bones: BoneInfo[] = [];
     // Zoom to fit on mount and after every open, unless a camera is set first (a restored editor view).
     let fitPending = true;
     let generation = core.generation;
@@ -98,6 +100,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
         docDirty = false;
         cmds = decodeNow(core.drawList());
         artboard = core.artboard();
+        bones = typeof core.rig === 'function' ? core.rig().bones : [];
       }
       if (fitPending) {
         fitPending = false;
@@ -106,7 +109,12 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
       const camera = ui.get().camera;
       renderFrame(ctx, {
         width: view.w, height: view.h, dpr: view.dpr, camera, artboard, cmds, replayer,
-        overlay: previewRef.current ? undefined : (c) => toolRef.current?.overlay?.(c, camera),
+        overlay: previewRef.current
+          ? undefined
+          : (c) => {
+              drawBones(c, bones, ui.get().selection, camera);
+              toolRef.current?.overlay?.(c, camera);
+            },
       });
     };
 

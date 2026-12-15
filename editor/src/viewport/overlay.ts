@@ -1,4 +1,4 @@
-import type { Pt2, Rect } from '../core/types';
+import type { BoneInfo, Pt2, Rect } from '../core/types';
 import type { Camera } from '../store/ui';
 import { handlePoints, type Box } from '../tools/handles';
 import type { Guide } from '../tools/snap';
@@ -106,4 +106,62 @@ export function drawGuides(ctx: CanvasRenderingContext2D, guides: Guide[], camer
     ctx.lineTo(v ? c : b[0], v ? b[1] : c);
   }
   ctx.stroke();
+}
+
+/** Single bone tapered diamond + joint circles, screen space. */
+export function drawBoneShape(
+  ctx: CanvasRenderingContext2D,
+  [ax, ay]: Pt2,
+  [bx, by]: Pt2,
+  selected: boolean,
+  dashed = false,
+): void {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len = Math.hypot(dx, dy);
+  ctx.save();
+  ctx.lineWidth = selected ? 1.75 : 1.25;
+  ctx.strokeStyle = selected ? ACCENT : '#cbd5e1';
+  ctx.fillStyle = selected ? 'rgba(13, 153, 255, 0.35)' : 'rgba(203, 213, 225, 0.22)';
+  if (dashed) ctx.setLineDash([4, 3]);
+  if (len > 2) {
+    const ux = dx / len;
+    const uy = dy / len;
+    const w = Math.min(6, Math.max(3, len * 0.12));
+    const kx = ax + ux * Math.min(len * 0.2, 14);
+    const ky = ay + uy * Math.min(len * 0.2, 14);
+    const nx = -uy * w;
+    const ny = ux * w;
+    ctx.beginPath();
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(kx + nx, ky + ny);
+    ctx.lineTo(bx, by);
+    ctx.lineTo(kx - nx, ky - ny);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#ffffff';
+  for (const [jx, jy, r] of [[ax, ay, 3.5], [bx, by, 2.5]] as const) {
+    ctx.beginPath();
+    ctx.arc(jx, jy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Skeleton overlay rendered on top of the artboard in Design and Animate modes. */
+export function drawBones(
+  ctx: CanvasRenderingContext2D,
+  bones: readonly BoneInfo[],
+  selection: readonly number[],
+  camera: Camera,
+): void {
+  if (bones.length === 0) return;
+  const sel = new Set(selection);
+  for (const b of bones) {
+    drawBoneShape(ctx, toScreen(camera, b.start), toScreen(camera, b.tip), sel.has(b.id));
+  }
 }

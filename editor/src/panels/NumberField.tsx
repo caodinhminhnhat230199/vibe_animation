@@ -14,8 +14,8 @@ interface Scrub { pointer: number; x0: number; start: number; mixed: boolean; la
  * (`step` per px, ×10 with ⇧) as previews, committed on release; pointer-cancel, a lost button, window blur or Esc
  * calls `onCancel`. A value equal to the current one is not committed (no no-op undo step).
  */
-export function NumberField({ label, value, onChange, onCancel, step = 1, min = -Infinity, max = Infinity, suffix = '' }: {
-  label: string; value: number | null; onChange: OnChange; onCancel(): void;
+export function NumberField({ label, ariaLabel, value, onChange, onCancel, step = 1, min = -Infinity, max = Infinity, suffix = '' }: {
+  label: string; ariaLabel?: string; value: number | null; onChange: OnChange; onCancel(): void;
   step?: number; min?: number; max?: number; suffix?: string;
 }) {
   const [draft, setDraft] = useState<string | null>(null); // null: show the value
@@ -109,7 +109,7 @@ export function NumberField({ label, value, onChange, onCancel, step = 1, min = 
         {label}
       </span>
       <input
-        aria-label={label}
+        aria-label={ariaLabel ?? label}
         placeholder={value === null ? 'Mixed' : undefined}
         value={draft ?? (value === null ? '' : fmt(value) + suffix)}
         onChange={(e) => (latch(), setDraft(e.target.value))}

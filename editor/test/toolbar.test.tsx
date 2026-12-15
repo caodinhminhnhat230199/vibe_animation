@@ -36,6 +36,8 @@ describe('Toolbar', () => {
     expect(ui.get().tool).toBe('pen');
     fireEvent.click(screen.getByRole('button', { name: 'Text (T)' }));
     expect(ui.get().tool).toBe('text');
+    fireEvent.click(screen.getByRole('button', { name: 'Bone (B)' }));
+    expect(ui.get().tool).toBe('bone');
   });
 
   it('mode_buttons', () => {

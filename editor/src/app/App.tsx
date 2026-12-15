@@ -12,6 +12,7 @@ import { SmInspector } from '../panels/SmInspector';
 import { useStore, type Store } from '../store/store';
 import type { Mode, ToolName, UiState } from '../store/ui';
 import { SelectTool } from '../tools/select';
+import { BoneTool } from '../tools/bone';
 import { PenTool } from '../tools/pen';
 import { ShapeTool } from '../tools/shape';
 import { TextTool } from '../tools/text';
@@ -120,6 +121,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
     star: new ShapeTool(core, ui, 'star'),
     pen: new PenTool(core, ui),
     text: new TextTool(core, ui),
+    bone: new BoneTool(core, ui),
   }), [core, ui]);
   const vertex = useMemo(() => new VertexTool(core, ui), [core, ui]);
   // Every UI document change outside the canvas tools goes through `edit` (it closes a pen session first).
@@ -241,7 +243,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
     return {
       undo: history(() => core.undo()), redo: history(() => core.redo()), ...files,
       toolRect: () => ui.set({ tool: 'rect' }), toolEllipse: () => ui.set({ tool: 'ellipse' }),
-      toolPen: () => ui.set({ tool: 'pen' }), toolText: () => ui.set({ tool: 'text' }),
+      toolPen: () => ui.set({ tool: 'pen' }), toolText: () => ui.set({ tool: 'text' }), toolBone: () => ui.set({ tool: 'bone' }),
       ...structuralActions(core, ui, edit),
       ...playbackActions(ui, selected),
     };

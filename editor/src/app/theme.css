@@ -218,3 +218,13 @@ button.chevron.closed::before { content: '▸'; }
 .sm-live-row .field { flex: 1; }
 .sm-log { display: flex; flex-direction: column; gap: 2px; max-height: 76px; overflow: auto; font-size: 10px; color: var(--text-dim); }
 .sm-log-item { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rig-section { gap: 6px; }
+.rig-actions { display: flex; gap: 4px; }
+.rig-bones { display: flex; flex-direction: column; gap: 4px; }
+.rig-bone-pick { display: flex; align-items: center; gap: 6px; color: var(--text); cursor: pointer; }
+.rig-bone-pick input { width: auto; margin: 0; }
+.rig-weights { display: flex; flex-direction: column; gap: 6px; }
+.rig-vertex { display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-canvas); }
+.rig-vertex-title { color: var(--text-dim); font-weight: 600; }
+.rig-vertex-fields { display: flex; flex-direction: column; gap: 4px; }
+.rig-vertex-fields > .field > span { width: 76px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
