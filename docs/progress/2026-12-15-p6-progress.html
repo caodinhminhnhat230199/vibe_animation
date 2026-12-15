@@ -101,7 +101,7 @@ const DATA = {
     { key: "P6a + P6d", title: "Tool Layer Rust, WASM Bridge & MCP Server", desc: "Lớp tool dùng chung trong vbie-editor-core (17 tool Read/See/Edit/Check), bridge WASM/TS và MCP JSON-RPC 2.0 qua stdio trong vbie-cli.",
       tasks: [
         { n: 1, t: "Mở nhánh feat/p6-ai-agent, viết Spec/Plan & thêm queryNodes, validate, perfReport, summary SM/events, render_strip", s: "done", note: "Hoàn tất queryNodes, validate, perfReport (cap decode 16 MiB), summary SM/events và render_strip; TDD, check-all xanh, review Approved." },
-        { n: 2, t: "Lớp tool Rust thống nhất (vbie-editor-core::tools) + bridge WASM & EditorCore TS", s: "todo", note: "" },
+        { n: 2, t: "Lớp tool Rust thống nhất (vbie-editor-core::tools) + bridge WASM & EditorCore TS", s: "doing", note: "Đợt 1: 10 tool Read/See/Check và test; đợt 2: 7 tool Edit cùng bridge WASM/TS. Mỗi đợt review riêng." },
         { n: 5, t: "MCP server (`vbie mcp` trong vbie-cli) qua stdio JSON-RPC 2.0", s: "todo", note: "" }
       ] },
     { key: "P6b + P6c + P6e", title: "Gateway, Chat Panel, Eval & Đóng gói P6", desc: "Agent gateway tách API key (Anthropic/OpenAI/Gemini + mock offline planner), AgentPanel trong editor với Accept/Reject, benchmark 16 prompt (> 50%), ADR-0009 và merge local.",

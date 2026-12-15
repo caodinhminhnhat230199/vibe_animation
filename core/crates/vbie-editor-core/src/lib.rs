@@ -38,6 +38,7 @@ mod svg;
 mod svg_bake;
 mod svg_paint;
 mod text;
+pub mod tools;
 mod transform;
 mod value;
 

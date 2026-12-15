@@ -1,0 +1,142 @@
+//! Shared agent tool execution. Each operation delegates to the validated Editor API.
+
+mod schema;
+
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use serde_json::{Value as Json, json};
+use std::collections::HashSet;
+
+use crate::{EditError, Editor, Query};
+
+pub use schema::tool_definitions;
+
+/// A tool returns structured JSON or PNG bytes; hosts choose their own wire encoding.
+#[derive(Debug, PartialEq)]
+pub enum ToolResult {
+    Json(Json),
+    Png(Vec<u8>),
+}
+
+fn args<T: DeserializeOwned>(value: &Json) -> Result<T, EditError> {
+    serde_json::from_value(value.clone()).map_err(|error| EditError::BadQuery(error.to_string()))
+}
+
+fn query(editor: &mut Editor, name: &str, value: &Json) -> Result<ToolResult, EditError> {
+    let mut object = value
+        .as_object()
+        .cloned()
+        .ok_or_else(|| EditError::BadQuery("tool arguments must be an object".into()))?;
+    if object.contains_key("query") {
+        return Err(EditError::BadQuery("query is not a tool argument".into()));
+    }
+    object.insert("query".into(), json!(name));
+    let parsed: Query = args(&Json::Object(object))?;
+    editor.query(&parsed).map(ToolResult::Json)
+}
+
+fn empty(value: &Json) -> Result<(), EditError> {
+    if value.as_object().is_some_and(serde_json::Map::is_empty) {
+        Ok(())
+    } else {
+        Err(EditError::BadQuery(
+            "tool expects an empty argument object".into(),
+        ))
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct IdArg {
+    id: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FrameArgs {
+    animation: Option<u32>,
+    #[serde(default)]
+    time: f32,
+    width: u32,
+    height: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StripArgs {
+    animation: Option<u32>,
+    #[serde(default)]
+    from: f32,
+    #[serde(default)]
+    to: f32,
+    count: u32,
+    width: u32,
+    height: u32,
+}
+
+/// Executes one named tool against an Editor. `selection` is supplied by the host UI/MCP session.
+pub fn call_tool(
+    editor: &mut Editor,
+    name: &str,
+    value: &Json,
+    selection: &[u32],
+) -> Result<ToolResult, EditError> {
+    match name {
+        "get_document_summary" => query(editor, "summary", value),
+        "get_selection" => {
+            empty(value)?;
+            if selection.len() > 1024 {
+                return Err(EditError::BadQuery("selection exceeds 1024 IDs".into()));
+            }
+            let valid: HashSet<u32> = editor
+                .document()
+                .objects
+                .iter()
+                .map(|object| object.id())
+                .collect();
+            let selected: Vec<u32> = selection
+                .iter()
+                .copied()
+                .filter(|id| valid.contains(id))
+                .collect();
+            Ok(ToolResult::Json(json!({"ids": selected})))
+        }
+        "query_nodes" => query(editor, "queryNodes", value),
+        "get_animation" => {
+            let id = args::<IdArg>(value)?.id;
+            let ToolResult::Json(list) = query(editor, "animations", &json!({}))? else {
+                return Err(EditError::BadQuery("animations query was not JSON".into()));
+            };
+            let item = list
+                .as_array()
+                .and_then(|items| items.iter().find(|item| item["id"] == id));
+            item.cloned()
+                .map(ToolResult::Json)
+                .ok_or(EditError::NotAnimation(id))
+        }
+        "get_state_machines" => query(editor, "stateMachines", value),
+        "get_rig" => query(editor, "rig", value),
+        "render_frame" => {
+            let input: FrameArgs = args(value)?;
+            editor
+                .render_frame(input.animation, input.time, input.width, input.height)
+                .map(ToolResult::Png)
+        }
+        "render_strip" => {
+            let input: StripArgs = args(value)?;
+            editor
+                .render_strip(
+                    input.animation,
+                    input.from,
+                    input.to,
+                    input.count,
+                    input.width,
+                    input.height,
+                )
+                .map(ToolResult::Png)
+        }
+        "validate" => query(editor, "validate", value),
+        "perf_report" => query(editor, "perfReport", value),
+        _ => Err(EditError::BadQuery(format!("unknown tool {name}"))),
+    }
+}
