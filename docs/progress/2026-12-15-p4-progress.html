@@ -92,10 +92,10 @@
 
 <script>
 const DATA = {
-  updated: "2026-12-15 — P4b Task 1 xong (bắt đầu Task 2: Bone + LBS skinning)",
+  updated: "2026-12-15 — P4b Task 2 xong (bắt đầu Task 3: fixture rig-skin & conformance)",
   kpis: [
-    { v: "9/14", l: "task P4a+P4b xong" },
-    { v: "681", l: "test Rust (14 thư mục golden)" },
+    { v: "10/14", l: "task P4a+P4b xong" },
+    { v: "688", l: "test Rust (14 thư mục golden)" },
     { v: "623", l: "test JS/TS (274 + 14 + 335)" },
     { v: "152", l: "test Flutter (145 plugin + 7 gallery)" }
   ],
@@ -114,8 +114,8 @@ const DATA = {
     { key: "P4b", title: "Bones & Skin", desc: "Phân cấp xương (Bone 600–699, format 1.3 không skippable), gắn trọng số đỉnh (Skin / SkinBone / VertexWeight), biến dạng path & tiếp tuyến cubic bằng LBS thuần Rust, công cụ Bone (B) & RigSection trong editor.",
       tasks: [
         { n: 1, t: "Registry 1.3 (600–699) + codegen + kiểm tra version vbie-format", s: "done", note: "Mở nhóm rig [600, 699] không skippable (since 1.3), thêm Bone/Skin/SkinBone/VertexWeight + props 600–608 (boneLength tránh trùng tên DashSegment.length), sinh lại schema Rust/TS/Dart, test JSON/binary 1.3 & từ chối 1.4; check-all xanh, review Approved." },
-        { n: 2, t: "Core runtime: phân cấp Bone & Linear Blend Skinning (geom/skin.rs)", s: "doing" },
-        { n: 3, t: "Fixture rig-skin.vbie.json, golden & conformance 3 nền tảng", s: "todo" },
+        { n: 2, t: "Core runtime: phân cấp Bone & Linear Blend Skinning (geom/skin.rs)", s: "done", note: "Cài đặt NodeKind::Bone, build/skin.rs 2-pass (inv(B_bind)*S_bind), LBS thuần Rust an toàn f64->f32 (geom/skin.rs, tối đa 64 xương/skin & 4 trọng số/đỉnh), dirty tracking + PathCache/hit-test; review yêu cầu tăng cường test animation weight, ancestor Shape, giới hạn 64/4 & StateMachine, đã bổ sung xong đạt 98.05% coverage vbie-runtime, check-all xanh và Approved." },
+        { n: 3, t: "Fixture rig-skin.vbie.json, golden & conformance 3 nền tảng", s: "doing" },
         { n: 4, t: "Editor core: AddBone, BindSkin, SetVertexWeights, query rig & cầu nối WASM/TS", s: "todo" },
         { n: 5, t: "Editor UI: công cụ Bone (B), vẽ xương trên canvas & RigSection", s: "todo" },
         { n: 6, t: "Walkthrough, iOS rebuild, ảnh chụp p4b-*, ADR-0008 (P4b) & docs", s: "todo" }
@@ -124,6 +124,7 @@ const DATA = {
       tasks: [] }
   ],
   log: [
+    { at: "12-15", m: "P4b Task 2 xong (cdd0d1e, 5f8117c, 7179276): hoàn thiện Bone hierarchy + LBS skinning trong vbie-runtime (98.05% coverage, check-all xanh); sửa xong các test theo góp ý review và đạt Approved. Bắt đầu Task 3." },
     { at: "12-15", m: "P4b Task 1 xong (2db3b35): hoàn thành format 1.3 (nhóm rig 600–699, Bone/Skin/SkinBone/VertexWeight), codegen Rust/TS/Dart, test round-trip 1.3 & check-all xanh; review Approved. Bắt đầu Task 2." },
     { at: "12-15", m: "Mở phase P4b — Bones & Skin (6 task): format 1.3 nhóm rig 600–699, Bone + LBS skinning trong core, fixture rig-skin, công cụ Bone (B) & RigSection. Bắt đầu Task 1." },
     { at: "12-15", m: "P4a Task 8 xong (41b6f44, 178f172): walkthrough Text trong @vbie/editor (export .vbie format 1.2 chuẩn), rebuild iOS VbieFFI.xcframework, chụp 3 ảnh p4a-*, viết ADR-0008 (P4a), cập nhật docs & archive ledger. Hoàn tất P4a (8/8)." },
