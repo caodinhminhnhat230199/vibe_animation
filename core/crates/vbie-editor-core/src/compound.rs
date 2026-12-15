@@ -88,6 +88,12 @@ pub(crate) fn expand(
         Command::SetVertexWeights { vertex_id, weights } => {
             crate::rig::set_vertex_weights(doc, *vertex_id, weights)?
         }
+        Command::AddConstraint {
+            parent_id,
+            target_id,
+            kind,
+            strength,
+        } => crate::constraints::add_constraint(doc, *parent_id, *target_id, *kind, *strength)?,
         Command::Place {
             ids,
             parent_id,

@@ -77,10 +77,12 @@ pub(crate) fn resolve(doc: &EditDocument, cmd: &Command) -> Result<Resolved, Edi
         Command::Set { id, key, value } => {
             let (td, def) = target(doc, *id, key)?;
             check_writable(td, def)?;
+            let parsed = parse_value(def, value)?;
+            crate::constraints::validate_set(doc, *id, td, def, &parsed)?;
             Ok(Resolved::Put {
                 id: *id,
                 key: def.key,
-                value: Some(parse_value(def, value)?),
+                value: Some(parsed),
             })
         }
         Command::Unset { id, key } => {
@@ -120,6 +122,7 @@ pub(crate) fn resolve(doc: &EditDocument, cmd: &Command) -> Result<Resolved, Edi
         | Command::AddBone { .. }
         | Command::BindSkin { .. }
         | Command::SetVertexWeights { .. }
+        | Command::AddConstraint { .. }
         | Command::Place { .. }
         | Command::Group { .. }
         | Command::Ungroup { .. }

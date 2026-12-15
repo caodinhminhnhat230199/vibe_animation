@@ -8,6 +8,14 @@ export interface NewObject { type: string | number; id?: number; parentId?: numb
 export interface VertexIn { x: number; y: number; inX?: number; inY?: number; outX?: number; outY?: number }
 /** A Bone weight entry for a `Vertex` (finite non-negative weight). */
 export interface WeightIn { boneId: number; weight: number }
+export type DistanceMode = 'limit' | 'min' | 'max';
+export type ConstraintKind =
+  | { type: 'ik'; chainCount?: number; invertDirection?: boolean }
+  | { type: 'transform'; copyX?: boolean; copyY?: boolean; copyRotation?: boolean; copyScale?: boolean }
+  | { type: 'rotation'; offsetAngle?: number }
+  | { type: 'scale'; copyX?: boolean; copyY?: boolean }
+  | { type: 'distance'; distance?: number; distanceMode?: DistanceMode }
+  | { type: 'followPath'; pathOffset?: number; orient?: boolean; offsetAngle?: number };
 export type StateKind = 'entry' | 'any' | 'exit' | 'animation' | 'blend1D';
 export type InputType = 'bool' | 'number' | 'trigger';
 export type ConditionOp = 'equal' | 'notEqual' | 'less' | 'lessOrEqual' | 'greater' | 'greaterOrEqual';
@@ -55,6 +63,7 @@ export type Command =
   | { op: 'addBone'; parentId: number; x: number; y: number; boneLength?: number; rotation?: number; name?: string; index?: number }
   | { op: 'bindSkin'; pathId: number; boneIds: number[] }
   | { op: 'setVertexWeights'; vertexId: number; weights: WeightIn[] }
+  | { op: 'addConstraint'; parentId: number; targetId: number; kind: ConstraintKind; strength?: number }
   | { op: 'place'; ids: number[]; parentId: number; index?: number }
   | { op: 'group'; ids: number[] }
   | { op: 'ungroup'; ids: number[] }
@@ -133,7 +142,14 @@ export interface BoneInfo {
 export interface SkinWeightInfo { boneId: number; weight: number }
 export interface SkinVertexInfo { id: number; weights: SkinWeightInfo[] }
 export interface SkinInfo { id: number; pathId: number; shapeId: number; boneIds: number[]; vertices: SkinVertexInfo[] }
-export interface RigInfo { bones: BoneInfo[]; skins: SkinInfo[] }
+export type ConstraintInfo =
+  | { id: number; parentId: number; type: 'ik'; targetId: number; strength: number; parentPos: Pt2; targetPos: Pt2; chainCount: number; invertDirection: boolean }
+  | { id: number; parentId: number; type: 'transform'; targetId: number; strength: number; parentPos: Pt2; targetPos: Pt2; copyX: boolean; copyY: boolean; copyRotation: boolean; copyScale: boolean }
+  | { id: number; parentId: number; type: 'rotation'; targetId: number; strength: number; parentPos: Pt2; targetPos: Pt2; offsetAngle: number }
+  | { id: number; parentId: number; type: 'scale'; targetId: number; strength: number; parentPos: Pt2; targetPos: Pt2; copyX: boolean; copyY: boolean }
+  | { id: number; parentId: number; type: 'distance'; targetId: number; strength: number; parentPos: Pt2; targetPos: Pt2; distance: number; distanceMode: DistanceMode }
+  | { id: number; parentId: number; type: 'followPath'; targetId: number; strength: number; parentPos: Pt2; targetPos: Pt2; pathOffset: number; orient: boolean; offsetAngle: number };
+export interface RigInfo { bones: BoneInfo[]; skins: SkinInfo[]; constraints: ConstraintInfo[] }
 export interface TreeNode { id: number; type: string; name: string; mask?: 'alpha' | 'luminance'; children: TreeNode[] }
 export interface ArtboardInfo { id: number; name: string; width: number; height: number }
 export interface PropInfo { value: JsonValue | null; mixed: boolean; animated: boolean }

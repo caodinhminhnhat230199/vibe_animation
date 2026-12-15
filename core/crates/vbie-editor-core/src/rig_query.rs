@@ -4,15 +4,86 @@ use std::collections::HashMap;
 
 use serde_json::{Value as Json, json};
 use vbie_draw::Mat2D;
-use vbie_format::Object;
+use vbie_format::{Object, Value};
 use vbie_runtime::{Instance, NodeView};
-use vbie_schema::{props, types};
+use vbie_schema::{DefaultValue, DistanceMode, prop_def, props, types};
 
 use crate::EditDocument;
+use crate::constraints::is_constraint;
 use crate::doc::float_or_default as float;
 use crate::props::posed_json;
 use crate::query::{MAX_DEPTH, first_artboard, value_json};
 use crate::rig::{in_first_artboard, map_point};
+
+fn bool_or_default(o: &Object, key: u16) -> bool {
+    match o.get(key) {
+        Some(Value::Bool(v)) => *v,
+        _ => prop_def(key).is_some_and(|d| matches!(d.default, DefaultValue::Bool(true))),
+    }
+}
+
+fn distance_mode_str(o: &Object) -> &'static str {
+    match DistanceMode::from_u32(o.uint(props::DISTANCE_MODE)) {
+        Some(DistanceMode::Min) => "min",
+        Some(DistanceMode::Max) => "max",
+        Some(DistanceMode::Limit) | None => "limit",
+    }
+}
+
+fn constraint_json(
+    c: &Object,
+    parent_pos: [f64; 2],
+    target_id: u32,
+    target_pos: [f64; 2],
+    inst: Option<&Instance>,
+) -> Option<Json> {
+    let id = c.id();
+    let parent_id = c.parent_id()?;
+    let strength = posed_float(c, props::STRENGTH, inst).clamp(0.0, 1.0);
+    let pp = [parent_pos[0] as f32, parent_pos[1] as f32];
+    let tp = [target_pos[0] as f32, target_pos[1] as f32];
+    Some(match c.type_key {
+        types::IKCONSTRAINT => json!({
+            "id": id, "parentId": parent_id, "type": "ik", "targetId": target_id,
+            "strength": strength, "parentPos": pp, "targetPos": tp,
+            "chainCount": c.uint(props::CHAIN_COUNT).clamp(1, 16),
+            "invertDirection": bool_or_default(c, props::INVERT_DIRECTION),
+        }),
+        types::TRANSFORM_CONSTRAINT => json!({
+            "id": id, "parentId": parent_id, "type": "transform", "targetId": target_id,
+            "strength": strength, "parentPos": pp, "targetPos": tp,
+            "copyX": bool_or_default(c, props::COPY_X),
+            "copyY": bool_or_default(c, props::COPY_Y),
+            "copyRotation": bool_or_default(c, props::COPY_ROTATION),
+            "copyScale": bool_or_default(c, props::COPY_SCALE),
+        }),
+        types::ROTATION_CONSTRAINT => json!({
+            "id": id, "parentId": parent_id, "type": "rotation", "targetId": target_id,
+            "strength": strength, "parentPos": pp, "targetPos": tp,
+            "offsetAngle": posed_float(c, props::OFFSET_ANGLE, inst),
+        }),
+        types::SCALE_CONSTRAINT => json!({
+            "id": id, "parentId": parent_id, "type": "scale", "targetId": target_id,
+            "strength": strength, "parentPos": pp, "targetPos": tp,
+            "copyX": bool_or_default(c, props::COPY_X),
+            "copyY": bool_or_default(c, props::COPY_Y),
+        }),
+        types::DISTANCE_CONSTRAINT => json!({
+            "id": id, "parentId": parent_id, "type": "distance", "targetId": target_id,
+            "strength": strength, "parentPos": pp, "targetPos": tp,
+            "distance": posed_float(c, props::DISTANCE, inst),
+            "distanceMode": distance_mode_str(c),
+        }),
+        types::FOLLOW_PATH_CONSTRAINT => json!({
+            "id": id, "parentId": parent_id, "type": "followPath", "targetId": target_id,
+            "strength": strength, "parentPos": pp, "targetPos": tp,
+            "pathOffset": posed_float(c, props::PATH_OFFSET, inst),
+            "orient": bool_or_default(c, props::ORIENT),
+            "offsetAngle": posed_float(c, props::OFFSET_ANGLE, inst),
+        }),
+        _ => return None,
+    })
+}
 
 /// Posed or stored length of a `Bone` (non-negative finite).
 pub(crate) fn bone_length(bone: &Object, inst: Option<&Instance>) -> f32 {
@@ -55,7 +126,7 @@ fn collect_bones_dfs<'a>(
 
 pub(crate) fn rig(doc: &EditDocument, nodes: &[NodeView], inst: Option<&Instance>) -> Json {
     let Some(board_id) = first_artboard(doc).map(Object::id) else {
-        return json!({ "bones": [], "skins": [] });
+        return json!({ "bones": [], "skins": [], "constraints": [] });
     };
     let objects = &doc.document().objects;
     let mut children: HashMap<u32, Vec<&Object>> = HashMap::new();
@@ -134,5 +205,26 @@ pub(crate) fn rig(doc: &EditDocument, nodes: &[NodeView], inst: Option<&Instance
         })
         .collect();
 
-    json!({ "bones": bones, "skins": skins })
+    let constraints: Vec<Json> = objects
+        .iter()
+        .filter(|o| is_constraint(o.type_key) && in_first_artboard(doc, o.id(), board_id))
+        .filter_map(|c| {
+            let pid = c.parent_id()?;
+            let tid = c.reference(props::CONSTRAINT_TARGET_ID)?;
+            let pw = world_by_id.get(&pid).copied().unwrap_or(Mat2D::IDENTITY);
+            let tw = world_by_id.get(&tid).copied().unwrap_or(Mat2D::IDENTITY);
+            let parent_pos = if c.type_key == types::IKCONSTRAINT {
+                let len = doc
+                    .get(pid)
+                    .map_or(0.0, |b| f64::from(bone_length(b, inst)));
+                map_point(pw, [len, 0.0])
+            } else {
+                [f64::from(pw.0[4]), f64::from(pw.0[5])]
+            };
+            let target_pos = [f64::from(tw.0[4]), f64::from(tw.0[5])];
+            constraint_json(c, parent_pos, tid, target_pos, inst)
+        })
+        .collect();
+
+    json!({ "bones": bones, "skins": skins, "constraints": constraints })
 }

@@ -5,6 +5,7 @@ mod animations;
 mod clip;
 mod command;
 mod compound;
+mod constraints;
 mod doc;
 mod edit;
 mod editor;
@@ -40,8 +41,8 @@ mod transform;
 mod value;
 
 pub use command::{
-    Command, InputKind, Key, ListenerAction, NewObject, ShapeKind, StateKind, VertexIn, WeightIn,
-    parse_commands,
+    Command, ConstraintKind, DistanceMode, InputKind, Key, ListenerAction, NewObject, ShapeKind,
+    StateKind, VertexIn, WeightIn, parse_commands,
 };
 pub use doc::EditDocument;
 pub use editor::Editor;

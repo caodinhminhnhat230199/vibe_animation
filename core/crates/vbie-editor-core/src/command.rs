@@ -114,6 +114,16 @@ pub enum Command {
         vertex_id: u32,
         weights: Vec<WeightIn>,
     },
+    /// Adds a rig constraint onto a Bone or node (`Group`, `Bone`, `Shape`, `Image`, `Text`).
+    AddConstraint {
+        #[serde(rename = "parentId")]
+        parent_id: u32,
+        #[serde(rename = "targetId")]
+        target_id: u32,
+        kind: ConstraintKind,
+        #[serde(default)]
+        strength: Option<f32>,
+    },
     /// Moves the nodes under `parentId`, keeping where they appear on the artboard.
     // P2b Call 7; place.rs.
     Place {
@@ -353,6 +363,59 @@ pub enum ShapeKind {
     Ellipse,
     Polygon,
     Star,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum DistanceMode {
+    Limit,
+    Min,
+    Max,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
+pub enum ConstraintKind {
+    Ik {
+        #[serde(rename = "chainCount", default)]
+        chain_count: Option<u32>,
+        #[serde(rename = "invertDirection", default)]
+        invert_direction: Option<bool>,
+    },
+    Transform {
+        #[serde(rename = "copyX", default)]
+        copy_x: Option<bool>,
+        #[serde(rename = "copyY", default)]
+        copy_y: Option<bool>,
+        #[serde(rename = "copyRotation", default)]
+        copy_rotation: Option<bool>,
+        #[serde(rename = "copyScale", default)]
+        copy_scale: Option<bool>,
+    },
+    Rotation {
+        #[serde(rename = "offsetAngle", default)]
+        offset_angle: Option<f32>,
+    },
+    Scale {
+        #[serde(rename = "copyX", default)]
+        copy_x: Option<bool>,
+        #[serde(rename = "copyY", default)]
+        copy_y: Option<bool>,
+    },
+    Distance {
+        #[serde(default)]
+        distance: Option<f32>,
+        #[serde(rename = "distanceMode", default)]
+        distance_mode: Option<DistanceMode>,
+    },
+    FollowPath {
+        #[serde(rename = "pathOffset", default)]
+        path_offset: Option<f32>,
+        #[serde(default)]
+        orient: Option<bool>,
+        #[serde(rename = "offsetAngle", default)]
+        offset_angle: Option<f32>,
+    },
 }
 
 /// A path vertex in the parent's space; handles are relative to the anchor.

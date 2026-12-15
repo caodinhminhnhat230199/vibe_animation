@@ -604,6 +604,6 @@ fn rig_commands_validate_all_error_paths() {
     );
     assert_eq!(
         query(&mut e, json!({"query": "rig"})),
-        json!({"bones": [], "skins": []})
+        json!({"bones": [], "skins": [], "constraints": []})
     );
 }

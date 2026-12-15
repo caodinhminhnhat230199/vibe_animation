@@ -186,6 +186,7 @@ fn command_schema_covers_every_command() {
         "addBone",
         "bindSkin",
         "setVertexWeights",
+        "addConstraint",
         "place",
         "group",
         "ungroup",

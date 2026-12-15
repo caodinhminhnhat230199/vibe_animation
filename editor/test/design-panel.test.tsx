@@ -32,7 +32,7 @@ function setup(
     shape: (): ShapeInfo => ({ box: [0, 0, 100, 50], geometry: [{ id: 3, type: 'Rect' }], fills, strokes: [] }),
     fonts: () => [],
     text: () => { throw new Error('unexpected text query'); },
-    rig: () => ({ bones: [], skins: [] }),
+    rig: () => ({ bones: [], skins: [], constraints: [] }),
     apply, begin: vi.fn(), commit: vi.fn(), rollback: vi.fn(),
   };
   const finish = vi.fn();

@@ -298,6 +298,35 @@ describe.skipIf(!built && !process.env.CI)('EditorCore', () => {
     expect(posed.bones.length).toBe(4);
     expect(posed.skins).toHaveLength(1);
     expect(posed.bones[2].rotation).toBeCloseTo(-0.95, 5);
+    expect(posed.constraints).toEqual([]);
     expect(JSON.stringify(commandSchema())).toContain('"bindSkin"');
+    expect(JSON.stringify(commandSchema())).toContain('"addConstraint"');
+  });
+
+  it('rig_bridge_adds_and_queries_constraints', () => {
+    const [b1] = core.apply([{ op: 'addBone', parentId: 1, x: 50, y: 100, boneLength: 50 }]);
+    const [b2] = core.apply([{ op: 'addBone', parentId: b1, x: 50, y: 0, boneLength: 50 }]);
+    const [target] = core.apply([{ op: 'addShape', parentId: 1, kind: 'rect', rect: [80, 120, 20, 20] }]);
+    const [ik] = core.apply([
+      { op: 'addConstraint', parentId: b2, targetId: target, kind: { type: 'ik', chainCount: 2 } },
+    ]);
+
+    const rig = core.rig();
+    expect(rig.constraints).toHaveLength(1);
+    expect(rig.constraints[0]).toMatchObject({
+      id: ik,
+      parentId: b2,
+      type: 'ik',
+      targetId: target,
+      chainCount: 2,
+      invertDirection: false,
+      strength: 1,
+    });
+    expect(rig.bones[1].tip[0]).toBeCloseTo(90, 0);
+    expect(rig.bones[1].tip[1]).toBeCloseTo(130, 0);
+
+    core.open(new Uint8Array(readFileSync(new URL('rig-ik.vbie.json', fixtures))));
+    const ikRig = core.rig({ animation: 200, time: 0.5 });
+    expect(ikRig.constraints.length).toBeGreaterThanOrEqual(6);
   });
 });
