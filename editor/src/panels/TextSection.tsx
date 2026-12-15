@@ -33,20 +33,44 @@ function RunTextControl({ runId, value, label, multiline, onChange, onCommit, on
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const start = useRef(value);
+  const latched = useRef<{ value: string; onCommit: (v: string) => void; onCancel?: () => void } | null>(null);
   const reverted = useRef(false);
+  const finished = useRef(false);
+  const cleanupRef = useRef<{ open: boolean; onCancel?: () => void }>({ open: false, onCancel });
+  cleanupRef.current = { open: draft !== null, onCancel };
   if (draft === null) start.current = value;
-  useEffect(() => { setDraft(null); }, [runId]);
+
+  useEffect(() => {
+    setDraft(null);
+    latched.current = null;
+    finished.current = false;
+    reverted.current = false;
+    return () => {
+      if (cleanupRef.current.open) {
+        cleanupRef.current.open = false;
+        cleanupRef.current.onCancel?.();
+      }
+    };
+  }, [runId]);
 
   const finish = (v: string) => {
-    if (reverted.current) {
+    if (reverted.current || finished.current) {
       reverted.current = false;
       return;
     }
-    const base = start.current;
-    start.current = v;
+    finished.current = true;
+    const target = latched.current ?? { value: start.current, onCommit, onCancel };
+    latched.current = null;
     setDraft(null);
-    if (v !== base) onCommit(v);
-    else onCancel?.();
+    if (v !== target.value) target.onCommit(v);
+    else target.onCancel?.();
+  };
+  const onFocus = () => {
+    reverted.current = false;
+    finished.current = false;
+    start.current = value;
+    latched.current = { value, onCommit, onCancel };
+    setDraft(value);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     if (!multiline && e.key === 'Enter') {
@@ -55,8 +79,11 @@ function RunTextControl({ runId, value, label, multiline, onChange, onCommit, on
       e.currentTarget.blur();
     } else if (e.key === 'Escape') {
       reverted.current = true;
+      finished.current = true;
+      const target = latched.current ?? { onCancel };
+      latched.current = null;
       setDraft(null);
-      onCancel?.();
+      target.onCancel?.();
       e.currentTarget.blur();
     }
   };
@@ -66,11 +93,10 @@ function RunTextControl({ runId, value, label, multiline, onChange, onCommit, on
       aria-label={label}
       rows={3}
       value={shown}
-      onFocus={() => {
-        start.current = value;
-        setDraft(value);
-      }}
+      onFocus={onFocus}
       onChange={(e) => {
+        reverted.current = false;
+        finished.current = false;
         const v = e.currentTarget.value;
         setDraft(v);
         onChange?.(v);
@@ -82,21 +108,22 @@ function RunTextControl({ runId, value, label, multiline, onChange, onCommit, on
     <input
       aria-label={label}
       value={shown}
-      onFocus={() => {
-        start.current = value;
-        setDraft(value);
+      onFocus={onFocus}
+      onChange={(e) => {
+        reverted.current = false;
+        finished.current = false;
+        setDraft(e.currentTarget.value);
       }}
-      onChange={(e) => setDraft(e.currentTarget.value)}
       onBlur={(e) => finish(e.currentTarget.value)}
       onKeyDown={onKeyDown}
     />
   );
 }
 
-function RunCard({ run, index, total, fonts, core, edit, change, cancel, k, onError }: {
+function RunCard({ run, index, total, fonts, core, edit, change, cancel, k, onError, onClearError }: {
   run: TextRunInfo; index: number; total: number; fonts: FontInfo[]; core: TextCore; edit: Edit;
   change: (build: () => Command[], phase: Phase) => void; cancel(): void; k: Keying | null;
-  onError: (msg: string) => void;
+  onError: (msg: string) => void; onClearError: () => void;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const commit = (cmds: Command[]) => change(() => cmds, 'commit');
@@ -104,7 +131,9 @@ function RunCard({ run, index, total, fonts, core, edit, change, cancel, k, onEr
 
   const onImportFont = async (file: File | undefined) => {
     if (!file) return;
+    onClearError();
     if (file.size > MAX_FONT_BYTES) return onError('Font file exceeds 16 MB limit');
+    let failed: string | null = null;
     try {
       const buf = await file.arrayBuffer();
       const bytes = bytesToBase64(new Uint8Array(buf));
@@ -117,12 +146,14 @@ function RunCard({ run, index, total, fonts, core, edit, change, cancel, k, onEr
           core.commit();
         } catch (err) {
           core.rollback();
+          failed = err instanceof Error ? err.message : String(err);
           throw err;
         }
       });
     } catch (err) {
-      onError(err instanceof Error ? err.message : String(err));
+      failed ??= err instanceof Error ? err.message : String(err);
     }
+    if (failed !== null) onError(failed);
   };
 
   return (
@@ -178,6 +209,7 @@ export function TextSection({ live, edit, core, info, keying: k = null, onError 
   live: LiveEdit; edit: Edit; core: TextCore; info: TextInfo; keying?: Keying | null; onError?: (e: unknown) => void;
 }) {
   const [fontError, setFontError] = useState('');
+  useEffect(() => { setFontError(''); }, [info.id]);
   const change = liveChange(edit, live);
   const cancel = () => live.cancel();
   const commit = (cmds: Command[]) => change(() => cmds, 'commit');
@@ -243,7 +275,7 @@ export function TextSection({ live, edit, core, info, keying: k = null, onError 
         <RunCard
           key={r.id} run={r} index={i} total={info.runs.length} fonts={fonts}
           core={core} edit={edit} change={change} cancel={cancel} k={k}
-          onError={report}
+          onError={report} onClearError={() => setFontError('')}
         />
       ))}
     </div>

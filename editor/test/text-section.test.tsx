@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { makeEdit } from '../src/app/edit';
 import { bytesToBase64 } from '../src/core/default-font';
 import { EditorCore } from '../src/core/editor-core';
 import { DesignPanel } from '../src/panels/DesignPanel';
@@ -38,7 +39,8 @@ describe.skipIf(!built && !process.env.CI)('TextSection inside DesignPanel', () 
 
   it('edits_layout_runs_imports_font_and_keys_in_animate_mode', async () => {
     const textId = makeTextNode();
-    const edit = (run: () => void) => run();
+    const ui = createStore<UiState>({ ...initialUi, selection: [textId] });
+    const edit = makeEdit(ui, () => {}, () => core.animations());
     const onError = vi.fn();
     const view = render(
       <DesignPanel core={core} selection={[textId]} revision={core.revision} edit={edit} keys={null} onError={onError} />,
@@ -64,8 +66,15 @@ describe.skipIf(!built && !process.env.CI)('TextSection inside DesignPanel', () 
     fireEvent.focus(runName);
     fireEvent.change(runName, { target: { value: 'title' } });
     fireEvent.keyDown(runName, { key: 'Enter' });
+    fireEvent.blur(runName); // synchronous blur after Enter does not double-commit
 
-    const runText = screen.getByRole('textbox', { name: 'Run text' });
+    const runText = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Run text' });
+    fireEvent.focus(runText);
+    fireEvent.change(runText, { target: { value: 'Reverted' } });
+    fireEvent.keyDown(runText, { key: 'Escape' });
+    fireEvent.blur(runText);
+    expect(core.text(textId)!.runs[0].text).toBe('Text');
+
     fireEvent.focus(runText);
     fireEvent.change(runText, { target: { value: 'Hello Vbie' } });
     fireEvent.blur(runText);
@@ -102,31 +111,51 @@ describe.skipIf(!built && !process.env.CI)('TextSection inside DesignPanel', () 
     rerender();
     expect(core.text(textId)!.runs).toHaveLength(1);
 
-    // Import font file (.ttf)
+    // Reject oversized font (> 16 MB) before reading
     const fileInput = screen.getByLabelText('Import font') as HTMLInputElement;
+    const huge = new File([new Uint8Array(4)], 'Huge.ttf', { type: 'font/ttf' });
+    Object.defineProperty(huge, 'size', { value: 16 * 1024 * 1024 + 1 });
+    fireEvent.change(fileInput, { target: { files: [huge] } });
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('16 MB'));
+
+    // Reject invalid font under real makeEdit -> shows alert AND updates status cleanly
+    const badFile = new File([new Uint8Array([1, 2, 3])], 'Bad.ttf', { type: 'font/ttf' });
+    Object.defineProperty(badFile, 'arrayBuffer', { value: async () => new Uint8Array([1, 2, 3]).buffer });
+    fireEvent.change(fileInput, { target: { files: [badFile] } });
+    await waitFor(() => expect(onError).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole('alert')).toBeTruthy();
+
+    // Valid import clears previous fontError and assigns the new FontAsset
     const goodFile = new File([robotoBytes], 'CustomSans.ttf', { type: 'font/ttf' });
     Object.defineProperty(goodFile, 'arrayBuffer', { value: async () => robotoBytes.buffer.slice(0) });
     fireEvent.change(fileInput, { target: { files: [goodFile] } });
     await waitFor(() => expect(core.fonts()).toHaveLength(2));
     rerender();
+    expect(screen.queryByRole('alert')).toBeNull();
     expect(core.fonts()[1].name).toBe('CustomSans');
     expect(core.text(textId)!.runs[0].fontId).toBe(core.fonts()[1].id);
 
-    // Reject invalid font cleanly without throwing
-    const badFile = new File([new Uint8Array([1, 2, 3])], 'Bad.ttf', { type: 'font/ttf' });
-    Object.defineProperty(badFile, 'arrayBuffer', { value: async () => new Uint8Array([1, 2, 3]).buffer });
-    fireEvent.change(fileInput, { target: { files: [badFile] } });
-    await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
-    expect(onError).toHaveBeenCalled();
+    // Unmounting while Run text has an open live preview cancels cleanly (no leaked transaction)
+    const liveArea = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Run text' });
+    fireEvent.focus(liveArea);
+    fireEvent.change(liveArea, { target: { value: 'Mid-edit' } });
+    view.unmount();
+    expect(core.text(textId)!.runs[0].text).toBe('Hello Vbie');
+    expect(core.apply([{ op: 'set', id: textId, key: 'align', value: 'right' }])).toEqual([]);
 
-    // Animate mode diamond key toggles
+    // Re-mount and test Animate mode diamond key toggles
+    ui.set({ mode: 'animate' });
     const [animId] = core.apply([{ op: 'addAnimation', duration: 2 }]);
     core.setPose({ animation: animId, time: 0.5 });
     const anim = () => core.animations()[0];
-    rerender({ animation: anim(), time: 0.5 });
+    const animView = render(
+      <DesignPanel core={core} selection={[textId]} revision={core.revision} edit={edit} keys={{ animation: anim(), time: 0.5 }} onError={onError} />,
+    );
     for (const keyLabel of ['Line height', 'Letter spacing', 'Font size', 'Color']) {
       fireEvent.click(screen.getByRole('button', { name: `Keyframe ${keyLabel}` }));
-      rerender({ animation: anim(), time: 0.5 });
+      animView.rerender(
+        <DesignPanel core={core} selection={[textId]} revision={core.revision} edit={edit} keys={{ animation: anim(), time: 0.5 }} onError={onError} />,
+      );
     }
     const keys = anim().properties.map((p) => p.key);
     expect(keys).toEqual(expect.arrayContaining(['lineHeight', 'letterSpacing', 'fontSize', 'color']));

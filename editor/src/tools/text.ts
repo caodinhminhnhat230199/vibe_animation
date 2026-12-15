@@ -18,6 +18,8 @@ interface Gesture {
   to: Pt2;
   targets: Rect[];
   started: boolean;
+  square: boolean;
+  fromCenter: boolean;
 }
 
 /** Text (`T`): click drops an auto-sized Text node; drag creates a fixed-width/height Text box. */
@@ -32,6 +34,7 @@ export class TextTool implements Tool {
     this.#core = core;
     this.#ui = ui;
     this.#defaultFont = defaultFont;
+    if (defaultFont === defaultRobotoBase64) void preloadDefaultFont();
   }
 
   down(p: PointerIn): void {
@@ -41,7 +44,7 @@ export class TextTool implements Tool {
     if (!board) return;
     const targets = this.#core.snapTargets([]);
     const from = this.#snap(toArtboard(this.#ui.get().camera, [p.x, p.y]), targets, p);
-    this.#g = { parentId: board.id, screen: [p.x, p.y], from, to: from, targets, started: false };
+    this.#g = { parentId: board.id, screen: [p.x, p.y], from, to: from, targets, started: false, square: p.shift, fromCenter: p.alt };
   }
 
   #snap(a: Pt2, targets: Rect[], p: PointerIn): Pt2 {
@@ -59,7 +62,14 @@ export class TextTool implements Tool {
     if (!g) return;
     if (!g.started && Math.hypot(p.x - g.screen[0], p.y - g.screen[1]) < DRAG) return;
     g.started = true;
-    g.to = this.#snap(toArtboard(this.#ui.get().camera, [p.x, p.y]), g.targets, p);
+    const to = this.#snap(toArtboard(this.#ui.get().camera, [p.x, p.y]), g.targets, p);
+    if (p.shift) {
+      const axis = Math.abs(to[0] - g.from[0]) >= Math.abs(to[1] - g.from[1]) ? 'x' : 'y';
+      this.#guides = this.#guides.filter((gd) => gd.axis === axis);
+    }
+    g.to = to;
+    g.square = p.shift;
+    g.fromCenter = p.alt;
   }
 
   up(p: PointerIn): void {
@@ -117,7 +127,7 @@ export class TextTool implements Tool {
     drawGuides(ctx, this.#guides, camera);
     const g = this.#g;
     if (!g || !g.started) return;
-    const [x, y, w, h] = dragRect(g.from, g.to, { square: false, fromCenter: false });
+    const [x, y, w, h] = dragRect(g.from, g.to, { square: g.square, fromCenter: g.fromCenter });
     const [sx0, sy0] = toScreen(camera, [x, y]);
     const [sx1, sy1] = toScreen(camera, [x + w, y + h]);
     ctx.save();

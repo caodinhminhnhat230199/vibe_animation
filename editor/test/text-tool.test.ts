@@ -95,4 +95,47 @@ describe.skipIf(!built && !process.env.CI)('TextTool', () => {
     expect(ui.get().tool).toBe('select');
     expect(tool.key(key('Enter'))).toBe(false);
   });
+
+  it('supports_shift_alt_drag_zero_area_drag_cancel_and_missing_artboard', () => {
+    const ui = createStore<UiState>({ ...initialUi, tool: 'text' });
+    const tool = new TextTool(core, ui, robotoB64);
+    const strokeRect = vi.fn();
+    const ctx = {
+      save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(),
+      stroke: vi.fn(), setLineDash: vi.fn(), strokeRect, lineWidth: 1, strokeStyle: '',
+    } as unknown as CanvasRenderingContext2D;
+
+    // Shift + Alt drag: square + centered around from(100, 100) to (130, 110) -> half-size 30 -> 60x60 at (70, 70)
+    tool.down(pt(100, 100, { mod: true, shift: true, alt: true }));
+    tool.move(pt(130, 110, { mod: true, shift: true, alt: true }));
+    tool.overlay(ctx, ui.get().camera);
+    expect(strokeRect).toHaveBeenLastCalledWith(70.5, 70.5, 60, 60);
+    tool.up(pt(130, 110, { mod: true, shift: true, alt: true }));
+    const t = core.text(ui.get().selection[0])!;
+    expect(t.width).toBe(60);
+    expect(t.height).toBe(60);
+
+    // Drag back to start (zero area) -> auto-sized [50, 50, 0, 0]
+    ui.set({ tool: 'text' });
+    tool.down(pt(50, 50, { mod: true }));
+    tool.move(pt(80, 80, { mod: true }));
+    tool.up(pt(50, 50, { mod: true }));
+    const autoT = core.text(ui.get().selection[0])!;
+    expect(autoT.width).toBe(0);
+    expect(autoT.height).toBe(0);
+
+    // Cancel clears gesture without creating
+    const countBefore = core.tree()!.children.length;
+    tool.down(pt(10, 10));
+    tool.move(pt(40, 40));
+    tool.cancel();
+    tool.up(pt(40, 40));
+    expect(core.tree()!.children.length).toBe(countBefore);
+
+    // Missing artboard is a silent no-op
+    vi.spyOn(core, 'artboard').mockReturnValueOnce(null);
+    tool.down(pt(10, 10));
+    tool.up(pt(30, 30));
+    expect(core.tree()!.children.length).toBe(countBefore);
+  });
 });

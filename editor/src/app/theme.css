@@ -58,6 +58,7 @@ button.chevron.closed::before { content: '▸'; }
 .paint header { display: flex; justify-content: space-between; align-items: center; padding-top: 8px; border-top: 1px solid var(--border); font-weight: 600; }
 .paint button { background: none; border: 0; border-radius: 2px; color: var(--text-dim); font: inherit; padding: 2px 6px; cursor: pointer; }
 .paint button:hover { background: var(--bg-hover); color: var(--text); }
+.paint button:disabled { opacity: 0.4; cursor: default; }
 .paint-item, .paint-stop { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .paint-item > select, .paint-item > .field { flex: 1 1 40%; }
 .paint-item > select, .color-field input { min-width: 0; background: var(--bg-hover); border: 1px solid transparent; border-radius: 2px; color: var(--text); font: inherit; padding: 4px 6px; }
