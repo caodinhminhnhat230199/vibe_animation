@@ -90,9 +90,9 @@
 
 <script>
 const DATA = {
-  updated: "2026-12-15 — P6 Task 1 đang review (core AI queries, render_strip)",
+  updated: "2026-12-15 — P6 Task 1 hoàn tất; bắt đầu Task 2 (tool layer và WASM bridge)",
   kpis: [
-    { v: "0/7", l: "task P6" },
+    { v: "1/7", l: "task P6" },
     { v: "702", l: "test Rust (baseline)" },
     { v: "664", l: "test JS/TS (baseline)" },
     { v: "—", l: "tỷ lệ đạt Eval P6e" }
@@ -100,7 +100,7 @@ const DATA = {
   parts: [
     { key: "P6a + P6d", title: "Tool Layer Rust, WASM Bridge & MCP Server", desc: "Lớp tool dùng chung trong vbie-editor-core (17 tool Read/See/Edit/Check), bridge WASM/TS và MCP JSON-RPC 2.0 qua stdio trong vbie-cli.",
       tasks: [
-        { n: 1, t: "Mở nhánh feat/p6-ai-agent, viết Spec/Plan & thêm queryNodes, validate, perfReport, summary SM/events, render_strip", s: "review", note: "Fix round: perfReport giới hạn 16 MiB trước decode; test đúng/vượt ngưỡng và cảnh báo hiệu năng. check-all xanh (coverage tổng 96,60%, editor-core 95,66%, runtime 96,84%); chờ review lại." },
+        { n: 1, t: "Mở nhánh feat/p6-ai-agent, viết Spec/Plan & thêm queryNodes, validate, perfReport, summary SM/events, render_strip", s: "done", note: "Hoàn tất queryNodes, validate, perfReport (cap decode 16 MiB), summary SM/events và render_strip; TDD, check-all xanh, review Approved." },
         { n: 2, t: "Lớp tool Rust thống nhất (vbie-editor-core::tools) + bridge WASM & EditorCore TS", s: "todo", note: "" },
         { n: 5, t: "MCP server (`vbie mcp` trong vbie-cli) qua stdio JSON-RPC 2.0", s: "todo", note: "" }
       ] },
@@ -113,6 +113,7 @@ const DATA = {
       ] }
   ],
   log: [
+    { at: "12-15", m: "P6 Task 1 xong (705dd90, 61b244c, dd21bcc): thêm core AI queries và render_strip; review phát hiện decode draw list có thể nhân đôi bộ nhớ, đã chặn ở 16 MiB và test đúng/vượt ngưỡng. check-all xanh (301 Web, 14 React, 349 editor, Flutter 156+7; coverage tổng 96,60%, editor-core 95,66%, runtime 96,84%); review Approved. Bắt đầu Task 2." },
     { at: "12-15", m: "Hoàn tất P4 và merge local vào main (2d54ac6). Mở branch feat/p6-ai-agent, viết Spec & Plan P6 (7 task) và bắt đầu Task 1." }
   ],
   shots: [],
