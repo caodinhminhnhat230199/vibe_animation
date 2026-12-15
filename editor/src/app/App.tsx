@@ -14,6 +14,7 @@ import type { Mode, ToolName, UiState } from '../store/ui';
 import { SelectTool } from '../tools/select';
 import { PenTool } from '../tools/pen';
 import { ShapeTool } from '../tools/shape';
+import { TextTool } from '../tools/text';
 import type { Tool } from '../tools/tool';
 import { VertexTool } from '../tools/vertex';
 import { Viewport, type Actions } from '../viewport/Viewport';
@@ -118,6 +119,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
     polygon: new ShapeTool(core, ui, 'polygon'),
     star: new ShapeTool(core, ui, 'star'),
     pen: new PenTool(core, ui),
+    text: new TextTool(core, ui),
   }), [core, ui]);
   const vertex = useMemo(() => new VertexTool(core, ui), [core, ui]);
   // Every UI document change outside the canvas tools goes through `edit` (it closes a pen session first).
@@ -239,7 +241,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
     return {
       undo: history(() => core.undo()), redo: history(() => core.redo()), ...files,
       toolRect: () => ui.set({ tool: 'rect' }), toolEllipse: () => ui.set({ tool: 'ellipse' }),
-      toolPen: () => ui.set({ tool: 'pen' }),
+      toolPen: () => ui.set({ tool: 'pen' }), toolText: () => ui.set({ tool: 'text' }),
       ...structuralActions(core, ui, edit),
       ...playbackActions(ui, selected),
     };
@@ -348,7 +350,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
       <div className="design" inert={preview || undefined}>
         {smCtx
           ? <SmInspector core={core} machine={smCtx.machine} layer={smCtx.layer} sel={smCtx.sel} anims={anims} events={events} edit={edit} />
-          : <DesignPanel core={core} selection={live} revision={revision} edit={edit} keys={keys} />}
+          : <DesignPanel core={core} selection={live} revision={revision} edit={edit} keys={keys} onError={report} />}
       </div>
       {showBottom && (
         <BottomPanel

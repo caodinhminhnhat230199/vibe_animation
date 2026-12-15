@@ -7,10 +7,11 @@ import { LiveEdit, type Phase } from '../core/live';
 import { NumberField, type Relative } from './NumberField';
 import { EffectsSection } from './EffectsSection';
 import { liveChange, PaintSection } from './PaintSection';
+import { TextSection } from './TextSection';
 import type { KeyContext } from './keys';
 import { diamond, Keyed, type Keying } from './KeyToggle';
 
-export type DesignCore = Pick<EditorCore, 'bounds' | 'props' | 'shape' | 'apply' | 'begin' | 'commit' | 'rollback'>;
+export type DesignCore = Pick<EditorCore, 'bounds' | 'props' | 'shape' | 'fonts' | 'text' | 'apply' | 'begin' | 'commit' | 'rollback'>;
 
 const BLEND_MODES = [
   'normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten',
@@ -33,8 +34,8 @@ const num = (p: PropInfo | undefined) => (typeof p?.value === 'number' ? p.value
  * read the document at call time: a scrub rebuilds from the start state after each rollback. In Animate mode (`keys`)
  * animatable fields get a ◆ toggle (Call 12); W/H do not, as they map to geometry size or scale.
  */
-export function DesignPanel({ core, selection, revision, edit, keys = null }: {
-  core: DesignCore; selection: number[]; revision: number; edit: Edit; keys?: KeyContext | null;
+export function DesignPanel({ core, selection, revision, edit, keys = null, onError }: {
+  core: DesignCore; selection: number[]; revision: number; edit: Edit; keys?: KeyContext | null; onError?: (e: unknown) => void;
 }) {
   const live = useMemo(() => new LiveEdit(core), [core]);
   // A live edit keeps its targets: finishing a pen session on the first preview selects the new path.
@@ -44,15 +45,17 @@ export function DesignPanel({ core, selection, revision, edit, keys = null }: {
   const view = useMemo(() => {
     if (ids.length === 0) return null;
     const props = core.props(ids);
-    // Paint and corner radius need exactly one Shape (blendMode: every id is a Shape).
-    const shape = ids.length === 1 && 'blendMode' in props ? core.shape(ids[0]) : null;
+    const isText = ids.length === 1 && 'align' in props;
+    // Paint and corner radius need exactly one Shape (Text also owns `blendMode`).
+    const shape = ids.length === 1 && 'blendMode' in props && !isText ? core.shape(ids[0]) : null;
+    const text = isText ? core.text(ids[0]) : null;
     const radius = radiusTarget(shape);
     const radiusValue = radius === null ? null : num(core.props([radius]).cornerRadius);
-    return { fields: designFields(core.bounds(ids)), props, radius, radiusValue, shape };
+    return { fields: designFields(core.bounds(ids)), props, radius, radiusValue, shape, text };
   }, [core, ids, revision]); // revision: re-query on every document change
   if (!view) return null;
 
-  const { fields, props, radius, radiusValue, shape } = view;
+  const { fields, props, radius, radiusValue, shape, text } = view;
   const opacity = num(props.opacity);
   const set = (targets: number[], key: string, value: JsonValue): Command[] => targets.map((id) => ({ op: 'set', id, key, value }));
   const panelChange = liveChange(edit, live);
@@ -174,6 +177,7 @@ export function DesignPanel({ core, selection, revision, edit, keys = null }: {
       )}
       {shape && <PaintSection live={live} edit={edit} info={shape} shapeId={ids[0]} keying={k} />}
       {shape && <EffectsSection live={live} edit={edit} info={shape} keying={k} />}
+      {text && <TextSection live={live} edit={edit} core={core} info={text} keying={k} onError={onError} />}
     </div>
   );
 }

@@ -1,11 +1,11 @@
 import type { KeyIn } from '../tools/tool';
 
-export type Action = 'undo' | 'redo' | 'zoomFit' | 'zoom100' | 'zoomSelection' | 'toolSelect' | 'toolHand' | 'toolRect' | 'toolEllipse' | 'toolPen' | 'open' | 'save' | 'export'
+export type Action = 'undo' | 'redo' | 'zoomFit' | 'zoom100' | 'zoomSelection' | 'toolSelect' | 'toolHand' | 'toolRect' | 'toolEllipse' | 'toolPen' | 'toolText' | 'open' | 'save' | 'export'
   | 'group' | 'ungroup' | 'duplicate' | 'delete' | 'importSvg' | 'play' | 'prevFrame' | 'nextFrame' | 'preview';
 
 // Letters by `key.toLowerCase()`, digits by `code` (layout independent under Shift).
 const PLAIN = new Map<string, Action>([
-  ['v', 'toolSelect'], ['h', 'toolHand'], ['r', 'toolRect'], ['o', 'toolEllipse'], ['p', 'toolPen'],
+  ['v', 'toolSelect'], ['h', 'toolHand'], ['r', 'toolRect'], ['o', 'toolEllipse'], ['p', 'toolPen'], ['t', 'toolText'],
   ['backspace', 'delete'], ['delete', 'delete'], ['enter', 'play'], ['k', 'play'],
 ]);
 // ←/→ are not here: on the canvas the tool nudges with them; they step frames only while the timeline has focus.

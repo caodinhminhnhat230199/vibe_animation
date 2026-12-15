@@ -30,6 +30,8 @@ function setup(
     bounds: () => B0,
     props: (ids) => (ids[0] === 3 ? { cornerRadius: info(0) } : ids[0] === 5 ? { color: info('#FF3B5BDB') } : shapeProps),
     shape: (): ShapeInfo => ({ box: [0, 0, 100, 50], geometry: [{ id: 3, type: 'Rect' }], fills, strokes: [] }),
+    fonts: () => [],
+    text: () => { throw new Error('unexpected text query'); },
     apply, begin: vi.fn(), commit: vi.fn(), rollback: vi.fn(),
   };
   const finish = vi.fn();

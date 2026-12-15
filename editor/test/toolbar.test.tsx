@@ -34,6 +34,8 @@ describe('Toolbar', () => {
     expect(document.activeElement).not.toBe(select); // shortcuts ignore a focused select
     fireEvent.click(screen.getByRole('button', { name: 'Pen (P)' }));
     expect(ui.get().tool).toBe('pen');
+    fireEvent.click(screen.getByRole('button', { name: 'Text (T)' }));
+    expect(ui.get().tool).toBe('text');
   });
 
   it('mode_buttons', () => {

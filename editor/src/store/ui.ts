@@ -1,7 +1,7 @@
 import type { PlayEvent } from '../core/types';
 
 export interface Camera { x: number; y: number; zoom: number }
-export type ToolName = 'select' | 'hand' | 'rect' | 'ellipse' | 'polygon' | 'star' | 'pen';
+export type ToolName = 'select' | 'hand' | 'rect' | 'ellipse' | 'polygon' | 'star' | 'pen' | 'text';
 export type Mode = 'design' | 'animate';
 export type BottomTab = 'timeline' | 'stateMachine';
 export type GraphSel = { kind: 'state' | 'transition'; id: number } | null;

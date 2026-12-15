@@ -1,0 +1,134 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { bytesToBase64 } from '../src/core/default-font';
+import { EditorCore } from '../src/core/editor-core';
+import { DesignPanel } from '../src/panels/DesignPanel';
+import { createStore } from '../src/store/store';
+import { initialUi, type UiState } from '../src/store/ui';
+import { TextTool } from '../src/tools/text';
+
+const wasmUrl = join(import.meta.dirname, '../src/wasm/vbie_editor_wasm_bg.wasm');
+const built = existsSync(wasmUrl) && existsSync(join(import.meta.dirname, '../src/wasm/vbie_editor_wasm.js'));
+const robotoBytes = new Uint8Array(readFileSync(join(import.meta.dirname, '../src/assets/Roboto-Regular.ttf')));
+const robotoB64 = () => bytesToBase64(robotoBytes);
+
+describe.skipIf(!built && !process.env.CI)('TextSection inside DesignPanel', () => {
+  let core: EditorCore;
+
+  beforeEach(async () => {
+    core = await EditorCore.create(readFileSync(wasmUrl));
+  });
+
+  afterEach(() => {
+    cleanup();
+    core.free();
+  });
+
+  const makeTextNode = () => {
+    const ui = createStore<UiState>({ ...initialUi, tool: 'text' });
+    const tool = new TextTool(core, ui, robotoB64);
+    const p = { x: 40, y: 50, shift: false, alt: false, mod: false, down: false };
+    tool.down(p);
+    tool.up(p);
+    return ui.get().selection[0];
+  };
+
+  it('edits_layout_runs_imports_font_and_keys_in_animate_mode', async () => {
+    const textId = makeTextNode();
+    const edit = (run: () => void) => run();
+    const onError = vi.fn();
+    const view = render(
+      <DesignPanel core={core} selection={[textId]} revision={core.revision} edit={edit} keys={null} onError={onError} />,
+    );
+    const rerender = (keys: { animation: ReturnType<EditorCore['animations']>[number]; time: number } | null = null) =>
+      view.rerender(<DesignPanel core={core} selection={[textId]} revision={core.revision} edit={edit} keys={keys} onError={onError} />);
+
+    // Renders TextSection without crashing on Text's blendMode
+    expect(screen.getByRole('button', { name: 'Add run' })).toBeTruthy();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Align' }), { target: { value: 'center' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Wrap' }), { target: { value: 'noWrap' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Overflow' }), { target: { value: 'clip' } });
+
+    const lineHeight = screen.getByRole('textbox', { name: 'Line height' });
+    fireEvent.change(lineHeight, { target: { value: '1.5' } });
+    fireEvent.keyDown(lineHeight, { key: 'Enter' });
+
+    const letterSpacing = screen.getByRole('textbox', { name: 'Letter spacing' });
+    fireEvent.change(letterSpacing, { target: { value: '2' } });
+    fireEvent.keyDown(letterSpacing, { key: 'Enter' });
+
+    const runName = screen.getByRole('textbox', { name: 'Run name' });
+    fireEvent.focus(runName);
+    fireEvent.change(runName, { target: { value: 'title' } });
+    fireEvent.keyDown(runName, { key: 'Enter' });
+
+    const runText = screen.getByRole('textbox', { name: 'Run text' });
+    fireEvent.focus(runText);
+    fireEvent.change(runText, { target: { value: 'Hello Vbie' } });
+    fireEvent.blur(runText);
+
+    const fontSize = screen.getByRole('textbox', { name: 'Size' });
+    fireEvent.change(fontSize, { target: { value: '36' } });
+    fireEvent.keyDown(fontSize, { key: 'Enter' });
+
+    const hex = screen.getByRole('textbox', { name: 'Hex' });
+    fireEvent.change(hex, { target: { value: '3B5BDB' } });
+    fireEvent.keyDown(hex, { key: 'Enter' });
+
+    rerender();
+    const t = core.text(textId)!;
+    expect(t.align).toBe('center');
+    expect(t.wrap).toBe('noWrap');
+    expect(t.overflow).toBe('clip');
+    expect(t.lineHeight).toBeCloseTo(1.5, 4);
+    expect(t.letterSpacing).toBeCloseTo(2, 4);
+    expect(t.runs[0].name).toBe('title');
+    expect(t.runs[0].text).toBe('Hello Vbie');
+    expect(t.runs[0].fontSize).toBeCloseTo(36, 4);
+    expect(t.runs[0].color).toBe('#FF3B5BDB');
+
+    // Add + remove run
+    const removeBefore = screen.getByRole<HTMLButtonElement>('button', { name: 'Remove run' });
+    expect(removeBefore.disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Add run' }));
+    rerender();
+    expect(core.text(textId)!.runs).toHaveLength(2);
+    const removeButtons = screen.getAllByRole<HTMLButtonElement>('button', { name: 'Remove run' });
+    expect(removeButtons[0].disabled).toBe(false);
+    fireEvent.click(removeButtons[1]);
+    rerender();
+    expect(core.text(textId)!.runs).toHaveLength(1);
+
+    // Import font file (.ttf)
+    const fileInput = screen.getByLabelText('Import font') as HTMLInputElement;
+    const goodFile = new File([robotoBytes], 'CustomSans.ttf', { type: 'font/ttf' });
+    Object.defineProperty(goodFile, 'arrayBuffer', { value: async () => robotoBytes.buffer.slice(0) });
+    fireEvent.change(fileInput, { target: { files: [goodFile] } });
+    await waitFor(() => expect(core.fonts()).toHaveLength(2));
+    rerender();
+    expect(core.fonts()[1].name).toBe('CustomSans');
+    expect(core.text(textId)!.runs[0].fontId).toBe(core.fonts()[1].id);
+
+    // Reject invalid font cleanly without throwing
+    const badFile = new File([new Uint8Array([1, 2, 3])], 'Bad.ttf', { type: 'font/ttf' });
+    Object.defineProperty(badFile, 'arrayBuffer', { value: async () => new Uint8Array([1, 2, 3]).buffer });
+    fireEvent.change(fileInput, { target: { files: [badFile] } });
+    await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
+    expect(onError).toHaveBeenCalled();
+
+    // Animate mode diamond key toggles
+    const [animId] = core.apply([{ op: 'addAnimation', duration: 2 }]);
+    core.setPose({ animation: animId, time: 0.5 });
+    const anim = () => core.animations()[0];
+    rerender({ animation: anim(), time: 0.5 });
+    for (const keyLabel of ['Line height', 'Letter spacing', 'Font size', 'Color']) {
+      fireEvent.click(screen.getByRole('button', { name: `Keyframe ${keyLabel}` }));
+      rerender({ animation: anim(), time: 0.5 });
+    }
+    const keys = anim().properties.map((p) => p.key);
+    expect(keys).toEqual(expect.arrayContaining(['lineHeight', 'letterSpacing', 'fontSize', 'color']));
+  });
+});
