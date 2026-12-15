@@ -34,7 +34,7 @@ pub(crate) fn expand(
             _ => {}
         }
     }
-    roots(doc, ids)?; // only checks: every id is a Group, Shape or Image
+    roots(doc, ids)?; // only checks: every id is a Group, Shape, Image or Text
     let set: HashSet<u32> = ids.iter().copied().collect();
     let single = (ids.len() == 1).then(|| ids[0]);
     let m = match measure(doc, nodes, &set, single) {
@@ -74,7 +74,17 @@ pub(crate) fn expand(
         let mut cmds = vec![transform(vec![node_id], shift)];
         for (key, k, name) in [(props::WIDTH, kx, "width"), (props::HEIGHT, ky, "height")] {
             if k != 1.0 {
-                let v = (f64::from(base(target, key)) * k) as f32;
+                let stored = base(target, key);
+                let old_local = if target.type_key == types::TEXT && stored <= 0.0 {
+                    if key == props::WIDTH {
+                        m.local[2] - m.local[0]
+                    } else {
+                        m.local[3] - m.local[1]
+                    }
+                } else {
+                    stored
+                };
+                let v = (f64::from(old_local) * k) as f32;
                 if !v.is_finite() {
                     return Err(EditError::NonFinite { key: name });
                 }

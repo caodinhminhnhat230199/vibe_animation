@@ -9,7 +9,7 @@ use crate::{EditDocument, EditError};
 use serde_json::{Map, Value as Json, json};
 use vbie_format::{Object, Value};
 use vbie_runtime::Instance;
-use vbie_runtime::text::FontData;
+use vbie_runtime::text::{FontData, MAX_FONT_BYTES};
 use vbie_schema::{prop_def, props, types};
 
 pub(crate) fn add_font(
@@ -17,6 +17,9 @@ pub(crate) fn add_font(
     name: Option<&str>,
     bytes_b64: &str,
 ) -> Result<Expansion, EditError> {
+    if bytes_b64.len() > MAX_FONT_BYTES.div_ceil(3) * 4 {
+        return Err(EditError::BadCommand("font exceeds maximum size".into()));
+    }
     let Some(bytes_def) = prop_def(props::BYTES) else {
         return Err(EditError::BadCommand("font bytes schema missing".into()));
     };

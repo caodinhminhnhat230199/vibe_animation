@@ -84,7 +84,7 @@ export type Interpolation =
   | { type: 'spring'; mass?: number; stiffness?: number; damping?: number };
 /** `value`: a number, or `#AARRGGBB` for color keys. */
 export interface KeyframeInfo { id: number; time: number; value: number | string; interpolation: Interpolation }
-/** `nodeId`: the nearest Group/Shape/Image at or above `objectId`, null if none. */
+/** `nodeId`: the nearest Group/Shape/Image/Text at or above `objectId`, null if none. */
 export interface KeyedInfo { id: number; objectId: number; nodeId: number | null; objectType: string; key: string; keyframes: KeyframeInfo[] }
 export interface AnimationInfo { id: number; name: string; duration: number; loop: LoopMode; speed: number; properties: KeyedInfo[]; events: EventKeyInfo[] }
 /** An Animation object id and a time in seconds; null pose = base values. */

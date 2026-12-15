@@ -288,7 +288,7 @@ pub(crate) fn add_listener(
     let board = first_artboard(doc).map(Object::id);
     if !is_node(target) || !doc.ancestors(target_id).any(|a| Some(a.id()) == board) {
         return Err(EditError::BadCommand(format!(
-            "object {target_id} is not a Shape, Group or Image of the first artboard"
+            "object {target_id} is not a Shape, Group, Image or Text of the first artboard"
         )));
     }
     let children: Vec<NewObject> = actions

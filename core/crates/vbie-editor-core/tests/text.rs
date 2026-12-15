@@ -63,6 +63,14 @@ fn add_font_and_add_text_reject_invalid_inputs_and_populate_queries() {
         .unwrap_err();
     assert!(matches!(err, EditError::BadCommand(_)));
 
+    assert!(
+        e.apply(&[Command::AddFont {
+            name: Some("TooBig".into()),
+            bytes: "A".repeat(vbie_runtime::text::MAX_FONT_BYTES.div_ceil(3) * 4 + 4),
+        }])
+        .is_err()
+    );
+
     let font_ids = apply(
         &mut e,
         json!([{"op": "addFont", "name": "Roboto", "bytes": roboto_b64()}]),
@@ -95,6 +103,31 @@ fn add_font_and_add_text_reject_invalid_inputs_and_populate_queries() {
             text: None,
             font_id: None,
             font_size: Some(0.0),
+            color: None,
+            index: None,
+        }])
+        .is_err()
+    );
+
+    assert!(
+        e.apply(&[Command::AddText {
+            parent_id: 1,
+            rect: [0.0, 0.0, f32::NAN, 40.0],
+            text: None,
+            font_id: None,
+            font_size: None,
+            color: None,
+            index: None,
+        }])
+        .is_err()
+    );
+    assert!(
+        e.apply(&[Command::AddText {
+            parent_id: 1,
+            rect: [0.0, 0.0, 100.0, 40.0],
+            text: None,
+            font_id: None,
+            font_size: Some(-4.0),
             color: None,
             index: None,
         }])
@@ -147,6 +180,7 @@ fn add_font_and_add_text_reject_invalid_inputs_and_populate_queries() {
 
     let sum = query(&mut e, json!({"query": "summary"}));
     assert_eq!(sum["fonts"][0]["name"], "Roboto");
+    assert_eq!(sum["fonts"][0]["bytes"], 171_676);
 }
 
 #[test]
@@ -235,7 +269,7 @@ fn text_transform_set_size_group_keyed_listener_and_delete_undo() {
         json!([{"op": "paste", "parentId": 1, "objects": clip["objects"]}]),
     );
 
-    // Deleting FontAsset unsets optional fontId; undo restores it. Deleting Text cascades cleanly.
+    // Deleting FontAsset unsets optional fontId; undo restores it.
     apply(&mut e, json!([{"op": "delete", "id": font_id}]));
     assert!(query(&mut e, json!({"query": "text", "id": tid}))["runs"][0]["fontId"].is_null());
     assert!(e.undo().unwrap());
@@ -243,5 +277,41 @@ fn text_transform_set_size_group_keyed_listener_and_delete_undo() {
         query(&mut e, json!({"query": "text", "id": tid}))["runs"][0]["fontId"],
         font_id
     );
+
+    // Auto-sized Text (`width: 0, height: 0`) scales cleanly from rendered bounds without leaving 0s.
+    let auto_tid = apply(
+        &mut e,
+        json!([{"op": "addText", "parentId": 1, "rect": [10, 10, 0, 0], "text": "Hi", "fontId": font_id}]),
+    )[0];
+    let before = query(&mut e, json!({"query": "bounds", "ids": [auto_tid]}))["aabb"]
+        .as_array()
+        .unwrap()
+        .clone();
+    apply(
+        &mut e,
+        json!([{"op": "setSize", "ids": [auto_tid], "width": 120, "height": 50}]),
+    );
+    let after = query(&mut e, json!({"query": "bounds", "ids": [auto_tid]}));
+    assert!((after["aabb"][0].as_f64().unwrap() - before[0].as_f64().unwrap()).abs() < 1e-4);
+    assert!((after["aabb"][1].as_f64().unwrap() - before[1].as_f64().unwrap()).abs() < 1e-4);
+    assert!((after["aabb"][2].as_f64().unwrap() - 120.0).abs() < 1e-2);
+    assert!((after["aabb"][3].as_f64().unwrap() - 50.0).abs() < 1e-2);
+
     assert!(e.draw(Some(anim), 0.5).unwrap() > 0);
+
+    // Deleting Text cascades through child TextRun and keyed animation properties, and undo restores all.
+    apply(&mut e, json!([{"op": "delete", "id": tid}]));
+    assert!(
+        e.query(&Query::Text {
+            id: tid,
+            animation: None,
+            time: 0.0,
+        })
+        .is_err()
+    );
+    assert!(e.undo().unwrap());
+    assert_eq!(
+        query(&mut e, json!({"query": "text", "id": tid}))["runs"][0]["id"],
+        run_id
+    );
 }

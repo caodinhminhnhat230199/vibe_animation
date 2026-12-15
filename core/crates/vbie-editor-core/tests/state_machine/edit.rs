@@ -408,7 +408,7 @@ fn add_listener_and_actions() {
     );
     assert_eq!(
         bad_target.to_string(),
-        "bad command: object 13 is not a Shape, Group or Image of the first artboard"
+        "bad command: object 13 is not a Shape, Group, Image or Text of the first artboard"
     );
 
     let not_listener = err(
