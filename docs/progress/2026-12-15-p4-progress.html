@@ -92,10 +92,10 @@
 
 <script>
 const DATA = {
-  updated: "2026-12-15 — P4c Task 1 xong · Đang làm Task 2 (Bộ giải Constraint & IK)",
+  updated: "2026-12-15 — P4c Task 2 xong · Đang làm Task 3 (Fixture rig-ik & conformance)",
   kpis: [
-    { v: "15/20", l: "task P4 (P4c Task 1 xong)" },
-    { v: "700", l: "test Rust (15 thư mục golden)" },
+    { v: "16/20", l: "task P4 (P4c Task 2 xong)" },
+    { v: "718", l: "test Rust (15 thư mục golden)" },
     { v: "647", l: "test JS/TS (288 + 14 + 345)" },
     { v: "158", l: "test Flutter (151 plugin + 7 gallery)" }
   ],
@@ -123,14 +123,15 @@ const DATA = {
     { key: "P4c", title: "Constraints & IK", desc: "IK 2-xương / chuỗi, Follow Path, Distance, Rotation/Scale/Transform constraint theo thứ tự cố định trong core, bảng Constraint trong editor và nhân vật hoàn chỉnh.",
       tasks: [
         { n: 1, t: "Registry 1.4 (604–609, props 609–621) + codegen + kiểm tra version", s: "done", note: "Thêm DistanceMode, 6 loại Constraint vào nhóm rig [600, 699] (since 1.4), sinh lại schema Rust/TS/Dart và test round-trip 1.4 / từ chối 1.5; check-all xanh, review Approved." },
-        { n: 2, t: "Core runtime: bộ giải Constraint topo & IK 2-xương / FABRIK thuần Rust", s: "doing", note: "Thêm sample_point_and_tangent, bộ giải đồ thị topo Kahn + f64 cho IK (1/2/N-xương), FollowPath, Distance, Rotation/Scale/Transform và tích hợp Scene/PathCache/hit-test." },
-        { n: 3, t: "Fixture rig-ik.vbie.json, golden & conformance 3 nền tảng", s: "todo", note: "" },
+        { n: 2, t: "Core runtime: bộ giải Constraint topo & IK 2-xương / FABRIK thuần Rust", s: "done", note: "Cài đặt sample_point_and_tangent, bộ giải đồ thị topo Kahn + f64 cho IK (1/2/N-xương FABRIK), FollowPath, Distance, Rotation/Scale/Transform, tích hợp Instance/PathCache/emit/hit-test; 4/4 test rig_constraints, 96.79% coverage vbie-runtime, check-all xanh và Approved." },
+        { n: 3, t: "Fixture rig-ik.vbie.json, golden & conformance 3 nền tảng", s: "doing", note: "Tạo fixtures/rig-ik.vbie.json (1.4), sinh golden rig-ik, kiểm tra conformance Rust/Web/Flutter và CLI 1.0 từ chối 1.4." },
         { n: 4, t: "Editor core: AddConstraint, widened query rig & cầu nối WASM/TS", s: "todo", note: "" },
         { n: 5, t: "Editor UI: bảng ConstraintsSection & nét nối target trên canvas", s: "todo", note: "" },
         { n: 6, t: "Walkthrough, iOS rebuild, ADR-0008 (P4c), trang kết quả P4 & merge local", s: "todo", note: "" }
       ] }
   ],
   log: [
+    { at: "12-15", m: "P4c Task 2 xong (6b702c9): hoàn thiện bộ giải Constraint & IK thuần Rust (96.79% coverage vbie-runtime, 96.80% aggregate, check-all xanh); review độc lập Approved. Bắt đầu Task 3." },
     { at: "12-15", m: "P4c Task 1 xong (5a7f206): nâng format lên 1.4 với 6 loại Constraint (604–609), DistanceMode, props 609–621; codegen & check-all xanh (700 Rust, 647 JS/TS, 158 Flutter), review Approved. Bắt đầu Task 2." },
     { at: "12-15", m: "P4b Task 6 xong: editor vẽ 2 Bone, bind Skin, key Bone length 2 mốc, export 26 object format 1.3 hợp lệ; web gallery và iOS Simulator Metal/Impeller hiển thị rig-skin. Final review bắt lỗi trọng số vào Bone chưa bind; sửa core & UI unbind, thêm test, archive ledger. Chưa đo hiệu năng thiết bị thật; ảnh iOS dùng default fixture tạm thời để chụp rồi khôi phục source." },
     { at: "12-15", m: "P4b Task 5 xong (b9e7d61, b5413fb): thêm BoneTool (B), overlay, RigSection; sửa 4 lỗi Important và giới hạn 64 xương theo review, full check-all xanh (345 test editor, 150+7 Flutter, coverage aggregate 97.35%), review Approved. Bắt đầu Task 6." },
