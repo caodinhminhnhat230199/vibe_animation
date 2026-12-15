@@ -49,7 +49,7 @@ Implementing tool schemas and tool execution once in `vbie-editor-core::tools` e
 - `summary` appends `"stateMachines"` and `"events"` arrays only when non-empty (preserving `summary_is_compact` compatibility for existing non-SM files).
 - `queryNodes` filters first-artboard nodes by optional `typeName` (case-insensitive) and optional `nameContains` (case-insensitive substring), returning `{ id, type, name, parentId, bounds }`.
 - `validate` checks structural invariants and computes `minRuntime`, object/artboard counts, and diagnostic `issues`.
-- `perfReport` emits a single posed frame draw list via a fresh `Instance` (without disturbing editor incremental preview state) and reports byte length, draw calls, paths defined/updated, masks, `saveLayer` count, `maxLayerDepth`, `clipCalls`, vertices, and performance warnings (`drawCalls > 100`, `saveLayers > 4`, `maxLayerDepth > 8`, `masks > 4`).
+- `perfReport` emits a single posed frame draw list via a fresh `Instance` (without disturbing editor incremental preview state) and reports byte length, draw calls, paths defined/updated, masks, `saveLayer` count, `maxLayerDepth`, `clipCalls`, vertices, and performance warnings (`drawCalls > 100`, `saveLayers > 4`, `maxLayerDepth > 8`, `masks > 4`). It rejects lists larger than 16 MiB before decoding them into an additional owned command vector.
 - `render_strip` renders `count` (`1..=16`) evenly spaced poses over `[from, to]` into a side-by-side PNG strip with 1px dark dividers (bounded by `4096 × 4096` total pixels and `MAX_SIDE = 8192`).
 
 ## 4. Provider Gateway & Deterministic Mock Planner

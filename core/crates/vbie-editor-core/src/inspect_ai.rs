@@ -136,6 +136,16 @@ pub(crate) fn perf_report(
         &mut encoder,
     );
     let bytes = encoder.as_bytes();
+    inspect_draw_list(bytes)
+}
+
+/// Decoding owns path and image buffers, so reject oversized output before duplicating it.
+fn inspect_draw_list(bytes: &[u8]) -> Result<Json, EditError> {
+    if bytes.len() > vbie_format::MAX_BYTES {
+        return Err(EditError::Render(
+            "draw list exceeds the 16 MiB metrics budget".into(),
+        ));
+    }
     let commands = decode(bytes).map_err(|error| EditError::Render(error.to_string()))?;
     let (mut draws, mut defined, mut updated, mut masks, mut layers, mut clips, mut vertices) =
         (0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize);
@@ -185,4 +195,63 @@ pub(crate) fn perf_report(
         "masks": masks, "saveLayers": layers, "maxLayerDepth": max_depth,
         "clipCalls": clips, "vertices": vertices, "warnings": warnings,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vbie_draw::{BlendMode, DrawMaskMode, FillRule, ImageMime};
+
+    #[test]
+    fn metrics_accept_budget_and_reject_oversize_before_decoding() {
+        // DEFINE_IMAGE has a 10-byte header. The encoded command is valid at the limit.
+        let blob = vec![0; vbie_format::MAX_BYTES - 10];
+        let mut encoder = Encoder::new();
+        encoder.define_image(1, ImageMime::Png, &blob);
+        assert_eq!(encoder.as_bytes().len(), vbie_format::MAX_BYTES);
+        assert_eq!(
+            inspect_draw_list(encoder.as_bytes()).unwrap()["drawListBytes"],
+            vbie_format::MAX_BYTES
+        );
+        encoder.define_image(2, ImageMime::Png, &[]);
+        let error = inspect_draw_list(encoder.as_bytes()).unwrap_err();
+        assert_eq!(error.code(), "render");
+        assert_eq!(
+            error.to_string(),
+            "cannot render: draw list exceeds the 16 MiB metrics budget"
+        );
+    }
+
+    #[test]
+    fn metrics_warn_at_documented_thresholds() {
+        let mut encoder = Encoder::new();
+        for _ in 0..101 {
+            encoder.fill_solid(1, 0xff000000, FillRule::NonZero);
+        }
+        for _ in 0..9 {
+            encoder.layer_begin(1.0, BlendMode::Normal);
+        }
+        for _ in 0..9 {
+            encoder.layer_end();
+        }
+        for _ in 0..5 {
+            encoder.mask_begin(DrawMaskMode::Alpha);
+            encoder.mask_content();
+            encoder.mask_end();
+        }
+        let report = inspect_draw_list(encoder.as_bytes()).unwrap();
+        assert_eq!(report["drawCalls"], 101);
+        assert_eq!(report["saveLayers"], 9);
+        assert_eq!(report["maxLayerDepth"], 9);
+        assert_eq!(report["masks"], 5);
+        assert_eq!(
+            report["warnings"],
+            json!([
+                "drawCalls > 100",
+                "saveLayers > 4",
+                "maxLayerDepth > 8",
+                "masks > 4"
+            ])
+        );
+    }
 }

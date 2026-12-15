@@ -93,14 +93,14 @@ const DATA = {
   updated: "2026-12-15 — P6 Task 1 đang review (core AI queries, render_strip)",
   kpis: [
     { v: "0/7", l: "task P6" },
-    { v: "700", l: "test Rust (baseline)" },
+    { v: "702", l: "test Rust (baseline)" },
     { v: "664", l: "test JS/TS (baseline)" },
     { v: "—", l: "tỷ lệ đạt Eval P6e" }
   ],
   parts: [
     { key: "P6a + P6d", title: "Tool Layer Rust, WASM Bridge & MCP Server", desc: "Lớp tool dùng chung trong vbie-editor-core (17 tool Read/See/Edit/Check), bridge WASM/TS và MCP JSON-RPC 2.0 qua stdio trong vbie-cli.",
       tasks: [
-        { n: 1, t: "Mở nhánh feat/p6-ai-agent, viết Spec/Plan & thêm queryNodes, validate, perfReport, summary SM/events, render_strip", s: "review", note: "Core queries and render_strip implemented; 9/9 agent tests, check-all green (coverage 96.54% aggregate, 95.49% editor-core, 96.84% runtime). Independent review pending." },
+        { n: 1, t: "Mở nhánh feat/p6-ai-agent, viết Spec/Plan & thêm queryNodes, validate, perfReport, summary SM/events, render_strip", s: "review", note: "Fix round: perfReport giới hạn 16 MiB trước decode; test đúng/vượt ngưỡng và cảnh báo hiệu năng. check-all xanh (coverage tổng 96,60%, editor-core 95,66%, runtime 96,84%); chờ review lại." },
         { n: 2, t: "Lớp tool Rust thống nhất (vbie-editor-core::tools) + bridge WASM & EditorCore TS", s: "todo", note: "" },
         { n: 5, t: "MCP server (`vbie mcp` trong vbie-cli) qua stdio JSON-RPC 2.0", s: "todo", note: "" }
       ] },
