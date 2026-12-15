@@ -90,18 +90,18 @@
 
 <script>
 const DATA = {
-  updated: "2026-12-15 — P6 Task 1 hoàn tất; bắt đầu Task 2 (tool layer và WASM bridge)",
+  updated: "2026-12-15 — P6 Task 2 hoàn tất; tiếp theo là agent gateway (Task 3)",
   kpis: [
-    { v: "1/7", l: "task P6" },
-    { v: "702", l: "test Rust (baseline)" },
-    { v: "664", l: "test JS/TS (baseline)" },
+    { v: "2/7", l: "task P6" },
+    { v: "17", l: "tool AI dùng chung" },
+    { v: "666", l: "test JS/TS" },
     { v: "—", l: "tỷ lệ đạt Eval P6e" }
   ],
   parts: [
     { key: "P6a + P6d", title: "Tool Layer Rust, WASM Bridge & MCP Server", desc: "Lớp tool dùng chung trong vbie-editor-core (17 tool Read/See/Edit/Check), bridge WASM/TS và MCP JSON-RPC 2.0 qua stdio trong vbie-cli.",
       tasks: [
         { n: 1, t: "Mở nhánh feat/p6-ai-agent, viết Spec/Plan & thêm queryNodes, validate, perfReport, summary SM/events, render_strip", s: "done", note: "Hoàn tất queryNodes, validate, perfReport (cap decode 16 MiB), summary SM/events và render_strip; TDD, check-all xanh, review Approved." },
-        { n: 2, t: "Lớp tool Rust thống nhất (vbie-editor-core::tools) + bridge WASM & EditorCore TS", s: "doing", note: "Đợt 1: 10 tool Read/See/Check và test; đợt 2: 7 tool Edit cùng bridge WASM/TS. Mỗi đợt review riêng." },
+        { n: 2, t: "Lớp tool Rust thống nhất (vbie-editor-core::tools) + bridge WASM & EditorCore TS", s: "done", note: "Đủ 17 tool Read/See/Edit/Check, bridge WASM/TS và giới hạn đầu vào; Edit đi qua command bus, draft gom thành 1 bước Undo. TDD, check-all xanh, review từng phần Approved." },
         { n: 5, t: "MCP server (`vbie mcp` trong vbie-cli) qua stdio JSON-RPC 2.0", s: "todo", note: "" }
       ] },
     { key: "P6b + P6c + P6e", title: "Gateway, Chat Panel, Eval & Đóng gói P6", desc: "Agent gateway tách API key (Anthropic/OpenAI/Gemini + mock offline planner), AgentPanel trong editor với Accept/Reject, benchmark 16 prompt (> 50%), ADR-0009 và merge local.",
@@ -113,6 +113,7 @@ const DATA = {
       ] }
   ],
   log: [
+    { at: "12-15", m: "P6 Task 2 xong (5b7affb, 254c335, 1678f68, 0303d3d, e64310c, b7dacac): 17 tool chung trong Rust, WASM/TS bridge, PNG base64 và giới hạn JSON/batch. Review phát hiện clone JSON chưa giới hạn, schema interpolation/$ref và cây create lồng nhau; đã sửa với test hồi quy. check-all xanh (301 Web, 14 React, 351 editor, Flutter 156+7; coverage tổng 96,60%, editor-core 95,71%, runtime 96,84%); review Approved. Tiếp theo Task 3 agent gateway." },
     { at: "12-15", m: "P6 Task 1 xong (705dd90, 61b244c, dd21bcc): thêm core AI queries và render_strip; review phát hiện decode draw list có thể nhân đôi bộ nhớ, đã chặn ở 16 MiB và test đúng/vượt ngưỡng. check-all xanh (301 Web, 14 React, 349 editor, Flutter 156+7; coverage tổng 96,60%, editor-core 95,66%, runtime 96,84%); review Approved. Bắt đầu Task 2." },
     { at: "12-15", m: "Hoàn tất P4 và merge local vào main (2d54ac6). Mở branch feat/p6-ai-agent, viết Spec & Plan P6 (7 task) và bắt đầu Task 1." }
   ],
