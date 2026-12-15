@@ -3,7 +3,8 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { BuiltInPlanner, type Exchange, type Planner } from './planner.js';
 
 const MAX_RUN_BODY = 64 * 1024;
-const MAX_RESULT_BODY = 1024 * 1024;
+// 4M RGBA pixels can encode to roughly 16 MiB of PNG; base64 needs under 24 MiB.
+const MAX_RESULT_BODY = 24 * 1024 * 1024;
 const MAX_RUNS = 8;
 const MAX_STEPS = 12;
 const RESULT_TIMEOUT_MS = 30_000;
@@ -16,14 +17,14 @@ const TOOLS = new Set([
 interface Pending { callId: string; resolve: (value: unknown) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }
 interface Run {
   id: string; response: ServerResponse; prompt: string; allowed: Set<string>;
-  history: Exchange[]; pending?: Pending; cancelled: boolean;
+  history: Exchange[]; pending?: Pending; cancelled: boolean; resultBytes: number;
 }
 
 class HttpError extends Error {
   constructor(readonly status: number, readonly code: string) { super(code); }
 }
 
-async function body(request: IncomingMessage, limit: number): Promise<unknown> {
+async function body(request: IncomingMessage, limit: number): Promise<{ value: unknown; bytes: number }> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
@@ -41,10 +42,16 @@ async function body(request: IncomingMessage, limit: number): Promise<unknown> {
     });
     request.on('end', () => {
       if (stopped) return;
-      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown); }
+      try { resolve({ value: JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown, bytes: size }); }
       catch { reject(new HttpError(400, 'badJson')); }
     });
     request.on('error', reject);
+    request.on('close', () => {
+      if (!request.complete && !stopped) {
+        stopped = true;
+        reject(new HttpError(400, 'clientClosed'));
+      }
+    });
   });
 }
 
@@ -59,6 +66,13 @@ function json(response: ServerResponse, status: number, value: unknown): void {
 
 function event(run: Run, value: Record<string, unknown>): void {
   if (!run.response.writableEnded) run.response.write(`${JSON.stringify(value)}\n`);
+}
+
+function resultEvent(value: unknown): unknown {
+  if (object(value) && value.kind === 'png' && typeof value.base64 === 'string') {
+    return { kind: 'png', base64Length: value.base64.length };
+  }
+  return value;
 }
 
 async function execute(run: Run, planner: Planner, runs: Map<string, Run>): Promise<void> {
@@ -83,7 +97,7 @@ async function execute(run: Run, planner: Planner, runs: Map<string, Run>): Prom
         event(run, { type: 'tool_call', runId: run.id, callId, name: proposal.name, args: proposal.args });
       });
       run.history.push({ ...proposal, result });
-      event(run, { type: 'tool_result', runId: run.id, callId, result });
+      event(run, { type: 'tool_result', runId: run.id, callId, result: resultEvent(result) });
     }
     event(run, { type: 'error', runId: run.id, code: 'stepLimit' });
   } catch (error) {
@@ -97,6 +111,7 @@ async function execute(run: Run, planner: Planner, runs: Map<string, Run>): Prom
 
 export function createGateway(planner: Planner = new BuiltInPlanner()): Server {
   const runs = new Map<string, Run>();
+  let activeSlots = 0;
   const server = createServer(async (request, response) => {
     const origin = request.headers.origin;
     if (origin === (process.env.VBIE_AI_ORIGIN ?? 'http://localhost:5173')) {
@@ -107,10 +122,14 @@ export function createGateway(planner: Planner = new BuiltInPlanner()): Server {
     }
     if (request.method === 'OPTIONS') { response.writeHead(204); response.end(); return; }
     if (request.method === 'GET' && request.url === '/health') { json(response, 200, { ok: true }); return; }
+    let reserved = false;
+    let created: Run | undefined;
     try {
       if (request.method === 'POST' && request.url === '/v1/agent/run') {
-        if (runs.size >= MAX_RUNS) throw new HttpError(429, 'tooManyRuns');
-        const input = await body(request, MAX_RUN_BODY);
+        if (activeSlots >= MAX_RUNS) throw new HttpError(429, 'tooManyRuns');
+        activeSlots++;
+        reserved = true;
+        const { value: input } = await body(request, MAX_RUN_BODY);
         if (!object(input) || typeof input.prompt !== 'string' || !input.prompt.trim() || input.prompt.length > 8192
           || input.provider !== 'mock' || (input.allowedTools !== undefined &&
             (!Array.isArray(input.allowedTools) || input.allowedTools.length > TOOLS.size ||
@@ -118,7 +137,8 @@ export function createGateway(planner: Planner = new BuiltInPlanner()): Server {
           throw new HttpError(400, 'badRun');
         }
         const run: Run = { id: randomUUID(), response, prompt: input.prompt,
-          allowed: new Set(input.allowedTools ?? TOOLS), history: [], cancelled: false };
+          allowed: new Set(input.allowedTools ?? TOOLS), history: [], cancelled: false, resultBytes: 0 };
+        created = run;
         runs.set(run.id, run);
         response.writeHead(200, { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store' });
         response.on('close', () => {
@@ -128,19 +148,31 @@ export function createGateway(planner: Planner = new BuiltInPlanner()): Server {
             runs.delete(run.id);
           }
         });
-        void execute(run, planner, runs);
+        void execute(run, planner, runs).finally(() => { activeSlots--; });
+        reserved = false;
         return;
       }
       const match = request.method === 'POST' && request.url?.match(/^\/v1\/agent\/runs\/([0-9a-f-]+)\/results$/);
       if (match) {
         const run = runs.get(match[1] ?? '');
         if (!run) throw new HttpError(404, 'runNotFound');
-        const input = await body(request, MAX_RESULT_BODY);
+        let payload: { value: unknown; bytes: number };
+        try { payload = await body(request, MAX_RESULT_BODY); }
+        catch (error) {
+          if (error instanceof HttpError && error.status === 413) run.pending?.reject(new Error('resultTooLarge'));
+          throw error;
+        }
+        if (run.resultBytes + payload.bytes > MAX_RESULT_BODY) {
+          run.pending?.reject(new Error('resultBudgetExceeded'));
+          throw new HttpError(413, 'resultBudgetExceeded');
+        }
+        const { value: input } = payload;
         if (!object(input) || typeof input.callId !== 'string' || !('result' in input)) throw new HttpError(400, 'badResult');
         const pending = run.pending;
         if (!pending || pending.callId !== input.callId) throw new HttpError(409, 'callMismatch');
         run.pending = undefined;
         clearTimeout(pending.timer);
+        run.resultBytes += payload.bytes;
         pending.resolve(input.result);
         response.writeHead(204);
         response.end();
@@ -148,8 +180,12 @@ export function createGateway(planner: Planner = new BuiltInPlanner()): Server {
       }
       throw new HttpError(404, 'notFound');
     } catch (error) {
+      if (reserved) {
+        activeSlots--;
+        if (created) runs.delete(created.id);
+      }
       const failure = error instanceof HttpError ? error : new HttpError(500, 'internal');
-      json(response, failure.status, { error: failure.code });
+      if (!response.destroyed) json(response, failure.status, { error: failure.code });
     }
   });
   server.requestTimeout = 10_000;
