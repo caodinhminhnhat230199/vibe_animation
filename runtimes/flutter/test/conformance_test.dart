@@ -68,8 +68,8 @@ void main() {
         ),
   ]..sort((a, b) => '${a.$1}${a.$2}'.compareTo('${b.$1}${b.$2}'));
 
-  test('has 52 cases and valid override keys', () {
-    expect(cases, hasLength(52));
+  test('has 56 cases and valid override keys', () {
+    expect(cases, hasLength(56));
     final dirs = {for (final c in cases) c.$1};
     for (final k in overrides().keys) {
       expect(dirs.contains(k), isTrue, reason: k);
@@ -127,6 +127,11 @@ void main() {
 
   test('a missing mask fails the masks tolerance', () async {
     final (_, ok) = await compareGolden('masks', 't0000', withoutMasks);
+    expect(ok, isFalse);
+  });
+
+  test('a missing fill fails the text tolerance', () async {
+    final (_, ok) = await compareGolden('text', 't0000', withoutFillSolids);
     expect(ok, isFalse);
   });
 }
@@ -221,7 +226,13 @@ int _indexOf(Uint8List hay, Uint8List needle) {
 }
 
 /// Drops MASK_BEGIN (`0x10`), MASK_CONTENT (`0x11`), and MASK_END (`0x12`) from [bytes].
-Uint8List withoutMasks(Uint8List bytes) {
+Uint8List withoutMasks(Uint8List bytes) => withoutOpcodes(bytes, const {0x10, 0x11, 0x12});
+
+/// Drops FILL_SOLID (`0x05`) commands from [bytes].
+Uint8List withoutFillSolids(Uint8List bytes) => withoutOpcodes(bytes, const {0x05});
+
+/// Copies [bytes] omitting every command whose opcode is in [drop].
+Uint8List withoutOpcodes(Uint8List bytes, Set<int> drop) {
   final view = ByteData.sublistView(bytes);
   final out = BytesBuilder();
   var p = 0;
@@ -265,7 +276,7 @@ Uint8List withoutMasks(Uint8List bytes) {
       case 0x0e:
         p += 9 + view.getUint32(p + 5, Endian.little);
     }
-    if (op != 0x10 && op != 0x11 && op != 0x12) {
+    if (!drop.contains(op)) {
       out.add(Uint8List.sublistView(bytes, start, p));
     }
   }

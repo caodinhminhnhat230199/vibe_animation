@@ -20,6 +20,7 @@ Both galleries (`examples/web-gallery`, `examples/flutter-gallery`) list every `
 | `masks.vbie.json` | `Masks` | 320 × 240 |
 | `paint.vbie.json` | `Paint` | 320 × 320 |
 | `shapes.vbie.json` | `Shapes` | 320 × 320 |
+| `text.vbie.json` | `Main` | 360 × 240 |
 
 `loading-success.*` and `button.*` are built by scripts of editor-core commands (`core/crates/vbie-editor-core/tests/{loading-success,button}.commands.json`), never by hand. Rewrite the fixture first, then its draw-list, scenario and image goldens (in `core/`):
 
@@ -45,7 +46,7 @@ VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-draw --test contract   # contract only
 
 ## Image goldens
 
-`golden-img/<dir>/t{0000,0250,0500,1000}.png`: the reference renderer (`vbie-raster`, tiny-skia) replaying each `t####.bin` at the artboard size it was drawn for (13 dirs × 4 = 52 PNGs, all ≤ 400 × 400). `contract` has no image golden, and `s####` frames draw the same picture as their `t####` and are skipped. The Rust check is exact pixel equality. Written with (in `core/`):
+`golden-img/<dir>/t{0000,0250,0500,1000}.png`: the reference renderer (`vbie-raster`, tiny-skia) replaying each `t####.bin` at the artboard size it was drawn for (14 dirs × 4 = 56 PNGs, all ≤ 400 × 400). `contract` has no image golden, and `s####` frames draw the same picture as their `t####` and are skipped. The Rust check is exact pixel equality. Written with (in `core/`):
 
 ```bash
 VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-raster --test golden_img
@@ -93,3 +94,4 @@ Per-dir overrides live in `golden-img/overrides.json` as `{"<dir>": {"maxChannel
 - `kitchen-sink`: maxBeyondPermille 16 (maxChannelDiff stays 8). The rotated image 1 border inside the 0.7 layer: tiny-skia draw_pixmap draws image edges aliased (reference alpha only 0 or 178, ADR-0004), Canvas2D smooths them (about 28 px per frame, diff 64-123); plus 2 isolated Skia anti-aliasing overshoot pixels on a curved fill and a round join, and ordinary edge coverage differences. Worst frame 13.9 permille.
 - `images`: maxChannelDiff 28 (maxBeyondPermille stays 5). Skia (@napi-rs/canvas) bilinear sampling is quantized (about 1/16 weight steps) while tiny-skia's f32 bilinear is smooth, so interior pixels of the 20-40x upscaled 2x2 PNGs differ by up to 26 (premultiplied, alpha identical, independent of imageSmoothingQuality; ADR-0004). maxChannelDiff 28 absorbs that with the default 5 permille, so a missing image (even the 40x40 JPEG, 31 permille) fails. Worst frame at 28: 0 permille (Web), 2.3 permille (Flutter t0250).
 - `loading-success`: maxBeyondPermille 7 (maxChannelDiff stays 8). Anti-aliased edge coverage only: Skia (@napi-rs/canvas, Flutter) and tiny-skia quantize edge coverage differently along the thick round-capped strokes (the trimmed spinner arc, the check); no pixel that is opaque in both images differs (largest edge difference 61 on the near-horizontal top and bottom of the arc). t0250 and t1000 exceed the default: 6.3 / 6.35 permille (Web), 6.225 / 6.35 permille (Flutter); t0000 1.45 / 1.475, t0500 0.7 / 0.7. A blank t0000 (only the short spinner arc, 435 inked pixels) scores 10.9 permille, well above 7, so a runtime that drops the stroke fails (`a_missing_stroke_fails_the_loading_success_tolerance`, Web and Flutter).
+- `text`: maxBeyondPermille 36 (maxChannelDiff stays 8). Anti-aliased edge coverage only: Skia (@napi-rs/canvas, Flutter) and tiny-skia quantize subpixel AA edge coverage differently across dense 14-28pt glyph cubic outlines and Vietnamese diacritics; no solid glyph interior differs. Worst frame ~31.7 permille (2737/86400 px on Web t0000); dropping fills fails (`a_missing_text_fill_fails_the_text_tolerance` / `a missing fill fails the text tolerance`).

@@ -28,5 +28,10 @@
     "maxChannelDiff": 8,
     "maxBeyondPermille": 7,
     "reason": "Anti-aliased edge coverage only: Skia (@napi-rs/canvas, Flutter) and tiny-skia quantize edge coverage differently; no pixel opaque in both images differs. Thick round-capped strokes (the trimmed spinner arc, the check); worst frame 6.35 permille (t1000, Web and Flutter). A blank t0000 scores 10.9 permille, so a dropped stroke still fails."
+  },
+  "text": {
+    "maxChannelDiff": 8,
+    "maxBeyondPermille": 36,
+    "reason": "Anti-aliased edge coverage only: Skia (@napi-rs/canvas, Flutter) and tiny-skia quantize subpixel AA edge coverage differently across dense 14-28pt glyph cubic outlines and Vietnamese diacritics; no solid glyph interior differs. Worst frame ~31.7 permille (2737/86400 px); dropping fills fails."
   }
 }

@@ -29,7 +29,7 @@ describe('decode', () => {
     expect(debugDump(decode(bin))).toBe(txt);
   });
 
-  it('golden case list has 104 entries', () => expect(cases).toHaveLength(104));
+  it('golden case list has 112 entries', () => expect(cases).toHaveLength(112));
 
   it.each(cases)('goldens_match_rust %s', (c) => {
     const [dir, name] = c.split('/');
