@@ -92,11 +92,11 @@
 
 <script>
 const DATA = {
-  updated: "2026-12-15 — P4c Task 4 xong · Đang làm Task 5 (ConstraintsSection & target overlay)",
+  updated: "2026-12-15 — P4c Task 5 xong · Đang làm Task 6 (Walkthrough, iOS, ADR-0008, kết quả P4 & merge local)",
   kpis: [
-    { v: "18/20", l: "task P4 (P4c Task 4 xong)" },
+    { v: "19/20", l: "task P4 (P4c Task 5 xong)" },
     { v: "96.84%", l: "line cov vbie-runtime (check-all xanh)" },
-    { v: "661", l: "test JS/TS (301 + 14 + 346)" },
+    { v: "664", l: "test JS/TS (301 + 14 + 349)" },
     { v: "163", l: "test Flutter (156 plugin + 7 gallery)" }
   ],
   parts: [
@@ -126,11 +126,12 @@ const DATA = {
         { n: 2, t: "Core runtime: bộ giải Constraint topo & IK 2-xương / FABRIK thuần Rust", s: "done", note: "Cài đặt sample_point_and_tangent, bộ giải đồ thị topo Kahn + f64 cho IK (1/2/N-xương FABRIK), FollowPath, Distance, Rotation/Scale/Transform, tích hợp Instance/PathCache/emit/hit-test; 4/4 test rig_constraints, 96.79% coverage vbie-runtime, check-all xanh và Approved." },
         { n: 3, t: "Fixture rig-ik.vbie.json, golden & conformance 3 nền tảng", s: "done", note: "Tạo fixtures/rig-ik.vbie.json (format 1.4, 94 object gồm 2-xương IK + FollowPath + Skin, FABRIK 3 xương, Distance/Rotation/Transform/Scale), sinh riêng golden rig-ik, conformance Rust/Web (301)/Flutter (156+7) xanh (overrides 6‰), CLI 1.0 từ chối 1.4, review Approved." },
         { n: 4, t: "Editor core: AddConstraint, widened query rig & cầu nối WASM/TS", s: "done", note: "Thêm Command::AddConstraint (IK/Transform/Rotation/Scale/Distance/FollowPath), validate Set/Unset chainCount theo review, mở rộng Query::Rig với parentPos/targetPos, rebuild vbie-editor-wasm & TS types; check-all xanh, review Approved." },
-        { n: 5, t: "Editor UI: bảng ConstraintsSection & nét nối target trên canvas", s: "doing", note: "" },
-        { n: 6, t: "Walkthrough, iOS rebuild, ADR-0008 (P4c), trang kết quả P4 & merge local", s: "todo", note: "" }
+        { n: 5, t: "Editor UI: bảng ConstraintsSection & nét nối target trên canvas", s: "done", note: "Thêm ConstraintsSection (IK/Transform/Rotation/Scale/Distance/FollowPath, lọc target hợp lệ, đổi độ<->radian, ◆ keyframe), nét nối đứt đoạn + tâm target trong overlay.ts & Viewport.tsx; sửa layout .paint + token CSS + rigDirty theo review (349 test editor, check-all xanh), review Approved." },
+        { n: 6, t: "Walkthrough, iOS rebuild, ADR-0008 (P4c), trang kết quả P4 & merge local", s: "doing", note: "" }
       ] }
   ],
   log: [
+    { at: "12-15", m: "P4c Task 5 xong (d38c8ff, 1037bd6): thêm ConstraintsSection & nét nối target trên canvas; sửa layout .paint/token CSS/rigDirty theo review, 349 test editor + check-all xanh, review Approved. Bắt đầu Task 6." },
     { at: "12-15", m: "P4c Task 4 xong (caf17ca, 4d15433): thêm Command::AddConstraint, mở rộng Query::Rig (parentPos/targetPos), vá validate_set/unset cho chainCount theo review, rebuild vbie-editor-wasm & TS types; check-all xanh, review Approved. Bắt đầu Task 5." },
     { at: "12-15", m: "P4c Task 3 xong (91deb7c): tạo fixtures/rig-ik.vbie.json (format 1.4), sinh golden riêng rig-ik, conformance 3 nền tảng xanh (Web 301, Flutter 156+7, overrides 6‰) & pre-P3 1.0 từ chối 1.4; review Approved. Bắt đầu Task 4." },
     { at: "12-15", m: "P4c Task 2 xong (6b702c9): hoàn thiện bộ giải Constraint & IK thuần Rust (96.79% coverage vbie-runtime, 96.80% aggregate, check-all xanh); review độc lập Approved. Bắt đầu Task 3." },
