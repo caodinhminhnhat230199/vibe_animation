@@ -92,12 +92,12 @@
 
 <script>
 const DATA = {
-  updated: "2026-12-15 — P4a Task 3 xong",
+  updated: "2026-12-15 — P4a Task 4 xong",
   kpis: [
-    { v: "3/8", l: "task P4a xong" },
-    { v: "670", l: "test Rust (98.07% runtime)" },
-    { v: "598", l: "test JS/TS (258 + 13 + 327)" },
-    { v: "144", l: "test Flutter (137 plugin + 7 gallery)" }
+    { v: "4/8", l: "task P4a xong" },
+    { v: "673", l: "test Rust (17 ABI + 3 WASM)" },
+    { v: "601", l: "test JS/TS (260 + 14 + 327)" },
+    { v: "146", l: "test Flutter (139 plugin + 7 gallery)" }
   ],
   parts: [
     { key: "P4a", title: "Text", desc: "FontAsset, Text, TextRun (format 1.2 không skippable), shaping/wrap/align trong core Rust (rustybuzz + ttf-parser) phát ra path giống hệt trên Rust/Web/Flutter, API setText/getText, công cụ Text (T) + TextSection trong editor.",
@@ -105,7 +105,7 @@ const DATA = {
         { n: 1, t: "Registry 1.2 (500–599) + codegen + kiểm tra version vbie-format", s: "done", note: "Thêm nhóm text 500–599 (since 1.2, không skippable), TextAlign/TextWrap/TextOverflow, FontAsset/Text/TextRun và thuộc tính 500–507 vào spec/registry.json; sinh schema Rust/TS/Dart, kiểm tra 1.2 round-trip và từ chối 1.3; check-all xanh, review Approved." },
         { n: 2, t: "Core text shaping, wrap, align & chuyển glyph thành path (rustybuzz/ttf-parser)", s: "done", note: "Cài đặt vbie-runtime/src/text/{mod,layout,outline}.rs thuần Rust an toàn (rustybuzz 0.20.1 + ttf-parser 0.25.1), copy Roboto-Regular.ttf Apache-2.0 vào fixtures/fonts/; review bắt lỗi dời dấu tổ hợp khi đặt letterSpacing và ngân sách shaping, đã sửa đạt 8/8 test text_unit, check-all xanh và Approved." },
         { n: 3, t: "Tích hợp Scene, animation, Overflow clip, hit-test & setText/getText trong core", s: "done", note: "Tích hợp FontAsset/Text/TextRun vào Scene, TextCache emit DEFINE/UPDATE/FREE_PATH, clip tràn khung [bw,bh], hit-test Listener, animation + seek/reset và set_text/get_text/text_runs; check-all xanh, 98.07% coverage vbie-runtime, review Approved." },
-        { n: 4, t: "API setText/getText trên FFI, WASM, Web, React và Flutter", s: "todo" },
+        { n: 4, t: "API setText/getText trên FFI, WASM, Web, React và Flutter", s: "done", note: "Mở API set_text/get_text trên vbie-ffi (catch_unwind, cbindgen vbie.h, bảng keep-alive vbie_flutter.c), vbie-wasm, @vbie/web, @vbie/react (hàng đợi pre-load + useVbie) và vbie_flutter (NativeInstance + VbieController + repaint khi pause); check-all xanh, review Approved." },
         { n: 5, t: "Fixture text.vbie.json, golden, conformance 3 nền tảng & đo kích thước WASM/FFI", s: "todo" },
         { n: 6, t: "Editor core: addFont, addText, queries text/fonts, bounds/keyed & cầu nối WASM/TS", s: "todo" },
         { n: 7, t: "Editor UI: công cụ Text (T) & inspector TextSection (sửa run, import font, keyframe)", s: "todo" },
@@ -117,6 +117,7 @@ const DATA = {
       tasks: [] }
   ],
   log: [
+    { at: "12-15", m: "P4a Task 4 xong (2205eff): hoàn tất API setText/getText qua FFI/WASM/Web/React/Flutter (kèm hàng đợi pre-load & repaint khi pause); check-all xanh, review Approved." },
     { at: "12-15", m: "P4a Task 3 xong (4adeb6f, 5cb859e): tích hợp Text vào scene, TextCache với dynamic tracking, CLIP_PATH tràn khung, Listener hit-test, animation/reset và set_text/get_text/text_runs; check-all xanh, review độc lập Approved." },
     { at: "12-15", m: "P4a Task 2 xong (bcd52a6, d00ec27): thêm rustybuzz + ttf-parser vào vbie-runtime, hoàn thiện shaping, ngắt dòng, căn lề và đường bao glyph Y-down an toàn với font lỗi/ngân sách; sửa lỗi dấu tổ hợp theo review đạt Approved." },
     { at: "12-15", m: "P4a Task 1 xong (98cefef): hoàn thành format 1.2 cho nhóm text (500–599, không skippable) và sinh lại schema Rust/TS/Dart; review độc lập Approved, check-all xanh." },
