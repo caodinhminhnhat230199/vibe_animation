@@ -5,7 +5,7 @@ Branch feat/p4-text-rig (base 178f172). Local commits only. Progress page: docs/
 ## Rulings
 - P4a rulings carry forward; format `rig` group `[600, 699]` uses non-skippable `since: "1.3"`.
 - Vector `PointsPath` skinning emits deformed outlines via standard `UPDATE_PATH` (keeping reserved opcode `0x13 VERTICES` for future image-mesh deform).
-- `SetVertexWeights` requires a Skin on the vertex's PointsPath and every referenced Bone to belong to that Skin. Otherwise the runtime silently ignores the weight. Clear weights before deleting a Skin in the editor.
+- `SetVertexWeights` requires a Skin on the vertex's PointsPath and every referenced Bone to belong to that Skin. Otherwise the runtime silently ignores the weight. Deleting a `Skin` cascades sibling `VertexWeight`s on the path (and any keyframes on them) in one bulk edit.
 
 ## Progress
 - Task 1: complete (`77db04e..2db3b35`), format `1.3` non-skippable `rig` group `[600, 699]` (`Bone`, `Skin`, `SkinBone`, `VertexWeight`, props `600..=608`), regenerated Rust/TS/Dart schemas, round-trip + `1.4` rejection tests (`scripts/check-all.sh` ok) -> review Approved.

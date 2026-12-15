@@ -97,11 +97,7 @@ export function RigSection({
   };
   const onUnbind = () => {
     if (!skin) return;
-    const cmds: Command[] = [
-      ...skin.vertices.map((v): Command => ({ op: 'setVertexWeights', vertexId: v.id, weights: [] })),
-      { op: 'delete', id: skin.id },
-    ];
-    edit(() => core.apply(cmds));
+    edit(() => core.apply([{ op: 'delete', id: skin.id }]));
   };
 
   return (
@@ -162,7 +158,7 @@ export function RigSection({
                       label={bName}
                       ariaLabel={`Vertex ${vi + 1} ${bName}`}
                       value={weight}
-                      disabled={weight === 0 && v.weights.length >= 4}
+                      disabled={!v.weights.some((w) => w.boneId === bid) && v.weights.length >= 4}
                       step={0.05}
                       min={0}
                       onCancel={cancel}

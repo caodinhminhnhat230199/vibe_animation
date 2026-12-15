@@ -5,14 +5,26 @@ use crate::EditDocument;
 use crate::resolve::Resolved;
 use std::collections::HashSet;
 use vbie_format::{Object, Property, Value};
-use vbie_schema::{Kind, prop_def, props};
+use vbie_schema::{Kind, prop_def, props, types};
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Undo {
     /// Re-insert a removed object.
-    Insert { at: usize, object: Object },
+    Insert {
+        at: usize,
+        object: Object,
+    },
     /// Remove an inserted object.
-    Remove { at: usize },
+    Remove {
+        at: usize,
+    },
+    /// A structural edit affecting many objects, stored in original flat order.
+    InsertMany {
+        objects: Vec<(usize, Object)>,
+    },
+    RemoveMany {
+        positions: Vec<usize>,
+    },
     /// Put the old property back at its index, or remove the key when `None`.
     /// `in_place`: the edit replaced a value without moving the key.
     Prop {
@@ -82,6 +94,14 @@ pub(crate) fn revert(doc: &mut EditDocument, u: Undo) -> Undo {
         Undo::Remove { at } => match doc.remove(at) {
             Some(object) => Undo::Insert { at, object },
             None => Undo::Remove { at },
+        },
+        Undo::InsertMany { objects } => {
+            let positions = objects.iter().map(|(at, _)| *at).collect();
+            doc.insert_positions(objects);
+            Undo::RemoveMany { positions }
+        }
+        Undo::RemoveMany { positions } => Undo::InsertMany {
+            objects: doc.remove_positions(&positions),
         },
         Undo::Prop {
             id,
@@ -206,6 +226,35 @@ fn delete(doc: &mut EditDocument, id: u32) -> Vec<Undo> {
                 changed = true;
             }
         }
+        // Skin is a sibling of its bound vertices. Deleting only Skin must also remove their
+        // weights inside the fixed-point loop so any KeyedProperty/Keyframe targeting those
+        // VertexWeight objects also cascades cleanly.
+        let skin_paths: HashSet<u32> = objects
+            .iter()
+            .zip(&gone)
+            .filter(|(o, g)| **g && o.type_key == types::SKIN)
+            .filter_map(|(o, _)| o.parent_id())
+            .collect();
+        if !skin_paths.is_empty() {
+            let vertices: HashSet<u32> = objects
+                .iter()
+                .filter(|o| {
+                    o.type_key == types::VERTEX
+                        && o.parent_id().is_some_and(|p| skin_paths.contains(&p))
+                })
+                .map(Object::id)
+                .collect();
+            for (i, o) in objects.iter().enumerate() {
+                if !gone[i]
+                    && o.type_key == types::VERTEX_WEIGHT
+                    && o.parent_id().is_some_and(|p| vertices.contains(&p))
+                {
+                    gone[i] = true;
+                    deleted.insert(o.id());
+                    changed = true;
+                }
+            }
+        }
     }
     // Interpolators (parentless) that only deleted keyframes used go with them.
     let used_by = |deleted: bool| -> HashSet<u32> {
@@ -234,10 +283,11 @@ fn delete(doc: &mut EditDocument, id: u32) -> Vec<Undo> {
         .into_iter()
         .map(|(oid, key)| put(doc, oid, key, None))
         .collect();
-    for at in (0..gone.len()).rev().filter(|&i| gone[i]) {
-        if let Some(object) = doc.remove(at) {
-            undo.push(Undo::Insert { at, object });
-        }
+    let positions: Vec<usize> = (0..gone.len()).filter(|&at| gone[at]).collect();
+    if !positions.is_empty() {
+        undo.push(Undo::InsertMany {
+            objects: doc.remove_positions(&positions),
+        });
     }
     undo
 }

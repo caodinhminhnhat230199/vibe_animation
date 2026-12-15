@@ -223,6 +223,8 @@ button.chevron.closed::before { content: '▸'; }
 .rig-bones { display: flex; flex-direction: column; gap: 4px; }
 .rig-bone-pick { display: flex; align-items: center; gap: 6px; color: var(--text); cursor: pointer; }
 .rig-bone-pick input { width: auto; margin: 0; }
+.rig-bone-pick span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.field input:disabled { opacity: 0.45; cursor: default; }
 .rig-weights { display: flex; flex-direction: column; gap: 6px; }
 .rig-vertex { display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-canvas); }
 .rig-vertex-title { color: var(--text-dim); font-weight: 600; }

@@ -102,11 +102,17 @@ describe.skipIf(!built && !process.env.CI)('RigSection inside DesignPanel', () =
     rerender();
     expect(core.rig().skins[0].boneIds).toEqual([b1]);
 
-    // Unbind removes Skin and VertexWeight children
+    // Unbind is one bounded core delete, removing Skin and all of its vertex weights.
+    const beforeUnbind = core.exportBinary();
+    const skinId = core.rig().skins[0].id;
+    const applySpy = vi.spyOn(core, 'apply');
     fireEvent.click(screen.getByRole('button', { name: 'Unbind' }));
+    expect(applySpy).toHaveBeenCalledWith([{ op: 'delete', id: skinId }]);
     rerender();
     expect(core.rig().skins).toHaveLength(0);
     expect(screen.queryByRole('button', { name: 'Unbind' })).toBeNull();
+    expect(core.undo()).toBe(true);
+    expect(core.exportBinary()).toEqual(beforeUnbind);
   });
 
   it('selects_each_points_path_in_a_shape_for_binding', () => {

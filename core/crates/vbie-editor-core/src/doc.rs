@@ -79,6 +79,53 @@ impl EditDocument {
         Some(object)
     }
 
+    /// Remove many flat positions in one pass, retaining their original positions for undo.
+    pub(crate) fn remove_positions(&mut self, positions: &[usize]) -> Vec<(usize, Object)> {
+        let mut selected = vec![false; self.doc.objects.len()];
+        for &at in positions {
+            if let Some(slot) = selected.get_mut(at) {
+                *slot = true;
+            }
+        }
+        let mut removed = Vec::with_capacity(positions.len());
+        let mut kept = Vec::with_capacity(self.doc.objects.len().saturating_sub(positions.len()));
+        for (at, object) in std::mem::take(&mut self.doc.objects)
+            .into_iter()
+            .enumerate()
+        {
+            if selected[at] {
+                removed.push((at, object));
+            } else {
+                kept.push(object);
+            }
+        }
+        self.doc.objects = kept;
+        self.rebuild_index();
+        removed
+    }
+
+    /// Restore objects at their original flat positions in one pass.
+    pub(crate) fn insert_positions(&mut self, mut objects: Vec<(usize, Object)>) {
+        objects.sort_by_key(|(at, _)| *at);
+        let total = self.doc.objects.len() + objects.len();
+        let mut old = std::mem::take(&mut self.doc.objects).into_iter();
+        let mut incoming = objects.into_iter().peekable();
+        let mut merged = Vec::with_capacity(total);
+        for at in 0..total {
+            if incoming.peek().is_some_and(|(position, _)| *position == at) {
+                if let Some((_, object)) = incoming.next() {
+                    merged.push(object);
+                }
+            } else if let Some(object) = old.next() {
+                merged.push(object);
+            }
+        }
+        merged.extend(old);
+        merged.extend(incoming.map(|(_, object)| object));
+        self.doc.objects = merged;
+        self.rebuild_index();
+    }
+
     pub(crate) fn object_mut(&mut self, id: u32) -> Option<&mut Object> {
         let i = self.position(id)?;
         self.doc.objects.get_mut(i)
@@ -88,6 +135,16 @@ impl EditDocument {
         for (i, o) in self.doc.objects.iter().enumerate().skip(from) {
             self.index.insert(o.id(), i);
         }
+    }
+
+    fn rebuild_index(&mut self) {
+        self.index = self
+            .doc
+            .objects
+            .iter()
+            .enumerate()
+            .map(|(i, object)| (object.id(), i))
+            .collect();
     }
 }
 

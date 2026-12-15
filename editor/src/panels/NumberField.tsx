@@ -99,7 +99,7 @@ export function NumberField({ label, ariaLabel, value, onChange, onCancel, step 
   return (
     <div className="field">
       <span
-        style={{ cursor: 'ew-resize' }}
+        style={{ cursor: disabled ? 'default' : 'ew-resize' }}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}

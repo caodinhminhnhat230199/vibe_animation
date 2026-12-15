@@ -100,7 +100,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
         docDirty = false;
         cmds = decodeNow(core.drawList());
         artboard = core.artboard();
-        bones = typeof core.rig === 'function' ? core.rig().bones : [];
+        bones = !previewRef.current && typeof core.rig === 'function' ? core.rig().bones : [];
       }
       if (fitPending) {
         fitPending = false;

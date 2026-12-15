@@ -5,6 +5,7 @@ use std::f32::consts::FRAC_PI_2;
 use serde_json::{Value, json};
 use vbie_editor_core::{Command, EditError, Editor, Query, WeightIn};
 use vbie_format::{from_bytes, validate};
+use vbie_schema::types;
 
 fn apply(e: &mut Editor, cmds: Value) -> Vec<u32> {
     let parsed: Vec<Command> = serde_json::from_value(cmds).unwrap();
@@ -278,6 +279,95 @@ fn bind_skin_auto_weights_replaces_and_deforms_when_posed() {
         json!([{"boneId": b2, "weight": 1.0}])
     );
     assert!(e.draw(Some(anim), 1.0).unwrap() > 0);
+}
+
+#[test]
+fn deleting_skin_clears_many_vertex_weights_and_undoes_exactly() {
+    let mut e = Editor::new();
+    let bone = apply(
+        &mut e,
+        json!([{"op": "addBone", "parentId": 1, "x": 0, "y": 0}]),
+    )[0];
+    let vertices: Vec<Value> = (0..512).map(|x| json!({"x": x, "y": 0})).collect();
+    let shape = apply(
+        &mut e,
+        json!([{"op": "addPath", "parentId": 1, "vertices": vertices}]),
+    )[0];
+    let path = query(&mut e, json!({"query": "path", "id": shape}))["paths"][0]["id"]
+        .as_u64()
+        .unwrap() as u32;
+    let skin = apply(
+        &mut e,
+        json!([{"op": "bindSkin", "pathId": path, "boneIds": [bone]}]),
+    )[0];
+    let before = e.save_json();
+    let count_weights = |editor: &Editor| {
+        from_bytes(&editor.export_binary())
+            .unwrap()
+            .0
+            .objects
+            .iter()
+            .filter(|o| o.type_key == types::VERTEX_WEIGHT)
+            .count()
+    };
+    assert_eq!(count_weights(&e), 512);
+
+    apply(&mut e, json!([{"op": "delete", "id": skin}]));
+    assert_eq!(count_weights(&e), 0);
+    assert_eq!(query(&mut e, json!({"query": "rig"}))["skins"], json!([]));
+    assert!(e.undo().unwrap());
+    assert_eq!(e.save_json(), before);
+    assert!(e.redo().unwrap());
+    assert_eq!(count_weights(&e), 0);
+}
+
+#[test]
+fn deleting_skin_cascades_keyed_vertex_weight_animations_and_validates() {
+    let mut e = Editor::new();
+    let bone = apply(
+        &mut e,
+        json!([{"op": "addBone", "parentId": 1, "x": 0, "y": 0}]),
+    )[0];
+    let shape = apply(
+        &mut e,
+        json!([{"op": "addPath", "parentId": 1, "vertices": [{"x": 0, "y": 0}, {"x": 20, "y": 0}]}]),
+    )[0];
+    let path = query(&mut e, json!({"query": "path", "id": shape}))["paths"][0]["id"]
+        .as_u64()
+        .unwrap() as u32;
+    let skin = apply(
+        &mut e,
+        json!([{"op": "bindSkin", "pathId": path, "boneIds": [bone]}]),
+    )[0];
+    let weight_id = from_bytes(&e.export_binary())
+        .unwrap()
+        .0
+        .objects
+        .iter()
+        .find(|o| o.type_key == types::VERTEX_WEIGHT)
+        .unwrap()
+        .id();
+    let anim = apply(&mut e, json!([{"op": "addAnimation", "duration": 1.0}]))[0];
+    apply(
+        &mut e,
+        json!([{"op": "setKeyframe", "animationId": anim, "id": weight_id, "key": "weight", "time": 0.5, "value": 0.25}]),
+    );
+    let before = e.save_json();
+
+    apply(&mut e, json!([{"op": "delete", "id": skin}]));
+    let bytes = e.export_binary();
+    let (mut doc, _) = from_bytes(&bytes).unwrap();
+    validate(&mut doc).unwrap();
+    assert!(!doc.objects.iter().any(|o| {
+        matches!(
+            o.type_key,
+            types::VERTEX_WEIGHT | types::KEYED_PROPERTY | types::KEYFRAME
+        )
+    }));
+    assert!(e.undo().unwrap());
+    assert_eq!(e.save_json(), before);
+    assert!(e.redo().unwrap());
+    validate(&mut from_bytes(&e.export_binary()).unwrap().0).unwrap();
 }
 
 #[test]

@@ -236,14 +236,24 @@ pub(crate) fn bind_skin(
     let mut cmds = Vec::new();
     let vertices = kids(doc, path_id, &[types::VERTEX]);
     let vertex_set: HashSet<u32> = vertices.iter().map(|v| v.id()).collect();
+    let old_skins: Vec<u32> = doc
+        .document()
+        .objects
+        .iter()
+        .filter(|o| o.type_key == types::SKIN && o.parent_id() == Some(path_id))
+        .map(Object::id)
+        .collect();
+    // Deleting a Skin removes this path's weights in one bulk edit. Only a malformed
+    // orphan-weight path needs the legacy individual cleanup.
     for o in &doc.document().objects {
-        let is_old_skin = o.type_key == types::SKIN && o.parent_id() == Some(path_id);
-        let is_old_weight = o.type_key == types::VERTEX_WEIGHT
+        let is_old_weight = old_skins.is_empty()
+            && o.type_key == types::VERTEX_WEIGHT
             && o.parent_id().is_some_and(|p| vertex_set.contains(&p));
-        if is_old_skin || is_old_weight {
+        if is_old_weight {
             cmds.push(Command::Delete { id: o.id() });
         }
     }
+    cmds.extend(old_skins.into_iter().map(|id| Command::Delete { id }));
 
     let mut next = doc.next_id();
     let skin_id = next;
