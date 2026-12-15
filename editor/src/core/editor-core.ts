@@ -167,10 +167,14 @@ export class EditorCore {
 
   /** Executes the shared Rust tool; selection is host UI context, not document state. */
   callTool(name: string, args: Record<string, unknown>, selection: number[] = []): AgentToolResult {
+    if (selection.length > 1024) throw new RangeError('selection exceeds 1024 IDs');
     if (selection.some((id) => !Number.isInteger(id) || id < 0 || id > 0xffffffff)) {
       throw new RangeError('selection contains an invalid ID');
     }
-    const result = JSON.parse(this.run(() => this.wasm.call_tool(name, JSON.stringify(args), Uint32Array.from(selection)))) as
+    const json = JSON.stringify(args);
+    // A cheap browser-side cap; Rust checks the exact UTF-8 byte length before JSON parsing.
+    if (typeof json !== 'string' || json.length > 1024 * 1024) throw new RangeError('tool arguments are too large');
+    const result = JSON.parse(this.run(() => this.wasm.call_tool(name, json, Uint32Array.from(selection)))) as
       { kind: 'json'; value: unknown } | { kind: 'png'; base64: string };
     if (result.kind === 'json') return result;
     const raw = atob(result.base64);

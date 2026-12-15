@@ -36,7 +36,9 @@ describe.skipIf(!built && !process.env.CI)('agent tool bridge', () => {
     const core = await make();
     try {
       expect(() => core.callTool('query_nodes', { nameContains: 'x'.repeat(1024 * 1024) }))
-        .toThrow('tool request is too large');
+        .toThrow(RangeError);
+      expect(() => core.callTool('get_selection', {}, Array<number>(1025).fill(1)))
+        .toThrow(RangeError);
       expect(() => core.callTool('unknown_tool', {})).toThrow('unknown tool unknown_tool');
     } finally {
       core.free();
