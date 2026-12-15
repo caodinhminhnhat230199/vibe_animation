@@ -55,7 +55,7 @@ impl Document {
     /// `min_runtime` raised to the newest `since` of every type, property and enum value
     /// the document uses, skippable ones excluded (runtimes older than their group skip
     /// them): what the writers put as `minRuntime`.
-    pub(crate) fn required_runtime(&self) -> Version {
+    pub fn required_runtime(&self) -> Version {
         self.newest_since(false).max(self.min_runtime)
     }
 

@@ -128,6 +128,110 @@ fn summary_is_compact() {
 }
 
 #[test]
+fn agent_queries_report_nodes_validation_and_draw_cost() {
+    let mut e = open("bounce");
+    let q = |editor: &mut Editor, value: Value| {
+        editor
+            .query(&serde_json::from_value(value).unwrap())
+            .unwrap()
+    };
+    assert_eq!(
+        q(&mut e, json!({"query":"summary"})).get("stateMachines"),
+        None
+    );
+    assert_eq!(q(&mut e, json!({"query":"summary"})).get("events"), None);
+    let nodes = q(
+        &mut e,
+        json!({"query":"queryNodes","typeName":"shape","nameContains":"BOX"}),
+    );
+    assert_eq!(nodes.as_array().unwrap().len(), 1);
+    assert_eq!(nodes[0]["id"], 2);
+    assert_eq!(nodes[0]["type"], "Shape");
+    assert_eq!(nodes[0]["name"], "Box");
+    assert_eq!(nodes[0]["parentId"], 1);
+    assert_eq!(nodes[0]["bounds"], json!([50.0, 15.0, 100.0, 50.0]));
+    let mut grouped = open("groups");
+    let groups = q(
+        &mut grouped,
+        json!({"query":"queryNodes","typeName":"group"}),
+    );
+    let group_id = groups[0]["id"].as_u64().unwrap() as u32;
+    let group_box = q(&mut grouped, json!({"query":"bounds","ids":[group_id]}));
+    assert_eq!(groups[0]["bounds"], group_box["aabb"]);
+    assert_eq!(
+        q(
+            &mut e,
+            json!({"query":"queryNodes","nameContains":"missing"})
+        ),
+        json!([])
+    );
+    let valid = q(&mut e, json!({"query":"validate"}));
+    assert_eq!(
+        valid,
+        json!({"valid":true,"minRuntime":{"major":1,"minor":0},"objectCount":13,"artboardCount":1,"issues":[]})
+    );
+    let rig_valid = q(&mut open("rig-ik"), json!({"query":"validate"}));
+    assert_eq!(
+        rig_valid,
+        json!({"valid":true,"minRuntime":{"major":1,"minor":4},
+        "objectCount":94,"artboardCount":1,"issues":[]})
+    );
+    let perf = q(
+        &mut e,
+        json!({"query":"perfReport","animation":6,"time":0.5}),
+    );
+    assert_eq!(
+        perf,
+        json!({"clipCalls":0,"drawCalls":1,"drawListBytes":114,
+        "masks":0,"maxLayerDepth":0,"pathsDefined":1,"pathsUpdated":0,
+        "saveLayers":0,"vertices":4,"warnings":[]})
+    );
+
+    let button = q(&mut open("button"), json!({"query":"summary"}));
+    assert_eq!(button["stateMachines"].as_array().unwrap().len(), 1);
+    assert_eq!(button["events"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn render_strip_is_bounded_and_keeps_preview_delta() {
+    let mut e = open("bounce");
+    e.draw(Some(6), 0.25).unwrap();
+    let mut plain = open("bounce");
+    plain.draw(Some(6), 0.25).unwrap();
+    let png = e.render_strip(Some(6), 0.0, 1.0, 3, 20, 10).unwrap();
+    let strip = Pixmap::decode_png(&png).unwrap();
+    assert_eq!((strip.width(), strip.height()), (62, 10));
+    let first = Pixmap::decode_png(&e.render_frame(Some(6), 0.0, 20, 10).unwrap()).unwrap();
+    assert_eq!(&strip.data()[..20 * 4], &first.data()[..20 * 4]);
+    let last = Pixmap::decode_png(&e.render_frame(Some(6), 1.0, 20, 10).unwrap()).unwrap();
+    assert_eq!(&strip.data()[42 * 4..62 * 4], &last.data()[..20 * 4]);
+    assert_eq!(&strip.data()[20 * 4..21 * 4], &[32, 32, 32, 255]);
+    assert_eq!(
+        e.render_strip(Some(6), 0.0, 1.0, 1, 20, 10).unwrap(),
+        e.render_frame(Some(6), 0.0, 20, 10).unwrap()
+    );
+    assert_eq!(
+        e.draw(Some(6), 0.5).unwrap(),
+        plain.draw(Some(6), 0.5).unwrap()
+    );
+    assert_eq!(e.draw_list(), plain.draw_list());
+    for (count, width, height) in [(0, 20, 10), (17, 20, 10), (16, 2000, 2000)] {
+        assert_eq!(
+            e.render_strip(Some(6), 0.0, 1.0, count, width, height)
+                .unwrap_err()
+                .code(),
+            "render"
+        );
+    }
+    assert_eq!(
+        e.render_strip(Some(6), f32::NAN, 1.0, 2, 20, 10)
+            .unwrap_err()
+            .code(),
+        "render"
+    );
+}
+
+#[test]
 fn summary_spells_out_interpolators() {
     let mut e = open("bounce");
     let elastic = r#"[{"op":"setInterpolation","ids":[12],"interpolation":{"type":"elastic"}},

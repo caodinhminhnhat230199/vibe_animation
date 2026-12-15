@@ -48,6 +48,14 @@ pub(crate) fn summary(doc: &EditDocument) -> Json {
     if !fonts.is_empty() {
         out["fonts"] = Json::Array(fonts);
     }
+    let machines = crate::sm_query::state_machines(doc);
+    if machines.as_array().is_some_and(|items| !items.is_empty()) {
+        out["stateMachines"] = machines;
+    }
+    let events = crate::sm_query::events(doc);
+    if events.as_array().is_some_and(|items| !items.is_empty()) {
+        out["events"] = events;
+    }
     out
 }
 

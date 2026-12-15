@@ -12,6 +12,7 @@ mod editor;
 mod error;
 mod history;
 mod inspect;
+mod inspect_ai;
 mod io;
 mod keyed;
 mod keyframe;

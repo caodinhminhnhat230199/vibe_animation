@@ -13,6 +13,7 @@ use serde::Deserialize;
 use serde_json::{Value as Json, json};
 use std::collections::{HashMap, HashSet};
 use vbie_format::{Object, Value, value_to_json};
+use vbie_runtime::Instance;
 use vbie_schema::{DefaultValue, PropDef, prop_def, props, type_def, types};
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -91,6 +92,26 @@ pub enum Query {
     },
     /// The document as compact JSON for an LLM (P2c Call 14); see `summary.rs`.
     Summary,
+    /// Scene nodes on the first artboard for the agent, with optional text filters.
+    QueryNodes {
+        #[serde(rename = "typeName", default)]
+        type_name: Option<String>,
+        #[serde(rename = "nameContains", default)]
+        name_contains: Option<String>,
+        #[serde(default)]
+        animation: Option<u32>,
+        #[serde(default)]
+        time: f32,
+    },
+    /// Structural check on a clone, safe during an open draft transaction.
+    Validate,
+    /// Draw-list cost of one fresh posed frame.
+    PerfReport {
+        #[serde(default)]
+        animation: Option<u32>,
+        #[serde(default)]
+        time: f32,
+    },
     /// Every Bone and Skin on the first artboard, posed when animated.
     Rig {
         #[serde(default)]
@@ -134,6 +155,12 @@ impl Query {
                 animation, time, ..
             }
             | Query::Rig {
+                animation, time, ..
+            }
+            | Query::QueryNodes {
+                animation, time, ..
+            }
+            | Query::PerfReport {
                 animation, time, ..
             }
             | Query::SnapTargets {
@@ -245,6 +272,23 @@ pub(crate) fn run(
             crate::rig_query::rig(doc, &nodes, posed)
         }
         Query::Summary => crate::summary::summary(doc),
+        Query::QueryNodes {
+            type_name,
+            name_contains,
+            ..
+        } => {
+            let inst = preview.instance(d, pose).map(|i| &*i);
+            let nodes = inst.map(Instance::nodes).unwrap_or_default();
+            crate::inspect_ai::query_nodes(
+                doc,
+                &nodes,
+                inst,
+                type_name.as_deref(),
+                name_contains.as_deref(),
+            )
+        }
+        Query::Validate => crate::inspect_ai::validate_document(doc),
+        Query::PerfReport { .. } => crate::inspect_ai::perf_report(doc, preview, animation, time)?,
         Query::Copy { ids } => {
             let nodes = preview.instance(d, pose).map(|i| i.nodes());
             let objects = crate::clip::copy(doc, &nodes.unwrap_or_default(), ids, true)?;

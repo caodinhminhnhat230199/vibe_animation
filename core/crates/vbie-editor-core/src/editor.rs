@@ -320,6 +320,26 @@ impl Editor {
         )
     }
 
+    /// Renders 1..=16 evenly spaced frames into one PNG, separated by dark pixels.
+    pub fn render_strip(
+        &mut self,
+        animation: Option<u32>,
+        from: f32,
+        to: f32,
+        count: u32,
+        width: u32,
+        height: u32,
+    ) -> Result<Vec<u8>, EditError> {
+        crate::render::strip(
+            &self.doc,
+            &mut self.preview,
+            (animation, from, to),
+            count,
+            width,
+            height,
+        )
+    }
+
     pub fn draw_list(&self) -> &[u8] {
         self.out.as_bytes()
     }
