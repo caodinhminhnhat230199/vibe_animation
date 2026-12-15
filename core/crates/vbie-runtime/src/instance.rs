@@ -92,7 +92,13 @@ impl Instance {
             Some(_) => &board.animations[..],
             None => &board.animations[animation.map_or(0..0, |a| a..a + 1)],
         };
-        let paths = PathCache::new(&board.paths, &floats, posed.iter().flat_map(|a| &a.props));
+        let worlds = board.has_skins.then(|| world_transforms(board, &floats));
+        let paths = PathCache::new(
+            &board.paths,
+            &floats,
+            worlds.as_deref(),
+            posed.iter().flat_map(|a| &a.props),
+        );
         let text_state = TextCache::new(
             board,
             &file.fonts,
@@ -138,7 +144,11 @@ impl Instance {
             let (floats, colors) = (&mut self.floats, &mut self.colors);
             let changed = sm.advance(board, dt, floats, colors, &mut self.events, &file.events);
             if changed {
-                self.paths.regenerate(&board.paths, &self.floats);
+                let worlds = board
+                    .has_skins
+                    .then(|| world_transforms(board, &self.floats));
+                self.paths
+                    .regenerate(&board.paths, &self.floats, worlds.as_deref());
                 self.text_state
                     .sync(board, &file.fonts, &self.floats, false);
             }
@@ -232,7 +242,10 @@ impl Instance {
         });
         if animation != self.animation {
             let props = animation.map_or(&[][..], |a| &board.animations[a].props);
-            self.paths = PathCache::new(&board.paths, &self.floats, props);
+            let worlds = board
+                .has_skins
+                .then(|| world_transforms(board, &self.floats));
+            self.paths = PathCache::new(&board.paths, &self.floats, worlds.as_deref(), props);
             self.text_state
                 .update_dynamic(board, self.floats.len(), props);
             self.animation = animation;
@@ -283,7 +296,7 @@ impl Instance {
             }
             let (mut geometry, mut fill, mut stroke) = (None, None, 0.0_f32);
             match &n.kind {
-                NodeKind::Group => {}
+                NodeKind::Group | NodeKind::Bone { .. } => {}
                 NodeKind::Shape(s) => {
                     let p = &paths.paths()[s.path];
                     geometry = (!p.verbs.is_empty()).then_some(Cow::Borrowed(p));
@@ -359,7 +372,11 @@ impl Instance {
         }
         self.floats.clone_from(&board.slots.floats);
         self.colors.clone_from(&board.slots.colors);
-        self.paths.regenerate(&board.paths, &self.floats);
+        let worlds = board
+            .has_skins
+            .then(|| world_transforms(board, &self.floats));
+        self.paths
+            .regenerate(&board.paths, &self.floats, worlds.as_deref());
         self.text_state
             .sync(board, &self.file.fonts, &self.floats, true);
         self.advance(0.0);
@@ -449,7 +466,11 @@ impl Instance {
         let board = &self.file.artboards[self.artboard];
         let (floats, colors) = (&mut self.floats, &mut self.colors);
         apply(&board.animations[a].props, p.time(), floats, colors);
-        self.paths.regenerate(&board.paths, &self.floats);
+        let worlds = board
+            .has_skins
+            .then(|| world_transforms(board, &self.floats));
+        self.paths
+            .regenerate(&board.paths, &self.floats, worlds.as_deref());
         self.text_state
             .sync(board, &self.file.fonts, &self.floats, false);
     }

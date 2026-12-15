@@ -41,6 +41,10 @@ pub(crate) struct ClipDef {
 
 pub(crate) enum NodeKind {
     Group,
+    Bone {
+        #[allow(dead_code)]
+        length: usize,
+    },
     Shape(ShapeDef),
     /// Float slots of width and height; `image_id` is 1-based, file-global.
     Image {

@@ -249,7 +249,9 @@ impl Frame<'_> {
             factor * opacity
         };
         match &n.kind {
-            NodeKind::Group => self.emit_children(&n.children, factor, ctm, out),
+            NodeKind::Group | NodeKind::Bone { .. } => {
+                self.emit_children(&n.children, factor, ctm, out)
+            }
             &NodeKind::Image {
                 image_id,
                 width,

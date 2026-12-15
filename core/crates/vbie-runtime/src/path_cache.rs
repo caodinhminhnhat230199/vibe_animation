@@ -1,6 +1,6 @@
 //! An instance's path geometry and its lifecycle on the platform (Call 14).
 
-use vbie_draw::{Encoder, Path};
+use vbie_draw::{Encoder, Mat2D, Path};
 
 use crate::animation::{KeyedProperty, Target};
 use crate::model::path::{PathDef, generate};
@@ -16,10 +16,11 @@ fn within_budget(
     def: &PathDef,
     floats: &[f32],
     done: &[Path],
+    worlds: Option<&[Mat2D]>,
     used: &mut usize,
     over: &mut bool,
 ) -> Path {
-    match generate(def, floats, done, MAX_POINTS_PER_ARTBOARD - *used) {
+    match generate(def, floats, done, worlds, MAX_POINTS_PER_ARTBOARD - *used) {
         Some(p) => {
             *used += p.points.len();
             p
@@ -51,6 +52,7 @@ impl PathCache {
     pub fn new<'a>(
         defs: &[PathDef],
         floats: &[f32],
+        worlds: Option<&[Mat2D]>,
         props: impl IntoIterator<Item = &'a KeyedProperty>,
     ) -> PathCache {
         let mut keyed = vec![false; floats.len()];
@@ -62,7 +64,7 @@ impl PathCache {
         let mut paths = Vec::with_capacity(defs.len());
         let (mut used, mut over_budget) = (0, false);
         for def in defs {
-            let p = within_budget(def, floats, &paths, &mut used, &mut over_budget);
+            let p = within_budget(def, floats, &paths, worlds, &mut used, &mut over_budget);
             paths.push(p);
         }
         PathCache {
@@ -83,7 +85,7 @@ impl PathCache {
 
     /// Regenerates the dynamic paths in id order, so effects see their updated base,
     /// and re-applies the point budget to every path.
-    pub fn regenerate(&mut self, defs: &[PathDef], floats: &[f32]) {
+    pub fn regenerate(&mut self, defs: &[PathDef], floats: &[f32], worlds: Option<&[Mat2D]>) {
         // A path the budget emptied may fit again once a dynamic one shrinks.
         // ponytail: regenerates every path per pose while over budget; track the
         // emptied ids if animated files near the budget need it.
@@ -95,6 +97,7 @@ impl PathCache {
                     def,
                     floats,
                     &self.paths[..i],
+                    worlds,
                     &mut used,
                     &mut self.over_budget,
                 )

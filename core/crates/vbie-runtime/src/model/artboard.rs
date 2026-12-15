@@ -54,6 +54,8 @@ pub(crate) struct ArtboardDef {
     pub nodes: Vec<NodeDef>,
     /// Index + 1 = path id (Call 8).
     pub paths: Vec<PathDef>,
+    /// True when at least one `PointsPath` in this artboard binds a `Skin`.
+    pub has_skins: bool,
     /// Count of `Text` nodes, `TextRun` entries, and text-owned path slots.
     pub text_nodes: usize,
     pub text_runs: usize,

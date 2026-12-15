@@ -1,4 +1,4 @@
-use vbie_draw::Path;
+use vbie_draw::{Mat2D, Path};
 use vbie_schema::TrimMode;
 
 use crate::geom;
@@ -63,10 +63,26 @@ pub(crate) enum GeomDef {
     Points {
         closed: bool,
         vertices: Vec<VertexDef>,
+        skin: Option<SkinDef>,
     },
 }
 
-/// Float slots of one Vertex.
+/// Bone entry resolved for a `Skin` in shape-local skinning.
+pub(crate) struct SkinBoneDef {
+    /// Node index in `ArtboardDef::nodes`.
+    pub bone_node: usize,
+    /// Precomputed `inv(B_bind) * S_bind` in `f64`, `None` when `B_bind` is singular.
+    pub inv_bind_shape: Option<[f64; 6]>,
+}
+
+/// Linear blend skin definition owned by a `PointsPath`.
+pub(crate) struct SkinDef {
+    /// Owning `Shape` node index in `ArtboardDef::nodes`.
+    pub shape_node: usize,
+    pub bones: Vec<SkinBoneDef>,
+}
+
+/// Float slots of one Vertex and its resolved bone weight `(skin_bone_idx, weight_slot)` pairs.
 pub(crate) struct VertexDef {
     pub cubic: bool,
     pub x: usize,
@@ -75,6 +91,7 @@ pub(crate) struct VertexDef {
     pub in_y: usize,
     pub out_x: usize,
     pub out_y: usize,
+    pub weights: Vec<(usize, usize)>,
 }
 
 /// Sizes and radii below zero count as zero.
@@ -91,7 +108,11 @@ impl GeomDef {
             &GeomDef::Star { w, h, r, inner, .. } => vec![w, h, r, inner],
             GeomDef::Points { vertices, .. } => vertices
                 .iter()
-                .flat_map(|v| [v.x, v.y, v.in_x, v.in_y, v.out_x, v.out_y])
+                .flat_map(|v| {
+                    [v.x, v.y, v.in_x, v.in_y, v.out_x, v.out_y]
+                        .into_iter()
+                        .chain(v.weights.iter().map(|&(_, slot)| slot))
+                })
                 .collect(),
         }
     }
@@ -108,10 +129,11 @@ pub(crate) fn generate(
     def: &PathDef,
     floats: &[f32],
     done: &[Path],
+    worlds: Option<&[Mat2D]>,
     budget: usize,
 ) -> Option<Path> {
     let p = match &def.source {
-        PathSource::Geometry(geoms) => geometry(geoms, floats, budget)?,
+        PathSource::Geometry(geoms) => geometry(geoms, floats, worlds, budget)?,
         PathSource::Effect { base, trim, dash } => {
             let mut p = done.get(*base).cloned().unwrap_or_default();
             if let Some(t) = trim {
@@ -135,7 +157,12 @@ pub(crate) fn generate(
 }
 
 /// Geometry concatenated in order.
-fn geometry(geoms: &[GeomDef], floats: &[f32], budget: usize) -> Option<Path> {
+fn geometry(
+    geoms: &[GeomDef],
+    floats: &[f32],
+    worlds: Option<&[Mat2D]>,
+    budget: usize,
+) -> Option<Path> {
     let mut out = Path::default();
     for g in geoms {
         let p = match g {
@@ -159,17 +186,58 @@ fn geometry(geoms: &[GeomDef], floats: &[f32], budget: usize) -> Option<Path> {
                 floats[inner].clamp(0.0, 1.0),
                 size(floats, r),
             ),
-            GeomDef::Points { closed, vertices } => {
+            GeomDef::Points {
+                closed,
+                vertices,
+                skin,
+            } => {
+                let bone_xforms: Vec<Option<[f64; 6]>> = match (skin, worlds) {
+                    (Some(sk), Some(ws)) => {
+                        let shape_inv = ws
+                            .get(sk.shape_node)
+                            .and_then(|&m| geom::invert_mat2d_f64(geom::mat2d_to_f64(m)));
+                        sk.bones
+                            .iter()
+                            .map(|sb| {
+                                let si = shape_inv?;
+                                let ibs = sb.inv_bind_shape?;
+                                let bw = geom::mat2d_to_f64(*ws.get(sb.bone_node)?);
+                                let m = geom::mul_mat2d_f64(geom::mul_mat2d_f64(si, bw), ibs);
+                                m.iter().all(|c| c.is_finite()).then_some(m)
+                            })
+                            .collect()
+                    }
+                    _ => Vec::new(),
+                };
                 let vs: Vec<_> = vertices
                     .iter()
-                    .map(|v| geom::PathVertex {
-                        x: floats[v.x],
-                        y: floats[v.y],
-                        in_x: floats[v.in_x],
-                        in_y: floats[v.in_y],
-                        out_x: floats[v.out_x],
-                        out_y: floats[v.out_y],
-                        cubic: v.cubic,
+                    .map(|v| {
+                        let base = geom::PathVertex {
+                            x: floats[v.x],
+                            y: floats[v.y],
+                            in_x: floats[v.in_x],
+                            in_y: floats[v.in_y],
+                            out_x: floats[v.out_x],
+                            out_y: floats[v.out_y],
+                            cubic: v.cubic,
+                        };
+                        if bone_xforms.is_empty() || v.weights.is_empty() {
+                            return base;
+                        }
+                        let mut vw = [(0usize, 0.0_f32); geom::MAX_WEIGHTS_PER_VERTEX];
+                        let mut len = 0;
+                        for &(bone_idx, slot) in &v.weights {
+                            if len >= geom::MAX_WEIGHTS_PER_VERTEX {
+                                break;
+                            }
+                            let w = floats[slot];
+                            if !w.is_finite() || w <= 0.0 {
+                                continue;
+                            }
+                            vw[len] = (bone_idx, w);
+                            len += 1;
+                        }
+                        geom::deform_vertex(&base, &bone_xforms, &vw[..len])
                     })
                     .collect();
                 geom::points_path(&vs, *closed)
@@ -198,7 +266,7 @@ mod tests {
             ]),
             inputs: vec![0, 1, 2],
         };
-        let p = generate(&def, &[4.0, -6.0, -1.0], &[], usize::MAX).unwrap();
+        let p = generate(&def, &[4.0, -6.0, -1.0], &[], None, usize::MAX).unwrap();
         assert_eq!(p.verbs.len(), 10);
         assert_eq!(p.points[..4], [[-2., 0.], [2., 0.], [2., 0.], [-2., 0.]]);
         assert_eq!(p.points[4..], [[0., -2.], [0., -2.], [0., 2.], [0., 2.]]);
@@ -213,9 +281,12 @@ mod tests {
             inputs: vec![0, 1, 2],
         };
         let floats = [4.0, 4.0, 0.0];
-        assert_eq!(generate(&def, &floats, &[], 12).unwrap().points.len(), 12);
-        assert!(generate(&def, &floats, &[], 11).is_none());
-        assert!(generate(&def, &floats, &[], 0).is_none());
+        assert_eq!(
+            generate(&def, &floats, &[], None, 12).unwrap().points.len(),
+            12
+        );
+        assert!(generate(&def, &floats, &[], None, 11).is_none());
+        assert!(generate(&def, &floats, &[], None, 0).is_none());
     }
 
     #[test]
@@ -238,9 +309,9 @@ mod tests {
             inputs: vec![0, 1, 2, 3],
         };
         let floats = [40.0, 40.0, 0.0, 1.0];
-        let base = generate(&base, &floats, &[], 10_000).unwrap();
-        assert!(generate(&effect, &floats, std::slice::from_ref(&base), 10).is_none());
-        let dashed = generate(&effect, &floats, &[base], 10_000).unwrap();
+        let base = generate(&base, &floats, &[], None, 10_000).unwrap();
+        assert!(generate(&effect, &floats, std::slice::from_ref(&base), None, 10).is_none());
+        let dashed = generate(&effect, &floats, &[base], None, 10_000).unwrap();
         assert!(dashed.points.len() > 10);
     }
 }

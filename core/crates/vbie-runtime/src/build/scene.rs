@@ -6,6 +6,7 @@ use vbie_draw::{BlendMode, FillRule, StrokeCap, StrokeJoin};
 use vbie_format::{Object, Value};
 use vbie_schema::{MaskMode, TrimMode, props, types};
 
+use super::skin::{PendingSkin, RawSkin};
 use super::slots::Slots;
 use crate::model::paint::{PaintDef, PaintKind, PaintSource, StopDef};
 use crate::model::path::{DashDef, GeomDef, PathDef, PathSource, TrimDef, VertexDef};
@@ -34,6 +35,8 @@ pub(crate) struct SceneBuilder<'a> {
     pub node_ids: HashMap<u32, usize>,
     /// `(owner node or None for the artboard, source object id, rule)`, file order.
     pub raw_clips: Vec<(Option<usize>, u32, FillRule)>,
+    /// Unresolved `Skin` bindings on `PointsPath`s, resolved after the artboard tree is built.
+    pub raw_skins: Vec<RawSkin<'a>>,
 }
 
 impl<'a> SceneBuilder<'a> {
@@ -59,7 +62,7 @@ impl<'a> SceneBuilder<'a> {
     fn node(&mut self, o: &Object, depth: usize) -> Option<usize> {
         if !matches!(
             o.type_key,
-            types::GROUP | types::SHAPE | types::IMAGE | types::TEXT
+            types::GROUP | types::BONE | types::SHAPE | types::IMAGE | types::TEXT
         ) {
             return None;
         }
@@ -88,7 +91,7 @@ impl<'a> SceneBuilder<'a> {
         } else if o.type_key == types::TEXT {
             let (text, drawables) = self.build_text(o);
             (NodeKind::Text(text), Vec::new(), drawables)
-        } else if o.type_key == types::GROUP {
+        } else if o.type_key == types::GROUP || o.type_key == types::BONE {
             let children = self.nodes_under(o, depth);
             let drawables = children
                 .iter()
@@ -97,7 +100,14 @@ impl<'a> SceneBuilder<'a> {
                     _ => self.nodes[c].drawables,
                 })
                 .sum();
-            (NodeKind::Group, children, drawables)
+            let kind = if o.type_key == types::BONE {
+                NodeKind::Bone {
+                    length: self.slots.float(o, props::BONE_LENGTH),
+                }
+            } else {
+                NodeKind::Group
+            };
+            (kind, children, drawables)
         } else {
             let (shape, drawables) = self.shape(o);
             (NodeKind::Shape(shape), Vec::new(), drawables)
@@ -160,10 +170,28 @@ impl<'a> SceneBuilder<'a> {
     /// The Shape and its drawable count. Its path takes the next id (Call 8)
     /// before any child does, so later effect paths come after it.
     fn shape(&mut self, o: &Object) -> (ShapeDef, u32) {
-        let geoms: Vec<GeomDef> = self.children_of(o).filter_map(|c| self.geom(c)).collect();
+        let mut geoms = Vec::new();
+        let mut pending_skins = Vec::new();
+        for c in self.children_of(o) {
+            if let Some((geom, skin)) = self.geom(c, geoms.len()) {
+                geoms.push(geom);
+                if let Some(p) = skin {
+                    pending_skins.push(p);
+                }
+            }
+        }
         let has_geometry = !geoms.is_empty();
         let inputs = geoms.iter().flat_map(GeomDef::inputs).collect();
         let path = self.push_path(PathSource::Geometry(geoms), inputs);
+        for p in pending_skins {
+            self.raw_skins.push(RawSkin {
+                path_idx: path,
+                geom_idx: p.geom_idx,
+                shape_obj_id: o.id(),
+                skin_obj: p.skin_obj,
+                vertex_weights: p.vertex_weights,
+            });
+        }
         let mut paints = Vec::new();
         for c in self.children_of(o) {
             let kind = match c.type_key {
@@ -260,10 +288,15 @@ impl<'a> SceneBuilder<'a> {
         self.push_path(PathSource::Effect { base, trim, dash }, inputs)
     }
 
-    fn geom(&mut self, c: &Object) -> Option<GeomDef> {
+    fn geom(
+        &mut self,
+        c: &'a Object,
+        geom_idx: usize,
+    ) -> Option<(GeomDef, Option<PendingSkin<'a>>)> {
         let kids: Vec<&Object> = self.children_of(c).collect();
         let s = &mut self.slots;
-        Some(match c.type_key {
+        let mut pending = None;
+        let geom = match c.type_key {
             types::RECT => GeomDef::Rect {
                 w: s.float(c, props::WIDTH),
                 h: s.float(c, props::HEIGHT),
@@ -287,9 +320,12 @@ impl<'a> SceneBuilder<'a> {
                 points: c.uint(props::POINTS),
             },
             types::POINTS_PATH => {
-                let vertices = kids
+                let vert_objs: Vec<&Object> = kids
                     .into_iter()
                     .filter(|v| v.type_key == types::VERTEX)
+                    .collect();
+                let vertices = vert_objs
+                    .iter()
                     .map(|v| VertexDef {
                         cubic: v.uint(props::VERTEX_KIND) == 1,
                         x: s.float(v, props::X),
@@ -298,15 +334,19 @@ impl<'a> SceneBuilder<'a> {
                         in_y: s.float(v, props::IN_Y),
                         out_x: s.float(v, props::OUT_X),
                         out_y: s.float(v, props::OUT_Y),
+                        weights: Vec::new(),
                     })
                     .collect();
+                pending = self.extract_skin(geom_idx, c, &vert_objs);
                 GeomDef::Points {
                     closed: matches!(c.get(props::CLOSED), Some(Value::Bool(true))),
                     vertices,
+                    skin: None,
                 }
             }
             _ => return None,
-        })
+        };
+        Some((geom, pending))
     }
 
     /// The last paint child (SolidColor or gradient) of a Fill or Stroke wins.

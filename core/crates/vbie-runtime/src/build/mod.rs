@@ -4,6 +4,7 @@
 mod anim;
 mod jpeg;
 mod scene;
+mod skin;
 pub(crate) mod slots;
 mod state_machine;
 mod text;
@@ -122,10 +123,12 @@ pub(crate) fn artboards(
                 text_paths: 0,
                 node_ids: HashMap::new(),
                 raw_clips: Vec::new(),
+                raw_skins: Vec::new(),
             };
             let roots = b.nodes_under(o, 0);
             b.add_clips(o, None);
             let clips = b.resolve_clips();
+            let has_skins = b.resolve_skins();
             text::finalize_text_path_ids(&mut b.nodes, b.paths.len());
             let mut images: Vec<u32> = b
                 .nodes
@@ -146,6 +149,7 @@ pub(crate) fn artboards(
                 images,
                 nodes: b.nodes,
                 paths: b.paths,
+                has_skins,
                 text_nodes: b.text_nodes,
                 text_runs: b.text_runs,
                 text_paths: b.text_paths,
