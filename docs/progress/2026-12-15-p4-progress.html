@@ -92,11 +92,11 @@
 
 <script>
 const DATA = {
-  updated: "2026-12-15 — P4a Task 6 xong (bắt đầu Task 7)",
+  updated: "2026-12-15 — P4a Task 7 xong (bắt đầu Task 8)",
   kpis: [
-    { v: "6/8", l: "task P4a xong" },
+    { v: "7/8", l: "task P4a xong" },
     { v: "675", l: "test Rust (14 thư mục golden)" },
-    { v: "615", l: "test JS/TS (273 + 14 + 328)" },
+    { v: "622", l: "test JS/TS (273 + 14 + 335)" },
     { v: "151", l: "test Flutter (144 plugin + 7 gallery)" }
   ],
   parts: [
@@ -108,8 +108,8 @@ const DATA = {
         { n: 4, t: "API setText/getText trên FFI, WASM, Web, React và Flutter", s: "done", note: "Mở API set_text/get_text trên vbie-ffi (catch_unwind, cbindgen vbie.h, bảng keep-alive vbie_flutter.c), vbie-wasm, @vbie/web, @vbie/react (hàng đợi pre-load + useVbie) và vbie_flutter (NativeInstance + VbieController + repaint khi pause); check-all xanh, review Approved." },
         { n: 5, t: "Fixture text.vbie.json, golden, conformance 3 nền tảng & đo kích thước WASM/FFI", s: "done", note: "Tạo fixtures/text.vbie.json chuẩn (1.2, tiếng Việt, wrap/clip, multi-run, animation), sinh golden text (112 bin/txt, 56 PNG), conformance Rust/Web/Flutter + test âm tính (overrides 36‰), CLI 1.0 từ chối 1.2, đo WASM 429 KB gz / FFI 1.77 MB; check-all xanh, review Approved." },
         { n: 6, t: "Editor core: addFont, addText, queries text/fonts, bounds/keyed & cầu nối WASM/TS", s: "done", note: "Cài đặt AddFont/AddText, queries fonts/text, hỗ trợ đầy đủ Text trong tree/bounds/hitTest/inRect/transform/setSize/props/keyed/addListener/delete + undo/redo và summary; review vòng 1 chỉ ra fallback Text width/height<=0 khi setSize, giới hạn base64 trước giải mã và thông báo Listener, đã sửa xong (96.42% coverage vbie-editor-core), check-all xanh và Approved." },
-        { n: 7, t: "Editor UI: công cụ Text (T) & inspector TextSection (sửa run, import font, keyframe)", s: "doing" },
-        { n: 8, t: "Walkthrough, iOS rebuild, ảnh chụp p4a-*, ADR-0008 (P4a) & docs", s: "todo" }
+        { n: 7, t: "Editor UI: công cụ Text (T) & inspector TextSection (sửa run, import font, keyframe)", s: "done", note: "Thêm TextTool (T), đóng gói Roboto-Regular.ttf, TextSection (align/wrap/overflow/lineHeight/letterSpacing, sửa run/import .ttf/.otf, ◆ keyframe) và chặn bug blendMode trong DesignPanel; sửa xong review (DefaultFontLoader, unmount cleanup RunTextControl, bắt lỗi qua makeEdit), 335/335 test editor, check-all xanh, review Approved." },
+        { n: 8, t: "Walkthrough, iOS rebuild, ảnh chụp p4a-*, ADR-0008 (P4a) & docs", s: "doing" }
       ] },
     { key: "P4b", title: "Bones & Skin", desc: "Phân cấp xương (Bone 600–699), gắn trọng số đỉnh (Skin / Weight), biến dạng path & mesh qua xương trong core, công cụ vẽ xương & gắn trọng số trong editor.",
       tasks: [] },
@@ -117,6 +117,7 @@ const DATA = {
       tasks: [] }
   ],
   log: [
+    { at: "12-15", m: "P4a Task 7 xong (0651bbb, 140d0ae): hoàn thành công cụ Text (T) & inspector TextSection trong @vbie/editor (335/335 test editor, vite build + check-all xanh); review độc lập Approved. Bắt đầu Task 8 (walkthrough, iOS, ADR-0008)." },
     { at: "12-15", m: "P4a Task 6 xong (1761d2c, c58e1a4): thêm AddFont/AddText, query fonts/text, đầy đủ ops Text trong vbie-editor-core (96.42% coverage), rebuild WASM & cầu nối TS (328/328 test editor); check-all xanh, review Approved. Bắt đầu Task 7." },
     { at: "12-15", m: "P4a Task 5 xong (a5da4f4): tạo fixtures/text.vbie.json + golden, conformance 3 nền tảng xanh (Web 273, Flutter 144), pre-P3 1.0 từ chối 1.2, đo WASM 1.28 MB raw / 429 KB gz & FFI 1.77 MB; review Approved." },
     { at: "12-15", m: "P4a Task 4 xong (2205eff): hoàn tất API setText/getText qua FFI/WASM/Web/React/Flutter (kèm hàng đợi pre-load & repaint khi pause); check-all xanh, review Approved." },
