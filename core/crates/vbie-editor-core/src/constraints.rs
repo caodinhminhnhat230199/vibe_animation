@@ -268,6 +268,33 @@ pub(crate) fn add_constraint(
     })
 }
 
+fn validate_existing_target(
+    doc: &EditDocument,
+    id: u32,
+    type_key: u16,
+    target_override: Option<u32>,
+    chain_override: Option<u32>,
+) -> Result<(), EditError> {
+    let board_id = first_artboard(doc)
+        .map(Object::id)
+        .ok_or(EditError::NoArtboard)?;
+    let obj = existing(doc, id)?;
+    let Some(parent_id) = obj.parent_id() else {
+        return Ok(());
+    };
+    let target_id = match target_override {
+        Some(t) => t,
+        None => match obj.get(props::CONSTRAINT_TARGET_ID) {
+            Some(Value::Id(t) | Value::Uint(t)) => *t,
+            _ => return Ok(()),
+        },
+    };
+    let chain = chain_override
+        .unwrap_or_else(|| obj.uint(props::CHAIN_COUNT))
+        .clamp(1, MAX_IK_CHAIN);
+    check_target(doc, board_id, parent_id, target_id, type_key, chain)
+}
+
 pub(crate) fn validate_set(
     doc: &EditDocument,
     id: u32,
@@ -282,12 +309,11 @@ pub(crate) fn validate_set(
         (props::STRENGTH, Value::Float(s)) => check_strength(*s),
         (props::CHAIN_COUNT, Value::Uint(c)) => {
             if !(1..=MAX_IK_CHAIN).contains(c) {
-                Err(EditError::BadCommand(format!(
+                return Err(EditError::BadCommand(format!(
                     "chainCount must be between 1 and {MAX_IK_CHAIN}"
-                )))
-            } else {
-                Ok(())
+                )));
             }
+            validate_existing_target(doc, id, td.key, None, Some(*c))
         }
         (props::DISTANCE, Value::Float(d)) => {
             check_finite(*d, "distance")?;
@@ -302,16 +328,21 @@ pub(crate) fn validate_set(
         (props::OFFSET_ANGLE, Value::Float(a)) => check_finite(*a, "offsetAngle"),
         (props::PATH_OFFSET, Value::Float(p)) => check_finite(*p, "pathOffset"),
         (props::CONSTRAINT_TARGET_ID, Value::Id(target_id)) => {
-            let board_id = first_artboard(doc)
-                .map(Object::id)
-                .ok_or(EditError::NoArtboard)?;
-            let obj = existing(doc, id)?;
-            let Some(parent_id) = obj.parent_id() else {
-                return Ok(());
-            };
-            let chain = obj.uint(props::CHAIN_COUNT).clamp(1, MAX_IK_CHAIN);
-            check_target(doc, board_id, parent_id, *target_id, td.key, chain)
+            validate_existing_target(doc, id, td.key, Some(*target_id), None)
         }
         _ => Ok(()),
     }
+}
+
+pub(crate) fn validate_unset(
+    doc: &EditDocument,
+    id: u32,
+    td: &TypeDef,
+    def: &PropDef,
+) -> Result<(), EditError> {
+    if td.key == types::IKCONSTRAINT && def.key == props::CHAIN_COUNT {
+        // Reverting `chainCount` restores the schema default (2), so re-check IK chain exclusion.
+        return validate_existing_target(doc, id, td.key, None, Some(2));
+    }
+    Ok(())
 }

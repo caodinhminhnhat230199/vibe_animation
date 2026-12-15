@@ -30,6 +30,16 @@ fn distance_mode_str(o: &Object) -> &'static str {
     }
 }
 
+fn finite_pt(p: [f64; 2]) -> [f32; 2] {
+    let x = p[0] as f32;
+    let y = p[1] as f32;
+    if x.is_finite() && y.is_finite() {
+        [x, y]
+    } else {
+        [0.0, 0.0]
+    }
+}
+
 fn constraint_json(
     c: &Object,
     parent_pos: [f64; 2],
@@ -40,8 +50,8 @@ fn constraint_json(
     let id = c.id();
     let parent_id = c.parent_id()?;
     let strength = posed_float(c, props::STRENGTH, inst).clamp(0.0, 1.0);
-    let pp = [parent_pos[0] as f32, parent_pos[1] as f32];
-    let tp = [target_pos[0] as f32, target_pos[1] as f32];
+    let pp = finite_pt(parent_pos);
+    let tp = finite_pt(target_pos);
     Some(match c.type_key {
         types::IKCONSTRAINT => json!({
             "id": id, "parentId": parent_id, "type": "ik", "targetId": target_id,
@@ -71,7 +81,7 @@ fn constraint_json(
         types::DISTANCE_CONSTRAINT => json!({
             "id": id, "parentId": parent_id, "type": "distance", "targetId": target_id,
             "strength": strength, "parentPos": pp, "targetPos": tp,
-            "distance": posed_float(c, props::DISTANCE, inst),
+            "distance": posed_float(c, props::DISTANCE, inst).max(0.0),
             "distanceMode": distance_mode_str(c),
         }),
         types::FOLLOW_PATH_CONSTRAINT => json!({

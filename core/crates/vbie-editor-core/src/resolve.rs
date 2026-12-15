@@ -91,6 +91,7 @@ pub(crate) fn resolve(doc: &EditDocument, cmd: &Command) -> Result<Resolved, Edi
             if def.required {
                 return Err(EditError::RequiredKey(def.name));
             }
+            crate::constraints::validate_unset(doc, *id, td, def)?;
             Ok(Resolved::Put {
                 id: *id,
                 key: def.key,

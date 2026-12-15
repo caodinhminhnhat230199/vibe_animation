@@ -262,7 +262,7 @@ fn add_and_set_constraint_validate_all_errors() {
                 distance: Some(-1.0),
                 distance_mode: None,
             },
-            strength: Some(1.5),
+            strength: Some(1.0),
         }]),
         Err(EditError::BadCommand(_))
     ));
@@ -319,6 +319,30 @@ fn add_and_set_constraint_validate_all_errors() {
         e.apply(
             &serde_json::from_value::<Vec<Command>>(json!([
                 {"op": "set", "id": dist, "key": "distance", "value": -5}
+            ]))
+            .unwrap()
+        ),
+        Err(EditError::BadCommand(_))
+    ));
+
+    // Widening chainCount via Set or Unset so the IK chain engulfs its own target must fail.
+    let ik_short = apply(
+        &mut e,
+        json!([{"op": "addConstraint", "parentId": bone2, "targetId": bone, "kind": {"type": "ik", "chainCount": 1}}]),
+    )[0];
+    assert!(matches!(
+        e.apply(
+            &serde_json::from_value::<Vec<Command>>(json!([
+                {"op": "set", "id": ik_short, "key": "chainCount", "value": 2}
+            ]))
+            .unwrap()
+        ),
+        Err(EditError::BadCommand(_))
+    ));
+    assert!(matches!(
+        e.apply(
+            &serde_json::from_value::<Vec<Command>>(json!([
+                {"op": "unset", "id": ik_short, "key": "chainCount"}
             ]))
             .unwrap()
         ),
