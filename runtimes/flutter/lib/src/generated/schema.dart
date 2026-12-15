@@ -2,7 +2,7 @@
 
 abstract final class FormatVersion {
   static const major = 1;
-  static const minor = 3;
+  static const minor = 4;
 }
 
 abstract final class TypeKey {
@@ -65,6 +65,12 @@ abstract final class TypeKey {
   static const skin = 601;
   static const skinBone = 602;
   static const vertexWeight = 603;
+  static const iKConstraint = 604;
+  static const transformConstraint = 605;
+  static const rotationConstraint = 606;
+  static const scaleConstraint = 607;
+  static const distanceConstraint = 608;
+  static const followPathConstraint = 609;
 }
 
 abstract final class TypeKeySince {
@@ -127,6 +133,12 @@ abstract final class TypeKeySince {
   static const skin = '1.3';
   static const skinBone = '1.3';
   static const vertexWeight = '1.3';
+  static const iKConstraint = '1.4';
+  static const transformConstraint = '1.4';
+  static const rotationConstraint = '1.4';
+  static const scaleConstraint = '1.4';
+  static const distanceConstraint = '1.4';
+  static const followPathConstraint = '1.4';
 }
 
 abstract final class PropertyKey {
@@ -226,6 +238,19 @@ abstract final class PropertyKey {
   static const bindTY = 606;
   static const boneId = 607;
   static const weight = 608;
+  static const constraintTargetId = 609;
+  static const strength = 610;
+  static const invertDirection = 611;
+  static const chainCount = 612;
+  static const copyX = 613;
+  static const copyY = 614;
+  static const copyRotation = 615;
+  static const copyScale = 616;
+  static const offsetAngle = 617;
+  static const distance = 618;
+  static const distanceMode = 619;
+  static const pathOffset = 620;
+  static const orient = 621;
 }
 
 abstract final class PropertyKeySince {
@@ -325,6 +350,19 @@ abstract final class PropertyKeySince {
   static const bindTY = '1.3';
   static const boneId = '1.3';
   static const weight = '1.3';
+  static const constraintTargetId = '1.4';
+  static const strength = '1.4';
+  static const invertDirection = '1.4';
+  static const chainCount = '1.4';
+  static const copyX = '1.4';
+  static const copyY = '1.4';
+  static const copyRotation = '1.4';
+  static const copyScale = '1.4';
+  static const offsetAngle = '1.4';
+  static const distance = '1.4';
+  static const distanceMode = '1.4';
+  static const pathOffset = '1.4';
+  static const orient = '1.4';
 }
 
 abstract final class LoopMode {
@@ -543,4 +581,16 @@ abstract final class TextOverflow {
 abstract final class TextOverflowSince {
   static const visible = '1.2';
   static const clip = '1.2';
+}
+
+abstract final class DistanceMode {
+  static const limit = 0;
+  static const min = 1;
+  static const max = 2;
+}
+
+abstract final class DistanceModeSince {
+  static const limit = '1.4';
+  static const min = '1.4';
+  static const max = '1.4';
 }

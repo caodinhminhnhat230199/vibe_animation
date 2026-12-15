@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BlendMode,
   ConditionOp,
+  DistanceMode,
   FillRule,
   LoopMode,
   MaskMode,
@@ -55,5 +56,20 @@ describe('schema', () => {
     expect(PropertyKey.bindTX).toBe(605);
     expect(PropertyKey.boneId).toBe(607);
     expect(PropertyKey.weight).toBe(608);
+  });
+  it('p4c_constraint_keys', () => {
+    expect(TypeKey.IKConstraint).toBe(604);
+    expect(TypeKey.TransformConstraint).toBe(605);
+    expect(TypeKey.RotationConstraint).toBe(606);
+    expect(TypeKey.ScaleConstraint).toBe(607);
+    expect(TypeKey.DistanceConstraint).toBe(608);
+    expect(TypeKey.FollowPathConstraint).toBe(609);
+    expect(PropertyKey.constraintTargetId).toBe(609);
+    expect(PropertyKey.strength).toBe(610);
+    expect(PropertyKey.chainCount).toBe(612);
+    expect(PropertyKey.distanceMode).toBe(619);
+    expect(PropertyKey.pathOffset).toBe(620);
+    expect(PropertyKey.orient).toBe(621);
+    expect(DistanceMode.max).toBe(2);
   });
 });

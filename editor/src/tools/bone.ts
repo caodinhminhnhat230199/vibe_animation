@@ -89,6 +89,7 @@ export class BoneTool implements Tool {
     const g = this.#end();
     if (!g) return;
     const rawEnd = g.started ? this.#snap(toArtboard(this.#ui.get().camera, [p.x, p.y]), g.targets, p) : g.from;
+    this.#guides = [];
     const end = g.started ? snapAngle(g.from, rawEnd, p.shift) : g.from;
     let localFrom = g.from;
     let localEnd = end;

@@ -47,4 +47,20 @@ void main() {
     expect(PropertyKey.boneId, 607);
     expect(PropertyKey.weight, 608);
   });
+
+  test('p4c constraint keys', () {
+    expect(TypeKey.iKConstraint, 604);
+    expect(TypeKey.transformConstraint, 605);
+    expect(TypeKey.rotationConstraint, 606);
+    expect(TypeKey.scaleConstraint, 607);
+    expect(TypeKey.distanceConstraint, 608);
+    expect(TypeKey.followPathConstraint, 609);
+    expect(PropertyKey.constraintTargetId, 609);
+    expect(PropertyKey.strength, 610);
+    expect(PropertyKey.chainCount, 612);
+    expect(PropertyKey.distanceMode, 619);
+    expect(PropertyKey.pathOffset, 620);
+    expect(PropertyKey.orient, 621);
+    expect(DistanceMode.max, 2);
+  });
 }

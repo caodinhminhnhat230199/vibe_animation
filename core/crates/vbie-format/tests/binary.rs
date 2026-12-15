@@ -280,8 +280,8 @@ fn rejects_bad_header() {
             FormatError::UnsupportedVersion(v(2, 0)),
         ),
         (
-            header(1, 0, 1, 4, 0),
-            FormatError::UnsupportedVersion(v(1, 4)),
+            header(1, 0, 1, 5, 0),
+            FormatError::UnsupportedVersion(v(1, 5)),
         ),
         (header(1, 0, 1, 0, 1), FormatError::UnsupportedFlags(1)),
     ];
@@ -789,11 +789,11 @@ fn mask_props_binary_round_trip_and_min_runtime() {
         assert_eq!(back.min_runtime, v(1, 1));
         assert_eq!(back.objects, d.objects);
 
-        // minRuntime 1.4 is rejected, minRuntime 1.1 is accepted.
-        bin[10] = 4;
+        // minRuntime 1.5 is rejected, minRuntime 1.1 is accepted.
+        bin[10] = 5;
         assert_eq!(
             read_binary(&bin).unwrap_err(),
-            FormatError::UnsupportedVersion(v(1, 4))
+            FormatError::UnsupportedVersion(v(1, 5))
         );
         bin[10] = 1;
         assert_eq!(read_binary(&bin).unwrap().0.min_runtime, v(1, 1));
@@ -851,10 +851,10 @@ fn text_binary_round_trip_and_min_runtime_1_2() {
     assert_eq!(back.min_runtime, v(1, 2));
     assert_eq!(back.objects, d.objects);
 
-    bin[10] = 4;
+    bin[10] = 5;
     assert_eq!(
         read_binary(&bin).unwrap_err(),
-        FormatError::UnsupportedVersion(v(1, 4))
+        FormatError::UnsupportedVersion(v(1, 5))
     );
 }
 
@@ -925,9 +925,112 @@ fn rig_binary_round_trip_and_min_runtime_1_3() {
     assert_eq!(back.min_runtime, v(1, 3));
     assert_eq!(back.objects, d.objects);
 
-    bin[10] = 4;
+    bin[10] = 5;
     assert_eq!(
         read_binary(&bin).unwrap_err(),
-        FormatError::UnsupportedVersion(v(1, 4))
+        FormatError::UnsupportedVersion(v(1, 5))
+    );
+}
+
+#[test]
+fn constraints_binary_round_trip_and_min_runtime_1_4() {
+    use vbie_schema::DistanceMode;
+
+    let d = doc(vec![
+        artboard(10.0),
+        obj(
+            types::BONE,
+            &[
+                (props::ID, Value::Id(2)),
+                (props::PARENT_ID, Value::Id(1)),
+                (props::BONE_LENGTH, Value::Float(50.0)),
+            ],
+        ),
+        obj(
+            types::SHAPE,
+            &[(props::ID, Value::Id(3)), (props::PARENT_ID, Value::Id(1))],
+        ),
+        obj(
+            types::GROUP,
+            &[(props::ID, Value::Id(4)), (props::PARENT_ID, Value::Id(1))],
+        ),
+        obj(
+            types::IKCONSTRAINT,
+            &[
+                (props::ID, Value::Id(5)),
+                (props::PARENT_ID, Value::Id(2)),
+                (props::CONSTRAINT_TARGET_ID, Value::Id(3)),
+                (props::STRENGTH, Value::Float(0.75)),
+                (props::INVERT_DIRECTION, Value::Bool(true)),
+                (props::CHAIN_COUNT, Value::Uint(3)),
+            ],
+        ),
+        obj(
+            types::TRANSFORM_CONSTRAINT,
+            &[
+                (props::ID, Value::Id(6)),
+                (props::PARENT_ID, Value::Id(4)),
+                (props::CONSTRAINT_TARGET_ID, Value::Id(3)),
+                (props::COPY_X, Value::Bool(true)),
+                (props::COPY_Y, Value::Bool(false)),
+                (props::COPY_ROTATION, Value::Bool(true)),
+                (props::COPY_SCALE, Value::Bool(true)),
+            ],
+        ),
+        obj(
+            types::ROTATION_CONSTRAINT,
+            &[
+                (props::ID, Value::Id(7)),
+                (props::PARENT_ID, Value::Id(4)),
+                (props::CONSTRAINT_TARGET_ID, Value::Id(3)),
+                (props::OFFSET_ANGLE, Value::Float(0.5)),
+            ],
+        ),
+        obj(
+            types::SCALE_CONSTRAINT,
+            &[
+                (props::ID, Value::Id(8)),
+                (props::PARENT_ID, Value::Id(4)),
+                (props::CONSTRAINT_TARGET_ID, Value::Id(3)),
+                (props::COPY_X, Value::Bool(true)),
+                (props::COPY_Y, Value::Bool(true)),
+            ],
+        ),
+        obj(
+            types::DISTANCE_CONSTRAINT,
+            &[
+                (props::ID, Value::Id(9)),
+                (props::PARENT_ID, Value::Id(4)),
+                (props::CONSTRAINT_TARGET_ID, Value::Id(3)),
+                (props::DISTANCE, Value::Float(42.0)),
+                (props::DISTANCE_MODE, Value::Enum(DistanceMode::Max as u32)),
+            ],
+        ),
+        obj(
+            types::FOLLOW_PATH_CONSTRAINT,
+            &[
+                (props::ID, Value::Id(10)),
+                (props::PARENT_ID, Value::Id(4)),
+                (props::CONSTRAINT_TARGET_ID, Value::Id(3)),
+                (props::PATH_OFFSET, Value::Float(0.25)),
+                (props::ORIENT, Value::Bool(true)),
+                (props::OFFSET_ANGLE, Value::Float(1.0)),
+            ],
+        ),
+    ]);
+    let mut bin = write_binary(&d);
+    assert_eq!(&bin[4..12], &[1, 0, 4, 0, 1, 0, 4, 0]);
+    let (back, r) = read_binary(&bin).unwrap();
+    assert_eq!(
+        (r.unknown_types, r.unknown_properties, r.dropped_objects),
+        (0, 0, 0)
+    );
+    assert_eq!(back.min_runtime, v(1, 4));
+    assert_eq!(back.objects, d.objects);
+
+    bin[10] = 5;
+    assert_eq!(
+        read_binary(&bin).unwrap_err(),
+        FormatError::UnsupportedVersion(v(1, 5))
     );
 }

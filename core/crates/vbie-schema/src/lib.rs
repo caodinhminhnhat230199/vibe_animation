@@ -117,6 +117,10 @@ mod tests {
         assert!(type_def(700).is_none());
         assert_eq!(type_def(types::BONE).unwrap().name, "Bone");
         assert!(!type_def(types::BONE).unwrap().skippable);
+        assert_eq!(type_def(types::IKCONSTRAINT).unwrap().name, "IKConstraint");
+        assert!(!type_def(types::IKCONSTRAINT).unwrap().skippable);
+        assert_eq!(DistanceMode::from_u32(2), Some(DistanceMode::Max));
+        assert_eq!(DistanceMode::from_u32(3), None);
         assert_eq!(type_def(types::FONT_ASSET).unwrap().name, "FontAsset");
         assert!(!type_def(types::TEXT).unwrap().skippable);
         assert!(

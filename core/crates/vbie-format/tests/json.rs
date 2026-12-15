@@ -94,8 +94,8 @@ fn version_rules() {
             "{ver}"
         );
     }
-    assert!(rd(r#"{"major":1,"minor":3}"#, "").is_ok());
-    // No minRuntime means 1.0, whatever the file or reader version; 1.1..=1.3 are accepted.
+    assert!(rd(r#"{"major":1,"minor":4}"#, "").is_ok());
+    // No minRuntime means 1.0, whatever the file or reader version; 1.1..=1.4 are accepted.
     let min = |ver: &str, extra: &str| rd(ver, extra).unwrap().0.min_runtime;
     assert_eq!(min(r#"{"major":1,"minor":1}"#, ""), v(1, 0));
     assert_eq!(
@@ -108,10 +108,10 @@ fn version_rules() {
     assert_eq!(
         rd(
             r#"{"major":1,"minor":0}"#,
-            r#""minRuntime":{"major":1,"minor":4},"#
+            r#""minRuntime":{"major":1,"minor":5},"#
         )
         .unwrap_err(),
-        FormatError::UnsupportedVersion(v(1, 4))
+        FormatError::UnsupportedVersion(v(1, 5))
     );
     let lottie = r#"{"format":"lottie","version":{"major":1,"minor":0},"objects":[]}"#;
     assert_eq!(
@@ -375,14 +375,14 @@ fn version_gate_runs_before_objects() {
     assert_eq!(
         read_json(
             wrap(
-                r#"{"major":1,"minor":4}"#,
-                r#""minRuntime":{"major":1,"minor":4},"#,
+                r#"{"major":1,"minor":5}"#,
+                r#""minRuntime":{"major":1,"minor":5},"#,
                 loop_reverse
             )
             .as_bytes()
         )
         .unwrap_err(),
-        FormatError::UnsupportedVersion(v(1, 4))
+        FormatError::UnsupportedVersion(v(1, 5))
     );
     let string_id = r#"{"type":"Artboard","id":"one","width":1,"height":1}"#;
     assert_eq!(
@@ -482,5 +482,29 @@ fn rig_json_round_trip_and_min_runtime_1_3() {
         (0, 0, 0)
     );
     assert_eq!(back.min_runtime, v(1, 3));
+    assert_eq!(back.objects, d.objects);
+}
+
+#[test]
+fn constraints_json_round_trip_and_min_runtime_1_4() {
+    let constraint_objs = format!(
+        r#"{ART},{{"type":"Bone","id":2,"parentId":1,"boneLength":60}},{{"type":"Shape","id":3,"parentId":1}},{{"type":"IKConstraint","id":4,"parentId":2,"constraintTargetId":3,"strength":0.9,"invertDirection":true,"chainCount":2}},{{"type":"DistanceConstraint","id":5,"parentId":2,"constraintTargetId":3,"distance":45,"distanceMode":"max"}},{{"type":"FollowPathConstraint","id":6,"parentId":2,"constraintTargetId":3,"pathOffset":0.5,"orient":true,"offsetAngle":0.25}}"#
+    );
+    let doc_json = wrap(r#"{"major":1,"minor":4}"#, "", &constraint_objs);
+    let (d, r) = read_json(doc_json.as_bytes()).unwrap();
+    assert_eq!(
+        (r.unknown_types, r.unknown_properties, r.dropped_objects),
+        (0, 0, 0)
+    );
+    let out = write_json(&d);
+    assert!(out.contains(r#""version": { "major": 1, "minor": 4 }"#));
+    assert!(out.contains(r#""minRuntime": { "major": 1, "minor": 4 }"#));
+    assert!(out.contains(r#""distanceMode": "max""#));
+    let (back, r2) = read_json(out.as_bytes()).unwrap();
+    assert_eq!(
+        (r2.unknown_types, r2.unknown_properties, r2.dropped_objects),
+        (0, 0, 0)
+    );
+    assert_eq!(back.min_runtime, v(1, 4));
     assert_eq!(back.objects, d.objects);
 }

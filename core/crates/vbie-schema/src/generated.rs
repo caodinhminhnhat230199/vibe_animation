@@ -2,7 +2,7 @@
 use crate::{DefaultValue, EnumValue, Kind, PropDef, TypeDef};
 
 pub const FORMAT_MAJOR: u16 = 1;
-pub const FORMAT_MINOR: u16 = 3;
+pub const FORMAT_MINOR: u16 = 4;
 
 pub mod types {
     pub const ARTBOARD: u16 = 1;
@@ -64,6 +64,12 @@ pub mod types {
     pub const SKIN: u16 = 601;
     pub const SKIN_BONE: u16 = 602;
     pub const VERTEX_WEIGHT: u16 = 603;
+    pub const IKCONSTRAINT: u16 = 604;
+    pub const TRANSFORM_CONSTRAINT: u16 = 605;
+    pub const ROTATION_CONSTRAINT: u16 = 606;
+    pub const SCALE_CONSTRAINT: u16 = 607;
+    pub const DISTANCE_CONSTRAINT: u16 = 608;
+    pub const FOLLOW_PATH_CONSTRAINT: u16 = 609;
 }
 
 pub mod props {
@@ -163,6 +169,19 @@ pub mod props {
     pub const BIND_TY: u16 = 606;
     pub const BONE_ID: u16 = 607;
     pub const WEIGHT: u16 = 608;
+    pub const CONSTRAINT_TARGET_ID: u16 = 609;
+    pub const STRENGTH: u16 = 610;
+    pub const INVERT_DIRECTION: u16 = 611;
+    pub const CHAIN_COUNT: u16 = 612;
+    pub const COPY_X: u16 = 613;
+    pub const COPY_Y: u16 = 614;
+    pub const COPY_ROTATION: u16 = 615;
+    pub const COPY_SCALE: u16 = 616;
+    pub const OFFSET_ANGLE: u16 = 617;
+    pub const DISTANCE: u16 = 618;
+    pub const DISTANCE_MODE: u16 = 619;
+    pub const PATH_OFFSET: u16 = 620;
+    pub const ORIENT: u16 = 621;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -480,6 +499,24 @@ impl TextOverflow {
         match v {
             0 => Some(Self::Visible),
             1 => Some(Self::Clip),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DistanceMode {
+    Limit = 0,
+    Min = 1,
+    Max = 2,
+}
+
+impl DistanceMode {
+    pub const fn from_u32(v: u32) -> Option<Self> {
+        match v {
+            0 => Some(Self::Limit),
+            1 => Some(Self::Min),
+            2 => Some(Self::Max),
             _ => None,
         }
     }
@@ -958,6 +995,54 @@ pub static TYPES: &[TypeDef] = &[
         since: (1, 3),
         skippable: false,
     },
+    TypeDef {
+        key: 604,
+        name: "IKConstraint",
+        parents: &[600],
+        parents_text: "Bone",
+        since: (1, 4),
+        skippable: false,
+    },
+    TypeDef {
+        key: 605,
+        name: "TransformConstraint",
+        parents: &[2, 600, 100, 4, 501],
+        parents_text: "Group or Bone or Shape or Image or Text",
+        since: (1, 4),
+        skippable: false,
+    },
+    TypeDef {
+        key: 606,
+        name: "RotationConstraint",
+        parents: &[2, 600, 100, 4, 501],
+        parents_text: "Group or Bone or Shape or Image or Text",
+        since: (1, 4),
+        skippable: false,
+    },
+    TypeDef {
+        key: 607,
+        name: "ScaleConstraint",
+        parents: &[2, 600, 100, 4, 501],
+        parents_text: "Group or Bone or Shape or Image or Text",
+        since: (1, 4),
+        skippable: false,
+    },
+    TypeDef {
+        key: 608,
+        name: "DistanceConstraint",
+        parents: &[2, 600, 100, 4, 501],
+        parents_text: "Group or Bone or Shape or Image or Text",
+        since: (1, 4),
+        skippable: false,
+    },
+    TypeDef {
+        key: 609,
+        name: "FollowPathConstraint",
+        parents: &[2, 600, 100, 4, 501],
+        parents_text: "Group or Bone or Shape or Image or Text",
+        since: (1, 4),
+        skippable: false,
+    },
 ];
 
 pub static PROPS: &[PropDef] = &[
@@ -969,7 +1054,7 @@ pub static PROPS: &[PropDef] = &[
             1, 100, 101, 200, 201, 300, 301, 302, 303, 2, 3, 4, 102, 103, 104, 105, 106, 107, 108,
             109, 110, 202, 203, 204, 205, 304, 305, 306, 307, 400, 401, 402, 403, 404, 405, 406,
             407, 408, 409, 410, 411, 412, 413, 414, 415, 416, 417, 418, 419, 420, 421, 422, 500,
-            501, 502, 600, 601, 602, 603,
+            501, 502, 600, 601, 602, 603, 604, 605, 606, 607, 608, 609,
         ],
         required: true,
         default: DefaultValue::None,
@@ -987,7 +1072,8 @@ pub static PROPS: &[PropDef] = &[
         owners: &[
             100, 101, 200, 201, 301, 302, 2, 4, 102, 103, 104, 105, 106, 107, 108, 109, 110, 202,
             203, 204, 205, 304, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 413,
-            414, 415, 416, 417, 418, 419, 421, 422, 501, 502, 600, 601, 602, 603,
+            414, 415, 416, 417, 418, 419, 421, 422, 501, 502, 600, 601, 602, 603, 604, 605, 606,
+            607, 608, 609,
         ],
         required: true,
         default: DefaultValue::None,
@@ -1850,10 +1936,10 @@ pub static PROPS: &[PropDef] = &[
         default: DefaultValue::None,
         enum_values: &[],
         targets: &[
-            2, 600, 100, 4, 501, 502, 101, 102, 103, 104, 106, 603, 202, 201, 203, 204, 205, 108,
-            109, 110,
+            2, 600, 100, 4, 501, 502, 101, 102, 103, 104, 106, 603, 604, 605, 606, 607, 608, 609,
+            202, 201, 203, 204, 205, 108, 109, 110,
         ],
-        targets_text: "Group or Bone or Shape or Image or Text or TextRun or Rect or Ellipse or Polygon or Star or Vertex or VertexWeight or Stroke or SolidColor or LinearGradient or RadialGradient or GradientStop or TrimPath or Dash or DashSegment",
+        targets_text: "Group or Bone or Shape or Image or Text or TextRun or Rect or Ellipse or Polygon or Star or Vertex or VertexWeight or IKConstraint or TransformConstraint or RotationConstraint or ScaleConstraint or DistanceConstraint or FollowPathConstraint or Stroke or SolidColor or LinearGradient or RadialGradient or GradientStop or TrimPath or Dash or DashSegment",
         json_property_name: false,
         since: (1, 0),
         skippable: false,
@@ -2624,6 +2710,204 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 3),
+        skippable: false,
+    },
+    PropDef {
+        key: 609,
+        name: "constraintTargetId",
+        kind: Kind::Id,
+        owners: &[604, 605, 606, 607, 608, 609],
+        required: true,
+        default: DefaultValue::None,
+        enum_values: &[],
+        targets: &[2, 600, 100, 4, 501],
+        targets_text: "Group or Bone or Shape or Image or Text",
+        json_property_name: false,
+        since: (1, 4),
+        skippable: false,
+    },
+    PropDef {
+        key: 610,
+        name: "strength",
+        kind: Kind::Float,
+        owners: &[604, 605, 606, 607, 608, 609],
+        required: false,
+        default: DefaultValue::Float(1.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 4),
+        skippable: false,
+    },
+    PropDef {
+        key: 611,
+        name: "invertDirection",
+        kind: Kind::Bool,
+        owners: &[604],
+        required: false,
+        default: DefaultValue::Bool(false),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 4),
+        skippable: false,
+    },
+    PropDef {
+        key: 612,
+        name: "chainCount",
+        kind: Kind::Uint,
+        owners: &[604],
+        required: false,
+        default: DefaultValue::Uint(2),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 4),
+        skippable: false,
+    },
+    PropDef {
+        key: 613,
+        name: "copyX",
+        kind: Kind::Bool,
+        owners: &[605, 607],
+        required: false,
+        default: DefaultValue::Bool(true),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 4),
+        skippable: false,
+    },
+    PropDef {
+        key: 614,
+        name: "copyY",
+        kind: Kind::Bool,
+        owners: &[605, 607],
+        required: false,
+        default: DefaultValue::Bool(true),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 4),
+        skippable: false,
+    },
+    PropDef {
+        key: 615,
+        name: "copyRotation",
+        kind: Kind::Bool,
+        owners: &[605],
+        required: false,
+        default: DefaultValue::Bool(true),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 4),
+        skippable: false,
+    },
+    PropDef {
+        key: 616,
+        name: "copyScale",
+        kind: Kind::Bool,
+        owners: &[605],
+        required: false,
+        default: DefaultValue::Bool(false),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 4),
+        skippable: false,
+    },
+    PropDef {
+        key: 617,
+        name: "offsetAngle",
+        kind: Kind::Float,
+        owners: &[606, 609],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 4),
+        skippable: false,
+    },
+    PropDef {
+        key: 618,
+        name: "distance",
+        kind: Kind::Float,
+        owners: &[608],
+        required: false,
+        default: DefaultValue::Float(50.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 4),
+        skippable: false,
+    },
+    PropDef {
+        key: 619,
+        name: "distanceMode",
+        kind: Kind::Enum,
+        owners: &[608],
+        required: false,
+        default: DefaultValue::Enum(0),
+        enum_values: &[
+            EnumValue {
+                name: "limit",
+                value: 0,
+                since: (1, 4),
+            },
+            EnumValue {
+                name: "min",
+                value: 1,
+                since: (1, 4),
+            },
+            EnumValue {
+                name: "max",
+                value: 2,
+                since: (1, 4),
+            },
+        ],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 4),
+        skippable: false,
+    },
+    PropDef {
+        key: 620,
+        name: "pathOffset",
+        kind: Kind::Float,
+        owners: &[609],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 4),
+        skippable: false,
+    },
+    PropDef {
+        key: 621,
+        name: "orient",
+        kind: Kind::Bool,
+        owners: &[609],
+        required: false,
+        default: DefaultValue::Bool(true),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 4),
         skippable: false,
     },
 ];
