@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vbie P4 — Text, Bones &amp; IK: kết quả</title>
+<style>
+  :root {
+    --bg: #f6f6f3; --surface: #ffffff; --surface-2: #efeee9; --fg: #1c1c1a; --muted: #65645e; --line: #dcdad2;
+    --ok: #13795b; --ok-soft: #dff3ea; --warn: #a15c00; --warn-soft: #fbefdb; --todo: #8a8980; --todo-soft: #ecebe6;
+    --accent: #3b5bdb; --accent-soft: #e5eafb; --bad: #b42318; --bad-soft: #fde8e6; --orange: #e8590c;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #131312; --surface: #1c1c1b; --surface-2: #252523; --fg: #ecebe6; --muted: #a2a098; --line: #383733;
+      --ok: #5fd3a8; --ok-soft: #173127; --warn: #f0b45a; --warn-soft: #382a12; --todo: #8f8e86; --todo-soft: #2a2a28;
+      --accent: #8da2fb; --accent-soft: #222a44; --bad: #ff8a80; --bad-soft: #3a1c19; --orange: #ff9a52;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 var(--sans); }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 32px 16px 80px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0 0 6px; letter-spacing: -.01em; }
+  h2 { font-size: 19px; margin: 44px 0 14px; }
+  h3 { font-size: 15px; margin: 0 0 8px; }
+  .sub { color: var(--muted); margin: 0 0 18px; }
+  code { font-family: var(--mono); font-size: .88em; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+  .grid { display: grid; gap: 14px; }
+  .kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .kpi .v { font-size: 24px; font-weight: 700; letter-spacing: -.02em; }
+  .kpi .l { color: var(--muted); font-size: 13px; }
+  .three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  ul.plain { margin: 8px 0 0; padding-left: 18px; }
+  ul.plain li { margin: 3px 0; }
+  .k { font: 700 18px var(--mono); color: var(--accent); }
+  .meta { font-size: 12.5px; color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
+  .tw { overflow-x: auto; }
+  .shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .shots figure { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+  .shots img { width: 100%; display: block; border-radius: 8px; }
+  .shots figcaption { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+  .hero { border-left: 4px solid var(--ok); }
+  details { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; margin-top: 10px; }
+  summary { cursor: pointer; font-weight: 600; }
+  pre { font-family: var(--mono); font-size: 13px; background: var(--surface-2); border-radius: 10px; padding: 12px 14px; overflow-x: auto; margin: 8px 0 0; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .tabs button { font: 600 13px var(--sans); border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 999px; padding: 5px 12px; cursor: pointer; }
+  .tabs button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  a { color: var(--accent); }
+  @media (max-width: 900px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } .three, .two, .shots { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>vbie P4 — Text, Bones &amp; IK: kết quả</h1>
+  <p class="sub">Branch <code>feat/p4-text-rig</code> · 3 phần (P4a 8 task, P4b 6 task, P4c 6 task = 20 task) · commit &amp; merge local vào <code>main</code> (chưa push), mọi task qua TDD + review độc lập + toàn bộ CI gate</p>
+
+  <div class="card hero" style="margin-bottom:14px">
+    <span class="pill ok"><span class="dot"></span>P4 hoàn thành (20/20 task)</span>
+    <p style="margin:10px 0 0"><b>Tiêu chí hoàn thành P4 đã đạt trọn vẹn trên cả 3 mặt:</b> (1) <b>Text</b> (format <code>1.2</code>) shaping &amp; chuyển glyph thuần Rust an toàn (<code>rustybuzz</code> + <code>ttf-parser</code>), nhúng font TTF/OTF, sửa chữ runtime <code>setText/getText</code> qua WASM/FFI, công cụ Text (<code>T</code>) &amp; <code>TextSection</code> trong editor; (2) <b>Bones &amp; Skin</b> (format <code>1.3</code>) phân cấp xương &amp; biến dạng <code>PointsPath</code> bằng LBS, công cụ Bone (<code>B</code>) &amp; <code>RigSection</code>; (3) <b>Constraints &amp; IK</b> (format <code>1.4</code>) giải đồ thị topo Kahn + IK 1/2/N-xương FABRIK &amp; FollowPath/Distance/Rotation/Scale/Transform, kèm <code>ConstraintsSection</code> &amp; nét nối target trên canvas. Cả 3 fixture mới (<code>text</code>, <code>rig-skin</code>, <code>rig-ik</code>) chạy khớp <b>từng byte</b> draw list trên Rust, Web và Flutter (gồm iOS Simulator Metal/Impeller 60 fps), đồng thời bị CLI 1.0 từ chối sạch với <code>UnsupportedVersion</code>.</p>
+  </div>
+
+  <div class="grid kpis">
+    <div class="card kpi"><div class="v">698</div><div class="l">test Rust (workspace)</div></div>
+    <div class="card kpi"><div class="v">664</div><div class="l">test JS/TS (301 + 14 + 349)</div></div>
+    <div class="card kpi"><div class="v">163</div><div class="l">test Flutter (156 + 7)</div></div>
+    <div class="card kpi"><div class="v">96,74%</div><div class="l">line coverage 6 crate lõi</div></div>
+    <div class="card kpi"><div class="v">64</div><div class="l">ảnh conformance (16 thư mục)</div></div>
+    <div class="card kpi"><div class="v">449 KB</div><div class="l">WASM release gzip (1,32 MB raw)</div></div>
+  </div>
+
+  <h2>vbie P4 làm được gì</h2>
+  <div class="grid three">
+    <div class="card"><div class="k">P4a · 1.2</div><h3>Engine Text &amp; Font thuần Rust</h3>
+      <ul class="plain">
+        <li>Nhóm text <code>500–599</code> không skippable (<code>FontAsset</code>, <code>Text</code>, <code>TextRun</code>, alignment/wrap/clip overflow): file có Text tự nâng <code>minRuntime</code> lên <code>1.2</code>.</li>
+        <li>Shaping + dựng đường bao glyph Y-down bằng <code>rustybuzz</code> + <code>ttf-parser</code>; phát ra path chuẩn (<code>DEFINE/UPDATE/DRAW/FREE_PATH</code>) nên tiếng Việt và đa-run hiển thị giống hệt 100% ở mọi nền tảng.</li>
+        <li>Mở API <code>setText/getText</code> đồng nhất qua FFI, WASM, <code>@vbie/web</code>, <code>@vbie/react</code> (kèm hàng đợi pre-load) và <code>vbie_flutter</code>; công cụ <code>Text (T)</code> nhúng <code>Roboto-Regular.ttf</code> + import TTF/OTF &amp; keyframe.</li>
+      </ul>
+    </div>
+    <div class="card"><div class="k">P4b · 1.3</div><h3>Bones &amp; Skin (LBS)</h3>
+      <ul class="plain">
+        <li>Nhóm rig <code>600–699</code> không skippable (<code>Bone</code>, <code>Skin</code>, <code>SkinBone</code>, <code>VertexWeight</code>, props <code>600–608</code>).</li>
+        <li><code>vbie-runtime</code> tính ma trận xương <code>f64</code> và biến dạng đỉnh + tiếp tuyến cubic của <code>PointsPath</code> bằng Linear Blend Skinning (tối đa 64 xương/Skin, 4 trọng số/đỉnh), phát <code>UPDATE_PATH</code> không đổi giao thức replay.</li>
+        <li><code>Bone (B)</code> dựng &amp; nối xương kể cả dưới scale không đều/âm; <code>RigSection</code> cho chọn path, bind/unbind, chỉnh trọng số và key <code>boneLength</code>.</li>
+      </ul>
+    </div>
+    <div class="card"><div class="k">P4c · 1.4</div><h3>Constraints &amp; IK Solver</h3>
+      <ul class="plain">
+        <li>Mở rộng nhóm <code>rig</code> lên format <code>1.4</code> với 6 loại constraint (<code>IK</code>, <code>Transform</code>, <code>Rotation</code>, <code>Scale</code>, <code>Distance</code>, <code>FollowPath</code>), props <code>609–621</code> (dùng <code>constraintTargetId</code> riêng, không đụng nhóm skippable <code>400</code>).</li>
+        <li>Sắp xếp thứ tự giải bằng Kahn topological sort (ưu tiên thứ tự file khi độc lập, tự gỡ vòng lặp xác định), cap 256 constraint &amp; 16 xương/chuỗi; hỗ trợ 1-xương aim, 2-xương giải tích và N-xương FABRIK trong <code>f64</code>.</li>
+        <li>Chạy 2 pha (unskinned → constraints → LBS) để IK làm uốn luôn mesh/PointsPath có Skin và cập nhật <code>hitTest</code>. Editor có <code>ConstraintsSection</code> (đổi độ ↔ radian, keyframe ◆) &amp; đường đứt đoạn nối target trên canvas.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>Đo đạc định lượng &amp; conformance đa nền tảng</h2>
+  <div class="card tw">
+    <table>
+      <thead><tr><th>Hạng mục</th><th>Kết quả đo thực tế</th><th>Ghi chú / căn cứ</th></tr></thead>
+      <tbody>
+        <tr><td>Line coverage core Rust (6 crate)</td><td><b>96,74%</b> tổng · <code>vbie-runtime</code> <b>96,84%</b> · <code>vbie-editor-core</code> <b>96,00%</b></td><td>Đều vượt chuẩn tối thiểu 90% trên <code>cargo llvm-cov</code></td></tr>
+        <tr><td>Conformance ảnh (<code>text</code>, <code>rig-skin</code>, <code>rig-ik</code>)</td><td>16 thư mục fixture · 128 draw list khớp từng byte · <b>64/64</b> ảnh PNG đạt</td><td><code>overrides.json</code>: <code>text</code> 36‰, <code>rig-skin</code> 7‰, <code>rig-ik</code> 6‰ sai khác anti-aliasing cạnh</td></tr>
+        <tr><td>Kích thước binary release (sau P4c)</td><td><code>vbie_wasm_bg.wasm</code>: <b>1.324.973 B</b> raw (<b>448.892 B</b> <code>gzip -9</code>)<br><code>libvbie_ffi.dylib</code>: <b>1.827.088 B</b> raw</td><td>Gồm cả font stack + skinning + bộ giải IK/Constraint</td></tr>
+        <tr><td>Tương thích ngược &amp; phiên bản</td><td>File có Text → <code>1.2</code>; Skin → <code>1.3</code>; Constraint/IK → <code>1.4</code></td><td><code>scripts/check-forward-compat.sh</code>: CLI pre-P3 <code>1.0</code> từ chối sạch với <code>UnsupportedVersion</code></td></tr>
+        <tr><td>Walkthrough end-to-end (Chrome &amp; iOS Sim)</td><td>Editor xuất <code>p4a</code> (<code>1.2</code>), <code>p4b</code> (<code>1.3</code>, 26 object), <code>p4c</code> (<code>1.4</code>, 11 object)<br>Web Gallery ~60,8 fps · iOS Simulator (Metal/Impeller) 60 fps (build p90 2,2 ms, raster p90 1,0 ms)</td><td>Đã chạy <code>scripts/build-ios.sh</code> cho <code>VbieFFI.xcframework</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>Hình ảnh walkthrough &amp; 3 nền tảng</h2>
+  <div class="tabs" role="tablist">
+    <button aria-pressed="true" data-f="all">Tất cả</button>
+    <button aria-pressed="false" data-f="p4c">P4c (Constraints &amp; IK)</button>
+    <button aria-pressed="false" data-f="p4b">P4b (Bones &amp; Skin)</button>
+    <button aria-pressed="false" data-f="p4a">P4a (Text)</button>
+  </div>
+  <div class="shots" id="shots"></div>
+
+  <h2>Giới hạn kỹ thuật &amp; bước tiếp theo</h2>
+  <div class="grid two">
+    <div class="card"><h3>Giới hạn ghi nhận ở ADR-0008 &amp; BACKLOG</h3><ul class="plain">
+      <li><code>VERTICES</code> (triangle/image mesh) và cọ vẽ trọng số đỉnh (weight brush) vẫn dời sang tương lai; hiện tại hỗ trợ biến dạng <code>PointsPath</code> bằng LBS và chỉnh trọng số dạng số.</li>
+      <li>Chưa có pole target hay tay cầm kéo trực tiếp khoảng cách/offset trên canvas (chỉnh trực tiếp qua target node và bảng <code>ConstraintsSection</code>).</li>
+      <li>Hộp chọn file gốc, clipboard hệ thống thật, macOS color panel và đo fps 120 Hz trên thiết bị iPhone/Android thật vẫn cần kiểm tra tay định kỳ (Simulator đo ở 60 fps).</li>
+    </ul></div>
+    <div class="card"><h3>Bước tiếp theo: P6 — AI Agent trong Editor</h3><ul class="plain">
+      <li>Toàn bộ <b>P4 (P4a, P4b, P4c)</b> đã hoàn tất và merge local vào <code>main</code>.</li>
+      <li>Theo lộ trình liên tục của chủ dự án, giai đoạn kế tiếp là <b>P6 — AI Agent</b> (nền tảng <code>command_schema</code>, <code>summary()</code>, <code>render_frame()</code>, transaction preview/rollback và <code>keyed</code> đã có sẵn từ P2): tool layer, gateway, khung chat preview/Accept/Reject trong editor, MCP server và bộ benchmark đánh giá tỷ lệ tạo nháp đạt &gt; 50%.</li>
+    </ul></div>
+  </div>
+
+  <details open><summary>Tài liệu &amp; liên kết</summary><ul class="plain">
+    <li><a href="../adr/0008-text-and-rig.md">ADR-0008 — Text (P4a), Bones &amp; Skin (P4b), Constraints &amp; IK (P4c)</a></li>
+    <li><a href="2026-12-15-p4-progress.html">Bảng tiến độ chi tiết P4 (20/20 task)</a> · <a href="2026-12-14-p3-results.html">Trang kết quả P3</a></li>
+    <li><a href="../ROADMAP.md">Roadmap dự án</a> · <a href="../HANDOFF.md">Handoff</a> · <a href="../BACKLOG.md">Backlog</a></li>
+  </ul></details>
+</div>
+<script>
+const SHOTS = [
+  ["p4c", "img/p4c-editor-ik.png", "Editor (@vbie/editor): xương Bone 1 → Bone 2 gán IK constraint nhắm Ellipse 1, key strength trong Animate và xuất 11 object format 1.4"],
+  ["p4c", "img/p4c-gallery-web.png", "Web Gallery (@vbie/web): render rig-ik.vbie.json (~60,8 fps) gồm IK 2 xương + FollowPath + Skin, FABRIK 3 xương, Distance/Rotation/Transform/Scale"],
+  ["p4c", "img/p4c-gallery-flutter.png", "Flutter Gallery trên iPhone 12 Pro Simulator (Metal/Impeller, 60 fps, build p90 2,2 ms, raster p90 1,0 ms): rig-ik.vbie.json khớp với Web & Rust"],
+  ["p4b", "img/p4b-editor-rig.png", "Editor: 2 Bone, PointsPath đã bind Skin với trọng số từng đỉnh; panel cho Rebind/Unbind"],
+  ["p4b", "img/p4b-editor-animate.png", "Editor Animate: Bone 2 có keyframe chiều dài ở 0s và 0.5s, xuất file 1.3 hợp lệ"],
+  ["p4b", "img/p4b-gallery-web.png", "Web Gallery: rig-skin.vbie.json uốn cong mượt"],
+  ["p4b", "img/p4b-gallery-flutter.png", "iOS Simulator Metal/Impeller: rig-skin.vbie.json"],
+  ["p4a", "img/p4a-editor-text.png", "Editor: công cụ Text (T), tiếng Việt đa-run, căn giữa + keyframe fontSize & color"],
+  ["p4a", "img/p4a-gallery-web.png", "Web Gallery: render text.vbie.json — ngắt dòng, cắt khung tràn và animation đa-run"],
+  ["p4a", "img/p4a-gallery-flutter.png", "Flutter Gallery iOS Simulator: render text.vbie.json khớp pixel với Web & Rust"]
+];
+const box = document.getElementById("shots");
+const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function show(f) {
+  box.innerHTML = SHOTS.filter(s => f === "all" || s[0] === f)
+    .map(([p, src, cap]) => `<figure><img src="${esc(src)}" alt="${esc(cap)}" loading="lazy"><figcaption><b>${p.toUpperCase()}</b> · ${esc(cap)}</figcaption></figure>`).join("");
+}
+document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll(".tabs button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  show(b.dataset.f);
+}));
+show("all");
+</script>
+</body>
+</html>

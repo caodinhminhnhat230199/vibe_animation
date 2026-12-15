@@ -1,8 +1,8 @@
-# ADR-0008: Text and Rig (P4a Text, P4b Bones & Skin)
+# ADR-0008: Text and Rig (P4a Text, P4b Bones & Skin, P4c Constraints & IK)
 
-- Status: Accepted (P4a, P4b)
+- Status: Accepted (P4a, P4b, P4c)
 - Date: 2026-12-15
-- Scope: Phase 4 Part A (Text engine and format `1.2`) and Part B (Bone hierarchy, PointsPath skinning and format `1.3`). P4c (Constraints & IK) will extend this ADR.
+- Scope: Phase 4 Part A (Text engine and format `1.2`), Part B (Bone hierarchy, PointsPath skinning and format `1.3`), and Part C (Topological constraints, IK solver and format `1.4`).
 
 ## P4a — Text
 
@@ -64,3 +64,30 @@ Characters need a hierarchy of animated bones and shapes that bend with them. Pl
 - `fixtures/rig-skin.vbie.json` (66 objects, four-bone chain, cubic skinned limb and animated bend) adds eight fresh/sequential draw-list pairs and four reference PNGs, for 15 fixture/artboard directories and 60 image goldens. Rust/WASM/Web and Flutter FFI draw lists match byte-for-byte; the Web and Flutter image checks use the measured `7‰` edge anti-aliasing override in `fixtures/golden-img/overrides.json`, with a negative test that removes the gradient fill. The pre-P3 `1.0` CLI rejects the file as format `1.3`.
 - The editor walkthrough drew two Bones and a four-vertex path, bound Skin, added two Bone-length keyframes, and exported a 26-object `.vbie`; `vbie-cli validate` accepted format `1.3`. The Web gallery displayed `rig-skin.vbie.json`. Rebuilt `VbieFFI.xcframework` ran the same fixture on an iPhone 12 Pro Simulator with Metal/Impeller. Screenshots and test counts are in `docs/progress/2026-12-15-p4-progress.html`. Simulator screenshots are visual checks, not real-device performance measurements.
 - Triangle/image meshes (`VERTICES`), brush-based weight painting, and direct post-creation Bone handles are deferred. Basic numeric weight editing and Bone creation drag are available now; see `docs/BACKLOG.md`.
+
+## P4c — Constraints & IK
+
+### Context
+
+With `Bone` hierarchies and `Skin` vertex weights in place (`P4b`), rigs still required keyframing every bone rotation by hand. Designers need inverse kinematics (2-bone limbs and longer N-bone chains) plus spatial and curve constraints (`Transform`, `Rotation`, `Scale`, `Distance`, `FollowPath`) that compose deterministically inside `vbie-runtime`, never diverge across Web/Flutter/Rust, reject invalid files cleanly on pre-P3 runtimes, and expose full authoring and animation keyframing in `@vbie/editor`.
+
+### Decisions
+
+1. **Format `1.4`, extending non-skippable `rig` (`600–699`).** Added enum `DistanceMode` (`limit`, `min`, `max`), six constraint node types under any scene node (`IKConstraint` `604`, `TransformConstraint` `605`, `RotationConstraint` `606`, `ScaleConstraint` `607`, `DistanceConstraint` `608`, `FollowPathConstraint` `609`), and properties `609–621` (`constraintTargetId` as `302 objectId` rather than reusing skippable `400 targetId`, `strength`, `chainCount`, `invertDirection`, `copyX`, `copyY`, `copyRotation`, `copyScale`, `offsetAngle`, `distance`, `distanceMode`, `pathOffset`, `orient`). Using any `1.4` feature raises `minRuntime` to `1.4`, so pre-P3 runtimes reject it with `UnsupportedVersion`. Existing `1.0–1.3` headers and goldens stay unchanged.
+2. **Core topological constraint graph (`vbie-runtime/src/build/constraints.rs`).** At scene build time, constraints are ordered with Kahn's topological sort using `Reverse(file_index)` tie-breaking (preserving authoring order among independent constraints while guaranteeing target-before-parent evaluation) and deterministic file-order fallback when cyclic dependencies exist. Hard caps (`MAX_CONSTRAINTS = 256`, `MAX_IK_CHAIN = 16`) bound hostile inputs.
+3. **Pure-Rust `f64` IK and spatial solver (`geom/constraints/`).**
+   - `Instance` evaluates unskinned transforms -> topological constraint solve (`solve_constraints`, using parent world matrices and ancestor-before-child updates) -> LBS skinning and path/text emission when `has_constraints` is true (`PathCache` runs a matching two-phase pass), so IK/spatial results deform skinned `PointsPath`s, update `NodeView` for `hit::node_hit`, and feed `emit` identically on every runtime.
+   - `ik.rs` implements 1-bone aim, analytical 2-bone law-of-cosines IK with `invertDirection` bend flip, and N-bone FABRIK (with fixed collinear-arch breaking and `MAX_IK_CHAIN` iterations) in `f64`.
+   - `spatial.rs` implements `Transform`, `Rotation`, `Scale`, `Distance` (`limit`/`min`/`max`), and `FollowPath` (sampling curve arclength & tangent via `geom/measure.rs::sample_point_and_tangent` across `Rect`/`Ellipse`/`Polygon`/`Star`/`PointsPath`), blending by animatable `strength` in `0..=1`.
+4. **Editor commands, validation & UI (`vbie-editor-core` + `@vbie/editor`).**
+   - `Command::AddConstraint` validates parent/target artboard membership, `Bone` parent for IK, self/IK-chain target exclusion, `Shape`-with-geometry requirement for `FollowPath`, finite floats, `strength` `0..=1`, `chainCount` `1..=16`, and `distance >= 0`. Both `Command::Set` and `Command::Unset` on `chainCount` (and `Set` on `constraintTargetId`) re-validate IK target exclusion so the editor never leaves a state the runtime silently disables. `Query::Rig` includes all active constraints with posed values and world `parentPos`/`targetPos`.
+   - `ConstraintsSection.tsx` (with helper `constraints.ts`) renders in `DesignPanel` for any single selected node, gates `IK` to `Bone`s and targets per constraint rule, converts `offsetAngle` between degrees (UI) and radians (core), exposes Animate ◆ toggles (`strength`, `offsetAngle`, `distance`, `pathOffset`), and blurs `<select>` controls after selection. `overlay.ts` / `Viewport.tsx` draws a `[4, 4]` dashed target link and crosshair marker outside Preview (`rigDirty` ensures Preview exit refreshes overlays cleanly).
+
+### Verification and limits
+
+- `fixtures/rig-ik.vbie.json` (`format 1.4`, 94 objects exercising 2-bone IK + `FollowPath` + `Skin`, 3-bone FABRIK, `Distance`, `Rotation`, `Transform`, and `Scale`) adds its own golden set, expanding the suite to 16 fixture/artboard directories and 64 image goldens (128 draw lists). Rust/WASM/Web and Flutter FFI draw lists are byte-identical; Web and Flutter image conformance pass under the measured `6‰` `maxBeyondPermille` override for `rig-ik` in `fixtures/golden-img/overrides.json` (with negative `fillLinear` checks). The pre-P3 `1.0` CLI rejects `rig-ik.vbie.json` as `UnsupportedVersion` `1.4`.
+- Chrome CDP walkthrough (`p4c-editor-ik.png`) authored a two-bone IK rig targeting an `Ellipse`, keyed `strength` in Animate mode, and exported 11 objects validated as `format 1.4` by `vbie-cli validate`. `web-gallery` (`p4c-gallery-web.png`, ~60.8 fps) and rebuilt `VbieFFI.xcframework` on iPhone 12 Pro Simulator Metal/Impeller (`p4c-gallery-flutter.png`, 60 fps, build p90 2.2 ms, raster p90 1.0 ms) rendered `rig-ik.vbie.json` identically.
+- Release binary footprint at completion of P4 (`scripts/build-wasm.sh` & `cargo build --release -p vbie-ffi`):
+  - `runtimes/web/src/wasm/vbie_wasm_bg.wasm`: `1,324,973 B` raw (`448,892 B` `gzip -9`)
+  - `core/target/release/libvbie_ffi.dylib`: `1,827,088 B` raw
+- Deferred limits recorded in `docs/BACKLOG.md`: pole targets for 2-bone/chain IK twist control, visual viewport drag handles for distance/path-offset/aim offsets (edits go through numeric fields/targets), and cyclic constraint diagnostic warnings in `vbie validate`.

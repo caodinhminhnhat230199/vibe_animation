@@ -2,7 +2,7 @@
 
 The single place that says **what vbie will become, in what order, what is done, and what "done" means for each step**. Any agent or human picking up the project starts here, after `RULES.md`.
 
-- **Status date:** 2026-12-15. The current work branch is `feat/p4-text-rig` (branched from `main` after P3 merge `1bb9e0d`).
+- **Status date:** 2026-12-15. All P4 changes were completed on `feat/p4-text-rig` and merged locally into `main` (fast-forward, unpushed). Next: **P6 (AI agent in the editor)**.
 - **Source of truth:** the architecture spec `docs/superpowers/specs/2026-11-30-vbie-architecture-design.html` (§3 feature scope, §7 editor phases, §8 AI agent, §9–11 platforms, §18 opening up, §19 roadmap, §20 risks). Phase designs live in `docs/superpowers/specs/`, plans in `docs/superpowers/plans/`, and decisions in `docs/adr/`.
 - **Open items list:** `docs/BACKLOG.md` (deferred fixes, limitations, manual checks), with priorities.
 - **Keeping it current:** when a phase or part finishes, update its row, its "Done when" check and the "Next" pointer here, in the same change as the phase's results page.
@@ -38,11 +38,11 @@ The project fails if:
 | P3a | State machine engine + runtime APIs | ✅ | a button with idle/hover/pressed/success runs on Web, React and Flutter, driven only by `fireTrigger` and pointer input, and identical everywhere | ADR-0007, `docs/progress/2026-12-12-p3-progress.html` |
 | P3b | State machine editor | ✅ | the same button is built from an empty file in the editor UI and plays in both galleries | ADR-0007 (`## P3b — Editor`), `docs/progress/2026-12-12-p3-progress.html` |
 | P3c | Masks + P3 close-out | ✅ | alpha/luminance masks render identically on all runtimes and are editable; P3 results page | ADR-0007 (`## P3c — Masks`), `docs/progress/2026-12-14-p3-results.html` |
-| P4 | Text + rig | 🟡 (P4a/P4b ✅; P4c next) | a character with bones and constraints runs identically on every runtime; text renders identically | ADR-0008, `docs/progress/2026-12-15-p4-progress.html` |
+| P4 | Text + rig | ✅ | a character with bones and constraints runs identically on every runtime; text renders identically | ADR-0008, `docs/progress/2026-12-15-p4-results.html` |
 | P5 | Expansion and opening up | 💤 | per workstream (§6 below) | spec §19 |
-| P6 | AI agent in the editor | ⬜ (foundations done in P2; queued after P4) | a designer describes an animation in words, the agent drafts it correctly in more than 50% of cases, and the designer refines it by hand | spec §8, §19 |
+| P6 | AI agent in the editor | 🟡 (foundations done in P2; next) | a designer describes an animation in words, the agent drafts it correctly in more than 50% of cases, and the designer refines it by hand | spec §8, §19 |
 
-**Order:** P3 done (P3a, P3b, P3c) → **P4 (P4a ✅ → P4b ✅ → P4c)** → **P6 (AI agent)**. P5 workstreams start only when a real product needs them.
+**Order:** P3 done (P3a, P3b, P3c) → **P4 ✅ (P4a ✅ → P4b ✅ → P4c ✅)** → **P6 (AI agent, next)**. P5 workstreams start only when a real product needs them.
 
 ---
 
@@ -102,7 +102,14 @@ Still open from the P3 spec but out of P3 scope: 2D blend states, nested artboar
 
 ---
 
-## 4. Next: P4c (Constraints & IK) 🟡
+## 4. Next: P6 (AI agent in the editor) 🟡
+
+- **P4c — constraints and IK ✅** (just completed; results in `docs/progress/2026-12-15-p4-results.html`):
+  - Format `1.4` extends non-skippable `rig` (`600–699`) with `DistanceMode`, six constraints (`604–609`: `IKConstraint`, `TransformConstraint`, `RotationConstraint`, `ScaleConstraint`, `DistanceConstraint`, `FollowPathConstraint`), and properties `609–621` (`constraintTargetId` as `302 objectId`); pre-P3 `1.0` runtimes reject with `UnsupportedVersion`.
+  - `vbie-runtime` solves constraints in Kahn topological order (`Reverse(file_index)` tie-breaking + deterministic cycle fallback, `MAX_CONSTRAINTS = 256`, `MAX_IK_CHAIN = 16`) in `f64` (1-bone aim, 2-bone analytic IK, N-bone FABRIK with collinear arch init, Transform/Rotation/Scale/Distance/FollowPath) between unskinned animation and LBS skinning (`NodeView` + `emit` + `hit::node_hit`).
+  - `vbie-editor-core` adds `Command::AddConstraint`, widened `Query::Rig` constraints, and `validate_set`/`validate_unset` IK chain checks; `@vbie/editor` adds `ConstraintsSection` + dashed canvas target overlay (`p4c-editor-ik.png` exported 11 objects validated as format `1.4`).
+  - `fixtures/rig-ik.vbie.json` conformance passes byte-identically on Rust/Web/Flutter (`6‰` measured edge override; `p4c-gallery-web.png` & iOS Simulator Metal/Impeller `p4c-gallery-flutter.png`), and release sizes are measured (`1,324,973 B` raw / `448,892 B` gzip WASM; `1,827,088 B` `libvbie_ffi.dylib`).
+- **P6 scope:** See §6 (`P6a` tool layer, `P6b` agent gateway, `P6c` chat panel with preview/Accept/Reject, `P6d` MCP server, `P6e` evaluation harness).
 
 ### P4a — text ✅
 - Format `1.2` non-skippable `text` group (`500–599`): `FontAsset`, `Text`, `TextRun`, `TextAlign`/`TextWrap`/`TextOverflow`, props `500–507` (`minRuntime: 1.2`, pre-P3 `1.0` CLI rejects with `UnsupportedVersion`).
@@ -121,15 +128,15 @@ Still open from the P3 spec but out of P3 scope: 2D blend states, nested artboar
 
 ## 6. Later phases (detailed scope, so the next planner has a starting point)
 
-### P4 — text and rig 🟡 (P4a/P4b ✅, P4c next)
+### P4 — text and rig ✅
 
-Registry ranges: text 500–599 (format `1.2`, non-skippable), rig 600–699 (format `1.3`, non-skippable). P4a text and P4b PointsPath skinning both emit standard draw-list paths, documented in ADR-0008.
+Registry ranges: text 500–599 (format `1.2`, non-skippable), rig 600–699 (format `1.3` bones/skin, format `1.4` constraints/IK, non-skippable). Text, PointsPath skinning, and constraints all resolve in Rust core and emit standard draw-list paths, documented in ADR-0008 and `docs/progress/2026-12-15-p4-results.html`.
 
 | Part | Scope | Done when | Status |
 |---|---|---|---|
 | P4a Text | embedded fonts (`FontAsset`), static and runtime-settable text (`setText`/`getText`), alignment, wrapping, clip overflow, size/color/spacing animation; pure-Rust shaping in core (`rustybuzz` + `ttf-parser`); editor text tool and `TextSection`; text runs in draw lists as paths | the same text renders identically on all runtimes; designer can place and animate text; binary size impact measured and recorded (`429 KB` gz WASM, `1.77 MB` dylib) | ✅ |
 | P4b Bones and skin | Bone hierarchy; PointsPath vertex and cubic-handle skinning through `UPDATE_PATH`; editor Bone tool, Skin binding and numeric weight editing. Triangle/image meshes, `VERTICES` and brush painting are deferred. | a skinned character animates identically on Rust, Web and Flutter; designer can bind and key a Bone | ✅ |
-| P4c Constraints and IK | IK (2-bone and chain), follow path, distance, rotation, scale and transform constraints, evaluated in a fixed system order in core; editor constraint panel | constraint fixtures byte-identical across runtimes | ⬜ |
+| P4c Constraints and IK | IK (1/2/N-bone FABRIK), follow path, distance, rotation, scale and transform constraints, evaluated in Kahn topological order in core before skinning; editor `ConstraintsSection` + dashed canvas target overlay | constraint fixtures byte-identical across runtimes (`rig-ik.vbie.json` green across Rust/Web/Flutter); WASM `449 KB` gz, FFI `1.83 MB` | ✅ |
 
 Risks: a font stack in WASM and mobile binaries (size budget: spec §20 says roughly 1–3 MB per mobile architecture, 300 KB–1 MB WASM); a shaping engine choice that must be pure Rust and deterministic.
 
@@ -151,7 +158,7 @@ Risks: a font stack in WASM and mobile binaries (size budget: spec §20 says rou
 | Collaboration | comments, share links, then real-time collaboration (a spec non-goal for the early phases) | backend, accounts | — |
 | Open to external users | publish the format spec; semver + changelog + API reports (cargo-semver-checks, TS/Dart API report); packages on npm, pub.dev, Maven Central, SPM, signed and reproducible; license (MIT/Apache-2.0 for spec, core and runtimes, editor closed; legal to confirm; CLA); security process; fuzzing (`cargo-fuzz`) for parser and draw list | owner and legal decisions | first public release |
 
-### P6 — AI agent in the editor ⬜ (can start right after P3)
+### P6 — AI agent in the editor 🟡 (next)
 
 Foundations already built: commands as plain data, `command_schema` (JSON Schema), transactions with preview, rollback and commit, `summary()`, `render_frame()` PNG, and the `keyed` command.
 

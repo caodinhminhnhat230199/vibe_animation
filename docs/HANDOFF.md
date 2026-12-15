@@ -24,20 +24,21 @@ Full roadmap with done criteria for every phase: `docs/ROADMAP.md`; open items: 
 | P3a state machine engine + runtime APIs (setBool/setNumber/fireTrigger, pointer, events) on Web, React, Flutter | done | ADR-0007, `docs/progress/2026-12-12-p3-progress.html` |
 | P3b state machine editor (graph, inputs, transitions, listeners, events, Preview mode) | done | ADR-0007 (`## P3b — Editor`), `docs/progress/2026-12-12-p3-progress.html` |
 | P3c masks (alpha/luminance + invert on all runtimes & editor, format/draw-list v1.1) | done | ADR-0007 (`## P3c — Masks`), `docs/progress/2026-12-14-p3-results.html` |
-| P4a Text (format `1.2`, pure-Rust shaping, 3-runtime `setText`/`getText`, editor Text tool & inspector) | **done** | ADR-0008 (`## P4a — Text`), `docs/progress/2026-12-15-p4-progress.html` |
-| P4b Bones & Skin (format `1.3`, Bone hierarchy, PointsPath LBS, editor Bone tool & RigSection) | **done** (15 fixture/artboard directories, 60 image goldens, 345 editor tests after fix round) | ADR-0008 (`## P4b — Bones & Skin`), `docs/progress/2026-12-15-p4-progress.html` |
-| P4c Constraints & IK, P5 expansion, P6 AI agent | **next: P4c (Constraints & IK)** | `docs/superpowers/specs/2026-12-15-vbie-p4-design.md`, `docs/ROADMAP.md` §4–§6 |
+| P4a Text (format `1.2`, pure-Rust shaping, 3-runtime `setText`/`getText`, editor Text tool & inspector) | **done** | ADR-0008 (`## P4a — Text`), `docs/progress/2026-12-15-p4-results.html` |
+| P4b Bones & Skin (format `1.3`, Bone hierarchy, PointsPath LBS, editor Bone tool & RigSection) | **done** | ADR-0008 (`## P4b — Bones & Skin`), `docs/progress/2026-12-15-p4-results.html` |
+| P4c Constraints & IK (format `1.4`, Kahn topo solver, 1/2/N-bone IK & spatial/FollowPath constraints, `ConstraintsSection` + overlay) | **done** (16 fixture/artboard dirs, 64 PNGs, 698 Rust / 664 JS/TS / 163 Flutter tests, 96.74% core cov) | ADR-0008 (`## P4c — Constraints & IK`), `docs/progress/2026-12-15-p4-results.html` |
+| P5 expansion, **P6 AI agent** | **next: P6 (AI agent)** | `docs/ROADMAP.md` §4 & §6, `docs/superpowers/specs/2026-11-30-vbie-architecture-design.html` §8 |
 
-Proof that P3, P4a and P4b meet their done criteria:
+Proof that P3 and P4 meet their done criteria:
 - Interaction (P3a/b): the button fixture (`fixtures/button.vbie.json`, plus the editor-authored walkthrough verified on both galleries) runs `fixtures/scenarios/button.json` (11 steps) with byte-identical draw lists across Rust, TS (WASM) and Dart (FFI), and image goldens match.
 - Masks (P3c): `fixtures/masks.vbie.json` matches all 52 golden images across `vbie-raster`, `@vbie/web` (`@napi-rs/canvas`) and `vbie_flutter` (`dart:ui`) within default tolerances (plus verified at 60 fps on iOS Simulator Metal/Impeller), and pre-P3 `1.0` runtimes reject `minRuntime: 1.1` masked files cleanly.
 - Text (P4a): `fixtures/text.vbie.json` (format `1.2`, Vietnamese shaping/wrapping/clip + animated runs) matches across Rust, Web, and Flutter (`36‰` override in `fixtures/golden-img/overrides.json`); runtime `setText`/`getText` tested across all 3 platforms; `@vbie/editor` Text tool + `TextSection` walkthrough exported format `1.2` validated by `vbie-cli` and rendered on iOS Simulator Metal/Impeller (`docs/progress/img/p4a-*.png`).
 - Rig (P4b): `fixtures/rig-skin.vbie.json` (format `1.3`, four-Bone chain, animated cubic skinned limb) passes Rust/Web/Flutter byte-identical draw-list and image conformance (`7‰` measured edge override); pre-P3 `1.0` CLI rejects it cleanly. The editor walkthrough drew two Bones, bound Skin, keyed Bone length twice and exported a 26-object `.vbie` validated by `vbie-cli`. Web and iOS Simulator Metal/Impeller screenshots are in `docs/progress/img/p4b-*.png`; they are visual checks, not real-device performance results.
+- Constraints & IK (P4c): `fixtures/rig-ik.vbie.json` (format `1.4`, 94 objects with 2-bone IK + FollowPath + Skin, 3-bone FABRIK, Distance/Rotation/Transform/Scale) passes Rust/Web/Flutter byte-identical draw-list and image conformance (`6‰` measured edge override); pre-P3 `1.0` CLI rejects it cleanly. Chrome CDP walkthrough created a 2-bone arm targeting an Ellipse with `IK` + keyed strength and exported 11 objects validated as `format 1.4`; `web-gallery` (~60.8 fps) and rebuilt `VbieFFI.xcframework` on iOS Simulator Metal/Impeller (60 fps) are captured in `docs/progress/img/p4c-*.png`. Release sizes after P4: `vbie_wasm_bg.wasm` = `1,324,973 B` raw / `448,892 B` gzip, `libvbie_ffi.dylib` = `1,827,088 B`.
 
 ## Branches
 
-- Work branch: **`feat/p4-text-rig`** (branched after fast-forward merging `feat/p3-interaction` into `main` at `1bb9e0d`).
-- Local commits on `feat/p4-text-rig`; push to `origin` only when explicitly requested by the owner. Continue P4c on `feat/p4-text-rig`.
+- **`main`** contains P0–P4 cleanly (after local `--ff-only` merge of `feat/p4-text-rig`). Create a branch (e.g. `feat/p6-ai-agent`) for P6 work; push to `origin` only when explicitly requested by the owner.
 
 ## Get a working environment
 
@@ -68,11 +69,11 @@ Try it:
 
 Which file each agent product reads first (Codex, Gemini, Claude Code, others) and Codex sandbox notes: `docs/process/README.md` § Agent products.
 
-## How to continue (P4c → P6)
+## How to continue (P6 — AI Agent)
 
 0. Read `RULES.md`; it binds every agent.
-1. Read `docs/superpowers/specs/2026-12-15-vbie-p4-design.md`, `docs/ROADMAP.md` (§4 and §6), `docs/BACKLOG.md`, `docs/process/README.md`, `DEVELOPMENT.md`, `TESTING.md`, and ADR-0003..0008.
-2. Plan and execute **P4c — Constraints & IK** on `feat/p4-text-rig`. Extend the `rig` registry group without renumbering, keep `VbieFFI.xcframework` rebuilt (`scripts/build-ios.sh`), `scripts/check-all.sh` green, and get each task independently reviewed (`docs/process/reviewer.md`). After P4 passes all checks, continue with P6 (AI agent) per the owner's continuous schedule.
+1. Read `docs/superpowers/specs/2026-11-30-vbie-architecture-design.html` (§8 AI agent, §20 risks), `docs/ROADMAP.md` (§4 and §6), `docs/BACKLOG.md`, `docs/process/README.md`, `DEVELOPMENT.md`, `TESTING.md`, and ADR-0006/0008.
+2. Design and execute **P6 — AI agent in the editor** (`P6a` tool layer, `P6b` agent gateway, `P6c` chat panel with preview/Accept/Reject, `P6d` MCP server, `P6e` evaluation harness targeting `> 50%` first-draft pass rate), keeping `scripts/check-all.sh` green and getting every task independently reviewed (`docs/process/reviewer.md`).
 
 ## Known open items
 

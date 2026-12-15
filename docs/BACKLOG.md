@@ -1,4 +1,4 @@
-# vbie backlog — open items (state 2026-12-15, end of P4b)
+# vbie backlog — open items (state 2026-12-15, end of P4)
 
 Everything that is known, open and not part of a current plan. It is compiled from the ADRs (0001–0008), the archived decision ledgers (`docs/process/ledgers/`) and `docs/HANDOFF.md`. The roadmap is in `docs/ROADMAP.md`.
 
@@ -36,6 +36,7 @@ Everything that is known, open and not part of a current plan. It is compiled fr
 - Later — **A singular world matrix gives an AABB with rotation 0.** Hit-test flattening uses a fixed 16 segments. (ADR-0006)
 - Later — **The decoder does not check that verb point demand matches `pointCount`.** (ledger P0 T1)
 - Later — **A state-machine instance marks every animated path dynamic** (per-frame cost). (ADR-0007)
+- Later — **Pole targets and cyclic-constraint validation warnings.** `IKConstraint` uses local bone angles + `invertDirection` without a dedicated pole target, and cyclic constraint graphs fall back deterministically to file order without emitting a warning in `vbie validate`. (ADR-0008 P4c)
 
 ## 2. Format / draw list
 - Later — **Triangle/image mesh deformation and `0x13 VERTICES`.** P4b deforms PointsPath outlines through `UPDATE_PATH`; a triangle/image mesh needs a new draw-list replay contract across Rust, Web and Flutter. (ADR-0008 P4b)
@@ -87,6 +88,7 @@ Everything that is known, open and not part of a current plan. It is compiled fr
 
 ## 6. Editor UI
 - Later — **Brush weight painting and direct Bone length/rotation handles.** P4b has numeric vertex weights and drag-to-create Bone; painting and post-creation handles need their own interaction design and tests. (ADR-0008 P4b)
+- Later — **Visual canvas drag gizmos for constraints.** `ConstraintsSection` displays a dashed link + target marker on canvas and numeric/target edits in the inspector; dedicated drag handles for `distance`, `pathOffset`, and aim/rotation offset angles are deferred. (ADR-0008 P4c)
 - P1 — **No unsaved-changes check or open re-entrancy guard.** Opening a file silently replaces unsaved edits. (ledger P2a/P2b)
 - P1 — **Shapes created in Animate mode under an animated parent land at the parent's base pose.** (ADR-0006)
 - P1 — **`place`, `group`, `ungroup` and paste write base values and do not rewrite keyframes.** An animated node keeps its world position only at its base pose. (ADR-0006)
