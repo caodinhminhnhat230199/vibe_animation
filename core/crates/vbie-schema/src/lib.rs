@@ -114,7 +114,9 @@ mod tests {
         );
         assert_eq!(LoopMode::from_u32(2), Some(LoopMode::PingPong));
         assert_eq!(LoopMode::from_u32(3), None);
-        assert!(type_def(600).is_none());
+        assert!(type_def(700).is_none());
+        assert_eq!(type_def(types::BONE).unwrap().name, "Bone");
+        assert!(!type_def(types::BONE).unwrap().skippable);
         assert_eq!(type_def(types::FONT_ASSET).unwrap().name, "FontAsset");
         assert!(!type_def(types::TEXT).unwrap().skippable);
         assert!(

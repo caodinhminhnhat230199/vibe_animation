@@ -156,7 +156,7 @@ fn each_rule_has_its_error() {
             &b,
             r#"{"op":"create","object":{"type":"Shape"}}"#,
             "wrongParent",
-            Some("Shape must be a child of Artboard or Group"),
+            Some("Shape must be a child of Artboard or Group or Bone"),
         ),
         (
             &b,

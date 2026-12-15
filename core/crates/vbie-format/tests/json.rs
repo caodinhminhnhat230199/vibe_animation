@@ -95,7 +95,7 @@ fn version_rules() {
         );
     }
     assert!(rd(r#"{"major":1,"minor":3}"#, "").is_ok());
-    // No minRuntime means 1.0, whatever the file or reader version; 1.1 is accepted.
+    // No minRuntime means 1.0, whatever the file or reader version; 1.1..=1.3 are accepted.
     let min = |ver: &str, extra: &str| rd(ver, extra).unwrap().0.min_runtime;
     assert_eq!(min(r#"{"major":1,"minor":1}"#, ""), v(1, 0));
     assert_eq!(
@@ -108,10 +108,10 @@ fn version_rules() {
     assert_eq!(
         rd(
             r#"{"major":1,"minor":0}"#,
-            r#""minRuntime":{"major":1,"minor":3},"#
+            r#""minRuntime":{"major":1,"minor":4},"#
         )
         .unwrap_err(),
-        FormatError::UnsupportedVersion(v(1, 3))
+        FormatError::UnsupportedVersion(v(1, 4))
     );
     let lottie = r#"{"format":"lottie","version":{"major":1,"minor":0},"objects":[]}"#;
     assert_eq!(
@@ -125,7 +125,7 @@ fn skips_unknown_type_field_and_root_field() {
     let text = wrap(
         r#"{"major":1,"minor":0}"#,
         r#""zzRoot":{},"#,
-        r#"{"type":"Artboard","id":1,"width":10,"height":10,"zz":1},{"type":"Bone","id":7}"#,
+        r#"{"type":"Artboard","id":1,"width":10,"height":10,"zz":1},{"type":"FutureGizmo","id":7}"#,
     );
     let (d, r) = read_json(text.as_bytes()).unwrap();
     assert_eq!(d.objects.len(), 1);
@@ -375,14 +375,14 @@ fn version_gate_runs_before_objects() {
     assert_eq!(
         read_json(
             wrap(
-                r#"{"major":1,"minor":3}"#,
-                r#""minRuntime":{"major":1,"minor":3},"#,
+                r#"{"major":1,"minor":4}"#,
+                r#""minRuntime":{"major":1,"minor":4},"#,
                 loop_reverse
             )
             .as_bytes()
         )
         .unwrap_err(),
-        FormatError::UnsupportedVersion(v(1, 3))
+        FormatError::UnsupportedVersion(v(1, 4))
     );
     let string_id = r#"{"type":"Artboard","id":"one","width":1,"height":1}"#;
     assert_eq!(
@@ -458,5 +458,29 @@ fn text_json_round_trip_and_min_runtime_1_2() {
         (0, 0, 0)
     );
     assert_eq!(back.min_runtime, v(1, 2));
+    assert_eq!(back.objects, d.objects);
+}
+
+#[test]
+fn rig_json_round_trip_and_min_runtime_1_3() {
+    let rig_objs = format!(
+        r#"{ART},{{"type":"Bone","id":2,"parentId":1,"name":"Root","x":50,"y":60,"rotation":0.25,"boneLength":80}},{{"type":"Shape","id":3,"parentId":2}},{{"type":"PointsPath","id":4,"parentId":3,"closed":true}},{{"type":"Vertex","id":5,"parentId":4,"x":0,"y":0}},{{"type":"VertexWeight","id":6,"parentId":5,"boneId":2,"weight":0.75}},{{"type":"Skin","id":7,"parentId":4,"bindXX":1,"bindXY":0,"bindYX":0,"bindYY":1,"bindTX":10,"bindTY":20}},{{"type":"SkinBone","id":8,"parentId":7,"boneId":2,"bindXX":1,"bindXY":0,"bindYX":0,"bindYY":1,"bindTX":50,"bindTY":60}}"#
+    );
+    let doc_json = wrap(r#"{"major":1,"minor":3}"#, "", &rig_objs);
+    let (d, r) = read_json(doc_json.as_bytes()).unwrap();
+    assert_eq!(
+        (r.unknown_types, r.unknown_properties, r.dropped_objects),
+        (0, 0, 0)
+    );
+    let out = write_json(&d);
+    assert!(out.contains(r#""version": { "major": 1, "minor": 3 }"#));
+    assert!(out.contains(r#""minRuntime": { "major": 1, "minor": 3 }"#));
+    assert!(out.contains(r#""boneLength": 80"#));
+    let (back, r2) = read_json(out.as_bytes()).unwrap();
+    assert_eq!(
+        (r2.unknown_types, r2.unknown_properties, r2.dropped_objects),
+        (0, 0, 0)
+    );
+    assert_eq!(back.min_runtime, v(1, 3));
     assert_eq!(back.objects, d.objects);
 }

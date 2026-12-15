@@ -36,4 +36,15 @@ void main() {
     expect(TextWrap.wrap, 1);
     expect(TextOverflow.clip, 1);
   });
+
+  test('p4b rig keys', () {
+    expect(TypeKey.bone, 600);
+    expect(TypeKey.skin, 601);
+    expect(TypeKey.skinBone, 602);
+    expect(TypeKey.vertexWeight, 603);
+    expect(PropertyKey.boneLength, 600);
+    expect(PropertyKey.bindTX, 605);
+    expect(PropertyKey.boneId, 607);
+    expect(PropertyKey.weight, 608);
+  });
 }

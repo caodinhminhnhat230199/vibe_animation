@@ -2,7 +2,7 @@
 use crate::{DefaultValue, EnumValue, Kind, PropDef, TypeDef};
 
 pub const FORMAT_MAJOR: u16 = 1;
-pub const FORMAT_MINOR: u16 = 2;
+pub const FORMAT_MINOR: u16 = 3;
 
 pub mod types {
     pub const ARTBOARD: u16 = 1;
@@ -60,6 +60,10 @@ pub mod types {
     pub const FONT_ASSET: u16 = 500;
     pub const TEXT: u16 = 501;
     pub const TEXT_RUN: u16 = 502;
+    pub const BONE: u16 = 600;
+    pub const SKIN: u16 = 601;
+    pub const SKIN_BONE: u16 = 602;
+    pub const VERTEX_WEIGHT: u16 = 603;
 }
 
 pub mod props {
@@ -150,6 +154,15 @@ pub mod props {
     pub const TEXT: u16 = 505;
     pub const FONT_ID: u16 = 506;
     pub const FONT_SIZE: u16 = 507;
+    pub const BONE_LENGTH: u16 = 600;
+    pub const BIND_XX: u16 = 601;
+    pub const BIND_XY: u16 = 602;
+    pub const BIND_YX: u16 = 603;
+    pub const BIND_YY: u16 = 604;
+    pub const BIND_TX: u16 = 605;
+    pub const BIND_TY: u16 = 606;
+    pub const BONE_ID: u16 = 607;
+    pub const WEIGHT: u16 = 608;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -484,8 +497,8 @@ pub static TYPES: &[TypeDef] = &[
     TypeDef {
         key: 2,
         name: "Group",
-        parents: &[1, 2],
-        parents_text: "Artboard or Group",
+        parents: &[1, 2, 600],
+        parents_text: "Artboard or Group or Bone",
         since: (1, 0),
         skippable: false,
     },
@@ -500,16 +513,16 @@ pub static TYPES: &[TypeDef] = &[
     TypeDef {
         key: 4,
         name: "Image",
-        parents: &[1, 2],
-        parents_text: "Artboard or Group",
+        parents: &[1, 2, 600],
+        parents_text: "Artboard or Group or Bone",
         since: (1, 0),
         skippable: false,
     },
     TypeDef {
         key: 100,
         name: "Shape",
-        parents: &[1, 2],
-        parents_text: "Artboard or Group",
+        parents: &[1, 2, 600],
+        parents_text: "Artboard or Group or Bone",
         since: (1, 0),
         skippable: false,
     },
@@ -900,8 +913,8 @@ pub static TYPES: &[TypeDef] = &[
     TypeDef {
         key: 501,
         name: "Text",
-        parents: &[1, 2],
-        parents_text: "Artboard or Group",
+        parents: &[1, 2, 600],
+        parents_text: "Artboard or Group or Bone",
         since: (1, 2),
         skippable: false,
     },
@@ -911,6 +924,38 @@ pub static TYPES: &[TypeDef] = &[
         parents: &[501],
         parents_text: "Text",
         since: (1, 2),
+        skippable: false,
+    },
+    TypeDef {
+        key: 600,
+        name: "Bone",
+        parents: &[1, 2, 600],
+        parents_text: "Artboard or Group or Bone",
+        since: (1, 3),
+        skippable: false,
+    },
+    TypeDef {
+        key: 601,
+        name: "Skin",
+        parents: &[105],
+        parents_text: "PointsPath",
+        since: (1, 3),
+        skippable: false,
+    },
+    TypeDef {
+        key: 602,
+        name: "SkinBone",
+        parents: &[601],
+        parents_text: "Skin",
+        since: (1, 3),
+        skippable: false,
+    },
+    TypeDef {
+        key: 603,
+        name: "VertexWeight",
+        parents: &[106],
+        parents_text: "Vertex",
+        since: (1, 3),
         skippable: false,
     },
 ];
@@ -924,7 +969,7 @@ pub static PROPS: &[PropDef] = &[
             1, 100, 101, 200, 201, 300, 301, 302, 303, 2, 3, 4, 102, 103, 104, 105, 106, 107, 108,
             109, 110, 202, 203, 204, 205, 304, 305, 306, 307, 400, 401, 402, 403, 404, 405, 406,
             407, 408, 409, 410, 411, 412, 413, 414, 415, 416, 417, 418, 419, 420, 421, 422, 500,
-            501, 502,
+            501, 502, 600, 601, 602, 603,
         ],
         required: true,
         default: DefaultValue::None,
@@ -942,7 +987,7 @@ pub static PROPS: &[PropDef] = &[
         owners: &[
             100, 101, 200, 201, 301, 302, 2, 4, 102, 103, 104, 105, 106, 107, 108, 109, 110, 202,
             203, 204, 205, 304, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 413,
-            414, 415, 416, 417, 418, 419, 421, 422, 501, 502,
+            414, 415, 416, 417, 418, 419, 421, 422, 501, 502, 600, 601, 602, 603,
         ],
         required: true,
         default: DefaultValue::None,
@@ -958,7 +1003,7 @@ pub static PROPS: &[PropDef] = &[
         name: "name",
         kind: Kind::String,
         owners: &[
-            1, 2, 4, 100, 300, 400, 401, 402, 403, 404, 420, 500, 501, 502,
+            1, 2, 4, 100, 300, 400, 401, 402, 403, 404, 420, 500, 501, 502, 600,
         ],
         required: false,
         default: DefaultValue::String(""),
@@ -973,7 +1018,7 @@ pub static PROPS: &[PropDef] = &[
         key: 4,
         name: "x",
         kind: Kind::Float,
-        owners: &[2, 4, 100, 106, 405, 406, 407, 408, 409, 501],
+        owners: &[2, 4, 100, 106, 405, 406, 407, 408, 409, 501, 600],
         required: false,
         default: DefaultValue::Float(0.0),
         enum_values: &[],
@@ -987,7 +1032,7 @@ pub static PROPS: &[PropDef] = &[
         key: 5,
         name: "y",
         kind: Kind::Float,
-        owners: &[2, 4, 100, 106, 405, 406, 407, 408, 409, 501],
+        owners: &[2, 4, 100, 106, 405, 406, 407, 408, 409, 501, 600],
         required: false,
         default: DefaultValue::Float(0.0),
         enum_values: &[],
@@ -1001,7 +1046,7 @@ pub static PROPS: &[PropDef] = &[
         key: 6,
         name: "rotation",
         kind: Kind::Float,
-        owners: &[2, 4, 100, 501],
+        owners: &[2, 4, 100, 501, 600],
         required: false,
         default: DefaultValue::Float(0.0),
         enum_values: &[],
@@ -1015,7 +1060,7 @@ pub static PROPS: &[PropDef] = &[
         key: 7,
         name: "scaleX",
         kind: Kind::Float,
-        owners: &[2, 4, 100, 501],
+        owners: &[2, 4, 100, 501, 600],
         required: false,
         default: DefaultValue::Float(1.0),
         enum_values: &[],
@@ -1029,7 +1074,7 @@ pub static PROPS: &[PropDef] = &[
         key: 8,
         name: "scaleY",
         kind: Kind::Float,
-        owners: &[2, 4, 100, 501],
+        owners: &[2, 4, 100, 501, 600],
         required: false,
         default: DefaultValue::Float(1.0),
         enum_values: &[],
@@ -1071,7 +1116,7 @@ pub static PROPS: &[PropDef] = &[
         key: 11,
         name: "opacity",
         kind: Kind::Float,
-        owners: &[2, 4, 100, 501],
+        owners: &[2, 4, 100, 501, 600],
         required: false,
         default: DefaultValue::Float(1.0),
         enum_values: &[],
@@ -1085,7 +1130,7 @@ pub static PROPS: &[PropDef] = &[
         key: 12,
         name: "originX",
         kind: Kind::Float,
-        owners: &[2, 4, 100, 501],
+        owners: &[2, 4, 100, 501, 600],
         required: false,
         default: DefaultValue::Float(0.0),
         enum_values: &[],
@@ -1099,7 +1144,7 @@ pub static PROPS: &[PropDef] = &[
         key: 13,
         name: "originY",
         kind: Kind::Float,
-        owners: &[2, 4, 100, 501],
+        owners: &[2, 4, 100, 501, 600],
         required: false,
         default: DefaultValue::Float(0.0),
         enum_values: &[],
@@ -1805,9 +1850,10 @@ pub static PROPS: &[PropDef] = &[
         default: DefaultValue::None,
         enum_values: &[],
         targets: &[
-            2, 100, 4, 501, 502, 101, 102, 103, 104, 106, 202, 201, 203, 204, 205, 108, 109, 110,
+            2, 600, 100, 4, 501, 502, 101, 102, 103, 104, 106, 603, 202, 201, 203, 204, 205, 108,
+            109, 110,
         ],
-        targets_text: "Group or Shape or Image or Text or TextRun or Rect or Ellipse or Polygon or Star or Vertex or Stroke or SolidColor or LinearGradient or RadialGradient or GradientStop or TrimPath or Dash or DashSegment",
+        targets_text: "Group or Bone or Shape or Image or Text or TextRun or Rect or Ellipse or Polygon or Star or Vertex or VertexWeight or Stroke or SolidColor or LinearGradient or RadialGradient or GradientStop or TrimPath or Dash or DashSegment",
         json_property_name: false,
         since: (1, 0),
         skippable: false,
@@ -2454,10 +2500,135 @@ pub static PROPS: &[PropDef] = &[
         since: (1, 2),
         skippable: false,
     },
+    PropDef {
+        key: 600,
+        name: "boneLength",
+        kind: Kind::Float,
+        owners: &[600],
+        required: false,
+        default: DefaultValue::Float(50.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 3),
+        skippable: false,
+    },
+    PropDef {
+        key: 601,
+        name: "bindXX",
+        kind: Kind::Float,
+        owners: &[601, 602],
+        required: false,
+        default: DefaultValue::Float(1.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 3),
+        skippable: false,
+    },
+    PropDef {
+        key: 602,
+        name: "bindXY",
+        kind: Kind::Float,
+        owners: &[601, 602],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 3),
+        skippable: false,
+    },
+    PropDef {
+        key: 603,
+        name: "bindYX",
+        kind: Kind::Float,
+        owners: &[601, 602],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 3),
+        skippable: false,
+    },
+    PropDef {
+        key: 604,
+        name: "bindYY",
+        kind: Kind::Float,
+        owners: &[601, 602],
+        required: false,
+        default: DefaultValue::Float(1.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 3),
+        skippable: false,
+    },
+    PropDef {
+        key: 605,
+        name: "bindTX",
+        kind: Kind::Float,
+        owners: &[601, 602],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 3),
+        skippable: false,
+    },
+    PropDef {
+        key: 606,
+        name: "bindTY",
+        kind: Kind::Float,
+        owners: &[601, 602],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 3),
+        skippable: false,
+    },
+    PropDef {
+        key: 607,
+        name: "boneId",
+        kind: Kind::Id,
+        owners: &[602, 603],
+        required: true,
+        default: DefaultValue::None,
+        enum_values: &[],
+        targets: &[600],
+        targets_text: "Bone",
+        json_property_name: false,
+        since: (1, 3),
+        skippable: false,
+    },
+    PropDef {
+        key: 608,
+        name: "weight",
+        kind: Kind::Float,
+        owners: &[603],
+        required: false,
+        default: DefaultValue::Float(1.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 3),
+        skippable: false,
+    },
 ];
 
 pub static RESERVED: &[(u16, u16, &str)] = &[
-    (600, 699, "rig"),
     (700, 799, "layout"),
     (800, 899, "data"),
     (900, 999, "effects"),

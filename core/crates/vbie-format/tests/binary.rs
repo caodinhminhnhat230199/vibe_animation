@@ -280,8 +280,8 @@ fn rejects_bad_header() {
             FormatError::UnsupportedVersion(v(2, 0)),
         ),
         (
-            header(1, 0, 1, 3, 0),
-            FormatError::UnsupportedVersion(v(1, 3)),
+            header(1, 0, 1, 4, 0),
+            FormatError::UnsupportedVersion(v(1, 4)),
         ),
         (header(1, 0, 1, 0, 1), FormatError::UnsupportedFlags(1)),
     ];
@@ -789,11 +789,11 @@ fn mask_props_binary_round_trip_and_min_runtime() {
         assert_eq!(back.min_runtime, v(1, 1));
         assert_eq!(back.objects, d.objects);
 
-        // minRuntime 1.3 is rejected, minRuntime 1.1 is accepted.
-        bin[10] = 3;
+        // minRuntime 1.4 is rejected, minRuntime 1.1 is accepted.
+        bin[10] = 4;
         assert_eq!(
             read_binary(&bin).unwrap_err(),
-            FormatError::UnsupportedVersion(v(1, 3))
+            FormatError::UnsupportedVersion(v(1, 4))
         );
         bin[10] = 1;
         assert_eq!(read_binary(&bin).unwrap().0.min_runtime, v(1, 1));
@@ -851,9 +851,83 @@ fn text_binary_round_trip_and_min_runtime_1_2() {
     assert_eq!(back.min_runtime, v(1, 2));
     assert_eq!(back.objects, d.objects);
 
-    bin[10] = 3;
+    bin[10] = 4;
     assert_eq!(
         read_binary(&bin).unwrap_err(),
-        FormatError::UnsupportedVersion(v(1, 3))
+        FormatError::UnsupportedVersion(v(1, 4))
+    );
+}
+
+#[test]
+fn rig_binary_round_trip_and_min_runtime_1_3() {
+    let d = doc(vec![
+        artboard(10.0),
+        obj(
+            types::BONE,
+            &[
+                (props::ID, Value::Id(2)),
+                (props::PARENT_ID, Value::Id(1)),
+                (props::NAME, Value::String("Upper".into())),
+                (props::X, Value::Float(10.0)),
+                (props::Y, Value::Float(20.0)),
+                (props::ROTATION, Value::Float(0.5)),
+                (props::BONE_LENGTH, Value::Float(64.0)),
+            ],
+        ),
+        obj(
+            types::SHAPE,
+            &[(props::ID, Value::Id(3)), (props::PARENT_ID, Value::Id(1))],
+        ),
+        obj(
+            types::POINTS_PATH,
+            &[(props::ID, Value::Id(4)), (props::PARENT_ID, Value::Id(3))],
+        ),
+        obj(
+            types::VERTEX,
+            &[(props::ID, Value::Id(5)), (props::PARENT_ID, Value::Id(4))],
+        ),
+        obj(
+            types::VERTEX_WEIGHT,
+            &[
+                (props::ID, Value::Id(6)),
+                (props::PARENT_ID, Value::Id(5)),
+                (props::BONE_ID, Value::Id(2)),
+                (props::WEIGHT, Value::Float(0.8)),
+            ],
+        ),
+        obj(
+            types::SKIN,
+            &[
+                (props::ID, Value::Id(7)),
+                (props::PARENT_ID, Value::Id(4)),
+                (props::BIND_TX, Value::Float(5.0)),
+                (props::BIND_TY, Value::Float(6.0)),
+            ],
+        ),
+        obj(
+            types::SKIN_BONE,
+            &[
+                (props::ID, Value::Id(8)),
+                (props::PARENT_ID, Value::Id(7)),
+                (props::BONE_ID, Value::Id(2)),
+                (props::BIND_TX, Value::Float(10.0)),
+                (props::BIND_TY, Value::Float(20.0)),
+            ],
+        ),
+    ]);
+    let mut bin = write_binary(&d);
+    assert_eq!(&bin[4..12], &[1, 0, 3, 0, 1, 0, 3, 0]);
+    let (back, r) = read_binary(&bin).unwrap();
+    assert_eq!(
+        (r.unknown_types, r.unknown_properties, r.dropped_objects),
+        (0, 0, 0)
+    );
+    assert_eq!(back.min_runtime, v(1, 3));
+    assert_eq!(back.objects, d.objects);
+
+    bin[10] = 4;
+    assert_eq!(
+        read_binary(&bin).unwrap_err(),
+        FormatError::UnsupportedVersion(v(1, 4))
     );
 }

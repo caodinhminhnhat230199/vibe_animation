@@ -46,4 +46,14 @@ describe('schema', () => {
     expect(TextWrap.wrap).toBe(1);
     expect(TextOverflow.clip).toBe(1);
   });
+  it('rig_keys', () => {
+    expect(TypeKey.Bone).toBe(600);
+    expect(TypeKey.Skin).toBe(601);
+    expect(TypeKey.SkinBone).toBe(602);
+    expect(TypeKey.VertexWeight).toBe(603);
+    expect(PropertyKey.boneLength).toBe(600);
+    expect(PropertyKey.bindTX).toBe(605);
+    expect(PropertyKey.boneId).toBe(607);
+    expect(PropertyKey.weight).toBe(608);
+  });
 });

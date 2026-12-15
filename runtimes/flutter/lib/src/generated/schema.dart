@@ -2,7 +2,7 @@
 
 abstract final class FormatVersion {
   static const major = 1;
-  static const minor = 2;
+  static const minor = 3;
 }
 
 abstract final class TypeKey {
@@ -61,6 +61,10 @@ abstract final class TypeKey {
   static const fontAsset = 500;
   static const text = 501;
   static const textRun = 502;
+  static const bone = 600;
+  static const skin = 601;
+  static const skinBone = 602;
+  static const vertexWeight = 603;
 }
 
 abstract final class TypeKeySince {
@@ -119,6 +123,10 @@ abstract final class TypeKeySince {
   static const fontAsset = '1.2';
   static const text = '1.2';
   static const textRun = '1.2';
+  static const bone = '1.3';
+  static const skin = '1.3';
+  static const skinBone = '1.3';
+  static const vertexWeight = '1.3';
 }
 
 abstract final class PropertyKey {
@@ -209,6 +217,15 @@ abstract final class PropertyKey {
   static const text = 505;
   static const fontId = 506;
   static const fontSize = 507;
+  static const boneLength = 600;
+  static const bindXX = 601;
+  static const bindXY = 602;
+  static const bindYX = 603;
+  static const bindYY = 604;
+  static const bindTX = 605;
+  static const bindTY = 606;
+  static const boneId = 607;
+  static const weight = 608;
 }
 
 abstract final class PropertyKeySince {
@@ -299,6 +316,15 @@ abstract final class PropertyKeySince {
   static const text = '1.2';
   static const fontId = '1.2';
   static const fontSize = '1.2';
+  static const boneLength = '1.3';
+  static const bindXX = '1.3';
+  static const bindXY = '1.3';
+  static const bindYX = '1.3';
+  static const bindYY = '1.3';
+  static const bindTX = '1.3';
+  static const bindTY = '1.3';
+  static const boneId = '1.3';
+  static const weight = '1.3';
 }
 
 abstract final class LoopMode {
