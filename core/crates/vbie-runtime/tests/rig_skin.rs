@@ -321,12 +321,14 @@ fn state_machine_and_reset_update_skinned_paths() {
         {"type":"AnimationState","id":115,"parentId":110,"animationId":40},
         {"type":"StateTransition","id":120,"parentId":111,"targetId":114,"duration":0},
         {"type":"StateTransition","id":121,"parentId":114,"targetId":115,"duration":0},
-        {"type":"TransitionCondition","id":122,"parentId":121,"inputId":101,"op":"equal","boolValue":true}
+        {"type":"BoolCondition","id":122,"parentId":121,"inputId":101,"op":"equal","boolValue":true}
     "##;
     let mut inst = load_instance(objs, Some("SM"));
     let p0 = find_define_path(&draw_cmds(&mut inst), 1);
     assert_pt_near(p0.points[1], 50.0, 0.0);
 
+    // Condition starts false, so advancing keeps Idle bind pose.
+    assert!(!inst.advance(0.1));
     assert!(inst.set_bool("bend", true));
     assert!(inst.advance(0.1));
     let p1 = find_update_path(&draw_cmds(&mut inst), 1);
