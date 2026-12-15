@@ -24,6 +24,7 @@ const SIZES: &[(&str, u32, u32)] = &[
     ("loading-success", 200, 200),
     ("masks", 320, 240),
     ("paint", 320, 320),
+    ("rig-skin", 360, 240),
     ("shapes", 320, 320),
     ("text", 360, 240),
 ];

@@ -77,8 +77,8 @@ const compareGolden = (dir: string, t: string, keep?: (c: Command) => boolean) =
   compare(new URL(`golden/${dir}/${t}.bin`, fixtures), new URL(`${dir}/${t}.png`, goldenImg), dir, keep);
 
 describe('conformance', () => {
-  it('has_56_cases_and_valid_override_keys', () => {
-    expect(cases).toHaveLength(56);
+  it('has_60_cases_and_valid_override_keys', () => {
+    expect(cases).toHaveLength(60);
     const dirs = new Set(cases.map(([d]) => d));
     for (const k of Object.keys(overrides())) expect(dirs.has(k), k).toBe(true);
   });
@@ -111,6 +111,11 @@ describe('conformance', () => {
 
   it('a_missing_text_fill_fails_the_text_tolerance', async () => {
     expect((await compareGolden('text', 't0000', (c) => c.op !== 'fill')).ok).toBe(false);
+  });
+
+  it('a_missing_skinned_fill_fails_the_rig_skin_tolerance', async () => {
+    const noLinearFill = (c: Command) => !(c.op === 'fill' && c.paint.kind === 'linear');
+    expect((await compareGolden('rig-skin', 't0500', noLinearFill)).ok).toBe(false);
   });
 });
 

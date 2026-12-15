@@ -68,8 +68,8 @@ void main() {
         ),
   ]..sort((a, b) => '${a.$1}${a.$2}'.compareTo('${b.$1}${b.$2}'));
 
-  test('has 56 cases and valid override keys', () {
-    expect(cases, hasLength(56));
+  test('has 60 cases and valid override keys', () {
+    expect(cases, hasLength(60));
     final dirs = {for (final c in cases) c.$1};
     for (final k in overrides().keys) {
       expect(dirs.contains(k), isTrue, reason: k);
@@ -132,6 +132,11 @@ void main() {
 
   test('a missing fill fails the text tolerance', () async {
     final (_, ok) = await compareGolden('text', 't0000', withoutFillSolids);
+    expect(ok, isFalse);
+  });
+
+  test('a missing fillLinear fails the rig-skin tolerance', () async {
+    final (_, ok) = await compareGolden('rig-skin', 't0500', withoutFillLinears);
     expect(ok, isFalse);
   });
 }
@@ -230,6 +235,9 @@ Uint8List withoutMasks(Uint8List bytes) => withoutOpcodes(bytes, const {0x10, 0x
 
 /// Drops FILL_SOLID (`0x05`) commands from [bytes].
 Uint8List withoutFillSolids(Uint8List bytes) => withoutOpcodes(bytes, const {0x05});
+
+/// Drops FILL_LINEAR (`0x09`) commands from [bytes].
+Uint8List withoutFillLinears(Uint8List bytes) => withoutOpcodes(bytes, const {0x09});
 
 /// Copies [bytes] omitting every command whose opcode is in [drop].
 Uint8List withoutOpcodes(Uint8List bytes, Set<int> drop) {

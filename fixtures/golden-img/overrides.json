@@ -33,5 +33,10 @@
     "maxChannelDiff": 8,
     "maxBeyondPermille": 36,
     "reason": "Anti-aliased edge coverage only: Skia (@napi-rs/canvas, Flutter) and tiny-skia quantize subpixel AA edge coverage differently across dense 14-28pt glyph cubic outlines and Vietnamese diacritics; no solid glyph interior differs. Worst frame ~31.7 permille (2737/86400 px); dropping fills fails."
+  },
+  "rig-skin": {
+    "maxChannelDiff": 8,
+    "maxBeyondPermille": 7,
+    "reason": "Anti-aliased edge coverage only along the stroked cubic SkinnedLimb and HandBadge outlines; no interior pixel differs (worst frame t0250: 6.37 permille Web, 6.28 permille Flutter). Dropping the gradient fillLinear fails."
   }
 }

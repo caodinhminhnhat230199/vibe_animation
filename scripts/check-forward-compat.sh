@@ -34,9 +34,9 @@ for f in "$root/fixtures/button.vbie" "$root/fixtures/button.vbie.json"; do
 done
 echo "ok: button plays its first animation on $rev"
 
-# P3c masks (1.1) and P4a text (1.2): the pre-P3 1.0 CLI must reject both as unsupported.
+# P3c masks (1.1), P4a text (1.2), and P4b rig-skin (1.3): the pre-P3 1.0 CLI must reject all as unsupported.
 if [ -z "${OLD_CLI:-}" ]; then
-  for req in "$root/fixtures/masks.vbie.json" "$root/fixtures/text.vbie.json"; do
+  for req in "$root/fixtures/masks.vbie.json" "$root/fixtures/text.vbie.json" "$root/fixtures/rig-skin.vbie.json"; do
     if err=$("$old" validate "$req" 2>&1); then
       echo "error: expected pre-P3 1.0 CLI to reject $(basename "$req")" >&2
       exit 1
