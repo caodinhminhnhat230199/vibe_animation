@@ -41,10 +41,12 @@ describe.skipIf(!built && !process.env.CI)('ConstraintsSection inside DesignPane
     const rerender = (sel = [b2], keys: { animation: ReturnType<EditorCore['animations']>[0]; time: number } | null = null) =>
       view.rerender(<DesignPanel core={core} selection={sel} revision={core.revision} edit={edit} keys={keys} />);
 
-    // Add IK constraint on b2; targets exclude b2 and b1 (chainCount = 2).
+    // Add IK constraint on b2; targets exclude b2 and b1 (chainCount = 2). Check select blur.
     const addSel = screen.getByRole('combobox', { name: 'Add constraint' }) as HTMLSelectElement;
     expect([...addSel.options].some((o) => o.value === 'ik')).toBe(true);
+    const addBlur = vi.spyOn(addSel, 'blur');
     fireEvent.change(addSel, { target: { value: 'ik' } });
+    expect(addBlur).toHaveBeenCalledOnce();
     rerender();
 
     expect(core.rig().constraints).toHaveLength(1);
@@ -53,6 +55,7 @@ describe.skipIf(!built && !process.env.CI)('ConstraintsSection inside DesignPane
     if (ik.type !== 'ik') throw new Error('expected ik');
 
     const targetSel = screen.getByRole('combobox', { name: 'IK target' }) as HTMLSelectElement;
+    const targetBlur = vi.spyOn(targetSel, 'blur');
     const optValues = [...targetSel.options].map((o) => Number(o.value));
     expect(optValues).not.toContain(b1);
     expect(optValues).not.toContain(b2);
@@ -62,6 +65,7 @@ describe.skipIf(!built && !process.env.CI)('ConstraintsSection inside DesignPane
 
     // Switch target to emptyGroup, edit chainCount=1, toggle Invert, edit strength, key strength.
     fireEvent.change(targetSel, { target: { value: String(emptyGroup) } });
+    expect(targetBlur).toHaveBeenCalledOnce();
     rerender();
     expect(core.rig().constraints[0].targetId).toBe(emptyGroup);
 
@@ -131,13 +135,16 @@ describe.skipIf(!built && !process.env.CI)('ConstraintsSection inside DesignPane
     fireEvent.change(distField, { target: { value: '75' } });
     fireEvent.keyDown(distField, { key: 'Enter' });
     rerender();
-    fireEvent.change(screen.getByRole('combobox', { name: 'Distance mode' }), { target: { value: 'min' } });
+    const modeSel = screen.getByRole('combobox', { name: 'Distance mode' }) as HTMLSelectElement;
+    const modeBlur = vi.spyOn(modeSel, 'blur');
+    fireEvent.change(modeSel, { target: { value: 'min' } });
+    expect(modeBlur).toHaveBeenCalledOnce();
     rerender();
     const dist = core.rig().constraints.find((c) => c.type === 'distance') as Extract<ConstraintInfo, { type: 'distance' }>;
     expect(dist.distance).toBe(75);
     expect(dist.distanceMode).toBe('min');
 
-    // FollowPath targets only geometry-bearing Shapes (`Track`, not `Goal`).
+    // FollowPath targets only geometry-bearing Shapes (`Track`, not `Goal`), edits offset & angle in deg.
     const fpTargetSel = screen.getByRole('combobox', { name: 'Follow path target' }) as HTMLSelectElement;
     expect([...fpTargetSel.options].map((o) => Number(o.value))).toEqual([track]);
     expect([...fpTargetSel.options].map((o) => Number(o.value))).not.toContain(target);
@@ -145,8 +152,26 @@ describe.skipIf(!built && !process.env.CI)('ConstraintsSection inside DesignPane
     fireEvent.change(offsetField, { target: { value: '0.25' } });
     fireEvent.keyDown(offsetField, { key: 'Enter' });
     rerender();
+    const fpAngleField = screen.getByRole('textbox', { name: 'Follow path angle' });
+    fireEvent.change(fpAngleField, { target: { value: '45' } });
+    fireEvent.keyDown(fpAngleField, { key: 'Enter' });
+    rerender();
     const fp = core.rig().constraints.find((c) => c.type === 'followPath') as Extract<ConstraintInfo, { type: 'followPath' }>;
     expect(fp.pathOffset).toBeCloseTo(0.25, 4);
+    expect(fp.offsetAngle).toBeCloseTo(Math.PI / 4, 4);
+
+    // Animate mode keyframes distance, pathOffset, and offsetAngle cleanly.
+    ui.set({ mode: 'animate' });
+    const [animId] = core.apply([{ op: 'addAnimation', duration: 1 }]);
+    core.setPose({ animation: animId, time: 0.5 });
+    const anim = () => core.animations()[0];
+    view.rerender(<DesignPanel core={core} selection={[box]} revision={core.revision} edit={edit} keys={{ animation: anim(), time: 0.5 }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Keyframe distance' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Keyframe path offset' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Keyframe offset angle' }));
+    expect(anim().properties.some((p) => p.objectId === dist.id && p.key === 'distance')).toBe(true);
+    expect(anim().properties.some((p) => p.objectId === fp.id && p.key === 'pathOffset')).toBe(true);
+    expect(anim().properties.some((p) => p.objectId === rot.id && p.key === 'offsetAngle')).toBe(true);
 
     // Transform & Scale checkboxes work.
     const orientBox = screen.getByLabelText('Orient');
@@ -198,5 +223,10 @@ describe('drawConstraints overlay', () => {
     expect(ctx.arc).toHaveBeenCalledWith(90, 120, 4, 0, 2 * Math.PI);
     expect(ctx.stroke).toHaveBeenCalledTimes(2);
     expect(ctx.restore).toHaveBeenCalledOnce();
+
+    // Also draws when only `targetId` is selected.
+    vi.clearAllMocks();
+    drawConstraints(ctx, constraints, [20], camera);
+    expect(ctx.stroke).toHaveBeenCalledTimes(2);
   });
 });

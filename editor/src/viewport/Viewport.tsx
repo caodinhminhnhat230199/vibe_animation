@@ -66,6 +66,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
     const view = { w: 0, h: 0, dpr: 1 };
     let raf = 0;
     let docDirty = true;
+    let rigDirty = true;
     let cmds: Command[] = [];
     let artboard: ArtboardInfo | null = null;
     let bones: BoneInfo[] = [];
@@ -99,8 +100,12 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
       if (view.w === 0 || view.h === 0) return;
       if (docDirty) {
         docDirty = false;
+        rigDirty = true;
         cmds = decodeNow(core.drawList());
         artboard = core.artboard();
+      }
+      if (rigDirty) {
+        rigDirty = false;
         const rig = !previewRef.current && typeof core.rig === 'function' ? core.rig() : null;
         bones = rig?.bones ?? [];
         constraints = rig?.constraints ?? [];
@@ -155,6 +160,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
     };
     const cancelDrag = () => endDrag((t) => t.cancel());
     refreshRef.current = () => {
+      rigDirty = true;
       setCursor();
       requestRender();
     };

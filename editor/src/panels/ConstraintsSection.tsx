@@ -1,23 +1,19 @@
 import type { Edit } from '../app/edit';
-import type { EditorCore } from '../core/editor-core';
 import type { LiveEdit, Phase } from '../core/live';
-import type {
-  BoneInfo,
-  Command,
-  ConstraintInfo,
-  ConstraintKind,
-  DistanceMode,
-  JsonValue,
-  RigInfo,
-  TreeNode,
-} from '../core/types';
+import type { Command, ConstraintInfo, DistanceMode, JsonValue, RigInfo } from '../core/types';
+import {
+  buildTargetOptions,
+  type ConstraintsCore,
+  defaultKind,
+  targetsForKind,
+  type TargetOption,
+} from './constraints';
 import { diamond, Keyed, type Keying } from './KeyToggle';
 import { NumberField } from './NumberField';
 import { liveChange } from './PaintSection';
 
-export type ConstraintsCore = Pick<EditorCore, 'tree' | 'shape' | 'apply' | 'begin' | 'commit' | 'rollback'>;
+export type { ConstraintsCore };
 
-const NODE_TYPES = new Set(['Group', 'Bone', 'Shape', 'Image', 'Text']);
 const LABELS: Record<ConstraintInfo['type'], string> = {
   ik: 'IK',
   transform: 'Transform',
@@ -29,78 +25,6 @@ const LABELS: Record<ConstraintInfo['type'], string> = {
 
 const toDeg = (rad: number): number => (rad * 180) / Math.PI;
 const toRad = (deg: number): number => (deg * Math.PI) / 180;
-
-interface TargetOption {
-  id: number;
-  type: string;
-  label: string;
-}
-
-function collectNodes(root: TreeNode | null, excludeId: number): TreeNode[] {
-  if (!root) return [];
-  const out: TreeNode[] = [];
-  const walk = (n: TreeNode) => {
-    if (n.id !== excludeId && NODE_TYPES.has(n.type)) out.push(n);
-    for (const c of n.children) walk(c);
-  };
-  walk(root);
-  return out;
-}
-
-function ikChainIds(nodeId: number, bones: readonly BoneInfo[], chainCount: number): Set<number> {
-  const byId = new Map(bones.map((b) => [b.id, b]));
-  const blocked = new Set<number>();
-  let cur: number | null = nodeId;
-  let rem = Math.max(1, chainCount);
-  while (cur != null && rem > 0) {
-    const bone = byId.get(cur);
-    if (!bone) break;
-    blocked.add(bone.id);
-    rem -= 1;
-    cur = bone.parentId;
-  }
-  return blocked;
-}
-
-function buildTargetOptions(core: ConstraintsCore, nodeId: number): TargetOption[] {
-  const nodes = collectNodes(core.tree(), nodeId);
-  const counts = new Map<string, number>();
-  for (const n of nodes) counts.set(n.name, (counts.get(n.name) ?? 0) + 1);
-  return nodes.map((n) => ({
-    id: n.id,
-    type: n.type,
-    label: (counts.get(n.name) ?? 0) > 1 ? `${n.name} (${n.id})` : n.name,
-  }));
-}
-
-function targetsForKind(
-  core: ConstraintsCore,
-  options: readonly TargetOption[],
-  bones: readonly BoneInfo[],
-  nodeId: number,
-  type: ConstraintInfo['type'],
-  chainCount: number,
-): TargetOption[] {
-  if (type === 'ik') {
-    const blocked = ikChainIds(nodeId, bones, chainCount);
-    return options.filter((o) => !blocked.has(o.id));
-  }
-  if (type === 'followPath') {
-    return options.filter((o) => o.type === 'Shape' && (core.shape(o.id)?.geometry.length ?? 0) > 0);
-  }
-  return [...options];
-}
-
-function defaultKind(type: ConstraintInfo['type'], ikChain: number): ConstraintKind {
-  switch (type) {
-    case 'ik': return { type: 'ik', chainCount: ikChain };
-    case 'transform': return { type: 'transform' };
-    case 'rotation': return { type: 'rotation' };
-    case 'scale': return { type: 'scale' };
-    case 'distance': return { type: 'distance', distance: 50, distanceMode: 'limit' };
-    case 'followPath': return { type: 'followPath' };
-  }
-}
 
 function ConstraintCard({
   c,
@@ -358,11 +282,18 @@ export function ConstraintsSection({
     ['followPath', 'Follow path', followTargets.length === 0],
   ];
 
+  const cardTargets = (c: ConstraintInfo) => {
+    if (c.type === 'followPath') return followTargets;
+    if (c.type === 'ik') return targetsForKind(core, options, rig.bones, nodeId, 'ik', c.chainCount);
+    return options;
+  };
+
   return (
-    <div className="section">
-      <div className="section-head">
+    <div className="paint constraints-section">
+      <header>
         <span>Constraints</span>
         <select
+          className="constraint-add"
           aria-label="Add constraint"
           value=""
           onChange={(e) => {
@@ -376,14 +307,14 @@ export function ConstraintsSection({
             <option key={k} value={k} disabled={disabled}>{label}</option>
           ))}
         </select>
-      </div>
+      </header>
       {mine.length > 0 && (
         <div className="constraints-list">
           {mine.map((c) => (
             <ConstraintCard
               key={c.id}
               c={c}
-              targets={targetsForKind(core, options, rig.bones, nodeId, c.type, c.type === 'ik' ? c.chainCount : 1)}
+              targets={cardTargets(c)}
               liveSet={liveSet}
               setProp={(id, key, value) => runApply([{ op: 'set', id, key, value }])}
               onCancel={cancel}
