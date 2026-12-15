@@ -3,19 +3,35 @@
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
 
-use crate::{Command, EditError, Editor, Interpolation, Key, ShapeKind};
+use crate::{Command, EditError, Editor, Interpolation, Key, NewObject, ShapeKind};
 
 use super::{ToolResult, args};
 
 const MAX_BATCH_COMMANDS: usize = 256;
 
+fn charge(remaining: &mut usize) -> Result<(), EditError> {
+    *remaining = remaining
+        .checked_sub(1)
+        .ok_or_else(|| EditError::BadCommand("tool batch exceeds 256 commands".into()))?;
+    Ok(())
+}
+
+fn count_objects(objects: &[NewObject], remaining: &mut usize) -> Result<(), EditError> {
+    for object in objects {
+        charge(remaining)?;
+        count_objects(&object.children, remaining)?;
+    }
+    Ok(())
+}
+
 fn count_commands(commands: &[Command], remaining: &mut usize) -> Result<(), EditError> {
     for command in commands {
-        *remaining = remaining
-            .checked_sub(1)
-            .ok_or_else(|| EditError::BadCommand("tool batch exceeds 256 commands".into()))?;
-        if let Command::Keyed { commands, .. } = command {
-            count_commands(commands, remaining)?;
+        charge(remaining)?;
+        match command {
+            Command::Keyed { commands, .. } => count_commands(commands, remaining)?,
+            Command::Create { object, .. } => count_objects(&object.children, remaining)?,
+            Command::Paste { objects, .. } => count_objects(objects, remaining)?,
+            _ => {}
         }
     }
     Ok(())

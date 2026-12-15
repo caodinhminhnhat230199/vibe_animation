@@ -14,6 +14,19 @@ pub fn tool_definitions() -> Json {
     let id = json!({"type":"integer", "minimum":0, "maximum":u32::MAX});
     let pose = json!({"animation":id, "time":{"type":"number"}});
     let key = json!({"oneOf":[{"type":"string"},{"type":"integer","minimum":0,"maximum":65535}]});
+    let mut command = crate::command_schema();
+    let definitions = command
+        .as_object_mut()
+        .and_then(|object| object.remove("$defs"))
+        .unwrap_or_else(|| json!({}));
+    let mut apply_commands = def(
+        "apply_commands",
+        "Apply up to 256 validated editor commands atomically",
+        json!({"commands":{"type":"array","maxItems":256,"items":command}}),
+        &["commands"],
+    );
+    apply_commands["inputSchema"]["$defs"] = definitions;
+    let interpolation = schemars::schema_for!(crate::Interpolation).to_value();
     Json::Array(vec![
         def(
             "get_document_summary",
@@ -75,12 +88,7 @@ pub fn tool_definitions() -> Json {
             }),
             &["count", "width", "height"],
         ),
-        def(
-            "apply_commands",
-            "Apply up to 256 validated editor commands atomically",
-            json!({"commands":{"type":"array","maxItems":256,"items":crate::command_schema()}}),
-            &["commands"],
-        ),
+        apply_commands,
         def(
             "create_shape",
             "Create a rectangle, ellipse, polygon or star shape",
@@ -107,7 +115,7 @@ pub fn tool_definitions() -> Json {
             "set_interpolation",
             "Set easing on up to 256 keyframes",
             json!({"ids":{"type":"array","maxItems":256,"items":id},
-                "interpolation":{"type":"object","properties":{"type":{"enum":["linear","hold","cubic","elastic","spring"]}},"required":["type"]}}),
+                "interpolation":interpolation}),
             &["ids", "interpolation"],
         ),
         def(

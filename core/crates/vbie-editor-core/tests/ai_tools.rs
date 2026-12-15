@@ -64,6 +64,42 @@ fn read_and_check_tools_share_core_queries() {
     );
     assert_eq!(defs[3]["inputSchema"]["required"], json!(["id"]));
     assert_eq!(defs[3]["inputSchema"]["additionalProperties"], false);
+    let command_input = &defs[8]["inputSchema"];
+    fn check_local_refs(value: &Value, root: &Value) {
+        if let Some(reference) = value.get("$ref").and_then(Value::as_str) {
+            let path = reference.strip_prefix('#').unwrap();
+            assert!(
+                root.pointer(path).is_some(),
+                "unresolved schema reference {reference}"
+            );
+        }
+        match value {
+            Value::Array(items) => items.iter().for_each(|item| check_local_refs(item, root)),
+            Value::Object(items) => items.values().for_each(|item| check_local_refs(item, root)),
+            _ => {}
+        }
+    }
+    check_local_refs(command_input, command_input);
+    let interpolation = &defs[12]["inputSchema"]["properties"]["interpolation"];
+    check_local_refs(interpolation, interpolation);
+    assert!(interpolation.to_string().contains("x1"));
+    assert!(interpolation.to_string().contains("stiffness"));
+    let cubic = interpolation["oneOf"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|variant| variant["properties"]["type"]["const"] == "cubic")
+        .unwrap();
+    assert_eq!(cubic["required"], json!(["type", "x1", "y1", "x2", "y2"]));
+    assert!(
+        serde_json::from_value::<vbie_editor_core::Interpolation>(json!({"type":"cubic"})).is_err()
+    );
+    assert!(
+        serde_json::from_value::<vbie_editor_core::Interpolation>(json!({
+            "type":"cubic","x1":0.2,"y1":0.1,"x2":0.8,"y2":1.0
+        }))
+        .is_ok()
+    );
 
     let mut editor = open("bounce");
     assert_eq!(
@@ -291,6 +327,17 @@ fn edit_tools_use_atomic_command_batches_and_one_undo_step() {
         "apply_commands",
         &json!({"commands":[
             {"op":"keyed","animationId":999,"time":0,"commands":nested}
+        ]}),
+        &[],
+    )
+    .unwrap_err();
+    assert_eq!(error.code(), "badCommand");
+    let children = vec![json!({"type":"Group"}); 257];
+    let error = call_tool(
+        &mut editor,
+        "apply_commands",
+        &json!({"commands":[
+            {"op":"create","object":{"type":"Group","parentId":1,"children":children}}
         ]}),
         &[],
     )
