@@ -40,10 +40,10 @@ scripts/build-editor-wasm.sh >/dev/null
 
 step "Web / React / editor: tests, tsc, lint, builds"
 pnpm -r test
-for p in @vbie/web @vbie/react @vbie/editor web-gallery; do
+for p in @vbie/web @vbie/react @vbie/editor @vbie/agent-gateway web-gallery; do
   pnpm --filter "$p" exec tsc --noEmit
 done
-pnpm --filter @vbie/web lint && pnpm --filter @vbie/react lint && pnpm --filter @vbie/editor lint
+pnpm --filter @vbie/web lint && pnpm --filter @vbie/react lint && pnpm --filter @vbie/editor lint && pnpm --filter @vbie/agent-gateway lint
 pnpm --filter @vbie/editor build >/dev/null && pnpm --filter web-gallery build >/dev/null
 
 if [ $quick = 0 ]; then

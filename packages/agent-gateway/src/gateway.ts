@@ -1,0 +1,158 @@
+import { randomUUID } from 'node:crypto';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { BuiltInPlanner, type Exchange, type Planner } from './planner.js';
+
+const MAX_RUN_BODY = 64 * 1024;
+const MAX_RESULT_BODY = 1024 * 1024;
+const MAX_RUNS = 8;
+const MAX_STEPS = 12;
+const RESULT_TIMEOUT_MS = 30_000;
+const TOOLS = new Set([
+  'get_document_summary', 'get_selection', 'query_nodes', 'get_animation', 'get_state_machines',
+  'get_rig', 'render_frame', 'render_strip', 'apply_commands', 'create_shape', 'set_property',
+  'add_keyframes', 'set_interpolation', 'create_state_machine', 'add_transition', 'validate', 'perf_report',
+]);
+
+interface Pending { callId: string; resolve: (value: unknown) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }
+interface Run {
+  id: string; response: ServerResponse; prompt: string; allowed: Set<string>;
+  history: Exchange[]; pending?: Pending; cancelled: boolean;
+}
+
+class HttpError extends Error {
+  constructor(readonly status: number, readonly code: string) { super(code); }
+}
+
+async function body(request: IncomingMessage, limit: number): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    let stopped = false;
+    request.on('data', (chunk: Buffer) => {
+      if (stopped) return;
+      size += chunk.length;
+      if (size > limit) {
+        stopped = true;
+        chunks.length = 0;
+        reject(new HttpError(413, 'requestTooLarge'));
+        return;
+      }
+      chunks.push(chunk);
+    });
+    request.on('end', () => {
+      if (stopped) return;
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown); }
+      catch { reject(new HttpError(400, 'badJson')); }
+    });
+    request.on('error', reject);
+  });
+}
+
+function object(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function json(response: ServerResponse, status: number, value: unknown): void {
+  response.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
+  response.end(JSON.stringify(value));
+}
+
+function event(run: Run, value: Record<string, unknown>): void {
+  if (!run.response.writableEnded) run.response.write(`${JSON.stringify(value)}\n`);
+}
+
+async function execute(run: Run, planner: Planner, runs: Map<string, Run>): Promise<void> {
+  try {
+    event(run, { type: 'plan', runId: run.id, text: planner.describe(run.prompt) });
+    for (let step = 0; step < MAX_STEPS; step++) {
+      if (run.cancelled) return;
+      const proposal = await planner.next(run.prompt, run.history);
+      if (run.cancelled) return;
+      if (!proposal) {
+        event(run, { type: 'done', runId: run.id, steps: run.history.length });
+        return;
+      }
+      if (!TOOLS.has(proposal.name) || !run.allowed.has(proposal.name)) {
+        event(run, { type: 'error', runId: run.id, code: 'toolDenied' });
+        return;
+      }
+      const callId = randomUUID();
+      const result = await new Promise<unknown>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('resultTimeout')), RESULT_TIMEOUT_MS);
+        run.pending = { callId, resolve, reject, timer };
+        event(run, { type: 'tool_call', runId: run.id, callId, name: proposal.name, args: proposal.args });
+      });
+      run.history.push({ ...proposal, result });
+      event(run, { type: 'tool_result', runId: run.id, callId, result });
+    }
+    event(run, { type: 'error', runId: run.id, code: 'stepLimit' });
+  } catch (error) {
+    event(run, { type: 'error', runId: run.id, code: error instanceof Error ? error.message : 'internal' });
+  } finally {
+    if (run.pending) clearTimeout(run.pending.timer);
+    runs.delete(run.id);
+    run.response.end();
+  }
+}
+
+export function createGateway(planner: Planner = new BuiltInPlanner()): Server {
+  const runs = new Map<string, Run>();
+  const server = createServer(async (request, response) => {
+    const origin = request.headers.origin;
+    if (origin === (process.env.VBIE_AI_ORIGIN ?? 'http://localhost:5173')) {
+      response.setHeader('access-control-allow-origin', origin);
+      response.setHeader('vary', 'Origin');
+      response.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS');
+      response.setHeader('access-control-allow-headers', 'content-type');
+    }
+    if (request.method === 'OPTIONS') { response.writeHead(204); response.end(); return; }
+    if (request.method === 'GET' && request.url === '/health') { json(response, 200, { ok: true }); return; }
+    try {
+      if (request.method === 'POST' && request.url === '/v1/agent/run') {
+        if (runs.size >= MAX_RUNS) throw new HttpError(429, 'tooManyRuns');
+        const input = await body(request, MAX_RUN_BODY);
+        if (!object(input) || typeof input.prompt !== 'string' || !input.prompt.trim() || input.prompt.length > 8192
+          || input.provider !== 'mock' || (input.allowedTools !== undefined &&
+            (!Array.isArray(input.allowedTools) || input.allowedTools.length > TOOLS.size ||
+              !input.allowedTools.every((name) => typeof name === 'string' && TOOLS.has(name))))) {
+          throw new HttpError(400, 'badRun');
+        }
+        const run: Run = { id: randomUUID(), response, prompt: input.prompt,
+          allowed: new Set(input.allowedTools ?? TOOLS), history: [], cancelled: false };
+        runs.set(run.id, run);
+        response.writeHead(200, { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store' });
+        response.on('close', () => {
+          if (!response.writableEnded) {
+            run.cancelled = true;
+            run.pending?.reject(new Error('clientClosed'));
+            runs.delete(run.id);
+          }
+        });
+        void execute(run, planner, runs);
+        return;
+      }
+      const match = request.method === 'POST' && request.url?.match(/^\/v1\/agent\/runs\/([0-9a-f-]+)\/results$/);
+      if (match) {
+        const run = runs.get(match[1] ?? '');
+        if (!run) throw new HttpError(404, 'runNotFound');
+        const input = await body(request, MAX_RESULT_BODY);
+        if (!object(input) || typeof input.callId !== 'string' || !('result' in input)) throw new HttpError(400, 'badResult');
+        const pending = run.pending;
+        if (!pending || pending.callId !== input.callId) throw new HttpError(409, 'callMismatch');
+        run.pending = undefined;
+        clearTimeout(pending.timer);
+        pending.resolve(input.result);
+        response.writeHead(204);
+        response.end();
+        return;
+      }
+      throw new HttpError(404, 'notFound');
+    } catch (error) {
+      const failure = error instanceof HttpError ? error : new HttpError(500, 'internal');
+      json(response, failure.status, { error: failure.code });
+    }
+  });
+  server.requestTimeout = 10_000;
+  server.headersTimeout = 10_000;
+  return server;
+}

@@ -80,6 +80,15 @@ importers:
         specifier: 7.3.8
         version: 7.3.8(@types/node@24.19.4)
 
+  packages/agent-gateway:
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.4
+        version: 24.19.4
+      vitest:
+        specifier: 3.2.7
+        version: 3.2.7(@types/node@24.19.4)(jsdom@31.0.1(@napi-rs/canvas@1.2.0))
+
   runtimes/react:
     dependencies:
       '@vbie/web':

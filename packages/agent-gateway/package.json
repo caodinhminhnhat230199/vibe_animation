@@ -1,0 +1,16 @@
+{
+  "name": "@vbie/agent-gateway",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "test": "vitest run",
+    "lint": "eslint src test"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "vitest": "3.2.7"
+  }
+}
