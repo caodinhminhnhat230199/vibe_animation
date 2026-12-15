@@ -231,7 +231,10 @@ fn geometry(
                                 break;
                             }
                             let w = floats[slot];
-                            if !w.is_finite() || w <= 0.0 {
+                            if !w.is_finite()
+                                || w <= 0.0
+                                || !bone_xforms.get(bone_idx).is_some_and(Option::is_some)
+                            {
                                 continue;
                             }
                             vw[len] = (bone_idx, w);

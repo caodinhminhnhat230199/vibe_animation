@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use vbie_format::Object;
 use vbie_schema::{props, types};
 
-use crate::geom::{MAX_BONES_PER_SKIN, invert_mat2d_f64, mat2d_to_f64, mul_mat2d_f64};
+use crate::geom::{MAX_BONES_PER_SKIN, invert_mat2d_f64, mul_mat2d_f64};
 use crate::model::path::{GeomDef, PathSource, SkinBoneDef, SkinDef};
 use crate::model::scene::{NodeDef, NodeKind};
 
@@ -197,7 +197,6 @@ impl<'a> SceneBuilder<'a> {
                 }
             }
         }
-        let _ = mat2d_to_f64;
         has_skins
     }
 }

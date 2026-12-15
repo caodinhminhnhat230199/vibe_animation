@@ -17,12 +17,12 @@ use crate::state_machine::{
 };
 use crate::{File, RuntimeError};
 
-/// One Group, Shape, Image or Text node of the artboard, as the editor sees it.
+/// One Group, Bone, Shape, Image or Text node of the artboard, as the editor sees it.
 pub struct NodeView<'a> {
     pub id: u32,
     /// Artboard space, fit excluded; always finite.
     pub world: Mat2D,
-    /// Shape: base path (`None` when empty); Image or Text: centered bounds rect; Group: `None`.
+    /// Shape: base path (`None` when empty); Image or Text: centered bounds rect; Group or Bone: `None`.
     pub geometry: Option<Cow<'a, Path>>,
     /// Rule of the Shape's first Fill; `NonZero` for Image and Text (filled rect).
     pub fill: Option<FillRule>,
@@ -144,13 +144,7 @@ impl Instance {
             let (floats, colors) = (&mut self.floats, &mut self.colors);
             let changed = sm.advance(board, dt, floats, colors, &mut self.events, &file.events);
             if changed {
-                let worlds = board
-                    .has_skins
-                    .then(|| world_transforms(board, &self.floats));
-                self.paths
-                    .regenerate(&board.paths, &self.floats, worlds.as_deref());
-                self.text_state
-                    .sync(board, &file.fonts, &self.floats, false);
+                self.sync_dynamic(false);
             }
             return changed;
         }
@@ -269,7 +263,7 @@ impl Instance {
         })
     }
 
-    /// Group, Shape, Image and Text nodes in draw order (depth-first, file order).
+    /// Group, Bone, Shape, Image and Text nodes in draw order (depth-first, file order).
     /// Nodes with a non-finite world matrix are skipped.
     pub fn nodes(&self) -> Vec<NodeView<'_>> {
         let board = &self.file.artboards[self.artboard];
@@ -372,13 +366,7 @@ impl Instance {
         }
         self.floats.clone_from(&board.slots.floats);
         self.colors.clone_from(&board.slots.colors);
-        let worlds = board
-            .has_skins
-            .then(|| world_transforms(board, &self.floats));
-        self.paths
-            .regenerate(&board.paths, &self.floats, worlds.as_deref());
-        self.text_state
-            .sync(board, &self.file.fonts, &self.floats, true);
+        self.sync_dynamic(true);
         self.advance(0.0);
     }
 
@@ -466,13 +454,18 @@ impl Instance {
         let board = &self.file.artboards[self.artboard];
         let (floats, colors) = (&mut self.floats, &mut self.colors);
         apply(&board.animations[a].props, p.time(), floats, colors);
+        self.sync_dynamic(false);
+    }
+
+    fn sync_dynamic(&mut self, force_text: bool) {
+        let board = &self.file.artboards[self.artboard];
         let worlds = board
             .has_skins
             .then(|| world_transforms(board, &self.floats));
         self.paths
             .regenerate(&board.paths, &self.floats, worlds.as_deref());
         self.text_state
-            .sync(board, &self.file.fonts, &self.floats, false);
+            .sync(board, &self.file.fonts, &self.floats, force_text);
     }
 }
 

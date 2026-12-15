@@ -187,4 +187,35 @@ mod tests {
         assert!((out.in_x - 5.0).abs() < 1e-5 && out.in_y.abs() < 1e-5);
         assert!((out.out_x + 5.0).abs() < 1e-5 && out.out_y.abs() < 1e-5);
     }
+
+    #[test]
+    fn deform_blends_two_bones_and_caps_at_four_weights() {
+        let v = PathVertex {
+            x: 10.0,
+            y: 0.0,
+            in_x: 0.0,
+            in_y: -4.0,
+            out_x: 0.0,
+            out_y: 4.0,
+            cubic: true,
+        };
+        let id = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+        let shift_y20 = [1.0, 0.0, 0.0, 1.0, 0.0, 20.0];
+        let shift_x100 = [1.0, 0.0, 0.0, 1.0, 100.0, 0.0];
+        let xforms = [Some(id), Some(shift_y20), Some(shift_x100)];
+        // Normalized 2-bone blend: weight 1 on id (10,0) + weight 3 on shift_y20 (10,20) => (10, 15).
+        let blended = deform_vertex(&v, &xforms, &[(0, 1.0), (1, 3.0)]);
+        assert!((blended.x - 10.0).abs() < 1e-5);
+        assert!((blended.y - 15.0).abs() < 1e-5);
+        assert!((blended.out_y - 4.0).abs() < 1e-5);
+
+        // 5th valid weight (bone 2 shifted +100 in X) is ignored due to MAX_WEIGHTS_PER_VERTEX = 4.
+        let capped = deform_vertex(
+            &v,
+            &xforms,
+            &[(0, 1.0), (0, 1.0), (0, 1.0), (0, 1.0), (2, 10.0)],
+        );
+        assert!((capped.x - 10.0).abs() < 1e-5);
+        assert!(capped.y.abs() < 1e-5);
+    }
 }
