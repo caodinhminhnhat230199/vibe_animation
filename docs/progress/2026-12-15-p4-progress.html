@@ -92,11 +92,11 @@
 
 <script>
 const DATA = {
-  updated: "2026-12-15 — P4b Task 3 xong (bắt đầu Task 4: vbie-editor-core rig)",
+  updated: "2026-12-15 — P4b Task 4 xong (bắt đầu Task 5: Bone Tool (B) & RigSection)",
   kpis: [
-    { v: "11/14", l: "task P4a+P4b xong" },
-    { v: "690", l: "test Rust (15 thư mục golden)" },
-    { v: "636", l: "test JS/TS (287 + 14 + 335)" },
+    { v: "12/14", l: "task P4a+P4b xong" },
+    { v: "693", l: "test Rust (15 thư mục golden)" },
+    { v: "637", l: "test JS/TS (287 + 14 + 336)" },
     { v: "157", l: "test Flutter (150 plugin + 7 gallery)" }
   ],
   parts: [
@@ -116,14 +116,15 @@ const DATA = {
         { n: 1, t: "Registry 1.3 (600–699) + codegen + kiểm tra version vbie-format", s: "done", note: "Mở nhóm rig [600, 699] không skippable (since 1.3), thêm Bone/Skin/SkinBone/VertexWeight + props 600–608 (boneLength tránh trùng tên DashSegment.length), sinh lại schema Rust/TS/Dart, test JSON/binary 1.3 & từ chối 1.4; check-all xanh, review Approved." },
         { n: 2, t: "Core runtime: phân cấp Bone & Linear Blend Skinning (geom/skin.rs)", s: "done", note: "Cài đặt NodeKind::Bone, build/skin.rs 2-pass (inv(B_bind)*S_bind), LBS thuần Rust an toàn f64->f32 (geom/skin.rs, tối đa 64 xương/skin & 4 trọng số/đỉnh), dirty tracking + PathCache/hit-test; review yêu cầu tăng cường test animation weight, ancestor Shape, giới hạn 64/4 & StateMachine, đã bổ sung xong đạt 98.05% coverage vbie-runtime, check-all xanh và Approved." },
         { n: 3, t: "Fixture rig-skin.vbie.json, golden & conformance 3 nền tảng", s: "done", note: "Tạo fixtures/rig-skin.vbie.json chuẩn (1.3, 66 object: RootBone->UpperArm->ForeArm->HandBone, SkinnedLimb gradient uốn cong mượt + animation pingPong), sinh golden rig-skin, kiểm tra conformance Rust/Web/Flutter + test âm tính fillLinear (overrides 7‰), CLI 1.0 từ chối 1.3; check-all xanh, review Approved." },
-        { n: 4, t: "Editor core: AddBone, BindSkin, SetVertexWeights, query rig & cầu nối WASM/TS", s: "doing" },
-        { n: 5, t: "Editor UI: công cụ Bone (B), vẽ xương trên canvas & RigSection", s: "todo" },
+        { n: 4, t: "Editor core: AddBone, BindSkin, SetVertexWeights, query rig & cầu nối WASM/TS", s: "done", note: "Cài đặt rig.rs / rig_query.rs (AddBone, BindSkin 1..64 xương chuẩn hoá 2 xương gần nhất, SetVertexWeights <=4, Query::Rig DFS + posed), tích hợp Bone vào tree/bounds/hitTest/inRect/transform/size/summary, rebuild WASM & TS bridge (core.rig()); sửa xong review tối ưu O(N) đạt 96.27% coverage vbie-editor-core, check-all xanh và Approved." },
+        { n: 5, t: "Editor UI: công cụ Bone (B), vẽ xương trên canvas & RigSection", s: "doing" },
         { n: 6, t: "Walkthrough, iOS rebuild, ảnh chụp p4b-*, ADR-0008 (P4b) & docs", s: "todo" }
       ] },
     { key: "P4c", title: "Constraints & IK", desc: "IK 2-xương / chuỗi, Follow Path, Distance, Rotation/Scale/Transform constraint theo thứ tự cố định trong core, bảng Constraint trong editor và nhân vật hoàn chỉnh.",
       tasks: [] }
   ],
   log: [
+    { at: "12-15", m: "P4b Task 4 xong (a5ac165, 09faed7): hoàn thành AddBone/BindSkin/SetVertexWeights & query rig trong vbie-editor-core (96.27% coverage), rebuild WASM & TS bridge; tối ưu O(N) & test posed theo review đạt Approved. Bắt đầu Task 5." },
     { at: "12-15", m: "P4b Task 3 xong (04a0738): tạo fixtures/rig-skin.vbie.json (format 1.3), sinh golden, conformance 3 nền tảng xanh (Web 287, Flutter 150+7; overrides 7‰) và CLI 1.0 từ chối 1.3; review Approved. Bắt đầu Task 4." },
     { at: "12-15", m: "P4b Task 2 xong (cdd0d1e, 5f8117c, 7179276): hoàn thiện Bone hierarchy + LBS skinning trong vbie-runtime (98.05% coverage, check-all xanh); sửa xong các test theo góp ý review và đạt Approved. Bắt đầu Task 3." },
     { at: "12-15", m: "P4b Task 1 xong (2db3b35): hoàn thành format 1.3 (nhóm rig 600–699, Bone/Skin/SkinBone/VertexWeight), codegen Rust/TS/Dart, test round-trip 1.3 & check-all xanh; review Approved. Bắt đầu Task 2." },
