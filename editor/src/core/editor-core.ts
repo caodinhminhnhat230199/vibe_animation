@@ -1,9 +1,9 @@
-import init, { command_schema, WasmEditor, type InitInput, type InitOutput } from '../wasm/vbie_editor_wasm.js';
+import init, { command_schema, tool_definitions, WasmEditor, type InitInput, type InitOutput } from '../wasm/vbie_editor_wasm.js';
 import {
   EditorError, type ErrorCode,
-  type AnimationInfo, type ArtboardInfo, type Bounds, type Clip, type Command, type EditorBlock, type EventInfo,
+  type AgentNode, type AgentToolDefinition, type AgentToolResult, type AnimationInfo, type ArtboardInfo, type Bounds, type Clip, type Command, type EditorBlock, type EventInfo,
   type FontInfo, type ImportReport, type LiveInput, type PathInfo, type PlayEvent, type PointerKind, type Pose, type PropInfo,
-  type Pt2, type Rect, type RigInfo, type ShapeInfo, type StateMachineInfo, type TextInfo, type TreeNode,
+  type PerfReport, type Pt2, type Rect, type RigInfo, type ShapeInfo, type StateMachineInfo, type TextInfo, type TreeNode, type ValidationReport,
 } from './types';
 
 let ready: Promise<InitOutput> | undefined;
@@ -163,6 +163,28 @@ export class EditorCore {
   /** Compact document JSON for an LLM. */
   summary(): Record<string, unknown> { return this.query({ query: 'summary' }); }
 
+  toolDefinitions(): AgentToolDefinition[] { return JSON.parse(tool_definitions()) as AgentToolDefinition[]; }
+
+  /** Executes the shared Rust tool; selection is host UI context, not document state. */
+  callTool(name: string, args: Record<string, unknown>, selection: number[] = []): AgentToolResult {
+    if (selection.some((id) => !Number.isInteger(id) || id < 0 || id > 0xffffffff)) {
+      throw new RangeError('selection contains an invalid ID');
+    }
+    const result = JSON.parse(this.run(() => this.wasm.call_tool(name, JSON.stringify(args), Uint32Array.from(selection)))) as
+      { kind: 'json'; value: unknown } | { kind: 'png'; base64: string };
+    if (result.kind === 'json') return result;
+    const raw = atob(result.base64);
+    return { kind: 'png', bytes: Uint8Array.from(raw, (char) => char.charCodeAt(0)) };
+  }
+
+  queryNodes(filter: { typeName?: string; nameContains?: string; animation?: number; time?: number } = {}): AgentNode[] {
+    return this.query({ query: 'queryNodes', ...this.#pose, ...filter });
+  }
+  validate(): ValidationReport { return this.query({ query: 'validate' }); }
+  perfReport(pose: Pose | null = this.#pose): PerfReport {
+    return this.query({ query: 'perfReport', ...pose });
+  }
+
   private runPlay<T>(f: () => T): T {
     try {
       return this.run(f);
@@ -237,6 +259,11 @@ export class EditorCore {
   /** A PNG of the first artboard at `pose` (default: the current one), fitted into width × height. */
   renderFrame(width: number, height: number, pose: Pose | null = this.#pose): Uint8Array {
     return this.run(() => this.wasm.render_frame(pose?.animation, pose?.time ?? 0, width, height));
+  }
+
+  renderStrip(options: { from: number; to: number; count: number; width: number; height: number; animation?: number }): Uint8Array {
+    const { from, to, count, width, height, animation } = options;
+    return this.run(() => this.wasm.render_strip(animation, from, to, count, width, height));
   }
 
   saveJson(block: EditorBlock): string {

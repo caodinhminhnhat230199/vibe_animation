@@ -4,6 +4,8 @@
 //! wrapper turns the error into a `JsError` whose message is `error_json`'s text (`JsError`
 //! cannot be built natively, so tests call the private methods).
 
+mod agent;
+
 use vbie_editor_core::{EditError, Editor, parse_commands, parse_query};
 use wasm_bindgen::prelude::*;
 
@@ -62,6 +64,28 @@ impl WasmEditor {
         height: u32,
     ) -> Result<Vec<u8>, EditError> {
         self.0.render_frame(animation, time, width, height)
+    }
+
+    fn render_strip_json(
+        &mut self,
+        animation: Option<u32>,
+        from: f32,
+        to: f32,
+        count: u32,
+        width: u32,
+        height: u32,
+    ) -> Result<Vec<u8>, EditError> {
+        self.0
+            .render_strip(animation, from, to, count, width, height)
+    }
+
+    fn tool_json(
+        &mut self,
+        name: &str,
+        args: &str,
+        selection: &[u32],
+    ) -> Result<String, EditError> {
+        agent::call(&mut self.0, name, args, selection)
     }
 
     fn set_editor_block_json(&mut self, json: &str) -> Result<(), EditError> {
@@ -180,6 +204,28 @@ impl WasmEditor {
             .map_err(js)
     }
 
+    pub fn render_strip(
+        &mut self,
+        animation: Option<u32>,
+        from: f32,
+        to: f32,
+        count: u32,
+        width: u32,
+        height: u32,
+    ) -> Result<Vec<u8>, JsError> {
+        self.render_strip_json(animation, from, to, count, width, height)
+            .map_err(js)
+    }
+
+    pub fn call_tool(
+        &mut self,
+        name: &str,
+        args: &str,
+        selection: &[u32],
+    ) -> Result<String, JsError> {
+        self.tool_json(name, args, selection).map_err(js)
+    }
+
     /// Makes the next `draw` define every path and image again (a fresh replayer).
     pub fn invalidate_draw(&mut self) {
         self.0.invalidate_draw();
@@ -274,6 +320,11 @@ pub fn command_schema() -> String {
     vbie_editor_core::command_schema().to_string()
 }
 
+#[wasm_bindgen]
+pub fn tool_definitions() -> String {
+    vbie_editor_core::tools::tool_definitions().to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -338,6 +389,36 @@ mod tests {
         let mut e = WasmEditor::open_inner(BOUNCE).unwrap();
         let png = e.render_frame_json(Some(6), 0.5, 20, 20).unwrap();
         assert_eq!(png[..4], [0x89, b'P', b'N', b'G']);
+    }
+
+    #[test]
+    fn agent_tool_bridge_returns_json_and_png_with_bounded_input() {
+        let mut e = WasmEditor::new();
+        let defs: serde_json::Value = serde_json::from_str(&tool_definitions()).unwrap();
+        assert_eq!(defs.as_array().unwrap().len(), 17);
+        let created: serde_json::Value = serde_json::from_str(
+            &e.tool_json(
+                "create_shape",
+                r#"{"parentId":1,"kind":"rect","rect":[0,0,20,20]}"#,
+                &[],
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(created["value"]["created"], serde_json::json!([2]));
+        let png: serde_json::Value = serde_json::from_str(
+            &e.tool_json("render_frame", r#"{"width":8,"height":8}"#, &[])
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(png["kind"], "png");
+        assert!(png["base64"].as_str().unwrap().starts_with("iVBORw0KGgo"));
+        assert_eq!(
+            e.tool_json("validate", &"x".repeat(1024 * 1024 + 1), &[])
+                .unwrap_err()
+                .code(),
+            "badQuery"
+        );
     }
 
     #[test]

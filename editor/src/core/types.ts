@@ -150,6 +150,18 @@ export type ConstraintInfo =
   | { id: number; parentId: number; type: 'distance'; targetId: number; strength: number; parentPos: Pt2; targetPos: Pt2; distance: number; distanceMode: DistanceMode }
   | { id: number; parentId: number; type: 'followPath'; targetId: number; strength: number; parentPos: Pt2; targetPos: Pt2; pathOffset: number; orient: boolean; offsetAngle: number };
 export interface RigInfo { bones: BoneInfo[]; skins: SkinInfo[]; constraints: ConstraintInfo[] }
+export interface AgentToolDefinition { name: string; description: string; inputSchema: Record<string, unknown> }
+export type AgentToolResult = { kind: 'json'; value: unknown } | { kind: 'png'; bytes: Uint8Array };
+export interface AgentNode { id: number; type: string; name: string; parentId: number | null; bounds: Rect | null }
+export interface ValidationReport {
+  valid: boolean; minRuntime: { major: number; minor: number };
+  objectCount: number; artboardCount: number; issues: string[];
+}
+export interface PerfReport {
+  drawListBytes: number; drawCalls: number; pathsDefined: number; pathsUpdated: number;
+  masks: number; saveLayers: number; maxLayerDepth: number; clipCalls: number;
+  vertices: number; warnings: string[];
+}
 export interface TreeNode { id: number; type: string; name: string; mask?: 'alpha' | 'luminance'; children: TreeNode[] }
 export interface ArtboardInfo { id: number; name: string; width: number; height: number }
 export interface PropInfo { value: JsonValue | null; mixed: boolean; animated: boolean }
