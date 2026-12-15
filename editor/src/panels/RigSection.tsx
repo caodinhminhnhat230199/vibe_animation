@@ -98,8 +98,8 @@ export function RigSection({
   const onUnbind = () => {
     if (!skin) return;
     const cmds: Command[] = [
-      { op: 'delete', id: skin.id },
       ...skin.vertices.map((v): Command => ({ op: 'setVertexWeights', vertexId: v.id, weights: [] })),
+      { op: 'delete', id: skin.id },
     ];
     edit(() => core.apply(cmds));
   };

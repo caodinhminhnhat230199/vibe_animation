@@ -187,7 +187,7 @@ fn bind_skin_auto_weights_replaces_and_deforms_when_posed() {
     // SetVertexWeights replaces weights manually and clears when empty.
     apply(
         &mut e,
-        json!([{"op": "setVertexWeights", "vertexId": verts[0], "weights": [{"boneId": b1, "weight": 0.25}, {"boneId": b2, "weight": 0.75}]}]),
+        json!([{"op": "setVertexWeights", "vertexId": verts[0], "weights": [{"boneId": b2, "weight": 0.75}]}]),
     );
     apply(
         &mut e,
@@ -196,7 +196,7 @@ fn bind_skin_auto_weights_replaces_and_deforms_when_posed() {
     let rig3 = query(&mut e, json!({"query": "rig"}));
     assert_eq!(
         rig3["skins"][0]["vertices"][0]["weights"],
-        json!([{"boneId": b1, "weight": 0.25}, {"boneId": b2, "weight": 0.75}])
+        json!([{"boneId": b2, "weight": 0.75}])
     );
     assert_eq!(rig3["skins"][0]["vertices"][1]["weights"], json!([]));
 
@@ -478,6 +478,32 @@ fn rig_commands_validate_all_error_paths() {
         ),
         EditError::BadCommand(_)
     ));
+    assert!(matches!(
+        apply_err(
+            &mut e,
+            json!([{"op": "setVertexWeights", "vertexId": v0, "weights": []}])
+        ),
+        EditError::BadCommand(message) if message.contains("no Skin")
+    ));
+    apply(
+        &mut e,
+        json!([{"op": "bindSkin", "pathId": path_id, "boneIds": [b0]}]),
+    );
+    assert!(matches!(
+        apply_err(
+            &mut e,
+            json!([{"op": "setVertexWeights", "vertexId": v0, "weights": [{"boneId": too_many[1], "weight": 1.0}]}])
+        ),
+        EditError::BadCommand(message) if message.contains("not bound to Skin")
+    ));
+    apply(
+        &mut e,
+        json!([{"op": "setVertexWeights", "vertexId": v0, "weights": [{"boneId": b0, "weight": 0.5}]}]),
+    );
+    assert_eq!(
+        query(&mut e, json!({"query": "rig"}))["skins"][0]["vertices"][0]["weights"],
+        json!([{"boneId": b0, "weight": 0.5}])
+    );
 
     // Summary includes bones and Skin, and empty editor returns empty rig.
     let s = query(&mut e, json!({"query": "summary"}));

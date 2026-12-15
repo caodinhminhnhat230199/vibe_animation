@@ -92,9 +92,9 @@
 
 <script>
 const DATA = {
-  updated: "2026-12-15 — P4b Task 6 đang review (walkthrough, iOS và tài liệu)",
+  updated: "2026-12-15 — P4b hoàn tất (bắt đầu P4c: Constraints & IK)",
   kpis: [
-    { v: "13/14", l: "task P4a+P4b xong" },
+    { v: "14/14", l: "task P4a+P4b xong" },
     { v: "693", l: "test Rust (15 thư mục golden)" },
     { v: "646", l: "test JS/TS (287 + 14 + 345)" },
     { v: "157", l: "test Flutter (150 plugin + 7 gallery)" }
@@ -118,13 +118,13 @@ const DATA = {
         { n: 3, t: "Fixture rig-skin.vbie.json, golden & conformance 3 nền tảng", s: "done", note: "Tạo fixtures/rig-skin.vbie.json chuẩn (1.3, 66 object: RootBone->UpperArm->ForeArm->HandBone, SkinnedLimb gradient uốn cong mượt + animation pingPong), sinh golden rig-skin, kiểm tra conformance Rust/Web/Flutter + test âm tính fillLinear (overrides 7‰), CLI 1.0 từ chối 1.3; check-all xanh, review Approved." },
         { n: 4, t: "Editor core: AddBone, BindSkin, SetVertexWeights, query rig & cầu nối WASM/TS", s: "done", note: "Cài đặt rig.rs / rig_query.rs (AddBone, BindSkin 1..64 xương chuẩn hoá 2 xương gần nhất, SetVertexWeights <=4, Query::Rig DFS + posed), tích hợp Bone vào tree/bounds/hitTest/inRect/transform/size/summary, rebuild WASM & TS bridge (core.rig()); sửa xong review tối ưu O(N) đạt 96.27% coverage vbie-editor-core, check-all xanh và Approved." },
         { n: 5, t: "Editor UI: công cụ Bone (B), vẽ xương trên canvas & RigSection", s: "done", note: "Thêm BoneTool (B), overlay và RigSection (bind/unbind, trọng số, ◆ keyframe); review phát hiện lỗi scale không đều/âm, drag ngắn, Shape nhiều PointsPath và giới hạn weight/bone. Đã sửa trong b5413fb, 345 test editor và check-all xanh, review Approved." },
-        { n: 6, t: "Walkthrough, iOS rebuild, ảnh chụp p4b-*, ADR-0008 (P4b) & docs", s: "review", note: "Walkthrough Chrome tạo 2 Bone + 1 Skin, đặt 2 keyframe Bone length và export 26 object format 1.3 được CLI xác nhận; web gallery và iPhone 12 Pro Simulator Metal/Impeller hiển thị rig-skin. Rebuild XCFramework, chụp 4 ảnh; cập nhật ADR-0008, AGENTS, ROADMAP, HANDOFF và BACKLOG. Đang chờ review độc lập." }
+        { n: 6, t: "Walkthrough, iOS rebuild, ảnh chụp p4b-*, ADR-0008 (P4b) & docs", s: "done", note: "Walkthrough Chrome tạo 2 Bone + 1 Skin, đặt 2 keyframe Bone length và export 26 object format 1.3 được CLI xác nhận; web gallery và iPhone 12 Pro Simulator Metal/Impeller hiển thị rig-skin. Rebuild XCFramework, chụp 4 ảnh; cập nhật ADR-0008, AGENTS, ROADMAP, HANDOFF, BACKLOG và archive ledger. Final review phát hiện lỗ hổng SetVertexWeights với Bone chưa bind; đã sửa và test hồi quy." }
       ] },
     { key: "P4c", title: "Constraints & IK", desc: "IK 2-xương / chuỗi, Follow Path, Distance, Rotation/Scale/Transform constraint theo thứ tự cố định trong core, bảng Constraint trong editor và nhân vật hoàn chỉnh.",
       tasks: [] }
   ],
   log: [
-    { at: "12-15", m: "P4b Task 6 đang review: editor vẽ 2 Bone, bind Skin, key Bone length 2 mốc, export 26 object format 1.3 hợp lệ; web gallery và iOS Simulator Metal/Impeller hiển thị rig-skin. Chưa đo hiệu năng thiết bị thật; ảnh iOS dùng default fixture tạm thời để chụp rồi khôi phục source." },
+    { at: "12-15", m: "P4b Task 6 xong: editor vẽ 2 Bone, bind Skin, key Bone length 2 mốc, export 26 object format 1.3 hợp lệ; web gallery và iOS Simulator Metal/Impeller hiển thị rig-skin. Final review bắt lỗi trọng số vào Bone chưa bind; sửa core & UI unbind, thêm test, archive ledger. Chưa đo hiệu năng thiết bị thật; ảnh iOS dùng default fixture tạm thời để chụp rồi khôi phục source." },
     { at: "12-15", m: "P4b Task 5 xong (b9e7d61, b5413fb): thêm BoneTool (B), overlay, RigSection; sửa 4 lỗi Important và giới hạn 64 xương theo review, full check-all xanh (345 test editor, 150+7 Flutter, coverage aggregate 97.35%), review Approved. Bắt đầu Task 6." },
     { at: "12-15", m: "P4b Task 4 xong (a5ac165, 09faed7): hoàn thành AddBone/BindSkin/SetVertexWeights & query rig trong vbie-editor-core (96.27% coverage), rebuild WASM & TS bridge; tối ưu O(N) & test posed theo review đạt Approved. Bắt đầu Task 5." },
     { at: "12-15", m: "P4b Task 3 xong (04a0738): tạo fixtures/rig-skin.vbie.json (format 1.3), sinh golden, conformance 3 nền tảng xanh (Web 287, Flutter 150+7; overrides 7‰) và CLI 1.0 từ chối 1.3; review Approved. Bắt đầu Task 4." },

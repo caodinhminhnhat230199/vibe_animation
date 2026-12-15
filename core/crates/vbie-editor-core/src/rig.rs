@@ -331,6 +331,23 @@ pub(crate) fn set_vertex_weights(
         }
         check_bone_in_board(doc, entry.bone_id, board_id)?;
     }
+    let skin = v
+        .parent_id()
+        .and_then(|path_id| kids(doc, path_id, &[types::SKIN]).into_iter().next())
+        .ok_or_else(|| EditError::BadCommand(format!("vertex {vertex_id} has no Skin")))?;
+    let bound_bones: HashSet<u32> = kids(doc, skin.id(), &[types::SKIN_BONE])
+        .into_iter()
+        .filter_map(|bone| bone.reference(props::BONE_ID))
+        .collect();
+    for entry in weights {
+        if !bound_bones.contains(&entry.bone_id) {
+            return Err(EditError::BadCommand(format!(
+                "bone {} is not bound to Skin {}",
+                entry.bone_id,
+                skin.id()
+            )));
+        }
+    }
 
     let mut cmds = Vec::new();
     for old_vw in kids(doc, vertex_id, &[types::VERTEX_WEIGHT]) {
