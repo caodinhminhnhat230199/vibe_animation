@@ -1,6 +1,6 @@
 # vbie
 
-Cross-platform animation system (in the spirit of Rive). One shared Rust core computes animation and emits a binary draw list; the Web and Flutter runtimes replay it on their canvas. Status: P3 done (ADR-0007, `docs/progress/2026-12-14-p3-results.html`); P4a Text done (format `1.2`, `ADR-0008`, `docs/progress/2026-12-15-p4-progress.html`). Next: P4b (bones + skin) → P4c (constraints + IK).
+Cross-platform animation system (in the spirit of Rive). One shared Rust core computes animation and emits a binary draw list; the Web and Flutter runtimes replay it on their canvas. Status: P3 done (ADR-0007); P4a Text and P4b Bones & Skin done (formats `1.2`/`1.3`, ADR-0008, `docs/progress/2026-12-15-p4-progress.html`). Next: P4c (constraints + IK).
 
 **Every agent must follow `RULES.md` first** (hard limits, quality bar, workflow, how to talk to the owner). Then read `docs/HANDOFF.md` for the current state, `docs/ROADMAP.md` for every phase and its done criterion, `docs/process/DEVELOPMENT.md` and `docs/process/TESTING.md` for how to change and test each part, and the ADRs in `docs/adr/` before changing the design.
 

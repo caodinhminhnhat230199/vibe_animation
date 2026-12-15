@@ -1,8 +1,8 @@
-# ADR-0008: Text and Rig (P4a — Text)
+# ADR-0008: Text and Rig (P4a Text, P4b Bones & Skin)
 
-- Status: Accepted (P4a)
+- Status: Accepted (P4a, P4b)
 - Date: 2026-12-15
-- Scope: Phase 4 Part A (Text engine, format `1.2`, 3-runtime `setText`/`getText`, and editor Text tool & `TextSection`). P4b (Bones & Skin) and P4c (Constraints & IK) will extend this ADR.
+- Scope: Phase 4 Part A (Text engine and format `1.2`) and Part B (Bone hierarchy, PointsPath skinning and format `1.3`). P4c (Constraints & IK) will extend this ADR.
 
 ## P4a — Text
 
@@ -45,3 +45,22 @@ We also needed embedded fonts (so exported files stay self-contained), multi-run
   - `libvbie_ffi.dylib`: `1,769,168 B` raw.
 - **Canonical fixture & goldens**: `fixtures/text.vbie.json` (`29` objects, format `1.2`, multi-run Vietnamese + ASCII wrapping, alignment, overflow clip, animated `fontSize` / `color` / `letterSpacing`) contributes `16` draw-list golden files (`8 .bin` + `8 .txt` across `t{0000,0250,0500,1000}` and `s{0000,0250,0500,1000}`) and `4` reference PNGs (`t0000`..`t1000`), bringing the full 14-fixture conformance suite to `112` `.bin` draw lists (`224` `.bin`/`.txt` files) and `56` reference PNGs (`vbie-raster`).
 - **3-runtime conformance**: Web (`@napi-rs/canvas`) and Flutter (`dart:ui`) match `vbie-raster` image goldens under a `fixtures/golden-img/overrides.json` threshold of `36‰` (`maxBeyondPermille: 36` on `text`, observed worst Web `t0000`: `31.68‰` from dense small-text subpixel anti-aliasing differences across rasterizers). Pre-P3 `1.0` CLI forward-compatibility check confirms `fixtures/text.vbie.json` is rejected (`UnsupportedVersion`).
+
+## P4b — Bones & Skin
+
+### Context
+
+Characters need a hierarchy of animated bones and shapes that bend with them. Platform-specific deformation would break the draw-list parity from P1–P4a. The format must also make rigged files fail clearly on runtimes that do not understand skinning.
+
+### Decisions
+
+1. **Format `1.3`, non-skippable `rig` group (`600–699`).** `Bone` (`600`) can be a child of an Artboard, Group or Bone; Shape, Group, Image and Text may be children of a Bone. `Skin` (`601`) belongs to a `PointsPath`, `SkinBone` (`602`) to a Skin, and `VertexWeight` (`603`) to a Vertex. Properties `600–608` store `boneLength`, the six bind-matrix components, `boneId` and `weight`. `boneLength` is separate from `DashSegment.length`. A file with rig content writes `minRuntime: 1.3`; older runtimes reject it with `UnsupportedVersion`. Existing `1.0–1.2` files keep their headers and goldens.
+2. **Core-only linear blend skinning.** The runtime builds the node hierarchy before resolving each Skin's bones. In shape-local space it applies the weighted transform `S_current⁻¹ · B_current · B_bind⁻¹ · S_bind` to each vertex. Cubic tangent offsets use the matrix's linear part. Matrix composition and weight normalization use `f64`, with one final cast to `f32`; non-finite/singular matrices or missing positive influences leave the affected vertex unchanged. A Skin uses at most 64 bones and a vertex at most four active weights. Bone and ancestor transform slots and weight slots dirty the path cache, so a changed pose emits `UPDATE_PATH`.
+3. **Reuse the draw-list path opcodes.** Deformed `PointsPath` outlines use `DEFINE_PATH`/`UPDATE_PATH`/`DRAW_PATH`; no platform replayer implements skinning. Opcode `0x13 VERTICES` remains reserved for future triangle/image meshes, which P4b does not provide. This replaces the provisional P4 design's triangle-mesh scope and avoids a new replay contract for outline deformation.
+4. **Editor commands and queries.** `AddBone`, `BindSkin` and `SetVertexWeights` run in `vbie-editor-core`, validate limits, and participate in exact undo/redo. `BindSkin` stores bind matrices and initializes each vertex from its two nearest bones; rebinding replaces prior Skin/weights atomically. `Query::Rig` reports the posed bone start/tip and full world matrix, plus Skin bones and vertex weights. `BoneTool` (`B`) creates and chains bones using that matrix, including unequal or mirrored parent scale. `RigSection` selects a PointsPath, binds/unbinds bones, edits up to four weights per vertex, and exposes Bone length with an Animate keyframe toggle. Its bone picker caps selection at 64.
+
+### Verification and limits
+
+- `fixtures/rig-skin.vbie.json` (66 objects, four-bone chain, cubic skinned limb and animated bend) adds eight fresh/sequential draw-list pairs and four reference PNGs, for 15 fixture/artboard directories and 60 image goldens. Rust/WASM/Web and Flutter FFI draw lists match byte-for-byte; the Web and Flutter image checks use the measured `7‰` edge anti-aliasing override in `fixtures/golden-img/overrides.json`, with a negative test that removes the gradient fill. The pre-P3 `1.0` CLI rejects the file as format `1.3`.
+- The editor walkthrough drew two Bones and a four-vertex path, bound Skin, added two Bone-length keyframes, and exported a 26-object `.vbie`; `vbie-cli validate` accepted format `1.3`. The Web gallery displayed `rig-skin.vbie.json`. Rebuilt `VbieFFI.xcframework` ran the same fixture on an iPhone 12 Pro Simulator with Metal/Impeller. Screenshots and test counts are in `docs/progress/2026-12-15-p4-progress.html`. Simulator screenshots are visual checks, not real-device performance measurements.
+- Triangle/image meshes (`VERTICES`), brush-based weight painting, and direct post-creation Bone handles are deferred. Basic numeric weight editing and Bone creation drag are available now; see `docs/BACKLOG.md`.
