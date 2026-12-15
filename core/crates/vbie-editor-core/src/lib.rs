@@ -23,6 +23,8 @@ mod props;
 mod query;
 mod render;
 mod resolve;
+mod rig;
+mod rig_query;
 mod schema;
 mod size;
 mod sm_edit;
@@ -38,7 +40,7 @@ mod transform;
 mod value;
 
 pub use command::{
-    Command, InputKind, Key, ListenerAction, NewObject, ShapeKind, StateKind, VertexIn,
+    Command, InputKind, Key, ListenerAction, NewObject, ShapeKind, StateKind, VertexIn, WeightIn,
     parse_commands,
 };
 pub use doc::EditDocument;

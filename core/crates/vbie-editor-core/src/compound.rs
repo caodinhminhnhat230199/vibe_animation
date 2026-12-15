@@ -63,6 +63,30 @@ pub(crate) fn expand(
             color.as_deref(),
             *index,
         )?,
+        Command::AddBone {
+            parent_id,
+            x,
+            y,
+            bone_length,
+            rotation,
+            name,
+            index,
+        } => crate::rig::add_bone(
+            doc,
+            *parent_id,
+            *x,
+            *y,
+            *bone_length,
+            *rotation,
+            name.as_deref(),
+            *index,
+        )?,
+        Command::BindSkin { path_id, bone_ids } => {
+            crate::rig::bind_skin(doc, nodes, *path_id, bone_ids)?
+        }
+        Command::SetVertexWeights { vertex_id, weights } => {
+            crate::rig::set_vertex_weights(doc, *vertex_id, weights)?
+        }
         Command::Place {
             ids,
             parent_id,

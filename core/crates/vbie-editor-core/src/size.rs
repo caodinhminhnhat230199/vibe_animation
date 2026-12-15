@@ -37,7 +37,7 @@ pub(crate) fn expand(
     roots(doc, ids)?; // only checks: every id is a Group, Shape, Image or Text
     let set: HashSet<u32> = ids.iter().copied().collect();
     let single = (ids.len() == 1).then(|| ids[0]);
-    let m = match measure(doc, nodes, &set, single) {
+    let m = match measure(doc, nodes, None, &set, single) {
         Some(m) if width.is_some() || height.is_some() => m,
         _ => return Ok(Expansion::default()),
     };

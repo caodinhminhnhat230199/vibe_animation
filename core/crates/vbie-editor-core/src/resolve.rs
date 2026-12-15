@@ -117,6 +117,9 @@ pub(crate) fn resolve(doc: &EditDocument, cmd: &Command) -> Result<Resolved, Edi
         | Command::AddPath { .. }
         | Command::AddFont { .. }
         | Command::AddText { .. }
+        | Command::AddBone { .. }
+        | Command::BindSkin { .. }
+        | Command::SetVertexWeights { .. }
         | Command::Place { .. }
         | Command::Group { .. }
         | Command::Ungroup { .. }

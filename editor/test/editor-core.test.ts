@@ -263,4 +263,41 @@ describe.skipIf(!built && !process.env.CI)('EditorCore', () => {
     expect(core.bounds([textId])?.aabb).toEqual([20, 30, 180, 50]);
     expect(core.drawList().length).toBeGreaterThan(0);
   });
+
+  it('rig_bridge_adds_bones_binds_skin_and_queries_posed_rig', () => {
+    const [b1] = core.apply([{ op: 'addBone', parentId: 1, x: 50, y: 100, boneLength: 60 }]);
+    const [b2] = core.apply([{ op: 'addBone', parentId: b1, x: 60, y: 0, boneLength: 40 }]);
+    const [shapeId] = core.apply([
+      { op: 'addPath', parentId: 1, closed: false, vertices: [{ x: 50, y: 100 }, { x: 150, y: 100 }] },
+    ]);
+    const path = core.path(shapeId).paths[0];
+    const [skinId] = core.apply([{ op: 'bindSkin', pathId: path.id, boneIds: [b1, b2] }]);
+
+    const baseRig = core.rig();
+    expect(baseRig.bones).toHaveLength(2);
+    expect(baseRig.bones[0].start).toEqual([50, 100]);
+    expect(baseRig.bones[1].tip).toEqual([150, 100]);
+    expect(baseRig.skins[0].id).toBe(skinId);
+    expect(baseRig.skins[0].vertices[0].weights).toEqual([{ boneId: b1, weight: 1 }]);
+
+    core.apply([
+      {
+        op: 'setVertexWeights',
+        vertexId: path.vertices[0].id,
+        weights: [{ boneId: b1, weight: 0.4 }, { boneId: b2, weight: 0.6 }],
+      },
+    ]);
+    const weights = core.rig().skins[0].vertices[0].weights;
+    expect(weights.map((w) => w.boneId)).toEqual([b1, b2]);
+    expect(weights[0].weight).toBeCloseTo(0.4, 5);
+    expect(weights[1].weight).toBeCloseTo(0.6, 5);
+
+    // Opening rig-skin.vbie.json exposes animated bones at posed time.
+    core.open(new Uint8Array(readFileSync(new URL('rig-skin.vbie.json', fixtures))));
+    const posed = core.rig({ animation: 80, time: 1.0 });
+    expect(posed.bones.length).toBe(4);
+    expect(posed.skins).toHaveLength(1);
+    expect(posed.bones[2].rotation).toBeCloseTo(-0.95, 5);
+    expect(JSON.stringify(commandSchema())).toContain('"bindSkin"');
+  });
 });

@@ -157,7 +157,10 @@ impl Editor {
         let mut inst: Option<&Instance> = None;
         if matches!(
             cmd,
-            Command::Transform { .. } | Command::Place { .. } | Command::SetSize { .. }
+            Command::Transform { .. }
+                | Command::Place { .. }
+                | Command::SetSize { .. }
+                | Command::BindSkin { .. }
         ) {
             if !records.is_empty() {
                 self.preview.mark_dirty(); // earlier commands of this batch moved things

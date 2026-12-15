@@ -86,6 +86,34 @@ pub enum Command {
         #[serde(default)]
         index: Option<usize>,
     },
+    /// Creates a Bone under `parentId` (`Artboard`, `Group`, or `Bone`) with length and transform.
+    AddBone {
+        #[serde(rename = "parentId")]
+        parent_id: u32,
+        x: f32,
+        y: f32,
+        #[serde(rename = "boneLength", default)]
+        bone_length: Option<f32>,
+        #[serde(default)]
+        rotation: Option<f32>,
+        #[serde(default)]
+        name: Option<String>,
+        #[serde(default)]
+        index: Option<usize>,
+    },
+    /// Binds a `PointsPath` (`pathId`) to 1..=64 Bones, recording bind matrices and distance weights.
+    BindSkin {
+        #[serde(rename = "pathId")]
+        path_id: u32,
+        #[serde(rename = "boneIds")]
+        bone_ids: Vec<u32>,
+    },
+    /// Replaces the bone weights on a `Vertex` (at most four entries).
+    SetVertexWeights {
+        #[serde(rename = "vertexId")]
+        vertex_id: u32,
+        weights: Vec<WeightIn>,
+    },
     /// Moves the nodes under `parentId`, keeping where they appear on the artboard.
     // P2b Call 7; place.rs.
     Place {
@@ -341,6 +369,15 @@ pub struct VertexIn {
     pub out_x: f32,
     #[serde(default)]
     pub out_y: f32,
+}
+
+/// A Bone weight entry for a `Vertex` (finite non-negative weight).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WeightIn {
+    #[serde(rename = "boneId")]
+    pub bone_id: u32,
+    pub weight: f32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

@@ -150,7 +150,12 @@ pub(crate) fn path(
 
 /// `[[0, 0, w, h], [x, y, w, h]…]`: the first artboard, then the AABB of each top-level node
 /// (file order) that is not excluded and has no excluded descendant; `[]` without an artboard.
-pub(crate) fn snap_targets(doc: &EditDocument, nodes: &[NodeView], exclude: &[u32]) -> Json {
+pub(crate) fn snap_targets(
+    doc: &EditDocument,
+    nodes: &[NodeView],
+    inst: Option<&Instance>,
+    exclude: &[u32],
+) -> Json {
     let Some(board) = first_artboard(doc) else {
         return json!([]);
     };
@@ -158,7 +163,7 @@ pub(crate) fn snap_targets(doc: &EditDocument, nodes: &[NodeView], exclude: &[u3
         .iter()
         .filter_map(|&id| chain(doc, id).last().copied())
         .collect();
-    let boxes = top_boxes(doc, nodes);
+    let boxes = top_boxes(doc, nodes, inst);
     let [_, _, w, h] = board_box(board);
     let mut out = vec![json!([0.0, 0.0, w, h])];
     for id in doc.children(Some(board.id())) {

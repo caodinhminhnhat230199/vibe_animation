@@ -6,6 +6,8 @@ export type ShapeKind = 'rect' | 'ellipse' | 'polygon' | 'star';
 export interface NewObject { type: string | number; id?: number; parentId?: number; props?: Record<string, JsonValue>; children?: NewObject[] }
 /** In the parent's space; handles are relative to the anchor (default 0). */
 export interface VertexIn { x: number; y: number; inX?: number; inY?: number; outX?: number; outY?: number }
+/** A Bone weight entry for a `Vertex` (finite non-negative weight). */
+export interface WeightIn { boneId: number; weight: number }
 export type StateKind = 'entry' | 'any' | 'exit' | 'animation' | 'blend1D';
 export type InputType = 'bool' | 'number' | 'trigger';
 export type ConditionOp = 'equal' | 'notEqual' | 'less' | 'lessOrEqual' | 'greater' | 'greaterOrEqual';
@@ -50,6 +52,9 @@ export type Command =
   | { op: 'addPath'; parentId: number; vertices: VertexIn[]; closed?: boolean; index?: number }
   | { op: 'addFont'; name?: string; bytes: string }
   | { op: 'addText'; parentId: number; rect: Rect; text?: string; fontId?: number; fontSize?: number; color?: string; index?: number }
+  | { op: 'addBone'; parentId: number; x: number; y: number; boneLength?: number; rotation?: number; name?: string; index?: number }
+  | { op: 'bindSkin'; pathId: number; boneIds: number[] }
+  | { op: 'setVertexWeights'; vertexId: number; weights: WeightIn[] }
   | { op: 'place'; ids: number[]; parentId: number; index?: number }
   | { op: 'group'; ids: number[] }
   | { op: 'ungroup'; ids: number[] }
@@ -121,6 +126,14 @@ export interface TextInfo {
   lineHeight: number; letterSpacing: number; blendMode: string;
   runs: TextRunInfo[];
 }
+export interface BoneInfo {
+  id: number; parentId: number | null; name: string;
+  boneLength: number; rotation: number; start: Pt2; tip: Pt2;
+}
+export interface SkinWeightInfo { boneId: number; weight: number }
+export interface SkinVertexInfo { id: number; weights: SkinWeightInfo[] }
+export interface SkinInfo { id: number; pathId: number; shapeId: number; boneIds: number[]; vertices: SkinVertexInfo[] }
+export interface RigInfo { bones: BoneInfo[]; skins: SkinInfo[] }
 export interface TreeNode { id: number; type: string; name: string; mask?: 'alpha' | 'luminance'; children: TreeNode[] }
 export interface ArtboardInfo { id: number; name: string; width: number; height: number }
 export interface PropInfo { value: JsonValue | null; mixed: boolean; animated: boolean }

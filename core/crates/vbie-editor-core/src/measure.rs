@@ -4,11 +4,34 @@
 use crate::EditDocument;
 use crate::query::{board_box, chain};
 use serde_json::{Value as Json, json};
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
-use vbie_draw::Mat2D;
+use vbie_draw::{Mat2D, Path, Verb};
 use vbie_format::Object;
-use vbie_runtime::NodeView;
 use vbie_runtime::hit::{node_hit, path_aabb};
+use vbie_runtime::{Instance, NodeView};
+use vbie_schema::types;
+
+const BONE_HIT_STROKE: f32 = 8.0;
+
+fn geometry_of<'a>(
+    doc: &EditDocument,
+    n: &'a NodeView<'a>,
+    inst: Option<&Instance>,
+) -> Option<(Cow<'a, Path>, f32)> {
+    if let Some(g) = &n.geometry {
+        return Some((Cow::Borrowed(g.as_ref()), n.stroke));
+    }
+    let bone = doc.get(n.id).filter(|o| o.type_key == types::BONE)?;
+    let len = crate::rig_query::bone_length(bone, inst);
+    Some((
+        Cow::Owned(Path {
+            verbs: vec![Verb::Move, Verb::Line],
+            points: vec![[0.0, 0.0], [len, 0.0]],
+        }),
+        BONE_HIT_STROKE,
+    ))
+}
 
 /// `[x0, y0, x1, y1]`.
 pub(crate) type Box4 = [f32; 4];
@@ -51,6 +74,7 @@ impl Measure {
 pub(crate) fn measure(
     doc: &EditDocument,
     nodes: &[NodeView],
+    inst: Option<&Instance>,
     ids: &HashSet<u32>,
     single: Option<u32>,
 ) -> Option<Measure> {
@@ -61,9 +85,9 @@ pub(crate) fn measure(
     let union_in = |frame: Mat2D| -> Option<Option<Box4>> {
         let mut acc = None;
         for n in &under {
-            if let Some(g) = &n.geometry {
+            if let Some((g, _)) = geometry_of(doc, n, inst) {
                 let m = frame.relative(n.world)?;
-                acc = path_aabb(g, m).map(|b| union(acc, b)).or(acc);
+                acc = path_aabb(&g, m).map(|b| union(acc, b)).or(acc);
             }
         }
         Some(acc)
@@ -82,10 +106,11 @@ pub(crate) fn measure(
 pub(crate) fn bounds(
     doc: &EditDocument,
     nodes: &[NodeView],
+    inst: Option<&Instance>,
     ids: &HashSet<u32>,
     single: Option<u32>,
 ) -> Json {
-    let Some(m) = measure(doc, nodes, ids, single) else {
+    let Some(m) = measure(doc, nodes, inst, ids, single) else {
         return Json::Null;
     };
     let ([x0, y0, x1, y1], [a, b, ..]) = (m.local, m.frame.0);
@@ -102,25 +127,47 @@ pub(crate) fn bounds(
 }
 
 /// Topmost node under `p` (`hit::node_hit`: inside its fill rule, an Image inside its
-/// rect, or within half its stroke plus `tolerance` of its outline), as its `chain`.
+/// rect, a Bone within half its hit stroke, or within half a Shape's stroke plus `tolerance`),
+/// as its `chain`.
 pub(crate) fn hit(
     doc: &EditDocument,
     nodes: &[NodeView],
+    inst: Option<&Instance>,
     p: [f32; 2],
     tolerance: f32,
 ) -> Option<Vec<u32>> {
-    let found = nodes.iter().rev().find(|n| node_hit(n, p, tolerance))?;
+    let found = nodes.iter().rev().find(|n| {
+        if n.geometry.is_some() {
+            return node_hit(n, p, tolerance);
+        }
+        let Some((geom, stroke)) = geometry_of(doc, n, inst) else {
+            return false;
+        };
+        let bone_view = NodeView {
+            id: n.id,
+            world: n.world,
+            geometry: Some(geom),
+            fill: None,
+            stroke,
+        };
+        node_hit(&bone_view, p, tolerance)
+    })?;
     Some(chain(doc, found.id))
 }
 
 /// The artboard-space AABB of each top-level node that has geometry.
-pub(crate) fn top_boxes(doc: &EditDocument, nodes: &[NodeView]) -> HashMap<u32, Box4> {
+pub(crate) fn top_boxes(
+    doc: &EditDocument,
+    nodes: &[NodeView],
+    inst: Option<&Instance>,
+) -> HashMap<u32, Box4> {
     let mut boxes: HashMap<u32, Box4> = HashMap::new();
     for n in nodes {
-        let (Some(g), Some(&root)) = (&n.geometry, chain(doc, n.id).last()) else {
+        let (Some((g, _)), Some(&root)) = (geometry_of(doc, n, inst), chain(doc, n.id).last())
+        else {
             continue;
         };
-        if let Some(b) = path_aabb(g, n.world) {
+        if let Some(b) = path_aabb(&g, n.world) {
             let prev = boxes.get(&root).copied();
             boxes.insert(root, union(prev, b));
         }
@@ -133,13 +180,14 @@ pub(crate) fn top_boxes(doc: &EditDocument, nodes: &[NodeView]) -> HashMap<u32, 
 pub(crate) fn in_rect(
     doc: &EditDocument,
     nodes: &[NodeView],
+    inst: Option<&Instance>,
     board: &Object,
     [x, y, w, h]: Box4,
 ) -> Vec<u32> {
     let (rx0, rx1) = (x.min(x + w), x.max(x + w));
     let (ry0, ry1) = (y.min(y + h), y.max(y + h));
     let [_, _, bw, bh] = board_box(board);
-    let boxes = top_boxes(doc, nodes);
+    let boxes = top_boxes(doc, nodes, inst);
     let touches = |b: &Box4| {
         let [x0, y0, x1, y1] = [b[0].max(0.0), b[1].max(0.0), b[2].min(bw), b[3].min(bh)];
         // Per axis: a positive overlap with the artboard, or a flat box lying within it.

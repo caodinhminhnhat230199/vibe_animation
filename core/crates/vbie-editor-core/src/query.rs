@@ -91,6 +91,13 @@ pub enum Query {
     },
     /// The document as compact JSON for an LLM (P2c Call 14); see `summary.rs`.
     Summary,
+    /// Every Bone and Skin on the first artboard, posed when animated.
+    Rig {
+        #[serde(default)]
+        animation: Option<u32>,
+        #[serde(default)]
+        time: f32,
+    },
     /// The artboard rect, then the AABB of each top-level node not in or above `exclude`.
     SnapTargets {
         exclude: Vec<u32>,
@@ -124,6 +131,9 @@ impl Query {
                 animation, time, ..
             }
             | Query::Text {
+                animation, time, ..
+            }
+            | Query::Rig {
                 animation, time, ..
             }
             | Query::SnapTargets {
@@ -166,7 +176,14 @@ pub(crate) fn run(
             }
             let set: HashSet<u32> = ids.iter().copied().collect();
             preview.instance(d, pose).map_or(Json::Null, |inst| {
-                bounds(doc, &inst.nodes(), &set, (ids.len() == 1).then(|| ids[0]))
+                let posed = animation.is_some().then_some(&*inst);
+                bounds(
+                    doc,
+                    &inst.nodes(),
+                    posed,
+                    &set,
+                    (ids.len() == 1).then(|| ids[0]),
+                )
             })
         }
         Query::HitTest {
@@ -176,7 +193,9 @@ pub(crate) fn run(
             let inside = (0.0..=w).contains(x) && (0.0..=h).contains(y);
             match preview.instance(d, pose) {
                 Some(inst) if inside => {
-                    hit(doc, &inst.nodes(), [*x, *y], *tolerance).map_or(Json::Null, |c| json!(c))
+                    let posed = animation.is_some().then_some(&*inst);
+                    hit(doc, &inst.nodes(), posed, [*x, *y], *tolerance)
+                        .map_or(Json::Null, |c| json!(c))
                 }
                 _ => Json::Null,
             }
@@ -184,7 +203,10 @@ pub(crate) fn run(
         Query::InRect { rect, .. } => {
             let board = first_artboard(doc);
             match (board, preview.instance(d, pose)) {
-                (Some(b), Some(inst)) => json!(in_rect(doc, &inst.nodes(), b, *rect)),
+                (Some(b), Some(inst)) => {
+                    let posed = animation.is_some().then_some(&*inst);
+                    json!(in_rect(doc, &inst.nodes(), posed, b, *rect))
+                }
                 _ => json!([]),
             }
         }
@@ -202,8 +224,10 @@ pub(crate) fn run(
             crate::inspect::path(doc, &nodes, *id, posed)?
         }
         Query::SnapTargets { exclude, .. } => {
-            let nodes = preview.instance(d, pose).map(|i| i.nodes());
-            crate::inspect::snap_targets(doc, &nodes.unwrap_or_default(), exclude)
+            let inst = preview.instance(d, pose).map(|i| &*i);
+            let nodes = inst.map(|i| i.nodes()).unwrap_or_default();
+            let posed = inst.filter(|_| animation.is_some());
+            crate::inspect::snap_targets(doc, &nodes, posed, exclude)
         }
         Query::Animations => crate::animations::animations(doc),
         Query::StateMachines => crate::sm_query::state_machines(doc),
@@ -213,6 +237,12 @@ pub(crate) fn run(
             let inst = preview.instance(d, pose).map(|i| &*i);
             let posed = inst.filter(|_| animation.is_some());
             crate::text::text(doc, *id, posed)?
+        }
+        Query::Rig { .. } => {
+            let inst = preview.instance(d, pose).map(|i| &*i);
+            let nodes = inst.map(|i| i.nodes()).unwrap_or_default();
+            let posed = inst.filter(|_| animation.is_some());
+            crate::rig_query::rig(doc, &nodes, posed)
         }
         Query::Summary => crate::summary::summary(doc),
         Query::Copy { ids } => {
@@ -236,7 +266,7 @@ pub(crate) fn board_box(b: &Object) -> Box4 {
 pub(crate) fn is_node(o: &Object) -> bool {
     matches!(
         o.type_key,
-        types::GROUP | types::SHAPE | types::IMAGE | types::TEXT
+        types::GROUP | types::BONE | types::SHAPE | types::IMAGE | types::TEXT
     )
 }
 
