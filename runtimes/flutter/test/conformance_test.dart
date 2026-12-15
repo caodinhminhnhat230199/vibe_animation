@@ -68,8 +68,8 @@ void main() {
         ),
   ]..sort((a, b) => '${a.$1}${a.$2}'.compareTo('${b.$1}${b.$2}'));
 
-  test('has 60 cases and valid override keys', () {
-    expect(cases, hasLength(60));
+  test('has 64 cases and valid override keys', () {
+    expect(cases, hasLength(64));
     final dirs = {for (final c in cases) c.$1};
     for (final k in overrides().keys) {
       expect(dirs.contains(k), isTrue, reason: k);
@@ -137,6 +137,11 @@ void main() {
 
   test('a missing fillLinear fails the rig-skin tolerance', () async {
     final (_, ok) = await compareGolden('rig-skin', 't0500', withoutFillLinears);
+    expect(ok, isFalse);
+  });
+
+  test('a missing fillLinear fails the rig-ik tolerance', () async {
+    final (_, ok) = await compareGolden('rig-ik', 't0500', withoutFillLinears);
     expect(ok, isFalse);
   });
 }

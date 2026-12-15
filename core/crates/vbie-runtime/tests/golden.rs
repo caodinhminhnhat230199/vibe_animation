@@ -28,6 +28,7 @@ const FIXTURES: &[&str] = &[
     "masks",
     "text",
     "rig-skin",
+    "rig-ik",
 ];
 const TIMES: [f32; 4] = [0.0, 0.25, 0.5, 1.0];
 /// `(fixture, artboard, golden dir)` drawn besides each fixture's first artboard,

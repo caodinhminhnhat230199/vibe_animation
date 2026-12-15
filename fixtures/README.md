@@ -19,6 +19,7 @@ Both galleries (`examples/web-gallery`, `examples/flutter-gallery`) list every `
 | `loading-success.vbie.json`, `loading-success.vbie` | `LoadingSuccess` | 200 × 200 |
 | `masks.vbie.json` | `Masks` | 320 × 240 |
 | `paint.vbie.json` | `Paint` | 320 × 320 |
+| `rig-ik.vbie.json` | `Main` | 360 × 240 |
 | `rig-skin.vbie.json` | `Main` | 360 × 240 |
 | `shapes.vbie.json` | `Shapes` | 320 × 320 |
 | `text.vbie.json` | `Main` | 360 × 240 |
@@ -47,7 +48,7 @@ VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-draw --test contract   # contract only
 
 ## Image goldens
 
-`golden-img/<dir>/t{0000,0250,0500,1000}.png`: the reference renderer (`vbie-raster`, tiny-skia) replaying each `t####.bin` at the artboard size it was drawn for (15 dirs × 4 = 60 PNGs, all ≤ 400 × 400). `contract` has no image golden, and `s####` frames draw the same picture as their `t####` and are skipped. The Rust check is exact pixel equality. Written with (in `core/`):
+`golden-img/<dir>/t{0000,0250,0500,1000}.png`: the reference renderer (`vbie-raster`, tiny-skia) replaying each `t####.bin` at the artboard size it was drawn for (16 dirs × 4 = 64 PNGs, all ≤ 400 × 400). `contract` has no image golden, and `s####` frames draw the same picture as their `t####` and are skipped. The Rust check is exact pixel equality. Written with (in `core/`):
 
 ```bash
 VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-raster --test golden_img
@@ -97,3 +98,4 @@ Per-dir overrides live in `golden-img/overrides.json` as `{"<dir>": {"maxChannel
 - `loading-success`: maxBeyondPermille 7 (maxChannelDiff stays 8). Anti-aliased edge coverage only: Skia (@napi-rs/canvas, Flutter) and tiny-skia quantize edge coverage differently along the thick round-capped strokes (the trimmed spinner arc, the check); no pixel that is opaque in both images differs (largest edge difference 61 on the near-horizontal top and bottom of the arc). t0250 and t1000 exceed the default: 6.3 / 6.35 permille (Web), 6.225 / 6.35 permille (Flutter); t0000 1.45 / 1.475, t0500 0.7 / 0.7. A blank t0000 (only the short spinner arc, 435 inked pixels) scores 10.9 permille, well above 7, so a runtime that drops the stroke fails (`a_missing_stroke_fails_the_loading_success_tolerance`, Web and Flutter).
 - `text`: maxBeyondPermille 36 (maxChannelDiff stays 8). Anti-aliased edge coverage only: Skia (@napi-rs/canvas, Flutter) and tiny-skia quantize subpixel AA edge coverage differently across dense 14-28pt glyph cubic outlines and Vietnamese diacritics; no solid glyph interior differs. Worst frame ~31.7 permille (2737/86400 px on Web t0000); dropping fills fails (`a_missing_text_fill_fails_the_text_tolerance` / `a missing fill fails the text tolerance`).
 - `rig-skin`: maxBeyondPermille 7 (maxChannelDiff stays 8). Anti-aliased edge coverage only along the stroked cubic SkinnedLimb and HandBadge outlines; no interior pixel differs (worst frame t0250: 6.37 permille Web, 6.28 permille Flutter). Dropping the gradient fillLinear fails (`a_missing_skinned_fill_fails_the_rig_skin_tolerance` / `a missing fillLinear fails the rig-skin tolerance`).
+- `rig-ik`: maxBeyondPermille 6 (maxChannelDiff stays 8). Anti-aliased edge coverage only along the cubic GuidePath stroke and curved ArmSkin/FABRIK outlines; no interior pixel differs (worst frame t0500: 5.63 permille Web, 5.57 permille Flutter). Dropping the gradient fillLinear fails (`a_missing_ik_arm_fill_fails_the_rig_ik_tolerance` / `a missing fillLinear fails the rig-ik tolerance`).

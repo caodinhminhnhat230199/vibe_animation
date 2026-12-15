@@ -38,5 +38,10 @@
     "maxChannelDiff": 8,
     "maxBeyondPermille": 7,
     "reason": "Anti-aliased edge coverage only along the stroked cubic SkinnedLimb and HandBadge outlines; no interior pixel differs (worst frame t0250: 6.37 permille Web, 6.28 permille Flutter). Dropping the gradient fillLinear fails."
+  },
+  "rig-ik": {
+    "maxChannelDiff": 8,
+    "maxBeyondPermille": 6,
+    "reason": "Anti-aliased edge coverage only along the cubic GuidePath stroke and curved ArmSkin/FABRIK outlines; no interior pixel differs (worst frame t0500: 5.63 permille Web, 5.57 permille Flutter). Dropping the gradient fillLinear fails."
   }
 }
