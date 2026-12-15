@@ -40,6 +40,13 @@ fn read_and_check_tools_share_core_queries() {
             "get_rig",
             "render_frame",
             "render_strip",
+            "apply_commands",
+            "create_shape",
+            "set_property",
+            "add_keyframes",
+            "set_interpolation",
+            "create_state_machine",
+            "add_transition",
             "validate",
             "perf_report"
         ]
@@ -199,6 +206,17 @@ fn tool_arguments_are_bounded_before_cloning() {
             .code(),
         "badQuery"
     );
+    assert_eq!(
+        call_tool(
+            &mut editor,
+            "apply_commands",
+            &json!({"commands":vec![json!({"op":"delete","id":1});1025]}),
+            &[]
+        )
+        .unwrap_err()
+        .code(),
+        "badQuery"
+    );
 }
 
 #[test]
@@ -218,4 +236,183 @@ fn validate_reports_an_invalid_draft_without_committing_it() {
     assert_eq!(report["issues"].as_array().unwrap().len(), 1);
     editor.rollback().unwrap();
     assert_eq!(data(&mut editor, "validate", json!({}), &[])["valid"], true);
+}
+
+#[test]
+fn edit_tools_use_atomic_command_batches_and_one_undo_step() {
+    let mut editor = Editor::new();
+    let created = data(
+        &mut editor,
+        "create_shape",
+        json!({
+            "parentId":1,"kind":"rect","rect":[10,20,80,40]
+        }),
+        &[],
+    );
+    assert_eq!(created, json!({"created":[2]}));
+    assert_eq!(data(&mut editor, "validate", json!({}), &[])["valid"], true);
+    assert_eq!(
+        data(
+            &mut editor,
+            "set_property",
+            json!({
+                "id":2,"key":"name","value":"Agent shape"
+            }),
+            &[]
+        ),
+        json!({"created":[]})
+    );
+    assert_eq!(
+        editor.query(&vbie_editor_core::Query::Tree).unwrap()["children"][0]["name"],
+        "Agent shape"
+    );
+    assert!(editor.undo().unwrap());
+    assert_eq!(
+        editor.query(&vbie_editor_core::Query::Tree).unwrap()["children"][0]["name"],
+        "Rectangle 1"
+    );
+
+    let before = editor.save_json();
+    let error = call_tool(
+        &mut editor,
+        "apply_commands",
+        &json!({"commands":[
+            {"op":"set","id":2,"key":"name","value":"temporary"},
+            {"op":"set","id":99,"key":"name","value":"invalid"}
+        ]}),
+        &[],
+    )
+    .unwrap_err();
+    assert_eq!(error.code(), "unknownId");
+    assert_eq!(editor.save_json(), before);
+    let nested = vec![json!({"op":"set","id":2,"key":"name","value":"x"}); 257];
+    let error = call_tool(
+        &mut editor,
+        "apply_commands",
+        &json!({"commands":[
+            {"op":"keyed","animationId":999,"time":0,"commands":nested}
+        ]}),
+        &[],
+    )
+    .unwrap_err();
+    assert_eq!(error.code(), "badCommand");
+}
+
+#[test]
+fn animation_and_state_machine_edit_tools_are_undoable() {
+    let mut editor = open("bounce");
+    assert_eq!(
+        data(
+            &mut editor,
+            "add_keyframes",
+            json!({
+                "animationId":6,"keyframes":[{"id":2,"key":"x","time":0.25,"value":80}]
+            }),
+            &[]
+        ),
+        json!({"created":[15]})
+    );
+    let props = data(&mut editor, "get_animation", json!({"id":6}), &[])["properties"].clone();
+    let key_id = props
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["key"] == "x")
+        .unwrap()["keyframes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|k| k["time"] == 0.25)
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    assert_eq!(
+        data(
+            &mut editor,
+            "set_interpolation",
+            json!({
+                "ids":[key_id],"interpolation":{"type":"hold"}
+            }),
+            &[]
+        ),
+        json!({"created":[]})
+    );
+    assert_eq!(
+        data(
+            &mut editor,
+            "create_state_machine",
+            json!({"name":"Agent Machine"}),
+            &[]
+        )["created"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        data(&mut editor, "get_state_machines", json!({}), &[])[0]["name"],
+        "Agent Machine"
+    );
+    assert!(editor.undo().unwrap());
+    assert!(
+        data(&mut editor, "get_state_machines", json!({}), &[])
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn transition_tool_uses_existing_states_and_draft_commits_once() {
+    let mut editor = Editor::new();
+    editor.begin().unwrap();
+    data(
+        &mut editor,
+        "create_state_machine",
+        json!({"name":"Flow"}),
+        &[],
+    );
+    data(
+        &mut editor,
+        "apply_commands",
+        json!({"commands":[
+            {"op":"addAnimation","name":"Idle","duration":1}
+        ]}),
+        &[],
+    );
+    let animation_id =
+        data(&mut editor, "get_document_summary", json!({}), &[])["animations"][0]["id"]
+            .as_u64()
+            .unwrap();
+    let machine = data(&mut editor, "get_state_machines", json!({}), &[])[0].clone();
+    let layer_id = machine["layers"][0]["id"].as_u64().unwrap();
+    let entry_id = machine["layers"][0]["states"][0]["id"].as_u64().unwrap();
+    let state = data(&mut editor, "apply_commands", json!({"commands":[
+        {"op":"addState","layerId":layer_id,"kind":"animation","x":300,"y":80,"animationId":animation_id}
+    ]}), &[])["created"][0].as_u64().unwrap();
+    let transition = data(
+        &mut editor,
+        "add_transition",
+        json!({
+            "fromId":entry_id,"toId":state,"duration":0.2
+        }),
+        &[],
+    );
+    assert_eq!(transition["created"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        data(&mut editor, "get_state_machines", json!({}), &[])[0]["layers"][0]["transitions"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    editor.commit().unwrap();
+    assert!(editor.undo().unwrap());
+    assert!(
+        data(&mut editor, "get_state_machines", json!({}), &[])
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    assert!(!editor.undo().unwrap());
 }

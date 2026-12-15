@@ -1,5 +1,6 @@
 //! Shared agent tool execution. Each operation delegates to the validated Editor API.
 
+mod edit;
 mod schema;
 
 use serde::Deserialize;
@@ -14,6 +15,7 @@ pub use schema::tool_definitions;
 /// Limits the memory that parsing a tool argument can duplicate. Hosts also cap raw request bytes.
 pub const MAX_TOOL_ARG_BYTES: usize = 1024 * 1024;
 const MAX_TOOL_ARG_DEPTH: usize = 64;
+const MAX_TOOL_ARRAY_ITEMS: usize = 1024;
 
 /// A tool returns structured JSON or PNG bytes; hosts choose their own wire encoding.
 #[derive(Debug, PartialEq)]
@@ -40,6 +42,9 @@ fn bounded(value: &Json, depth: usize, remaining: &mut usize) -> Result<(), Edit
         .ok_or_else(|| EditError::BadQuery("tool arguments exceed 1 MiB".into()))?;
     match value {
         Json::Array(items) => {
+            if items.len() > MAX_TOOL_ARRAY_ITEMS {
+                return Err(EditError::BadQuery("tool array exceeds 1024 items".into()));
+            }
             for item in items {
                 bounded(item, depth + 1, remaining)?;
             }
@@ -172,6 +177,13 @@ pub fn call_tool(
                 )
                 .map(ToolResult::Png)
         }
+        "apply_commands"
+        | "create_shape"
+        | "set_property"
+        | "add_keyframes"
+        | "set_interpolation"
+        | "create_state_machine"
+        | "add_transition" => edit::call(editor, name, value),
         "validate" => query(editor, "validate", value),
         "perf_report" => query(editor, "perfReport", value),
         _ => Err(EditError::BadQuery(format!("unknown tool {name}"))),

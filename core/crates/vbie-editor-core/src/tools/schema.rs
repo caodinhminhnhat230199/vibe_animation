@@ -13,6 +13,7 @@ pub fn tool_definitions() -> Json {
     let empty = json!({});
     let id = json!({"type":"integer", "minimum":0, "maximum":u32::MAX});
     let pose = json!({"animation":id, "time":{"type":"number"}});
+    let key = json!({"oneOf":[{"type":"string"},{"type":"integer","minimum":0,"maximum":65535}]});
     Json::Array(vec![
         def(
             "get_document_summary",
@@ -73,6 +74,54 @@ pub fn tool_definitions() -> Json {
                 "height":{"type":"integer","minimum":1,"maximum":8192}
             }),
             &["count", "width", "height"],
+        ),
+        def(
+            "apply_commands",
+            "Apply up to 256 validated editor commands atomically",
+            json!({"commands":{"type":"array","maxItems":256,"items":crate::command_schema()}}),
+            &["commands"],
+        ),
+        def(
+            "create_shape",
+            "Create a rectangle, ellipse, polygon or star shape",
+            json!({"parentId":id,"kind":{"enum":["rect","ellipse","polygon","star"]},
+                "rect":{"type":"array","items":{"type":"number"},"minItems":4,"maxItems":4},
+                "index":{"type":"integer","minimum":0}}),
+            &["parentId", "kind", "rect"],
+        ),
+        def(
+            "set_property",
+            "Set one validated object property",
+            json!({"id":id,"key":key,"value":{}}),
+            &["id", "key", "value"],
+        ),
+        def(
+            "add_keyframes",
+            "Set up to 256 animation keyframes as one batch",
+            json!({"animationId":id,"keyframes":{"type":"array","maxItems":256,"items":{
+                "type":"object","properties":{"id":id,"key":key,"time":{"type":"number"},"value":{}},
+                "required":["id","key","time","value"],"additionalProperties":false}}}),
+            &["animationId", "keyframes"],
+        ),
+        def(
+            "set_interpolation",
+            "Set easing on up to 256 keyframes",
+            json!({"ids":{"type":"array","maxItems":256,"items":id},
+                "interpolation":{"type":"object","properties":{"type":{"enum":["linear","hold","cubic","elastic","spring"]}},"required":["type"]}}),
+            &["ids", "interpolation"],
+        ),
+        def(
+            "create_state_machine",
+            "Create a state machine with a default layer and states",
+            json!({"name":{"type":"string"}}),
+            &[],
+        ),
+        def(
+            "add_transition",
+            "Create a transition between states in one layer; add conditions with apply_commands",
+            json!({"fromId":id,"toId":id,"duration":{"type":"number"},
+                "exitTime":{"type":"number"},"interruptible":{"type":"boolean"}}),
+            &["fromId", "toId"],
         ),
         def(
             "validate",
