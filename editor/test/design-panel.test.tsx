@@ -33,6 +33,7 @@ function setup(
     fonts: () => [],
     text: () => { throw new Error('unexpected text query'); },
     rig: () => ({ bones: [], skins: [], constraints: [] }),
+    tree: () => null,
     apply, begin: vi.fn(), commit: vi.fn(), rollback: vi.fn(),
   };
   const finish = vi.fn();

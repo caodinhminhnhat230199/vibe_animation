@@ -6,13 +6,14 @@ import { designFields, positionMatrix, rotationMatrix } from './design';
 import { LiveEdit, type Phase } from '../core/live';
 import { NumberField, type Relative } from './NumberField';
 import { EffectsSection } from './EffectsSection';
+import { ConstraintsSection } from './ConstraintsSection';
 import { liveChange, PaintSection } from './PaintSection';
 import { RigSection } from './RigSection';
 import { TextSection } from './TextSection';
 import type { KeyContext } from './keys';
 import { diamond, Keyed, type Keying } from './KeyToggle';
 
-export type DesignCore = Pick<EditorCore, 'bounds' | 'props' | 'shape' | 'fonts' | 'text' | 'rig' | 'apply' | 'begin' | 'commit' | 'rollback'>;
+export type DesignCore = Pick<EditorCore, 'bounds' | 'props' | 'shape' | 'fonts' | 'text' | 'rig' | 'tree' | 'apply' | 'begin' | 'commit' | 'rollback'>;
 
 const BLEND_MODES = [
   'normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten',
@@ -48,19 +49,20 @@ export function DesignPanel({ core, selection, revision, edit, keys = null, onEr
     const props = core.props(ids);
     const isText = ids.length === 1 && 'align' in props;
     const isBone = ids.length === 1 && 'boneLength' in props;
+    const isSingleNode = ids.length === 1 && 'x' in props && 'opacity' in props;
     // Paint and corner radius need exactly one Shape (Text owns `blendMode`; Bone owns `boneLength`).
     const shape = ids.length === 1 && 'blendMode' in props && !isText && !isBone ? core.shape(ids[0]) : null;
     const text = isText ? core.text(ids[0]) : null;
     const pointsPaths = shape?.geometry.filter((g) => g.type === 'PointsPath').map((g) => g.id) ?? [];
-    const rig = isBone || pointsPaths.length > 0 ? core.rig() : null;
+    const rig = isSingleNode || pointsPaths.length > 0 ? core.rig() : null;
     const bone = isBone && rig ? rig.bones.find((b) => b.id === ids[0]) ?? null : null;
     const radius = radiusTarget(shape);
     const radiusValue = radius === null ? null : num(core.props([radius]).cornerRadius);
-    return { fields: designFields(core.bounds(ids)), props, radius, radiusValue, shape, text, rig, bone, pointsPaths };
+    return { fields: designFields(core.bounds(ids)), props, radius, radiusValue, shape, text, rig, bone, isBone, isSingleNode, pointsPaths };
   }, [core, ids, revision]); // revision: re-query on every document change
   if (!view) return null;
 
-  const { fields, props, radius, radiusValue, shape, text, rig, bone, pointsPaths } = view;
+  const { fields, props, radius, radiusValue, shape, text, rig, bone, isBone, isSingleNode, pointsPaths } = view;
   const opacity = num(props.opacity);
   const set = (targets: number[], key: string, value: JsonValue): Command[] => targets.map((id) => ({ op: 'set', id, key, value }));
   const panelChange = liveChange(edit, live);
@@ -183,6 +185,9 @@ export function DesignPanel({ core, selection, revision, edit, keys = null, onEr
       {shape && <PaintSection live={live} edit={edit} info={shape} shapeId={ids[0]} keying={k} />}
       {shape && <EffectsSection live={live} edit={edit} info={shape} keying={k} />}
       {rig && <RigSection live={live} edit={edit} core={core} rig={rig} bone={bone} pointsPaths={pointsPaths} keying={k} />}
+      {isSingleNode && rig && (
+        <ConstraintsSection live={live} edit={edit} core={core} nodeId={ids[0]} isBone={isBone} rig={rig} keying={k} onError={onError} />
+      )}
       {text && <TextSection live={live} edit={edit} core={core} info={text} keying={k} onError={onError} />}
     </div>
   );

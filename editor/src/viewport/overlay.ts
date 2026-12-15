@@ -1,4 +1,4 @@
-import type { BoneInfo, Pt2, Rect } from '../core/types';
+import type { BoneInfo, ConstraintInfo, Pt2, Rect } from '../core/types';
 import type { Camera } from '../store/ui';
 import { handlePoints, type Box } from '../tools/handles';
 import type { Guide } from '../tools/snap';
@@ -164,4 +164,39 @@ export function drawBones(
   for (const b of bones) {
     drawBoneShape(ctx, toScreen(camera, b.start), toScreen(camera, b.tip), sel.has(b.id));
   }
+}
+
+/** Dashed target links rendered for constraints whose constrained node or target is selected. */
+export function drawConstraints(
+  ctx: CanvasRenderingContext2D,
+  constraints: readonly ConstraintInfo[],
+  selection: readonly number[],
+  camera: Camera,
+): void {
+  if (constraints.length === 0 || selection.length === 0) return;
+  const sel = new Set(selection);
+  const active = constraints.filter((c) => sel.has(c.parentId) || sel.has(c.targetId));
+  if (active.length === 0) return;
+  ctx.save();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = ACCENT;
+  for (const c of active) {
+    const [px, py] = toScreen(camera, c.parentPos);
+    const [tx, ty] = toScreen(camera, c.targetPos);
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    ctx.lineTo(tx, ty);
+    ctx.stroke();
+
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(tx, ty, 4, 0, 2 * Math.PI);
+    ctx.moveTo(tx - 6, ty);
+    ctx.lineTo(tx + 6, ty);
+    ctx.moveTo(tx, ty - 6);
+    ctx.lineTo(tx, ty + 6);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
