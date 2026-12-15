@@ -24,7 +24,6 @@ function updatedWeights(
   if (clamped > 0) map.set(boneId, clamped);
   else map.delete(boneId);
   return [...map.entries()]
-    .slice(0, 4)
     .map(([id, weight]) => ({ boneId: id, weight }));
 }
 
@@ -34,7 +33,7 @@ export function RigSection({
   core,
   rig,
   bone,
-  pointsPathId,
+  pointsPaths,
   keying,
 }: {
   live: LiveEdit;
@@ -42,19 +41,22 @@ export function RigSection({
   core: RigCore;
   rig: RigInfo;
   bone: BoneInfo | null;
-  pointsPathId: number | null;
+  pointsPaths: number[];
   keying: Keying | null;
 }) {
   const panelChange = liveChange(edit, live);
   const change = (build: (v: number) => Command[]) => (v: number, phase: Phase) =>
     panelChange(() => build(v), phase);
   const cancel = () => live.cancel();
+  const [selectedPath, setSelectedPath] = useState<number | null>(null);
+  const pointsPathId = selectedPath !== null && pointsPaths.includes(selectedPath)
+    ? selectedPath : pointsPaths[0] ?? null;
 
   const skin: SkinInfo | null = pointsPathId === null
     ? null
     : rig.skins.find((s) => s.pathId === pointsPathId) ?? null;
 
-  const defaultPicked = skin ? skin.boneIds : rig.bones.map((b) => b.id);
+  const defaultPicked = skin ? skin.boneIds : rig.bones.slice(0, 64).map((b) => b.id);
   const syncKey = `${pointsPathId}:${skin ? `${skin.id}:${skin.boneIds.join(',')}` : 'none'}:${rig.bones.map((b) => b.id).join(',')}`;
   const [pickedState, setPickedState] = useState<{ key: string; ids: number[] }>({
     key: syncKey,
@@ -85,12 +87,13 @@ export function RigSection({
 
   const boneById = new Map(rig.bones.map((b) => [b.id, b]));
   const toggleBone = (id: number) => {
+    if (!picked.includes(id) && picked.length >= 64) return;
     const next = picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id];
     setPickedState({ key: syncKey, ids: next });
   };
   const onBind = () => {
     if (picked.length === 0) return;
-    edit(() => core.apply([{ op: 'bindSkin', pathId: pointsPathId, boneIds: picked.slice(0, 64) }]));
+    edit(() => core.apply([{ op: 'bindSkin', pathId: pointsPathId, boneIds: picked }]));
   };
   const onUnbind = () => {
     if (!skin) return;
@@ -103,6 +106,17 @@ export function RigSection({
 
   return (
     <section className="paint rig-section">
+      {pointsPaths.length > 1 && (
+        <label className="field">
+          <span>Path</span>
+          <select aria-label="Skin path" value={pointsPathId ?? ''} onChange={(e) => {
+            setSelectedPath(Number(e.currentTarget.value));
+            e.currentTarget.blur();
+          }}>
+            {pointsPaths.map((id, index) => <option key={id} value={id}>Path {index + 1}</option>)}
+          </select>
+        </label>
+      )}
       <header>
         <span>Skin</span>
         <span className="rig-actions">
@@ -123,6 +137,7 @@ export function RigSection({
               <input
                 type="checkbox"
                 checked={picked.includes(b.id)}
+                disabled={!picked.includes(b.id) && picked.length >= 64}
                 onChange={() => toggleBone(b.id)}
               />
               <span>{boneLabel(b)}</span>
@@ -130,6 +145,7 @@ export function RigSection({
           ))}
         </div>
       )}
+      {rig.bones.length > 64 && <span>Maximum 64 bones per skin</span>}
       {skin && skin.vertices.length > 0 && (
         <div className="rig-weights">
           {skin.vertices.map((v, vi) => (
@@ -146,6 +162,7 @@ export function RigSection({
                       label={bName}
                       ariaLabel={`Vertex ${vi + 1} ${bName}`}
                       value={weight}
+                      disabled={weight === 0 && v.weights.length >= 4}
                       step={0.05}
                       min={0}
                       onCancel={cancel}
@@ -162,6 +179,7 @@ export function RigSection({
               </div>
             </div>
           ))}
+          <span>Maximum 4 weights per vertex</span>
         </div>
       )}
     </section>

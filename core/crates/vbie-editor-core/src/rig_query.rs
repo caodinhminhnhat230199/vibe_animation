@@ -88,6 +88,7 @@ pub(crate) fn rig(doc: &EditDocument, nodes: &[NodeView], inst: Option<&Instance
                 "name": value_json(b, props::NAME),
                 "boneLength": len,
                 "rotation": rot,
+                "world": world.0,
                 "start": [start[0] as f32, start[1] as f32],
                 "tip": [tip[0] as f32, tip[1] as f32],
             })

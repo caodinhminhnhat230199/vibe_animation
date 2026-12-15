@@ -5,6 +5,7 @@ import type { Camera, UiState } from '../store/ui';
 import { toArtboard, toScreen } from '../viewport/camera';
 import { drawBoneShape, drawGuides } from '../viewport/overlay';
 import { snapPoint, type Guide } from './snap';
+import { invert, mapPoint } from './handles';
 import { DRAG, tolerance, type KeyIn, type PointerIn, type Tool } from './tool';
 
 type BoneToolCore = Pick<EditorCore, 'apply' | 'artboard' | 'rig' | 'snapTargets'>;
@@ -29,15 +30,6 @@ function snapAngle(from: Pt2, to: Pt2, shift: boolean): Pt2 {
   if (len === 0) return to;
   const snapped = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
   return [from[0] + Math.cos(snapped) * len, from[1] + Math.sin(snapped) * len];
-}
-
-function parentFrame(parent: BoneInfo): { origin: Pt2; angle: number; scale: number } {
-  const dx = parent.tip[0] - parent.start[0];
-  const dy = parent.tip[1] - parent.start[1];
-  const dist = Math.hypot(dx, dy);
-  const scale = parent.boneLength > 0 && dist > 0 ? dist / parent.boneLength : 1;
-  const angle = dist > 0 ? Math.atan2(dy, dx) : parent.rotation;
-  return { origin: parent.start, angle, scale };
 }
 
 /** Bone (`B`): click drops a 50-unit bone, drag sets boneLength & rotation, Esc returns to Select. */
@@ -97,30 +89,26 @@ export class BoneTool implements Tool {
     if (!g) return;
     const rawEnd = g.started ? this.#snap(toArtboard(this.#ui.get().camera, [p.x, p.y]), g.targets, p) : g.from;
     const end = g.started ? snapAngle(g.from, rawEnd, p.shift) : g.from;
-    const dx = end[0] - g.from[0];
-    const dy = end[1] - g.from[1];
-    const worldLen = Math.hypot(dx, dy);
-
-    let x = g.from[0];
-    let y = g.from[1];
+    let localFrom = g.from;
+    let localEnd = end;
+    if (g.parentBone) {
+      const inverse = invert(g.parentBone.world);
+      if (!inverse) {
+        this.#ui.set({ status: 'Cannot create a bone under a singular parent transform' });
+        return;
+      }
+      localFrom = mapPoint(inverse, g.from);
+      localEnd = mapPoint(inverse, end);
+    }
+    const x = localFrom[0];
+    const y = localFrom[1];
     let boneLength = DEFAULT_BONE_LENGTH;
     let rotation = 0;
-
-    if (g.parentBone) {
-      const f = parentFrame(g.parentBone);
-      const rx = g.from[0] - f.origin[0];
-      const ry = g.from[1] - f.origin[1];
-      const cos = Math.cos(f.angle);
-      const sin = Math.sin(f.angle);
-      x = (rx * cos + ry * sin) / f.scale;
-      y = (-rx * sin + ry * cos) / f.scale;
-      if (g.started && worldLen >= 1) {
-        boneLength = worldLen / f.scale;
-        rotation = Math.atan2(dy, dx) - f.angle;
-      }
-    } else if (g.started && worldLen >= 1) {
-      boneLength = worldLen;
-      rotation = Math.atan2(dy, dx);
+    if (g.started) {
+      const dx = localEnd[0] - x;
+      const dy = localEnd[1] - y;
+      boneLength = Math.max(0.01, Math.hypot(dx, dy));
+      if (dx !== 0 || dy !== 0) rotation = Math.atan2(dy, dx);
     }
 
     try {

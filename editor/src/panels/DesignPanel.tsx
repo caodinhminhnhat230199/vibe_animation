@@ -51,16 +51,16 @@ export function DesignPanel({ core, selection, revision, edit, keys = null, onEr
     // Paint and corner radius need exactly one Shape (Text owns `blendMode`; Bone owns `boneLength`).
     const shape = ids.length === 1 && 'blendMode' in props && !isText && !isBone ? core.shape(ids[0]) : null;
     const text = isText ? core.text(ids[0]) : null;
-    const pointsPath = shape?.geometry.find((g) => g.type === 'PointsPath') ?? null;
-    const rig = isBone || pointsPath ? core.rig() : null;
+    const pointsPaths = shape?.geometry.filter((g) => g.type === 'PointsPath').map((g) => g.id) ?? [];
+    const rig = isBone || pointsPaths.length > 0 ? core.rig() : null;
     const bone = isBone && rig ? rig.bones.find((b) => b.id === ids[0]) ?? null : null;
     const radius = radiusTarget(shape);
     const radiusValue = radius === null ? null : num(core.props([radius]).cornerRadius);
-    return { fields: designFields(core.bounds(ids)), props, radius, radiusValue, shape, text, rig, bone, pointsPathId: pointsPath?.id ?? null };
+    return { fields: designFields(core.bounds(ids)), props, radius, radiusValue, shape, text, rig, bone, pointsPaths };
   }, [core, ids, revision]); // revision: re-query on every document change
   if (!view) return null;
 
-  const { fields, props, radius, radiusValue, shape, text, rig, bone, pointsPathId } = view;
+  const { fields, props, radius, radiusValue, shape, text, rig, bone, pointsPaths } = view;
   const opacity = num(props.opacity);
   const set = (targets: number[], key: string, value: JsonValue): Command[] => targets.map((id) => ({ op: 'set', id, key, value }));
   const panelChange = liveChange(edit, live);
@@ -182,7 +182,7 @@ export function DesignPanel({ core, selection, revision, edit, keys = null, onEr
       )}
       {shape && <PaintSection live={live} edit={edit} info={shape} shapeId={ids[0]} keying={k} />}
       {shape && <EffectsSection live={live} edit={edit} info={shape} keying={k} />}
-      {rig && <RigSection live={live} edit={edit} core={core} rig={rig} bone={bone} pointsPathId={pointsPathId} keying={k} />}
+      {rig && <RigSection live={live} edit={edit} core={core} rig={rig} bone={bone} pointsPaths={pointsPaths} keying={k} />}
       {text && <TextSection live={live} edit={edit} core={core} info={text} keying={k} onError={onError} />}
     </div>
   );

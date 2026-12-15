@@ -128,7 +128,7 @@ export interface TextInfo {
 }
 export interface BoneInfo {
   id: number; parentId: number | null; name: string;
-  boneLength: number; rotation: number; start: Pt2; tip: Pt2;
+  boneLength: number; rotation: number; world: Matrix; start: Pt2; tip: Pt2;
 }
 export interface SkinWeightInfo { boneId: number; weight: number }
 export interface SkinVertexInfo { id: number; weights: SkinWeightInfo[] }

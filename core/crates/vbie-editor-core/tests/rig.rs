@@ -45,6 +45,10 @@ fn add_bone_tree_bounds_hit_test_and_transforms() {
     assert_eq!(rig["bones"].as_array().unwrap().len(), 2);
     assert_eq!(rig["bones"][0]["start"], json!([100.0, 150.0]));
     assert_eq!(rig["bones"][0]["tip"], json!([150.0, 150.0]));
+    assert_eq!(
+        rig["bones"][0]["world"],
+        json!([1.0, 0.0, 0.0, 1.0, 100.0, 150.0])
+    );
     assert_eq!(rig["bones"][1]["start"], json!([150.0, 150.0]));
     assert_eq!(rig["bones"][1]["tip"], json!([190.0, 150.0]));
 

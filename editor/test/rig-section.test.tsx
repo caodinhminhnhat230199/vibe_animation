@@ -108,4 +108,41 @@ describe.skipIf(!built && !process.env.CI)('RigSection inside DesignPanel', () =
     expect(core.rig().skins).toHaveLength(0);
     expect(screen.queryByRole('button', { name: 'Unbind' })).toBeNull();
   });
+
+  it('selects_each_points_path_in_a_shape_for_binding', () => {
+    const board = core.artboard()!.id;
+    core.apply([{ op: 'addBone', parentId: board, x: 0, y: 0 }]);
+    const [shapeId] = core.apply([{ op: 'addPath', parentId: board, vertices: [{ x: 0, y: 0 }, { x: 10, y: 0 }] }]);
+    core.apply([{ op: 'create', object: { type: 'PointsPath', parentId: shapeId, children: [
+      { type: 'Vertex', props: { x: 0, y: 10 } }, { type: 'Vertex', props: { x: 10, y: 10 } },
+    ] } }]);
+    const paths = core.shape(shapeId).geometry.filter((g) => g.type === 'PointsPath');
+    expect(paths).toHaveLength(2);
+    const ui = createStore<UiState>({ ...initialUi, selection: [shapeId] });
+    const edit = makeEdit(ui, () => {}, () => core.animations());
+    const view = render(<DesignPanel core={core} selection={[shapeId]} revision={core.revision} edit={edit} />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Skin path' }), { target: { value: String(paths[1].id) } });
+    fireEvent.click(screen.getByRole('button', { name: 'Bind' }));
+    view.rerender(<DesignPanel core={core} selection={[shapeId]} revision={core.revision} edit={edit} />);
+    expect(core.rig().skins.map((s) => s.pathId)).toEqual([paths[1].id]);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Skin path' }), { target: { value: String(paths[0].id) } });
+    fireEvent.click(screen.getByRole('button', { name: 'Bind' }));
+    expect(core.rig().skins.map((s) => s.pathId)).toEqual([paths[1].id, paths[0].id]);
+  });
+
+  it('disables_an_unassigned_fifth_weight_when_four_are_active', () => {
+    const board = core.artboard()!.id;
+    const bones = Array.from({ length: 5 }, (_, n) =>
+      core.apply([{ op: 'addBone', parentId: board, x: n * 20, y: 0 }])[0]);
+    const [shapeId] = core.apply([{ op: 'addPath', parentId: board, vertices: [{ x: 0, y: 0 }, { x: 10, y: 0 }] }]);
+    const pathId = core.shape(shapeId).geometry.find((g) => g.type === 'PointsPath')!.id;
+    core.apply([{ op: 'bindSkin', pathId, boneIds: bones }]);
+    const vertexId = core.rig().skins[0].vertices[0].id;
+    core.apply([{ op: 'setVertexWeights', vertexId, weights: bones.slice(0, 4).map((boneId) => ({ boneId, weight: 0.25 })) }]);
+    const ui = createStore<UiState>({ ...initialUi, selection: [shapeId] });
+    const edit = makeEdit(ui, () => {}, () => core.animations());
+    render(<DesignPanel core={core} selection={[shapeId]} revision={core.revision} edit={edit} />);
+    expect((screen.getByRole('textbox', { name: 'Vertex 1 Bone 5' }) as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByRole('textbox', { name: 'Vertex 1 Bone 4' }) as HTMLInputElement).disabled).toBe(false);
+  });
 });

@@ -99,4 +99,30 @@ describe.skipIf(!built && !process.env.CI)('BoneTool & bone overlay', () => {
     tool.up(pt(60, 10));
     expect(core.rig().bones).toHaveLength(0);
   });
+
+  it('chains_under_mirrored_nonuniform_parent_using_its_full_world_matrix', () => {
+    const ui = createStore<UiState>({ ...initialUi, tool: 'bone' });
+    const tool = new BoneTool(core, ui);
+    const [parent] = core.apply([{ op: 'addBone', parentId: core.artboard()!.id, x: 100, y: 100, boneLength: 50 }]);
+    core.apply([{ op: 'set', id: parent, key: 'scaleX', value: 2 }, { op: 'set', id: parent, key: 'scaleY', value: -1 }]);
+    ui.set({ selection: [parent] });
+    tool.down(pt(140, 90, { mod: true }));
+    tool.move(pt(140, 70, { mod: true }));
+    tool.up(pt(140, 70, { mod: true }));
+    const child = core.rig().bones[1];
+    expect(child.parentId).toBe(parent);
+    expect(child.start[0]).toBeCloseTo(140, 3);
+    expect(child.start[1]).toBeCloseTo(90, 3);
+    expect(child.tip[0]).toBeCloseTo(140, 3);
+    expect(child.tip[1]).toBeCloseTo(70, 3);
+  });
+
+  it('uses_the_dragged_length_at_high_zoom', () => {
+    const ui = createStore<UiState>({ ...initialUi, tool: 'bone', camera: { ...initialUi.camera, zoom: 10 } });
+    const tool = new BoneTool(core, ui);
+    tool.down(pt(100, 100, { mod: true }));
+    tool.move(pt(105, 100, { mod: true }));
+    tool.up(pt(105, 100, { mod: true }));
+    expect(core.rig().bones[0].boneLength).toBeCloseTo(0.5, 3);
+  });
 });

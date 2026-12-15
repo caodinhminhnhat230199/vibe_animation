@@ -14,9 +14,9 @@ interface Scrub { pointer: number; x0: number; start: number; mixed: boolean; la
  * (`step` per px, ×10 with ⇧) as previews, committed on release; pointer-cancel, a lost button, window blur or Esc
  * calls `onCancel`. A value equal to the current one is not committed (no no-op undo step).
  */
-export function NumberField({ label, ariaLabel, value, onChange, onCancel, step = 1, min = -Infinity, max = Infinity, suffix = '' }: {
+export function NumberField({ label, ariaLabel, value, onChange, onCancel, step = 1, min = -Infinity, max = Infinity, suffix = '', disabled = false }: {
   label: string; ariaLabel?: string; value: number | null; onChange: OnChange; onCancel(): void;
-  step?: number; min?: number; max?: number; suffix?: string;
+  step?: number; min?: number; max?: number; suffix?: string; disabled?: boolean;
 }) {
   const [draft, setDraft] = useState<string | null>(null); // null: show the value
   const reverted = useRef(false);
@@ -58,7 +58,7 @@ export function NumberField({ label, ariaLabel, value, onChange, onCancel, step 
   };
 
   const down = (e: PointerEvent<HTMLSpanElement>) => {
-    if (e.button !== 0 || scrub.current) return;
+    if (disabled || e.button !== 0 || scrub.current) return;
     e.preventDefault(); // no text selection, the input keeps or loses focus as before
     const el = e.currentTarget;
     el.setPointerCapture?.(e.pointerId);
@@ -109,6 +109,7 @@ export function NumberField({ label, ariaLabel, value, onChange, onCancel, step 
         {label}
       </span>
       <input
+        disabled={disabled}
         aria-label={ariaLabel ?? label}
         placeholder={value === null ? 'Mixed' : undefined}
         value={draft ?? (value === null ? '' : fmt(value) + suffix)}
