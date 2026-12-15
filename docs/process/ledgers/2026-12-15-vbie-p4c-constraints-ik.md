@@ -3,7 +3,7 @@
 Branch `feat/p4-text-rig` (continuing after P4b `fd1bbd4`, merged locally `--ff-only` into `main` at close-out). Local commits only. Progress pages: `docs/progress/2026-12-15-p4-progress.html`, `docs/progress/2026-12-15-p4-results.html`.
 
 ## Rulings
-- P4a and P4b rulings carry forward; extend `rig` `[600, 699]` with non-skippable `since: "1.4"` constraint types `604..=609` and props `609..=621` (globally unique names; `constraintTargetId` uses `302 objectId` rather than skippable `400 targetId`).
+- P4a and P4b rulings carry forward; extend `rig` `[600, 699]` with non-skippable `since: "1.4"` constraint types `604..=609` (`IKConstraint` under `Bone`; spatial/FollowPath under scene nodes), props `609..=621` (`constraintTargetId` `609` separate from skippable `400 targetId`), and widened `302 objectId` targets (`KeyedProperty`).
 - Constraints evaluate in Kahn topological order (`Reverse(file_index)` tie-breaking among ready nodes, deterministic file-order fallback on cycles) after base animation & before LBS skinning and path/text emission (`has_constraints` two-phase `Instance` / `PathCache`), capped at `MAX_CONSTRAINTS = 256` and `MAX_IK_CHAIN = 16`.
 - `vbie-editor-core` validates every invariant the runtime relies on — including re-running IK target chain-exclusion when `Command::Set` or `Command::Unset` alters `chainCount` — so the editor never permits states the runtime silently disables.
 - `ConstraintsSection` renders full-width via `.paint` inside `DesignPanel` using existing `:root` theme variables (`--bg-canvas`, `--bg-hover`, `--text-dim`), and `Viewport` tracks `rigDirty` so Preview exit refreshes bone/constraint overlays even when `core.revision` does not increment.
