@@ -57,12 +57,12 @@ pub(crate) fn expand(
 }
 
 /// `ids` without duplicates and ids under another listed id, in the given order. Every id
-/// must be a Group, Shape or Image.
+/// must be a Group, Shape, Image or Text.
 pub(crate) fn roots(doc: &EditDocument, ids: &[u32]) -> Result<Vec<u32>, EditError> {
     for &id in ids {
         if !matches!(
             existing(doc, id)?.type_key,
-            types::GROUP | types::SHAPE | types::IMAGE
+            types::GROUP | types::SHAPE | types::IMAGE | types::TEXT
         ) {
             return Err(EditError::NotTransformable(id));
         }

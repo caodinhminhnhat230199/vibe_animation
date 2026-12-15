@@ -42,6 +42,12 @@ pub(crate) fn summary(doc: &EditDocument) -> Json {
     if !assets.is_empty() {
         out["assets"] = Json::Array(assets);
     }
+    let fonts: Vec<Json> = of_type(types::FONT_ASSET)
+        .map(|f| inline(f).into())
+        .collect();
+    if !fonts.is_empty() {
+        out["fonts"] = Json::Array(fonts);
+    }
     out
 }
 

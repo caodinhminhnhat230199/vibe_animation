@@ -48,6 +48,8 @@ export type Command =
   | { op: 'transform'; ids: number[]; matrix: Matrix }
   | { op: 'addShape'; parentId: number; kind: ShapeKind; rect: Rect; index?: number }
   | { op: 'addPath'; parentId: number; vertices: VertexIn[]; closed?: boolean; index?: number }
+  | { op: 'addFont'; name?: string; bytes: string }
+  | { op: 'addText'; parentId: number; rect: Rect; text?: string; fontId?: number; fontSize?: number; color?: string; index?: number }
   | { op: 'place'; ids: number[]; parentId: number; index?: number }
   | { op: 'group'; ids: number[] }
   | { op: 'ungroup'; ids: number[] }
@@ -108,6 +110,17 @@ export interface ShapeInfo {
 export interface VertexInfo { id: number; x: number; y: number; inX: number; inY: number; outX: number; outY: number; cubic: boolean }
 export interface ImportReport { width: number; height: number; paths: number; skipped: Record<string, number> }
 export interface PathInfo { world: Matrix | null; paths: { id: number; closed: boolean; vertices: VertexInfo[] }[] }
+export interface FontInfo { id: number; name: string; byteLength: number }
+export type TextAlign = 'left' | 'center' | 'right';
+export type TextWrap = 'noWrap' | 'wrap';
+export type TextOverflow = 'visible' | 'clip';
+export interface TextRunInfo { id: number; name: string; text: string; fontId: number | null; fontSize: number; color: string }
+export interface TextInfo {
+  id: number; name: string; width: number; height: number;
+  align: TextAlign; wrap: TextWrap; overflow: TextOverflow;
+  lineHeight: number; letterSpacing: number; blendMode: string;
+  runs: TextRunInfo[];
+}
 export interface TreeNode { id: number; type: string; name: string; mask?: 'alpha' | 'luminance'; children: TreeNode[] }
 export interface ArtboardInfo { id: number; name: string; width: number; height: number }
 export interface PropInfo { value: JsonValue | null; mixed: boolean; animated: boolean }

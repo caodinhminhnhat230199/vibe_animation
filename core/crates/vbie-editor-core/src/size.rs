@@ -52,25 +52,35 @@ pub(crate) fn expand(
     // Case 1 needs the obb in the Shape's own space: a singular world falls back to an
     // artboard-space frame, so it takes case 2.
     let own = |id| nodes.iter().any(|n| n.id == id && n.world == m.frame);
-    let shape =
-        single.filter(|&id| doc.get(id).is_some_and(|o| o.type_key == types::SHAPE) && own(id));
-    let geometry = shape.map(|id| kids(doc, id, GEOMETRY));
-    if let (Some(id), Some([g])) = (shape, geometry.as_deref())
-        && PARAMETRIC.contains(&g.type_key)
-    {
-        // Geometry scales about the shape origin: corner 0 moves by W·((1−k)·corner).
+    let parametric = |id: u32| -> Option<(u32, &vbie_format::Object)> {
+        let obj = doc.get(id)?;
+        if obj.type_key == types::TEXT {
+            return Some((id, obj));
+        }
+        if obj.type_key == types::SHAPE {
+            let geom = kids(doc, id, GEOMETRY);
+            if let [g] = geom.as_slice()
+                && PARAMETRIC.contains(&g.type_key)
+            {
+                return Some((id, *g));
+            }
+        }
+        None
+    };
+    if let Some((node_id, target)) = single.filter(|&id| own(id)).and_then(parametric) {
+        // Geometry scales about the node origin: corner 0 moves by W·((1−k)·corner).
         let (ux, uy) = ((1.0 - kx) * x0, (1.0 - ky) * y0);
         let shift = [1.0, 0.0, 0.0, 1.0, a * ux + c * uy, b * ux + d * uy];
-        let mut cmds = vec![transform(vec![id], shift)];
+        let mut cmds = vec![transform(vec![node_id], shift)];
         for (key, k, name) in [(props::WIDTH, kx, "width"), (props::HEIGHT, ky, "height")] {
             if k != 1.0 {
-                let v = (f64::from(base(g, key)) * k) as f32;
+                let v = (f64::from(base(target, key)) * k) as f32;
                 if !v.is_finite() {
                     return Err(EditError::NonFinite { key: name });
                 }
-                let (id, key) = (g.id(), Key::Number(key));
+                let (tid, key) = (target.id(), Key::Number(key));
                 cmds.push(Command::Set {
-                    id,
+                    id: tid,
                     key,
                     value: json!(v),
                 });

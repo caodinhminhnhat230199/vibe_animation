@@ -115,6 +115,8 @@ pub(crate) fn resolve(doc: &EditDocument, cmd: &Command) -> Result<Resolved, Edi
         Command::Transform { .. }
         | Command::AddShape { .. }
         | Command::AddPath { .. }
+        | Command::AddFont { .. }
+        | Command::AddText { .. }
         | Command::Place { .. }
         | Command::Group { .. }
         | Command::Ungroup { .. }

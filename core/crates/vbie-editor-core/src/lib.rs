@@ -33,6 +33,7 @@ mod summary;
 mod svg;
 mod svg_bake;
 mod svg_paint;
+mod text;
 mod transform;
 mod value;
 

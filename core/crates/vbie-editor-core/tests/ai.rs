@@ -181,6 +181,8 @@ fn command_schema_covers_every_command() {
         "transform",
         "addShape",
         "addPath",
+        "addFont",
+        "addText",
         "place",
         "group",
         "ungroup",

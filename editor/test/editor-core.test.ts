@@ -248,4 +248,19 @@ describe.skipIf(!built && !process.env.CI)('EditorCore', () => {
     expect((err as EditorError).code).toBe('notPlaying');
     expect(core.playing).toBe(false);
   });
+
+  it('text_bridge_adds_font_and_text_and_draws', () => {
+    const roboto = readFileSync(new URL('../../fixtures/fonts/Roboto-Regular.ttf', import.meta.url));
+    const [fontId] = core.apply([{ op: 'addFont', name: 'Roboto', bytes: roboto.toString('base64') }]);
+    expect(core.fonts()).toEqual([{ id: fontId, name: 'Roboto', byteLength: roboto.byteLength }]);
+    const [textId] = core.apply([
+      { op: 'addText', parentId: 1, rect: [20, 30, 180, 50], text: 'Hello vbie', fontId },
+    ]);
+    const info = core.text(textId);
+    expect(info.width).toBe(180);
+    expect(info.height).toBe(50);
+    expect(info.runs[0].text).toBe('Hello vbie');
+    expect(core.bounds([textId])?.aabb).toEqual([20, 30, 180, 50]);
+    expect(core.drawList().length).toBeGreaterThan(0);
+  });
 });

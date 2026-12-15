@@ -64,6 +64,28 @@ pub enum Command {
         #[serde(default)]
         index: Option<usize>,
     },
+    /// Validates base64 OpenType/TrueType font bytes and creates a root FontAsset.
+    AddFont {
+        #[serde(default)]
+        name: Option<String>,
+        bytes: String,
+    },
+    /// Creates a Text node filling `rect` [x, y, width, height] (parent space) with one TextRun child.
+    AddText {
+        #[serde(rename = "parentId")]
+        parent_id: u32,
+        rect: [f32; 4],
+        #[serde(default)]
+        text: Option<String>,
+        #[serde(rename = "fontId", default)]
+        font_id: Option<u32>,
+        #[serde(rename = "fontSize", default)]
+        font_size: Option<f32>,
+        #[serde(default)]
+        color: Option<String>,
+        #[serde(default)]
+        index: Option<usize>,
+    },
     /// Moves the nodes under `parentId`, keeping where they appear on the artboard.
     // P2b Call 7; place.rs.
     Place {

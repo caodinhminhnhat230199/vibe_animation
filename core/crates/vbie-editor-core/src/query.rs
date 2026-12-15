@@ -79,6 +79,16 @@ pub enum Query {
     StateMachines,
     /// Every root Event in file order; see `sm_query.rs`.
     Events,
+    /// Every FontAsset in file order (`{id, name, byteLength}`).
+    Fonts,
+    /// A Text node's properties and TextRun children, posed when animated.
+    Text {
+        id: u32,
+        #[serde(default)]
+        animation: Option<u32>,
+        #[serde(default)]
+        time: f32,
+    },
     /// The document as compact JSON for an LLM (P2c Call 14); see `summary.rs`.
     Summary,
     /// The artboard rect, then the AABB of each top-level node not in or above `exclude`.
@@ -111,6 +121,9 @@ impl Query {
                 animation, time, ..
             }
             | Query::Path {
+                animation, time, ..
+            }
+            | Query::Text {
                 animation, time, ..
             }
             | Query::SnapTargets {
@@ -195,6 +208,12 @@ pub(crate) fn run(
         Query::Animations => crate::animations::animations(doc),
         Query::StateMachines => crate::sm_query::state_machines(doc),
         Query::Events => crate::sm_query::events(doc),
+        Query::Fonts => crate::text::fonts(doc),
+        Query::Text { id, .. } => {
+            let inst = preview.instance(d, pose).map(|i| &*i);
+            let posed = inst.filter(|_| animation.is_some());
+            crate::text::text(doc, *id, posed)?
+        }
         Query::Summary => crate::summary::summary(doc),
         Query::Copy { ids } => {
             let nodes = preview.instance(d, pose).map(|i| i.nodes());
@@ -215,7 +234,10 @@ pub(crate) fn board_box(b: &Object) -> Box4 {
 }
 
 pub(crate) fn is_node(o: &Object) -> bool {
-    matches!(o.type_key, types::GROUP | types::SHAPE | types::IMAGE)
+    matches!(
+        o.type_key,
+        types::GROUP | types::SHAPE | types::IMAGE | types::TEXT
+    )
 }
 
 fn name(o: &Object) -> &str {

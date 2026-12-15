@@ -2,8 +2,8 @@ import init, { command_schema, WasmEditor, type InitInput, type InitOutput } fro
 import {
   EditorError, type ErrorCode,
   type AnimationInfo, type ArtboardInfo, type Bounds, type Clip, type Command, type EditorBlock, type EventInfo,
-  type ImportReport, type LiveInput, type PathInfo, type PlayEvent, type PointerKind, type Pose, type PropInfo,
-  type Pt2, type Rect, type ShapeInfo, type StateMachineInfo, type TreeNode,
+  type FontInfo, type ImportReport, type LiveInput, type PathInfo, type PlayEvent, type PointerKind, type Pose, type PropInfo,
+  type Pt2, type Rect, type ShapeInfo, type StateMachineInfo, type TextInfo, type TreeNode,
 } from './types';
 
 let ready: Promise<InitOutput> | undefined;
@@ -157,6 +157,8 @@ export class EditorCore {
   animations(): AnimationInfo[] { return this.query({ query: 'animations' }); }
   stateMachines(): StateMachineInfo[] { return this.query({ query: 'stateMachines' }); }
   events(): EventInfo[] { return this.query({ query: 'events' }); }
+  fonts(): FontInfo[] { return this.query({ query: 'fonts' }); }
+  text(id: number, pose?: Pose): TextInfo { return this.query({ query: 'text', id, ...(pose ?? this.#pose) }); }
   /** Compact document JSON for an LLM. */
   summary(): Record<string, unknown> { return this.query({ query: 'summary' }); }
 
