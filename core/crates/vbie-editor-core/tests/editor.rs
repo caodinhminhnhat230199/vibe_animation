@@ -31,6 +31,22 @@ const CREATE_DELETE: &str =
     r#"[{"op":"create","object":{"type":"Shape","parentId":1}},{"op":"delete","id":2}]"#;
 
 #[test]
+fn clear_history_preserves_the_document_and_requires_a_closed_transaction() {
+    let mut editor = bounce();
+    editor.apply(&set_x(99)).unwrap();
+    editor.apply(&set_x(100)).unwrap();
+    assert_eq!(editor.undo(), Ok(true));
+    editor.begin().unwrap();
+    assert_eq!(editor.clear_history(), Err(EditError::TransactionOpen));
+    editor.rollback().unwrap();
+    let before = editor.document().clone();
+    editor.clear_history().unwrap();
+    assert_eq!(editor.document(), &before);
+    assert_eq!(editor.undo(), Ok(false));
+    assert_eq!(editor.redo(), Ok(false));
+}
+
+#[test]
 fn apply_outside_a_transaction_is_one_step() {
     let mut e = bounce();
     let before = e.document().clone();

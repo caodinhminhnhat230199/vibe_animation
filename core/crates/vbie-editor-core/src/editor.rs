@@ -254,6 +254,13 @@ impl Editor {
         Ok(())
     }
 
+    /// Drop undo and redo records for hosts that do not expose history.
+    pub fn clear_history(&mut self) -> Result<(), EditError> {
+        self.closed()?;
+        self.history = History::default();
+        Ok(())
+    }
+
     pub fn undo(&mut self) -> Result<bool, EditError> {
         self.closed()?;
         let done = self.history.undo(&mut self.doc);

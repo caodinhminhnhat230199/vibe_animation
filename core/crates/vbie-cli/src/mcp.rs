@@ -11,7 +11,7 @@ use vbie_editor_core::{
 };
 
 use crate::Failure;
-use files::Files;
+use files::{FileError, Files, bound_document};
 
 const LINE_BYTES: usize = 1024 * 1024;
 const RESULT_BYTES: usize = 8 * 1024 * 1024;
@@ -105,6 +105,41 @@ fn tool_json(value: &Value) -> Value {
 }
 
 impl Session<'_> {
+    fn invoke(&mut self, name: &str, args: &Value) -> Result<ToolResult, FileError> {
+        if matches!(
+            name,
+            "get_document_summary"
+                | "get_selection"
+                | "query_nodes"
+                | "get_animation"
+                | "get_state_machines"
+                | "get_rig"
+                | "validate"
+                | "perf_report"
+                | "render_frame"
+                | "render_strip"
+        ) {
+            return Ok(call_tool(&mut self.editor, name, args, &[])?);
+        }
+        self.editor.begin()?;
+        match call_tool(&mut self.editor, name, args, &[])
+            .map_err(FileError::from)
+            .and_then(|value| {
+                bound_document(&self.editor)?;
+                Ok(value)
+            }) {
+            Ok(value) => {
+                self.editor.commit()?;
+                self.editor.clear_history()?;
+                Ok(value)
+            }
+            Err(error) => {
+                self.editor.rollback()?;
+                Err(error)
+            }
+        }
+    }
+
     fn call(&mut self, id: &Value, params: &Value) -> Result<Value, Value> {
         let Some(name) = params["name"].as_str().filter(|s| s.len() <= 128) else {
             return Err(rpc_error(id, -32602, "Invalid tool name"));
@@ -132,7 +167,7 @@ impl Session<'_> {
                 true,
             ));
         }
-        Ok(match call_tool(&mut self.editor, name, args, &[]) {
+        Ok(match self.invoke(name, args) {
             Ok(ToolResult::Json(data)) => tool_json(&data),
             Ok(ToolResult::Png(bytes)) => {
                 json!({"content":[{"type":"image","mimeType":"image/png","data":base64(&bytes)}]})
@@ -149,8 +184,12 @@ impl Session<'_> {
         if msg["jsonrpc"] != "2.0" {
             return bad();
         }
+        let valid_params = msg.get("params").is_none_or(Value::is_object);
         let Some(id) = msg.get("id") else {
-            if method == "notifications/initialized" && self.state == State::Initializing {
+            if valid_params
+                && method == "notifications/initialized"
+                && self.state == State::Initializing
+            {
                 self.state = State::Ready;
             }
             return None;
@@ -159,7 +198,7 @@ impl Session<'_> {
             return bad();
         }
         let params = &msg["params"];
-        if msg.get("params").is_some_and(|p| !p.is_object()) {
+        if !valid_params {
             return Some(rpc_error(id, -32602, "Expected a params object"));
         }
         let result = match method {
@@ -170,7 +209,8 @@ impl Session<'_> {
                 };
                 self.state = State::Initializing;
                 json!({"protocolVersion":if version == "2024-11-05" { version } else { VERSION },
-                    "capabilities":{"tools":{}}, "serverInfo":{"name":"vbie","version":env!("CARGO_PKG_VERSION")}})
+                    "capabilities":{"tools":{}}, "serverInfo":{"name":"vbie","version":env!("CARGO_PKG_VERSION")},
+                    "instructions":"Use one request per line. Renders allow up to 1,048,576 pixels including strip dividers."})
             }
             "initialize" => return Some(rpc_error(id, -32600, "Unexpected initialize request")),
             _ if self.state != State::Ready => {
@@ -219,12 +259,15 @@ fn serve(
         {
             return Ok(());
         }
+        let complete = line.ends_with(b"\n");
         let len = line.strip_suffix(b"\n").unwrap_or(&line);
         let oversized = len.strip_suffix(b"\r").unwrap_or(len).len() > LINE_BYTES;
         let response = if oversized {
             Some(rpc_error(&Value::Null, -32600, "Request exceeds 1 MiB"))
-        } else {
+        } else if complete {
             session.dispatch(&line)
+        } else {
+            return Ok(());
         };
         if let Some(response) = response {
             serde_json::to_writer(&mut output, &response)?;

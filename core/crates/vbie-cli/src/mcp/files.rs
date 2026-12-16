@@ -4,7 +4,7 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 use vbie_editor_core::{EditError, Editor};
-use vbie_format::MAX_BYTES;
+use vbie_format::{MAX_BYTES, MAX_OBJECTS, Value as PropertyValue};
 
 use crate::Failure;
 
@@ -25,6 +25,23 @@ pub(super) enum FileError {
 pub(super) struct Files<'a> {
     input: Option<&'a str>,
     output: Option<&'a str>,
+}
+
+pub(super) fn bound_document(editor: &Editor) -> Result<(), FileError> {
+    let objects = &editor.document().objects;
+    if objects.len() > MAX_OBJECTS {
+        return Err(FileError::TooLarge);
+    }
+    let mut remaining = MAX_BYTES;
+    for property in objects.iter().flat_map(|object| &object.properties) {
+        let size = match &property.value {
+            PropertyValue::String(text) => text.len(),
+            PropertyValue::Bytes(bytes) => bytes.len(),
+            _ => 0,
+        };
+        remaining = remaining.checked_sub(size).ok_or(FileError::TooLarge)?;
+    }
+    Ok(())
 }
 
 impl<'a> Files<'a> {
@@ -70,7 +87,9 @@ impl<'a> Files<'a> {
         if bytes.len() > MAX_BYTES {
             return Err(FileError::TooLarge);
         }
-        Ok(Some(Editor::open(&bytes)?))
+        let editor = Editor::open(&bytes)?;
+        bound_document(&editor)?;
+        Ok(Some(editor))
     }
 
     pub fn has_tool(&self, name: &str) -> bool {
@@ -119,7 +138,14 @@ fn save(path: &Path, bytes: &[u8]) -> io::Result<()> {
         let mut temp_name = name.to_os_string();
         temp_name.push(format!(".{}.{}.tmp", std::process::id(), counter));
         let temp = path.with_file_name(temp_name);
-        let mut file = match OpenOptions::new().write(true).create_new(true).open(&temp) {
+        let mut options = OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = match options.open(&temp) {
             Ok(file) => file,
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
             Err(error) => return Err(error),

@@ -6,6 +6,10 @@ use std::process::{Command, Stdio};
 use serde_json::{Value, json};
 
 fn exchange(args: &[&str], lines: &[String]) -> Vec<Value> {
+    exchange_input(args, &(lines.join("\n") + "\n"))
+}
+
+fn exchange_input(args: &[&str], input: &str) -> Vec<Value> {
     let mut child = Command::new(env!("CARGO_BIN_EXE_vbie"))
         .arg("mcp")
         .args(args)
@@ -18,7 +22,7 @@ fn exchange(args: &[&str], lines: &[String]) -> Vec<Value> {
         .stdin
         .take()
         .unwrap()
-        .write_all((lines.join("\n") + "\n").as_bytes())
+        .write_all(input.as_bytes())
         .unwrap();
     let output = child.wait_with_output().unwrap();
     assert!(
@@ -144,6 +148,11 @@ fn file_tools_only_use_the_paths_granted_at_launch() {
     std::fs::write(&input, original).unwrap();
     // Existing output must be replaced with a complete valid file.
     std::fs::write(&output, b"previous output").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&output, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
     let mut lines = setup("2025-03-26");
     lines.extend([
         request(2, "tools/list", json!({})),
@@ -189,5 +198,39 @@ fn file_tools_only_use_the_paths_granted_at_launch() {
     assert_eq!(std::fs::read(&input).unwrap(), original);
     let saved = vbie_editor_core::Editor::open(&std::fs::read(&output).unwrap()).unwrap();
     assert!(saved.save_json().contains("\"Draft\""));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            std::fs::metadata(&output).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
+    let saved_bytes = std::fs::read(&output).unwrap();
+    let mut partial = setup("2025-03-26");
+    partial.push(tool(2, "save_document", json!({})));
+    let replies = exchange_input(&["--save", output.to_str().unwrap()], &partial.join("\n"));
+    assert_eq!(replies.len(), 1, "an unterminated save must not run");
+    assert_eq!(std::fs::read(&output).unwrap(), saved_bytes);
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn repeated_edits_cannot_exceed_the_session_document_budget() {
+    let mut lines = setup("2025-03-26");
+    lines.push(tool(2, "apply_commands", json!({"commands": (0..17).map(|_|
+        json!({"op":"addShape","kind":"rect","parentId":1,"rect":[0,0,10,10]})).collect::<Vec<_>>() })));
+    let tail = "x".repeat(999_990);
+    for i in 0..17 {
+        lines.push(tool(
+            i + 3,
+            "set_property",
+            json!({"id":2 + i * 4,"key":"name","value":format!("name{i}:{tail}")}),
+        ));
+    }
+    lines.push(tool(20, "query_nodes", json!({"nameContains":"name16:"})));
+    let replies = exchange(&[], &lines);
+    assert_eq!(replies[17]["result"]["isError"], false);
+    assert_eq!(replies[18]["result"]["isError"], true);
+    assert_eq!(replies[19]["result"]["content"][0]["text"], "[]");
 }
