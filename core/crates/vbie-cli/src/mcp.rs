@@ -104,6 +104,18 @@ fn tool_json(value: &Value) -> Value {
     }
 }
 
+// Unlike inline commands, Duplicate can copy much more data than the request supplies.
+// One copy can at most double the already bounded document before the commit check.
+fn bounded_copies(commands: &Value, copied: &mut bool) -> bool {
+    commands.as_array().is_none_or(|commands| {
+        commands.iter().all(|command| match command["op"].as_str() {
+            Some("duplicate") => !std::mem::replace(copied, true),
+            Some("keyed") => bounded_copies(&command["commands"], copied),
+            _ => true,
+        })
+    })
+}
+
 impl Session<'_> {
     fn invoke(&mut self, name: &str, args: &Value) -> Result<ToolResult, FileError> {
         if matches!(
@@ -164,6 +176,12 @@ impl Session<'_> {
         if matches!(name, "render_frame" | "render_strip") && !render_fits(name, args) {
             return Ok(tool_text(
                 "Render exceeds the 1,048,576 pixel budget or has invalid dimensions".into(),
+                true,
+            ));
+        }
+        if name == "apply_commands" && !bounded_copies(&args["commands"], &mut false) {
+            return Ok(tool_text(
+                "Each MCP tool call may contain at most one duplicate command".into(),
                 true,
             ));
         }

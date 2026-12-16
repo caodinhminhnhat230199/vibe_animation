@@ -234,3 +234,29 @@ fn repeated_edits_cannot_exceed_the_session_document_budget() {
     assert_eq!(replies[18]["result"]["isError"], true);
     assert_eq!(replies[19]["result"]["content"][0]["text"], "[]");
 }
+
+#[test]
+fn each_tool_call_can_copy_existing_subtrees_at_most_once() {
+    let mut lines = setup("2025-03-26");
+    let duplicate = json!({"op":"duplicate","ids":[2]});
+    lines.extend([
+        tool(
+            2,
+            "create_shape",
+            json!({"parentId":1,"kind":"rect","rect":[0,0,10,10]}),
+        ),
+        tool(
+            3,
+            "apply_commands",
+            json!({"commands":[duplicate, duplicate]}),
+        ),
+        tool(4, "query_nodes", json!({"typeName":"Shape"})),
+        tool(5, "apply_commands", json!({"commands":[duplicate]})),
+    ]);
+    let replies = exchange(&[], &lines);
+    assert_eq!(replies[2]["result"]["isError"], true);
+    let shapes: Value =
+        serde_json::from_str(replies[3]["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(shapes.as_array().unwrap().len(), 1);
+    assert_eq!(replies[4]["result"]["isError"], false);
+}
