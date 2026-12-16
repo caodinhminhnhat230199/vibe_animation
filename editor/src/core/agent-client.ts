@@ -1,0 +1,141 @@
+import type { AgentToolResult } from './types';
+
+const RUN_BYTES = 40 * 1024 * 1024;
+const LINE_CHARS = 9 * 1024 * 1024;
+const STEPS = 12;
+const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/;
+
+export interface AgentRequest {
+  url: string;
+  prompt: string;
+  tools: string[];
+  signal: AbortSignal;
+  execute(name: string, args: Record<string, unknown>): AgentToolResult;
+  onPlan?(text: string): void;
+  fetcher?: typeof fetch;
+}
+
+function invalid(): never { throw new Error('Invalid agent response'); }
+
+function record(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+async function* lines(stream: ReadableStream<Uint8Array>, signal: AbortSignal) {
+  const reader = stream.getReader();
+  const stop = () => void reader.cancel().catch(() => {});
+  signal.addEventListener('abort', stop, { once: true });
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  let line = '';
+  let received = 0;
+  try {
+    for (;;) {
+      signal.throwIfAborted();
+      const { value, done } = await reader.read();
+      if (done) break;
+      received += value.byteLength;
+      if (received > RUN_BYTES) invalid();
+      const chunks = decoder.decode(value, { stream: true }).split('\n');
+      for (const [index, chunk] of chunks.entries()) {
+        line += chunk;
+        if (line.length > LINE_CHARS) invalid();
+        if (index === chunks.length - 1) break;
+        if (!line) invalid();
+        const event: unknown = JSON.parse(line);
+        if (!record(event)) invalid();
+        yield event;
+        line = '';
+      }
+    }
+    if (line + decoder.decode()) invalid();
+  } finally {
+    signal.removeEventListener('abort', stop);
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
+export function pngBase64(bytes: Uint8Array): string {
+  let raw = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    raw += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(raw);
+}
+
+function checkRender(name: string, args: Record<string, unknown>) {
+  if (name !== 'render_frame' && name !== 'render_strip') return;
+  const { width, height } = args;
+  const count = name === 'render_strip' ? args.count : 1;
+  if (typeof width !== 'number' || typeof height !== 'number' || typeof count !== 'number'
+    || ![width, height, count].every((n) => Number.isInteger(n) && n > 0)
+    || count > 16 || (width * count + count - 1) * height > 1024 * 1024) invalid();
+}
+
+const ERROR_TEXT: Record<string, string> = {
+  unsupportedPrompt: 'Try a supported request, such as “Animate a bouncing ball”.',
+  mockSelectOneLayer: 'Select one layer before asking to rename it.',
+  mockImageInvalid: 'The draft did not produce the expected visual change.',
+  plannerTimeout: 'The planner took too long. Try again.',
+};
+
+export async function runAgent({ url, prompt, tools, signal: cancel, execute, onPlan, fetcher = fetch }: AgentRequest) {
+  const signal = AbortSignal.any([cancel, AbortSignal.timeout(120_000)]);
+  const post = (path: string, data: unknown) => fetcher(new URL(path, url).href, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data), signal,
+  });
+  let response: Response;
+  try {
+    response = await post('/v1/agent/run', { provider: 'mock', prompt, allowedTools: tools });
+  } catch {
+    signal.throwIfAborted();
+    throw new Error('Could not reach the local AI gateway. Start it and try again.');
+  }
+  if (!response.ok || !response.body) {
+    await response.body?.cancel();
+    throw new Error(`Gateway could not start the run (${response.status})`);
+  }
+
+  let runId: string | null = null;
+  let pending: string | null = null;
+  const seen = new Set<string>();
+  for await (const event of lines(response.body, signal)) {
+    signal.throwIfAborted();
+    if (runId === null) {
+      if (event.type !== 'plan' || typeof event.runId !== 'string' || !UUID.test(event.runId)
+        || typeof event.text !== 'string' || event.text.length > 1024) invalid();
+      runId = event.runId;
+      onPlan?.(event.text);
+      continue;
+    }
+    if (event.runId !== runId) invalid();
+    if (event.type === 'error') {
+      const code = typeof event.code === 'string' ? event.code : '';
+      throw new Error(Object.hasOwn(ERROR_TEXT, code) ? ERROR_TEXT[code] : 'The AI gateway could not complete the draft.');
+    }
+    if (event.type === 'done') {
+      if (pending !== null || seen.size === 0 || event.steps !== seen.size) invalid();
+      return;
+    }
+    if (event.type === 'tool_result') {
+      if (pending === null || event.callId !== pending) invalid();
+      pending = null;
+      continue;
+    }
+    if (event.type !== 'tool_call' || pending !== null || seen.size === STEPS
+      || typeof event.callId !== 'string' || !UUID.test(event.callId) || seen.has(event.callId)
+      || typeof event.name !== 'string' || !tools.includes(event.name) || !record(event.args)) invalid();
+    checkRender(event.name, event.args);
+    pending = event.callId;
+    seen.add(pending);
+    const result = execute(event.name, event.args);
+    const upload = await post(`/v1/agent/runs/${runId}/results`, {
+      callId: pending, result: result.kind === 'png' ? { kind: 'png', base64: pngBase64(result.bytes) } : result,
+    });
+    if (upload.status !== 204) {
+      await upload.body?.cancel();
+      throw new Error(`Gateway rejected a tool result (${upload.status})`);
+    }
+  }
+  throw new Error('The gateway disconnected before the draft was ready.');
+}
