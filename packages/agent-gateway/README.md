@@ -10,6 +10,18 @@ pnpm --filter @vbie/agent-gateway start
 The server listens on `127.0.0.1:8787`. Set `VBIE_AI_PORT` to change the port and `VBIE_AI_ORIGIN` to allow a different editor origin. The default origin is `http://localhost:5173`.
 Send POST bodies with `Content-Type: application/json`. Browser POSTs require the configured origin. Local command line clients can omit `Origin`.
 
+## Try it from the editor
+
+Leave the gateway running and start the editor in another terminal:
+
+```sh
+pnpm --filter @vbie/editor dev --port 5173
+```
+
+Open `http://localhost:5173`, select **AI Agent**, and enter `Create a pulsing circle`. Generate a draft and review its preview and changes. **Accept** makes one undo step. **Reject** restores the document.
+
+The editor uses `mock` through the local gateway without an API key. Set `VITE_VBIE_AGENT_URL` when starting the editor if the gateway address differs from `http://127.0.0.1:8787`. If the editor address differs from `http://localhost:5173`, set `VBIE_AI_ORIGIN` to that address when starting the gateway.
+
 ## Offline planner
 
 Use `provider: "mock"` for local runs without a key. Example prompts:
