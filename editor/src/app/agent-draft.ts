@@ -84,6 +84,13 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
       const selection = [...ui.get().selection];
       const existingAnimations = new Set(core.animations().map(({ id }) => id));
       let motion: ReturnType<EditorCore['animations']>[number] | undefined;
+      const selectMotion = (next: typeof motion) => {
+        if (next && next.id !== motion?.id) {
+          active.mode = 'animate';
+          ui.set({ mode: 'animate', animation: next.id, time: 0, tab: 'timeline', keys: [] });
+        }
+        motion = next;
+      };
       const edits: string[] = [];
       let image: Uint8Array | undefined;
       const run = async () => {
@@ -104,15 +111,18 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
               if (applied.length) {
                 image = undefined;
                 edits.push(...applied);
-                const next = core.animations().find(({ id }) => !existingAnimations.has(id));
-                if (next && next.id !== motion?.id) {
-                  active.mode = 'animate';
-                  ui.set({ mode: 'animate', animation: next.id, time: 0, tab: 'timeline', keys: [] });
-                }
-                motion = next;
+                const animations = core.animations();
+                selectMotion(animations.find(({ id }) => id === motion?.id)
+                  ?? animations.find(({ id }) => !existingAnimations.has(id)));
               }
               // Skip baseline frames and keep the animation strip in the panel when a still follows it.
-              if (result.kind === 'png' && edits.length > 0 && (!motion || name === 'render_strip')) image = result.bytes;
+              if (result.kind === 'png' && edits.length > 0) {
+                if (name === 'render_strip') {
+                  const posed = core.animations().find(({ id }) => id === args.animation);
+                  if (posed) selectMotion(posed);
+                  image = result.bytes;
+                } else if (!motion) image = result.bytes;
+              }
               setDraft((old) => ({ ...old, image, edits: [...edits] }));
               return result;
             },

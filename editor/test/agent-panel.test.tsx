@@ -145,4 +145,16 @@ describe('AI draft in the editor', () => {
     const rendered = Buffer.from(core.renderFrame(128, 128)).toString('base64');
     expect(screen.getByRole('img', { name: 'Draft preview' }).getAttribute('src')).toBe(`data:image/png;base64,${rendered}`);
   });
+
+  it('uses the animation named by the strip when a draft creates multiple animations', async () => {
+    const nextId = '99141f71-0b7e-4c21-8cfd-9f0e8f8ce774';
+    const packet = encode(plan, { ...call, name: 'apply_commands', args: { commands: [
+      { op: 'addAnimation', name: 'Idle', duration: 1 }, { op: 'addAnimation', name: 'Pressed', duration: 1 },
+    ] } }, result, { ...call, callId: nextId, name: 'render_strip', args: {
+      animation: 3, from: 0, to: 1, count: 3, width: 128, height: 128,
+    } }, { ...result, callId: nextId }, { ...done, steps: 2 });
+    await begin(new ReadableStream({ start(c) { c.enqueue(packet); c.close(); } }), undefined, {}, 2);
+    await screen.findByRole('button', { name: 'Accept' });
+    expect(screen.getByRole('tab', { name: 'Pressed' }).getAttribute('aria-selected')).toBe('true');
+  });
 });
