@@ -170,7 +170,7 @@ async function execute(run: Run, planner: Planner, runs: Map<string, Run>, plann
     runs.delete(run.id);
     run.response.end();
     try { logRun({ runId: run.id, provider: run.provider, outcome: run.outcome,
-      steps: run.history.length, durationMs: Date.now() - run.startedAt }); }
+      steps: run.history.length, durationMs: performance.now() - run.startedAt }); }
     catch { /* Logging must not interrupt the run. */ }
   }
 }
@@ -238,7 +238,7 @@ export function createGateway(
         const run: Run = { id: randomUUID(), response, prompt: input.prompt,
           allowed, history: [], cancelled: false,
           resultBytes: 0, controller: new AbortController(), provider: input.provider,
-          startedAt: Date.now(), outcome: 'cancelled' };
+          startedAt: performance.now(), outcome: 'cancelled' };
         created = run;
         runs.set(run.id, run);
         response.writeHead(200, { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store' });
