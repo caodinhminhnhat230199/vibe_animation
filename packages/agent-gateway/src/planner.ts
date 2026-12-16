@@ -43,6 +43,13 @@ function firstCreated(history: readonly Exchange[], index: number): number {
   return id;
 }
 
+function validated(history: readonly Exchange[], index: number): void {
+  const result = history[index]?.result;
+  if (typeof result !== 'object' || result === null || !('kind' in result) || result.kind !== 'json'
+    || !('value' in result) || typeof result.value !== 'object' || result.value === null
+    || !('valid' in result.value) || result.value.valid !== true) throw new Error('mockValidationFailed');
+}
+
 function keys(motion: Motion, shapeId: number): Array<{ id: number; key: string; time: number; value: number }> {
   const samples: Record<Motion, Array<[string, number, number]>> = {
     bounce: [['y', 0, 80], ['y', 0.5, 20], ['y', 1, 80]],
@@ -67,7 +74,11 @@ export class BuiltInPlanner implements Planner {
         rect: [80, 80, 120, plan.motion ? 120 : 80] } };
     }
     if (!plan.motion) {
-      if (history.length === 1) return { name: 'validate', args: {} };
+      if (history.length === 1) {
+        firstCreated(history, 0);
+        return { name: 'validate', args: {} };
+      }
+      validated(history, 1);
       return null;
     }
     if (history.length === 1) {
@@ -100,10 +111,7 @@ export class BuiltInPlanner implements Planner {
       return { name: 'validate', args: {} };
     }
     if (history.length === 6) {
-      const result = history[5]?.result;
-      if (typeof result !== 'object' || result === null || !('kind' in result) || result.kind !== 'json'
-        || !('value' in result) || typeof result.value !== 'object' || result.value === null
-        || !('valid' in result.value) || result.value.valid !== true) throw new Error('mockValidationFailed');
+      validated(history, 5);
       return { name: 'perf_report', args: { animation: animationId, time: 0.5 } };
     }
     if (history.length === 7) {

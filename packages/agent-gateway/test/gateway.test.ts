@@ -1,14 +1,15 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Server } from 'node:http';
 import { request, type ClientRequest } from 'node:http';
-import { createGateway } from '../src/gateway.js';
+import { createGateway, type RunLog } from '../src/gateway.js';
 import type { Planner } from '../src/planner.js';
 import { CORE_TOOL_DEFINITIONS } from '../src/core-tools.generated.js';
 
 const servers: Server[] = [];
 
-async function base(planner?: Planner, plannerTimeoutMs?: number): Promise<string> {
-  const server = createGateway(planner, { plannerTimeoutMs });
+async function base(planner?: Planner, plannerTimeoutMs?: number,
+  logRun?: (record: RunLog) => void): Promise<string> {
+  const server = createGateway(planner, { plannerTimeoutMs, logRun });
   servers.push(server);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
@@ -56,6 +57,33 @@ describe('agent gateway HTTP tool loop', () => {
     });
     expect(response.status).toBe(403);
     expect(await response.json()).toEqual({ error: 'liveDisabled' });
+  });
+
+  it('limits run admissions and logs only run metadata', async () => {
+    const logs: unknown[] = [];
+    const server = createGateway(undefined, { logRun: (record) => logs.push(record) });
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('missing TCP address');
+    const url = `http://127.0.0.1:${address.port}`;
+    const response = await post(`${url}/v1/agent/run`, {
+      provider: 'mock', prompt: 'Draw a box private design brief', allowedTools: [],
+    });
+    const stream = events(response.body!)[Symbol.asyncIterator]();
+    expect((await stream.next()).value.type).toBe('plan');
+    expect((await stream.next()).value).toMatchObject({ type: 'error', code: 'toolDenied' });
+    expect((await stream.next()).done).toBe(true);
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toMatchObject({ provider: 'mock', outcome: 'error', steps: 0 });
+    expect(JSON.stringify(logs)).not.toContain('private design brief');
+    for (let index = 1; index < 60; index++) {
+      const rejected = await post(`${url}/v1/agent/run`, { provider: 'mock', prompt: '' });
+      expect(rejected.status).toBe(400);
+    }
+    const limited = await post(`${url}/v1/agent/run`, { provider: 'mock', prompt: '' });
+    expect(limited.status).toBe(429);
+    expect(await limited.json()).toEqual({ error: 'rateLimited' });
   });
 
   it('runs a live adapter only with server-side key and matching tool definitions', async () => {
@@ -225,13 +253,14 @@ describe('agent gateway HTTP tool loop', () => {
 
   it('aborts a planner when the browser closes its stream', async () => {
     let aborted = false;
+    const logs: RunLog[] = [];
     const planner: Planner = {
       describe: () => 'Waiting',
       next: async (_prompt, _history, signal) => new Promise((resolve) => {
         signal.addEventListener('abort', () => { aborted = true; resolve(null); }, { once: true });
       }),
     };
-    const url = await base(planner, 1000);
+    const url = await base(planner, 1000, (record) => logs.push(record));
     const response = await post(`${url}/v1/agent/run`, { provider: 'mock', prompt: 'Wait' });
     const reader = response.body!.getReader();
     expect(new TextDecoder().decode((await reader.read()).value)).toContain('"type":"plan"');
@@ -240,5 +269,10 @@ describe('agent gateway HTTP tool loop', () => {
       await new Promise<void>((resolve) => setTimeout(resolve, 10));
     }
     expect(aborted).toBe(true);
+    for (let attempt = 0; attempt < 20 && logs.length === 0; attempt++) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 10));
+    }
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toMatchObject({ outcome: 'cancelled', steps: 0 });
   });
 });

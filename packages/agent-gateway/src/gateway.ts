@@ -10,6 +10,7 @@ const MAX_IMAGE_PIXELS = 1024 * 1024;
 const MAX_RESULT_BODY = 8 * 1024 * 1024;
 const MAX_RUN_RESULT_BYTES = 32 * 1024 * 1024;
 const MAX_RUNS = 8;
+const MAX_ADMISSIONS_PER_MINUTE = 60;
 const MAX_STEPS = 12;
 const RESULT_TIMEOUT_MS = 30_000;
 const PLANNER_TIMEOUT_MS = 10_000;
@@ -21,8 +22,10 @@ interface Pending { callId: string; resolve: (value: unknown) => void; reject: (
 interface Run {
   id: string; response: ServerResponse; prompt: string; allowed: Set<string>;
   history: Exchange[]; pending?: Pending; cancelled: boolean; resultBytes: number;
-  controller: AbortController;
+  controller: AbortController; provider: string; startedAt: number; outcome: 'done' | 'error' | 'cancelled';
 }
+
+export interface RunLog { runId: string; provider: string; outcome: 'done' | 'error' | 'cancelled'; steps: number; durationMs: number }
 
 class HttpError extends Error {
   constructor(readonly status: number, readonly code: string) { super(code); }
@@ -85,6 +88,8 @@ function json(response: ServerResponse, status: number, value: unknown): void {
 }
 
 function event(run: Run, value: Record<string, unknown>): void {
+  if (!run.cancelled && value.type === 'done') run.outcome = 'done';
+  if (!run.cancelled && value.type === 'error') run.outcome = 'error';
   if (!run.response.writableEnded) run.response.write(`${JSON.stringify(value)}\n`);
 }
 
@@ -128,7 +133,8 @@ async function nextWithDeadline(run: Run, planner: Planner, timeoutMs: number) {
   }
 }
 
-async function execute(run: Run, planner: Planner, runs: Map<string, Run>, plannerTimeoutMs: number): Promise<void> {
+async function execute(run: Run, planner: Planner, runs: Map<string, Run>, plannerTimeoutMs: number,
+  logRun: (record: RunLog) => void): Promise<void> {
   try {
     event(run, { type: 'plan', runId: run.id, text: planner.describe(run.prompt) });
     for (let step = 0; step < MAX_STEPS; step++) {
@@ -163,16 +169,23 @@ async function execute(run: Run, planner: Planner, runs: Map<string, Run>, plann
     if (run.pending) clearTimeout(run.pending.timer);
     runs.delete(run.id);
     run.response.end();
+    try { logRun({ runId: run.id, provider: run.provider, outcome: run.outcome,
+      steps: run.history.length, durationMs: Date.now() - run.startedAt }); }
+    catch { /* Logging must not interrupt the run. */ }
   }
 }
 
 export function createGateway(
   planner: Planner = new BuiltInPlanner(), options: {
     plannerTimeoutMs?: number; providerFetch?: typeof fetch; providerEnv?: NodeJS.ProcessEnv;
+    logRun?: (record: RunLog) => void;
   } = {},
 ): Server {
   const runs = new Map<string, Run>();
   let activeSlots = 0;
+  let admissionWindow = Date.now();
+  let admissions = 0;
+  const logRun = options.logRun ?? ((record: RunLog) => console.info(JSON.stringify({ type: 'agent_run', ...record })));
   const plannerTimeoutMs = Math.min(PLANNER_TIMEOUT_MS, Math.max(1, options.plannerTimeoutMs ?? PLANNER_TIMEOUT_MS));
   const server = createServer(async (request, response) => {
     const origin = request.headers.origin;
@@ -188,6 +201,13 @@ export function createGateway(
     let created: Run | undefined;
     try {
       if (request.method === 'POST' && request.url === '/v1/agent/run') {
+        const now = Date.now();
+        if (now < admissionWindow || now - admissionWindow >= 60_000) {
+          admissionWindow = now;
+          admissions = 0;
+        }
+        if (admissions >= MAX_ADMISSIONS_PER_MINUTE) throw new HttpError(429, 'rateLimited');
+        admissions++;
         if (activeSlots >= MAX_RUNS) throw new HttpError(429, 'tooManyRuns');
         activeSlots++;
         reserved = true;
@@ -217,19 +237,21 @@ export function createGateway(
         }
         const run: Run = { id: randomUUID(), response, prompt: input.prompt,
           allowed, history: [], cancelled: false,
-          resultBytes: 0, controller: new AbortController() };
+          resultBytes: 0, controller: new AbortController(), provider: input.provider,
+          startedAt: Date.now(), outcome: 'cancelled' };
         created = run;
         runs.set(run.id, run);
         response.writeHead(200, { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store' });
         response.on('close', () => {
           if (!response.writableEnded) {
             run.cancelled = true;
+            run.outcome = 'cancelled';
             run.controller.abort();
             run.pending?.reject(new Error('clientClosed'));
             runs.delete(run.id);
           }
         });
-        void execute(run, runPlanner, runs, plannerTimeoutMs).finally(() => { activeSlots--; });
+        void execute(run, runPlanner, runs, plannerTimeoutMs, logRun).finally(() => { activeSlots--; });
         reserved = false;
         return;
       }

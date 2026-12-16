@@ -127,4 +127,16 @@ describe('deterministic offline planner', () => {
       args: { parentId: 1, kind: 'star', rect: [80, 80, 120, 120] } });
     await expect(planner.next('Make something impossible', [], signal)).rejects.toThrow('unsupportedPrompt');
   });
+
+  it('requires a created shape and a valid document before finishing a static draft', async () => {
+    const shape = answered({ name: 'create_shape', args: {} }, []);
+    await expect(planner.next('Draw a box', [shape], signal)).rejects.toThrow('mockResultMalformed');
+    const createdShape = answered({ name: 'create_shape', args: {} }, [2]);
+    expect(await planner.next('Draw a box', [createdShape], signal)).toEqual({ name: 'validate', args: {} });
+    const failed = { name: 'validate', args: {}, result: { kind: 'json', value: { valid: false } } };
+    await expect(planner.next('Draw a box', [createdShape, failed], signal))
+      .rejects.toThrow('mockValidationFailed');
+    const valid = { ...failed, result: { kind: 'json', value: { valid: true } } };
+    expect(await planner.next('Draw a box', [createdShape, valid], signal)).toBeNull();
+  });
 });
