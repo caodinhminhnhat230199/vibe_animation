@@ -6,16 +6,95 @@ export interface Planner {
   next(prompt: string, history: readonly Exchange[], signal: AbortSignal): Promise<ToolCall | null>;
 }
 
-/** Small deterministic planner used by the HTTP loop tests; more patterns follow in P6b. */
+type Shape = 'rect' | 'ellipse' | 'polygon' | 'star';
+type Motion = 'bounce' | 'spin' | 'pulse' | 'slide' | 'fade';
+
+function intent(prompt: string): { shape: Shape; motion?: Motion } | null {
+  const motion: Motion | undefined = /\bbounc/i.test(prompt) ? 'bounce'
+    : /\b(spin|rotat)/i.test(prompt) ? 'spin'
+      : /\bpuls/i.test(prompt) ? 'pulse'
+        : /\bslid/i.test(prompt) ? 'slide'
+          : /\bfad/i.test(prompt) ? 'fade' : undefined;
+  const shape: Shape | undefined = /\b(star|sparkle)/i.test(prompt) ? 'star'
+    : /\b(ball|circle|ellipse|spinner)/i.test(prompt) ? 'ellipse'
+      : /\bpolygon/i.test(prompt) ? 'polygon'
+        : /\b(box|rectangle|rect|card|button)/i.test(prompt) ? 'rect' : undefined;
+  if (!shape && !motion) return null;
+  return { shape: shape ?? (motion === 'bounce' || motion === 'spin' ? 'ellipse' : 'rect'), motion };
+}
+
+function created(history: readonly Exchange[], index: number): number[] {
+  const result = history[index]?.result;
+  if (typeof result !== 'object' || result === null || !('kind' in result) || result.kind !== 'json'
+    || !('value' in result) || typeof result.value !== 'object' || result.value === null
+    || !('created' in result.value) || !Array.isArray(result.value.created)
+    || !result.value.created.every((id: unknown) => Number.isInteger(id) && (id as number) >= 0)) {
+    throw new Error('mockResultMalformed');
+  }
+  return result.value.created as number[];
+}
+
+function firstCreated(history: readonly Exchange[], index: number): number {
+  const id = created(history, index)[0];
+  if (id === undefined) throw new Error('mockResultMalformed');
+  return id;
+}
+
+function keys(motion: Motion, shapeId: number): Array<{ id: number; key: string; time: number; value: number }> {
+  const samples: Record<Motion, Array<[string, number, number]>> = {
+    bounce: [['y', 0, 80], ['y', 0.5, 20], ['y', 1, 80]],
+    spin: [['rotation', 0, 0], ['rotation', 1, 6.28318]],
+    pulse: [['scaleX', 0, 1], ['scaleX', 0.5, 1.3], ['scaleX', 1, 1],
+      ['scaleY', 0, 1], ['scaleY', 0.5, 1.3], ['scaleY', 1, 1]],
+    slide: [['x', 0, 20], ['x', 1, 180]],
+    fade: [['opacity', 0, 0], ['opacity', 1, 1]],
+  };
+  return samples[motion].map(([key, time, value]) => ({ id: shapeId, key, time, value }));
+}
+
+/** Deterministic planner for offline authoring, CI and evaluation. */
 export class BuiltInPlanner implements Planner {
   describe(prompt: string): string { return `Offline plan for: ${prompt.slice(0, 120)}`; }
 
   async next(prompt: string, history: readonly Exchange[]): Promise<ToolCall | null> {
-    if (!/\b(box|rectangle|rect)\b/i.test(prompt)) return null;
+    const plan = intent(prompt);
+    if (!plan) throw new Error('unsupportedPrompt');
     if (history.length === 0) {
-      return { name: 'create_shape', args: { parentId: 1, kind: 'rect', rect: [80, 80, 120, 80] } };
+      return { name: 'create_shape', args: { parentId: 1, kind: plan.shape,
+        rect: [80, 80, 120, plan.motion ? 120 : 80] } };
     }
-    if (history.length === 1) return { name: 'validate', args: {} };
+    if (!plan.motion) {
+      if (history.length === 1) return { name: 'validate', args: {} };
+      return null;
+    }
+    if (history.length === 1) {
+      firstCreated(history, 0);
+      return { name: 'apply_commands', args: { commands: [{ op: 'addAnimation',
+        name: plan.motion.charAt(0).toUpperCase() + plan.motion.slice(1), duration: 1, loop: 'loop' }] } };
+    }
+    const shapeId = firstCreated(history, 0);
+    const animationId = firstCreated(history, 1);
+    if (history.length === 2) return { name: 'add_keyframes', args: {
+      animationId, keyframes: keys(plan.motion, shapeId),
+    } };
+    if (history.length === 3) {
+      const ids = created(history, 2);
+      if (ids.length !== keys(plan.motion, shapeId).length) throw new Error('mockResultMalformed');
+      return { name: 'set_interpolation', args: {
+        ids, interpolation: { type: 'cubic', x1: 0.25, y1: 0.1, x2: 0.75, y2: 0.9 },
+      } };
+    }
+    if (history.length === 4) return { name: 'render_strip', args: {
+      animation: animationId, from: 0, to: 1, count: 3, width: 128, height: 128,
+    } };
+    if (history.length === 5) return { name: 'validate', args: {} };
+    if (history.length === 6) {
+      const result = history[5]?.result;
+      if (typeof result !== 'object' || result === null || !('kind' in result) || result.kind !== 'json'
+        || !('value' in result) || typeof result.value !== 'object' || result.value === null
+        || !('valid' in result.value) || result.value.valid !== true) throw new Error('mockValidationFailed');
+      return { name: 'perf_report', args: { animation: animationId, time: 0.5 } };
+    }
     return null;
   }
 }
