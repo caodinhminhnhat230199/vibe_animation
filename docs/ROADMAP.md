@@ -2,7 +2,7 @@
 
 The single place that says **what vbie will become, in what order, what is done, and what "done" means for each step**. Any agent or human picking up the project starts here, after `RULES.md`.
 
-- **Status date:** 2026-12-15. All P4 changes were completed on `feat/p4-text-rig` and merged locally into `main` (fast-forward, unpushed). Next: **P6 (AI agent in the editor)**.
+- **Status date:** 2026-12-16. P4 is complete on local `main`. **P6 is in progress** on `feat/p6-ai-agent`: Tasks 1–2 are done and Task 3 (agent gateway) is underway. See `docs/progress/2026-12-15-p6-progress.html`.
 - **Source of truth:** the architecture spec `docs/superpowers/specs/2026-11-30-vbie-architecture-design.html` (§3 feature scope, §7 editor phases, §8 AI agent, §9–11 platforms, §18 opening up, §19 roadmap, §20 risks). Phase designs live in `docs/superpowers/specs/`, plans in `docs/superpowers/plans/`, and decisions in `docs/adr/`.
 - **Open items list:** `docs/BACKLOG.md` (deferred fixes, limitations, manual checks), with priorities.
 - **Keeping it current:** when a phase or part finishes, update its row, its "Done when" check and the "Next" pointer here, in the same change as the phase's results page.
@@ -40,9 +40,9 @@ The project fails if:
 | P3c | Masks + P3 close-out | ✅ | alpha/luminance masks render identically on all runtimes and are editable; P3 results page | ADR-0007 (`## P3c — Masks`), `docs/progress/2026-12-14-p3-results.html` |
 | P4 | Text + rig | ✅ | a character with bones and constraints runs identically on every runtime; text renders identically | ADR-0008, `docs/progress/2026-12-15-p4-results.html` |
 | P5 | Expansion and opening up | 💤 | per workstream (§6 below) | spec §19 |
-| P6 | AI agent in the editor | 🟡 (foundations done in P2; next) | a designer describes an animation in words, the agent drafts it correctly in more than 50% of cases, and the designer refines it by hand | spec §8, §19 |
+| P6 | AI agent in the editor | 🟡 (Tasks 1–2 done; Task 3 in progress) | a designer describes an animation in words, the agent drafts it correctly in more than 50% of cases, and the designer refines it by hand | `docs/progress/2026-12-15-p6-progress.html`, P6 spec/plan |
 
-**Order:** P3 done (P3a, P3b, P3c) → **P4 ✅ (P4a ✅ → P4b ✅ → P4c ✅)** → **P6 (AI agent, next)**. P5 workstreams start only when a real product needs them.
+**Order:** P3 done (P3a, P3b, P3c) → **P4 ✅ (P4a ✅ → P4b ✅ → P4c ✅)** → **P6 🟡 (AI agent, active)**. P5 workstreams start only when a real product needs them.
 
 ---
 
@@ -102,7 +102,7 @@ Still open from the P3 spec but out of P3 scope: 2D blend states, nested artboar
 
 ---
 
-## 4. Next: P6 (AI agent in the editor) 🟡
+## 4. Current: P6 (AI agent in the editor) 🟡
 
 - **P4c — constraints and IK ✅** (just completed; results in `docs/progress/2026-12-15-p4-results.html`):
   - Format `1.4` extends non-skippable `rig` (`600–699`) with `DistanceMode`, six constraints (`604–609`: `IKConstraint`, `TransformConstraint`, `RotationConstraint`, `ScaleConstraint`, `DistanceConstraint`, `FollowPathConstraint`), properties `609–621` (`constraintTargetId` `609`, separate from skippable `400 targetId`), and widened `302 objectId` targets (`KeyedProperty`); pre-P3 `1.0` runtimes reject with `UnsupportedVersion`.
@@ -158,9 +158,11 @@ Risks: a font stack in WASM and mobile binaries (size budget: spec §20 says rou
 | Collaboration | comments, share links, then real-time collaboration (a spec non-goal for the early phases) | backend, accounts | — |
 | Open to external users | publish the format spec; semver + changelog + API reports (cargo-semver-checks, TS/Dart API report); packages on npm, pub.dev, Maven Central, SPM, signed and reproducible; license (MIT/Apache-2.0 for spec, core and runtimes, editor closed; legal to confirm; CLA); security process; fuzzing (`cargo-fuzz`) for parser and draw list | owner and legal decisions | first public release |
 
-### P6 — AI agent in the editor 🟡 (next)
+### P6 — AI agent in the editor 🟡 (in progress)
 
 Foundations already built: commands as plain data, `command_schema` (JSON Schema), transactions with preview, rollback and commit, `summary()`, `render_frame()` PNG, and the `keyed` command.
+
+Tasks 1–2 now provide the 17 shared Rust tools and WASM/TS bridge. Task 3 gateway is in progress (HTTP/NDJSON, opt-in providers and an offline planner). The current checkout passed `scripts/check-all.sh` on 2026-12-16; the final gate and Task 3 review after the remaining patterns remain open. Live provider and hosting choices remain with the owner. Current detail: `docs/progress/2026-12-15-p6-progress.html`.
 
 | Part | Scope |
 |---|---|

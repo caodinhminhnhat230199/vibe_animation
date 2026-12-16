@@ -1,6 +1,6 @@
 # vbie
 
-Cross-platform animation system (in the spirit of Rive). One shared Rust core computes animation and emits a binary draw list; the Web and Flutter runtimes replay it on their canvas. Status: P3 done (ADR-0007); P4 done (P4a Text, P4b Bones & Skin, P4c Constraints & IK; formats `1.2`/`1.3`/`1.4`, ADR-0008, `docs/progress/2026-12-15-p4-results.html`). Next: P6 (AI agent).
+Cross-platform animation system (in the spirit of Rive). One shared Rust core computes animation and emits a binary draw list; the Web and Flutter runtimes replay it on their canvas. Status: P3 and P4 done; P6 AI agent in progress on `feat/p6-ai-agent` (Tasks 1–2 done, Task 3 gateway in progress). Current record: `docs/progress/2026-12-15-p6-progress.html`.
 
 **Every agent must follow `RULES.md` first** (hard limits, quality bar, workflow, how to talk to the owner). Then read `docs/HANDOFF.md` for the current state, `docs/ROADMAP.md` for every phase and its done criterion, `docs/process/DEVELOPMENT.md` and `docs/process/TESTING.md` for how to change and test each part, and the ADRs in `docs/adr/` before changing the design.
 
