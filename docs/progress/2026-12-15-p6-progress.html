@@ -90,9 +90,9 @@
 
 <script>
 const DATA = {
-  updated: "2026-12-16 — Task 4 AgentPanel hoàn tất. Tiếp theo là MCP server (Task 5).",
+  updated: "2026-12-16 — Task 5 MCP hoàn tất. Tiếp theo là bộ đánh giá P6e (Task 6).",
   kpis: [
-    { v: "4/7", l: "task P6" },
+    { v: "5/7", l: "task P6" },
     { v: "17", l: "tool AI dùng chung" },
     { v: "722", l: "test JS/TS" },
     { v: "—", l: "tỷ lệ đạt Eval P6e" }
@@ -102,7 +102,7 @@ const DATA = {
       tasks: [
         { n: 1, t: "Mở nhánh feat/p6-ai-agent, viết Spec/Plan & thêm queryNodes, validate, perfReport, summary SM/events, render_strip", s: "done", note: "Hoàn tất queryNodes, validate, perfReport (cap decode 16 MiB), summary SM/events và render_strip; TDD, check-all xanh, review Approved." },
         { n: 2, t: "Lớp tool Rust thống nhất (vbie-editor-core::tools) + bridge WASM & EditorCore TS", s: "done", note: "Đủ 17 tool Read/See/Edit/Check, bridge WASM/TS và giới hạn đầu vào; Edit đi qua command bus, draft gom thành 1 bước Undo. TDD, check-all xanh, review từng phần Approved." },
-        { n: 5, t: "MCP server (`vbie mcp` trong vbie-cli) qua stdio JSON-RPC 2.0", s: "todo", note: "" }
+        { n: 5, t: "MCP server (`vbie mcp` trong vbie-cli) qua stdio JSON-RPC 2.0", s: "done", note: "vbie mcp dùng chung 17 tool Rust, trả ảnh PNG và mở/lưu theo đường dẫn cấp lúc khởi động. 5 bài test stdio, full check-all và review độc lập đã qua." }
       ] },
     { key: "P6b + P6c + P6e", title: "Gateway, Chat Panel, Eval & Đóng gói P6", desc: "Agent gateway tách API key (Anthropic/OpenAI/Gemini + mock offline planner), AgentPanel trong editor với Accept/Reject, benchmark 16 prompt (> 50%), ADR-0009 và merge local.",
       tasks: [
@@ -113,6 +113,7 @@ const DATA = {
       ] }
   ],
   log: [
+    { at: "12-16", m: "Task 5 hoàn tất (6624676, 07c92e2, 6b0cfd0, 7913e33). vbie mcp dùng 17 tool Rust qua stdio, trả PNG và mở/lưu theo đường dẫn cấp khi khởi động. Review đã duyệt các bản sửa quyền file, khung tin thiếu dấu xuống dòng và giới hạn dung lượng trước khi nhân bản. Full check-all qua, gồm 5 bài test MCP. Tiếp theo là bộ đánh giá 16 prompt ở Task 6." },
     { at: "12-16", m: "Task 4 hoàn tất (b761d3c, bcafc66, 226d33d, e26c1ba). AI Agent tạo bản nháp qua gateway cục bộ, hiển thị trên canvas và timeline, rồi Accept hoặc Reject. Review đã bắt lỗi ảnh xem trước cũ, timeline chọn sai animation và thiếu giới hạn upload ở client. Bản sửa đã qua review lại. Chrome kiểm tra Undo/Redo, Reject và timeline Pressed của nút tương tác." },
     { at: "12-16", m: "Task 3 hoàn tất (2b201f9, b4fd1c0). Mock tạo chữ tiếng Việt, nút Idle/Pressed, con lắc, rig IK và đổi tên layer đang chọn. Review phát hiện hai lỗi giới hạn HTTP và hai lỗi trên artboard đã mở. Bản sửa chặn origin ngoài cấu hình, giới hạn lượt gửi kết quả đồng thời, đọc ID và kích thước artboard, và so pixel trước/sau khi thêm chữ. Review lại đã duyệt. Full check-all qua với 40 gateway, 301 Web, 14 React, 351 editor và 156+7 Flutter. Coverage tổng 96,60%, editor-core 95,71%, runtime 96,84%. Golden không đổi." },
     { at: "12-16", m: "Task 3 gateway đang làm trên feat/p6-ai-agent: HTTP/NDJSON và provider opt-in; mock tạo 5 kiểu motion, kiểm tra ảnh preview có chuyển động; giới hạn 60 lượt bắt đầu run/phút và log chỉ metadata. Wave 2c review Approved (957976e, fix 58167cb). Full check-all xanh trên checkout hiện tại: 28 gateway, 351 editor, Flutter plugin/gallery 156+7; ba ngưỡng coverage đạt, golden không đổi. Còn mock text/state machine/rig, gate và review cuối Task 3." },
@@ -133,6 +134,7 @@ const DATA = {
     ["Spec P6 (AI Agent)", "../superpowers/specs/2026-12-15-vbie-p6-design.md"],
     ["Plan P6 (7 task)", "../superpowers/plans/2026-12-15-vbie-p6-ai-agent.md"],
     ["Hướng dẫn chạy gateway", "../../packages/agent-gateway/README.md"],
+    ["Hướng dẫn kết nối MCP", "../../core/crates/vbie-cli/README.md"],
     ["Kết quả P4", "2026-12-15-p4-results.html"],
     ["Bàn giao (HANDOFF)", "../HANDOFF.md"],
     ["Roadmap", "../ROADMAP.md"]

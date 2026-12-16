@@ -1,6 +1,6 @@
 # vbie
 
-Cross-platform animation system (in the spirit of Rive). One shared Rust core computes animation and emits a binary draw list for the Web and Flutter runtimes. P3 and P4 are complete. P6 AI agent work is on `feat/p6-ai-agent`, with Tasks 1–4 complete and Task 5 MCP next. Current record: `docs/progress/2026-12-15-p6-progress.html`.
+Cross-platform animation system (in the spirit of Rive). One shared Rust core computes animation and emits a binary draw list for the Web and Flutter runtimes. P3 and P4 are complete. P6 AI agent work is on `feat/p6-ai-agent`, with Tasks 1–5 complete and Task 6 evaluation next. Current record: `docs/progress/2026-12-15-p6-progress.html`.
 
 **Every agent must follow `RULES.md` first** (hard limits, quality bar, workflow, how to talk to the owner). Then read `docs/HANDOFF.md` for the current state, `docs/ROADMAP.md` for every phase and its done criterion, `docs/process/DEVELOPMENT.md` and `docs/process/TESTING.md` for how to change and test each part, and the ADRs in `docs/adr/` before changing the design.
 
