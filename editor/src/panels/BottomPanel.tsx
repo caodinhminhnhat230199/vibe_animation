@@ -10,7 +10,7 @@ import { Timeline } from './Timeline';
 const TABS: [BottomTab, string][] = [['timeline', 'Timeline'], ['stateMachine', 'State Machine']];
 const NO_EVENTS: EventInfo[] = [];
 
-export function BottomPanel({ core, ui, edit, anims, machines, nodes, events = NO_EVENTS, tree = null, preview = false, liveInputs, activeStates }: {
+export function BottomPanel({ core, ui, edit, anims, machines, nodes, events = NO_EVENTS, tree = null, preview = false, liveInputs, activeStates, draftLocked }: {
   core: Pick<EditorCore, 'apply' | 'begin' | 'commit' | 'rollback'>;
   ui: Store<UiState>;
   edit: Edit;
@@ -20,12 +20,13 @@ export function BottomPanel({ core, ui, edit, anims, machines, nodes, events = N
   events?: EventInfo[];
   tree?: TreeNode | null;
   preview?: boolean;
+  draftLocked?: boolean;
   liveInputs?: LiveInputs;
   activeStates?: ReadonlySet<number>;
 }) {
   const tab = useStore(ui, (s) => s.tab);
   return (
-    <div className="bottom-panel">
+    <div className="bottom-panel" inert={draftLocked || undefined}>
       <div className="bottom-tabs" role="tablist" aria-label="Bottom panel" inert={preview || undefined}>
         {TABS.map(([id, label]) => (
           <button

@@ -6,6 +6,7 @@ import { clipText, importMessage, MAX_SVG_BYTES, readClip, TOO_BIG } from '../io
 import { exportName, FileTooLarge, isAbort, openFile, saveFile, saveName, SOURCE_TYPES } from '../io/files';
 import { restoreView } from '../io/view';
 import { BottomPanel } from '../panels/BottomPanel';
+import { InspectorTabs } from '../panels/AgentPanel';
 import { DesignPanel } from '../panels/DesignPanel';
 import { LayersPanel } from '../panels/LayersPanel';
 import { SmInspector } from '../panels/SmInspector';
@@ -20,8 +21,9 @@ import type { Tool } from '../tools/tool';
 import { VertexTool } from '../tools/vertex';
 import { Viewport, type Actions } from '../viewport/Viewport';
 import { pause, poseOf, pruneAnimation, stepFrame, togglePlay } from './animate';
+import { useAgentDraft } from './agent-draft';
 import { editable } from './dom';
-import { makeEdit, structuralActions } from './edit';
+import { makeEdit, structuralActions, type Edit } from './edit';
 import { pruneMachine } from './machine';
 import { startPlayback } from './playback';
 import { usePreviewController } from './preview';
@@ -125,7 +127,10 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   }), [core, ui]);
   const vertex = useMemo(() => new VertexTool(core, ui), [core, ui]);
   // Every UI document change outside the canvas tools goes through `edit` (it closes a pen session first).
-  const edit = useMemo(() => makeEdit(ui, () => tools[ui.get().tool]?.finish?.(), () => core.animations()), [core, ui, tools]);
+  const prepareEdit = useMemo(() => makeEdit(ui, () => tools[ui.get().tool]?.finish?.(), () => core.animations()), [core, ui, tools]);
+  const agent = useAgentDraft(core, ui, prepareEdit);
+  const cancelDraft = agent.cancel;
+  const edit = useMemo<Edit>(() => (run, own) => { cancelDraft(); prepareEdit(run, own); }, [cancelDraft, prepareEdit]);
   // Errors outside `edit` (a clipboard or drop handler) go to the status line: nothing throws out of an event handler.
   const report = useMemo(() => (e: unknown) => ui.set({ status: e instanceof Error ? e.message : String(e) }), [ui]);
   const { preview, exitPreview, togglePreview, liveInputs, activeStates, onPreviewPointer } = usePreviewController(
@@ -181,6 +186,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
       open: guard(async () => {
         const f = await openFile();
         if (!f) return;
+        cancelDraft(); // another draft may have started while the picker was open
         try {
           core.open(f.bytes);
         } catch (e) {
@@ -227,12 +233,13 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         ui.set({ status: `Exported ${h?.name ?? name}` });
       }),
     };
-  }, [core, ui, edit, importText, toast]);
+  }, [core, ui, edit, importText, toast, cancelDraft]);
   const actions = useMemo<Actions>(() => {
     // An open LiveEdit (a key drag, a field scrub) is committed first: undo inside its transaction would fail.
     const history = (step: () => boolean) => () => {
       if (ui.get().preview) return;
       try {
+        cancelDraft();
         commitOpen();
         step();
       } catch (e) {
@@ -240,19 +247,22 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
       }
       pruneSelection(ui, core);
     };
+    const playback = playbackActions(ui, selected);
     return {
       undo: history(() => core.undo()), redo: history(() => core.redo()), ...files,
       toolRect: () => ui.set({ tool: 'rect' }), toolEllipse: () => ui.set({ tool: 'ellipse' }),
       toolPen: () => ui.set({ tool: 'pen' }), toolText: () => ui.set({ tool: 'text' }), toolBone: () => ui.set({ tool: 'bone' }),
       ...structuralActions(core, ui, edit),
-      ...playbackActions(ui, selected),
+      ...playback,
+      play: () => { if (!agent.locked()) playback.play?.(); },
     };
-  }, [core, ui, files, edit, selected, report]);
+  }, [core, ui, files, edit, selected, report, cancelDraft, agent.locked]);
   /**
    * Entering Animate on a document without animations creates "Animation 1" first, as one undo step (Call 8).
    * A rejected create (its message on the status line) leaves the mode as it was.
    */
   const onMode = (next: Mode) => {
+    if (ui.get().mode !== next) cancelDraft();
     pause(ui, () => core.animations());
     if (next === 'animate' && core.animations().length === 0) {
       edit(() => {
@@ -318,11 +328,12 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   }, [mode, tab, machines, machineId, layerId, graphSel]);
 
   const showBottom = mode === 'animate' || preview;
+  const onPreview = () => { cancelDraft(); togglePreview(); };
 
   return (
     <div className={showBottom ? 'app animate' : 'app'}>
-      <Toolbar ui={ui} files={files} onMode={onMode} hasMachines={machines.length > 0} onPreview={togglePreview} />
-      <div className="layers" inert={preview || undefined}>
+      <Toolbar ui={ui} files={files} onMode={onMode} hasMachines={machines.length > 0} onPreview={onPreview} />
+      <div className="layers" inert={preview || agent.active || undefined}>
         <LayersPanel
           key={core.generation} // a new document starts fully expanded
           tree={tree}
@@ -343,17 +354,16 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
           core={core}
           ui={ui}
           tool={tool === 'select' && editing !== null ? vertex : tools[tool] ?? null}
-          actions={{ ...actions, preview: togglePreview, exitPreview: () => exitPreview() }}
+          actions={{ ...actions, preview: onPreview, exitPreview: () => exitPreview() }}
           onDropFiles={drop}
+          draftLocked={agent.locked}
           preview={preview ? onPreviewPointer : undefined}
         />
         <Toast ui={ui} />
       </div>
-      <div className="design" inert={preview || undefined}>
-        {smCtx
+      <InspectorTabs preview={preview} agent={agent} inspector={smCtx
           ? <SmInspector core={core} machine={smCtx.machine} layer={smCtx.layer} sel={smCtx.sel} anims={anims} events={events} edit={edit} />
-          : <DesignPanel core={core} selection={live} revision={revision} edit={edit} keys={keys} onError={report} />}
-      </div>
+          : <DesignPanel core={core} selection={live} revision={revision} edit={edit} keys={keys} onError={report} />} />
       {showBottom && (
         <BottomPanel
           core={core}
@@ -365,6 +375,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
           events={events}
           tree={tree}
           preview={preview}
+          draftLocked={agent.active}
           liveInputs={liveInputs}
           activeStates={activeStates}
         />

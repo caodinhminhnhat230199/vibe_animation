@@ -78,6 +78,8 @@ src/
 
 P6 agent tools are defined and executed in `vbie-editor-core::tools`; `EditorCore.callTool` uses the WASM bridge for both JSON and PNG results. The bridge caps raw argument JSON before parsing, and edit tools use the same validated command bus and draft transactions as the rest of the editor.
 
+The AI Agent tab uses the local gateway's `mock` provider. The App starts one draft through `edit()`, then the agent runs tools inside that transaction. Accept commits one undo step. Reject, Escape, leaving the tab, file replacement, Undo/Redo, a mode conflict and App unmount cancel it. Canvas tools, layers and timeline edits are locked during the draft, while the canvas and timeline can still show its changes.
+
 `EditorCore.drawList()` returns a zero-copy view (at the pose) into WASM memory (ADR-0005): valid only until the next WASM call. Decode it at once; never store it. The view is built from the module's `memory.buffer` after `draw`, because memory growth detaches old buffers.
 
 ## Commands

@@ -27,16 +27,19 @@ function decodeNow(bytes: Uint8Array): Command[] {
 }
 
 export type Actions = Partial<Record<Action, () => void>> & { exitPreview?: () => void };
+const inspectorButton = (target: EventTarget | null) =>
+  target instanceof Element && target.closest('.inspector-tabs button, .agent-panel button') !== null;
 
 /**
  * Canvas filling its cell. Redraws on requestAnimationFrame only; listeners just mark it dirty.
  * While a pointer drag is active only camera shortcuts run; a drag that loses its pointer-up is cancelled.
  * A multi-gesture session (pen) is finished before any non-camera action, on a tool change and on unmount.
  */
-export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, preview }: {
+export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, preview, draftLocked }: {
   core: EditorCore; ui: Store<UiState>; tool: Tool | null; actions?: Actions;
   onDropFiles?: (files: File[], at: Pt2) => void; // the dropped SVG files; `at`: the drop point in artboard units
   preview?: (kind: PointerKind, p: Pt2) => void;
+  draftLocked?: () => boolean;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const toolRef = useRef(tool);
@@ -87,6 +90,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
     const hand = new HandTool(ui);
     const routed = (): Tool | null => {
       if (previewRef.current) return spaceHeld ? hand : null;
+      if (draftLocked?.()) return spaceHeld || ui.get().tool === 'hand' ? hand : null;
       return spaceHeld || ui.get().tool === 'hand' ? hand : toolRef.current;
     };
     const setCursor = () => {
@@ -122,7 +126,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
           : (c) => {
               drawBones(c, bones, ui.get().selection, camera);
               drawConstraints(c, constraints, ui.get().selection, camera);
-              toolRef.current?.overlay?.(c, camera);
+              if (!draftLocked?.()) toolRef.current?.overlay?.(c, camera);
             },
       });
     };
@@ -210,6 +214,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
       if (!e.isPrimary) return;
       last = pointer(e);
       if (active) {
+        if (draftLocked?.() && active !== hand) return cancelDrag();
         if (!last.down) return cancelDrag(); // the button was released where we could not see it
         try {
           active.move(last);
@@ -230,6 +235,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
       if (!e.isPrimary) return;
       last = pointer(e);
       if (!active && sendPreview(e)) return;
+      if (draftLocked?.() && active !== hand) return cancelDrag();
       endDrag((t) => t.up(last));
     });
     on(canvas, 'pointerleave', (e) => {
@@ -280,6 +286,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
     on(window, 'keydown', (e) => {
       if (editable(e.target)) return;
       if (e.key === 'Enter' && e.target instanceof Element && e.target.closest('button')) return; // the button's own click
+      if (e.code === 'Space' && inspectorButton(e.target)) return;
       if (e.code === 'Space' && e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) {
         e.preventDefault();
         if (!e.repeat && (!active || previewRef.current)) actionsRef.current?.preview?.();
@@ -309,7 +316,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
       const k = { key: e.key, code: e.code, shift: e.shiftKey, alt: e.altKey, mod: e.metaKey || e.ctrlKey };
       if (!keepsPlaying(k)) pause(); // e.g. a nudge
       // The tool first: Esc mid-drag reaches the dragging tool, ⌫ deletes a vertex in path edit mode.
-      if ((active ?? toolRef.current)?.key?.(k)) {
+      if (!draftLocked?.() && (active ?? toolRef.current)?.key?.(k)) {
         e.preventDefault();
         return requestRender();
       }
@@ -324,6 +331,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
     });
     on(window, 'keyup', (e) => {
       if (e.code !== 'Space') return;
+      if (!spaceHeld && inspectorButton(e.target)) return;
       e.preventDefault(); // a focused button would click on Space up
       spaceHeld = false;
       setCursor();
@@ -374,7 +382,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
       cancelActiveRef.current = () => {};
       replayer.clear();
     };
-  }, [core, ui]);
+  }, [core, ui, draftLocked]);
 
   return <canvas ref={ref} className="viewport" />;
 }
