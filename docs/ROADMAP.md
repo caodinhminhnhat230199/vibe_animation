@@ -2,7 +2,7 @@
 
 The single place that says **what vbie will become, in what order, what is done, and what "done" means for each step**. Any agent or human picking up the project starts here, after `RULES.md`.
 
-- **Status date:** 2026-12-16. P4 is complete on local `main`. **P6 is in progress** on `feat/p6-ai-agent`: Tasks 1–2 are done and Task 3 (agent gateway) is underway. See `docs/progress/2026-12-15-p6-progress.html`.
+- **Status date:** 2026-12-16. P4 is complete on local `main`. **P6 is in progress** on `feat/p6-ai-agent`. Tasks 1–3 are complete and Task 4 (AgentPanel) is next. See `docs/progress/2026-12-15-p6-progress.html`.
 - **Source of truth:** the architecture spec `docs/superpowers/specs/2026-11-30-vbie-architecture-design.html` (§3 feature scope, §7 editor phases, §8 AI agent, §9–11 platforms, §18 opening up, §19 roadmap, §20 risks). Phase designs live in `docs/superpowers/specs/`, plans in `docs/superpowers/plans/`, and decisions in `docs/adr/`.
 - **Open items list:** `docs/BACKLOG.md` (deferred fixes, limitations, manual checks), with priorities.
 - **Keeping it current:** when a phase or part finishes, update its row, its "Done when" check and the "Next" pointer here, in the same change as the phase's results page.
@@ -40,7 +40,7 @@ The project fails if:
 | P3c | Masks + P3 close-out | ✅ | alpha/luminance masks render identically on all runtimes and are editable; P3 results page | ADR-0007 (`## P3c — Masks`), `docs/progress/2026-12-14-p3-results.html` |
 | P4 | Text + rig | ✅ | a character with bones and constraints runs identically on every runtime; text renders identically | ADR-0008, `docs/progress/2026-12-15-p4-results.html` |
 | P5 | Expansion and opening up | 💤 | per workstream (§6 below) | spec §19 |
-| P6 | AI agent in the editor | 🟡 (Tasks 1–2 done; Task 3 in progress) | a designer describes an animation in words, the agent drafts it correctly in more than 50% of cases, and the designer refines it by hand | `docs/progress/2026-12-15-p6-progress.html`, P6 spec/plan |
+| P6 | AI agent in the editor | 🟡 (Tasks 1–3 done, AgentPanel next) | a designer describes an animation in words, the agent drafts it correctly in more than 50% of cases, and the designer refines it by hand | `docs/progress/2026-12-15-p6-progress.html`, P6 spec/plan |
 
 **Order:** P3 done (P3a, P3b, P3c) → **P4 ✅ (P4a ✅ → P4b ✅ → P4c ✅)** → **P6 🟡 (AI agent, active)**. P5 workstreams start only when a real product needs them.
 
@@ -162,7 +162,7 @@ Risks: a font stack in WASM and mobile binaries (size budget: spec §20 says rou
 
 Foundations already built: commands as plain data, `command_schema` (JSON Schema), transactions with preview, rollback and commit, `summary()`, `render_frame()` PNG, and the `keyed` command.
 
-Tasks 1–2 now provide the 17 shared Rust tools and WASM/TS bridge. Task 3 gateway is in progress (HTTP/NDJSON, opt-in providers and an offline planner). The current checkout passed `scripts/check-all.sh` on 2026-12-16; the final gate and Task 3 review after the remaining patterns remain open. Live provider and hosting choices remain with the owner. Current detail: `docs/progress/2026-12-15-p6-progress.html`.
+Tasks 1–2 provide the 17 shared Rust tools and WASM/TS bridge. Task 3 completed the HTTP/NDJSON gateway, opt-in adapters and offline planner. The full gate and independent review passed. Task 4 adds the editor's AgentPanel and draft controls. Live provider and hosting choices remain with the owner. See `docs/progress/2026-12-15-p6-progress.html`.
 
 | Part | Scope |
 |---|---|

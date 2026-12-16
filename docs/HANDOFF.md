@@ -28,7 +28,7 @@ Full roadmap with done criteria for every phase: `docs/ROADMAP.md`; open items: 
 | P4b Bones & Skin (format `1.3`, Bone hierarchy, PointsPath LBS, editor Bone tool & RigSection) | **done** | ADR-0008 (`## P4b — Bones & Skin`), `docs/progress/2026-12-15-p4-results.html` |
 | P4c Constraints & IK (format `1.4`, Kahn topo solver, 1/2/N-bone IK & spatial/FollowPath constraints, `ConstraintsSection` + overlay) | **done** (16 fixture/artboard dirs, 64 PNGs, 698 Rust / 664 JS/TS / 163 Flutter tests, 96.74% core cov) | ADR-0008 (`## P4c — Constraints & IK`), `docs/progress/2026-12-15-p4-results.html` |
 | P5 expansion | on demand | `docs/ROADMAP.md` §6 |
-| P6 AI agent | **in progress** (Tasks 1–2 done; Task 3 gateway in progress) | `docs/progress/2026-12-15-p6-progress.html`, `docs/superpowers/plans/2026-12-15-vbie-p6-ai-agent.md` |
+| P6 AI agent | **in progress** (Tasks 1–3 done; Task 4 AgentPanel is next) | `docs/progress/2026-12-15-p6-progress.html`, `docs/superpowers/plans/2026-12-15-vbie-p6-ai-agent.md` |
 
 Proof that P3 and P4 meet their done criteria:
 - Interaction (P3a/b): the button fixture (`fixtures/button.vbie.json`, plus the editor-authored walkthrough verified on both galleries) runs `fixtures/scenarios/button.json` (11 steps) with byte-identical draw lists across Rust, TS (WASM) and Dart (FFI), and image goldens match.
@@ -39,7 +39,7 @@ Proof that P3 and P4 meet their done criteria:
 
 ## Branches
 
-- **`main`** contains P0–P4 after the local fast-forward merge of `feat/p4-text-rig`. **`feat/p6-ai-agent`** is the current branch for P6; Task 1 and Task 2 are complete, while Task 3 is in progress. Push to `origin` only when explicitly requested by the owner.
+- **`main`** contains P0–P4 after the local fast-forward merge of `feat/p4-text-rig`. **`feat/p6-ai-agent`** is the current branch for P6. Tasks 1–3 are complete. Push to `origin` only when explicitly requested by the owner.
 
 ## Get a working environment
 
@@ -74,8 +74,8 @@ Which file each agent product reads first (Codex, Gemini, Claude Code, others) a
 
 0. Read `RULES.md`; it binds every agent.
 1. Read `docs/superpowers/specs/2026-11-30-vbie-architecture-design.html` (§8 AI agent, §20 risks), `docs/ROADMAP.md` (§4 and §6), `docs/BACKLOG.md`, `docs/process/README.md`, `DEVELOPMENT.md`, `TESTING.md`, and ADR-0006/0008.
-2. Continue **Task 3, `@vbie/agent-gateway`** on `feat/p6-ai-agent`. The HTTP/NDJSON loop, opt-in OpenAI/Anthropic/Gemini adapters, five offline motion patterns, visual-strip validation, run admission limit and redacted metadata logs are implemented. Wave 2c was independently approved; the latest fix is `58167cb`. The current checkout passed `scripts/check-all.sh` on 2026-12-16 (28 gateway tests, 351 editor tests, Flutter plugin/gallery 156+7; all coverage gates passed). The final Task 3 gate and review after the remaining patterns are still owed.
-3. Add the remaining offline text/state-machine/rig patterns from the P6 design, finish Task 3 with `scripts/check-all.sh` and independent review, then update `docs/progress/2026-12-15-p6-progress.html`. Next tasks: Chat panel (4), MCP server (5), evaluation harness (6), phase close-out (7). The detailed ledger is `.sdd/2026-12-15-vbie-p6-ai-agent/progress.md` (git-ignored).
+2. **Task 3 is complete.** `@vbie/agent-gateway` provides HTTP/NDJSON, opt-in OpenAI/Anthropic/Gemini adapters, bounded requests and run metadata logs. The offline planner supports basic shapes and motion, Vietnamese text, pointer driven buttons, rig and IK, and renaming the selected layer. Fix `b4fd1c0` passed independent rereview and full `scripts/check-all.sh` on 2026-12-16 (40 gateway tests, 351 editor tests, Flutter plugin/gallery 156+7, all coverage gates). Provider tests used fake HTTP responses. [Gateway setup](../packages/agent-gateway/README.md).
+3. Continue **Task 4, AgentPanel** on `feat/p6-ai-agent`. Connect the editor to the gateway and group tool edits into a draft with preview, Accept and Reject. See the [P6 plan](superpowers/plans/2026-12-15-vbie-p6-ai-agent.md#task-4--vbieeditor-ai-chat-panel-agentpanel-with-draft-transactions-p6c) and the ledger at `.sdd/2026-12-15-vbie-p6-ai-agent/progress.md`. Tasks 5–7 cover MCP, evaluation and phase close-out.
 
 ## Known open items
 

@@ -90,11 +90,11 @@
 
 <script>
 const DATA = {
-  updated: "2026-12-16 — P6 Task 1–2 xong; Task 3 đã thêm mẫu offline và đang kiểm tra lần cuối",
+  updated: "2026-12-16 — Task 3 gateway hoàn tất. Tiếp theo là AgentPanel (Task 4).",
   kpis: [
-    { v: "2/7", l: "task P6" },
+    { v: "3/7", l: "task P6" },
     { v: "17", l: "tool AI dùng chung" },
-    { v: "701", l: "test JS/TS" },
+    { v: "706", l: "test JS/TS" },
     { v: "—", l: "tỷ lệ đạt Eval P6e" }
   ],
   parts: [
@@ -106,13 +106,14 @@ const DATA = {
       ] },
     { key: "P6b + P6c + P6e", title: "Gateway, Chat Panel, Eval & Đóng gói P6", desc: "Agent gateway tách API key (Anthropic/OpenAI/Gemini + mock offline planner), AgentPanel trong editor với Accept/Reject, benchmark 16 prompt (> 50%), ADR-0009 và merge local.",
       tasks: [
-        { n: 3, t: "Package @vbie/agent-gateway (HTTP/NDJSON, đa provider + BuiltInPlanner offline)", s: "fix", note: "Đã sửa bốn phát hiện từ review: chặn origin ngoài cấu hình, giới hạn lượt gửi kết quả đồng thời, đọc ID/kích thước artboard và so ảnh trước/sau khi thêm chữ. 40 bài gateway đã qua. Đang chạy lại full gate." },
+        { n: 3, t: "Package @vbie/agent-gateway (HTTP/NDJSON, đa provider + BuiltInPlanner offline)", s: "done", note: "Gateway HTTP/NDJSON, ba adapter bật theo cấu hình và các mẫu offline đã qua full check-all và review độc lập. Có 40 bài test gateway. Adapter live được kiểm thử bằng HTTP giả lập." },
         { n: 4, t: "Editor AgentPanel: tab AI Agent, draft transaction, preview strip, Accept/Reject", s: "todo", note: "" },
         { n: 6, t: "Bộ đánh giá tự động 16 prompt (P6e, mục tiêu > 50% đạt ngay nháp đầu)", s: "todo", note: "" },
         { n: 7, t: "Walkthrough Chrome, ADR-0009, trang kết quả P6, cập nhật docs & merge local vào main", s: "todo", note: "" }
       ] }
   ],
   log: [
+    { at: "12-16", m: "Task 3 hoàn tất (2b201f9, b4fd1c0). Mock tạo chữ tiếng Việt, nút Idle/Pressed, con lắc, rig IK và đổi tên layer đang chọn. Review phát hiện hai lỗi giới hạn HTTP và hai lỗi trên artboard đã mở. Bản sửa chặn origin ngoài cấu hình, giới hạn lượt gửi kết quả đồng thời, đọc ID và kích thước artboard, và so pixel trước/sau khi thêm chữ. Review lại đã duyệt. Full check-all qua với 40 gateway, 301 Web, 14 React, 351 editor và 156+7 Flutter. Coverage tổng 96,60%, editor-core 95,71%, runtime 96,84%. Golden không đổi." },
     { at: "12-16", m: "Task 3 gateway đang làm trên feat/p6-ai-agent: HTTP/NDJSON và provider opt-in; mock tạo 5 kiểu motion, kiểm tra ảnh preview có chuyển động; giới hạn 60 lượt bắt đầu run/phút và log chỉ metadata. Wave 2c review Approved (957976e, fix 58167cb). Full check-all xanh trên checkout hiện tại: 28 gateway, 351 editor, Flutter plugin/gallery 156+7; ba ngưỡng coverage đạt, golden không đổi. Còn mock text/state machine/rig, gate và review cuối Task 3." },
     { at: "12-15", m: "P6 Task 2 xong (5b7affb, 254c335, 1678f68, 0303d3d, e64310c, b7dacac): 17 tool chung trong Rust, WASM/TS bridge, PNG base64 và giới hạn JSON/batch. Review phát hiện clone JSON chưa giới hạn, schema interpolation/$ref và cây create lồng nhau; đã sửa với test hồi quy. check-all xanh (301 Web, 14 React, 351 editor, Flutter 156+7; coverage tổng 96,60%, editor-core 95,71%, runtime 96,84%); review Approved. Tiếp theo Task 3 agent gateway." },
     { at: "12-15", m: "P6 Task 1 xong (705dd90, 61b244c, dd21bcc): thêm core AI queries và render_strip; review phát hiện decode draw list có thể nhân đôi bộ nhớ, đã chặn ở 16 MiB và test đúng/vượt ngưỡng. check-all xanh (301 Web, 14 React, 349 editor, Flutter 156+7; coverage tổng 96,60%, editor-core 95,66%, runtime 96,84%); review Approved. Bắt đầu Task 2." },
@@ -128,6 +129,7 @@ const DATA = {
   docs: [
     ["Spec P6 (AI Agent)", "../superpowers/specs/2026-12-15-vbie-p6-design.md"],
     ["Plan P6 (7 task)", "../superpowers/plans/2026-12-15-vbie-p6-ai-agent.md"],
+    ["Hướng dẫn chạy gateway", "../../packages/agent-gateway/README.md"],
     ["Kết quả P4", "2026-12-15-p4-results.html"],
     ["Bàn giao (HANDOFF)", "../HANDOFF.md"],
     ["Roadmap", "../ROADMAP.md"]
