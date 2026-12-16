@@ -16,6 +16,7 @@ vbie-draw = { path = "../vbie-draw" }
 vbie-raster = { path = "../vbie-raster" }
 vbie-editor-core = { path = "../vbie-editor-core" }
 serde_json.workspace = true
+thiserror.workspace = true
 
 [lints]
 workspace = true

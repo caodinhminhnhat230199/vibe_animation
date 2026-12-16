@@ -10,7 +10,9 @@ use vbie_format::{FormatError, LoadReport, MAX_BYTES, from_bytes, write_binary, 
 use vbie_raster::{MAX_SIDE, render};
 use vbie_runtime::{File, Fit, Instance, Viewport};
 
-const USAGE: &str = "usage: vbie validate <file> | convert <in> <out> | dump <file> --time <s> [--size WxH] | render-png <file> --time <s> --size WxH --out <png> | import-svg <in.svg> <out.vbie.json>";
+mod mcp;
+
+const USAGE: &str = "usage: vbie validate <file> | convert <in> <out> | dump <file> --time <s> [--size WxH] | render-png <file> --time <s> --size WxH --out <png> | import-svg <in.svg> <out.vbie.json> | mcp [--file <input>] [--save <output>]";
 
 enum Failure {
     Usage,
@@ -43,7 +45,7 @@ fn main() -> ExitCode {
 
 fn run(args: &[String]) -> Result<String, Failure> {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    match args[..] {
+    match args.as_slice() {
         ["validate", path] => {
             let bytes = read(path)?;
             let (doc, report) = from_bytes(&bytes)?;
@@ -100,6 +102,10 @@ fn run(args: &[String]) -> Result<String, Failure> {
             out,
         ] => render_png(path, time, size, out),
         ["import-svg", input, output] => import_svg(input, output),
+        ["mcp", options @ ..] => {
+            mcp::run(options)?;
+            Ok(String::new())
+        }
         _ => Err(Failure::Usage),
     }
 }
