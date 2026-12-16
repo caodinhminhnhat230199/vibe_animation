@@ -12,10 +12,12 @@ const wasm = readFileSync(new URL('../../../editor/src/wasm/vbie_editor_wasm_bg.
 let movingStrip = '';
 let staticStrip = '';
 let blankStrip = '';
+let blankFrame = '';
 beforeAll(async () => {
   const core = await EditorCore.create(wasm);
   try {
     const options = { from: 0, to: 1, count: 3, width: 128, height: 128 };
+    blankFrame = Buffer.from(core.renderFrame(128, 128)).toString('base64');
     blankStrip = Buffer.from(core.renderStrip(options)).toString('base64');
     const [shape] = core.apply([{ op: 'addShape', parentId: 1, kind: 'ellipse', rect: [80, 80, 120, 120] }]);
     staticStrip = Buffer.from(core.renderStrip(options)).toString('base64');
@@ -138,5 +140,21 @@ describe('deterministic offline planner', () => {
       .rejects.toThrow('mockValidationFailed');
     const valid = { ...failed, result: { kind: 'json', value: { valid: true } } };
     expect(await planner.next('Draw a box', [createdShape, valid], signal)).toBeNull();
+  });
+
+  it('rejects a blank text preview even when the PNG is well formed', async () => {
+    expect(validPng(blankFrame)).toBe(true);
+    const history: Exchange[] = [
+      { name: 'get_document_summary', args: {}, result: { kind: 'json', value: {
+        artboards: [{ id: 9 }], fonts: [{ id: 42, name: 'Roboto Regular' }],
+      } } },
+    ];
+    const prompt = 'Create a text banner "Xin chào"';
+    expect(await planner.next(prompt, history, signal)).toEqual({ name: 'apply_commands', args: { commands: [
+      { op: 'addText', parentId: 9, rect: [24, 90, 270, 100], text: 'Xin chào', fontId: 42, fontSize: 28 },
+    ] } });
+    history.push(answered({ name: 'apply_commands', args: {} }, [43]),
+      { name: 'render_frame', args: {}, result: { kind: 'png', base64: blankFrame } });
+    await expect(planner.next(prompt, history, signal)).rejects.toThrow('mockImageInvalid');
   });
 });

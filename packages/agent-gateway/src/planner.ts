@@ -1,4 +1,5 @@
 import { validAnimatedStrip } from './png.js';
+import { offlineRecipe } from './offline-recipes.js';
 
 /** Tool proposals contain arguments only. The browser owns and executes the document. */
 export interface ToolCall { name: string; args: Record<string, unknown> }
@@ -67,6 +68,15 @@ export class BuiltInPlanner implements Planner {
   describe(prompt: string): string { return `Offline plan for: ${prompt.slice(0, 120)}`; }
 
   async next(prompt: string, history: readonly Exchange[]): Promise<ToolCall | null> {
+    const recipe = offlineRecipe(prompt);
+    if (recipe) {
+      let step = recipe.next();
+      for (const exchange of history) {
+        if (step.done || step.value.name !== exchange.name) throw new Error('mockResultMalformed');
+        step = recipe.next(exchange.result);
+      }
+      return step.done ? null : step.value;
+    }
     const plan = intent(prompt);
     if (!plan) throw new Error('unsupportedPrompt');
     if (history.length === 0) {

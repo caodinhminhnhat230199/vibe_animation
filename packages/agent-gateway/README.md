@@ -1,0 +1,38 @@
+# Agent gateway
+
+The gateway proposes tools over HTTP. The browser runs them through the Rust editor in a draft transaction. The gateway keeps a bounded run history and never opens or edits the document itself.
+
+```sh
+pnpm --filter @vbie/agent-gateway build
+pnpm --filter @vbie/agent-gateway start
+```
+
+The server listens on `127.0.0.1:8787`. Set `VBIE_AI_PORT` to change the port and `VBIE_AI_ORIGIN` to allow a different editor origin. The default origin is `http://localhost:5173`.
+
+## Offline planner
+
+Use `provider: "mock"` for local runs without a key. Example prompts:
+
+- `Animate a bouncing ball`, `Make a spinning star`, `Create a pulsing circle`, `Slide in a card`, `Fade a rectangle`
+- `Create a Vietnamese text banner "Chào buổi sáng"`
+- `Create a button with a state machine`
+- `Animate an IK pendulum swing` or `Make a pendulum loop`
+- `Rename the selected layer to "Loading icon"` with one layer selected
+
+The offline planner matches supported phrases to fixed recipes. Text uses the repository's bundled Roboto font. The button recipe creates Idle and Pressed states that respond to a pointer. The rig recipes build visible bone hierarchies and animate them. The planner checks tool results before reporting completion.
+
+## HTTP and live providers
+
+- `GET /health` returns `{ "ok": true }`.
+- `POST /v1/agent/run` accepts `provider`, `prompt`, and optional `allowedTools`. It streams `plan`, `tool_call`, and `tool_result` events as newline delimited JSON, followed by `done` or `error`.
+- For every `tool_call`, post `{ callId, result }` to `/v1/agent/runs/:id/results`. Use the IDs from the stream. JSON results use `{ kind: "json", value }` and image results use `{ kind: "png", base64 }`.
+
+Live calls require `VBIE_AI_LIVE_ENABLED=1`, a matching set of tool definitions from the Rust editor in the run request, and server environment variables for the chosen adapter:
+
+| Provider | Key | Model |
+| --- | --- | --- |
+| `openai` | `OPENAI_API_KEY` | `VBIE_OPENAI_MODEL` |
+| `anthropic` | `ANTHROPIC_API_KEY` | `VBIE_ANTHROPIC_MODEL` |
+| `gemini` | `GEMINI_API_KEY` | `VBIE_GEMINI_MODEL` |
+
+Live providers receive the prompt and bounded tool result summaries. Image summaries contain the encoded byte count only. Local gateway logs record run ID, provider, outcome, step count, and duration. The default gateway permits 60 run attempts per minute and eight active runs per process.

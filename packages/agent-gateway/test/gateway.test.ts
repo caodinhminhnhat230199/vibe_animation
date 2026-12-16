@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import type { Server } from 'node:http';
 import { request, type ClientRequest } from 'node:http';
+import { EditorCore } from '../../../editor/src/core/editor-core.js';
 import { createGateway, type RunLog } from '../src/gateway.js';
 import type { Planner } from '../src/planner.js';
 import { CORE_TOOL_DEFINITIONS } from '../src/core-tools.generated.js';
@@ -153,6 +155,34 @@ describe('agent gateway HTTP tool loop', () => {
     expect((await stream.next()).value).toMatchObject({ type: 'tool_result', callId: check.callId });
     expect((await stream.next()).value).toMatchObject({ type: 'done', runId: plan.runId, steps: 2 });
     expect((await stream.next()).done).toBe(true);
+  });
+
+  it('streams the bundled font and finishes a Vietnamese text draft through HTTP', async () => {
+    const wasm = new URL('../../../editor/src/wasm/vbie_editor_wasm_bg.wasm', import.meta.url);
+    const core = await EditorCore.create(readFileSync(wasm));
+    try {
+      core.begin();
+      const url = await base(undefined, undefined, () => {});
+      const response = await post(`${url}/v1/agent/run`, {
+        provider: 'mock', prompt: 'Create a Vietnamese text banner “Chào buổi sáng”',
+      });
+      expect(response.status).toBe(200);
+      const outcome = [];
+      for await (const event of events(response.body!)) {
+        if (event.type !== 'tool_call') { outcome.push(event); continue; }
+        const result = core.callTool(event.name as string, event.args as Record<string, unknown>);
+        const wireResult = result.kind === 'png'
+          ? { kind: 'png', base64: Buffer.from(result.bytes).toString('base64') } : result;
+        const reply = await post(`${url}/v1/agent/runs/${event.runId}/results`, { callId: event.callId, result: wireResult });
+        expect(reply.status).toBe(204);
+      }
+      expect(outcome.at(-1)).toMatchObject({ type: 'done', steps: 6 });
+      expect(core.fonts()).toMatchObject([{ byteLength: 171676 }]);
+      const [text] = core.queryNodes({ typeName: 'Text' });
+      expect(core.text(text!.id).runs).toMatchObject([{ text: 'Chào buổi sáng' }]);
+      core.rollback();
+      expect(core.fonts()).toEqual([]);
+    } finally { core.free(); }
   });
 
   it('enforces request size and tool permission before a proposal', async () => {

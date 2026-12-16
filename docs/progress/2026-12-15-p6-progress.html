@@ -90,11 +90,11 @@
 
 <script>
 const DATA = {
-  updated: "2026-12-16 — P6 Task 1–2 xong; Task 3 gateway đang làm (HTTP, provider, mock motion, giới hạn run và log)",
+  updated: "2026-12-16 — P6 Task 1–2 xong; Task 3 đã thêm mẫu offline và đang kiểm tra lần cuối",
   kpis: [
     { v: "2/7", l: "task P6" },
     { v: "17", l: "tool AI dùng chung" },
-    { v: "694", l: "test JS/TS" },
+    { v: "701", l: "test JS/TS" },
     { v: "—", l: "tỷ lệ đạt Eval P6e" }
   ],
   parts: [
@@ -106,7 +106,7 @@ const DATA = {
       ] },
     { key: "P6b + P6c + P6e", title: "Gateway, Chat Panel, Eval & Đóng gói P6", desc: "Agent gateway tách API key (Anthropic/OpenAI/Gemini + mock offline planner), AgentPanel trong editor với Accept/Reject, benchmark 16 prompt (> 50%), ADR-0009 và merge local.",
       tasks: [
-        { n: 3, t: "Package @vbie/agent-gateway (HTTP/NDJSON, đa provider + BuiltInPlanner offline)", s: "doing", note: "Gateway HTTP/NDJSON, adapter OpenAI/Anthropic/Gemini (opt-in) và mock 5 kiểu motion đã có; 28 test gateway và full gate hiện tại xanh. Còn mock text/state machine/rig, gate và review cuối Task 3." },
+        { n: 3, t: "Package @vbie/agent-gateway (HTTP/NDJSON, đa provider + BuiltInPlanner offline)", s: "review", note: "Đã có mẫu chữ tiếng Việt, nút Idle/Pressed, con lắc, rig IK và đổi tên layer đang chọn. Full check-all đã qua, gồm 35 bài gateway. Đang review độc lập toàn Task 3." },
         { n: 4, t: "Editor AgentPanel: tab AI Agent, draft transaction, preview strip, Accept/Reject", s: "todo", note: "" },
         { n: 6, t: "Bộ đánh giá tự động 16 prompt (P6e, mục tiêu > 50% đạt ngay nháp đầu)", s: "todo", note: "" },
         { n: 7, t: "Walkthrough Chrome, ADR-0009, trang kết quả P6, cập nhật docs & merge local vào main", s: "todo", note: "" }
