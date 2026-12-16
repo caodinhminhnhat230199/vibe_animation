@@ -1,0 +1,193 @@
+#![allow(clippy::unwrap_used)]
+
+use std::io::Write;
+use std::process::{Command, Stdio};
+
+use serde_json::{Value, json};
+
+fn exchange(args: &[&str], lines: &[String]) -> Vec<Value> {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_vbie"))
+        .arg("mcp")
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all((lines.join("\n") + "\n").as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect()
+}
+
+fn request(id: u32, method: &str, params: Value) -> String {
+    json!({"jsonrpc":"2.0", "id":id, "method":method, "params":params}).to_string()
+}
+
+fn setup(version: &str) -> Vec<String> {
+    vec![
+        request(
+            1,
+            "initialize",
+            json!({"protocolVersion":version,"capabilities":{},
+        "clientInfo":{"name":"test","version":"1.0"}}),
+        ),
+        json!({"jsonrpc":"2.0","method":"notifications/initialized"}).to_string(),
+    ]
+}
+
+fn tool(id: u32, name: &str, args: Value) -> String {
+    request(id, "tools/call", json!({"name":name,"arguments":args}))
+}
+
+#[test]
+fn stdio_lists_shared_tools_and_edits_and_renders_a_draft() {
+    let mut lines = setup("2024-11-05");
+    lines.extend([
+        request(2, "tools/list", json!({})),
+        tool(
+            3,
+            "create_shape",
+            json!({"parentId":1,"kind":"ellipse","rect":[40,40,80,80]}),
+        ),
+        tool(
+            4,
+            "apply_commands",
+            json!({"commands":[{"op":"addAnimation","duration":1}]}),
+        ),
+        tool(
+            5,
+            "add_keyframes",
+            json!({"animationId":6,"keyframes":[{"id":2,"key":"x","time":0,"value":16}]}),
+        ),
+        tool(
+            6,
+            "render_frame",
+            json!({"animation":6,"time":0,"width":32,"height":32}),
+        ),
+        tool(
+            7,
+            "create_shape",
+            json!({"parentId":99,"kind":"ellipse","rect":[0,0,80,80]}),
+        ),
+        tool(8, "missing", json!({})),
+    ]);
+    let replies = exchange(&[], &lines);
+    assert_eq!(replies.len(), 8);
+    assert_eq!(replies[0]["result"]["protocolVersion"], "2024-11-05");
+    assert_eq!(
+        replies[1]["result"]["tools"],
+        vbie_editor_core::tools::tool_definitions()
+    );
+    assert_eq!(
+        replies[2]["result"]["content"][0]["text"],
+        r#"{"created":[2]}"#
+    );
+    assert_eq!(
+        replies[3]["result"]["content"][0]["text"],
+        r#"{"created":[6]}"#
+    );
+    assert_eq!(
+        replies[4]["result"]["content"][0]["text"],
+        r#"{"created":[8]}"#
+    );
+    let image = &replies[5]["result"]["content"][0];
+    assert_eq!(image["type"], "image");
+    assert_eq!(image["mimeType"], "image/png");
+    assert!(image["data"].as_str().unwrap().starts_with("iVBORw0KGgo"));
+    assert_eq!(replies[6]["result"]["isError"], true);
+    assert_eq!(replies[7]["error"]["code"], -32602);
+}
+
+#[test]
+fn stdio_handles_bad_json_batches_and_oversized_frames() {
+    let mut lines = setup("future-version");
+    lines.extend([
+        "{".into(),
+        format!(
+            "[{},{}]",
+            request(2, "ping", json!({})),
+            request(3, "unknown", json!({}))
+        ),
+        tool(4, "render_frame", json!({"width":1025,"height":1024})),
+        " ".repeat(1024 * 1024 + 1),
+    ]);
+    let replies = exchange(&[], &lines);
+    assert_eq!(replies[0]["result"]["protocolVersion"], "2025-03-26");
+    assert_eq!(replies[1]["error"]["code"], -32700);
+    assert_eq!(replies[2][0]["result"], json!({}));
+    assert_eq!(replies[2][1]["error"]["code"], -32601);
+    assert_eq!(replies[3]["result"]["isError"], true);
+    assert_eq!(replies[4]["error"]["code"], -32600);
+}
+
+#[test]
+fn file_tools_only_use_the_paths_granted_at_launch() {
+    let dir = std::env::temp_dir().join(format!("vbie-mcp-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let input = dir.join("source.vbie.json");
+    let output = dir.join("draft.vbie");
+    let original = include_bytes!("../../../../fixtures/bounce.vbie.json");
+    std::fs::write(&input, original).unwrap();
+    // Existing output must be replaced with a complete valid file.
+    std::fs::write(&output, b"previous output").unwrap();
+    let mut lines = setup("2025-03-26");
+    lines.extend([
+        request(2, "tools/list", json!({})),
+        tool(
+            3,
+            "set_property",
+            json!({"id":2,"key":"name","value":"Draft"}),
+        ),
+        tool(4, "save_document", json!({"path": input})),
+        tool(5, "save_document", json!({})),
+        tool(6, "open_document", json!({})),
+        tool(7, "get_document_summary", json!({})),
+    ]);
+    let replies = exchange(
+        &[
+            "--file",
+            input.to_str().unwrap(),
+            "--save",
+            output.to_str().unwrap(),
+        ],
+        &lines,
+    );
+    let names: Vec<_> = replies[1]["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tool| tool["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names.len(), 19);
+    assert_eq!(&names[17..], ["open_document", "save_document"]);
+    assert_eq!(replies[3]["error"]["code"], -32602);
+    assert_eq!(
+        replies[4]["result"]["content"][0]["text"],
+        r#"{"saved":true}"#
+    );
+    assert_eq!(
+        replies[5]["result"]["content"][0]["text"],
+        r#"{"opened":true}"#
+    );
+    let summary: Value =
+        serde_json::from_str(replies[6]["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(summary["artboards"][0]["children"][0]["name"], "Box");
+    assert_eq!(std::fs::read(&input).unwrap(), original);
+    let saved = vbie_editor_core::Editor::open(&std::fs::read(&output).unwrap()).unwrap();
+    assert!(saved.save_json().contains("\"Draft\""));
+    std::fs::remove_dir_all(dir).unwrap();
+}
