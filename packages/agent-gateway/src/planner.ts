@@ -1,4 +1,4 @@
-import { validPng } from './png.js';
+import { validAnimatedStrip } from './png.js';
 
 /** Tool proposals contain arguments only. The browser owns and executes the document. */
 export interface ToolCall { name: string; args: Record<string, unknown> }
@@ -96,7 +96,7 @@ export class BuiltInPlanner implements Planner {
     if (history.length === 5) {
       const result = history[4]?.result;
       if (typeof result !== 'object' || result === null || !('kind' in result) || result.kind !== 'png'
-        || !('base64' in result) || !validPng(result.base64)) throw new Error('mockImageInvalid');
+        || !('base64' in result) || !validAnimatedStrip(result.base64)) throw new Error('mockImageInvalid');
       return { name: 'validate', args: {} };
     }
     if (history.length === 6) {

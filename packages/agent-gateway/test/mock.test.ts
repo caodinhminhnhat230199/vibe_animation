@@ -1,12 +1,32 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { EditorCore } from '../../../editor/src/core/editor-core.js';
 import { BuiltInPlanner, type Exchange, type ToolCall } from '../src/planner.js';
-import { validPng } from '../src/png.js';
+import { validAnimatedStrip, validPng } from '../src/png.js';
 
 const planner = new BuiltInPlanner();
 const signal = new AbortController().signal;
 const png = readFileSync(new URL('../../../fixtures/golden-img/bounce/t0000.png', import.meta.url))
   .toString('base64');
+const wasm = readFileSync(new URL('../../../editor/src/wasm/vbie_editor_wasm_bg.wasm', import.meta.url));
+let movingStrip = '';
+let staticStrip = '';
+let blankStrip = '';
+beforeAll(async () => {
+  const core = await EditorCore.create(wasm);
+  try {
+    const options = { from: 0, to: 1, count: 3, width: 128, height: 128 };
+    blankStrip = Buffer.from(core.renderStrip(options)).toString('base64');
+    const [shape] = core.apply([{ op: 'addShape', parentId: 1, kind: 'ellipse', rect: [80, 80, 120, 120] }]);
+    staticStrip = Buffer.from(core.renderStrip(options)).toString('base64');
+    const [animation] = core.apply([{ op: 'addAnimation', name: 'Bounce', duration: 1, loop: 'loop' }]);
+    if (shape === undefined || animation === undefined) throw new Error('missing tool IDs');
+    core.apply([{ op: 'setKeyframe', animationId: animation, id: shape, key: 'y', time: 0, value: 80 },
+      { op: 'setKeyframe', animationId: animation, id: shape, key: 'y', time: 0.5, value: 20 },
+      { op: 'setKeyframe', animationId: animation, id: shape, key: 'y', time: 1, value: 80 }]);
+    movingStrip = Buffer.from(core.renderStrip({ ...options, animation })).toString('base64');
+  } finally { core.free(); }
+});
 function answered(call: ToolCall, created: number[]): Exchange {
   return { ...call, result: { kind: 'json', value: { created } } };
 }
@@ -18,6 +38,13 @@ describe('deterministic offline planner', () => {
     corrupt[35] = (corrupt[35] ?? 0) ^ 1;
     expect(validPng(corrupt.toString('base64'))).toBe(false);
     expect(validPng('A'.repeat(8 * 1024 * 1024 + 4))).toBe(false);
+  });
+
+  it('requires visible content and changed pixels in the correct strip dimensions', () => {
+    expect(validAnimatedStrip(movingStrip)).toBe(true);
+    expect(validAnimatedStrip(staticStrip)).toBe(false);
+    expect(validAnimatedStrip(blankStrip)).toBe(false);
+    expect(validAnimatedStrip(png)).toBe(false);
   });
 
   it('builds a bouncing ball with motion, easing and visual checks', async () => {
@@ -49,7 +76,7 @@ describe('deterministic offline planner', () => {
     expect(strip).toEqual({ name: 'render_strip', args: {
       animation: 6, from: 0, to: 1, count: 3, width: 128, height: 128,
     } });
-    history.push({ ...strip!, result: { kind: 'png', base64: png } });
+    history.push({ ...strip!, result: { kind: 'png', base64: movingStrip } });
     const check = await next();
     expect(check).toEqual({ name: 'validate', args: {} });
     history.push({ ...check!, result: { kind: 'json', value: { valid: true, issues: [] } } });
@@ -88,7 +115,7 @@ describe('deterministic offline planner', () => {
     const fakeImage: Exchange = { name: 'render_strip', args: {}, result: { kind: 'png', base64: 'AA==' } };
     await expect(planner.next('Animate a bouncing ball', [...base, easing, fakeImage], signal))
       .rejects.toThrow('mockImageInvalid');
-    const validImage: Exchange = { ...fakeImage, result: { kind: 'png', base64: png } };
+    const validImage: Exchange = { ...fakeImage, result: { kind: 'png', base64: movingStrip } };
     const valid = { name: 'validate', args: {}, result: { kind: 'json', value: { valid: true } } };
     const emptyPerf = { name: 'perf_report', args: {}, result: { kind: 'json', value: { drawListBytes: 0, drawCalls: 0 } } };
     await expect(planner.next('Animate a bouncing ball', [...base, easing, validImage, valid, emptyPerf], signal))

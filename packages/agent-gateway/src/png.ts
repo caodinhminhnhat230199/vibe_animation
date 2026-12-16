@@ -15,12 +15,22 @@ function crc32(bytes: Uint8Array): number {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
-/** Validate a bounded RGBA8 PNG before treating a browser render result as success. */
-export function validPng(base64: unknown): boolean {
-  if (typeof base64 !== 'string' || base64.length > MAX_BASE64 || base64.length % 4 !== 0) return false;
+interface Decoded { width: number; height: number; pixels: Buffer }
+
+function paeth(left: number, up: number, upperLeft: number): number {
+  const guess = left + up - upperLeft;
+  const a = Math.abs(guess - left);
+  const b = Math.abs(guess - up);
+  const c = Math.abs(guess - upperLeft);
+  return a <= b && a <= c ? left : b <= c ? up : upperLeft;
+}
+
+/** Decode only bounded RGBA8 PNGs emitted by vbie-raster. */
+function decodePng(base64: unknown): Decoded | null {
+  if (typeof base64 !== 'string' || base64.length > MAX_BASE64 || base64.length % 4 !== 0) return null;
   const bytes = Buffer.from(base64, 'base64');
   if (bytes.toString('base64') !== base64 || bytes.length < 57
-    || !bytes.subarray(0, 8).equals(SIGNATURE)) return false;
+    || !bytes.subarray(0, 8).equals(SIGNATURE)) return null;
   let offset = 8;
   let width = 0;
   let height = 0;
@@ -28,36 +38,74 @@ export function validPng(base64: unknown): boolean {
   const idat: Buffer[] = [];
   while (offset + 12 <= bytes.length && !ended) {
     const length = bytes.readUInt32BE(offset);
-    if (length > bytes.length - offset - 12) return false;
+    if (length > bytes.length - offset - 12) return null;
     const typeStart = offset + 4;
     const dataStart = typeStart + 4;
     const dataEnd = dataStart + length;
     const type = bytes.toString('ascii', typeStart, dataStart);
-    if (crc32(bytes.subarray(typeStart, dataEnd)) !== bytes.readUInt32BE(dataEnd)) return false;
+    if (crc32(bytes.subarray(typeStart, dataEnd)) !== bytes.readUInt32BE(dataEnd)) return null;
     if (offset === 8) {
-      if (type !== 'IHDR' || length !== 13) return false;
+      if (type !== 'IHDR' || length !== 13) return null;
       width = bytes.readUInt32BE(dataStart);
       height = bytes.readUInt32BE(dataStart + 4);
       if (width < 1 || height < 1 || width * height > MAX_PIXELS
         || bytes[dataStart + 8] !== 8 || bytes[dataStart + 9] !== 6
         || bytes[dataStart + 10] !== 0 || bytes[dataStart + 11] !== 0
-        || bytes[dataStart + 12] !== 0) return false;
+        || bytes[dataStart + 12] !== 0) return null;
     } else if (type === 'IDAT') {
       idat.push(bytes.subarray(dataStart, dataEnd));
     } else if (type === 'IEND') {
-      if (length !== 0 || idat.length === 0 || dataEnd + 4 !== bytes.length) return false;
+      if (length !== 0 || idat.length === 0 || dataEnd + 4 !== bytes.length) return null;
       ended = true;
     }
     offset = dataEnd + 4;
   }
-  if (!ended) return false;
+  if (!ended) return null;
   const rowBytes = width * 4 + 1;
   try {
-    const pixels = inflateSync(Buffer.concat(idat), { maxOutputLength: rowBytes * height });
-    if (pixels.length !== rowBytes * height) return false;
+    const filtered = inflateSync(Buffer.concat(idat), { maxOutputLength: rowBytes * height });
+    if (filtered.length !== rowBytes * height) return null;
+    const stride = width * 4;
+    const pixels = Buffer.alloc(stride * height);
     for (let row = 0; row < height; row++) {
-      if (pixels[row * rowBytes]! > 4) return false;
+      const filter = filtered[row * rowBytes];
+      if (filter === undefined || filter > 4) return null;
+      for (let offsetInRow = 0; offsetInRow < stride; offsetInRow++) {
+        const dest = row * stride + offsetInRow;
+        const left = offsetInRow >= 4 ? (pixels[dest - 4] ?? 0) : 0;
+        const up = row > 0 ? (pixels[dest - stride] ?? 0) : 0;
+        const upperLeft = row > 0 && offsetInRow >= 4 ? (pixels[dest - stride - 4] ?? 0) : 0;
+        const predictor = filter === 1 ? left : filter === 2 ? up
+          : filter === 3 ? Math.floor((left + up) / 2)
+            : filter === 4 ? paeth(left, up, upperLeft) : 0;
+        pixels[dest] = ((filtered[row * rowBytes + 1 + offsetInRow] ?? 0) + predictor) & 255;
+      }
     }
-  } catch { return false; }
-  return true;
+    return { width, height, pixels };
+  } catch { return null; }
+}
+
+export function validPng(base64: unknown): boolean { return decodePng(base64) !== null; }
+
+/** The three 128px frames must contain pixels and change between times 0 and 0.5. */
+export function validAnimatedStrip(base64: unknown): boolean {
+  const image = decodePng(base64);
+  if (!image || image.width !== 386 || image.height !== 128) return false;
+  const { pixels } = image;
+  const background = pixels.subarray(0, 4);
+  let content = false;
+  let changed = false;
+  for (let y = 0; y < 128; y++) {
+    for (let x = 0; x < 128; x++) {
+      const first = (y * 386 + x) * 4;
+      const second = (y * 386 + x + 129) * 4;
+      for (let channel = 0; channel < 4; channel++) {
+        if (pixels[first + channel] !== background[channel]
+          || pixels[second + channel] !== background[channel]) content = true;
+        if (pixels[second + channel] !== pixels[first + channel]) changed = true;
+      }
+      if (content && changed) return true;
+    }
+  }
+  return false;
 }
