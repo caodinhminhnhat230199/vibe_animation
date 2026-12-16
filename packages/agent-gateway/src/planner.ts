@@ -1,5 +1,5 @@
 import { validAnimatedStrip } from './png.js';
-import { offlineRecipe } from './offline-recipes.js';
+import { layoutFromSummary, offlineRecipe } from './offline-recipes.js';
 
 /** Tool proposals contain arguments only. The browser owns and executes the document. */
 export interface ToolCall { name: string; args: Record<string, unknown> }
@@ -51,7 +51,7 @@ function validated(history: readonly Exchange[], index: number): void {
     || !('valid' in result.value) || result.value.valid !== true) throw new Error('mockValidationFailed');
 }
 
-function keys(motion: Motion, shapeId: number): Array<{ id: number; key: string; time: number; value: number }> {
+function keys(motion: Motion, shapeId: number, scale: number): Array<{ id: number; key: string; time: number; value: number }> {
   const samples: Record<Motion, Array<[string, number, number]>> = {
     bounce: [['y', 0, 80], ['y', 0.5, 20], ['y', 1, 80]],
     spin: [['rotation', 0, 0], ['rotation', 1, 6.28318]],
@@ -60,18 +60,19 @@ function keys(motion: Motion, shapeId: number): Array<{ id: number; key: string;
     slide: [['x', 0, 20], ['x', 1, 180]],
     fade: [['opacity', 0, 0], ['opacity', 1, 1]],
   };
-  return samples[motion].map(([key, time, value]) => ({ id: shapeId, key, time, value }));
+  return samples[motion].map(([key, time, value]) => ({ id: shapeId, key, time,
+    value: key === 'x' || key === 'y' ? value * scale : value }));
 }
 
 /** Deterministic planner for offline authoring, CI and evaluation. */
 export class BuiltInPlanner implements Planner {
   describe(prompt: string): string { return `Offline plan for: ${prompt.slice(0, 120)}`; }
 
-  async next(prompt: string, history: readonly Exchange[]): Promise<ToolCall | null> {
+  async next(prompt: string, exchanges: readonly Exchange[]): Promise<ToolCall | null> {
     const recipe = offlineRecipe(prompt);
     if (recipe) {
       let step = recipe.next();
-      for (const exchange of history) {
+      for (const exchange of exchanges) {
         if (step.done || step.value.name !== exchange.name) throw new Error('mockResultMalformed');
         step = recipe.next(exchange.result);
       }
@@ -79,9 +80,12 @@ export class BuiltInPlanner implements Planner {
     }
     const plan = intent(prompt);
     if (!plan) throw new Error('unsupportedPrompt');
+    const [summary, ...history] = exchanges;
+    if (!summary) return { name: 'get_document_summary', args: {} };
+    const { parentId, scale } = layoutFromSummary(summary.result);
     if (history.length === 0) {
-      return { name: 'create_shape', args: { parentId: 1, kind: plan.shape,
-        rect: [80, 80, 120, plan.motion ? 120 : 80] } };
+      return { name: 'create_shape', args: { parentId, kind: plan.shape,
+        rect: [80, 80, 120, plan.motion ? 120 : 80].map((value) => value * scale) } };
     }
     if (!plan.motion) {
       if (history.length === 1) {
@@ -99,11 +103,11 @@ export class BuiltInPlanner implements Planner {
     const shapeId = firstCreated(history, 0);
     const animationId = firstCreated(history, 1);
     if (history.length === 2) return { name: 'add_keyframes', args: {
-      animationId, keyframes: keys(plan.motion, shapeId),
+      animationId, keyframes: keys(plan.motion, shapeId, scale),
     } };
     if (history.length === 3) {
       const ids = created(history, 2);
-      if (ids.length !== keys(plan.motion, shapeId).length) throw new Error('mockResultMalformed');
+      if (ids.length !== keys(plan.motion, shapeId, scale).length) throw new Error('mockResultMalformed');
       return { name: 'set_interpolation', args: {
         ids, interpolation: { type: 'cubic', x1: 0.25, y1: 0.1, x2: 0.75, y2: 0.9 },
       } };

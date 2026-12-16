@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { ToolCall } from './planner.js';
-import { validAnimatedStrip, validVisibleFrame } from './png.js';
+import { validAnimatedStrip, validChangedFrame } from './png.js';
 
 type Recipe = Generator<ToolCall, void, unknown>;
 type Fields = Record<string, unknown>;
@@ -35,14 +35,16 @@ function created(result: unknown, count: number): number[] {
 }
 
 function apply(...commands: Fields[]): ToolCall { return { name: 'apply_commands', args: { commands } }; }
+const FRAME_SIZE = { width: 128, height: 128 };
 
-function* verify(animation?: number): Recipe {
-  const size = { width: 128, height: 128 };
+function* verify(animation?: number, baseline?: Fields): Recipe {
   const image = fields(animation === undefined
-    ? yield { name: 'render_frame', args: size }
-    : yield { name: 'render_strip', args: { ...size, animation, from: 0, to: 1, count: 3 } });
-  const visible = animation === undefined ? validVisibleFrame : validAnimatedStrip;
-  if (image.kind !== 'png' || !visible(image.base64)) throw new Error('mockImageInvalid');
+    ? yield { name: 'render_frame', args: FRAME_SIZE }
+    : yield { name: 'render_strip', args: { ...FRAME_SIZE, animation, from: 0, to: 1, count: 3 } });
+  const visible = animation === undefined
+    ? baseline?.kind === 'png' && validChangedFrame(image.base64, baseline.base64)
+    : validAnimatedStrip(image.base64);
+  if (image.kind !== 'png' || !visible) throw new Error('mockImageInvalid');
   yield* validate();
   const metrics = fields(json(yield { name: 'perf_report', args: animation === undefined ? {} : { animation, time: 0.5 } }));
   if (typeof metrics.drawListBytes !== 'number' || !Number.isInteger(metrics.drawListBytes) || metrics.drawListBytes <= 0
@@ -59,12 +61,24 @@ function* summary(): Generator<ToolCall, Fields, unknown> {
   return fields(json(yield { name: 'get_document_summary', args: {} }));
 }
 
-function artboard(doc: Fields): number { return id(fields(list(doc.artboards)[0]).id); }
+function artboard(doc: Fields): { parentId: number; scale: number } {
+  const board = fields(list(doc.artboards)[0]);
+  const { width, height } = board;
+  if (typeof width !== 'number' || !Number.isFinite(width) || width <= 0
+    || typeof height !== 'number' || !Number.isFinite(height) || height <= 0) {
+    throw new Error('mockArtboardInvalid');
+  }
+  // Author all recipes in a 320 × 320 area, shrinking it to fit either side of a smaller artboard.
+  return { parentId: id(board.id), scale: Math.min(1, width / 320, height / 320) };
+}
+
+export function layoutFromSummary(result: unknown) { return artboard(fields(json(result))); }
 
 let fontBase64: string | undefined;
 function* textBanner(text: string): Recipe {
   const doc = yield* summary();
-  const parentId = artboard(doc);
+  const { parentId, scale } = artboard(doc);
+  const before = fields(yield { name: 'render_frame', args: FRAME_SIZE });
   const font = list(doc.fonts ?? []).map(fields).find((item) => item.name === 'Roboto Regular');
   let fontId: number;
   if (font) fontId = id(font.id);
@@ -72,18 +86,20 @@ function* textBanner(text: string): Recipe {
     fontBase64 ??= readFileSync(new URL('../../../editor/src/assets/Roboto-Regular.ttf', import.meta.url), 'base64');
     fontId = id(created(yield apply({ op: 'addFont', name: 'Roboto Regular', bytes: fontBase64 }), 1)[0]);
   }
-  created(yield apply({ op: 'addText', parentId, rect: [24, 90, 270, 100], text, fontId, fontSize: 28 }), 1);
-  yield* verify();
+  const fontSize = Math.min(28, 270 / Array.from(text).length) * scale;
+  created(yield apply({ op: 'addText', parentId, rect: [24, 90, 270, 100].map((value) => value * scale),
+    text, fontId, fontSize }), 1);
+  yield* verify(undefined, before);
 }
 
 function* button(): Recipe {
   const doc = yield* summary();
-  const parentId = artboard(doc);
+  const { parentId, scale } = artboard(doc);
   const names = new Set(list(doc.stateMachines ?? []).map((item) => fields(item).name));
   let name = 'Button';
   for (let index = 2; names.has(name); index++) name = `Button ${index}`;
   const [targetId] = created(yield {
-    name: 'create_shape', args: { parentId, kind: 'rect', rect: [64, 88, 192, 64] },
+    name: 'create_shape', args: { parentId, kind: 'rect', rect: [64, 88, 192, 64].map((value) => value * scale) },
   }, 1);
   const [idle, pressed, stateMachineId] = created(yield apply(
     { op: 'addAnimation', name: 'Idle', duration: 1 },
@@ -116,14 +132,12 @@ function* button(): Recipe {
   yield* verify(id(pressed));
 }
 
-function rigShape(parentId: number, kind: 'rect' | 'ellipse', rect: number[]): Fields {
-  return { op: 'addShape', parentId, kind, rect };
-}
-
 function* pendulum(ik: boolean): Recipe {
-  const parentId = artboard(yield* summary());
+  const { parentId, scale } = artboard(yield* summary());
+  const shape = (parentId: number, kind: 'rect' | 'ellipse', rect: number[]): Fields =>
+    ({ op: 'addShape', parentId, kind, rect: rect.map((value) => value * scale) });
   const [root, animation] = created(yield apply(
-    { op: 'addBone', parentId, name: ik ? 'Upper arm' : 'Pendulum', x: 126, y: 82, boneLength: 64,
+    { op: 'addBone', parentId, name: ik ? 'Upper arm' : 'Pendulum', x: 126 * scale, y: 82 * scale, boneLength: 64 * scale,
       rotation: ik ? 0 : Math.PI / 2 },
     { op: 'addAnimation', name: ik ? 'IK Swing' : 'Pendulum', duration: 1, loop: 'loop' },
   ), 2);
@@ -132,21 +146,21 @@ function* pendulum(ik: boolean): Recipe {
   let values = [2.54, 0.6, 2.54];
   if (ik) {
     const [lower, target] = created(yield apply(
-      { op: 'addBone', parentId: animatedId, name: 'Lower arm', x: 64, y: 0, boneLength: 64 },
-      rigShape(parentId, 'ellipse', [150, 160, 16, 16]),
-      rigShape(animatedId, 'rect', [0, -3, 64, 6]),
+      { op: 'addBone', parentId: animatedId, name: 'Lower arm', x: 64 * scale, y: 0, boneLength: 64 * scale },
+      shape(parentId, 'ellipse', [150, 160, 16, 16]),
+      shape(animatedId, 'rect', [0, -3, 64, 6]),
     ), 3);
     created(yield apply(
       { op: 'addConstraint', parentId: lower, targetId: target, kind: { type: 'ik', chainCount: 2 } },
-      rigShape(id(lower), 'rect', [0, -3, 64, 6]),
+      shape(id(lower), 'rect', [0, -3, 64, 6]),
     ), 2);
     animatedId = id(target);
     key = 'x';
-    values = [158, 212, 158];
+    values = [158, 212, 158].map((value) => value * scale);
   } else {
     created(yield apply(
-      rigShape(animatedId, 'rect', [0, -3, 64, 6]),
-      rigShape(animatedId, 'ellipse', [52, -12, 24, 24]),
+      shape(animatedId, 'rect', [0, -3, 64, 6]),
+      shape(animatedId, 'ellipse', [52, -12, 24, 24]),
     ), 2);
   }
   const ids = created(yield { name: 'add_keyframes', args: { animationId: animation,

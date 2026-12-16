@@ -13,6 +13,7 @@ let movingStrip = '';
 let staticStrip = '';
 let blankStrip = '';
 let blankFrame = '';
+let staticFrame = '';
 beforeAll(async () => {
   const core = await EditorCore.create(wasm);
   try {
@@ -20,6 +21,7 @@ beforeAll(async () => {
     blankFrame = Buffer.from(core.renderFrame(128, 128)).toString('base64');
     blankStrip = Buffer.from(core.renderStrip(options)).toString('base64');
     const [shape] = core.apply([{ op: 'addShape', parentId: 1, kind: 'ellipse', rect: [80, 80, 120, 120] }]);
+    staticFrame = Buffer.from(core.renderFrame(128, 128)).toString('base64');
     staticStrip = Buffer.from(core.renderStrip(options)).toString('base64');
     const [animation] = core.apply([{ op: 'addAnimation', name: 'Bounce', duration: 1, loop: 'loop' }]);
     if (shape === undefined || animation === undefined) throw new Error('missing tool IDs');
@@ -32,6 +34,9 @@ beforeAll(async () => {
 function answered(call: ToolCall, created: number[]): Exchange {
   return { ...call, result: { kind: 'json', value: { created } } };
 }
+const summary: Exchange = { name: 'get_document_summary', args: {}, result: { kind: 'json', value: {
+  artboards: [{ id: 1, width: 400, height: 400 }],
+} } };
 
 describe('deterministic offline planner', () => {
   it('bounds PNG decoding and checks chunk integrity', () => {
@@ -53,6 +58,8 @@ describe('deterministic offline planner', () => {
     const prompt = 'Animate a bouncing ball';
     const history: Exchange[] = [];
     const next = async () => planner.next(prompt, history, signal);
+    expect(await next()).toEqual({ name: 'get_document_summary', args: {} });
+    history.push(summary);
     const shape = await next();
     expect(shape).toEqual({ name: 'create_shape', args: {
       parentId: 1, kind: 'ellipse', rect: [80, 80, 120, 120],
@@ -92,20 +99,21 @@ describe('deterministic offline planner', () => {
     const shape = answered({ name: 'create_shape', args: {} }, [2]);
     const animation = answered({ name: 'apply_commands', args: {} }, [6]);
     const keys = answered({ name: 'add_keyframes', args: {} }, []);
-    await expect(planner.next('Animate a bouncing ball', [shape, animation, keys], signal))
+    await expect(planner.next('Animate a bouncing ball', [summary, shape, animation, keys], signal))
       .rejects.toThrow('mockResultMalformed');
-    const history: Exchange[] = [shape, animation, answered(keys, [9, 10, 11]),
+    const history: Exchange[] = [summary, shape, animation, answered(keys, [9, 10, 11]),
       answered({ name: 'set_interpolation', args: {} }, []),
       { name: 'render_strip', args: {}, result: { kind: 'png', base64: 'AA==' } },
       { name: 'validate', args: {}, result: { kind: 'json', value: { valid: false, issues: ['broken'] } } }];
     await expect(planner.next('Animate a bouncing ball', history, signal)).rejects.toThrow('mockValidationFailed');
     const oversizedId = answered({ name: 'create_shape', args: {} }, [0x1_0000_0000]);
-    await expect(planner.next('Animate a bouncing ball', [oversizedId], signal))
+    await expect(planner.next('Animate a bouncing ball', [summary, oversizedId], signal))
       .rejects.toThrow('mockResultMalformed');
   });
 
   it('rejects failed easing, fake PNG and empty performance reports', async () => {
     const base: Exchange[] = [
+      summary,
       answered({ name: 'create_shape', args: {} }, [2]),
       answered({ name: 'apply_commands', args: {} }, [6]),
       answered({ name: 'add_keyframes', args: {} }, [9, 10, 11]),
@@ -125,36 +133,39 @@ describe('deterministic offline planner', () => {
   });
 
   it('chooses a star pulse and rejects unsupported requests explicitly', async () => {
-    expect(await planner.next('Create a pulsing star', [], signal)).toEqual({ name: 'create_shape',
+    expect(await planner.next('Create a pulsing star', [summary], signal)).toEqual({ name: 'create_shape',
       args: { parentId: 1, kind: 'star', rect: [80, 80, 120, 120] } });
     await expect(planner.next('Make something impossible', [], signal)).rejects.toThrow('unsupportedPrompt');
   });
 
   it('requires a created shape and a valid document before finishing a static draft', async () => {
     const shape = answered({ name: 'create_shape', args: {} }, []);
-    await expect(planner.next('Draw a box', [shape], signal)).rejects.toThrow('mockResultMalformed');
+    await expect(planner.next('Draw a box', [summary, shape], signal)).rejects.toThrow('mockResultMalformed');
     const createdShape = answered({ name: 'create_shape', args: {} }, [2]);
-    expect(await planner.next('Draw a box', [createdShape], signal)).toEqual({ name: 'validate', args: {} });
+    expect(await planner.next('Draw a box', [summary, createdShape], signal)).toEqual({ name: 'validate', args: {} });
     const failed = { name: 'validate', args: {}, result: { kind: 'json', value: { valid: false } } };
-    await expect(planner.next('Draw a box', [createdShape, failed], signal))
+    await expect(planner.next('Draw a box', [summary, createdShape, failed], signal))
       .rejects.toThrow('mockValidationFailed');
     const valid = { ...failed, result: { kind: 'json', value: { valid: true } } };
-    expect(await planner.next('Draw a box', [createdShape, valid], signal)).toBeNull();
+    expect(await planner.next('Draw a box', [summary, createdShape, valid], signal)).toBeNull();
   });
 
-  it('rejects a blank text preview even when the PNG is well formed', async () => {
-    expect(validPng(blankFrame)).toBe(true);
+  it.each([['blank', () => blankFrame], ['nonblank', () => staticFrame]])(
+    'rejects a text preview that matches its %s baseline', async (_kind, sample) => {
+    const base64 = sample();
+    expect(validPng(base64)).toBe(true);
     const history: Exchange[] = [
       { name: 'get_document_summary', args: {}, result: { kind: 'json', value: {
-        artboards: [{ id: 9 }], fonts: [{ id: 42, name: 'Roboto Regular' }],
+        artboards: [{ id: 9, width: 400, height: 400 }], fonts: [{ id: 42, name: 'Roboto Regular' }],
       } } },
+      { name: 'render_frame', args: {}, result: { kind: 'png', base64 } },
     ];
     const prompt = 'Create a text banner "Xin chào"';
     expect(await planner.next(prompt, history, signal)).toEqual({ name: 'apply_commands', args: { commands: [
       { op: 'addText', parentId: 9, rect: [24, 90, 270, 100], text: 'Xin chào', fontId: 42, fontSize: 28 },
     ] } });
     history.push(answered({ name: 'apply_commands', args: {} }, [43]),
-      { name: 'render_frame', args: {}, result: { kind: 'png', base64: blankFrame } });
+      { name: 'render_frame', args: {}, result: { kind: 'png', base64 } });
     await expect(planner.next(prompt, history, signal)).rejects.toThrow('mockImageInvalid');
   });
 });

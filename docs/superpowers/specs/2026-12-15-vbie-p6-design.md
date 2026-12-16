@@ -54,7 +54,7 @@ Implementing tool schemas and tool execution once in `vbie-editor-core::tools` e
 
 ## 4. Provider Gateway & Deterministic Mock Planner
 
-- Workspace package `packages` -> `packages/*` (`packages/agent-gateway` = `@vbie/agent-gateway`) stays cleanly decoupled from browser UI and keeps API keys strictly on the Node server (`VBIE_AI_PROVIDER`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`).
+- `@vbie/agent-gateway` is a Node workspace package under `packages/agent-gateway`. The client chooses the provider in each run request. API keys (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`) and model names stay on the server. Live providers require explicit server opt-in.
 - Supports HTTP `GET /health`, `POST /v1/agent/run` (`NDJSON` events: `plan` -> `tool_call` -> `tool_result` -> `done`/`error`) and `POST /v1/agent/runs/:id/results` for browser-executed tool results. Run state, request bytes, wait time, `MAX_STEPS`, and tool allow/deny lists are bounded; logs redact keys and private document content.
 - Includes deterministic `BuiltInPlanner` (`provider: "mock"`) capable of turning natural language specs (bouncing balls, spinners, pulsing stars, buttons with state machines, slide-in cards, Vietnamese text banners, pendulum/IK swings, pendulum loops, layer cleanup/renaming, eased motions) into verified multi-step tool calls (`create_shape` -> `add_keyframes` -> `set_interpolation` -> `render_strip` -> `validate` -> `perf_report`) so automated tests and offline walkthroughs execute end-to-end with zero network dependency.
 

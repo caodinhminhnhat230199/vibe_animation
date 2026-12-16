@@ -8,6 +8,7 @@ pnpm --filter @vbie/agent-gateway start
 ```
 
 The server listens on `127.0.0.1:8787`. Set `VBIE_AI_PORT` to change the port and `VBIE_AI_ORIGIN` to allow a different editor origin. The default origin is `http://localhost:5173`.
+Send POST bodies with `Content-Type: application/json`. Browser POSTs require the configured origin. Local command line clients can omit `Origin`.
 
 ## Offline planner
 
@@ -35,4 +36,4 @@ Live calls require `VBIE_AI_LIVE_ENABLED=1`, a matching set of tool definitions 
 | `anthropic` | `ANTHROPIC_API_KEY` | `VBIE_ANTHROPIC_MODEL` |
 | `gemini` | `GEMINI_API_KEY` | `VBIE_GEMINI_MODEL` |
 
-Live providers receive the prompt and bounded tool result summaries. Image summaries contain the encoded byte count only. Local gateway logs record run ID, provider, outcome, step count, and duration. The default gateway permits 60 run attempts per minute and eight active runs per process.
+Live providers receive the prompt and bounded tool result summaries. Image summaries contain only the length of the base64 string. Local gateway logs record run ID, provider, outcome, step count, and duration. The default gateway permits 60 run attempts per minute, eight active runs, and eight concurrent result uploads per process. Each pending tool call accepts one upload at a time.

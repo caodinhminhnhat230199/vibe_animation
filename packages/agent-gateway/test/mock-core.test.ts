@@ -5,6 +5,12 @@ import { POINTER } from '../../../editor/src/core/types.js';
 import { BuiltInPlanner, type Exchange } from '../src/planner.js';
 
 const wasm = new URL('../../../editor/src/wasm/vbie_editor_wasm_bg.wasm', import.meta.url);
+
+function openSmallArtboard(core: EditorCore): void {
+  core.open(Buffer.from(JSON.stringify({ format: 'vbie', version: { major: 1, minor: 0 },
+    minRuntime: { major: 1, minor: 0 }, objects: [{ type: 'Artboard', id: 42, name: 'Small', width: 20, height: 20 }],
+  })));
+}
 async function runDraft(core: EditorCore, prompt: string, selection: number[] = []): Promise<Exchange[]> {
   const history: Exchange[] = [];
   const planner = new BuiltInPlanner();
@@ -32,7 +38,7 @@ describe.skipIf(!existsSync(wasm) && !process.env.CI)('offline planner with real
     try {
       const history = await runDraft(core, prompt);
       expect(history.map((entry) => entry.name)).toEqual([
-        'create_shape', 'apply_commands', 'add_keyframes', 'set_interpolation',
+        'get_document_summary', 'create_shape', 'apply_commands', 'add_keyframes', 'set_interpolation',
         'render_strip', 'validate', 'perf_report',
       ]);
       expect(core.validate().valid).toBe(true);
@@ -60,6 +66,30 @@ describe.skipIf(!existsSync(wasm) && !process.env.CI)('offline planner with real
       expect(core.undo()).toBe(true);
       expect(core.queryNodes({ typeName: 'Text' })).toEqual([]);
       expect(core.fonts()).toEqual([]);
+    } finally { core.free(); }
+  });
+
+  it('draws visible Vietnamese text over existing artwork on a small artboard', async () => {
+    const core = await EditorCore.create(readFileSync(wasm));
+    try {
+      openSmallArtboard(core);
+      core.apply([{ op: 'addShape', parentId: 42, kind: 'rect', rect: [0, 0, 20, 20] }]);
+      const before = Buffer.from(core.renderFrame(128, 128));
+      await runDraft(core, 'Create a text banner "Chào buổi sáng"');
+      expect(Buffer.from(core.renderFrame(128, 128)).equals(before)).toBe(false);
+      core.rollback();
+      expect(Buffer.from(core.renderFrame(128, 128)).equals(before)).toBe(true);
+    } finally { core.free(); }
+  });
+
+  it('uses the imported artboard ID for simple motion', async () => {
+    const core = await EditorCore.create(readFileSync(wasm));
+    try {
+      openSmallArtboard(core);
+      await runDraft(core, 'Animate a bouncing ball');
+      expect(core.animations().map(({ name }) => name)).toEqual(['Bounce']);
+      expect(core.queryNodes({ typeName: 'Shape' })).toMatchObject([{ parentId: 42 }]);
+      core.rollback();
     } finally { core.free(); }
   });
 

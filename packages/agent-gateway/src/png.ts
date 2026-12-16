@@ -87,10 +87,12 @@ function decodePng(base64: unknown): Decoded | null {
 
 export function validPng(base64: unknown): boolean { return decodePng(base64) !== null; }
 
-export function validVisibleFrame(base64: unknown): boolean {
+export function validChangedFrame(base64: unknown, baseline: unknown): boolean {
   const image = decodePng(base64);
-  return image !== null && image.width === 128 && image.height === 128
-    && image.pixels.some((channel, index) => index % 4 === 3 && channel !== 0);
+  const before = decodePng(baseline);
+  return image !== null && before !== null && image.width === 128 && image.height === 128
+    && before.width === image.width && before.height === image.height
+    && !image.pixels.equals(before.pixels);
 }
 
 /** The three 128px frames must contain pixels and change between times 0 and 0.5. */

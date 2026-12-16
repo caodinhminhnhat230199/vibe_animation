@@ -182,14 +182,16 @@ export function createGateway(
   } = {},
 ): Server {
   const runs = new Map<string, Run>();
+  const resultReaders = new Set<Pending>();
   let activeSlots = 0;
   let admissionWindow = Date.now();
   let admissions = 0;
   const logRun = options.logRun ?? ((record: RunLog) => console.info(JSON.stringify({ type: 'agent_run', ...record })));
   const plannerTimeoutMs = Math.min(PLANNER_TIMEOUT_MS, Math.max(1, options.plannerTimeoutMs ?? PLANNER_TIMEOUT_MS));
-  const server = createServer(async (request, response) => {
+  const server = createServer({ connectionsCheckingInterval: 1000 }, async (request, response) => {
     const origin = request.headers.origin;
-    if (origin === (process.env.VBIE_AI_ORIGIN ?? 'http://localhost:5173')) {
+    const allowedOrigin = process.env.VBIE_AI_ORIGIN ?? 'http://localhost:5173';
+    if (origin === allowedOrigin) {
       response.setHeader('access-control-allow-origin', origin);
       response.setHeader('vary', 'Origin');
       response.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS');
@@ -200,6 +202,11 @@ export function createGateway(
     let reserved = false;
     let created: Run | undefined;
     try {
+      if (request.method === 'POST') {
+        if (origin !== undefined && origin !== allowedOrigin) throw new HttpError(403, 'originDenied');
+        const mediaType = request.headers['content-type']?.split(';', 1)[0]?.trim().toLowerCase();
+        if (mediaType !== 'application/json') throw new HttpError(415, 'jsonRequired');
+      }
       if (request.method === 'POST' && request.url === '/v1/agent/run') {
         const now = Date.now();
         if (now < admissionWindow || now - admissionWindow >= 60_000) {
@@ -259,26 +266,36 @@ export function createGateway(
       if (match) {
         const run = runs.get(match[1] ?? '');
         if (!run) throw new HttpError(404, 'runNotFound');
-        let payload: { value: unknown; bytes: number };
-        try { payload = await body(request, MAX_RESULT_BODY); }
-        catch (error) {
-          if (error instanceof HttpError && error.status === 413) run.pending?.reject(new Error('resultTooLarge'));
-          throw error;
-        }
-        if (run.resultBytes + payload.bytes > MAX_RUN_RESULT_BYTES) {
-          run.pending?.reject(new Error('resultBudgetExceeded'));
-          throw new HttpError(413, 'resultBudgetExceeded');
-        }
-        const { value: input } = payload;
-        if (!object(input) || typeof input.callId !== 'string' || !('result' in input)) throw new HttpError(400, 'badResult');
         const pending = run.pending;
-        if (!pending || pending.callId !== input.callId) throw new HttpError(409, 'callMismatch');
-        run.pending = undefined;
-        clearTimeout(pending.timer);
-        run.resultBytes += payload.bytes;
-        pending.resolve(input.result);
-        response.writeHead(204);
-        response.end();
+        if (!pending) throw new HttpError(409, 'callMismatch');
+        if (resultReaders.has(pending)) throw new HttpError(409, 'resultInFlight');
+        if (resultReaders.size >= MAX_RUNS) throw new HttpError(429, 'tooManyResultUploads');
+        resultReaders.add(pending);
+        const stillPending = () => runs.get(run.id) === run && run.pending === pending && !run.cancelled;
+        try {
+          const { value: input, bytes } = await body(request, MAX_RESULT_BODY);
+          if (!object(input) || typeof input.callId !== 'string' || !('result' in input)) {
+            throw new HttpError(400, 'badResult');
+          }
+          if (!stillPending() || pending.callId !== input.callId) throw new HttpError(409, 'callMismatch');
+          if (run.resultBytes + bytes > MAX_RUN_RESULT_BYTES) {
+            pending.reject(new Error('resultBudgetExceeded'));
+            throw new HttpError(413, 'resultBudgetExceeded');
+          }
+          run.pending = undefined;
+          clearTimeout(pending.timer);
+          run.resultBytes += bytes;
+          pending.resolve(input.result);
+          response.writeHead(204);
+          response.end();
+        } catch (error) {
+          if (error instanceof HttpError && error.code === 'requestTooLarge' && stillPending()) {
+            pending.reject(new Error('resultTooLarge'));
+          }
+          throw error;
+        } finally {
+          resultReaders.delete(pending);
+        }
         return;
       }
       throw new HttpError(404, 'notFound');

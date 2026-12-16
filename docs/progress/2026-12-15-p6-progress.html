@@ -106,7 +106,7 @@ const DATA = {
       ] },
     { key: "P6b + P6c + P6e", title: "Gateway, Chat Panel, Eval & Đóng gói P6", desc: "Agent gateway tách API key (Anthropic/OpenAI/Gemini + mock offline planner), AgentPanel trong editor với Accept/Reject, benchmark 16 prompt (> 50%), ADR-0009 và merge local.",
       tasks: [
-        { n: 3, t: "Package @vbie/agent-gateway (HTTP/NDJSON, đa provider + BuiltInPlanner offline)", s: "review", note: "Đã có mẫu chữ tiếng Việt, nút Idle/Pressed, con lắc, rig IK và đổi tên layer đang chọn. Full check-all đã qua, gồm 35 bài gateway. Đang review độc lập toàn Task 3." },
+        { n: 3, t: "Package @vbie/agent-gateway (HTTP/NDJSON, đa provider + BuiltInPlanner offline)", s: "fix", note: "Đã sửa bốn phát hiện từ review: chặn origin ngoài cấu hình, giới hạn lượt gửi kết quả đồng thời, đọc ID/kích thước artboard và so ảnh trước/sau khi thêm chữ. 40 bài gateway đã qua. Đang chạy lại full gate." },
         { n: 4, t: "Editor AgentPanel: tab AI Agent, draft transaction, preview strip, Accept/Reject", s: "todo", note: "" },
         { n: 6, t: "Bộ đánh giá tự động 16 prompt (P6e, mục tiêu > 50% đạt ngay nháp đầu)", s: "todo", note: "" },
         { n: 7, t: "Walkthrough Chrome, ADR-0009, trang kết quả P6, cập nhật docs & merge local vào main", s: "todo", note: "" }

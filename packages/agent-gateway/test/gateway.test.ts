@@ -61,6 +61,22 @@ describe('agent gateway HTTP tool loop', () => {
     expect(await response.json()).toEqual({ error: 'liveDisabled' });
   });
 
+  it('admits state changing requests only from the configured browser origin or local tools', async () => {
+    const url = await base();
+    const send = (origin: string) => fetch(`${url}/v1/agent/run`, {
+      method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: '{}',
+    });
+    const blocked = await send('https://example.test');
+    expect(blocked.status).toBe(403);
+    expect(await blocked.json()).toEqual({ error: 'originDenied' });
+    const allowed = await send(process.env.VBIE_AI_ORIGIN ?? 'http://localhost:5173');
+    expect(allowed.status).toBe(400);
+    expect(await allowed.json()).toEqual({ error: 'badRun' });
+    const wrongType = await fetch(`${url}/v1/agent/run`, { method: 'POST', body: '{}' });
+    expect(wrongType.status).toBe(415);
+    expect(await wrongType.json()).toEqual({ error: 'jsonRequired' });
+  });
+
   it('limits run admissions and logs only run metadata', async () => {
     const logs: unknown[] = [];
     const server = createGateway(undefined, { logRun: (record) => logs.push(record) });
@@ -139,6 +155,12 @@ describe('agent gateway HTTP tool loop', () => {
     const plan = (await stream.next()).value;
     expect(plan.type).toBe('plan');
     expect(typeof plan.runId).toBe('string');
+    const summary = (await stream.next()).value;
+    expect(summary).toMatchObject({ type: 'tool_call', name: 'get_document_summary' });
+    expect((await post(`${url}/v1/agent/runs/${plan.runId}/results`, {
+      callId: summary.callId, result: { kind: 'json', value: { artboards: [{ id: 1, width: 400, height: 400 }] } },
+    })).status).toBe(204);
+    expect((await stream.next()).value).toMatchObject({ type: 'tool_result', callId: summary.callId });
     const call = (await stream.next()).value;
     expect(call).toMatchObject({ type: 'tool_call', name: 'create_shape', args: {
       parentId: 1, kind: 'rect', rect: [80, 80, 120, 80],
@@ -153,7 +175,7 @@ describe('agent gateway HTTP tool loop', () => {
       callId: check.callId, result: { kind: 'json', value: { valid: true, issues: [] } },
     })).status).toBe(204);
     expect((await stream.next()).value).toMatchObject({ type: 'tool_result', callId: check.callId });
-    expect((await stream.next()).value).toMatchObject({ type: 'done', runId: plan.runId, steps: 2 });
+    expect((await stream.next()).value).toMatchObject({ type: 'done', runId: plan.runId, steps: 3 });
     expect((await stream.next()).done).toBe(true);
   });
 
@@ -176,7 +198,7 @@ describe('agent gateway HTTP tool loop', () => {
         const reply = await post(`${url}/v1/agent/runs/${event.runId}/results`, { callId: event.callId, result: wireResult });
         expect(reply.status).toBe(204);
       }
-      expect(outcome.at(-1)).toMatchObject({ type: 'done', steps: 6 });
+      expect(outcome.at(-1)).toMatchObject({ type: 'done', steps: 7 });
       expect(core.fonts()).toMatchObject([{ byteLength: 171676 }]);
       const [text] = core.queryNodes({ typeName: 'Text' });
       expect(core.text(text!.id).runs).toMatchObject([{ text: 'Chào buổi sáng' }]);
@@ -237,6 +259,40 @@ describe('agent gateway HTTP tool loop', () => {
     expect((await stream.next()).value).toMatchObject({ type: 'tool_result', callId: call.callId,
       result: { kind: 'png', base64Length: 1_100_000 } });
     expect((await stream.next()).value).toMatchObject({ type: 'done', steps: 1 });
+  });
+
+  it('rejects a concurrent upload for the same tool call and accepts the original result', async () => {
+    const planner: Planner = {
+      describe: () => 'Read',
+      next: async (_prompt, history) => history.length ? null : { name: 'validate', args: {} },
+    };
+    const url = await base(planner);
+    const response = await post(`${url}/v1/agent/run`, { provider: 'mock', prompt: 'Validate' });
+    const stream = events(response.body!);
+    const plan = (await stream.next()).value;
+    const call = (await stream.next()).value;
+    const endpoint = `${url}/v1/agent/runs/${plan.runId}/results`;
+    const result = { callId: call.callId, result: { kind: 'json', value: { valid: true } } };
+    const body = JSON.stringify(result);
+    const receiving = new Promise<void>((resolve) => servers.at(-1)!.once('request', () => resolve()));
+    const original = request(endpoint, { method: 'POST', headers: {
+      'content-type': 'application/json', 'content-length': Buffer.byteLength(body),
+    } });
+    const accepted = new Promise<number>((resolve) => {
+      original.on('response', (reply) => { reply.resume(); resolve(reply.statusCode ?? 0); });
+      original.on('error', () => resolve(0));
+    });
+    try {
+      original.write(body.slice(0, 1));
+      await receiving;
+      const duplicate = await post(endpoint, result);
+      expect(duplicate.status).toBe(409);
+      expect(await duplicate.json()).toEqual({ error: 'resultInFlight' });
+      original.end(body.slice(1));
+      expect(await accepted).toBe(204);
+      expect((await stream.next()).value.type).toBe('tool_result');
+      expect((await stream.next()).value.type).toBe('done');
+    } finally { original.destroy(); }
   });
 
   it('rejects render proposals above the gateway image pixel budget', async () => {
