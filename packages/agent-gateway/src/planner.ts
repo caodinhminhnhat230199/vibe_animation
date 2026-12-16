@@ -1,3 +1,5 @@
+import { validPng } from './png.js';
+
 /** Tool proposals contain arguments only. The browser owns and executes the document. */
 export interface ToolCall { name: string; args: Record<string, unknown> }
 export interface Exchange extends ToolCall { result: unknown }
@@ -28,7 +30,8 @@ function created(history: readonly Exchange[], index: number): number[] {
   if (typeof result !== 'object' || result === null || !('kind' in result) || result.kind !== 'json'
     || !('value' in result) || typeof result.value !== 'object' || result.value === null
     || !('created' in result.value) || !Array.isArray(result.value.created)
-    || !result.value.created.every((id: unknown) => Number.isInteger(id) && (id as number) >= 0)) {
+    || !result.value.created.every((id: unknown) => Number.isInteger(id) && (id as number) >= 0
+      && (id as number) <= 0xffffffff)) {
     throw new Error('mockResultMalformed');
   }
   return result.value.created as number[];
@@ -84,16 +87,33 @@ export class BuiltInPlanner implements Planner {
         ids, interpolation: { type: 'cubic', x1: 0.25, y1: 0.1, x2: 0.75, y2: 0.9 },
       } };
     }
-    if (history.length === 4) return { name: 'render_strip', args: {
-      animation: animationId, from: 0, to: 1, count: 3, width: 128, height: 128,
-    } };
-    if (history.length === 5) return { name: 'validate', args: {} };
+    if (history.length === 4) {
+      created(history, 3);
+      return { name: 'render_strip', args: {
+        animation: animationId, from: 0, to: 1, count: 3, width: 128, height: 128,
+      } };
+    }
+    if (history.length === 5) {
+      const result = history[4]?.result;
+      if (typeof result !== 'object' || result === null || !('kind' in result) || result.kind !== 'png'
+        || !('base64' in result) || !validPng(result.base64)) throw new Error('mockImageInvalid');
+      return { name: 'validate', args: {} };
+    }
     if (history.length === 6) {
       const result = history[5]?.result;
       if (typeof result !== 'object' || result === null || !('kind' in result) || result.kind !== 'json'
         || !('value' in result) || typeof result.value !== 'object' || result.value === null
         || !('valid' in result.value) || result.value.valid !== true) throw new Error('mockValidationFailed');
       return { name: 'perf_report', args: { animation: animationId, time: 0.5 } };
+    }
+    if (history.length === 7) {
+      const result = history[6]?.result;
+      if (typeof result !== 'object' || result === null || !('kind' in result) || result.kind !== 'json'
+        || !('value' in result) || typeof result.value !== 'object' || result.value === null
+        || !('drawListBytes' in result.value) || !Number.isInteger(result.value.drawListBytes)
+        || (result.value.drawListBytes as number) <= 0
+        || !('drawCalls' in result.value) || !Number.isInteger(result.value.drawCalls)
+        || (result.value.drawCalls as number) <= 0) throw new Error('mockPerfInvalid');
     }
     return null;
   }

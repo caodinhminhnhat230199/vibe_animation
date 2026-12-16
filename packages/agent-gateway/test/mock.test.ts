@@ -1,13 +1,25 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BuiltInPlanner, type Exchange, type ToolCall } from '../src/planner.js';
+import { validPng } from '../src/png.js';
 
 const planner = new BuiltInPlanner();
 const signal = new AbortController().signal;
+const png = readFileSync(new URL('../../../fixtures/golden-img/bounce/t0000.png', import.meta.url))
+  .toString('base64');
 function answered(call: ToolCall, created: number[]): Exchange {
   return { ...call, result: { kind: 'json', value: { created } } };
 }
 
 describe('deterministic offline planner', () => {
+  it('bounds PNG decoding and checks chunk integrity', () => {
+    expect(validPng(png)).toBe(true);
+    const corrupt = Buffer.from(png, 'base64');
+    corrupt[35] = (corrupt[35] ?? 0) ^ 1;
+    expect(validPng(corrupt.toString('base64'))).toBe(false);
+    expect(validPng('A'.repeat(8 * 1024 * 1024 + 4))).toBe(false);
+  });
+
   it('builds a bouncing ball with motion, easing and visual checks', async () => {
     const prompt = 'Animate a bouncing ball';
     const history: Exchange[] = [];
@@ -37,11 +49,14 @@ describe('deterministic offline planner', () => {
     expect(strip).toEqual({ name: 'render_strip', args: {
       animation: 6, from: 0, to: 1, count: 3, width: 128, height: 128,
     } });
-    history.push({ ...strip!, result: { kind: 'png', base64: 'AA==' } });
+    history.push({ ...strip!, result: { kind: 'png', base64: png } });
     const check = await next();
     expect(check).toEqual({ name: 'validate', args: {} });
     history.push({ ...check!, result: { kind: 'json', value: { valid: true, issues: [] } } });
-    expect(await next()).toEqual({ name: 'perf_report', args: { animation: 6, time: 0.5 } });
+    const perf = await next();
+    expect(perf).toEqual({ name: 'perf_report', args: { animation: 6, time: 0.5 } });
+    history.push({ ...perf!, result: { kind: 'json', value: { drawListBytes: 114, drawCalls: 1 } } });
+    expect(await next()).toBeNull();
   });
 
   it('stops when a draft fails validation or keyframe IDs are missing', async () => {
@@ -55,6 +70,29 @@ describe('deterministic offline planner', () => {
       { name: 'render_strip', args: {}, result: { kind: 'png', base64: 'AA==' } },
       { name: 'validate', args: {}, result: { kind: 'json', value: { valid: false, issues: ['broken'] } } }];
     await expect(planner.next('Animate a bouncing ball', history, signal)).rejects.toThrow('mockValidationFailed');
+    const oversizedId = answered({ name: 'create_shape', args: {} }, [0x1_0000_0000]);
+    await expect(planner.next('Animate a bouncing ball', [oversizedId], signal))
+      .rejects.toThrow('mockResultMalformed');
+  });
+
+  it('rejects failed easing, fake PNG and empty performance reports', async () => {
+    const base: Exchange[] = [
+      answered({ name: 'create_shape', args: {} }, [2]),
+      answered({ name: 'apply_commands', args: {} }, [6]),
+      answered({ name: 'add_keyframes', args: {} }, [9, 10, 11]),
+    ];
+    const failedEasing: Exchange = { name: 'set_interpolation', args: {}, result: { error: 'badCommand' } };
+    await expect(planner.next('Animate a bouncing ball', [...base, failedEasing], signal))
+      .rejects.toThrow('mockResultMalformed');
+    const easing = answered({ name: 'set_interpolation', args: {} }, []);
+    const fakeImage: Exchange = { name: 'render_strip', args: {}, result: { kind: 'png', base64: 'AA==' } };
+    await expect(planner.next('Animate a bouncing ball', [...base, easing, fakeImage], signal))
+      .rejects.toThrow('mockImageInvalid');
+    const validImage: Exchange = { ...fakeImage, result: { kind: 'png', base64: png } };
+    const valid = { name: 'validate', args: {}, result: { kind: 'json', value: { valid: true } } };
+    const emptyPerf = { name: 'perf_report', args: {}, result: { kind: 'json', value: { drawListBytes: 0, drawCalls: 0 } } };
+    await expect(planner.next('Animate a bouncing ball', [...base, easing, validImage, valid, emptyPerf], signal))
+      .rejects.toThrow('mockPerfInvalid');
   });
 
   it('chooses a star pulse and rejects unsupported requests explicitly', async () => {
