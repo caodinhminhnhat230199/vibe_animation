@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/app/App';
 import { EditorCore } from '../src/core/editor-core';
 import { createStore } from '../src/store/store';
-import { initialUi } from '../src/store/ui';
+import { initialUi, type UiState } from '../src/store/ui';
 
 const runId = 'cc6e610f-f0a0-470f-9d90-89c7f2135f41';
 const callId = '99141f71-0b7e-4c21-8cfd-9f0e8f8ce773';
@@ -16,6 +16,7 @@ const result = { type: 'tool_result', runId, callId };
 const done = { type: 'done', runId, steps: 1 };
 const encode = (...events: object[]) => new TextEncoder().encode(events.map((event) => JSON.stringify(event) + '\n').join(''));
 const button = readFileSync(join(import.meta.dirname, '../../fixtures/button.vbie.json'));
+const editorBlock = { version: 1 as const, selection: [], view: initialUi.camera };
 const picked = vi.hoisted(() => ({ openFile: vi.fn() }));
 vi.mock('../src/io/files', async (load) => ({ ...(await load<typeof import('../src/io/files')>()), openFile: picked.openFile }));
 
@@ -29,21 +30,21 @@ describe('AI draft in the editor', () => {
     core = undefined;
   });
 
-  async function begin(stream?: ReadableStream<Uint8Array>, document?: Uint8Array) {
+  async function begin(stream?: ReadableStream<Uint8Array>, document?: Uint8Array, state: Partial<UiState> = {}, responses = 1) {
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
-    const fetcher = vi.fn<typeof fetch>()
-      .mockResolvedValueOnce(new Response(stream ?? encode(plan, call, result, done)))
-      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(stream ?? encode(plan, call, result, done)));
+    for (let index = 0; index < responses; index++) fetcher.mockResolvedValueOnce(new Response(null, { status: 204 }));
     vi.stubGlobal('fetch', fetcher);
     core = await EditorCore.create(readFileSync(join(import.meta.dirname, '../src/wasm/vbie_editor_wasm_bg.wasm')));
     if (document) core.open(document);
-    const ui = createStore(initialUi);
+    const before = core.saveJson(editorBlock);
+    const ui = createStore({ ...initialUi, ...state });
     const app = render(<App core={core} ui={ui} />);
     fireEvent.click(screen.getByRole('tab', { name: 'AI Agent' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Describe an edit' }), { target: { value: 'Draw a box' } });
     fireEvent.click(screen.getByRole('button', { name: 'Generate draft' }));
-    return { core, app, ui, fetcher };
+    return { core, app, ui, fetcher, before };
   }
 
   it('accepts the visible draft as one Undo and Redo step', async () => {
@@ -61,13 +62,14 @@ describe('AI draft in the editor', () => {
   });
 
   it('rejects the draft and restores the exact document without a history entry', async () => {
-    const { core } = await begin();
+    const { core, before } = await begin();
     await screen.findByRole('button', { name: 'Accept' });
     expect(core.tree()?.children).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
     expect(core.tree()?.children).toEqual([]);
     expect(core.canUndo).toBe(false);
     expect(core.canRedo).toBe(false);
+    expect(core.saveJson(editorBlock)).toBe(before);
   });
 
   it('aborts and rolls back a partial draft on unmount', async () => {
@@ -116,5 +118,31 @@ describe('AI draft in the editor', () => {
     fireEvent.keyDown(prompt, { key: 'Escape' });
     expect(core.tree()?.children).toEqual([]);
     expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
+  });
+
+  it('shows a new draft animation in the timeline and restores the previous choice on Reject', async () => {
+    const animation = { ...call, name: 'apply_commands', args: { commands: [{ op: 'addAnimation', name: 'Draft motion', duration: 1 }] } };
+    const packet = encode(plan, animation, result, done);
+    const { core, ui } = await begin(new ReadableStream({ start(c) { c.enqueue(packet); c.close(); } }), button, { mode: 'animate' });
+    await screen.findByRole('button', { name: 'Accept' });
+    const draft = core.animations().find(({ name }) => name === 'Draft motion');
+    expect(ui.get().animation).toBe(draft?.id);
+    expect(screen.getByRole('tab', { name: 'Draft motion' }).getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    expect(ui.get().animation).toBe(core.animations()[0]?.id);
+    expect(core.animations().some(({ name }) => name === 'Draft motion')).toBe(false);
+  });
+
+  it('refreshes a static preview after edits that follow a render', async () => {
+    const secondId = '99141f71-0b7e-4c21-8cfd-9f0e8f8ce774';
+    const thirdId = '99141f71-0b7e-4c21-8cfd-9f0e8f8ce775';
+    const packet = encode(plan, call, result,
+      { ...call, callId: secondId, name: 'render_frame', args: { width: 128, height: 128 } }, { ...result, callId: secondId },
+      { ...call, callId: thirdId, args: { ...call.args, rect: [180, 180, 60, 60] } }, { ...result, callId: thirdId },
+      { ...done, steps: 3 });
+    const { core } = await begin(new ReadableStream({ start(c) { c.enqueue(packet); c.close(); } }), undefined, {}, 3);
+    await screen.findByRole('button', { name: 'Accept' });
+    const rendered = Buffer.from(core.renderFrame(128, 128)).toString('base64');
+    expect(screen.getByRole('img', { name: 'Draft preview' }).getAttribute('src')).toBe(`data:image/png;base64,${rendered}`);
   });
 });

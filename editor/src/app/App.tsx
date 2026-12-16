@@ -371,7 +371,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
           edit={edit}
           anims={anims}
           machines={machines}
-          nodes={nodes}
+          nodes={agent.active ? undefined : nodes}
           events={events}
           tree={tree}
           preview={preview}

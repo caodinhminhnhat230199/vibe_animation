@@ -55,4 +55,27 @@ describe('editor gateway client', () => {
       signal: new AbortController().signal, fetcher, execute })).rejects.toThrow('Gateway rejected a tool result (409)');
     expect(execute).toHaveBeenCalledOnce();
   });
+
+  it('rejects a result over the UTF-8 limit before posting', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(stream([plan, call, result, done]));
+    await expect(runAgent({ url: 'http://localhost:8787', prompt: 'Create a box', tools: ['create_shape'],
+      signal: new AbortController().signal, fetcher,
+      execute: () => ({ kind: 'json', value: '界'.repeat(3 * 1024 * 1024) }),
+    })).rejects.toThrow('8 MiB');
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
+
+  it('stops posting when the cumulative upload budget is exhausted', async () => {
+    const events = [plan, ...Array.from({ length: 5 }, (_, i) => {
+      const id = callId.slice(0, -1) + i;
+      return [{ ...call, callId: id }, { ...result, callId: id }];
+    }).flat()];
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(stream(events))
+      .mockImplementation(async () => new Response(null, { status: 204 }));
+    const value = 'a'.repeat(7 * 1024 * 1024);
+    await expect(runAgent({ url: 'http://localhost:8787', prompt: 'Create a box', tools: ['create_shape'],
+      signal: new AbortController().signal, fetcher, execute: () => ({ kind: 'json', value }),
+    })).rejects.toThrow('32 MiB');
+    expect(fetcher).toHaveBeenCalledTimes(5); // one start and four results
+  });
 });

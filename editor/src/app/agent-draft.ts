@@ -5,7 +5,8 @@ import type { Store } from '../store/store';
 import type { Mode, UiState } from '../store/ui';
 import type { Edit } from './edit';
 
-interface Session { abort: AbortController; generation: number; mode: Mode; ready: boolean }
+type TimelineState = Pick<UiState, 'mode' | 'animation' | 'time' | 'tab' | 'keys'>;
+interface Session { abort: AbortController; generation: number; mode: Mode; ready: boolean; timeline: TimelineState }
 interface Draft { phase: 'idle' | 'running' | 'ready' | 'error'; message: string; edits: string[]; image?: Uint8Array }
 const IDLE: Draft = { phase: 'idle', message: '', edits: [] };
 const EDITS: Record<string, string> = {
@@ -32,8 +33,11 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
     if (!active) return;
     session.current = null;
     active.abort.abort();
-    if (core.generation === active.generation) core.rollback();
-  }, [core]);
+    if (core.generation === active.generation) {
+      core.rollback();
+      ui.set(active.timeline);
+    }
+  }, [core, ui]);
   const cancel = useCallback(() => {
     if (!session.current) return;
     discard();
@@ -72,11 +76,14 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
         setDraft({ ...IDLE, phase: 'error', message: message(error) });
         return;
       }
+      const { mode, animation, time, tab, keys } = ui.get();
       const active: Session = { abort: new AbortController(), generation: core.generation,
-        mode: ui.get().mode, ready: false };
+        mode, ready: false, timeline: { mode, animation, time, tab, keys } };
       session.current = active;
       setDraft({ ...IDLE, phase: 'running', message: 'Preparing draft…' });
       const selection = [...ui.get().selection];
+      const existingAnimations = new Set(core.animations().map(({ id }) => id));
+      let motion: ReturnType<EditorCore['animations']>[number] | undefined;
       const edits: string[] = [];
       let image: Uint8Array | undefined;
       const run = async () => {
@@ -93,16 +100,27 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
               }
               const result = core.callTool(name, args, selection);
               active.abort.signal.throwIfAborted();
-              // Baseline frames can return before edits. Only show previews of the draft itself.
-              if (result.kind === 'png' && edits.length > 0) image = result.bytes;
-              edits.push(...changes(name, args));
+              const applied = changes(name, args);
+              if (applied.length) {
+                image = undefined;
+                edits.push(...applied);
+                const next = core.animations().find(({ id }) => !existingAnimations.has(id));
+                if (next && next.id !== motion?.id) {
+                  active.mode = 'animate';
+                  ui.set({ mode: 'animate', animation: next.id, time: 0, tab: 'timeline', keys: [] });
+                }
+                motion = next;
+              }
+              // Skip baseline frames and keep the animation strip in the panel when a still follows it.
+              if (result.kind === 'png' && edits.length > 0 && (!motion || name === 'render_strip')) image = result.bytes;
               setDraft((old) => ({ ...old, image, edits: [...edits] }));
               return result;
             },
           });
           if (session.current !== active) return;
           if (edits.length === 0) throw new Error('The agent did not propose any edits.');
-          const preview = image ?? core.renderFrame(128, 128);
+          const preview = motion ? core.renderStrip({ animation: motion.id, from: 0, to: motion.duration,
+            count: 3, width: 128, height: 128 }) : image ?? core.renderFrame(128, 128);
           active.ready = true;
           setDraft({ phase: 'ready', message: 'Draft ready to review.', edits, image: preview });
         } catch (error) {

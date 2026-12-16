@@ -1,6 +1,8 @@
 import type { AgentToolResult } from './types';
 
 const RUN_BYTES = 40 * 1024 * 1024;
+const UPLOAD_BYTES = 8 * 1024 * 1024;
+const RUN_UPLOAD_BYTES = 32 * 1024 * 1024;
 const LINE_CHARS = 9 * 1024 * 1024;
 const STEPS = 12;
 const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/;
@@ -81,12 +83,12 @@ const ERROR_TEXT: Record<string, string> = {
 
 export async function runAgent({ url, prompt, tools, signal: cancel, execute, onPlan, fetcher = fetch }: AgentRequest) {
   const signal = AbortSignal.any([cancel, AbortSignal.timeout(120_000)]);
-  const post = (path: string, data: unknown) => fetcher(new URL(path, url).href, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data), signal,
+  const post = (path: string, body: string) => fetcher(new URL(path, url).href, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal,
   });
   let response: Response;
   try {
-    response = await post('/v1/agent/run', { provider: 'mock', prompt, allowedTools: tools });
+    response = await post('/v1/agent/run', JSON.stringify({ provider: 'mock', prompt, allowedTools: tools }));
   } catch {
     signal.throwIfAborted();
     throw new Error('Could not reach the local AI gateway. Start it and try again.');
@@ -99,6 +101,8 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
   let runId: string | null = null;
   let pending: string | null = null;
   const seen = new Set<string>();
+  const encoder = new TextEncoder();
+  let uploaded = 0;
   for await (const event of lines(response.body, signal)) {
     signal.throwIfAborted();
     if (runId === null) {
@@ -129,9 +133,15 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
     pending = event.callId;
     seen.add(pending);
     const result = execute(event.name, event.args);
-    const upload = await post(`/v1/agent/runs/${runId}/results`, {
+    const payload = JSON.stringify({
       callId: pending, result: result.kind === 'png' ? { kind: 'png', base64: pngBase64(result.bytes) } : result,
     });
+    if (payload.length > UPLOAD_BYTES) throw new Error('A tool result exceeds the 8 MiB gateway limit.');
+    const size = encoder.encode(payload).byteLength;
+    if (size > UPLOAD_BYTES) throw new Error('A tool result exceeds the 8 MiB gateway limit.');
+    uploaded += size;
+    if (uploaded > RUN_UPLOAD_BYTES) throw new Error('Tool results exceed the 32 MiB budget for this draft.');
+    const upload = await post(`/v1/agent/runs/${runId}/results`, payload);
     if (upload.status !== 204) {
       await upload.body?.cancel();
       throw new Error(`Gateway rejected a tool result (${upload.status})`);
