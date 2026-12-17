@@ -36,6 +36,8 @@ pub struct RasterLayer {
 #[derive(Debug, Serialize)]
 pub struct RasterImport {
     pub id: u32,
+    pub width: u32,
+    pub height: u32,
     pub parts: Vec<RasterLayer>,
 }
 
@@ -68,6 +70,27 @@ fn asset_budget(document: &vbie_format::Document) -> usize {
                 _ => remaining,
             }
         })
+}
+
+fn fit_raster(image: Pixmap, max_side: u32) -> Result<Pixmap, EditError> {
+    let (src_w, src_h) = (image.width(), image.height());
+    if src_w.max(src_h) <= max_side {
+        return Ok(image);
+    }
+    let scale = max_side as f32 / src_w.max(src_h) as f32;
+    let dst_w = ((src_w as f32 * scale).round() as u32).max(1);
+    let dst_h = ((src_h as f32 * scale).round() as u32).max(1);
+    let mut out = Pixmap::new(dst_w, dst_h).ok_or_else(|| bad("empty raster region"))?;
+    let src = image.data().as_chunks::<4>().0;
+    let dst = out.data_mut().as_chunks_mut::<4>().0;
+    for y in 0..dst_h {
+        let sy = ((2 * y + 1) * src_h / (2 * dst_h)) as usize;
+        for x in 0..dst_w {
+            let sx = ((2 * x + 1) * src_w / (2 * dst_w)) as usize;
+            dst[(y * dst_w + x) as usize] = src[sy * src_w as usize + sx];
+        }
+    }
+    Ok(out)
 }
 
 impl Editor {
@@ -109,9 +132,11 @@ impl Editor {
         if budget == 0 {
             return Err(bad("the document has reached its 8 MiB asset budget"));
         }
-        let image = decode(bytes)?;
+        let fitted = fit_raster(decode(bytes)?, 768)?;
+        let image = raster_parts::foreground(fitted);
+        let (width, height) = (image.width(), image.height());
         let parts = if regions.is_empty() {
-            raster_parts::components(raster_parts::foreground(image))?
+            raster_parts::components(image)?
         } else {
             raster_parts::outlined(&image, regions)?
         };
@@ -133,7 +158,12 @@ impl Editor {
             .ok_or_else(|| bad("object IDs exhausted"))?;
         let (commands, parts) = part_commands(parts, root_id, artboard, name, at, budget)?;
         self.apply(&commands)?;
-        Ok(RasterImport { id: root_id, parts })
+        Ok(RasterImport {
+            id: root_id,
+            width,
+            height,
+            parts,
+        })
     }
 }
 

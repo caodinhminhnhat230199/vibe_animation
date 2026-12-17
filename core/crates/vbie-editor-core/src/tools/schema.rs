@@ -148,21 +148,21 @@ pub fn tool_definitions() -> Json {
         ),
         def(
             "import_svg",
-            "Import inline SVG as editable groups and paths on the first artboard; returns the root ID and import report",
+            "Import inline SVG as editable groups and paths on the first artboard; best for UI, geometric VFX, or vector art without an attached raster character reference. Returns the root ID and import report",
             json!({"svg":{"type":"string","maxLength":super::MAX_TOOL_SVG_BYTES},
                 "name":{"type":"string"}, "at":{"type":"array","items":{"type":"number"},"minItems":2,"maxItems":2}}),
             &["svg", "name"],
         ),
         def(
             "trace_reference",
-            "Trace an attached still image by zero-based reference index into editable vector layers. Best for flat-color art.",
+            "Trace a flat-color attached still image by zero-based reference index into editable vector layers. Best for flat icons and simple shapes.",
             json!({"referenceIndex":reference,"name":{"type":"string"},"at":at,
                 "colors":{"type":"integer","minimum":2,"maximum":16}}),
             &["referenceIndex", "name"],
         ),
         def(
             "import_reference_parts",
-            "Cut an attached still image into transparent PNG layers on bones. Supply named clockwise or counterclockwise polygon outlines and pivots in normalized image coordinates. Put a parent region before its children. An empty regions list splits disconnected foreground.",
+            "Primary tool for attached illustrated characters, mascots, or painted artwork: removes edge background and slices the still image into faithful transparent PNG layers on pivot bones. Supply named clockwise or counterclockwise polygon outlines and pivots in normalized image coordinates, putting a parent region before its children (or pass an empty regions array for automatic silhouette split). Returns the root group ID, source width/height, and created bone/image IDs.",
             json!({"referenceIndex":reference,"name":{"type":"string"},"at":at,
             "regions":{"type":"array","maxItems":crate::raster_parts::MAX_PARTS,"items":{
                 "type":"object","additionalProperties":false,"required":["name","outline"],

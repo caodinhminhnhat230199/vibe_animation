@@ -1,4 +1,5 @@
 export interface ReferenceFrame { image: string; time?: number }
+export interface ChatHistoryItem { role: 'user' | 'assistant'; text: string }
 export type DeepSeekReasoningEffort = 'none' | 'low' | 'high' | 'max';
 export const MAX_DEEPSEEK_BODY = 1024 * 1024;
 const REASONING_EFFORTS = new Set<DeepSeekReasoningEffort>(['none', 'low', 'high', 'max']);
@@ -11,7 +12,7 @@ export function expansionAllowed(commands: unknown): boolean {
 }
 
 export function deepseekOptions(input: Record<string, unknown>) {
-  const { apiKey, model, references = [], reasoningEffort, renderReview } = input;
+  const { apiKey, model, references = [], reasoningEffort, renderReview, history } = input;
   if (typeof apiKey !== 'string' || !/^[!-~]{1,256}$/.test(apiKey)
     || (model !== 'deepseek-flash' && model !== 'deepseek-v4-pro')
     || !Array.isArray(references) || references.length > 5
@@ -22,6 +23,12 @@ export function deepseekOptions(input: Record<string, unknown>) {
   }
   if (renderReview !== undefined && typeof renderReview !== 'boolean') return null;
   if (renderReview === true && model !== 'deepseek-flash') return null;
+  if (history !== undefined && (!Array.isArray(history) || history.length > 12 || !history.every((item) =>
+    item && typeof item === 'object'
+    && ('role' in item) && (item.role === 'user' || item.role === 'assistant')
+    && ('text' in item) && typeof item.text === 'string' && item.text.trim().length > 0 && item.text.length <= 1024))) {
+    return null;
+  }
   if (!references.every((frame: unknown) => {
     if (!frame || typeof frame !== 'object' || !('image' in frame) || typeof frame.image !== 'string'
       || frame.image.length > 180_000 || !frame.image.startsWith('data:image/jpeg;base64,/9j/')
@@ -35,6 +42,7 @@ export function deepseekOptions(input: Record<string, unknown>) {
     references: references as ReferenceFrame[],
     reasoningEffort: reasoningEffort as DeepSeekReasoningEffort | undefined,
     renderReview: renderReview as boolean | undefined,
+    history: history as ChatHistoryItem[] | undefined,
   };
 }
 

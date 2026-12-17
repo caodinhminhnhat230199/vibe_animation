@@ -447,7 +447,7 @@ it('uses a resized WASM render to request a correction to an imported SVG draft'
     const png = draftPng(requests[2]);
     expect(validPng(png)).toBe(true);
     const bytes = Buffer.from(png, 'base64');
-    expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([209, 156]);
+    expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([418, 313]);
     expect(requests[0]?.reasoning).toEqual({ effort: 'low' });
     const [cat] = core.queryNodes({ nameContains: 'Cat' });
     expect(cat?.bounds?.[0]).toBeCloseTo(94);
@@ -511,6 +511,7 @@ it('recovers a DeepSeek run through real WASM after Shape height rejection and s
         model: 'deepseek-flash',
         apiKey: 'test-key',
         prompt: 'Create a glowing button',
+        renderReview: false,
         references: [{ image: 'data:image/jpeg;base64,/9j/AA==' }],
       }),
     });
@@ -827,4 +828,37 @@ it('forwards request-level DeepSeek reasoningEffort and renderReview and rejects
     expect.objectContaining({ type: 'function_call_output', call_id: 'r1', output: '{"kind":"png","base64Length":12}' }),
   );
   expect(JSON.stringify(requests[1]?.input)).not.toContain('input_image');
+});
+
+it('validates optional DeepSeek multi-turn conversation history', async () => {
+  const server = createGateway(undefined, {
+    providerEnv: {},
+    providerFetch: async () => new Response(JSON.stringify({ output: [] })),
+    logRun: () => {},
+  });
+  servers.push(server);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('missing TCP address');
+  const url = `http://127.0.0.1:${address.port}/v1/agent/deepseek`;
+  const origin = process.env.VBIE_AI_ORIGIN ?? 'http://localhost:5173';
+  const send = (history: unknown) => fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', Origin: origin },
+    body: JSON.stringify({ provider: 'deepseek', model: 'deepseek-flash', apiKey: 'user-key', prompt: 'Next', history }),
+  });
+
+  for (const bad of [
+    'not-an-array',
+    [{ role: 'system', text: 'bad role' }],
+    [{ role: 'user', text: '   ' }],
+    Array.from({ length: 13 }, (_, i) => ({ role: 'user', text: `msg ${i}` })),
+  ]) {
+    const rejected = await send(bad);
+    expect(rejected.status).toBe(400);
+    expect(await rejected.json()).toEqual({ error: 'badDeepSeekSettings' });
+  }
+
+  const ok = await send([{ role: 'user', text: 'First prompt' }, { role: 'assistant', text: 'Applied: imported fox.' }]);
+  expect(ok.status).toBe(200);
 });

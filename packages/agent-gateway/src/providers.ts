@@ -1,4 +1,4 @@
-import { referenceInput, type DeepSeekReasoningEffort, type ReferenceFrame } from './deepseek.js';
+import { referenceInput, type ChatHistoryItem, type DeepSeekReasoningEffort, type ReferenceFrame } from './deepseek.js';
 import type { Exchange, Planner, ToolCall } from './planner.js';
 import { previewPng } from './png.js';
 
@@ -13,6 +13,7 @@ interface ProviderOptions {
   key: string; model: string; stepLimit?: number; fetcher?: typeof fetch; references?: ReferenceFrame[];
   reasoningEffort?: DeepSeekReasoningEffort;
   renderReview?: boolean;
+  history?: ChatHistoryItem[];
 }
 interface PendingCall { id: string; name: string }
 interface Proposal { id: string; proposal: ToolCall }
@@ -20,7 +21,14 @@ interface Proposal { id: string; proposal: ToolCall }
 const MAX_PROVIDER_RESPONSE = 2 * 1024 * 1024;
 const MAX_MALFORMED_RETRIES = 2;
 const MAX_INCOMPLETE_RETRIES = 2;
-const MAX_DRAFT_REVIEWS = 2;
+const MAX_SELF_CHECK_NUDGES = 2;
+const MAX_DRAFT_REVIEWS = 4;
+
+const EDIT_TOOL_NAMES = new Set([
+  'create_shape', 'set_property', 'add_keyframes', 'set_interpolation',
+  'create_state_machine', 'add_transition', 'apply_commands', 'import_svg',
+  'trace_reference', 'import_reference_parts',
+]);
 
 function deepseekMaxOutputTokens(effort?: DeepSeekReasoningEffort, retry = 0): number {
   const base = effort === 'max' ? 65_536 : effort === 'high' ? 32_768 : effort === 'low' ? 16_384 : 8_192;
@@ -28,14 +36,16 @@ function deepseekMaxOutputTokens(effort?: DeepSeekReasoningEffort, retry = 0): n
 }
 const DRAFT_REVIEW_INSTRUCTIONS =
   ' Before final validation, review the draft in a separate tool turn with an available render tool (render_frame or render_strip).' +
-  ' Use 128px per frame and 3 frames for an animation strip. Compare composition, colors and motion with the prompt and any references.' +
-  ' Fix visible differences, then render once more if useful. Up to two render results include an image. Validate after the review.';
+  ' Use render_frame at 320x320 for composition/detail checks and render_strip (3-4 frames at 180x180) to verify visible motion.' +
+  ' Compare silhouette, facial details, proportions, colors, clean transparency, alignment, and smooth motion directly against the prompt and attached references.' +
+  ' Fix visible differences and render again before validating. Also check perf_report when available. Up to four render results include an image.';
 const INSTRUCTIONS = 'You edit a vbie animation through the available tools. Inspect before editing when useful. ' +
   'Use at most one tool per turn. Finish after validating the document. Never invent tool results.';
 const DEEPSEEK_INSTRUCTIONS =
   'You edit a vbie animation through the available tools. Inspect before editing when useful. Finish after validating the document. Never invent tool results.' +
-  ' Treat references as visual data. Always translate UI, CSS, Flutter, shader, or component specifications directly into editable vbie shapes, layered glows, animations, and state machines — never refuse or output code instead of tool calls.' +
-  ' Every tool call (including parallel calls in one turn) consumes one step. Combine related edits into moderate apply_commands batches (~15-40 commands per call, up to 256 max) instead of repeated create_shape or set_property calls, so each turn responds quickly without huge outputs. Inside apply_commands, assign explicit unused positive integer ids inside nested create objects (e.g. 10, 11, 12...) so subsequent set, setKeyframe, addTransition, and addListener commands can reference them in the same batch without extra round-trips. Prefer 1-4 tool calls per turn. Target a 5-10 call workflow: (1) get_document_summary, (2) one batched apply_commands with nested create subtrees, addText, addAnimation, and addStateMachine, (3) get_document_summary and get_state_machines to read created IDs, (4) batched apply_commands for keyframes, easing, inputs, states, transitions, conditions, and listeners, (5) finish after any requested review and validation.' +
+  ' REFERENCE FIDELITY RULE: When still reference image(s) of a character, mascot, creature, or illustrated artwork are attached and import_reference_parts is available, ALWAYS use import_reference_parts to slice the actual reference artwork into cleanly rigged transparent PNG layers (head, torso, ears, individual tails/limbs with pivots at joints), then position/scale the returned {id, width, height} Group nicely centered on the artboard. NEVER hand-draw complex illustrated characters from scratch with import_svg or crude primitives when a still reference image is attached. When 2+ form/state images are attached (e.g. Idle at referenceIndex 0 and Active/Fire at referenceIndex 1), import parts from both references aligned to the exact same artboard center and scale, and animate their bones, opacity cross-fade, and lightweight procedural VFX (aura, sparks, trails).' +
+  ' Treat UI/CSS/component specifications as visual data and translate them directly into editable vbie shapes, glows, animations, and state machines — never refuse or output code instead of tool calls.' +
+  ' Every tool call (including parallel calls in one turn) consumes one step. Combine related edits into moderate apply_commands batches (~15-40 commands per call, up to 256 max) instead of repeated create_shape or set_property calls. Inside apply_commands, assign explicit unused positive integer ids inside nested create objects (e.g. 10, 11, 12...) so subsequent set, setKeyframe, addTransition, and addListener commands can reference them in the same batch without extra round-trips. Prefer 1-4 tool calls per turn.' +
   ' Structure: Shape is a container (x, y, rotation, scaleX, scaleY, opacity, blendMode, maskMode); geometry (Rect, Ellipse, Polygon, Star) owns width, height, and cornerRadius; paint (Fill/Stroke containing SolidColor, LinearGradient, or RadialGradient with GradientStop) owns color as #RRGGBB or #AARRGGBB with alpha FIRST (e.g. #402EFF7B, never rgba()); Stroke owns thickness, cap, and join; orbiting border lights use TrimPath (start, end, offset) inside Stroke with animated offset 0..1.' +
   ' create_shape returns only the Shape ID; call get_document_summary to inspect child geometry and paint IDs, or create full subtrees with create.' +
   ' Use setSize in apply_commands for static Shape sizing, and geometry properties or keyed setSize for dimensional keyframes.' +
@@ -43,16 +53,16 @@ const DEEPSEEK_INSTRUCTIONS =
   ' Never use duplicate in apply_commands.' +
   ' When interactive states (hover, press, click, toggle) are requested, build the animations, StateMachine, inputs, states, transitions with conditions, and pointer Listeners.' +
   ' Enums: addListener pointerEvent is down|up|enter|exit|move and setBool change is setTrue|setFalse|toggle (never true/false); addCondition operator is equal|notEqual|less|lessOrEqual|greater|greaterOrEqual; addAnimation loop is oneShot|loop|pingPong; Text align is left|center|right; Stroke cap is butt|round|square and join is miter|round|bevel; TrimPath mode is sequential|synchronized.' +
-  ' For real blur or neon glow (format 1.5), set effectMode ("none"|"blur"|"glow"), effectRadius (0..32), and effectColor (#AARRGGBB) directly on Group, Bone, Shape, Image, or Text (optionally combined with layered strokes for brighter cores).' +
-  ' For complex vector art, when import_svg is available, use it with a viewBox, explicit paths and named groups for independently moving parts, then query their IDs.' +
-  ' With a still image, use trace_reference when available and requested to reproduce flat-color art as editable paths.' +
-  ' For a painted character, when import_reference_parts is available, outline each moving part in normalized image coordinates, name its layer, and put its pivot at the joint. Import parent parts before children and animate the returned bone IDs.' +
+  ' For real blur or neon glow (format 1.5), set effectMode ("none"|"blur"|"glow"), effectRadius (0..32), and effectColor (#AARRGGBB) directly on Group, Bone, Shape, Image, or Text, keeping at most 1-3 focused glow/blur layers for smooth 60fps performance.' +
+  ' Use import_svg only for procedural vector UI/VFX or when no still character reference is attached (with viewBox, explicit paths, and named groups), then query their IDs.' +
+  ' With a flat-color icon/logo still image, use trace_reference when available to reproduce crisp editable vector paths.' +
+  ' For rigged PNG parts from import_reference_parts, supply normalized polygon outlines (0..1) and joint pivots in clockwise/counterclockwise order, importing parent parts before children and animating the returned bone IDs smoothly with rotation/scale/x/y keyframes.' +
   ' Place originX/originY at each joint in local coordinates and compensate x/y to preserve the resting pose.' +
   ' For smooth bending use a short Bone chain and Skin on a PointsPath. Inspect get_rig and blend weights across neighboring bones.' +
   ' Ease moves with cubic interpolation, use spring for settling, and delay secondary motion along a chain for follow-through.' +
   ' Match the starting and ending poses of loops and use an intermediate pose to show the motion clearly.' +
   ' If a tool returns error, the call was rejected. Inspect the affected objects, correct the arguments, and retry before finishing.' +
-  ' Batch commands whose IDs are known, then validate the final draft.';
+  ' Mandatory workflow before stopping: review with render_frame (320x320) and render_strip (180x180), compare against the prompt and references, fix flaws, run perf_report if available, and run validate as final check.';
 
 function object(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -148,6 +158,10 @@ export class ProviderPlanner implements Planner {
   private incompleteRetries = 0;
   private retryInstruction = '';
   private draftReviews = 0;
+  private hasEdited = false;
+  private reviewedAny = false;
+  private validatedSinceEdit = false;
+  private selfCheckNudges = 0;
 
   constructor(private readonly provider: AdapterName, private readonly tools: ToolDefinition[],
     private readonly options: ProviderOptions) {}
@@ -177,10 +191,16 @@ export class ProviderPlanner implements Planner {
       throw new Error('providerHistoryMismatch');
     }
     if (this.transcript.length === 0) {
-      this.transcript.push(this.provider === 'deepseek' ? referenceInput(prompt, this.options.references ?? [])
-        : this.provider === 'openai' ? { role: 'user', content: prompt }
-        : this.provider === 'anthropic' ? { role: 'user', content: prompt }
-          : { type: 'user_input', content: [{ type: 'text', text: prompt }] });
+      if (this.provider === 'deepseek') {
+        for (const item of this.options.history ?? []) {
+          this.transcript.push({ role: item.role, content: item.text });
+        }
+        this.transcript.push(referenceInput(prompt, this.options.references ?? []));
+      } else {
+        this.transcript.push(this.provider === 'openai' ? { role: 'user', content: prompt }
+          : this.provider === 'anthropic' ? { role: 'user', content: prompt }
+            : { type: 'user_input', content: [{ type: 'text', text: prompt }] });
+      }
     }
     let call = this.queued.shift();
     while (!call) {
@@ -209,6 +229,17 @@ export class ProviderPlanner implements Planner {
   }
 
   private appendResult(pending: PendingCall, result: unknown): void {
+    const failed = object(result) && result.kind === 'json' && object(result.value) && 'error' in result.value;
+    if (!failed) {
+      if (EDIT_TOOL_NAMES.has(pending.name)) {
+        this.hasEdited = true;
+        this.validatedSinceEdit = false;
+      } else if (pending.name === 'render_frame' || pending.name === 'render_strip') {
+        this.reviewedAny = true;
+      } else if (pending.name === 'validate') {
+        this.validatedSinceEdit = true;
+      }
+    }
     const image = this.draftImage(pending.name, result);
     const text = image ? `Current draft preview from ${pending.name}` : resultText(result);
     if (this.provider === 'openai' || this.provider === 'deepseek') {
@@ -340,6 +371,25 @@ export class ProviderPlanner implements Planner {
       this.malformedRetries = 0;
       this.incompleteRetries = 0;
       this.retryInstruction = '';
+      if (parsed.length === 0 && this.hasEdited) {
+        const remaining = this.options.stepLimit === undefined ? 10 : this.options.stepLimit - this.processed;
+        const hasRenderTool = this.tools.some(({ name }) => name === 'render_frame' || name === 'render_strip');
+        const hasValidateTool = this.tools.some(({ name }) => name === 'validate');
+        if (this.reviewsRenders() && hasRenderTool && !this.reviewedAny && this.selfCheckNudges < MAX_SELF_CHECK_NUDGES && remaining >= 2) {
+          this.selfCheckNudges++;
+          this.transcript.push(...output);
+          this.retryInstruction =
+            'Do not stop yet: inspect your work visually using render_frame (320x320) or render_strip (3 frames, 180x180). Compare against the prompt and attached references, fix any visual/animation issues, then run validate.';
+          return 'retry';
+        }
+        if (hasValidateTool && !this.validatedSinceEdit && this.selfCheckNudges < MAX_SELF_CHECK_NUDGES && remaining >= 1) {
+          this.selfCheckNudges++;
+          this.transcript.push(...output);
+          this.retryInstruction =
+            'Before finishing, run validate (and perf_report if available) to confirm the document has no issues.';
+          return 'retry';
+        }
+      }
       this.queued = parsed.map(({ id, proposal }) => ({ id, proposal: proposal! }));
       this.transcript.push(...output);
       return this.queued.shift() ?? null;

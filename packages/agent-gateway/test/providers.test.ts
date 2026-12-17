@@ -133,8 +133,8 @@ it('sends DeepSeek reference images and returns both parallel tool results in or
   })));
 });
 
-it.each(['deepseek-flash', 'deepseek-v4-pro'])('returns at most two visual draft reviews to %s', async (model) => {
-  const renders = ['render_frame', 'render_strip', 'render_frame'];
+it.each(['deepseek-flash', 'deepseek-v4-pro'])('returns at most four visual draft reviews to %s', async (model) => {
+  const renders = ['render_frame', 'render_strip', 'render_frame', 'render_strip', 'render_frame'];
   const { fetcher, requests } = responder([
     ...renders.map((name, i) => ({ output: [{ type: 'function_call', call_id: `render_${i}`, name, arguments: '{}' }] })),
     { output: [] },
@@ -148,7 +148,7 @@ it.each(['deepseek-flash', 'deepseek-v4-pro'])('returns at most two visual draft
     history.push({ ...call!, result: { kind: 'png', base64: png } });
   }
   expect(await planner.next('Animate a cat', history, signal)).toBeNull();
-  const results = (requests[3]?.body.input as Array<{ type?: string }>)
+  const results = (requests[5]?.body.input as Array<{ type?: string }>)
     .filter(({ type }) => type === 'function_call_output');
   const visual = [
     { type: 'input_text', text: expect.stringContaining('draft') },
@@ -156,7 +156,7 @@ it.each(['deepseek-flash', 'deepseek-v4-pro'])('returns at most two visual draft
   ];
   expect(results).toEqual(renders.map((_, i) => ({
     type: 'function_call_output', call_id: `render_${i}`,
-    output: model === 'deepseek-flash' && i < 2 ? visual : JSON.stringify({ kind: 'png', base64Length: png.length }),
+    output: model === 'deepseek-flash' && i < 4 ? visual : JSON.stringify({ kind: 'png', base64Length: png.length }),
   })));
 });
 
@@ -425,4 +425,59 @@ it('scales DeepSeek max_output_tokens with reasoning effort and retries incomple
   ]);
   const otherIncomplete = new ProviderPlanner('deepseek', tools, { key: 'test-key', model: 'deepseek-flash', fetcher: otherIncompleteFetch });
   await expect(otherIncomplete.next('Filtered', [], signal)).rejects.toThrow('providerIncomplete');
+});
+
+it('prepends multi-turn conversation history and nudges DeepSeek to visually inspect and validate after editing', async () => {
+  const fullTools = [
+    ...tools,
+    ...renderTools,
+    ...CORE_TOOL_DEFINITIONS.filter(({ name }) => name === 'validate'),
+  ];
+  const signal = new AbortController().signal;
+  const { fetcher, requests } = responder([
+    { status: 'completed', output: [{ type: 'function_call', call_id: 'e1', name: 'create_shape', arguments: '{"kind":"rect"}' }] },
+    { status: 'completed', output: [] },
+    { status: 'completed', output: [{ type: 'function_call', call_id: 'r1', name: 'render_frame', arguments: '{}' }] },
+    { status: 'completed', output: [] },
+    { status: 'completed', output: [{ type: 'function_call', call_id: 'v1', name: 'validate', arguments: '{}' }] },
+    { status: 'completed', output: [] },
+  ]);
+  const planner = new ProviderPlanner('deepseek', fullTools, {
+    key: 'test-key',
+    model: 'deepseek-flash',
+    history: [
+      { role: 'user', text: 'Draw a fox' },
+      { role: 'assistant', text: 'Applied: imported 4 parts.' },
+    ],
+    fetcher,
+  });
+
+  const editCall = await planner.next('Make it wag its tails', [], signal);
+  expect(editCall?.name).toBe('create_shape');
+  expect((requests[0]?.body.input as unknown[]).slice(0, 2)).toEqual([
+    { role: 'user', content: 'Draw a fox' },
+    { role: 'assistant', content: 'Applied: imported 4 parts.' },
+  ]);
+
+  const reviewCall = await planner.next('Make it wag its tails', [{ ...editCall!, result }], signal);
+  expect(reviewCall?.name).toBe('render_frame');
+  expect(requests[2]?.body.instructions).toContain('inspect your work visually');
+
+  const validateCall = await planner.next(
+    'Make it wag its tails',
+    [{ ...editCall!, result }, { ...reviewCall!, result: { kind: 'png', base64: png } }],
+    signal,
+  );
+  expect(validateCall?.name).toBe('validate');
+  expect(requests[4]?.body.instructions).toContain('run validate');
+
+  expect(await planner.next(
+    'Make it wag its tails',
+    [
+      { ...editCall!, result },
+      { ...reviewCall!, result: { kind: 'png', base64: png } },
+      { ...validateCall!, result: { kind: 'json', value: { valid: true, issues: [] } } },
+    ],
+    signal,
+  )).toBeNull();
 });

@@ -96,13 +96,9 @@ function chunk(type: string, data: Buffer): Buffer {
   return bytes;
 }
 
-/** Preserve small renders and fit larger renders into a bounded provider preview. */
-export function previewPng(base64: string): string | null {
-  const image = decodePng(base64);
-  if (!image) return null;
-  const scale = Math.min(1, 512 / Math.max(image.width, image.height),
-    Math.sqrt(32_768 / (image.width * image.height)));
-  if (scale === 1 && base64.length <= 180_000) return base64;
+function encodeScaledPng(image: Decoded, maxSide: number, maxPixels: number): string {
+  const scale = Math.min(1, maxSide / Math.max(image.width, image.height),
+    Math.sqrt(maxPixels / (image.width * image.height)));
   const width = Math.max(1, Math.floor(image.width * scale));
   const height = Math.max(1, Math.floor(image.height * scale));
   const stride = width * 4 + 1;
@@ -121,6 +117,18 @@ export function previewPng(base64: string): string | null {
   header[9] = 6;
   return Buffer.concat([SIGNATURE, chunk('IHDR', header), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))])
     .toString('base64');
+}
+
+/** Preserve small renders and fit larger renders into a sharper yet bounded provider preview. */
+export function previewPng(base64: string): string | null {
+  const image = decodePng(base64);
+  if (!image) return null;
+  if (image.width <= 640 && image.height <= 640 && image.width * image.height <= 131_072 && base64.length <= 180_000) {
+    return base64;
+  }
+  const first = encodeScaledPng(image, 640, 131_072);
+  if (first.length <= 180_000) return first;
+  return encodeScaledPng(image, 512, 65_536);
 }
 
 export function validChangedFrame(base64: unknown, baseline: unknown): boolean {

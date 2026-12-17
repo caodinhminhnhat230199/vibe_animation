@@ -77,10 +77,12 @@ bar, a dedicated **AI Settings** dialog (`AgentSettingsDialog`, opened from the
 toolbar or AI panel to manage the user's DeepSeek API key with show/hide and
 browser removal, default model, reasoning effort, Flash visual render review,
 auto-apply preference, validated loopback gateway URL + live connection test,
-and Reset defaults), scrollable conversation and live **Step history** log,
-starter prompt chips when idle, and a pinned bottom composer with drag-and-drop
-media and `⌘/Ctrl+Enter` submission. For local development, `pnpm dev:ai` starts
-both the loopback gateway and Vite editor together in one command.
+and Reset defaults), multi-turn persistent conversation history (restored across
+reloads via `localStorage`, sending bounded prior user/assistant turns back to
+DeepSeek for follow-up edits, plus **Clear**), live **Step history** log, and
+a pinned bottom composer with drag-and-drop media and `⌘/Ctrl+Enter`
+submission. For local development, `pnpm dev:ai` starts both the loopback
+gateway and Vite editor together in one command.
 
 To turn attached still images directly into editable scenes, the Rust core and
 editor WASM expose two local reference tools when a still image is attached:
@@ -88,12 +90,15 @@ editor WASM expose two local reference tools when a still image is attached:
   palette quantization plus closed contour tracing to create editable vector
   groups and paths (`2–16` colors, bounded to `512×512` trace resolution and
   `40,000` segments).
-- `import_reference_parts`: slices normalized-outline polygons (or automatic
-  disconnected foreground components) from the local image into transparent PNG
-  `ImageAsset` + `Image` layers parented under positioned pivot `Bone`s inside
-  the open transaction. Local image source bytes stay in the browser (never
-  uploaded to the gateway), reference edits are capped at four per draft within
-  an `8 MiB` document asset budget, and `vbie mcp` omits both host-reference tools.
+- `import_reference_parts`: fits large stills cleanly (`768px` max side), removes
+  near-uniform edge backgrounds for both automatic and polygon-outlined regions,
+  slices them into transparent PNG `ImageAsset` + `Image` layers parented under
+  positioned pivot `Bone`s inside the open transaction, and returns
+  `{ id, width, height, parts }` so illustrated characters/mascots stay
+  pixel-faithful to attached references. Local image source bytes stay in the
+  browser (never uploaded to the gateway), reference edits are capped at four
+  per draft within an `8 MiB` document asset budget, and `vbie mcp` omits both
+  host-reference tools.
 
 DeepSeek draft commands cannot duplicate subtrees until shared copy expansion
 limits can be enforced over the whole browser transaction: `duplicate` is omitted
@@ -112,16 +117,19 @@ self-cancelling the open draft. The AI Agent panel streams a live scrollable
 and edit summary across errors and cancellations until the user clears them or
 starts a new draft.
 
-DeepSeek Flash receives up to two draft previews as inline PNG tool results
+DeepSeek Flash receives up to four draft previews as inline PNG tool results
 matched to the original call IDs when **Visual render review** is enabled (the
 default for Flash, or disabled per-request via `renderReview: false` in **AI
 Settings**). The gateway checks PNGs from `render_frame` and `render_strip`
-and fits them within 512 pixels per side and 32,768 pixels total. The model can
-compare composition and motion with the prompt and any reference, apply a
-correction and render again before validation. The text path uses the PNG length
-summary. NDJSON and run logs carry no PNG bytes. OpenAI, Anthropic and Gemini can
-use the same previews with a vision-capable model when the gateway starts with
-`VBIE_AI_RENDER_REVIEW=1`.
+and fits them within `640` pixels per side and `131,072` pixels total (stepping
+down to `512`/`65,536` only if encoded base64 exceeds `180,000` bytes). After
+editing, the gateway automatically nudges DeepSeek (up to twice) if it attempts
+to stop without visually inspecting with `render_frame`/`render_strip` and
+running `validate`, so it compares silhouette, details, colors and motion with
+the prompt and references and fixes defects first. The text path uses the PNG
+length summary. NDJSON and run logs carry no PNG bytes. OpenAI, Anthropic and
+Gemini can use the same previews with a vision-capable model when the gateway
+starts with `VBIE_AI_RENDER_REVIEW=1`.
 
 The gateway defaults to no reasoning effort (`none`) for DeepSeek. Users can
 select `none`, `low`, `high` or `max` per-request from **AI Settings** (or an

@@ -119,3 +119,53 @@ fn trace_imports_named_color_groups_without_embedding_the_source() {
     assert!(editor.undo().unwrap());
     assert_eq!(editor.document(), &before);
 }
+
+#[test]
+fn strips_solid_border_background_for_outlined_regions_and_reports_dimensions() {
+    let mut image = Pixmap::new(1000, 500).unwrap();
+    for pixel in image.data_mut().as_chunks_mut::<4>().0 {
+        *pixel = [240, 230, 255, 255];
+    }
+    for y in 120..380 {
+        for x in 300..700 {
+            let at = (y * 1000 + x) * 4;
+            image.data_mut()[at..at + 4].copy_from_slice(&[220, 40, 80, 255]);
+        }
+    }
+    let png = image.encode_png().unwrap();
+    let mut editor = Editor::new();
+    let imported = editor
+        .import_raster_parts(
+            &png,
+            "Kitsune",
+            [0.0, 0.0],
+            &[RasterRegion {
+                name: "Body".into(),
+                outline: vec![[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]],
+                pivot: Some([0.5, 0.5]),
+                parent: None,
+            }],
+        )
+        .unwrap();
+    assert_eq!((imported.width, imported.height), (768, 384));
+    let asset = editor
+        .document()
+        .objects
+        .iter()
+        .find(|o| o.type_key == types::IMAGE_ASSET)
+        .unwrap();
+    let Some(vbie_format::Value::Bytes(bytes)) = asset.get(props::BYTES) else {
+        panic!("missing PNG asset bytes");
+    };
+    let decoded = vbie_raster::decode_image(vbie_draw::ImageMime::Png, bytes, 1024 * 1024).unwrap();
+    assert!(decoded.width() < 350 && decoded.height() < 250);
+    assert_eq!(
+        [
+            decoded.pixels()[0].red(),
+            decoded.pixels()[0].green(),
+            decoded.pixels()[0].blue(),
+            decoded.pixels()[0].alpha(),
+        ],
+        [220, 40, 80, 255]
+    );
+}
