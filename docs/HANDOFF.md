@@ -1,4 +1,4 @@
-# Handoff — vbie (state at 2026-12-16)
+# Handoff — vbie (state at 2026-12-17)
 
 ## What vbie is
 
@@ -28,7 +28,7 @@ Full roadmap with done criteria for every phase: `docs/ROADMAP.md`; open items: 
 | P4b Bones & Skin (format `1.3`, Bone hierarchy, PointsPath LBS, editor Bone tool & RigSection) | **done** | ADR-0008 (`## P4b — Bones & Skin`), `docs/progress/2026-12-15-p4-results.html` |
 | P4c Constraints & IK (format `1.4`, Kahn topo solver, 1/2/N-bone IK & spatial/FollowPath constraints, `ConstraintsSection` + overlay) | **done** (16 fixture/artboard dirs, 64 PNGs, 698 Rust / 664 JS/TS / 163 Flutter tests, 96.74% core cov) | ADR-0008 (`## P4c — Constraints & IK`), `docs/progress/2026-12-15-p4-results.html` |
 | P5 expansion | on demand | `docs/ROADMAP.md` §6 |
-| P6 AI agent | **in progress** (Tasks 1–5 done, Task 6 evaluation is next) | `docs/progress/2026-12-15-p6-progress.html`, `docs/superpowers/plans/2026-12-15-vbie-p6-ai-agent.md` |
+| P6 AI agent | **in progress** (Tasks 1–6 done, Task 7 walkthrough is next) | `docs/progress/2026-12-15-p6-progress.html`, `docs/superpowers/plans/2026-12-15-vbie-p6-ai-agent.md` |
 
 Proof that P3 and P4 meet their done criteria:
 - Interaction (P3a/b): the button fixture (`fixtures/button.vbie.json`, plus the editor-authored walkthrough verified on both galleries) runs `fixtures/scenarios/button.json` (11 steps) with byte-identical draw lists across Rust, TS (WASM) and Dart (FFI), and image goldens match.
@@ -77,7 +77,8 @@ Which file each agent product reads first (Codex, Gemini, Claude Code, others) a
 2. **Task 3 is complete.** `@vbie/agent-gateway` provides HTTP/NDJSON, opt-in OpenAI/Anthropic/Gemini adapters, bounded requests and run metadata logs. The offline planner supports basic shapes and motion, Vietnamese text, pointer driven buttons, rig and IK, and renaming the selected layer. Fix `b4fd1c0` passed independent rereview and full `scripts/check-all.sh` on 2026-12-16 (40 gateway tests, 351 editor tests, Flutter plugin/gallery 156+7, all coverage gates). Provider tests used fake HTTP responses. [Gateway setup](../packages/agent-gateway/README.md).
 3. **Task 4 is complete.** The AI Agent tab uses the local gateway's `mock` provider. It shows the draft on the canvas and timeline, previews the rendered result, and commits one Undo step on Accept. Reject and document or mode changes roll back the draft. Chrome verified Accept, Undo/Redo, Reject and the Pressed timeline of an interactive button. Independent rereview approved `e26c1ba`. [Run the editor with the gateway](../packages/agent-gateway/README.md#try-it-from-the-editor).
 4. **Task 5 is complete.** `vbie mcp` exposes the shared tools through JSON-RPC over stdio. `--file` and `--save` grant fixed paths, and the document is saved only on an explicit tool call. Five spawned tests cover negotiation, edits, PNG responses, input limits, and file operations. Independent rereview approved `7913e33`. [CLI setup](../core/crates/vbie-cli/README.md).
-5. Continue **Task 6, evaluation** on `feat/p6-ai-agent`. Run 16 prompts against the offline planner and real Rust tools and report the first-draft success rate. Task 7 closes out the phase. See the [P6 plan](superpowers/plans/2026-12-15-vbie-p6-ai-agent.md) and `.sdd/2026-12-15-vbie-p6-ai-agent/progress.md`.
+5. **Task 6 is complete.** The real Rust WASM benchmark passed 15/15 first drafts and 1/1 missing-selection checks with zero invalid documents. The results cover the fixed offline prompts. Live providers have not been benchmarked. [Evaluation report](progress/p6-eval/eval.md).
+6. Continue **Task 7, phase closeout** on `feat/p6-ai-agent`. Run the browser walkthrough through Accept, Undo, and export validation. Record the architecture and results, then follow the review and local merge steps in the [P6 plan](superpowers/plans/2026-12-15-vbie-p6-ai-agent.md).
 
 ## Known open items
 
