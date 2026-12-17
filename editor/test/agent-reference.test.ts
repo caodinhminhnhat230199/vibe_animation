@@ -41,3 +41,23 @@ it('accepts a large screenshot and asks the browser for a smaller bitmap', async
   await expect(prepareReference(file, new AbortController().signal)).rejects.toThrow('decoder reached');
   expect(decode).toHaveBeenCalledWith(file, { resizeWidth: 512, resizeQuality: 'high' });
 });
+
+it('keeps the decoder busy until the native decode settles after cancellation', async () => {
+  const header = new Uint8Array(24);
+  header.set([0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 0, 64, 0, 96]);
+  const close = vi.fn();
+  let finish: (bitmap: { close: () => void }) => void = () => {};
+  const pending = new Promise<{ close: () => void }>((resolve) => { finish = resolve; });
+  const decode = vi.fn().mockReturnValue(pending);
+  vi.stubGlobal('createImageBitmap', decode);
+  const file = new File([header], 'example.jpg', { type: 'image/jpeg' });
+  const controller = new AbortController();
+  const first = prepareReference(file, controller.signal);
+  await vi.waitFor(() => expect(decode).toHaveBeenCalledTimes(1));
+  controller.abort();
+  await expect(prepareReference(file, new AbortController().signal)).rejects.toThrow('already being prepared');
+  finish({ close });
+  await expect(first).rejects.toMatchObject({ name: 'AbortError' });
+  expect(close).toHaveBeenCalledTimes(1);
+  expect(decode).toHaveBeenCalledTimes(1);
+});

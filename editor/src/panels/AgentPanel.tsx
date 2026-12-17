@@ -78,16 +78,15 @@ function AgentPanel({ agent }: { agent: Agent }) {
     }
   }
   async function attach(files: File[]) {
-    const next = new AbortController();
-    media.current?.abort();
-    media.current = next;
-    setNotice('');
+    if (media.current) return;
     const videos = files.filter(({ type }) => type.startsWith('video/')).length;
     if (videos > 1 || files.length - videos > 1) {
-      setPreparing(false);
       setNotice('Choose up to one image and one video.');
       return;
     }
+    const next = new AbortController();
+    media.current = next;
+    setNotice('');
     setPreparing(true);
     try {
       const ready: AgentReference[] = [];
@@ -103,6 +102,7 @@ function AgentPanel({ agent }: { agent: Agent }) {
     } catch (error) {
       if (!next.signal.aborted) setNotice(error instanceof Error ? error.message : 'Could not read the reference.');
     } finally {
+      media.current = null;
       if (!next.signal.aborted) setPreparing(false);
     }
   }

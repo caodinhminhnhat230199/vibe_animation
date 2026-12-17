@@ -94,11 +94,15 @@ describe('AI draft in the editor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
     const prompt = screen.getByRole('textbox', { name: 'Describe an edit' }) as HTMLTextAreaElement;
     const image = new File(['image'], 'clipboard.png', { type: 'image/png' });
-    const prepare = vi.spyOn(references, 'prepareReference').mockResolvedValue({
-      name: 'clipboard.png', frames: [{ image: 'data:image/jpeg;base64,/9j/AA==' }],
-    });
+    let finish: (reference: references.AgentReference) => void = () => {};
+    const pending = new Promise<references.AgentReference>((resolve) => { finish = resolve; });
+    const prepare = vi.spyOn(references, 'prepareReference').mockReturnValue(pending);
     try {
-      fireEvent.paste(prompt, { clipboardData: { files: [], items: [{ kind: 'file', type: 'image/png', getAsFile: () => image }] } });
+      const paste = { clipboardData: { files: [], items: [{ kind: 'file', type: 'image/png', getAsFile: () => image }] } };
+      fireEvent.paste(prompt, paste);
+      fireEvent.paste(prompt, paste);
+      expect(prepare).toHaveBeenCalledTimes(1);
+      finish({ name: 'clipboard.png', frames: [{ image: 'data:image/jpeg;base64,/9j/AA==' }] });
       await screen.findByRole('button', { name: 'Remove clipboard.png' });
       expect(prepare).toHaveBeenCalledWith(image, expect.any(AbortSignal));
       expect((screen.getByLabelText('AI model') as HTMLSelectElement).value).toBe('deepseek-flash');

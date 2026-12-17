@@ -8,6 +8,8 @@ const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_IMAGE_LENGTH = 180_000;
 const FRAME_SIDE = 512;
 const IMAGE_TYPES = ['image/jpeg', 'image/png'];
+// The native decoder can outlive the panel that started it.
+let decodingImage = false;
 
 function snapshot(source: CanvasImageSource, width: number, height: number): string {
   if (width < 1 || height < 1) throw new Error('The reference has no visible frames.');
@@ -85,15 +87,19 @@ export async function prepareReference(file: File, cancel: AbortSignal): Promise
   if (!IMAGE_TYPES.includes(file.type)) throw new Error('Choose a JPEG, PNG or browser-supported video.');
   const [width, height] = await checkImageDimensions(file);
   signal.throwIfAborted();
-  const bitmap = Math.max(width, height) <= FRAME_SIDE ? await createImageBitmap(file)
-    : await createImageBitmap(file, {
-      ...(width >= height ? { resizeWidth: FRAME_SIDE } : { resizeHeight: FRAME_SIDE }),
-      resizeQuality: 'high',
-    });
+  if (decodingImage) throw new Error('An image is already being prepared. Try again shortly.');
+  decodingImage = true;
+  let bitmap: ImageBitmap | undefined;
   try {
+    bitmap = Math.max(width, height) <= FRAME_SIDE ? await createImageBitmap(file)
+      : await createImageBitmap(file, {
+        ...(width >= height ? { resizeWidth: FRAME_SIDE } : { resizeHeight: FRAME_SIDE }),
+        resizeQuality: 'high',
+      });
     signal.throwIfAborted();
     return { name: file.name, frames: [{ image: snapshot(bitmap, bitmap.width, bitmap.height) }] };
   } finally {
-    bitmap.close();
+    bitmap?.close();
+    decodingImage = false;
   }
 }
