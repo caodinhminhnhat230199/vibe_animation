@@ -32,6 +32,18 @@ describe.skipIf(!built && !process.env.CI)('EditorCore', () => {
     expect(core.undo()).toBe(true);
   });
 
+  it('tracks document edits separately via docRevision without bumping on setPose', () => {
+    core.open(bounce());
+    const docRev = core.docRevision;
+    const rev = core.revision;
+    const [anim] = core.animations();
+    core.setPose({ animation: anim.id, time: 0.25 });
+    expect(core.revision).toBe(rev + 1);
+    expect(core.docRevision).toBe(docRev);
+    core.apply([{ op: 'set', id: 2, key: 'x', value: 120 }]);
+    expect(core.docRevision).toBe(docRev + 1);
+  });
+
   it('errors_carry_code_and_message', () => {
     core.open(bounce());
     let err: unknown;

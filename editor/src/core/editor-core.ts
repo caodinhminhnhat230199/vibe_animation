@@ -28,6 +28,7 @@ export class EditorCore {
   private lastWasmRevision: number;
   private listeners = new Set<() => void>();
   #revision = 0;
+  #docRevision = 0;
   #generation = 0;
   #pose: Pose | null = null;
   #playing = false;
@@ -46,6 +47,7 @@ export class EditorCore {
   }
 
   get revision(): number { return this.#revision; }
+  get docRevision(): number { return this.#docRevision; }
   get generation(): number { return this.#generation; }
   get canUndo(): boolean { return this.wasm.can_undo(); }
   get canRedo(): boolean { return this.wasm.can_redo(); }
@@ -82,6 +84,7 @@ export class EditorCore {
     const r = this.wasm.revision();
     if (r === this.lastWasmRevision) return;
     this.lastWasmRevision = r;
+    this.#docRevision++;
     this.#playing = false;
     // ponytail: one animations query per revision while posed; an id-only query if it ever shows in profiles.
     const p = this.#pose;
@@ -108,6 +111,7 @@ export class EditorCore {
     this.wasm.free();
     this.wasm = fresh;
     this.lastWasmRevision = fresh.revision();
+    this.#docRevision++;
     this.#generation++;
     this.#pose = null;
     this.#playing = false;

@@ -1,5 +1,5 @@
 import type { Command, Paint, Stop } from './decode';
-import { applyEffect } from './effects';
+import { applyEffect, applyEffectGpu } from './effects';
 import { applyLuminance, compositeMasked, type Entry, findMaskEntry, prepareLayer } from './mask';
 
 export type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -8,6 +8,8 @@ export interface ReplayHost {
   /** A transparent 2D context of this pixel size, used for LAYER_BEGIN. */
   createLayer(width: number, height: number): Ctx2D;
   decodeImage(bytes: Uint8Array, mime: 'png' | 'jpeg'): Promise<CanvasImageSource>;
+  /** Use Canvas2D GPU filter for blur/glow instead of CPU three-box convolution. */
+  gpuEffects?: boolean;
 }
 
 /** Open layers beyond this make LAYER_BEGIN act as SAVE (ADR-0004). */
@@ -146,6 +148,7 @@ export class Replayer {
   private pending = new Set<Promise<void>>();
   /** Pooled layer contexts, one per depth. */
   private layers: Ctx2D[] = [];
+  private effectScratches: Ctx2D[] = [];
 
   constructor(
     private host: ReplayHost,
@@ -172,7 +175,16 @@ export class Replayer {
         case 'layer':
           depth--;
           target = e.parent!;
-          if (e.effect) applyEffect(e.ctx, e.effect);
+          if (e.effect) {
+            if (this.host.gpuEffects && 'filter' in e.ctx) {
+              const s0 = this.scratch(0, e.ctx.canvas.width, e.ctx.canvas.height);
+              const s1 = e.effect.effect === 2 ? this.scratch(1, e.ctx.canvas.width, e.ctx.canvas.height) : s0;
+              if (s0 && s1) applyEffectGpu(e.ctx, s0, s1, e.effect);
+              else applyEffect(e.ctx, e.effect);
+            } else {
+              applyEffect(e.ctx, e.effect);
+            }
+          }
           target.save();
           target.setTransform(1, 0, 0, 1, 0, 0);
           target.globalAlpha = e.opacity!;
@@ -356,6 +368,18 @@ export class Replayer {
     this.paths.clear();
     this.images.clear();
     this.layers = [];
+    this.effectScratches = [];
+  }
+
+  private scratch(index: number, w: number, h: number): Ctx2D | null {
+    if (w === 0 || h === 0) return null;
+    const held = this.effectScratches[index];
+    if (held && held.canvas.width === w && held.canvas.height === h) return held;
+    try {
+      return (this.effectScratches[index] = this.host.createLayer(w, h));
+    } catch {
+      return null;
+    }
   }
 
   /** Pooled layer of the target's pixel size; `null` for a zero size or when the host cannot make one (acts as SAVE). */

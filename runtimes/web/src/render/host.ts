@@ -2,6 +2,7 @@ import type { ReplayHost } from './replay';
 
 /** Browser host: layers on `OffscreenCanvas`, images through `createImageBitmap`. */
 export const browserHost: ReplayHost = {
+  gpuEffects: true,
   createLayer(width, height) {
     const ctx = new OffscreenCanvas(width, height).getContext('2d');
     if (!ctx) throw new Error('2d context unavailable');

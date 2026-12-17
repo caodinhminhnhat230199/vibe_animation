@@ -77,3 +77,40 @@ it.each([1, 2] as const)('captures effect %d outside an ancestor clip and compos
     vi.unstubAllGlobals();
   }
 });
+
+it('uses fast GPU filter effects when host.gpuEffects is enabled without CPU pixel readback', () => {
+  vi.stubGlobal('Path2D', CanvasPath2D);
+  try {
+    const canvas = createCanvas(32, 32).getContext('2d');
+    let layerReads = 0;
+    const replayer = new Replayer({
+      gpuEffects: true,
+      createLayer: (width, height) => {
+        const layer = createCanvas(width, height).getContext('2d') as unknown as Ctx2D & {
+          getImageData: (...a: unknown[]) => ImageData;
+        };
+        const orig = layer.getImageData.bind(layer);
+        layer.getImageData = (...a: unknown[]) => {
+          layerReads++;
+          return orig(...a);
+        };
+        return layer;
+      },
+      decodeImage: () => Promise.reject(new Error('unexpected image')),
+    });
+    const commands: Command[] = [
+      { op: 'definePath', id: 1, verbs: Uint8Array.of(0, 1, 1, 1, 3),
+        points: Float32Array.of(12, 12, 20, 12, 20, 20, 12, 20) },
+      { op: 'effectBegin', opacity: 1, blend: 0, effect: 2, sigma: 3, tint: 0xff00ff00 },
+      { op: 'fill', pathId: 1, rule: 0, paint: { kind: 'solid', argb: 0xffff0000 } },
+      { op: 'layerEnd' },
+    ];
+    replayer.replay(canvas as unknown as Ctx2D, commands);
+    expect(layerReads).toBe(0);
+    const center = Array.from(canvas.getImageData(16, 16, 1, 1).data);
+    expect(center[0]).toBeGreaterThan(200);
+    expect(center[3]).toBeGreaterThan(200);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

@@ -70,6 +70,8 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
     let raf = 0;
     let docDirty = true;
     let rigDirty = true;
+    let lastDocRev = -1;
+    let hasRig = true;
     let cmds: Command[] = [];
     let artboard: ArtboardInfo | null = null;
     let bones: BoneInfo[] = [];
@@ -104,15 +106,22 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
       if (view.w === 0 || view.h === 0) return;
       if (docDirty) {
         docDirty = false;
-        rigDirty = true;
+        const docChanged = lastDocRev !== core.docRevision;
+        if (docChanged) {
+          lastDocRev = core.docRevision;
+          rigDirty = true;
+          artboard = core.artboard();
+        } else if (hasRig) {
+          rigDirty = true;
+        }
         cmds = decodeNow(core.drawList());
-        artboard = core.artboard();
       }
       if (rigDirty) {
         rigDirty = false;
         const rig = !previewRef.current && typeof core.rig === 'function' ? core.rig() : null;
         bones = rig?.bones ?? [];
         constraints = rig?.constraints ?? [];
+        hasRig = bones.length > 0 || constraints.length > 0;
       }
       if (fitPending) {
         fitPending = false;

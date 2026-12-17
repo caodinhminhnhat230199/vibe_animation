@@ -104,19 +104,20 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   const graphSel = useStore(ui, (s) => s.graphSel);
   const playing = useStore(ui, (s) => s.playing);
   const animation = useStore(ui, (s) => s.animation);
-  const time = useStore(ui, (s) => s.time);
+  const posedTime = useStore(ui, (s) => (s.playing ? -1 : s.time));
   const subscribe = useMemo(() => (l: () => void) => core.subscribe(l), [core]);
   const revision = useSyncExternalStore(subscribe, () => core.revision);
-  // ponytail: tree and design props re-queried per revision (twice per drag move); cache in the core if large files lag.
-  const tree = useMemo(() => core.tree(), [core, revision]); // revision: re-query on every document change
-  const anims = useMemo(() => core.animations(), [core, revision]);
-  const machines = useMemo(() => core.stateMachines(), [core, revision]);
-  const events = useMemo(() => core.events(), [core, revision]);
-  // The design panel's ◆ toggles read the selected animation at the playhead (Animate mode only).
+  const docRevision = useSyncExternalStore(subscribe, () => core.docRevision);
+  // Document structure queries only re-run on actual document edits (not 60fps pose ticks).
+  const tree = useMemo(() => core.tree(), [core, docRevision]);
+  const anims = useMemo(() => core.animations(), [core, docRevision]);
+  const machines = useMemo(() => core.stateMachines(), [core, docRevision]);
+  const events = useMemo(() => core.events(), [core, docRevision]);
+  // The design panel's ◆ toggles read the selected animation at the playhead while paused in Animate mode.
   const keys = useMemo(() => {
-    const a = mode === 'animate' ? anims.find((x) => x.id === animation) : undefined;
-    return a ? { animation: a, time } : null;
-  }, [mode, anims, animation, time]);
+    const a = mode === 'animate' && !playing ? anims.find((x) => x.id === animation) : undefined;
+    return a ? { animation: a, time: posedTime } : null;
+  }, [mode, playing, anims, animation, posedTime]);
   // Keyed by the ids, not the tree: the timeline rows (memo) keep one Set while the selected subtree is unchanged.
   const nodeKey = useMemo(() => [...selectedNodes(tree, selection)].join(','), [tree, selection]);
   const nodes = useMemo(() => new Set(nodeKey ? nodeKey.split(',').map(Number) : []), [nodeKey]);
@@ -165,12 +166,15 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   );
   useEffect(() => {
     const sync = () => { if (!ui.get().preview) core.setPose(poseOf(ui.get())); };
+    let lastDocRev = core.docRevision;
     const unsubUi = ui.subscribe(sync);
     const unsubCore = core.subscribe(() => {
       if (ui.get().preview && !core.playing) exitPreview('Preview stopped');
-      // ponytail: one animations query per notification (each playback frame); cache per revision if it shows.
-      pruneAnimation(ui, core.animations());
-      pruneMachine(ui, core.stateMachines());
+      if (core.docRevision !== lastDocRev) {
+        lastDocRev = core.docRevision;
+        pruneAnimation(ui, core.animations());
+        pruneMachine(ui, core.stateMachines());
+      }
       sync();
     });
     pruneAnimation(ui, core.animations());
@@ -482,7 +486,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         onAutoApplyChange={onAutoApplyChange}
         inspector={smCtx
           ? <SmInspector core={core} machine={smCtx.machine} layer={smCtx.layer} sel={smCtx.sel} anims={anims} events={events} edit={edit} />
-          : <DesignPanel core={core} selection={live} revision={revision} edit={edit} keys={keys} onError={report} />}
+          : <DesignPanel core={core} selection={live} revision={playing ? docRevision : revision} edit={edit} keys={keys} onError={report} />}
       />
       <AgentSettingsDialog
         open={settingsOpen}
