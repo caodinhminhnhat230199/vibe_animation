@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { runAgent } from '../core/agent-client';
+import { runAgent, type DeepSeekRequest } from '../core/agent-client';
 import type { EditorCore } from '../core/editor-core';
 import type { Store } from '../store/store';
 import type { Mode, UiState } from '../store/ui';
@@ -69,7 +69,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
     };
   }, [core, ui, cancel, discard, locked]);
 
-  const start = (prompt: string) => {
+  const start = (prompt: string, deepseek?: DeepSeekRequest) => {
     if (locked() || ui.get().preview || !prompt.trim()) return;
     edit(() => {
       try { core.begin(); } catch (error) {
@@ -97,7 +97,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
         try {
           await runAgent({
             url: import.meta.env.VITE_VBIE_AGENT_URL ?? 'http://127.0.0.1:8787',
-            prompt: prompt.trim(), signal: active.abort.signal, tools: core.toolDefinitions().map(({ name }) => name),
+            prompt: prompt.trim(), deepseek, signal: active.abort.signal, tools: core.toolDefinitions().map(({ name }) => name),
             onPlan: (text) => {
               if (session.current === active) setDraft((old) => ({ ...old, message: text }));
             },

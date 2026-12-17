@@ -24,6 +24,7 @@ describe('AI draft in the editor', () => {
   let core: EditorCore | undefined;
   afterEach(() => {
     cleanup();
+    localStorage.clear();
     vi.unstubAllGlobals();
     picked.openFile.mockReset();
     core?.free();
@@ -59,6 +60,30 @@ describe('AI draft in the editor', () => {
     expect(core.canUndo).toBe(false);
     expect(core.redo()).toBe(true);
     expect(core.tree()?.children.map(({ name }) => name)).toEqual(['Rectangle 1']);
+  });
+
+  it('remembers a DeepSeek key locally and uses the selected model to generate a draft', async () => {
+    const { app, fetcher } = await begin();
+    await screen.findByRole('button', { name: 'Accept' });
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'deepseek-v4-pro' } });
+    fireEvent.change(screen.getByLabelText('DeepSeek API key'), { target: { value: 'local-test-key' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save key on this browser' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Design' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'AI Agent' }));
+    expect((screen.getByLabelText('DeepSeek API key') as HTMLInputElement).value).toBe('local-test-key');
+    expect((screen.getByLabelText('AI model') as HTMLSelectElement).value).toBe('deepseek-v4-pro');
+    fetcher.mockResolvedValueOnce(new Response(encode(plan, call, result, done)))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Describe an edit' }), { target: { value: 'Draw a box' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Generate draft' }));
+    await screen.findByRole('button', { name: 'Accept' });
+    expect(fetcher.mock.calls[2]?.[0]).toBe('http://127.0.0.1:8787/v1/agent/deepseek');
+    expect(JSON.parse(String(fetcher.mock.calls[2]?.[1]?.body))).toMatchObject({
+      model: 'deepseek-v4-pro', provider: 'deepseek', apiKey: 'local-test-key', references: [],
+    });
+    expect(String(fetcher.mock.calls[3]?.[1]?.body)).not.toContain('local-test-key');
+    app.unmount();
   });
 
   it('rejects the draft and restores the exact document without a history entry', async () => {

@@ -259,3 +259,10 @@ button.chevron.closed::before { content: '▸'; }
 .constraint-check input { width: auto; accent-color: var(--accent); margin: 0; }
 .constraint-del { border: 0; background: transparent; color: var(--text-dim); cursor: pointer; padding: 0 4px; border-radius: 2px; line-height: 1; }
 .constraint-del:hover { color: var(--text); background: var(--bg-hover); }
+
+.agent-prompt label { display: grid; gap: 4px; min-width: 0; }
+.agent-prompt :is(input, select) { min-width: 0; max-width: 100%; }
+.agent-references { margin: 0; padding: 0; list-style: none; }
+.agent-references li { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 6px; }
+.agent-references img { width: 32px; height: 32px; object-fit: contain; }
+.agent-references span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

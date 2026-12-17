@@ -75,3 +75,31 @@ VBIE_AI_LIVE_ENABLED=1 VBIE_EVAL_PROVIDER=openai VBIE_EVAL_OUTPUT=/tmp/vbie-live
 
 The offline target applies to the bundled recipes. A live run writes the scores
 for the selected provider and model.
+
+## Try DeepSeek from the editor
+
+Start the loopback gateway with live calls enabled:
+
+```sh
+pnpm --filter @vbie/agent-gateway build
+VBIE_AI_LIVE_ENABLED=1 pnpm --filter @vbie/agent-gateway start
+```
+
+In another terminal, run `pnpm --filter @vbie/editor dev` and open
+`http://localhost:5173`. In **AI Agent**, select **DeepSeek Flash** for visual
+references or **DeepSeek V4 Pro** for text prompts. Paste a DeepSeek API key and
+click **Save key on this browser** to reuse it on this editor origin. Clear the
+field and click **Remove saved key** to delete it. The browser stores it in
+localStorage in plaintext. Use a private browser profile on a shared machine.
+
+Flash accepts one image and one video together. Choose a JPEG, PNG, WebP, GIF,
+or a video the browser can decode. Each file can be up to 50 MiB, and videos can
+be up to five minutes. The browser makes up to four timestamped JPEG thumbnails
+from the video and resizes the image. Generate sends these thumbnails and the
+prompt to DeepSeek via the local gateway. Review the draft and choose Accept or
+Reject. A visual reference is context for editable animation, and is not
+embedded in the exported file. The Offline demo does not require a key.
+
+If Vite uses another loopback origin, set `VBIE_AI_ORIGIN` on the gateway to
+match it exactly. The DeepSeek credential route accepts requests only from the
+configured loopback editor origin.

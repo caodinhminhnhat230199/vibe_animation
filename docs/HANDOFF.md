@@ -73,6 +73,7 @@ Which file each agent product reads first (Codex, Gemini, Claude Code, others) a
 ## How to continue
 
 - P6 is complete. The Chrome walkthrough covered the preview strip, Accept, single-step Undo and Redo, Reject, and export validation. The exported Pulse animation was valid format `1.0` and rendered different frames at 0 and 0.5 seconds. [P6 results](progress/2026-12-15-p6-results.html).
+- The editor also supports DeepSeek Flash with visual references and DeepSeek V4 Pro for text. [DeepSeek setup](../packages/agent-gateway/README.md#try-deepseek-from-the-editor) and [ADR-0010](adr/0010-deepseek-editor-references.md).
 - Run the [offline editor gateway](../packages/agent-gateway/README.md#try-it-from-the-editor), the [evaluation suite](../packages/agent-gateway/README.md#first-draft-evaluation) or the [MCP host](../core/crates/vbie-cli/README.md). Provider adapters were checked with fake HTTP. A live benchmark and hosted gateway need owner decisions.
 - P5 starts when a product requires an expansion workstream. Read [Roadmap](ROADMAP.md) and [Backlog](BACKLOG.md) before choosing work.
 

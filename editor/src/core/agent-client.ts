@@ -1,3 +1,4 @@
+import type { ReferenceFrame } from './agent-reference';
 import type { AgentToolResult } from './types';
 
 const RUN_BYTES = 40 * 1024 * 1024;
@@ -7,10 +8,17 @@ const LINE_CHARS = 9 * 1024 * 1024;
 const STEPS = 12;
 const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/;
 
+export interface DeepSeekRequest {
+  model: 'deepseek-flash' | 'deepseek-v4-pro';
+  apiKey: string;
+  references: ReferenceFrame[];
+}
+
 export interface AgentRequest {
   url: string;
   prompt: string;
   tools: string[];
+  deepseek?: DeepSeekRequest;
   signal: AbortSignal;
   execute(name: string, args: Record<string, unknown>): AgentToolResult;
   onPlan?(text: string): void;
@@ -78,23 +86,32 @@ const ERROR_TEXT: Record<string, string> = {
   unsupportedPrompt: 'Try a supported request, such as “Animate a bouncing ball”.',
   mockSelectOneLayer: 'Select one layer before asking to rename it.',
   mockImageInvalid: 'The draft did not produce the expected visual change.',
+  providerHttp401: 'DeepSeek rejected the API key. Check the key in AI Agent.',
+  providerHttp402: 'DeepSeek reports insufficient account balance.',
+  providerHttp429: 'DeepSeek is rate-limiting requests. Try again shortly.',
   plannerTimeout: 'The planner took too long. Try again.',
 };
 
-export async function runAgent({ url, prompt, tools, signal: cancel, execute, onPlan, fetcher = fetch }: AgentRequest) {
-  const signal = AbortSignal.any([cancel, AbortSignal.timeout(120_000)]);
+export async function runAgent({ url, prompt, tools, signal: cancel, execute, onPlan, deepseek, fetcher = fetch }: AgentRequest) {
+  const gateway = new URL(url);
+  if (deepseek && (gateway.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(gateway.hostname)
+    || gateway.username || gateway.password)) throw new Error('DeepSeek requires a local AI gateway.');
+  const signal = AbortSignal.any([cancel, AbortSignal.timeout(deepseek ? 240_000 : 120_000)]);
   const post = (path: string, body: string) => fetcher(new URL(path, url).href, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal,
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal, redirect: 'error',
   });
   let response: Response;
   try {
-    response = await post('/v1/agent/run', JSON.stringify({ provider: 'mock', prompt, allowedTools: tools }));
+    response = await post(deepseek ? '/v1/agent/deepseek' : '/v1/agent/run', JSON.stringify({
+      provider: deepseek ? 'deepseek' : 'mock', prompt, allowedTools: tools, ...deepseek,
+    }));
   } catch {
     signal.throwIfAborted();
     throw new Error('Could not reach the local AI gateway. Start it and try again.');
   }
   if (!response.ok || !response.body) {
     await response.body?.cancel();
+    if (deepseek && response.status === 403) throw new Error('Start the local gateway with VBIE_AI_LIVE_ENABLED=1 and the editor origin.');
     throw new Error(`Gateway could not start the run (${response.status})`);
   }
 
