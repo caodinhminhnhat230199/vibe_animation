@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vbie V2 Enhancements Progress — Multi-Agent Tracker</title>
+<style>
+  :root {
+    --bg: #f6f6f3; --surface: #ffffff; --surface-2: #efeee9; --fg: #1c1c1a; --muted: #65645e; --line: #dcdad2;
+    --ok: #13795b; --ok-soft: #dff3ea; --warn: #a15c00; --warn-soft: #fbefdb; --todo: #6e6d66; --todo-soft: #ecebe6;
+    --accent: #3b5bdb; --accent-soft: #e5eafb; --bad: #b42318; --bad-soft: #fde8e6; --review: #6b21a8; --review-soft: #f3e8ff;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #131312; --surface: #1c1c1b; --surface-2: #252523; --fg: #ecebe6; --muted: #a2a098; --line: #383733;
+      --ok: #5fd3a8; --ok-soft: #173127; --warn: #f0b45a; --warn-soft: #382a12; --todo: #9f9e96; --todo-soft: #2a2a28;
+      --accent: #8da2fb; --accent-soft: #222a44; --bad: #ff8a80; --bad-soft: #3a1c19; --review: #d8b4fe; --review-soft: #321c47;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 var(--sans); }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 32px 16px 80px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0 0 6px; letter-spacing: -.01em; }
+  h2 { font-size: 19px; margin: 36px 0 14px; }
+  .sub { color: var(--muted); margin: 0 0 18px; }
+  code { font-family: var(--mono); font-size: .86em; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+  .pill.done { background: var(--ok-soft); color: var(--ok); }
+  .pill.doing { background: var(--accent-soft); color: var(--accent); }
+  .pill.review { background: var(--review-soft); color: var(--review); }
+  .pill.fix { background: var(--warn-soft); color: var(--warn); }
+  .pill.blocked { background: var(--bad-soft); color: var(--bad); }
+  .pill.todo { background: var(--todo-soft); color: var(--todo); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .tag { display: inline-block; font: 600 11px var(--mono); padding: 1px 6px; border-radius: 5px; background: var(--surface-2); color: var(--muted); margin-right: 4px; }
+  .tag.owner { background: var(--accent-soft); color: var(--accent); }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+  .grid { display: grid; gap: 14px; }
+  .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .kpi .v { font-size: 28px; font-weight: 700; letter-spacing: -.02em; }
+  .kpi .l { color: var(--muted); font-size: 13px; }
+  .parts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bar { height: 10px; border-radius: 5px; background: var(--surface-2); overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: var(--ok); transition: width .3s; }
+  .phasehead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 4px; }
+  .phasehead .k { font: 700 18px var(--mono); color: var(--accent); }
+  .meta { font-size: 12.5px; color: var(--muted); }
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .filters button { border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 999px; padding: 5px 12px; font-size: 13px; cursor: pointer; }
+  .filters button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  ol.tasks { list-style: none; margin: 12px 0 0; padding: 0; }
+  ol.tasks li { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: start; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  ol.tasks li .note { grid-column: 1 / -1; font-size: 12.5px; color: var(--muted); }
+  ol.tasks li .tags { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  ol.tasks .num { font-family: var(--mono); color: var(--muted); margin-right: 6px; font-weight: 600; }
+  .log { list-style: none; margin: 0; padding: 0; }
+  .log li { display: grid; grid-template-columns: 110px 1fr; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .log time { font-family: var(--mono); font-size: 12.5px; color: var(--muted); }
+  ul.plain { margin: 6px 0 0; padding-left: 18px; }
+  ul.plain li { margin: 4px 0; }
+  a { color: var(--accent); }
+  @media (max-width: 860px) { .parts, .kpis { grid-template-columns: 1fr; } .log li { grid-template-columns: 1fr; gap: 2px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>vbie V2 — Bảng theo dõi Nâng cấp &amp; Tối ưu (Multi-Agent)</h1>
+  <p class="sub">Theo dõi toàn bộ <strong>35 hạng mục cải tiến (<code>E-01</code>–<code>E-35</code>)</strong> chia thành <strong>6 Wave / 32 Task (<code>T-01</code>–<code>T-32</code>)</strong>. Thiết kế tối ưu để nhiều AI coding agent triển khai song song qua git worktree và khoá phạm vi file trong <code>docs/ENHANCEMENTS.md</code>.</p>
+
+  <div class="card" style="margin-bottom:14px">
+    <div class="phasehead"><strong>Tổng tiến độ toàn chương trình V2</strong><span class="meta" id="updated"></span></div>
+    <div class="bar"><i id="totalbar" style="width:0"></i></div>
+    <div class="meta" id="totaltext" style="margin-top:6px"></div>
+  </div>
+
+  <div class="grid kpis" id="kpis"></div>
+
+  <h2>Tiến độ theo 6 Wave</h2>
+  <div class="filters" id="filters">
+    <button type="button" class="active" data-filter="all">Tất cả trạng thái</button>
+    <button type="button" data-filter="doing">Đang làm</button>
+    <button type="button" data-filter="review">Đang review</button>
+    <button type="button" data-filter="todo">Chưa làm</button>
+    <button type="button" data-filter="done">Đã xong</button>
+    <button type="button" data-filter="blocked">Bị chặn</button>
+  </div>
+  <div class="grid parts" id="parts"></div>
+
+  <h2>Quy tắc phối hợp nhiều Agent (Tóm tắt nhanh)</h2>
+  <div class="card"><ul class="plain" id="rules"></ul></div>
+
+  <h2>Nhật ký hoạt động gần nhất</h2>
+  <div class="card"><ul class="log" id="log"></ul></div>
+
+  <h2>Tài liệu gốc</h2>
+  <div class="card"><ul class="plain" id="docs"></ul></div>
+</div>
+
+<script>
+const DATA = {
+  updated: "2026-12-17 — Khởi tạo sổ tracking 35 hạng mục & kế hoạch 6 Wave / 32 Task cho đa agent.",
+  kpis: [
+    { v: "0/32", l: "task hoàn thành" },
+    { v: "0/35", l: "hạng mục E-01..E-35" },
+    { v: "0", l: "agent đang chạy" },
+    { v: "6", l: "Wave (W1 → W6)" }
+  ],
+  parts: [
+    { key: "W1", title: "Wave 1 — AI Agent Tốc độ, Độ chính xác & Draft không huỷ", desc: "Xoá lỗi trùng ID, tăng tốc tạo grid 5–8x bằng clone_subtree, đo text/layout tránh đè chữ, cho phép Play/Preview ngay trên bản nháp AI.",
+      tasks: [
+        { n: 1, t: "Symbolic $ref IDs & báo lỗi batch có cấu trúc trong apply_commands", s: "todo", track: "Track A · Core", covers: "E-01", owner: "—", note: "Chưa nhận · Không phụ thuộc" },
+        { n: 2, t: "Tool clone_subtree có giới hạn ngân sách + property overrides", s: "todo", track: "Track A · Core+GW", covers: "E-02", owner: "—", note: "Chờ T-01" },
+        { n: 3, t: "Tool đo lường & dàn trang: measure_text, get_visual_bounds, layout_nodes", s: "todo", track: "Track A · Core+WASM", covers: "E-03", owner: "—", note: "Chờ T-02" },
+        { n: 4, t: "render_state_machine, ghép ảnh đối chiếu mẫu & motion presets", s: "todo", track: "Track B · Core+GW", covers: "E-04, E-05, E-06", owner: "—", note: "Chờ T-03" },
+        { n: 5, t: "Cho phép Play/Scrub/Preview trên bản nháp AI & tách song song Design/AI", s: "todo", track: "Track C · Editor", covers: "E-11, E-12", owner: "—", note: "Chưa nhận · Chạy song song ngay được với T-01" },
+        { n: 6, t: "Phạm vi prompt theo vùng chọn, checkpoint theo lượt & lớp phủ ảnh mẫu", s: "todo", track: "Track C · Editor", covers: "E-13, E-14", owner: "—", note: "Chờ T-05" }
+      ] },
+    { key: "W2", title: "Wave 2 — Streaming Gateway, Nén Ngữ cảnh & Đa Provider", desc: "Stream token/reasoning trực tiếp, cắt phình transcript + prompt caching, định tuyến reasoning thông minh và mở khoá đa provider BYOK.",
+      tasks: [
+        { n: 7, t: "Streaming SSE/NDJSON trực tiếp cho reasoning & phản hồi LLM", s: "todo", track: "Track A · GW+UI", covers: "E-07", owner: "—", note: "Chờ T-05" },
+        { n: 8, t: "Nén lịch sử transcript, Prompt Caching & Adaptive Reasoning Routing", s: "todo", track: "Track A · GW", covers: "E-08, E-09, E-06", owner: "—", note: "Chờ T-07, T-04" },
+        { n: 9, t: "Gateway BYOK đa provider (OpenAI, Anthropic, Gemini, OpenAI-compat) + telemetry", s: "todo", track: "Track B · GW", covers: "E-10", owner: "—", note: "Chờ T-07" },
+        { n: 10, t: "UI chọn đa provider trong AI Settings & đồng hồ token/chi phí mỗi lượt", s: "todo", track: "Track B · Editor", covers: "E-10", owner: "—", note: "Chờ T-09" }
+      ] },
+    { key: "W3", title: "Wave 3 — Nâng cấp Editor UX/UI & Thao tác trực tiếp trên Canvas", desc: "Đưa trải nghiệm chỉnh tay ngang tầm Figma/Rive: Layers Pro, Toolbar SVG, Align/Smart Guides, kéo Gradient/Pivot trực tiếp, Multi-Artboard và ⌘K.",
+      tasks: [
+        { n: 11, t: "Layers Panel Pro: icon loại lớp, Ẩn/Khoá, tìm kiếm, Shift-range & menu chuột phải đủ lệnh", s: "todo", track: "Track A · Core+UI", covers: "E-15", owner: "—", note: "Chưa nhận · Có thể chạy song song ngay" },
+        { n: 12, t: "Toolbar SVG gọn sạch, nút Undo/Redo, Zoom %, View toggles & cảnh báo chưa lưu", s: "todo", track: "Track B · Editor", covers: "E-16", owner: "—", note: "Chưa nhận · Có thể chạy song song ngay" },
+        { n: 13, t: "Thanh Align/Distribute, đo khoảng cách Alt-hover & sửa 4 lỗi snapping", s: "todo", track: "Track C · Editor", covers: "E-17", owner: "—", note: "Chưa nhận · Có thể chạy song song ngay" },
+        { n: 14, t: "Tay kéo trực tiếp trên Canvas (Gradient, Pivot, Corner Radius, Vertex) & Boolean Paths", s: "todo", track: "Track D · Core+UI", covers: "E-18", owner: "—", note: "Chờ T-13" },
+        { n: 15, t: "Hỗ trợ nhiều Artboard & bảng Assets/Swatches (Design Tokens)", s: "todo", track: "Track A · Core+UI", covers: "E-19", owner: "—", note: "Chờ T-11" },
+        { n: 16, t: "Command Palette (⌘K) & bảng đăng ký phím tắt hợp nhất", s: "todo", track: "Track B · Editor", covers: "E-35", owner: "—", note: "Chờ T-12" }
+      ] },
+    { key: "W4", title: "Wave 4 — Hiệu năng Core, Bộ nhớ, Sửa lỗi Runtime & Multi-Effect v1.6", desc: "Incremental rebuild, chống rò rỉ bộ nhớ, vá 3 lỗi P1 State Machine/Hit-test, siết CI/Fuzz và ra mắt Format 1.6 Multi-Effect Stack + cache/GPU.",
+      tasks: [
+        { n: 17, t: "Incremental Rebuild & dirty-subtree diffing trong vbie-editor-core", s: "todo", track: "Track A · Core", covers: "E-26", owner: "—", note: "Chưa nhận · Có thể chạy song song ngay" },
+        { n: 18, t: "Tối ưu bộ nhớ: thu hồi path Replayer, co gọn layer pool, cắt alloc trim/dash & chord", s: "todo", track: "Track B · Runtime", covers: "E-27", owner: "—", note: "Chưa nhận · Có thể chạy song song ngay" },
+        { n: 19, t: "Sửa lỗi P1 Runtime: click nhanh không mất Pressed, hàng đợi trigger & hit-test theo clip/occlusion", s: "todo", track: "Track C · Runtime", covers: "E-28", owner: "—", note: "Chưa nhận · Có thể chạy song song ngay" },
+        { n: 20, t: "Hardening CI: bật wasm-opt, kiểm tra layer tự động, cargo-fuzz & benchmark 10/50 players", s: "todo", track: "Track D · CI/Sec", covers: "E-30", owner: "—", note: "Chưa nhận · Có thể chạy song song ngay" },
+        { n: 21, t: "Format 1.6 Multi-Effect Stack (Drop/Inner Shadow, Blur, Glow, Backdrop Blur) 3 nền tảng", s: "todo", track: "Track A · Format", covers: "E-20", owner: "—", note: "Chờ T-17, T-18 · Khoá độc quyền spec/registry.json" },
+        { n: 22, t: "Bitmap cache cho hiệu ứng tĩnh trên Web, nguyên mẫu vbie-gpu & UI Multi-Effect", s: "todo", track: "Track A · GPU+UI", covers: "E-20, E-29", owner: "—", note: "Chờ T-21" }
+      ] },
+    { key: "W5", title: "Wave 5 — Timeline Pro, Rigging Mesh & State Machine nâng cao (v1.7)", desc: "Dope Sheet, Work Area, Value Graph, Onion Skin, lưới biến dạng Mesh 0x14 VERTICES, IK Pole Target và Blend 2D / Additive / Keyboard.",
+      tasks: [
+        { n: 23, t: "Dope Sheet gom nhóm, kéo giãn thời gian, Work Area, copy keyframe & sửa lỗi Animate mode", s: "todo", track: "Track A · Core+UI", covers: "E-23", owner: "—", note: "Chờ T-17" },
+        { n: 24, t: "Value/Speed Graph toàn cục, bộ Easing Preset, Onion Skinning & Motion Path", s: "todo", track: "Track B · Editor", covers: "E-23", owner: "—", note: "Chờ T-23" },
+        { n: 25, t: "Rigging Pro: tay kéo Bone/Constraint, cọ vẽ Weight, IK Pole Target & Format 1.7 Mesh (0x14)", s: "todo", track: "Track C · Format", covers: "E-24", owner: "—", note: "Chờ T-21 · Khoá độc quyền spec/registry.json" },
+        { n: 26, t: "State Machine v1.7: Blend 2D, Additive Layer, Keyboard Listener & debug tiến độ trực tiếp", s: "todo", track: "Track D · Format", covers: "E-25", owner: "—", note: "Chờ T-19, T-25 · Khoá độc quyền spec/registry.json" }
+      ] },
+    { key: "W6", title: "Wave 6 — Components, ViewModel, Auto Layout (v1.8) & Dev Handoff", desc: "Kiến trúc Rive hoàn chỉnh: Component tái sử dụng + Data Binding ViewModel + Auto Layout Flex, kèm xuất code React/Flutter, Codegen kiểu tĩnh, Perf HUD và nhập Figma trực tiếp.",
+      tasks: [
+        { n: 27, t: "Format 1.8 Reusable Components (Nested Artboard) & ViewModel Data Binding — Core/FFI/WASM", s: "todo", track: "Track A · Format", covers: "E-21", owner: "—", note: "Chờ T-26 · Khoá độc quyền spec/registry.json" },
+        { n: 28, t: "Đồng bộ API ViewModel/Component trên Web, React, Flutter & giao diện Editor", s: "todo", track: "Track A · RT+UI", covers: "E-21", owner: "—", note: "Chờ T-27" },
+        { n: 29, t: "Format 1.8 Auto Layout / Flexbox engine đồng nhất Rust/Web/Flutter & LayoutSection", s: "todo", track: "Track B · Format", covers: "E-22", owner: "—", note: "Chờ T-27 · Khoá độc quyền spec/registry.json" },
+        { n: 30, t: "Tab Code Handoff trong Preview & vbie-cli codegen-types (.d.ts / .g.dart)", s: "todo", track: "Track C · DevX", covers: "E-31, E-32", owner: "—", note: "Chờ T-28" },
+        { n: 31, t: "HUD Hiệu năng & Ngân sách trực tiếp trên Viewport/Preview (FPS, Draw Calls, Gzip, minRuntime)", s: "todo", track: "Track D · Editor", covers: "E-33", owner: "—", note: "Chờ T-17" },
+        { n: 32, t: "Nhập trực tiếp Figma JSON (giữ nguyên Shape, Auto Layout, Text, Gradient & Effects)", s: "todo", track: "Track D · Core+UI", covers: "E-34", owner: "—", note: "Chờ T-29, T-21" }
+      ] }
+  ],
+  rules: [
+    "Mỗi agent PHẢI đọc docs/ENHANCEMENTS.md trước khi code, chọn task ở trạng thái todo đã đủ điều kiện phụ thuộc và không trùng Exclusive Write Scope với task đang chạy.",
+    "Tạo worktree riêng cho từng task (`git worktree add ../vbie-t<N> -b feat/enh-w<W>-t<N> main`) và ghi tên agent vào cột Claimed By trước khi sửa code.",
+    "Các file nhạy cảm (`spec/registry.json`, `command.rs`, `tools/schema.rs`, `editor-core.ts`, `App.tsx`) chỉ được sửa tuần tự theo đúng thứ tự DAG: T-21 → T-25 → T-26 → T-27 → T-29.",
+    "Mỗi task chỉ được đánh dấu `done` sau khi qua TDD, full `scripts/check-all.sh` xanh, một phiên review độc lập xác nhận `Approved`, merge local vào `main` và cập nhật cả `docs/ENHANCEMENTS.md` lẫn trang HTML này."
+  ],
+  log: [
+    { at: "12-17", m: "Khởi tạo chương trình nâng cấp V2: lưu toàn bộ 35 hạng mục (`E-01`–`E-35`) vào `docs/ENHANCEMENTS.md`, lập kế hoạch chi tiết 6 Wave / 32 Task (`docs/superpowers/plans/2026-12-17-vbie-enhancements-plan.md`) với cơ chế khoá đa agent và dựng trang theo dõi tiến độ tiếng Việt này." }
+  ],
+  docs: [
+    ["Sổ theo dõi & Khoá đa Agent (Master Tracker)", "../ENHANCEMENTS.md"],
+    ["Kế hoạch triển khai chi tiết 6 Wave / 32 Task", "../superpowers/plans/2026-12-17-vbie-enhancements-plan.md"],
+    ["Quy tắc bắt buộc (RULES.md)", "../../RULES.md"],
+    ["Quy trình TDD & Review độc lập", "../process/README.md"],
+    ["Bàn giao hiện tại (HANDOFF)", "../HANDOFF.md"],
+    ["Roadmap tổng thể", "../ROADMAP.md"],
+    ["Backlog mở", "../BACKLOG.md"]
+  ]
+};
+
+const LABEL = { done: "Xong", review: "Đang review", fix: "Đang sửa", doing: "Đang làm", todo: "Chưa làm", blocked: "Bị chặn" };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const pill = s => `<span class="pill ${s}"><span class="dot"></span>${LABEL[s] || s}</span>`;
+const $ = id => document.getElementById(id);
+
+let activeFilter = "all";
+
+function render() {
+  $("updated").textContent = "Cập nhật: " + DATA.updated;
+  const all = DATA.parts.flatMap(p => p.tasks.filter(t => t.n));
+  const done = all.filter(t => t.s === "done").length;
+  const doing = all.filter(t => t.s === "doing" || t.s === "review" || t.s === "fix").length;
+  $("totalbar").style.width = all.length ? (100 * done / all.length) + "%" : "0";
+  $("totaltext").textContent = `${done}/${all.length} task đã hoàn thành (${Math.round(100 * done / Math.max(1, all.length))}%) · ${doing} task đang thực thi/review`;
+
+  const dynamicKpis = [...DATA.kpis];
+  dynamicKpis[0] = { v: `${done}/${all.length}`, l: "task hoàn thành" };
+  dynamicKpis[2] = { v: String(doing), l: "task đang chạy/review" };
+  $("kpis").innerHTML = dynamicKpis.map(k => `<div class="card kpi"><div class="v">${esc(k.v)}</div><div class="l">${esc(k.l)}</div></div>`).join("");
+
+  $("parts").innerHTML = DATA.parts.map(p => {
+    const ts = p.tasks.filter(t => t.n);
+    const d = ts.filter(t => t.s === "done").length;
+    const shown = activeFilter === "all" ? ts : ts.filter(t => t.s === activeFilter);
+    const items = shown.length ? shown.map(t => `<li>
+      <span><span class="num">T-${String(t.n).padStart(2, "0")}</span>${esc(t.t)}</span>
+      ${pill(t.s)}
+      <span class="tags">
+        <span class="tag">${esc(t.track)}</span>
+        <span class="tag">${esc(t.covers)}</span>
+        <span class="tag owner">Agent: ${esc(t.owner || "—")}</span>
+      </span>
+      ${t.note ? `<span class="note">${esc(t.note)}</span>` : ""}
+    </li>`).join("") : `<li><span class="meta">Không có task nào ở trạng thái này trong ${esc(p.key)}.</span></li>`;
+    return `<div class="card">
+      <div class="phasehead"><span class="k">${esc(p.key)}</span><span class="meta">${d}/${ts.length} xong</span></div>
+      <strong>${esc(p.title)}</strong>
+      <div class="meta" style="margin:4px 0 8px">${esc(p.desc)}</div>
+      <div class="bar"><i style="width:${ts.length ? 100 * d / ts.length : 0}%"></i></div>
+      <ol class="tasks">${items}</ol>
+    </div>`;
+  }).join("");
+
+  $("rules").innerHTML = DATA.rules.map(r => `<li>${esc(r)}</li>`).join("");
+  $("log").innerHTML = DATA.log.map(l => `<li><time>${esc(l.at)}</time><span>${esc(l.m)}</span></li>`).join("");
+  $("docs").innerHTML = DATA.docs.map(([t, h]) => `<li><a href="${esc(h)}">${esc(t)}</a> — <code>${esc(h)}</code></li>`).join("");
+}
+
+$("filters").addEventListener("click", e => {
+  const btn = e.target.closest("button[data-filter]");
+  if (!btn) return;
+  activeFilter = btn.dataset.filter;
+  document.querySelectorAll("#filters button").forEach(b => b.classList.toggle("active", b === btn));
+  render();
+});
+
+render();
+</script>
+</body>
+</html>

@@ -81,6 +81,7 @@ Which file each agent product reads first (Codex, Gemini, Claude Code, others) a
 - Format `1.5` (`ADR-0011`) adds hardware/raster parity `effectMode` (`none` / `blur` / `glow`), `effectRadius` (`0..32`), and `effectColor` (`#AARRGGBB`) on `Group`, `Bone`, `Shape`, `Image`, and `Text` across Rust, Web, Flutter, and Editor (`LayerEffect`), preserving ancestor clips and `minRuntime: 1.5` forward-compatibility.
 - Run the [offline editor gateway](../packages/agent-gateway/README.md#try-it-from-the-editor), the [evaluation suite](../packages/agent-gateway/README.md#first-draft-evaluation) or the [MCP host](../core/crates/vbie-cli/README.md). Provider adapters were checked with fake HTTP. A live benchmark, multi-provider browser BYOK selector, and hosted gateway need owner decisions.
 - P5 starts when a product requires an expansion workstream. Read [Roadmap](ROADMAP.md) and [Backlog](BACKLOG.md) before choosing work.
+- **V2 Enhancement & Optimization Program (multi-agent):** All 35 post-P6 enhancements (`E-01`–`E-35`) are tracked with exclusive write-scope locks in [ENHANCEMENTS.md](ENHANCEMENTS.md), detailed across 6 waves / 32 tasks in [2026-12-17-vbie-enhancements-plan.md](superpowers/plans/2026-12-17-vbie-enhancements-plan.md), and visualized in [2026-12-17-v2-enhancements-progress.html](progress/2026-12-17-v2-enhancements-progress.html). Always claim a task in `docs/ENHANCEMENTS.md` §4 before starting work.
 
 ## Known open items
 
