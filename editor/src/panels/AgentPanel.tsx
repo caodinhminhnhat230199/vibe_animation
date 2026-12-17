@@ -1,5 +1,8 @@
 import './agent-panel.css';
-import { useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type ReactNode } from 'react';
+import {
+  useEffect, useId, useMemo, useRef, useState,
+  type ClipboardEvent, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode,
+} from 'react';
 import type { useAgentDraft } from '../app/agent-draft';
 import { pngBase64 } from '../core/agent-client';
 import { prepareReference, type AgentModel, type AgentReference } from '../core/agent-reference';
@@ -9,6 +12,11 @@ const MODEL_STORAGE = 'vbie.ai.model';
 const AUTO_STORAGE = 'vbie.ai.auto-reference';
 const MAX_REFERENCE_FRAMES = 5;
 const VIDEO_FRAMES = 4;
+const STARTERS = [
+  'Animate a bouncing ball',
+  'Create a glowing neon button with hover and press',
+  'Animate a cute winking cat with a wagging tail',
+] as const;
 
 interface AttachedReference extends AgentReference { id: number }
 
@@ -44,15 +52,38 @@ function pastedPromptText(text: string, files: File[]): string {
 type Agent = ReturnType<typeof useAgentDraft>;
 const TABS = ['Design', 'AI Agent'] as const;
 
-export function InspectorTabs({ inspector, agent, preview }: { inspector: ReactNode; agent: Agent; preview: boolean }) {
-  const [tab, setTab] = useState(0);
+interface InspectorTabsProps {
+  inspector: ReactNode;
+  agent: Agent;
+  preview: boolean;
+  tab?: number;
+  onTabChange?: (next: number) => void;
+  onResizeStart?: (event: ReactPointerEvent<HTMLDivElement>) => void;
+  onResizeReset?: () => void;
+}
+
+export function InspectorTabs({
+  inspector, agent, preview, tab: controlledTab, onTabChange, onResizeStart, onResizeReset,
+}: InspectorTabsProps) {
+  const [internalTab, setInternalTab] = useState(0);
+  const tab = controlledTab ?? internalTab;
+  const setTab = onTabChange ?? setInternalTab;
   const id = useId();
   const select = (index: number) => {
     if (preview) return;
     if (index === 0) agent.cancel();
     setTab(index);
   };
-  return <div className="design" inert={preview || undefined}>
+  return <div className={tab === 1 ? 'design agent-open' : 'design'} inert={preview || undefined}>
+    {tab === 1 && <div
+      className="agent-resize"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Resize AI Agent panel"
+      title="Drag to resize, double-click to reset"
+      onPointerDown={onResizeStart}
+      onDoubleClick={onResizeReset}
+    />}
     <div className="bottom-tabs inspector-tabs" role="tablist" aria-label="Inspector">
       {TABS.map((label, index) => <button
         type="button" key={label} id={`${id}-tab-${index}`} role="tab" aria-selected={tab === index}
@@ -68,6 +99,7 @@ export function InspectorTabs({ inspector, agent, preview }: { inspector: ReactN
       >{label}</button>)}
     </div>
     {TABS.map((label, index) => <div key={label} id={`${id}-panel-${index}`} role="tabpanel" hidden={index !== tab}
+      className={index === 1 ? 'agent-tabpanel' : undefined}
       aria-labelledby={`${id}-tab-${index}`} tabIndex={index === 0 && index === tab ? 0 : undefined}>
       {index === tab && (index === 0 ? inspector : <AgentPanel agent={agent} />)}
     </div>)}
@@ -76,6 +108,7 @@ export function InspectorTabs({ inspector, agent, preview }: { inspector: ReactN
 
 function AgentPanel({ agent }: { agent: Agent }) {
   const [prompt, setPrompt] = useState('');
+  const [lastPrompt, setLastPrompt] = useState('');
   const [model, setModel] = useState<AgentModel>(() => {
     const saved = stored(MODEL_STORAGE);
     return saved === 'deepseek-flash' || saved === 'deepseek-v4-pro' ? saved : 'mock';
@@ -88,6 +121,7 @@ function AgentPanel({ agent }: { agent: Agent }) {
   const [autoApply, setAutoApply] = useState(() => stored(AUTO_STORAGE) !== 'off');
   const [references, setReferences] = useState<AttachedReference[]>([]);
   const [preparing, setPreparing] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [notice, setNotice] = useState('');
   const media = useRef<AbortController | null>(null);
   const { draft } = agent;
@@ -162,8 +196,26 @@ function AgentPanel({ agent }: { agent: Agent }) {
     }
   }
 
+  const totalFrames = references.reduce((sum, ref) => sum + ref.frames.length, 0);
   const referenceMismatch = model !== 'deepseek-flash' && references.length > 0;
   const canGenerate = !!prompt.trim() && !preparing && !referenceMismatch && (model === 'mock' || !!apiKey.trim());
+
+  function submitDraft() {
+    if (!canGenerate || agent.active) return;
+    setLastPrompt(prompt.trim());
+    agent.start(prompt, model === 'mock' ? undefined : {
+      model, apiKey: apiKey.trim(), references: references.flatMap(({ frames }) => frames),
+    }, autoApply && references.length > 0);
+  }
+
+  function handleDrop(event: DragEvent<HTMLFormElement>) {
+    event.preventDefault();
+    event.stopPropagation();
+    setDragging(false);
+    if (agent.active || media.current) return;
+    const dropped = Array.from(event.dataTransfer?.files ?? []).filter(({ type }) => /^(image|video)\//.test(type));
+    if (dropped.length > 0) void attach(dropped);
+  }
 
   function pasteReference(event: ClipboardEvent<HTMLElement>) {
     if (agent.active) return;
@@ -193,15 +245,10 @@ function AgentPanel({ agent }: { agent: Agent }) {
   }
   const id = useId();
   const preview = useMemo(() => draft.image ? `data:image/png;base64,${pngBase64(draft.image)}` : null, [draft.image]);
+  const hasThread = Boolean(draft.message || preview || draft.edits.length > 0 || draft.log.length > 0 || agent.active);
   return <section className="agent-panel" aria-label="AI draft" onPaste={pasteReference}>
-    <form className="agent-prompt" onSubmit={(event) => {
-      event.preventDefault();
-      if (!canGenerate || agent.active) return;
-      agent.start(prompt, model === 'mock' ? undefined : {
-        model, apiKey: apiKey.trim(), references: references.flatMap(({ frames }) => frames),
-      }, autoApply && references.length > 0);
-    }}>
-      <header className="agent-header">
+    <header className="agent-topbar">
+      <div className="agent-header">
         <h2>Create animation</h2>
         <div className="agent-model-row">
           <select aria-label="AI model" value={model} disabled={agent.active || preparing} onChange={(event) => {
@@ -215,7 +262,7 @@ function AgentPanel({ agent }: { agent: Agent }) {
           {model !== 'mock' && <button type="button" aria-expanded={showKey} className="agent-settings"
             onClick={() => setShowKey(!showKey)}>{apiKey.trim() ? 'API key' : 'Add key'}</button>}
         </div>
-      </header>
+      </div>
       {model !== 'mock' && showKey && <div className="agent-key">
         <label htmlFor={`${id}-key`}>DeepSeek API key</label>
         <input id={`${id}-key`} type="password" autoComplete="off" spellCheck={false} maxLength={256}
@@ -225,72 +272,115 @@ function AgentPanel({ agent }: { agent: Agent }) {
           {apiKey.trim() ? 'Save key on this browser' : 'Remove saved key'}
         </button>
       </div>}
-      <div className="agent-composer" data-active={agent.active}>
-        <label htmlFor={id}>Describe an edit</label>
-        <textarea id={id} rows={6} maxLength={8192} placeholder="Describe the motion, timing or style…"
-          value={prompt} readOnly={agent.active} onChange={(event) => setPrompt(event.target.value)} />
-        {references.length > 0 && <ul className="agent-references" aria-label="References">
-          {references.map((reference) => <li key={reference.id}>
-            <img src={reference.frames[Math.floor(reference.frames.length / 2)]?.image} alt="" />
-            <div><strong title={reference.name}>{reference.name}</strong>
-              <span>{reference.frames.length === 1 ? 'Image reference' : `${reference.frames.length} video frames`}</span></div>
-            <button type="button" aria-label={`Remove ${reference.name}`} disabled={agent.active || preparing}
-              onClick={() => setReferences(references.filter((item) => item.id !== reference.id))}>×</button>
-          </li>)}
-        </ul>}
-        {!agent.active && <div className="agent-compose-tools">
-          <input ref={picker} aria-label="Reference image or video" type="file" hidden multiple
-            accept="image/jpeg,image/png,video/*" onChange={(event) => {
-              const files = Array.from(event.currentTarget.files ?? []);
-              event.currentTarget.value = '';
-              if (files.length) void attach(files);
-            }} />
-          <button type="button" disabled={agent.active || preparing} onClick={() => picker.current?.click()}>
-            <span aria-hidden="true">+</span> Attach
-          </button>
-          <span>Paste images or video (up to 5 frames)</span>
-        </div>}
-      </div>
-      {(preparing || notice || referenceMismatch) && <div className="agent-notice" role="status">
-        {preparing ? 'Preparing reference…' : referenceMismatch ? 'Select DeepSeek Flash to use the attached references.' : notice}
-      </div>}
-      {!agent.active && <label className="agent-auto">
-        <input type="checkbox" checked={autoApply} disabled={preparing} onChange={(event) => setAuto(event.target.checked)} />
-        Auto-apply result with references
-      </label>}
-      {!agent.active && <button type="submit" className="agent-primary" disabled={!canGenerate}>
-        {autoApply && references.length > 0 ? 'Generate & apply' : 'Generate draft'}
-      </button>}
-    </form>
-    {(draft.message || preview || draft.edits.length > 0 || draft.log.length > 0 || agent.active) && <section className="agent-review" aria-label="Draft review">
-      {draft.message && <p className="agent-status" data-phase={draft.phase} role={draft.phase === 'error' ? 'alert' : 'status'}>{draft.message}</p>}
-      {preview && <img className="agent-preview" src={preview} alt="Draft preview" />}
-      {draft.log.length > 0 && <div className="agent-log-box">
-        <div className="agent-log-header">
-          <span>Step history ({draft.log.length})</span>
-          {!agent.active && <button type="button" className="agent-log-clear" onClick={agent.clear}>Clear</button>}
+    </header>
+
+    <div className="agent-thread">
+      {!hasThread ? <div className="agent-empty">
+        <p className="agent-empty-title">Describe an animation or attach images/video</p>
+        <p className="agent-empty-sub">Paste or drop up to 5 reference frames below. Try a starter prompt:</p>
+        <div className="agent-starters">
+          {STARTERS.map((text) => <button key={text} type="button" className="agent-starter"
+            onClick={() => setPrompt(text)}>{text}</button>)}
         </div>
-        <ol ref={logList} className="agent-log" aria-label="Step history">
-          {draft.log.map((entry) => <li key={entry.id} data-status={entry.status}>
-            <span className="agent-log-step">{entry.step !== undefined ? `#${entry.step}` : '•'}</span>
-            <div className="agent-log-body">
-              <div className="agent-log-top">
-                <span className="agent-log-label">{entry.label}</span>
-                <span className="agent-log-time">{(entry.elapsedMs / 1000).toFixed(1)}s</span>
-              </div>
-              {entry.detail && <div className="agent-log-detail">{entry.detail}</div>}
+      </div> : <>
+        {lastPrompt && <div className="agent-user-bubble">{lastPrompt}</div>}
+        <section className="agent-review" aria-label="Draft review">
+          {draft.message && <p className="agent-status" data-phase={draft.phase} role={draft.phase === 'error' ? 'alert' : 'status'}>{draft.message}</p>}
+          {preview && <img className="agent-preview" src={preview} alt="Draft preview" />}
+          {draft.log.length > 0 && <div className="agent-log-box">
+            <div className="agent-log-header">
+              <span>Step history ({draft.log.length})</span>
+              {!agent.active && <button type="button" className="agent-log-clear" onClick={() => {
+                setLastPrompt('');
+                agent.clear();
+              }}>Clear</button>}
             </div>
-          </li>)}
-        </ol>
-      </div>}
-      {draft.edits.length > 0 && <details className="agent-changes">
-        <summary>Changes <span>{draft.edits.length}</span></summary>
-        <ul>{draft.edits.map((edit, index) => <li key={index}>{edit}</li>)}</ul>
-      </details>}
-      {agent.active && <div className="agent-actions">
-        {draft.phase === 'ready' && <button type="button" className="agent-primary" onClick={agent.accept}>Accept</button>}
-        <button type="button" onClick={agent.cancel}>{draft.phase === 'ready' ? 'Reject' : 'Cancel draft'}</button>
-      </div>}
-    </section>}
+            <ol ref={logList} className="agent-log" aria-label="Step history">
+              {draft.log.map((entry) => <li key={entry.id} data-status={entry.status}>
+                <span className="agent-log-step">{entry.step !== undefined ? `#${entry.step}` : '•'}</span>
+                <div className="agent-log-body">
+                  <div className="agent-log-top">
+                    <span className="agent-log-label">{entry.label}</span>
+                    <span className="agent-log-time">{(entry.elapsedMs / 1000).toFixed(1)}s</span>
+                  </div>
+                  {entry.detail && <div className="agent-log-detail">{entry.detail}</div>}
+                </div>
+              </li>)}
+            </ol>
+          </div>}
+          {draft.edits.length > 0 && <details className="agent-changes">
+            <summary>Changes <span>{draft.edits.length}</span></summary>
+            <ul>{draft.edits.map((edit, index) => <li key={index}>{edit}</li>)}</ul>
+          </details>}
+          {agent.active && <div className="agent-actions">
+            {draft.phase === 'ready' && <button type="button" className="agent-primary" onClick={agent.accept}>Accept</button>}
+            <button type="button" onClick={agent.cancel}>{draft.phase === 'ready' ? 'Reject' : 'Cancel draft'}</button>
+          </div>}
+        </section>
+      </>}
+    </div>
+
+    <div className="agent-dock">
+      <form
+        className="agent-prompt"
+        onSubmit={(event) => { event.preventDefault(); submitDraft(); }}
+        onDragOver={(event) => { event.preventDefault(); event.stopPropagation(); if (!agent.active) setDragging(true); }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={handleDrop}
+      >
+        <div className={dragging ? 'agent-composer dragging' : 'agent-composer'} data-active={agent.active}>
+          <div className="agent-composer-head">
+            <label htmlFor={id}>Describe an edit</label>
+            {references.length > 0 && <span className="agent-frame-count">{totalFrames}/5 frames</span>}
+          </div>
+          {references.length > 0 && <ul className="agent-references" aria-label="References">
+            {references.map((reference) => <li key={reference.id}>
+              <img src={reference.frames[Math.floor(reference.frames.length / 2)]?.image} alt="" />
+              <div><strong title={reference.name}>{reference.name}</strong>
+                <span>{reference.frames.length === 1 ? 'Image reference' : `${reference.frames.length} video frames`}</span></div>
+              <button type="button" aria-label={`Remove ${reference.name}`} disabled={agent.active || preparing}
+                onClick={() => setReferences(references.filter((item) => item.id !== reference.id))}>×</button>
+            </li>)}
+          </ul>}
+          <textarea
+            id={id}
+            rows={4}
+            maxLength={8192}
+            placeholder="Describe the motion, timing or style… (⌘/Ctrl+Enter to run)"
+            value={prompt}
+            readOnly={agent.active}
+            onChange={(event) => setPrompt(event.target.value)}
+            onKeyDown={(event: KeyboardEvent<HTMLTextAreaElement>) => {
+              if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+                event.preventDefault();
+                submitDraft();
+              }
+            }}
+          />
+          {!agent.active && <div className="agent-compose-tools">
+            <input ref={picker} aria-label="Reference image or video" type="file" hidden multiple
+              accept="image/jpeg,image/png,video/*" onChange={(event) => {
+                const files = Array.from(event.currentTarget.files ?? []);
+                event.currentTarget.value = '';
+                if (files.length) void attach(files);
+              }} />
+            <button type="button" disabled={agent.active || preparing} onClick={() => picker.current?.click()}>
+              <span aria-hidden="true">+</span> Attach
+            </button>
+            <span>Paste or drop images/video (up to 5 frames)</span>
+          </div>}
+        </div>
+        {(preparing || notice || referenceMismatch) && <div className="agent-notice" role="status">
+          {preparing ? 'Preparing reference…' : referenceMismatch ? 'Select DeepSeek Flash to use the attached references.' : notice}
+        </div>}
+        {!agent.active && <label className="agent-auto">
+          <input type="checkbox" checked={autoApply} disabled={preparing} onChange={(event) => setAuto(event.target.checked)} />
+          Auto-apply result with references
+        </label>}
+        {!agent.active && <button type="submit" className="agent-primary" disabled={!canGenerate}>
+          {autoApply && references.length > 0 ? 'Generate & apply' : 'Generate draft'}
+        </button>}
+      </form>
+    </div>
   </section>;
 }

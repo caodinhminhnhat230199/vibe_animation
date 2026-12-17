@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import type { EditorCore } from '../core/editor-core';
 import { commitOpen } from '../core/live';
 import { EditorError, treeIds, type AnimationInfo, type Pt2, type TreeNode } from '../core/types';
@@ -30,6 +30,19 @@ import { usePreviewController } from './preview';
 import { pruneSelection, topmost, watchEditing } from './selection';
 import { Toast } from './Toast';
 import { Toolbar, type FileActions } from './Toolbar';
+
+const WIDTH_STORAGE = 'vbie.ai.panel-width';
+const DEFAULT_AGENT_W = 420;
+const clampAgentWidth = (w: number) => Math.round(Math.min(680, Math.max(320, w)));
+function loadAgentWidth(): number {
+  try {
+    const raw = Number(localStorage.getItem(WIDTH_STORAGE));
+    return Number.isFinite(raw) && raw > 0 ? clampAgentWidth(raw) : DEFAULT_AGENT_W;
+  } catch { return DEFAULT_AGENT_W; }
+}
+function saveAgentWidth(w: number) {
+  try { localStorage.setItem(WIDTH_STORAGE, String(w)); } catch { /* ignore */ }
+}
 
 /** Selectable ids: the tree without its artboard (not transformable). */
 function selectable(core: EditorCore): Set<number> {
@@ -226,6 +239,21 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         }
         if (f) importText(new TextDecoder().decode(f.bytes), f.name.replace(/\.svg$/i, ''));
       }),
+      importArtwork: (kind) => guard(async () => {
+        const generation = core.generation;
+        const file = await openFile(undefined, 'raster', 4 * 1024 * 1024);
+        if (!file || core.generation !== generation) return;
+        edit(() => {
+          const name = file.name.replace(/\.(png|jpe?g)$/i, '');
+          const result = kind === 'trace'
+            ? core.referenceTool('trace_reference', { name }, file.bytes)
+            : core.referenceTool('import_reference_parts', { name, regions: [] }, file.bytes);
+          if (result.kind !== 'json') return;
+          const report = result.value as { id: number; parts?: Array<{ imageId: number }> };
+          ui.set({ selection: [report.id] });
+          toast(report.parts ? `Imported ${report.parts.length} rigged part(s)` : 'Imported editable paths');
+        });
+      })(),
       export: guard(async () => {
         const name = exportName(ui.get().fileName);
         const bytes = core.exportBinary() as Uint8Array<ArrayBuffer>; // wasm-bindgen copies into a fresh ArrayBuffer
@@ -329,9 +357,33 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
 
   const showBottom = mode === 'animate' || preview;
   const onPreview = () => { cancelDraft(); togglePreview(); };
+  const [inspectorTab, setInspectorTab] = useState(0);
+  const [agentWidth, setAgentWidth] = useState(loadAgentWidth);
+  const onResizeStart = (event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const handle = event.currentTarget;
+    handle.setPointerCapture?.(event.pointerId);
+    const move = (e: globalThis.PointerEvent) => setAgentWidth(clampAgentWidth(window.innerWidth - e.clientX));
+    const stop = (e: globalThis.PointerEvent) => {
+      const next = clampAgentWidth(window.innerWidth - e.clientX);
+      setAgentWidth(next);
+      saveAgentWidth(next);
+      handle.releasePointerCapture?.(e.pointerId);
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', stop);
+      handle.removeEventListener('pointercancel', stop);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', stop);
+    handle.addEventListener('pointercancel', stop);
+  };
+  const onResizeReset = () => { setAgentWidth(DEFAULT_AGENT_W); saveAgentWidth(DEFAULT_AGENT_W); };
 
   return (
-    <div className={showBottom ? 'app animate' : 'app'}>
+    <div
+      className={showBottom ? 'app animate' : 'app'}
+      style={inspectorTab === 1 ? ({ '--inspector-w': `${agentWidth}px` } as CSSProperties) : undefined}
+    >
       <Toolbar ui={ui} files={files} onMode={onMode} hasMachines={machines.length > 0} onPreview={onPreview} />
       <div className="layers" inert={preview || agent.active || undefined}>
         <LayersPanel
@@ -361,9 +413,17 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         />
         <Toast ui={ui} />
       </div>
-      <InspectorTabs preview={preview} agent={agent} inspector={smCtx
+      <InspectorTabs
+        preview={preview}
+        agent={agent}
+        tab={inspectorTab}
+        onTabChange={setInspectorTab}
+        onResizeStart={onResizeStart}
+        onResizeReset={onResizeReset}
+        inspector={smCtx
           ? <SmInspector core={core} machine={smCtx.machine} layer={smCtx.layer} sel={smCtx.sel} anims={anims} events={events} edit={edit} />
-          : <DesignPanel core={core} selection={live} revision={revision} edit={edit} keys={keys} onError={report} />} />
+          : <DesignPanel core={core} selection={live} revision={revision} edit={edit} keys={keys} onError={report} />}
+      />
       {showBottom && (
         <BottomPanel
           core={core}

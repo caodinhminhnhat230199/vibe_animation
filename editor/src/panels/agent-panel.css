@@ -1,3 +1,28 @@
+.design.agent-open {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.agent-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -3px;
+  width: 6px;
+  z-index: 4;
+  cursor: col-resize;
+}
+.agent-resize:hover::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 2px;
+  background: var(--accent, #0d99ff);
+}
+.agent-tabpanel { flex: 1; min-height: 0; overflow: hidden; }
 .design:has(.agent-panel) { color-scheme: dark; scrollbar-width: thin; }
 
 .agent-panel {
@@ -7,18 +32,47 @@
   --agent-muted: #b7bac8;
   --agent-accent: #a4caff;
   color-scheme: dark;
-  display: grid;
-  align-content: start;
-  gap: 12px;
-  padding: 14px 12px 18px;
+  box-sizing: border-box;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px 14px;
   color: #f3f4fa;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.45;
 }
 
-.agent-prompt, .agent-header, .agent-key, .agent-review { display: grid; gap: 10px; min-width: 0; }
+.agent-topbar { flex: none; display: grid; gap: 8px; }
+.agent-thread { flex: 1; min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: 10px; padding-right: 2px; }
+.agent-dock { flex: none; border-top: 1px solid var(--agent-line); padding-top: 10px; }
+.agent-prompt, .agent-header, .agent-key, .agent-review { display: grid; gap: 8px; min-width: 0; }
 .agent-header h2 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: -.025em; }
 .agent-model-row, .agent-actions { display: flex; gap: 6px; align-items: center; }
+
+.agent-empty {
+  padding: 14px;
+  border: 1px dashed var(--agent-line);
+  border-radius: 12px;
+  background: var(--agent-surface);
+  display: grid;
+  gap: 8px;
+}
+.agent-empty-title { margin: 0; font-weight: 650; font-size: 13px; }
+.agent-empty-sub { margin: 0; color: var(--agent-muted); font-size: 12px; }
+.agent-starters { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.agent-panel .agent-starter { min-height: 28px; padding: 4px 10px; font-size: 12px; text-align: left; border-radius: 999px; }
+.agent-user-bubble {
+  justify-self: end;
+  max-width: 92%;
+  padding: 8px 11px;
+  border-radius: 12px 12px 3px 12px;
+  background: #27374f;
+  border: 1px solid #3c5478;
+  font-size: 12.5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 
 .agent-panel :where(button, select, input[type='password']) {
   box-sizing: border-box;
@@ -42,27 +96,30 @@
 
 .agent-composer {
   min-width: 0;
-  padding: 9px;
+  padding: 10px;
   border: 1px solid var(--agent-line);
   border-radius: 12px;
   background: var(--agent-surface);
 }
-.agent-composer:focus-within { border-color: var(--agent-accent); }
-.agent-composer label, .agent-key label { color: var(--agent-muted); font-weight: 600; }
+.agent-composer:focus-within, .agent-composer.dragging { border-color: var(--agent-accent); }
+.agent-composer-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.agent-frame-count { color: var(--agent-accent); font-size: 11px; font-weight: 600; }
+.agent-composer label, .agent-key label { color: var(--agent-muted); font-weight: 600; font-size: 12px; }
 .agent-composer textarea {
   box-sizing: border-box;
   display: block;
   width: 100%;
-  min-height: 96px;
+  min-height: 78px;
   padding: 7px 0;
   resize: vertical;
   border: 0;
   background: transparent;
   color: inherit;
   font: inherit;
+  font-size: 13px;
   outline: none;
 }
-.agent-composer[data-active='true'] textarea { height: 52px; min-height: 0; resize: none; }
+.agent-composer[data-active='true'] textarea { height: 48px; min-height: 0; resize: none; }
 .agent-composer textarea::placeholder { color: var(--agent-muted); }
 .agent-compose-tools { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-top: 7px; }
 .agent-compose-tools > span { color: var(--agent-muted); font-size: 11px; }
@@ -103,7 +160,7 @@
   list-style: none;
   display: grid;
   gap: 5px;
-  max-height: 220px;
+  max-height: 300px;
   overflow-y: auto;
   border: 1px solid var(--agent-line);
   border-radius: 8px;

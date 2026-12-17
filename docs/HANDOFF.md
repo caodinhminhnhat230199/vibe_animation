@@ -27,8 +27,8 @@ Full roadmap with done criteria for every phase: `docs/ROADMAP.md`; open items: 
 | P4a Text (format `1.2`, pure-Rust shaping, 3-runtime `setText`/`getText`, editor Text tool & inspector) | **done** | ADR-0008 (`## P4a — Text`), `docs/progress/2026-12-15-p4-results.html` |
 | P4b Bones & Skin (format `1.3`, Bone hierarchy, PointsPath LBS, editor Bone tool & RigSection) | **done** | ADR-0008 (`## P4b — Bones & Skin`), `docs/progress/2026-12-15-p4-results.html` |
 | P4c Constraints & IK (format `1.4`, Kahn topo solver, 1/2/N-bone IK & spatial/FollowPath constraints, `ConstraintsSection` + overlay) | **done** (16 fixture/artboard dirs, 64 PNGs, 698 Rust / 664 JS/TS / 163 Flutter tests, 96.74% core cov) | ADR-0008 (`## P4c — Constraints & IK`), `docs/progress/2026-12-15-p4-results.html` |
-| P5 expansion | on demand | `docs/ROADMAP.md` §6 |
-| P6 AI agent | **done** (7/7 tasks, 15/15 fixed offline drafts, 1/1 missing-selection check) | ADR-0009, `docs/progress/2026-12-15-p6-results.html` |
+| P5 expansion | on demand (format `1.5` Blur/Glow delivered early) | `docs/ROADMAP.md` §6, ADR-0011 |
+| P6 AI agent & P6+ upgrade | **done** (20 shared Rust tools, vision render review, SVG + raster trace/parts, spacious resizable chat UI) | ADR-0009, ADR-0010, `docs/progress/2026-12-15-p6-progress.html` |
 
 Proof that P3 and P4 meet their done criteria:
 - Interaction (P3a/b): the button fixture (`fixtures/button.vbie.json`, plus the editor-authored walkthrough verified on both galleries) runs `fixtures/scenarios/button.json` (11 steps) with byte-identical draw lists across Rust, TS (WASM) and Dart (FFI), and image goldens match.
@@ -74,8 +74,11 @@ Which file each agent product reads first (Codex, Gemini, Claude Code, others) a
 
 - P6 is complete. The Chrome walkthrough covered the preview strip, Accept, single-step Undo and Redo, Reject, and export validation. The exported Pulse animation was valid format `1.0` and rendered different frames at 0 and 0.5 seconds. [P6 results](progress/2026-12-15-p6-results.html).
 - The editor also supports DeepSeek Flash with visual references and DeepSeek V4 Pro for text. [DeepSeek setup](../packages/agent-gateway/README.md#try-deepseek-from-the-editor) and [ADR-0010](adr/0010-deepseek-editor-references.md).
-- DeepSeek Flash can review two rendered draft previews before validation. OpenAI, Anthropic and Gemini render review is a gateway opt-in for compatible models. The shared `import_svg` tool creates editable, named layers in the draft transaction. Fake-provider HTTP tests cover the import, render, correction and Undo path using real Rust WASM.
-- Run the [offline editor gateway](../packages/agent-gateway/README.md#try-it-from-the-editor), the [evaluation suite](../packages/agent-gateway/README.md#first-draft-evaluation) or the [MCP host](../core/crates/vbie-cli/README.md). Provider adapters were checked with fake HTTP. A live benchmark and hosted gateway need owner decisions.
+- DeepSeek Flash can review two rendered draft previews before validation. OpenAI, Anthropic and Gemini render review is a gateway opt-in (`VBIE_AI_RENDER_REVIEW=1`), and DeepSeek reasoning is opt-in (`VBIE_DEEPSEEK_REASONING_EFFORT=low|high|max`).
+- The AI Agent workspace is a spacious resizable chat panel (`420px` default, `320–680px` drag resize, multi-image paste/drop up to 5 frames, live scrollable `Step history` preserved on failure, starter prompt chips, and `⌘/Ctrl+Enter`).
+- Authoring tools now include `import_svg` (editable named vector groups in 1 Undo step) plus local-still-image `trace_reference` (flat-color vector tracing) and `import_reference_parts` (transparent PNG layers parented under pivot `Bone`s), also exposed via Toolbar **Import artwork**.
+- Format `1.5` (`ADR-0011`) adds hardware/raster parity `effectMode` (`none` / `blur` / `glow`), `effectRadius` (`0..32`), and `effectColor` (`#AARRGGBB`) on `Group`, `Bone`, `Shape`, `Image`, and `Text` across Rust, Web, Flutter, and Editor (`LayerEffect`), preserving ancestor clips and `minRuntime: 1.5` forward-compatibility.
+- Run the [offline editor gateway](../packages/agent-gateway/README.md#try-it-from-the-editor), the [evaluation suite](../packages/agent-gateway/README.md#first-draft-evaluation) or the [MCP host](../core/crates/vbie-cli/README.md). Provider adapters were checked with fake HTTP. A live benchmark, multi-provider browser BYOK selector, and hosted gateway need owner decisions.
 - P5 starts when a product requires an expansion workstream. Read [Roadmap](ROADMAP.md) and [Backlog](BACKLOG.md) before choosing work.
 
 ## Known open items

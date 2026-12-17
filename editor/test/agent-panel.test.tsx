@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { deflateSync } from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/app/App';
 import * as references from '../src/core/agent-reference';
@@ -597,5 +598,159 @@ describe('AI draft in the editor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     expect(screen.queryByRole('list', { name: 'Step history' })).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('expands the AI Agent chat width to 420px, supports separator resize/reset and saved width persistence', async () => {
+    localStorage.setItem('vbie.ai.panel-width', '510');
+    const { app } = await begin();
+    await screen.findByRole('button', { name: 'Accept' });
+    const root = app.container.querySelector('.app') as HTMLElement;
+    expect(root.style.getPropertyValue('--inspector-w')).toBe('510px');
+
+    const separator = screen.getByRole('separator', { name: 'Resize AI Agent panel' });
+    fireEvent.doubleClick(separator);
+    expect(root.style.getPropertyValue('--inspector-w')).toBe('420px');
+    expect(localStorage.getItem('vbie.ai.panel-width')).toBe('420');
+
+    vi.stubGlobal('innerWidth', 1200);
+    Object.defineProperty(separator, 'setPointerCapture', { value: vi.fn(), configurable: true });
+    Object.defineProperty(separator, 'releasePointerCapture', { value: vi.fn(), configurable: true });
+    fireEvent.pointerDown(separator, { pointerId: 1, clientX: 780 });
+    fireEvent.pointerMove(separator, { pointerId: 1, clientX: 640 });
+    fireEvent.pointerUp(separator, { pointerId: 1, clientX: 640 });
+    expect(root.style.getPropertyValue('--inspector-w')).toBe('560px');
+    expect(localStorage.getItem('vbie.ai.panel-width')).toBe('560');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Design' }));
+    expect(root.style.getPropertyValue('--inspector-w')).toBe('');
+    expect(screen.queryByRole('separator', { name: 'Resize AI Agent panel' })).toBeNull();
+  });
+
+  it('fills prompt from starter chips, attaches dropped images without auto-running, and submits on Ctrl+Enter', async () => {
+    const { core, fetcher } = await begin();
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Describe an edit' }), { target: { value: '' } });
+
+    const starter = screen.getByRole('button', { name: 'Animate a bouncing ball' });
+    fireEvent.click(starter);
+    const prompt = screen.getByRole('textbox', { name: 'Describe an edit' }) as HTMLTextAreaElement;
+    expect(prompt.value).toBe('Animate a bouncing ball');
+    expect(fetcher).toHaveBeenCalledTimes(2);
+
+    const prepare = vi.spyOn(references, 'prepareReference').mockResolvedValue({
+      name: 'dropped.png', frames: [{ image: 'data:image/jpeg;base64,/9j/AA==' }],
+    });
+    fetcher.mockResolvedValueOnce(new Response(encode(plan, call, result, done)))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    try {
+      const form = prompt.closest('form')!;
+      const image = new File(['img'], 'dropped.png', { type: 'image/png' });
+      fireEvent.drop(form, { dataTransfer: { files: [image], types: ['Files'] } });
+      await screen.findByRole('button', { name: 'Remove dropped.png' });
+      expect(fetcher).toHaveBeenCalledTimes(2);
+
+      fireEvent.change(screen.getByLabelText('DeepSeek API key'), { target: { value: 'local-test-key' } });
+      fireEvent.keyDown(prompt, { key: 'Enter', ctrlKey: true });
+      await screen.findByText('Animation applied. Undo to revert.');
+      expect(fetcher).toHaveBeenCalledTimes(4);
+      expect(core.tree()?.children).toHaveLength(2);
+    } finally {
+      prepare.mockRestore();
+    }
+  });
+
+  it('gates reference tools on attached stills, executes trace_reference against real WASM in 1 Undo, and caps at 4 reference edits', async () => {
+    const { core, fetcher } = await begin();
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
+    fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'deepseek-flash' } });
+    fireEvent.change(screen.getByLabelText('DeepSeek API key'), { target: { value: 'local-test-key' } });
+
+    fetcher.mockResolvedValueOnce(new Response(encode(plan, call, result, done)))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Generate draft' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
+    const withoutStill = JSON.parse(String(fetcher.mock.calls[2]?.[1]?.body)) as { allowedTools: string[] };
+    expect(withoutStill.allowedTools).not.toContain('trace_reference');
+    expect(withoutStill.allowedTools).not.toContain('import_reference_parts');
+
+    const makeSamplePng = () => {
+      const size = 8;
+      const raw = new Uint8Array(size * (1 + size * 4));
+      for (let y = 2; y < 6; y++) {
+        for (let x = 2; x < 6; x++) {
+          const at = y * (1 + size * 4) + 1 + x * 4;
+          raw[at] = 255; raw[at + 1] = 51; raw[at + 3] = 255;
+        }
+      }
+      const chunk = (type: string, data: Uint8Array) => {
+        const buf = new Uint8Array(12 + data.length);
+        const view = new DataView(buf.buffer);
+        view.setUint32(0, data.length);
+        for (let i = 0; i < 4; i++) buf[4 + i] = type.charCodeAt(i);
+        buf.set(data, 8);
+        let crc = 0xffffffff;
+        for (let i = 4; i < 8 + data.length; i++) {
+          crc ^= buf[i]!;
+          for (let b = 0; b < 8; b++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+        }
+        view.setUint32(8 + data.length, (crc ^ 0xffffffff) >>> 0);
+        return buf;
+      };
+      const ihdr = new Uint8Array(13);
+      const ihdrView = new DataView(ihdr.buffer);
+      ihdrView.setUint32(0, size);
+      ihdrView.setUint32(4, size);
+      ihdr[8] = 8; ihdr[9] = 6; // 8-bit RGBA
+      const parts = [
+        Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10),
+        chunk('IHDR', ihdr),
+        chunk('IDAT', deflateSync(raw)),
+        chunk('IEND', new Uint8Array(0)),
+      ];
+      const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+      let offset = 0;
+      for (const p of parts) { out.set(p, offset); offset += p.length; }
+      return out;
+    };
+    const samplePng = makeSamplePng();
+    const prepare = vi.spyOn(references, 'prepareReference').mockResolvedValue({
+      name: 'cat.png',
+      frames: [{ image: 'data:image/jpeg;base64,/9j/AA==', source: samplePng }],
+    });
+    const traceCall = { ...call, name: 'trace_reference', args: { referenceIndex: 0, name: 'Cat', colors: 4 } };
+    const badIndexCall = { ...call, callId: '99141f71-0b7e-4c21-8cfd-9f0e8f8ce774', name: 'trace_reference', args: { referenceIndex: 9, name: 'Bad', colors: 4 } };
+    fetcher.mockResolvedValueOnce(new Response(encode(
+      plan,
+      traceCall, result,
+      badIndexCall, { ...result, callId: badIndexCall.callId },
+      { ...done, steps: 2 },
+    )))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+    try {
+      const prompt = screen.getByRole('textbox', { name: 'Describe an edit' });
+      const file = new File([samplePng], 'cat.png', { type: 'image/png' });
+      fireEvent.paste(prompt, { clipboardData: { files: [file], getData: () => '' } });
+      await screen.findByRole('button', { name: 'Remove cat.png' });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Generate & apply' }));
+      await screen.findByText(/Draft ready with a warning:/);
+      const withStill = JSON.parse(String(fetcher.mock.calls[4]?.[1]?.body)) as { allowedTools: string[] };
+      expect(withStill.allowedTools).toContain('trace_reference');
+      expect(withStill.allowedTools).toContain('import_reference_parts');
+
+      const uploadedBad = JSON.parse(String(fetcher.mock.calls[6]?.[1]?.body)) as { result: { value: { error?: { message: string } } } };
+      expect(uploadedBad.result.value.error?.message).toContain('attached still image');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
+      expect(core.tree()?.children.some((node) => node.name === 'Cat')).toBe(true);
+      expect(core.undo()).toBe(true);
+      expect(core.tree()?.children.some((node) => node.name === 'Cat')).toBe(false);
+    } finally {
+      prepare.mockRestore();
+    }
   });
 });

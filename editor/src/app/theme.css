@@ -11,8 +11,8 @@
 }
 html, body, #root { height: 100%; margin: 0; }
 body { background: var(--bg-panel); color: var(--text); font: var(--font); }
-.app { display: grid; height: 100%; grid-template: 40px 1fr / 240px 1fr 240px; grid-template-areas: 'toolbar toolbar toolbar' 'layers canvas design'; }
-.app.animate { grid-template: 40px 1fr 264px / 240px 1fr 240px; grid-template-areas: 'toolbar toolbar toolbar' 'layers canvas design' 'timeline timeline timeline'; }
+.app { display: grid; height: 100%; grid-template: 40px 1fr / 240px 1fr var(--inspector-w, 240px); grid-template-areas: 'toolbar toolbar toolbar' 'layers canvas design'; }
+.app.animate { grid-template: 40px 1fr 264px / 240px 1fr var(--inspector-w, 240px); grid-template-areas: 'toolbar toolbar toolbar' 'layers canvas design' 'timeline timeline timeline'; }
 .toolbar { grid-area: toolbar; display: flex; align-items: center; gap: 4px; padding: 0 8px; border-bottom: 1px solid var(--border); }
 .toolbar button { background: none; border: 0; border-radius: 4px; color: var(--text); font: inherit; padding: 6px 8px; cursor: pointer; }
 .toolbar button:hover { background: var(--bg-hover); }

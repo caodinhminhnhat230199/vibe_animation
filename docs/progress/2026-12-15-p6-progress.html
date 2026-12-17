@@ -90,11 +90,11 @@
 
 <script>
 const DATA = {
-  updated: "2026-12-17 — P6 hoàn tất 7/7 task. Xem ảnh Chrome và báo cáo tổng kết.",
+  updated: "2026-12-17 — Hoàn tất P6 + Nâng cấp AI & Format 1.5 Blur/Glow (check-all xanh).",
   kpis: [
-    { v: "7/7", l: "task P6" },
-    { v: "17", l: "tool AI dùng chung" },
-    { v: "761", l: "test JS/TS" },
+    { v: "6/6", l: "task nâng cấp AI+" },
+    { v: "20", l: "tool AI dùng chung" },
+    { v: "791", l: "test JS/TS" },
     { v: "15/15", l: "bản nháp đạt P6e" }
   ],
   parts: [
@@ -110,9 +110,19 @@ const DATA = {
         { n: 4, t: "Editor AgentPanel: tab AI Agent, draft transaction, preview strip, Accept/Reject", s: "done", note: "Tab AI Agent chạy qua gateway cục bộ. Canvas, timeline và dải ảnh hiển thị bản nháp. Accept tạo một bước Undo, Reject khôi phục tài liệu. Full check-all, Chrome và review độc lập đã qua." },
         { n: 6, t: "Bộ đánh giá tự động 16 prompt (P6e, mục tiêu > 50% đạt ngay nháp đầu)", s: "done", note: "15/15 bản nháp offline đạt, xử lý đúng 1 ca thiếu vùng chọn, 0 tài liệu lỗi. Check-all và review độc lập đã qua." },
         { n: 7, t: "Walkthrough Chrome, ADR-0009, trang kết quả P6, cập nhật docs & merge local vào main", s: "done", note: "Chrome xác nhận preview, Accept, một Undo/Redo, chỉnh tay và Reject. CLI đã xác thực file export. Check-all và review độc lập đã qua." }
+      ] },
+    { key: "P6+ Nâng cấp AI & Effects", title: "Chat UI rộng rãi, Vision, SVG/Raster Pipeline & Blur/Glow (v1.5)", desc: "Thiết kế lại khung chat AI Agent rộng rãi kéo giãn được, mở mắt vision cho render_frame/render_strip, thêm tool import_svg / trace_reference / import_reference_parts, bật tuỳ chọn reasoning, và thêm hiệu ứng Blur/Glow format 1.5 đồng bộ 3 nền tảng.",
+      tasks: [
+        { n: 8, t: "Thiết kế lại UI khung chat AI Agent rộng 420px kéo giãn 320–680px, starter prompt, drag-drop & Ctrl/Cmd+Enter", s: "done", note: "Layout 3 vùng (topbar model/key, thread cuộn kèm Step history giữ lại khi lỗi, composer ghim đáy hỗ trợ kéo-thả & ⌘/Ctrl+Enter). 25 test AgentPanel xanh." },
+        { n: 9, t: "Mở mắt vision cho Agent (`render_frame`/`render_strip`) + tuỳ chọn DeepSeek reasoning", s: "done", note: "Commit d6e4759: gửi tối đa 2 ảnh PNG thu gọn (<=512px) cho DeepSeek Flash và các provider bật VBIE_AI_RENDER_REVIEW=1, hỗ trợ VBIE_DEEPSEEK_REASONING_EFFORT." },
+        { n: 10, t: "Mở tool `import_svg` cho Agent trong Rust core, WASM & gateway", s: "done", note: "Commit 411d49b: agent nhập SVG nhiều nhóm có tên, 1 bước Undo, trả ID các lớp để gắn animation/xương." },
+        { n: 11, t: "Pipeline ảnh mẫu: `trace_reference` (vector hoá ảnh phẳng) & `import_reference_parts` (cắt lớp PNG + Bone)", s: "done", note: "Hoàn tất `raster_artwork.rs`, `raster_parts.rs`, `raster_trace.rs`, `tools/reference.rs`, Toolbar Import artwork và test WASM/Rust đầy đủ." },
+        { n: 12, t: "Hiệu ứng Blur / Glow format v1.5 (`spec/registry.json`, draw list `0x13`) đồng bộ Rust, Web, Flutter & Editor", s: "done", note: "Hoàn tất codegen v1.5, 3-box Gaussian premultiplied khớp Rust/Web/Flutter (gồm xử lý ancestor clip), fixture `layer-effects.vbie.json` và inspector `LayerEffect`." },
+        { n: 13, t: "Cập nhật ADR-0010, viết ADR-0011, đồng bộ test clip+effect/MCP/registry & kiểm tra full check-all", s: "done", note: "Sửa xong các test còn thiếu (`mcp.rs`, `registry.rs`), clippy/fmt, bổ sung test `tools/reference.rs`, clip+effect Web/Flutter, `LayerEffect`, và test WASM `trace_reference`." }
       ] }
   ],
   log: [
+    { at: "12-17", m: "Hoàn thiện phần nâng cấp còn dở của Codex & gộp với UI Chat mới: sửa 4 test Rust (`mcp.rs`, `registry.rs`) và lỗi clippy/fmt trên `raster_trace.rs`/`raster_parts.rs`/`raster_artwork.rs`; bổ sung test cover `tools/reference.rs`, test parity clip+effect trên Web & Flutter, test UI `LayerEffect`, và test WASM chạy `trace_reference`; cập nhật ADR-0010, viết ADR-0011 cho format 1.5 Blur/Glow; chốt khung chat AI rộng 420px kéo giãn được (320–680px), drag-drop ảnh và Ctrl/Cmd+Enter." },
     { at: "12-17", m: "DeepSeek Flash nhận tối đa hai ảnh PNG từ bản nháp để đối chiếu và chỉnh sửa. Gateway hỗ trợ bật luồng này cho OpenAI, Claude và Gemini. Agent có tool import_svg để tạo các lớp vector có tên trong cùng một bước Undo. DeepSeek có tuỳ chọn reasoning ở gateway và chỉ dẫn về khớp xoay, Bone/Skin, easing và chuyển động nối tiếp." },
     { at: "12-17", m: "Nâng timeout mỗi lượt DeepSeek lên 180 giây (client 10 phút) để hết lỗi `plannerTimeout` khi tạo batch lớn; hỗ trợ dán/đính kèm nhiều ảnh (tối đa 5 khung hình: 5 ảnh hoặc 1 video + 1 ảnh) không bị ghi đè; hiển thị trực tiếp nhật ký **Step history** theo thời gian thực và giữ nguyên log sau khi lỗi hoặc huỷ kèm nút Clear." },
     { at: "12-17", m: "Khắc phục hai lỗi khi chạy live DeepSeek nhiều bước (`toolDenied` ở bước 99 và tự huỷ `cancelled` ở bước 51): ẩn `duplicate` khỏi schema gửi cho DeepSeek (vẫn chặn cứng phía gateway), phản hồi lỗi có cấu trúc tối đa 3 lần liên tiếp để DeepSeek tự sửa mà không gửi lệnh cấm xuống trình duyệt, đồng bộ `dispatchedSteps` cho `done`, ngăn `pruneAnimation` tự huỷ bản nháp khi agent xoá animation tạm, đóng kết nối `/results` (`Connection: close`) và tự thử lại 1 lần khi mất kết nối ngắn." },
@@ -152,6 +162,7 @@ const DATA = {
     ["Tổng kết P6", "2026-12-15-p6-results.html"],
     ["ADR-0009", "../adr/0009-ai-agent.md"],
     ["ADR-0010: DeepSeek và ảnh/video tham chiếu", "../adr/0010-deepseek-editor-references.md"],
+    ["ADR-0011: Hiệu ứng Blur/Glow (Format 1.5)", "../adr/0011-layer-effects.md"],
     ["Kết quả chấm 16 prompt", "p6-eval/eval.md"],
     ["Dữ liệu chấm JSON", "p6-eval/eval.json"],
     ["Hướng dẫn chạy gateway", "../../packages/agent-gateway/README.md"],
