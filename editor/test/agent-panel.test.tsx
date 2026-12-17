@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/app/App';
+import * as references from '../src/core/agent-reference';
 import { EditorCore } from '../src/core/editor-core';
 import { createStore } from '../src/store/store';
 import { initialUi, type UiState } from '../src/store/ui';
@@ -71,6 +72,7 @@ describe('AI draft in the editor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save key on this browser' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Design' }));
     fireEvent.click(screen.getByRole('tab', { name: 'AI Agent' }));
+    fireEvent.click(screen.getByRole('button', { name: 'API key' }));
     expect((screen.getByLabelText('DeepSeek API key') as HTMLInputElement).value).toBe('local-test-key');
     expect((screen.getByLabelText('AI model') as HTMLSelectElement).value).toBe('deepseek-v4-pro');
     fetcher.mockResolvedValueOnce(new Response(encode(plan, call, result, done)))
@@ -84,6 +86,26 @@ describe('AI draft in the editor', () => {
     });
     expect(String(fetcher.mock.calls[3]?.[1]?.body)).not.toContain('local-test-key');
     app.unmount();
+  });
+
+  it('pastes an image into the prompt, switches to Flash, and keeps the draft text', async () => {
+    await begin();
+    await screen.findByRole('button', { name: 'Accept' });
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    const prompt = screen.getByRole('textbox', { name: 'Describe an edit' }) as HTMLTextAreaElement;
+    const image = new File(['image'], 'clipboard.png', { type: 'image/png' });
+    const prepare = vi.spyOn(references, 'prepareReference').mockResolvedValue({
+      name: 'clipboard.png', frames: [{ image: 'data:image/jpeg;base64,/9j/AA==' }],
+    });
+    try {
+      fireEvent.paste(prompt, { clipboardData: { files: [], items: [{ kind: 'file', type: 'image/png', getAsFile: () => image }] } });
+      await screen.findByRole('button', { name: 'Remove clipboard.png' });
+      expect(prepare).toHaveBeenCalledWith(image, expect.any(AbortSignal));
+      expect((screen.getByLabelText('AI model') as HTMLSelectElement).value).toBe('deepseek-flash');
+      expect(prompt.value).toBe('Draw a box');
+    } finally {
+      prepare.mockRestore();
+    }
   });
 
   it('rejects the draft and restores the exact document without a history entry', async () => {

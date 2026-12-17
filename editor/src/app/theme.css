@@ -79,18 +79,6 @@ button.chevron.closed::before { content: '▸'; }
 .bottom-tabs button { background: none; border: 0; border-radius: 3px; color: var(--text-dim); font: inherit; padding: 3px 8px; cursor: pointer; }
 .bottom-tabs button[aria-selected='true'] { background: var(--accent); color: var(--text); }
 .inspector-tabs { position: sticky; top: 0; z-index: 1; height: 32px; }
-.agent-panel, .agent-prompt { display: grid; gap: 8px; }
-.agent-panel { padding: 12px; }
-.agent-prompt textarea { box-sizing: border-box; width: 100%; resize: vertical; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-canvas); color: var(--text); padding: 8px; font: inherit; }
-.agent-panel button { background: var(--bg-hover); border: 1px solid var(--border); border-radius: 4px; color: var(--text); padding: 6px 8px; cursor: pointer; font: inherit; }
-.agent-panel button:hover:not(:disabled) { border-color: var(--text-dim); }
-.agent-panel button:disabled { opacity: 0.55; cursor: default; }
-.agent-actions { display: flex; gap: 8px; }
-.agent-status { margin: 0; color: var(--text-dim); overflow-wrap: anywhere; }
-.agent-status:empty { display: none; }
-.agent-preview { display: block; width: 100%; background: var(--bg-canvas); border-radius: 4px; }
-.agent-panel h2 { font-size: inherit; margin: 0 0 4px; }
-.agent-panel ul { margin: 0; padding-left: 16px; }
 .timeline { flex: 1; display: grid; grid-template-columns: 240px 1fr auto; min-height: 0; user-select: none; }
 .timeline:focus { outline: none; }
 .timeline:focus-visible { box-shadow: inset 0 0 0 1px var(--accent); }
@@ -259,10 +247,3 @@ button.chevron.closed::before { content: '▸'; }
 .constraint-check input { width: auto; accent-color: var(--accent); margin: 0; }
 .constraint-del { border: 0; background: transparent; color: var(--text-dim); cursor: pointer; padding: 0 4px; border-radius: 2px; line-height: 1; }
 .constraint-del:hover { color: var(--text); background: var(--bg-hover); }
-
-.agent-prompt label { display: grid; gap: 4px; min-width: 0; }
-.agent-prompt :is(input, select) { min-width: 0; max-width: 100%; }
-.agent-references { margin: 0; padding: 0; list-style: none; }
-.agent-references li { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 6px; }
-.agent-references img { width: 32px; height: 32px; object-fit: contain; }
-.agent-references span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

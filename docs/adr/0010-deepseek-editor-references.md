@@ -16,8 +16,10 @@ The editor offers the offline planner, DeepSeek Flash and DeepSeek V4 Pro.
 Flash accepts inline image inputs. V4 Pro is available for text prompts.
 The browser checks JPEG, PNG and video source dimensions before decoding
 frames, then downsizes references to JPEGs no larger than 512 pixels on either
-side. An attached video contributes four timestamped frames. The
-gateway accepts at most five reference frames and caps the request at 1 MiB.
+side. Still images can be selected with the file picker or pasted into the
+prompt. The browser requests a resized bitmap for large screenshots. Source
+limits are 48 megapixels for still images and 16 megapixels for video. An
+attached video contributes four timestamped frames. The gateway accepts at most five reference frames and caps the request at 1 MiB.
 The original media remains in the browser, and the draft uses the same Rust
 tools and Accept/Reject controls as the offline editor.
 

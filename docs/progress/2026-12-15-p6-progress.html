@@ -113,6 +113,7 @@ const DATA = {
       ] }
   ],
   log: [
+    { at: "12-17", m: "AI Agent nhận ảnh dán thẳng vào prompt, hỗ trợ ảnh tới 48 MP và thu nhỏ trước khi gửi. Panel mới gom tệp tham chiếu, phần nhập prompt và các nút duyệt bản nháp." },
     { at: "12-17", m: "Mở rộng AI Agent với DeepSeek Flash, V4 Pro, key lưu trong trình duyệt và tham chiếu ảnh hoặc khung hình video. Chrome đã tạo bản nháp từ ảnh PNG và bốn khung hình MP4 qua API giả lập. Check-all và review độc lập đã qua. Xem ADR-0010 và hướng dẫn gateway." },
     { at: "12-17", m: "Task 7 hoàn tất. Chrome xuất Untitled.vbie (544 byte, 20 object), CLI xác thực và render hai khung khác nhau. Review cuối pha bổ sung kiểm tra gateway và catalog Rust vào GitHub Actions. Check-all đã qua." },
     { at: "12-17", m: "Task 6 hoàn tất (608901c, cb4793c). Bộ chấm dùng Rust WASM và kiểm tra riêng 15 bản nháp cùng một ca thiếu vùng chọn. Review bắt lỗi hai trạng thái nút có thể vẽ giống nhau và giới hạn thời gian toàn bộ lượt live. Bản sửa đã được duyệt và check-all đã qua. Chưa chạy benchmark với provider live." },
@@ -125,6 +126,7 @@ const DATA = {
     { at: "12-15", m: "Hoàn tất P4 và merge local vào main (2d54ac6). Mở branch feat/p6-ai-agent, viết Spec & Plan P6 (7 task) và bắt đầu Task 1." }
   ],
   shots: [
+    { src: "img/p6-agent-composer.png", cap: "Panel AI Agent cập nhật sau khi dán ảnh 24 MP, đính kèm video và tạo bản nháp trong Chrome." },
     { src: "img/p6-agent-preview.png", cap: "Chrome hiển thị dải ba khung hình, timeline Pulse và nút Accept, Reject." },
     { src: "img/p6-editor-agent.png", cap: "Bản nháp đã được Accept và xuất thành Untitled.vbie." },
     { src: "img/p6-task4-agent-draft.png", cap: "Chrome chạy với gateway cục bộ: vòng tròn co giãn trên canvas, keyframe trên timeline, dải ảnh cùng nút Accept và Reject." }
