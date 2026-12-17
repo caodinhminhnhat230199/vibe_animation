@@ -90,9 +90,9 @@
 
 <script>
 const DATA = {
-  updated: "2026-12-17 — Walkthrough Chrome đã qua. Đang review Task 7 và chạy check-all.",
+  updated: "2026-12-17 — P6 hoàn tất 7/7 task. Xem ảnh Chrome và báo cáo tổng kết.",
   kpis: [
-    { v: "6/7", l: "task P6" },
+    { v: "7/7", l: "task P6" },
     { v: "17", l: "tool AI dùng chung" },
     { v: "727", l: "test JS/TS" },
     { v: "15/15", l: "bản nháp đạt P6e" }
@@ -109,10 +109,11 @@ const DATA = {
         { n: 3, t: "Package @vbie/agent-gateway (HTTP/NDJSON, đa provider + BuiltInPlanner offline)", s: "done", note: "Gateway HTTP/NDJSON, ba adapter bật theo cấu hình và các mẫu offline đã qua full check-all và review độc lập. Có 40 bài test gateway. Adapter live được kiểm thử bằng HTTP giả lập." },
         { n: 4, t: "Editor AgentPanel: tab AI Agent, draft transaction, preview strip, Accept/Reject", s: "done", note: "Tab AI Agent chạy qua gateway cục bộ. Canvas, timeline và dải ảnh hiển thị bản nháp. Accept tạo một bước Undo, Reject khôi phục tài liệu. Full check-all, Chrome và review độc lập đã qua." },
         { n: 6, t: "Bộ đánh giá tự động 16 prompt (P6e, mục tiêu > 50% đạt ngay nháp đầu)", s: "done", note: "15/15 bản nháp offline đạt, xử lý đúng 1 ca thiếu vùng chọn, 0 tài liệu lỗi. Check-all và review độc lập đã qua." },
-        { n: 7, t: "Walkthrough Chrome, ADR-0009, trang kết quả P6, cập nhật docs & merge local vào main", s: "review", note: "Chrome đã xác nhận preview, Accept, một Undo/Redo và Reject. CLI xác thực file export. Đang chạy review và check-all." }
+        { n: 7, t: "Walkthrough Chrome, ADR-0009, trang kết quả P6, cập nhật docs & merge local vào main", s: "done", note: "Chrome xác nhận preview, Accept, một Undo/Redo, chỉnh tay và Reject. CLI đã xác thực file export. Check-all và review độc lập đã qua." }
       ] }
   ],
   log: [
+    { at: "12-17", m: "Task 7 hoàn tất. Chrome xuất Untitled.vbie (544 byte, 20 object), CLI xác thực và render hai khung khác nhau. Review cuối pha bổ sung kiểm tra gateway và catalog Rust vào GitHub Actions. Check-all đã qua." },
     { at: "12-17", m: "Task 6 hoàn tất (608901c, cb4793c). Bộ chấm dùng Rust WASM và kiểm tra riêng 15 bản nháp cùng một ca thiếu vùng chọn. Review bắt lỗi hai trạng thái nút có thể vẽ giống nhau và giới hạn thời gian toàn bộ lượt live. Bản sửa đã được duyệt và check-all đã qua. Chưa chạy benchmark với provider live." },
     { at: "12-16", m: "Task 5 hoàn tất (6624676, 07c92e2, 6b0cfd0, 7913e33). vbie mcp dùng 17 tool Rust qua stdio, trả PNG và mở/lưu theo đường dẫn cấp khi khởi động. Review đã duyệt các bản sửa quyền file, khung tin thiếu dấu xuống dòng và giới hạn dung lượng trước khi nhân bản. Full check-all qua, gồm 5 bài test MCP. Tiếp theo là bộ đánh giá 16 prompt ở Task 6." },
     { at: "12-16", m: "Task 4 hoàn tất (b761d3c, bcafc66, 226d33d, e26c1ba). AI Agent tạo bản nháp qua gateway cục bộ, hiển thị trên canvas và timeline, rồi Accept hoặc Reject. Review đã bắt lỗi ảnh xem trước cũ, timeline chọn sai animation và thiếu giới hạn upload ở client. Bản sửa đã qua review lại. Chrome kiểm tra Undo/Redo, Reject và timeline Pressed của nút tương tác." },
@@ -123,6 +124,8 @@ const DATA = {
     { at: "12-15", m: "Hoàn tất P4 và merge local vào main (2d54ac6). Mở branch feat/p6-ai-agent, viết Spec & Plan P6 (7 task) và bắt đầu Task 1." }
   ],
   shots: [
+    { src: "img/p6-agent-preview.png", cap: "Chrome hiển thị dải ba khung hình, timeline Pulse và nút Accept, Reject." },
+    { src: "img/p6-editor-agent.png", cap: "Bản nháp đã được Accept và xuất thành Untitled.vbie." },
     { src: "img/p6-task4-agent-draft.png", cap: "Chrome chạy với gateway cục bộ: vòng tròn co giãn trên canvas, keyframe trên timeline, dải ảnh cùng nút Accept và Reject." }
   ],
   decisions: [
@@ -134,6 +137,8 @@ const DATA = {
   docs: [
     ["Spec P6 (AI Agent)", "../superpowers/specs/2026-12-15-vbie-p6-design.md"],
     ["Plan P6 (7 task)", "../superpowers/plans/2026-12-15-vbie-p6-ai-agent.md"],
+    ["Tổng kết P6", "2026-12-15-p6-results.html"],
+    ["ADR-0009", "../adr/0009-ai-agent.md"],
     ["Kết quả chấm 16 prompt", "p6-eval/eval.md"],
     ["Dữ liệu chấm JSON", "p6-eval/eval.json"],
     ["Hướng dẫn chạy gateway", "../../packages/agent-gateway/README.md"],

@@ -49,7 +49,7 @@
     </figure>
     <figure>
       <a href="img/p6-editor-agent.png"><img src="img/p6-editor-agent.png" alt="Editor sau khi chấp nhận Pulse và xuất Untitled.vbie" width="1440" height="900" loading="lazy"></a>
-      <figcaption>Sau Accept, nút Export tải <code>Untitled.vbie</code> (544 byte). Một lần Undo bỏ cả layer lẫn animation. Một lần Redo khôi phục cả hai. Bản nháp chữ tiếng Việt tiếp theo được Reject.</figcaption>
+      <figcaption>Sau Accept, nút Export tải <code>Untitled.vbie</code> (544 byte). Một lần Undo bỏ cả layer lẫn animation. Một lần Redo khôi phục cả hai. Bản nháp chữ tiếng Việt tiếp theo được Reject. Sau đó, đổi tên layer thành <code>Pulse icon</code> bằng tay và giữ nguyên animation.</figcaption>
     </figure>
     <p><code>vbie validate</code> xác nhận file xuất có 20 object, format <code>1.0</code>. Draw list và PNG ở 0&nbsp;s và 0,5&nbsp;s khác nhau. CLI đọc được hệ số co giãn từ <code>1,0</code> lên <code>1,3</code>.</p>
   </section>
@@ -60,6 +60,7 @@
       <li>Bộ chấm 16 prompt dùng Rust WASM thật. Tỷ lệ 15/15 áp dụng cho các prompt thiết kế cố định và planner offline. Ca thiếu vùng chọn có điểm riêng.</li>
       <li>Review phát hiện preview có thể cũ hoặc chọn sai animation, giới hạn upload có thể tính sai số byte UTF-8, và MCP cần chặn việc nhân bản cây trước khi cấp phát quá lớn.</li>
       <li>Bộ chấm giờ đối chiếu ảnh của các trạng thái nút thực sự được kích hoạt khi nhấn và thả. Lượt đánh giá live có ngân sách thời gian theo số ca.</li>
+      <li>Review cuối pha bổ sung kiểm tra gateway và catalog tool Rust vào GitHub Actions. Các lệnh đã chạy cục bộ. Workflow GitHub chưa chạy cho bản cập nhật này.</li>
       <li><code>check-all</code> đã qua với 727 test JS/TS và 163 test Flutter. Coverage Rust là 96,60% tổng hợp, 95,72% cho editor-core và 96,84% cho runtime. Golden giữ nguyên.</li>
     </ul>
   </section>

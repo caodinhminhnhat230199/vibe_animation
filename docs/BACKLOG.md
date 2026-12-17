@@ -112,6 +112,7 @@ Everything that is known, open and not part of a current plan. It is compiled fr
 - Later — **Small duplicates:** the typed-draft latch, the Rust `NewObject` builders and tree `find`. (ledger P2b)
 
 ## 7. Editor core / AI foundations
+- Later — **Share subtree-copy expansion limits before enabling external browser planners.** MCP bounds subtree copies before expansion. The browser's built-in planner does not propose them. Move the preflight into shared tool dispatch before expanding the browser integration beyond the built-in planner. (P6 final review)
 - P1 — **Choose a live provider and deployment policy before hosted use.** Agree on provider, authentication, cost and document-data handling. Run a separate live evaluation with the chosen model. (ADR-0009)
 - P2 — **Every change rebuilds the whole preview.** It also re-queries the tree and props, resends images, and validates a clone. The upgrade is an incremental rebuild. (ADR-0006)
 - Later — **`edit/mod.rs` coverage is 84%** (debug-assert branches). The delete survivor scan and `set_parent` assume ordering. (ledger P2a)
@@ -119,7 +120,6 @@ Everything that is known, open and not part of a current plan. It is compiled fr
 - Later — **The replayer never frees paths after a rebuild** (bounded by the max id). (ledger P2a T5)
 
 ## 8. Testing / CI / tooling
-- P1 — **CI has never run**, because there is no remote. (HANDOFF)
 - P1 — **ADR-0002 is still "Proposed".** Update it once device numbers exist. (ADR-0002)
 - P2 — **Forward-compat depends on commit `af0525f` (tip of `feat/p2-editor`) staying reachable.** Keep that branch on `origin`, or vendor the old CLI. (ADR-0007)
 - P2 — **wasm-pack is uncached in CI and wasm-opt is disabled.** (ADR-0002)

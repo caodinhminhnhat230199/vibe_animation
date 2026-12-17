@@ -13,6 +13,8 @@ Branch `feat/p6-ai-agent` (from `main` at `2d54ac6`). Local commits only. Progre
 
 - Task 6: Score 15 design drafts and one no-selection case separately. Use the gateway's tool/image/result caps and independently inspect the post-run document, sampled pixels, pointer transitions and draw-list metrics. Keep stable offline artifacts under docs/progress/p6-eval. Live invocation requires explicit opt-in and an output path. No external provider was called.
 
+- P6 final review: keep the browser on the built-in planner. Share the MCP subtree-copy preflight before adding external browser planners. Tracked in BACKLOG.
+
 ## Progress
 - Task 1: complete (`705dd90`, `61b244c`, `dd21bcc`), P6 spec/plan/progress page; `summary` SM/events, `queryNodes`, `validate`, `perfReport` with 16 MiB pre-decode cap, `render_strip`. TDD RED/GREEN and full `scripts/check-all.sh` passed twice (final: 301 Web, 14 React, 349 editor, Flutter 156+7; 96.60% aggregate, 95.66% editor-core, 96.84% runtime; goldens untouched). Independent review Approved after fix round 1.
 - Task 1 minor (carry to Task 2): add an invalid-draft `validate` regression while wrapping it as a tool; the broader runtime Encoder output allocation predates P6 and is not expanded by these queries.
@@ -59,3 +61,6 @@ Branch `feat/p6-ai-agent` (from `main` at `2d54ac6`). Local commits only. Progre
 - Chrome CDP with real local Vite, gateway and Rust WASM verified the 386 px three-frame preview and Pulse timeline. Accept followed by one Undo removed the shape and animation, one Redo restored them, and Reject discarded a subsequent Vietnamese text draft.
 - The headless harness selected the existing browser download fallback by disabling the native save picker in its isolated tab. A browser input event clicked Export. The downloaded file matched the captured download blob byte for byte. No application source was changed. Native operating-system picker interaction remains a manual check.
 - `vbie validate` reported 20 objects and format 1.0 for the 544-byte `Untitled.vbie`. CLI dumps at 0 and 0.5 seconds showed scale 1.0 and 1.3. Both frames rendered to distinct PNGs. The walkthrough recorded no page exceptions.
+- A separate Chrome run renamed Ellipse 1 to Pulse icon by hand after Undo/Redo and Reject. The Pulse timeline remained active.
+- Independent Task 7 document review approved 72d54be. Whole-phase review found a CI parity gap. Fix 921811c adds the Rust tool catalog check and gateway tests, typecheck, and lint after the editor WASM build. Static YAML assertions and independent rereview passed. The hosted workflow was not run.
+- The full local gate passed with sequential Rust tests. Coverage was 96.60% aggregate, 95.72% editor-core and 96.84% runtime. 727 JS/TS and 163 Flutter tests passed. Goldens stayed untouched. Both independent reviews approved. The plan authorizes a local fast-forward into main.
