@@ -17,6 +17,7 @@ export const DEEPSEEK_STEPS = 128;
 const MAX_POLICY_DENIALS = 3;
 const RESULT_TIMEOUT_MS = 30_000;
 export const PLANNER_TIMEOUT_MS = 10_000;
+export const DEEPSEEK_PLANNER_TIMEOUT_MS = 180_000;
 const TOOLS = new Set<string>(CORE_TOOL_DEFINITIONS.map((tool) => tool.name));
 const CORE_TOOLS = new Map<string, ToolDefinition>(
   CORE_TOOL_DEFINITIONS.map((tool) => [tool.name, tool]));
@@ -328,7 +329,8 @@ export function createGateway(
             runs.delete(run.id);
           }
         });
-        void execute(run, runPlanner, runs, deepseek && options.plannerTimeoutMs === undefined ? 60_000 : plannerTimeoutMs,
+        void execute(run, runPlanner, runs,
+          deepseek && options.plannerTimeoutMs === undefined ? DEEPSEEK_PLANNER_TIMEOUT_MS : plannerTimeoutMs,
           deepseek ? deepseekStepLimit : MAX_STEPS, logRun).finally(() => { activeSlots--; });
         reserved = false;
         return;

@@ -7,15 +7,59 @@ import type { Store } from '../store/store';
 import type { Mode, UiState } from '../store/ui';
 import type { Edit } from './edit';
 
+export interface DraftLogEntry {
+  id: number;
+  step?: number;
+  status: 'info' | 'ok' | 'warn' | 'error';
+  label: string;
+  detail?: string;
+  elapsedMs: number;
+}
 type TimelineState = Pick<UiState, 'mode' | 'animation' | 'time' | 'tab' | 'keys'>;
-interface Session { abort: AbortController; generation: number; mode: Mode; ready: boolean; timeline: TimelineState }
-interface Draft { phase: 'idle' | 'running' | 'ready' | 'error'; message: string; edits: string[]; image?: Uint8Array }
-const IDLE: Draft = { phase: 'idle', message: '', edits: [] };
+interface Session {
+  abort: AbortController; generation: number; mode: Mode; ready: boolean; timeline: TimelineState;
+  startedAt: number; nextLogId: number; log: DraftLogEntry[]; edits: string[];
+}
+interface Draft {
+  phase: 'idle' | 'running' | 'ready' | 'error'; message: string; edits: string[];
+  log: DraftLogEntry[]; image?: Uint8Array;
+}
+const MAX_LOG_ENTRIES = 512;
+const IDLE: Draft = { phase: 'idle', message: '', edits: [], log: [] };
 const EDITS: Record<string, string> = {
   create_shape: 'Create shape', set_property: 'Set property', add_keyframes: 'Add keyframes',
   set_interpolation: 'Set easing', create_state_machine: 'Create state machine', add_transition: 'Add transition',
 };
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
+
+function stepLabel(name: string, args: Record<string, unknown>): string {
+  if (name === 'apply_commands' && Array.isArray(args.commands)) {
+    const ops: string[] = [];
+    for (const item of args.commands) {
+      if (typeof item === 'object' && item !== null && typeof (item as { op?: unknown }).op === 'string') {
+        const op = (item as { op: string }).op;
+        if (!ops.includes(op)) ops.push(op);
+      }
+    }
+    const preview = ops.slice(0, 3).join(', ') + (ops.length > 3 ? ', …' : '');
+    return ops.length ? `apply_commands (${args.commands.length} ops: ${preview})` : `apply_commands (${args.commands.length} ops)`;
+  }
+  if (name === 'create_shape' && typeof args.kind === 'string') return `create_shape (${args.kind})`;
+  if (name === 'set_property' && args.key !== undefined) return `set_property (id ${String(args.id ?? '?')} · ${String(args.key)})`;
+  if (name === 'add_keyframes' && Array.isArray(args.keyframes)) return `add_keyframes (${args.keyframes.length} keys)`;
+  if (name === 'render_frame' && args.width && args.height) return `render_frame (${String(args.width)}×${String(args.height)})`;
+  if (name === 'render_strip' && args.count) return `render_strip (${String(args.count)} frames)`;
+  return name;
+}
+
+function pushLog(active: Session, entry: Omit<DraftLogEntry, 'id' | 'elapsedMs'>): void {
+  if (active.log.length >= MAX_LOG_ENTRIES) active.log.shift();
+  active.log.push({
+    ...entry,
+    id: active.nextLogId++,
+    elapsedMs: Math.max(0, Math.round(performance.now() - active.startedAt)),
+  });
+}
 
 function hasDefaultFontlessText(command: unknown): boolean {
   if (typeof command !== 'object' || command === null) return false;
@@ -67,10 +111,17 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
     }
   }, [core, ui]);
   const cancel = useCallback(() => {
-    if (!session.current) return;
+    const active = session.current;
+    if (!active) return;
+    pushLog(active, { status: 'warn', label: 'Draft discarded' });
+    const edits = [...active.edits];
+    const log = [...active.log];
     discard();
-    setDraft({ ...IDLE, message: 'Draft discarded.' });
+    setDraft({ ...IDLE, message: 'Draft discarded.', edits, log });
   }, [discard]);
+  const clear = useCallback(() => {
+    if (!locked()) setDraft(IDLE);
+  }, [locked]);
 
   useEffect(() => {
     const stop = core.subscribe(() => {
@@ -130,10 +181,14 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
         return;
       }
       const { mode, animation, time, tab, keys } = ui.get();
-      const active: Session = { abort: new AbortController(), generation: core.generation,
-        mode, ready: false, timeline: { mode, animation, time, tab, keys } };
+      const active: Session = {
+        abort: new AbortController(), generation: core.generation,
+        mode, ready: false, timeline: { mode, animation, time, tab, keys },
+        startedAt: performance.now(), nextLogId: 1, log: [], edits: [],
+      };
       session.current = active;
-      setDraft({ ...IDLE, phase: 'running', message: 'Preparing draft…' });
+      pushLog(active, { status: 'info', label: 'Started run', detail: deepseek ? deepseek.model : 'Offline demo' });
+      setDraft({ ...IDLE, phase: 'running', message: 'Preparing draft…', log: [...active.log] });
       const selection = [...ui.get().selection];
       const existingAnimations = new Set(core.animations().map(({ id }) => id));
       let motion: ReturnType<EditorCore['animations']>[number] | undefined;
@@ -144,9 +199,10 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
         }
         motion = next;
       };
-      const edits: string[] = [];
+      const edits = active.edits;
       let image: Uint8Array | undefined;
       let rejected: { name: string; reason: string } | undefined;
+      let stepCount = 0;
       const fontReady = deepseek ? preloadDefaultFont() : null;
       const run = async () => {
         try {
@@ -155,12 +211,17 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
             url: import.meta.env.VITE_VBIE_AGENT_URL ?? 'http://127.0.0.1:8787',
             prompt: prompt.trim(), deepseek, signal: active.abort.signal, tools: core.toolDefinitions().map(({ name }) => name),
             onPlan: (text) => {
-              if (session.current === active) setDraft((old) => ({ ...old, message: text }));
+              if (session.current !== active) return;
+              pushLog(active, { status: 'info', label: text });
+              setDraft((old) => ({ ...old, message: text, log: [...active.log] }));
             },
             execute: (name, args) => {
               if (session.current !== active || core.generation !== active.generation || ui.get().preview) {
                 throw new Error('The draft closed before the tool ran.');
               }
+              stepCount++;
+              const step = stepCount;
+              const label = stepLabel(name, args);
               const isEditTool = name === 'apply_commands' || Object.hasOwn(EDITS, name);
               let result: AgentToolResult;
               try {
@@ -177,12 +238,22 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
                 result = core.callTool(name, args, selection);
               } catch (error) {
                 if (!deepseek || !(error instanceof EditorError)
-                  || error.code === 'transactionOpen' || error.code === 'noTransaction') throw error;
+                  || error.code === 'transactionOpen' || error.code === 'noTransaction') {
+                  pushLog(active, { step, status: 'error', label, detail: message(error) });
+                  throw error;
+                }
                 const reason = error.message.slice(0, 512);
                 const hint = errorHint(reason);
                 if (isEditTool) {
                   rejected = { name, reason };
-                  setDraft((old) => ({ ...old, message: 'The agent is correcting a rejected edit…' }));
+                }
+                pushLog(active, { step, status: 'warn', label, detail: reason });
+                if (isEditTool) {
+                  setDraft((old) => ({
+                    ...old, message: 'The agent is correcting a rejected edit…', log: [...active.log],
+                  }));
+                } else {
+                  setDraft((old) => ({ ...old, log: [...active.log] }));
                 }
                 return { kind: 'json', value: { error: { code: error.code, message: reason, ...(hint ? { hint } : {}) } } };
               } finally {
@@ -206,7 +277,18 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
                   image = result.bytes;
                 } else if (!motion) image = result.bytes;
               }
-              setDraft((old) => ({ ...old, image, edits: [...edits] }));
+              if (name === 'validate' && result.kind === 'json' && typeof result.value === 'object' && result.value !== null) {
+                const report = result.value as { valid?: unknown; issues?: unknown[] };
+                if (report.valid === false) {
+                  const issues = Array.isArray(report.issues) ? report.issues.length : 1;
+                  pushLog(active, { step, status: 'warn', label, detail: `${issues} validation issue(s)` });
+                } else {
+                  pushLog(active, { step, status: 'ok', label, detail: 'valid' });
+                }
+              } else {
+                pushLog(active, { step, status: 'ok', label });
+              }
+              setDraft((old) => ({ ...old, image, edits: [...edits], log: [...active.log] }));
               return result;
             },
           });
@@ -218,23 +300,48 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
           const preview = motion ? core.renderStrip({ animation: motion.id, from: 0, to: motion.duration,
             count: 3, width: 128, height: 128 }) : image ?? core.renderFrame(128, 128);
           if (rejected || outcome.stepLimitReached) {
+            pushLog(active, {
+              status: 'warn',
+              label: 'Draft ready with warnings',
+              detail: `${stepCount} step(s), ${edits.length} change(s)`,
+            });
             active.ready = true;
             setDraft({ phase: 'ready', message: rejected
               ? `Draft ready with a warning: ${rejected.reason}. Review and Accept or Reject.`
               : 'Reached the step limit. Review the draft on canvas and Accept or Reject.',
-              edits, image: preview });
+              edits: [...edits], log: [...active.log], image: preview });
             return;
           }
           if (autoApply) {
-            commit(active, { phase: 'idle', message: 'Animation applied. Undo to revert.', edits, image: preview });
+            pushLog(active, {
+              status: 'ok',
+              label: 'Animation applied',
+              detail: `${stepCount} step(s), ${edits.length} change(s)`,
+            });
+            commit(active, {
+              phase: 'idle', message: 'Animation applied. Undo to revert.',
+              edits: [...edits], log: [...active.log], image: preview,
+            });
             return;
           }
+          pushLog(active, {
+            status: 'ok',
+            label: 'Draft ready to review',
+            detail: `${stepCount} step(s), ${edits.length} change(s)`,
+          });
           active.ready = true;
-          setDraft({ phase: 'ready', message: 'Draft ready to review.', edits, image: preview });
+          setDraft({
+            phase: 'ready', message: 'Draft ready to review.',
+            edits: [...edits], log: [...active.log], image: preview,
+          });
         } catch (error) {
           if (session.current !== active) return;
+          const err = message(error);
+          pushLog(active, { status: 'error', label: 'Run failed', detail: err });
+          const preservedEdits = [...edits];
+          const preservedLog = [...active.log];
           discard();
-          setDraft({ ...IDLE, phase: 'error', message: message(error) });
+          setDraft({ phase: 'error', message: err, edits: preservedEdits, log: preservedLog });
         }
       };
       void run();
@@ -243,7 +350,9 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
 
   const accept = () => {
     const active = session.current;
-    if (active?.ready && !ui.get().preview) commit(active, { ...IDLE, message: 'Draft accepted.' });
+    if (!active?.ready || ui.get().preview) return;
+    pushLog(active, { status: 'ok', label: 'Draft accepted' });
+    commit(active, { ...IDLE, message: 'Draft accepted.', edits: [...active.edits], log: [...active.log] });
   };
-  return { draft, start, accept, cancel, locked, active: draft.phase === 'running' || draft.phase === 'ready' };
+  return { draft, start, accept, cancel, clear, locked, active: draft.phase === 'running' || draft.phase === 'ready' };
 }

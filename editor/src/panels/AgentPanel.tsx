@@ -7,6 +7,21 @@ import { prepareReference, type AgentModel, type AgentReference } from '../core/
 const KEY_STORAGE = 'vbie.deepseek.key';
 const MODEL_STORAGE = 'vbie.ai.model';
 const AUTO_STORAGE = 'vbie.ai.auto-reference';
+const MAX_REFERENCE_FRAMES = 5;
+const VIDEO_FRAMES = 4;
+
+interface AttachedReference extends AgentReference { id: number }
+
+function uniqueName(name: string, existing: readonly { name: string }[]): string {
+  const used = new Set(existing.map((item) => item.name));
+  if (!used.has(name)) return name;
+  const dot = name.lastIndexOf('.');
+  const stem = dot > 0 ? name.slice(0, dot) : name;
+  const ext = dot > 0 ? name.slice(dot) : '';
+  let index = 2;
+  while (used.has(`${stem} (${index})${ext}`)) index++;
+  return `${stem} (${index})${ext}`;
+}
 
 function stored(key: string): string {
   try { return localStorage.getItem(key) ?? ''; } catch { return ''; }
@@ -68,12 +83,20 @@ function AgentPanel({ agent }: { agent: Agent }) {
   const [apiKey, setApiKey] = useState(() => stored(KEY_STORAGE));
   const [showKey, setShowKey] = useState(() => !stored(KEY_STORAGE));
   const picker = useRef<HTMLInputElement>(null);
+  const logList = useRef<HTMLOListElement>(null);
+  const nextRefId = useRef(1);
   const [autoApply, setAutoApply] = useState(() => stored(AUTO_STORAGE) !== 'off');
-  const [references, setReferences] = useState<AgentReference[]>([]);
+  const [references, setReferences] = useState<AttachedReference[]>([]);
   const [preparing, setPreparing] = useState(false);
   const [notice, setNotice] = useState('');
   const media = useRef<AbortController | null>(null);
+  const { draft } = agent;
   useEffect(() => () => media.current?.abort(), []);
+  useEffect(() => {
+    if (draft.phase === 'running' && logList.current) {
+      logList.current.scrollTop = logList.current.scrollHeight;
+    }
+  }, [draft.log.length, draft.phase]);
 
   function setAuto(value: boolean) {
     setAutoApply(value);
@@ -94,9 +117,16 @@ function AgentPanel({ agent }: { agent: Agent }) {
   }
   async function attach(files: File[]) {
     if (media.current) return;
-    const videos = files.filter(({ type }) => type.startsWith('video/')).length;
-    if (videos > 1 || files.length - videos > 1) {
-      setNotice('Choose up to one image and one video.');
+    const newVideos = files.filter(({ type }) => type.startsWith('video/')).length;
+    if (newVideos > 1) {
+      setNotice('Choose at most one video.');
+      return;
+    }
+    const kept = newVideos > 0 ? references.filter((reference) => reference.frames[0]?.time === undefined) : references;
+    const existingFrames = kept.reduce((total, reference) => total + reference.frames.length, 0);
+    const incomingFrames = (files.length - newVideos) + newVideos * VIDEO_FRAMES;
+    if (existingFrames + incomingFrames > MAX_REFERENCE_FRAMES) {
+      setNotice('Attach up to 5 reference frames (up to 5 images, or 1 video and 1 image).');
       return;
     }
     const next = new AbortController();
@@ -107,12 +137,22 @@ function AgentPanel({ agent }: { agent: Agent }) {
       const ready: AgentReference[] = [];
       for (const file of files) ready.push(await prepareReference(file, next.signal));
       if (!next.signal.aborted) {
+        let exceeded = false;
+        setReferences((current) => {
+          const base = newVideos > 0 ? current.filter((reference) => reference.frames[0]?.time === undefined) : [...current];
+          let usedFrames = base.reduce((total, reference) => total + reference.frames.length, 0);
+          for (const reference of ready) {
+            if (usedFrames + reference.frames.length > MAX_REFERENCE_FRAMES) {
+              exceeded = true;
+              continue;
+            }
+            usedFrames += reference.frames.length;
+            base.push({ ...reference, id: nextRefId.current++, name: uniqueName(reference.name, base) });
+          }
+          return base;
+        });
         if (model !== 'deepseek-flash') selectModel('deepseek-flash');
-        setReferences((current) => [
-          ...current.filter((reference) => !ready.some(({ frames }) =>
-            (frames[0]?.time === undefined) === (reference.frames[0]?.time === undefined))),
-          ...ready,
-        ]);
+        if (exceeded) setNotice('Attach up to 5 reference frames (up to 5 images, or 1 video and 1 image).');
       }
     } catch (error) {
       if (!next.signal.aborted) setNotice(error instanceof Error ? error.message : 'Could not read the reference.');
@@ -152,7 +192,6 @@ function AgentPanel({ agent }: { agent: Agent }) {
     void attach(pasted);
   }
   const id = useId();
-  const { draft } = agent;
   const preview = useMemo(() => draft.image ? `data:image/png;base64,${pngBase64(draft.image)}` : null, [draft.image]);
   return <section className="agent-panel" aria-label="AI draft" onPaste={pasteReference}>
     <form className="agent-prompt" onSubmit={(event) => {
@@ -191,12 +230,12 @@ function AgentPanel({ agent }: { agent: Agent }) {
         <textarea id={id} rows={6} maxLength={8192} placeholder="Describe the motion, timing or style…"
           value={prompt} readOnly={agent.active} onChange={(event) => setPrompt(event.target.value)} />
         {references.length > 0 && <ul className="agent-references" aria-label="References">
-          {references.map((reference, index) => <li key={reference.frames[0]?.time === undefined ? 'image' : 'video'}>
+          {references.map((reference) => <li key={reference.id}>
             <img src={reference.frames[Math.floor(reference.frames.length / 2)]?.image} alt="" />
             <div><strong title={reference.name}>{reference.name}</strong>
               <span>{reference.frames.length === 1 ? 'Image reference' : `${reference.frames.length} video frames`}</span></div>
             <button type="button" aria-label={`Remove ${reference.name}`} disabled={agent.active || preparing}
-              onClick={() => setReferences(references.filter((_, i) => i !== index))}>×</button>
+              onClick={() => setReferences(references.filter((item) => item.id !== reference.id))}>×</button>
           </li>)}
         </ul>}
         {!agent.active && <div className="agent-compose-tools">
@@ -209,7 +248,7 @@ function AgentPanel({ agent }: { agent: Agent }) {
           <button type="button" disabled={agent.active || preparing} onClick={() => picker.current?.click()}>
             <span aria-hidden="true">+</span> Attach
           </button>
-          <span>Paste an image or video</span>
+          <span>Paste images or video (up to 5 frames)</span>
         </div>}
       </div>
       {(preparing || notice || referenceMismatch) && <div className="agent-notice" role="status">
@@ -223,9 +262,27 @@ function AgentPanel({ agent }: { agent: Agent }) {
         {autoApply && references.length > 0 ? 'Generate & apply' : 'Generate draft'}
       </button>}
     </form>
-    {(draft.message || preview || draft.edits.length > 0 || agent.active) && <section className="agent-review" aria-label="Draft review">
-      <p className="agent-status" data-phase={draft.phase} role={draft.phase === 'error' ? 'alert' : 'status'}>{draft.message}</p>
+    {(draft.message || preview || draft.edits.length > 0 || draft.log.length > 0 || agent.active) && <section className="agent-review" aria-label="Draft review">
+      {draft.message && <p className="agent-status" data-phase={draft.phase} role={draft.phase === 'error' ? 'alert' : 'status'}>{draft.message}</p>}
       {preview && <img className="agent-preview" src={preview} alt="Draft preview" />}
+      {draft.log.length > 0 && <div className="agent-log-box">
+        <div className="agent-log-header">
+          <span>Step history ({draft.log.length})</span>
+          {!agent.active && <button type="button" className="agent-log-clear" onClick={agent.clear}>Clear</button>}
+        </div>
+        <ol ref={logList} className="agent-log" aria-label="Step history">
+          {draft.log.map((entry) => <li key={entry.id} data-status={entry.status}>
+            <span className="agent-log-step">{entry.step !== undefined ? `#${entry.step}` : '•'}</span>
+            <div className="agent-log-body">
+              <div className="agent-log-top">
+                <span className="agent-log-label">{entry.label}</span>
+                <span className="agent-log-time">{(entry.elapsedMs / 1000).toFixed(1)}s</span>
+              </div>
+              {entry.detail && <div className="agent-log-detail">{entry.detail}</div>}
+            </div>
+          </li>)}
+        </ol>
+      </div>}
       {draft.edits.length > 0 && <details className="agent-changes">
         <summary>Changes <span>{draft.edits.length}</span></summary>
         <ul>{draft.edits.map((edit, index) => <li key={index}>{edit}</li>)}</ul>

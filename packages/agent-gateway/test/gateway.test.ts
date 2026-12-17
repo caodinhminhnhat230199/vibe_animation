@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import type { Server } from 'node:http';
 import { request, type ClientRequest } from 'node:http';
 import { EditorCore } from '../../../editor/src/core/editor-core.js';
-import { createGateway, type RunLog } from '../src/gateway.js';
+import { createGateway, DEEPSEEK_PLANNER_TIMEOUT_MS, type RunLog } from '../src/gateway.js';
 import type { Planner } from '../src/planner.js';
 import { CORE_TOOL_DEFINITIONS } from '../src/core-tools.generated.js';
 
@@ -653,4 +653,8 @@ it('fails closed on repeated DeepSeek policy denials or empty allowedTools', asy
   expect(emptyEvents.some((item) => item.type === 'tool_call')).toBe(false);
   expect(emptyEvents.at(-1)).toMatchObject({ type: 'error', code: 'toolDenied' });
   expect(turn).toBe(1);
+});
+
+it('uses a 180s DeepSeek per-turn planner timeout', () => {
+  expect(DEEPSEEK_PLANNER_TIMEOUT_MS).toBe(180_000);
 });

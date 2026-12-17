@@ -21,8 +21,10 @@ anywhere in the AI Agent panel outside password inputs; file pastes whose plain
 text only repeats the pasted filenames leave the prompt clean. The browser
 requests a resized bitmap for large screenshots. Source limits are 128 megapixels
 and 32,768 pixels per side for still images and 16 megapixels for video. An attached video contributes four
-timestamped frames. The gateway accepts at most five reference frames and caps
-the request at 1 MiB. The original media remains in the browser, and the draft
+timestamped frames, and users can paste or attach multiple images across
+existing and new selections up to the five-frame gateway cap (up to five images,
+or one video plus one image) with deduplicated display names. The gateway
+accepts at most five reference frames and caps the request at 1 MiB. The original media remains in the browser, and the draft
 uses the same Rust tools as the offline editor. When DeepSeek uses `addText`
 without a `fontId` on a document with no fonts, the editor embeds the bundled
 Roboto font inside the same draft transaction.
@@ -39,8 +41,9 @@ The adapter uses the stateless Responses API. It feeds tool results back with
 their original call IDs and keeps JSON tool outputs up to 64 KiB intact for
 inspection. If DeepSeek proposes several tools in one response (up to 32
 serialized calls per turn, normalizing empty argument strings to `{}`), the
-gateway serializes them under a 128-step DeepSeek run budget with
-`max_output_tokens` set to 8192 for batched `apply_commands` calls and
+gateway serializes them under a 128-step DeepSeek run budget with a 180-second
+per-turn planner timeout (10-minute client run timeout), `max_output_tokens`
+set to 8192 for moderate batched `apply_commands` calls (~15–40 commands), and
 low-budget wrap-up reminders sent via `instructions` before the cap is reached.
 If DeepSeek runs `validate` with `valid: true` on the final step, the gateway
 completes normally; if it hits the cap while still editing, the gateway signals
@@ -70,7 +73,10 @@ their HTTP connection (`Connection: close`) and the editor client retries a
 transient result-upload network error once to avoid idle keep-alive socket races
 across multi-second model turns, while temporary mode transitions from
 `pruneAnimation` during agent tool execution update `active.mode` instead of
-self-cancelling the open draft.
+self-cancelling the open draft. The AI Agent panel streams a live scrollable
+**Step history** log directly in the panel and preserves both the step history
+and edit summary across errors and cancellations until the user clears them or
+starts a new draft.
 
 ## Consequences
 

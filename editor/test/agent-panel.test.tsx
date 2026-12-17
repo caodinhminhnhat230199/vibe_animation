@@ -489,4 +489,113 @@ describe('AI draft in the editor', () => {
     expect(core.undo()).toBe(true);
     expect(core.animations()).toEqual([]);
   });
+
+  it('pastes and attaches up to 5 reference images (or 1 video + 1 image) with unique names without overwriting prior images', async () => {
+    const { core, fetcher } = await begin();
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
+    fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'deepseek-flash' } });
+    fireEvent.change(screen.getByLabelText('DeepSeek API key'), { target: { value: 'local-test-key' } });
+
+    const prepare = vi.spyOn(references, 'prepareReference').mockImplementation(async (file) => ({
+      name: file.name,
+      frames: file.type.startsWith('video/')
+        ? [0, 1, 2, 3].map((time) => ({ image: 'data:image/jpeg;base64,/9j/AA==', time }))
+        : [{ image: 'data:image/jpeg;base64,/9j/AA==' }],
+    }));
+
+    fetcher.mockResolvedValueOnce(new Response(encode(plan, call, result, done)))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+    try {
+      const prompt = screen.getByRole('textbox', { name: 'Describe an edit' });
+      const shot1 = new File(['a'], 'shot.png', { type: 'image/png' });
+      const shot2 = new File(['b'], 'shot.png', { type: 'image/png' });
+      const hover = new File(['c'], 'hover.png', { type: 'image/png' });
+      const press = new File(['d'], 'press.png', { type: 'image/png' });
+      const extra5 = new File(['e'], 'extra5.png', { type: 'image/png' });
+      const extra6 = new File(['f'], 'extra6.png', { type: 'image/png' });
+
+      fireEvent.paste(prompt, { clipboardData: { files: [shot1], getData: () => '' } });
+      await screen.findByRole('button', { name: 'Remove shot.png' });
+
+      fireEvent.paste(prompt, { clipboardData: { files: [shot2], getData: () => '' } });
+      await screen.findByRole('button', { name: 'Remove shot (2).png' });
+
+      fireEvent.paste(prompt, { clipboardData: { files: [hover, press], getData: () => '' } });
+      await screen.findByRole('button', { name: 'Remove hover.png' });
+      await screen.findByRole('button', { name: 'Remove press.png' });
+      expect(screen.getByRole('list', { name: 'References' }).querySelectorAll('li')).toHaveLength(4);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Generate & apply' }));
+      await screen.findByText('Animation applied. Undo to revert.');
+      expect(JSON.parse(String(fetcher.mock.calls[2]?.[1]?.body)).references).toHaveLength(4);
+      expect(core.tree()?.children).toHaveLength(2);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Remove shot (2).png' }));
+      expect(screen.getByRole('list', { name: 'References' }).querySelectorAll('li')).toHaveLength(3);
+
+      fireEvent.paste(prompt, { clipboardData: { files: [extra5, shot2], getData: () => '' } });
+      await screen.findByRole('button', { name: 'Remove extra5.png' });
+      await screen.findByRole('button', { name: 'Remove shot (2).png' });
+      expect(screen.getByRole('list', { name: 'References' }).querySelectorAll('li')).toHaveLength(5);
+
+      fireEvent.paste(prompt, { clipboardData: { files: [extra6], getData: () => '' } });
+      await screen.findByText(/5 reference frames/);
+      expect(screen.getByRole('list', { name: 'References' }).querySelectorAll('li')).toHaveLength(5);
+
+      for (const label of ['Remove shot.png', 'Remove hover.png', 'Remove press.png', 'Remove extra5.png', 'Remove shot (2).png']) {
+        fireEvent.click(screen.getByRole('button', { name: label }));
+      }
+      const video = new File(['v'], 'demo.mp4', { type: 'video/mp4' });
+      fireEvent.paste(prompt, { clipboardData: { files: [video, shot1], getData: () => '' } });
+      await screen.findByRole('button', { name: 'Remove demo.mp4' });
+      await screen.findByRole('button', { name: 'Remove shot.png' });
+      expect(screen.getByRole('list', { name: 'References' }).querySelectorAll('li')).toHaveLength(2);
+
+      fireEvent.paste(prompt, { clipboardData: { files: [shot2], getData: () => '' } });
+      await screen.findByText(/5 reference frames/);
+      expect(screen.getByRole('list', { name: 'References' }).querySelectorAll('li')).toHaveLength(2);
+    } finally {
+      prepare.mockRestore();
+    }
+  });
+
+  it('shows a live Step history log directly and preserves it after failure until cleared', async () => {
+    const { core, fetcher } = await begin();
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
+    const existingCount = core.tree()?.children.length ?? 0;
+    fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'deepseek-flash' } });
+    fireEvent.change(screen.getByLabelText('DeepSeek API key'), { target: { value: 'local-test-key' } });
+
+    const secondCall = '99141f71-0b7e-4c21-8cfd-9f0e8f8ce774';
+    const badHeight = { ...call, callId: secondCall, name: 'set_property', args: { id: 2, key: 'height', value: 80 } };
+    fetcher.mockResolvedValueOnce(new Response(encode(
+      plan,
+      call,
+      result,
+      badHeight,
+      { ...result, callId: secondCall },
+      { type: 'error', runId, code: 'plannerTimeout' },
+    )))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Generate draft' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('The planner took too long. Try again.');
+    expect(core.tree()?.children).toHaveLength(existingCount);
+
+    const history = screen.getByRole('list', { name: 'Step history' });
+    expect(history.closest('details')).toBeNull();
+    expect(history.textContent).toContain('#1');
+    expect(history.textContent).toContain('create_shape');
+    expect(history.textContent).toContain('#2');
+    expect(history.textContent).toContain('set_property');
+    expect(history.textContent).toContain('Shape has no property "height"');
+    expect(history.textContent).toContain('The planner took too long. Try again.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(screen.queryByRole('list', { name: 'Step history' })).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });
