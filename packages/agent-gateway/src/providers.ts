@@ -17,6 +17,7 @@ interface ProviderOptions {
   reasoningEffort?: DeepSeekReasoningEffort;
   renderReview?: boolean;
   history?: ChatHistoryItem[];
+  baseUrl?: string;
   stream?: boolean;
   onDelta?: (delta: StreamDelta) => void;
   onUsage?: (usage: StepUsage) => void;
@@ -325,7 +326,8 @@ export class ProviderPlanner implements Planner {
       }, signal, fetcher, this.options.onDelta, this.options.onUsage);
     }
     if (this.provider === 'openai') {
-      return postJson('https://api.openai.com/v1/responses', { Authorization: `Bearer ${key}` }, {
+      const endpoint = this.options.baseUrl ? `${this.options.baseUrl}/responses` : 'https://api.openai.com/v1/responses';
+      return postJson(endpoint, { Authorization: `Bearer ${key}` }, {
         model, store: false, instructions, input: compacted,
         parallel_tool_calls: false, tools: functions.map((tool) => ({ type: 'function', ...tool, strict: false })),
         ...(this.options.stream ? { stream: true } : {}),

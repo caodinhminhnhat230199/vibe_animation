@@ -1,4 +1,5 @@
 import { deepseekOptions, expansionAllowed, MAX_DEEPSEEK_BODY } from './deepseek.js';
+import { parseByokOptions } from './provider-config.js';
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { BuiltInPlanner, type Exchange, type Planner } from './planner.js';
@@ -269,6 +270,8 @@ export function createGateway(
       json(response, 200, {
         ok: true,
         deepseekEnabled: env.VBIE_AI_LIVE_ENABLED !== '0',
+        byokEnabled: env.VBIE_AI_LIVE_ENABLED !== '0',
+        byokProviders: ['deepseek', 'openai', 'anthropic', 'gemini', 'openai-compatible'],
         serverLiveEnabled: env.VBIE_AI_LIVE_ENABLED === '1',
       });
       return;
@@ -282,12 +285,13 @@ export function createGateway(
         if (mediaType !== 'application/json') throw new HttpError(415, 'jsonRequired');
       }
       const deepseek = request.url === '/v1/agent/deepseek';
-      if (request.method === 'POST' && (request.url === '/v1/agent/run' || deepseek)) {
+      const byok = request.url === '/v1/agent/byok';
+      if (request.method === 'POST' && (request.url === '/v1/agent/run' || deepseek || byok)) {
         const env = options.providerEnv ?? process.env;
-        if (deepseek && (origin !== allowedOrigin || !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))) {
+        if ((deepseek || byok) && (origin !== allowedOrigin || !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))) {
           throw new HttpError(403, 'originDenied');
         }
-        if (deepseek && env.VBIE_AI_LIVE_ENABLED === '0') throw new HttpError(403, 'liveDisabled');
+        if ((deepseek || byok) && env.VBIE_AI_LIVE_ENABLED === '0') throw new HttpError(403, 'liveDisabled');
         const now = Date.now();
         if (now < admissionWindow || now - admissionWindow >= 60_000) {
           admissionWindow = now;
@@ -298,18 +302,22 @@ export function createGateway(
         if (activeSlots >= MAX_RUNS) throw new HttpError(429, 'tooManyRuns');
         activeSlots++;
         reserved = true;
-        const { value: input } = await body(request, deepseek ? MAX_DEEPSEEK_BODY : MAX_RUN_BODY);
+        const { value: input } = await body(request, (deepseek || byok) ? MAX_DEEPSEEK_BODY : MAX_RUN_BODY);
         if (!object(input) || typeof input.prompt !== 'string' || !input.prompt.trim() || input.prompt.length > 8192
-          || (input.provider !== 'mock' && input.provider !== 'deepseek' && !liveProvider(input.provider))
-          || deepseek !== (input.provider === 'deepseek') || (input.allowedTools !== undefined &&
+          || (!byok && input.provider !== 'mock' && input.provider !== 'deepseek' && !liveProvider(input.provider))
+          || (!byok && deepseek !== (input.provider === 'deepseek'))
+          || (input.allowedTools !== undefined &&
             (!Array.isArray(input.allowedTools) || input.allowedTools.length > TOOLS.size ||
               !input.allowedTools.every((name) => typeof name === 'string' && TOOLS.has(name))))) {
           throw new HttpError(400, 'badRun');
         }
         const allowed = new Set<string>((input.allowedTools as string[] | undefined) ?? TOOLS);
+        const byokSettings = byok ? parseByokOptions(input) : null;
+        if (byok && !byokSettings) throw new HttpError(400, 'badByokSettings');
+        const providerName = byokSettings ? byokSettings.provider : String(input.provider);
         const run: Run = { id: randomUUID(), response, prompt: input.prompt,
           allowed, history: [], dispatchedSteps: 0, cancelled: false,
-          resultBytes: 0, controller: new AbortController(), provider: input.provider,
+          resultBytes: 0, controller: new AbortController(), provider: providerName,
           startedAt: performance.now(), outcome: 'cancelled' };
         const emitDelta = (delta: { channel: 'reasoning' | 'assistant'; text: string }) => {
           if (run.cancelled || !run.planSent || !delta.text) return;
@@ -320,7 +328,23 @@ export function createGateway(
           event(run, { type: 'usage', runId: run.id, step: run.dispatchedSteps, ...usage });
         };
         let runPlanner = planner;
-        if (deepseek) {
+        if (byokSettings) {
+          const adapter = byokSettings.provider === 'openai-compatible' ? 'openai' : byokSettings.provider;
+          runPlanner = new ProviderPlanner(adapter, [...allowed].flatMap((name) => CORE_TOOLS.get(name) ?? []), {
+            key: byokSettings.key,
+            model: byokSettings.model,
+            baseUrl: byokSettings.baseUrl,
+            references: byokSettings.references,
+            reasoningEffort: byokSettings.reasoningEffort,
+            renderReview: byokSettings.renderReview,
+            history: byokSettings.history,
+            stepLimit: deepseekStepLimit,
+            fetcher: options.providerFetch,
+            stream: options.providerFetch === undefined,
+            onDelta: emitDelta,
+            onUsage: emitUsage,
+          });
+        } else if (deepseek) {
           const settings = deepseekOptions(input);
           if (!settings) throw new HttpError(400, 'badDeepSeekSettings');
           const envEffort = env.VBIE_DEEPSEEK_REASONING_EFFORT;
@@ -357,8 +381,8 @@ export function createGateway(
           }
         });
         void execute(run, runPlanner, runs,
-          deepseek && options.plannerTimeoutMs === undefined ? DEEPSEEK_PLANNER_TIMEOUT_MS : plannerTimeoutMs,
-          deepseek ? deepseekStepLimit : MAX_STEPS, logRun).finally(() => { activeSlots--; });
+          (deepseek || byok) && options.plannerTimeoutMs === undefined ? DEEPSEEK_PLANNER_TIMEOUT_MS : plannerTimeoutMs,
+          (deepseek || byok) ? deepseekStepLimit : MAX_STEPS, logRun).finally(() => { activeSlots--; });
         reserved = false;
         return;
       }

@@ -743,8 +743,9 @@ it('reports agent status and allows BYOK DeepSeek by default while respecting VB
 
   const defaultCalls: Array<Record<string, unknown>> = [];
   const defaultUrl = await listen({}, defaultCalls);
+  const providers = ['deepseek', 'openai', 'anthropic', 'gemini', 'openai-compatible'];
   expect(await fetch(`${defaultUrl}/v1/agent/status`).then((r) => r.json())).toEqual({
-    ok: true, deepseekEnabled: true, serverLiveEnabled: false,
+    ok: true, deepseekEnabled: true, byokEnabled: true, byokProviders: providers, serverLiveEnabled: false,
   });
   const origin = process.env.VBIE_AI_ORIGIN ?? 'http://localhost:5173';
   const defaultRun = await fetch(`${defaultUrl}/v1/agent/deepseek`, {
@@ -755,9 +756,30 @@ it('reports agent status and allows BYOK DeepSeek by default while respecting VB
   expect(defaultRun.status).toBe(200);
   expect(defaultCalls).toHaveLength(1);
 
+  // Unified BYOK endpoint routes OpenAI-compatible custom URL and blocks SSRF metadata IPs
+  const byokRun = await fetch(`${defaultUrl}/v1/agent/byok`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', Origin: origin },
+    body: JSON.stringify({
+      provider: 'openai-compatible', model: 'gpt-4.1', apiKey: 'user-key',
+      baseUrl: 'https://openrouter.ai/api/v1', prompt: 'Animate',
+    }),
+  });
+  expect(byokRun.status).toBe(200);
+  const ssrfBlocked = await fetch(`${defaultUrl}/v1/agent/byok`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', Origin: origin },
+    body: JSON.stringify({
+      provider: 'openai-compatible', model: 'gpt-4.1', apiKey: 'user-key',
+      baseUrl: 'http://169.254.169.254/latest', prompt: 'Animate',
+    }),
+  });
+  expect(ssrfBlocked.status).toBe(400);
+  expect(await ssrfBlocked.json()).toEqual({ error: 'badByokSettings' });
+
   const disabledUrl = await listen({ VBIE_AI_LIVE_ENABLED: '0' }, []);
   expect(await fetch(`${disabledUrl}/v1/agent/status`).then((r) => r.json())).toEqual({
-    ok: true, deepseekEnabled: false, serverLiveEnabled: false,
+    ok: true, deepseekEnabled: false, byokEnabled: false, byokProviders: providers, serverLiveEnabled: false,
   });
   const blocked = await fetch(`${disabledUrl}/v1/agent/deepseek`, {
     method: 'POST',
@@ -769,7 +791,7 @@ it('reports agent status and allows BYOK DeepSeek by default while respecting VB
 
   const liveUrl = await listen({ VBIE_AI_LIVE_ENABLED: '1' }, []);
   expect(await fetch(`${liveUrl}/v1/agent/status`).then((r) => r.json())).toEqual({
-    ok: true, deepseekEnabled: true, serverLiveEnabled: true,
+    ok: true, deepseekEnabled: true, byokEnabled: true, byokProviders: providers, serverLiveEnabled: true,
   });
 });
 
