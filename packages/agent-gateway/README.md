@@ -92,15 +92,20 @@ click **Save key on this browser** to reuse it on this editor origin. Clear the
 field and click **Remove saved key** to delete it. The browser stores it in
 localStorage in plaintext. Use a private browser profile on a shared machine.
 
-Use **Attach** to choose one image and one video, or paste a JPEG or PNG
-directly into **Describe an edit**. Attaching media selects Flash automatically.
-Each file can be up to 50 MiB. Still images can be up to 48 megapixels
-and 16,384 pixels per side. Videos can be up to 16 megapixels, 8192 pixels per
-side and five minutes long. The browser makes up to four timestamped JPEG thumbnails
-from the video and resizes the image. Generate sends these thumbnails and the
-prompt to DeepSeek via the local gateway. Review the draft and choose Accept or
-Reject. A visual reference is context for editable animation, and is not
+Use **Attach** to choose one image and one video, or paste an image or video
+(along with your prompt) directly into the **AI Agent** panel. Attaching media
+selects Flash automatically, and **Auto-run and apply with references** (enabled
+by default) starts the DeepSeek run as soon as your prompt, API key, and media
+are ready and applies the validated result as a single Undo step. Uncheck it if
+you prefer to review with Accept or Reject first. Each file can be up to 50 MiB.
+Still images can be up to 48 megapixels and 16,384 pixels per side. Videos can be
+up to 16 megapixels, 8192 pixels per side and five minutes long. The browser
+makes up to four timestamped JPEG thumbnails from the video and resizes the
+image. A visual reference is context for editable animation, and is not
 embedded in the exported file. The Offline demo does not require a key.
+
+Remember to run `pnpm --filter @vbie/agent-gateway build` before `start` after
+updating the gateway package so `node dist/server.js` runs the latest build.
 
 If Vite uses another loopback origin, set `VBIE_AI_ORIGIN` on the gateway to
 match it exactly. The DeepSeek credential route accepts requests only from the

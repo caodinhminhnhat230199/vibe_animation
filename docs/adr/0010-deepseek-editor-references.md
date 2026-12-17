@@ -16,12 +16,16 @@ The editor offers the offline planner, DeepSeek Flash and DeepSeek V4 Pro.
 Flash accepts inline image inputs. V4 Pro is available for text prompts.
 The browser checks JPEG, PNG and video source dimensions before decoding
 frames, then downsizes references to JPEGs no larger than 512 pixels on either
-side. Still images can be selected with the file picker or pasted into the
-prompt. The browser requests a resized bitmap for large screenshots. Source
-limits are 48 megapixels for still images and 16 megapixels for video. An
-attached video contributes four timestamped frames. The gateway accepts at most five reference frames and caps the request at 1 MiB.
-The original media remains in the browser, and the draft uses the same Rust
-tools and Accept/Reject controls as the offline editor.
+side. Still images and videos can be selected with the file picker or pasted
+anywhere in the AI Agent panel outside password inputs; file pastes whose plain
+text only repeats the pasted filenames leave the prompt clean. The browser
+requests a resized bitmap for large screenshots. Source limits are 48 megapixels
+for still images and 16 megapixels for video. An attached video contributes four
+timestamped frames. The gateway accepts at most five reference frames and caps
+the request at 1 MiB. The original media remains in the browser, and the draft
+uses the same Rust tools as the offline editor. When DeepSeek uses `addText`
+without a `fontId` on a document with no fonts, the editor embeds the bundled
+Roboto font inside the same draft transaction.
 
 The user can explicitly save a DeepSeek key in the editor origin's browser
 storage. This storage is plaintext and specific to the browser profile. The
@@ -32,10 +36,17 @@ header and is excluded from tool results and run logs. The upstream endpoint
 is fixed and redirects are rejected. The gateway does not persist credentials.
 
 The adapter uses the stateless Responses API. It feeds tool results back with
-their original call IDs. If DeepSeek proposes several tools in one response,
-the gateway serializes them under its existing run budget. DeepSeek draft
-commands cannot duplicate subtrees until shared copy expansion limits can
-be enforced over the whole browser transaction.
+their original call IDs and keeps JSON tool outputs up to 64 KiB intact for
+inspection. If DeepSeek proposes several tools in one response, the gateway
+serializes them under a 24-step DeepSeek run budget. When a tool call fails a
+recoverable editor validation error, the editor returns the structured error to
+DeepSeek, the gateway marks any queued calls from that turn as skipped so
+DeepSeek can replan, and the draft completes only if no edit error remains
+unrecovered and `validate` passes. An **Auto-run and apply with references**
+toggle (on by default) automatically runs DeepSeek once prompt, key, and
+reference media are ready and commits the validated draft as one undoable step.
+DeepSeek draft commands cannot duplicate subtrees until shared copy expansion
+limits can be enforced over the whole browser transaction.
 
 ## Consequences
 
