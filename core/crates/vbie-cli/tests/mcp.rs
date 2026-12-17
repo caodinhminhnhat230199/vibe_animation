@@ -181,8 +181,11 @@ fn file_tools_only_use_the_paths_granted_at_launch() {
         .iter()
         .map(|tool| tool["name"].as_str().unwrap())
         .collect();
-    assert_eq!(names.len(), 19);
-    assert_eq!(&names[17..], ["open_document", "save_document"]);
+    assert_eq!(names.len(), 20);
+    assert_eq!(
+        &names[17..],
+        ["import_svg", "open_document", "save_document"]
+    );
     assert_eq!(replies[3]["error"]["code"], -32602);
     assert_eq!(
         replies[4]["result"]["content"][0]["text"],

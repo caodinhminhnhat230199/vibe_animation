@@ -48,7 +48,8 @@ fn read_and_check_tools_share_core_queries() {
             "create_state_machine",
             "add_transition",
             "validate",
-            "perf_report"
+            "perf_report",
+            "import_svg"
         ]
     );
     assert!(
@@ -147,6 +148,68 @@ fn read_and_check_tools_share_core_queries() {
             .len(),
         5
     );
+}
+
+#[test]
+fn svg_import_tool_preserves_named_parts_and_joins_the_draft_transaction() {
+    let mut editor = open("button");
+    let before = editor.document().clone();
+    let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30">
+        <g id="head"><rect id="face" width="12" height="12"/></g>
+        <g id="tail"><path id="tip" d="M 16 12 L 30 8 L 27 17 Z"/></g>
+    </svg>"#;
+    editor.begin().unwrap();
+    let oversized = json!({"svg":" ".repeat(65_537),"name":"Cat"});
+    assert_eq!(
+        call_tool(&mut editor, "import_svg", &oversized, &[])
+            .unwrap_err()
+            .to_string(),
+        "cannot read SVG: agent SVG exceeds 64 KiB"
+    );
+    assert_eq!(editor.document(), &before);
+    let reused = json!({
+        "svg": r##"<svg xmlns="http://www.w3.org/2000/svg" xmlns:s="http://www.w3.org/2000/svg" width="40" height="30"><defs><rect id="part" width="8" height="8"/></defs><s:use href="#part"/></svg>"##,
+        "name":"Cat"
+    });
+    assert!(matches!(
+        call_tool(&mut editor, "import_svg", &reused, &[]),
+        Err(vbie_editor_core::EditError::BadSvg(message)) if message.contains("<use>")
+    ));
+    assert_eq!(editor.document(), &before);
+    let imported = data(
+        &mut editor,
+        "import_svg",
+        json!({"svg":svg,"name":"Cat","at":[5,6]}),
+        &[],
+    );
+    assert_eq!(
+        imported["report"],
+        json!({"width":40.0,"height":30.0,"paths":2,"skipped":{}})
+    );
+    let root = imported["id"].as_u64().unwrap();
+    let groups = data(&mut editor, "query_nodes", json!({"typeName":"Group"}), &[]);
+    for name in ["Cat", "head", "tail"] {
+        assert!(
+            groups
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|node| node["name"] == name),
+            "{groups}"
+        );
+    }
+    data(
+        &mut editor,
+        "set_property",
+        json!({"id":root,"key":"x","value":7}),
+        &[],
+    );
+    let after = editor.document().clone();
+    editor.commit().unwrap();
+    editor.undo().unwrap();
+    assert_eq!(editor.document(), &before);
+    editor.redo().unwrap();
+    assert_eq!(editor.document(), &after);
 }
 
 #[test]

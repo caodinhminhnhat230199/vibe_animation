@@ -29,6 +29,7 @@ const IDLE: Draft = { phase: 'idle', message: '', edits: [], log: [] };
 const EDITS: Record<string, string> = {
   create_shape: 'Create shape', set_property: 'Set property', add_keyframes: 'Add keyframes',
   set_interpolation: 'Set easing', create_state_machine: 'Create state machine', add_transition: 'Add transition',
+  import_svg: 'Import SVG',
 };
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 

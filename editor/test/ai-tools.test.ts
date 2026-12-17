@@ -7,15 +7,22 @@ const built = existsSync(wasmUrl);
 const make = () => EditorCore.create(readFileSync(wasmUrl));
 
 describe.skipIf(!built && !process.env.CI)('agent tool bridge', () => {
-  it('shares 17 definitions and executes one draft with one undo', async () => {
+  it('shares the tool catalog and executes one draft with one undo', async () => {
     const core = await make();
     try {
-      expect(core.toolDefinitions().map((d) => d.name)).toHaveLength(17);
+      const names = core.toolDefinitions().map((d) => d.name);
+      expect(names).toHaveLength(18);
+      expect(names).toContain('import_svg');
       core.begin();
       expect(core.callTool('create_shape', { parentId: 1, kind: 'rect', rect: [0, 0, 40, 40] }))
         .toEqual({ kind: 'json', value: { created: [2] } });
       expect(core.callTool('get_selection', {}, [2, 99])).toEqual({ kind: 'json', value: { ids: [2] } });
       expect(core.queryNodes({ nameContains: 'rectangle' })).toHaveLength(1);
+      expect(core.callTool('import_svg', {
+        svg: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><circle cx="10" cy="10" r="6"/></svg>',
+        name: 'Imported vector',
+      })).toMatchObject({ kind: 'json', value: { report: { paths: 1 } } });
+      expect(core.queryNodes({ nameContains: 'Imported vector' })).toHaveLength(1);
       expect(core.validate().valid).toBe(true);
       expect(core.perfReport().drawListBytes).toBeGreaterThan(0);
       const frame = core.callTool('render_frame', { width: 12, height: 8 });

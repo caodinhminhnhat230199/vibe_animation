@@ -16,6 +16,8 @@ pub use schema::tool_definitions;
 pub const MAX_TOOL_ARG_BYTES: usize = 1024 * 1024;
 const MAX_TOOL_ARG_DEPTH: usize = 64;
 const MAX_TOOL_ARRAY_ITEMS: usize = 1024;
+const MAX_TOOL_SVG_BYTES: usize = 64 * 1024;
+const MAX_TOOL_SVG_ELEMENTS: u32 = 1024;
 
 /// A tool returns structured JSON or PNG bytes; hosts choose their own wire encoding.
 #[derive(Debug, PartialEq)]
@@ -114,6 +116,41 @@ struct StripArgs {
     height: u32,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SvgArgs {
+    svg: String,
+    name: String,
+    #[serde(default)]
+    at: [f32; 2],
+}
+
+fn import_svg(editor: &mut Editor, value: &Json) -> Result<ToolResult, EditError> {
+    let input: SvgArgs = args(value)?;
+    if input.svg.len() > MAX_TOOL_SVG_BYTES {
+        return Err(EditError::BadSvg("agent SVG exceeds 64 KiB".into()));
+    }
+    let xml = usvg::roxmltree::Document::parse_with_options(
+        &input.svg,
+        usvg::roxmltree::ParsingOptions {
+            nodes_limit: MAX_TOOL_SVG_ELEMENTS,
+            ..Default::default()
+        },
+    )
+    .map_err(|error| EditError::BadSvg(error.to_string()))?;
+    // The model can produce explicit paths; references can expand before the importer counts them.
+    if xml
+        .descendants()
+        .any(|node| node.has_tag_name(("http://www.w3.org/2000/svg", "use")))
+    {
+        return Err(EditError::BadSvg(
+            "agent SVG cannot contain <use>; write the shapes explicitly".into(),
+        ));
+    }
+    let (id, report) = editor.apply_svg(&input.svg, &input.name, input.at)?;
+    Ok(ToolResult::Json(json!({"id": id, "report": report})))
+}
+
 /// Executes one named tool against an Editor. `selection` is supplied by the host UI/MCP session.
 pub fn call_tool(
     editor: &mut Editor,
@@ -177,6 +214,7 @@ pub fn call_tool(
                 )
                 .map(ToolResult::Png)
         }
+        "import_svg" => import_svg(editor, value),
         "apply_commands"
         | "create_shape"
         | "set_property"

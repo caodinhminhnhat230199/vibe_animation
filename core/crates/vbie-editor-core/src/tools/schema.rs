@@ -143,5 +143,12 @@ pub fn tool_definitions() -> Json {
             pose,
             &[],
         ),
+        def(
+            "import_svg",
+            "Import inline SVG as editable groups and paths on the first artboard; returns the root ID and import report",
+            json!({"svg":{"type":"string","maxLength":super::MAX_TOOL_SVG_BYTES},
+                "name":{"type":"string"}, "at":{"type":"array","items":{"type":"number"},"minItems":2,"maxItems":2}}),
+            &["svg", "name"],
+        ),
     ])
 }

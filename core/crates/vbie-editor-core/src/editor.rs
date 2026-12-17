@@ -212,6 +212,16 @@ impl Editor {
         at: [f32; 2],
     ) -> Result<(u32, ImportReport), EditError> {
         self.closed()?;
+        self.apply_svg(svg, name, at)
+    }
+
+    /// Apply the import through the caller's existing undo scope, if any.
+    pub(crate) fn apply_svg(
+        &mut self,
+        svg: &str,
+        name: &str,
+        at: [f32; 2],
+    ) -> Result<(u32, ImportReport), EditError> {
         if svg.len() > MAX_BYTES {
             return Err(EditError::BadSvg("the file is over 16 MiB".into()));
         }
