@@ -1,11 +1,11 @@
 use crate::encoder::{
-    OP_CLIP_PATH, OP_DEFINE_IMAGE, OP_DEFINE_PATH, OP_FILL_LINEAR, OP_FILL_RADIAL, OP_FILL_SOLID,
-    OP_FREE_PATH, OP_IMAGE, OP_LAYER_BEGIN, OP_LAYER_END, OP_MASK_BEGIN, OP_MASK_CONTENT,
-    OP_MASK_END, OP_RESTORE, OP_SAVE, OP_STROKE, OP_TRANSFORM, OP_UPDATE_PATH,
+    OP_CLIP_PATH, OP_DEFINE_IMAGE, OP_DEFINE_PATH, OP_EFFECT_BEGIN, OP_FILL_LINEAR, OP_FILL_RADIAL,
+    OP_FILL_SOLID, OP_FREE_PATH, OP_IMAGE, OP_LAYER_BEGIN, OP_LAYER_END, OP_MASK_BEGIN,
+    OP_MASK_CONTENT, OP_MASK_END, OP_RESTORE, OP_SAVE, OP_STROKE, OP_TRANSFORM, OP_UPDATE_PATH,
 };
 use crate::{
-    BlendMode, DrawMaskMode, FillRule, GradientStop, ImageMime, Mat2D, Paint, Path, StrokeCap,
-    StrokeJoin, StrokeStyle, Verb,
+    BlendMode, DrawEffect, DrawMaskMode, FillRule, GradientStop, ImageMime, Mat2D, Paint, Path,
+    StrokeCap, StrokeJoin, StrokeStyle, Verb,
 };
 use thiserror::Error;
 
@@ -57,6 +57,13 @@ pub enum Command {
     LayerBegin {
         opacity: f32,
         blend: BlendMode,
+    },
+    EffectBegin {
+        opacity: f32,
+        blend: BlendMode,
+        effect: DrawEffect,
+        sigma: f32,
+        tint: u32,
     },
     LayerEnd,
     DefineImage {
@@ -244,6 +251,13 @@ pub fn decode(bytes: &[u8]) -> Result<Vec<Command>, DecodeError> {
                 let blend = c.enum_u8("blend", BlendMode::from_u8)?;
                 Command::LayerBegin { opacity, blend }
             }
+            OP_EFFECT_BEGIN => Command::EffectBegin {
+                opacity: c.f32()?,
+                blend: c.enum_u8("blend", BlendMode::from_u8)?,
+                effect: c.enum_u8("effect", DrawEffect::from_u8)?,
+                sigma: c.f32()?,
+                tint: c.u32()?,
+            },
             OP_LAYER_END => Command::LayerEnd,
             OP_DEFINE_IMAGE => {
                 let id = c.u32()?;

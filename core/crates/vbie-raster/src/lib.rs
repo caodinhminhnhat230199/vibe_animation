@@ -8,8 +8,8 @@ mod mask;
 mod paint;
 mod replay;
 
-pub use image::MAX_IMAGE_SIDE;
-pub use tiny_skia::Pixmap;
+pub use image::{MAX_IMAGE_SIDE, decode_image};
+pub use tiny_skia::{IntRect, Pixmap};
 
 /// Largest accepted width or height.
 pub const MAX_SIDE: u32 = 8192;

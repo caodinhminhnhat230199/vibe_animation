@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 
 import 'draw_list.dart';
+import 'effects.dart';
 import 'image_cache.dart';
 import 'path_cache.dart';
 
@@ -37,8 +38,20 @@ PathFillType _rule(int r) => r == 1 ? PathFillType.evenOdd : PathFillType.nonZer
 /// Replays [drawList] (ADR-0004 replay rules), defining paths into [paths] and images into
 /// [images]. Saves/layers above the canvas's starting depth only; restores to it at the end.
 /// Never throws on a malformed list: the commands before the malformed one are applied (Call 8).
-void replay(Canvas canvas, Uint8List drawList, PathCache paths, VbieImageCache images) {
-  final sink = _ReplaySink(canvas, paths, images);
+void replay(
+  Canvas canvas,
+  Uint8List drawList,
+  PathCache paths,
+  VbieImageCache images, {
+  Size? viewport,
+}) {
+  final bounds = viewport == null
+      ? null
+      : MatrixUtils.transformRect(
+          Matrix4.fromFloat64List(canvas.getTransform()),
+          Offset.zero & viewport,
+        );
+  final sink = _ReplaySink(canvas, paths, images, bounds);
   try {
     walkDrawList(drawList, sink);
   } on FormatException {
@@ -59,13 +72,14 @@ final _lumaLayerPaint = Paint()
 final _srcInPaint = Paint()..blendMode = BlendMode.srcIn;
 final _srcOutPaint = Paint()..blendMode = BlendMode.srcOut;
 
-enum _Kind { save, layer, maskPhase, maskContent, cappedMaskBegin, cappedMaskContent }
+enum _Kind { save, layer, effect, maskPhase, maskContent, cappedMaskBegin, cappedMaskContent }
 
 final class _ReplaySink implements DrawListSink {
-  _ReplaySink(this.canvas, this.paths, this.images);
-  final Canvas canvas;
+  _ReplaySink(this.canvas, this.paths, this.images, this.viewport);
+  Canvas canvas;
   final PathCache paths;
   final VbieImageCache images;
+  final Rect? viewport;
   final _paint = Paint();
   final _layerPaint = Paint();
   final _m = Float64List(16)
@@ -74,6 +88,7 @@ final class _ReplaySink implements DrawListSink {
 
   /// Unified stack for SAVE, LAYER_BEGIN, and MASK_* blocks; tuple stores (_Kind, mode).
   final _stack = <(_Kind, int)>[];
+  final _effects = <EffectLayer>[];
   var _layers = 0;
 
   /// Opacity and blend of the collapsed one-draw layer being drawn, else 1 and srcOver.
@@ -83,6 +98,7 @@ final class _ReplaySink implements DrawListSink {
   void close() {
     while (_stack.any(
       (e) =>
+          e.$1 == _Kind.effect ||
           e.$1 == _Kind.maskPhase ||
           e.$1 == _Kind.maskContent ||
           e.$1 == _Kind.cappedMaskBegin ||
@@ -190,6 +206,11 @@ final class _ReplaySink implements DrawListSink {
       case _Kind.layer:
         canvas.restore();
         _layers--;
+      case _Kind.effect:
+        final effect = _effects.removeLast();
+        canvas = effect.parent;
+        _layers--;
+        effect.composite();
       case _Kind.maskPhase:
         // Incomplete mask ended without MASK_CONTENT: discard mask without drawing onto parent.
         if (mode == 1 || mode == 3) canvas.restore();
@@ -222,6 +243,26 @@ final class _ReplaySink implements DrawListSink {
       ..blendMode = _blend[blend];
     canvas.saveLayer(null, _layerPaint);
     _push(_Kind.layer);
+  }
+
+  @override
+  void effectBegin(double opacity, int blend, int effect, double sigma, int tint) {
+    if (_layers >= _maxLayerDepth) return save();
+    final bounds = _effects.isEmpty ? viewport : Offset.zero & _effects.last.bounds.size;
+    final layer = EffectLayer.open(
+      canvas,
+      bounds,
+      _unit(opacity),
+      _blend[blend],
+      effect,
+      sigma,
+      tint,
+    );
+    if (layer == null) return layerBegin(opacity, blend, false);
+    _effects.add(layer);
+    _push(_Kind.effect);
+    _layers++;
+    canvas = layer.canvas;
   }
 
   @override
@@ -291,7 +332,7 @@ final class _ReplaySink implements DrawListSink {
   int _findMask(bool allowContent) {
     for (var k = _stack.length - 1; k >= 0; k--) {
       final kind = _stack[k].$1;
-      if (kind == _Kind.save || kind == _Kind.layer) continue;
+      if (kind == _Kind.save || kind == _Kind.layer || kind == _Kind.effect) continue;
       if (kind == _Kind.maskPhase || kind == _Kind.cappedMaskBegin) return k;
       if (allowContent && (kind == _Kind.maskContent || kind == _Kind.cappedMaskContent)) return k;
       return -1;
@@ -364,7 +405,8 @@ class ReplayPainter extends CustomPainter {
   final VbieImageCache images;
 
   @override
-  void paint(Canvas canvas, Size size) => replay(canvas, drawList(size), paths, images);
+  void paint(Canvas canvas, Size size) =>
+      replay(canvas, drawList(size), paths, images, viewport: size);
 
   @override
   bool shouldRepaint(ReplayPainter oldDelegate) => true;

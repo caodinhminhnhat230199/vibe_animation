@@ -95,7 +95,7 @@ fn version_rules() {
         );
     }
     assert!(rd(r#"{"major":1,"minor":4}"#, "").is_ok());
-    // No minRuntime means 1.0, whatever the file or reader version; 1.1..=1.4 are accepted.
+    // No minRuntime means 1.0, whatever the file or reader version; 1.1..=1.5 are accepted.
     let min = |ver: &str, extra: &str| rd(ver, extra).unwrap().0.min_runtime;
     assert_eq!(min(r#"{"major":1,"minor":1}"#, ""), v(1, 0));
     assert_eq!(
@@ -108,10 +108,10 @@ fn version_rules() {
     assert_eq!(
         rd(
             r#"{"major":1,"minor":0}"#,
-            r#""minRuntime":{"major":1,"minor":5},"#
+            r#""minRuntime":{"major":1,"minor":6},"#
         )
         .unwrap_err(),
-        FormatError::UnsupportedVersion(v(1, 5))
+        FormatError::UnsupportedVersion(v(1, 6))
     );
     let lottie = r#"{"format":"lottie","version":{"major":1,"minor":0},"objects":[]}"#;
     assert_eq!(
@@ -376,13 +376,13 @@ fn version_gate_runs_before_objects() {
         read_json(
             wrap(
                 r#"{"major":1,"minor":5}"#,
-                r#""minRuntime":{"major":1,"minor":5},"#,
+                r#""minRuntime":{"major":1,"minor":6},"#,
                 loop_reverse
             )
             .as_bytes()
         )
         .unwrap_err(),
-        FormatError::UnsupportedVersion(v(1, 5))
+        FormatError::UnsupportedVersion(v(1, 6))
     );
     let string_id = r#"{"type":"Artboard","id":"one","width":1,"height":1}"#;
     assert_eq!(
@@ -507,4 +507,28 @@ fn constraints_json_round_trip_and_min_runtime_1_4() {
     );
     assert_eq!(back.min_runtime, v(1, 4));
     assert_eq!(back.objects, d.objects);
+}
+
+#[test]
+fn layer_effects_require_runtime_1_5_in_json_and_binary() {
+    let effect = obj(
+        types::SHAPE,
+        &[
+            (props::ID, Value::Id(2)),
+            (props::PARENT_ID, Value::Id(1)),
+            (props::EFFECT_MODE, Value::Enum(2)),
+            (props::EFFECT_RADIUS, Value::Float(6.0)),
+            (props::EFFECT_COLOR, Value::Color(0xc000dfff)),
+        ],
+    );
+    let d = doc(vec![artboard(), effect]);
+    let text = write_json(&d);
+    assert!(text.contains(r#""minRuntime": { "major": 1, "minor": 5 }"#));
+    assert!(text.contains(r#""effectMode": "glow""#));
+    for bytes in [text.into_bytes(), write_binary(&d)] {
+        let (back, report) = from_bytes(&bytes).unwrap();
+        assert_eq!(back.min_runtime, v(1, 5));
+        assert_eq!(back.objects, d.objects);
+        assert_eq!(report.unknown_properties, 0);
+    }
 }

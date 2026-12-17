@@ -23,10 +23,7 @@ impl Image {
         if held.is_some_and(|i| i.bytes == bytes) {
             return None;
         }
-        let pixmap = match mime {
-            ImageMime::Png => png(bytes),
-            ImageMime::Jpeg => jpeg(bytes),
-        };
+        let pixmap = decode_image(mime, bytes, MAX_IMAGE_SIDE * MAX_IMAGE_SIDE);
         Some(Image {
             bytes: bytes.to_vec(),
             pixmap,
@@ -58,28 +55,36 @@ impl Image {
     }
 }
 
-fn fits(w: u32, h: u32) -> bool {
-    w <= MAX_IMAGE_SIDE && h <= MAX_IMAGE_SIDE
+/// Decodes a PNG or JPEG after checking its dimensions and pixel budget.
+pub fn decode_image(mime: ImageMime, bytes: &[u8], max_pixels: u32) -> Option<Pixmap> {
+    match mime {
+        ImageMime::Png => png(bytes, max_pixels),
+        ImageMime::Jpeg => jpeg(bytes, max_pixels),
+    }
+}
+
+fn fits(w: u32, h: u32, max_pixels: u32) -> bool {
+    (1..=MAX_IMAGE_SIDE).contains(&w) && (1..=MAX_IMAGE_SIDE).contains(&h) && w * h <= max_pixels
 }
 
 /// tiny-skia decode (png's 64 MiB limit) after a header size check.
-fn png(b: &[u8]) -> Option<Pixmap> {
+fn png(b: &[u8], max_pixels: u32) -> Option<Pixmap> {
     // Signature (8), IHDR length (4) and type (4), then width and height (BE).
     let be = |r: std::ops::Range<usize>| Some(u32::from_be_bytes(b.get(r)?.try_into().ok()?));
-    if b.get(12..16)? != b"IHDR" || !fits(be(16..20)?, be(20..24)?) {
+    if b.get(12..16)? != b"IHDR" || !fits(be(16..20)?, be(20..24)?, max_pixels) {
         return None;
     }
     Pixmap::decode_png(b).ok()
 }
 
 /// RGB24 and L8 to opaque RGBA; any other pixel format is a failure.
-fn jpeg(b: &[u8]) -> Option<Pixmap> {
+fn jpeg(b: &[u8], max_pixels: u32) -> Option<Pixmap> {
     let mut d = jpeg_decoder::Decoder::new(b);
     d.set_max_decoding_buffer_size(64 << 20);
     d.read_info().ok()?;
     let info = d.info()?;
     let (w, h) = (u32::from(info.width), u32::from(info.height));
-    if !fits(w, h) {
+    if !fits(w, h, max_pixels) {
         return None;
     }
     let px = d.decode().ok()?;

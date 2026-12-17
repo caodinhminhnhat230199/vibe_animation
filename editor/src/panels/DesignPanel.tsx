@@ -6,6 +6,7 @@ import { designFields, positionMatrix, rotationMatrix } from './design';
 import { LiveEdit, type Phase } from '../core/live';
 import { NumberField, type Relative } from './NumberField';
 import { EffectsSection } from './EffectsSection';
+import { LayerEffect } from './LayerEffect';
 import { ConstraintsSection } from './ConstraintsSection';
 import { liveChange, PaintSection } from './PaintSection';
 import { RigSection } from './RigSection';
@@ -184,6 +185,7 @@ export function DesignPanel({ core, selection, revision, edit, keys = null, onEr
       )}
       {shape && <PaintSection live={live} edit={edit} info={shape} shapeId={ids[0]} keying={k} />}
       {shape && <EffectsSection live={live} edit={edit} info={shape} keying={k} />}
+      <LayerEffect props={props} ids={ids} live={live} edit={edit} keying={k} />
       {rig && <RigSection live={live} edit={edit} core={core} rig={rig} bone={bone} pointsPaths={pointsPaths} keying={k} />}
       {isSingleNode && rig && (
         <ConstraintsSection live={live} edit={edit} core={core} nodeId={ids[0]} isBone={isBone} rig={rig} keying={k} onError={onError} />

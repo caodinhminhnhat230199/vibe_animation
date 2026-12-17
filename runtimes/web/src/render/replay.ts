@@ -1,4 +1,5 @@
 import type { Command, Paint, Stop } from './decode';
+import { applyEffect } from './effects';
 import { applyLuminance, compositeMasked, type Entry, findMaskEntry, prepareLayer } from './mask';
 
 export type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -171,6 +172,7 @@ export class Replayer {
         case 'layer':
           depth--;
           target = e.parent!;
+          if (e.effect) applyEffect(e.ctx, e.effect);
           target.save();
           target.setTransform(1, 0, 0, 1, 0, 0);
           target.globalAlpha = e.opacity!;
@@ -242,9 +244,10 @@ export class Replayer {
             target.stroke(path);
             break;
           }
+          case 'effectBegin':
           case 'layerBegin': {
             // Exactly one draw then LAYER_END: that draw with the layer's alpha and blend, no offscreen.
-            if (depth < MAX_LAYER_DEPTH && DRAWS.has(cmds[i + 1]?.op) && cmds[i + 2]?.op === 'layerEnd') {
+            if (c.op === 'layerBegin' && depth < MAX_LAYER_DEPTH && DRAWS.has(cmds[i + 1]?.op) && cmds[i + 2]?.op === 'layerEnd') {
               target.save();
               fold = unit(c.opacity);
               target.globalAlpha = fold;
@@ -259,7 +262,10 @@ export class Replayer {
               break;
             }
             prepareLayer(layer, target.getTransform());
-            stack.push({ kind: 'layer', ctx: layer, parent: target, opacity: unit(c.opacity), blend: BLEND[c.blend] });
+            stack.push({
+              kind: 'layer', ctx: layer, parent: target, opacity: unit(c.opacity), blend: BLEND[c.blend],
+              effect: c.op === 'effectBegin' ? c : undefined,
+            });
             target = layer;
             depth++;
             break;

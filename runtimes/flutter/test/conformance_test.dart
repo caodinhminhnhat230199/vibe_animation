@@ -68,8 +68,8 @@ void main() {
         ),
   ]..sort((a, b) => '${a.$1}${a.$2}'.compareTo('${b.$1}${b.$2}'));
 
-  test('has 64 cases and valid override keys', () {
-    expect(cases, hasLength(64));
+  test('has 68 cases and valid override keys', () {
+    expect(cases, hasLength(68));
     final dirs = {for (final c in cases) c.$1};
     for (final k in overrides().keys) {
       expect(dirs.contains(k), isTrue, reason: k);
@@ -162,10 +162,13 @@ Future<(int, bool)> compare(
   if (mutate != null) list = mutate(list);
   final paths = PathCache();
   final images = VbieImageCache();
-  replay(Canvas(PictureRecorder()), list, paths, images); // defines paths, starts decodes
+  final viewport = Size(w.toDouble(), h.toDouble());
+  final setup = PictureRecorder();
+  replay(Canvas(setup), list, paths, images, viewport: viewport); // defines paths, starts decodes
+  setup.endRecording().dispose();
   await images.ready;
   final recorder = PictureRecorder();
-  replay(Canvas(recorder), list, paths, images);
+  replay(Canvas(recorder), list, paths, images, viewport: viewport);
   final (got, _, _) = await rgba(await recorder.endRecording().toImage(w, h));
 
   final tol = tolerance(key);
@@ -271,6 +274,8 @@ Uint8List withoutOpcodes(Uint8List bytes, Set<int> drop) {
         p += 9;
       case 0x0c:
         p += 5;
+      case 0x13:
+        p += 14;
       case 0x04:
         p += 24;
       case 0x08:

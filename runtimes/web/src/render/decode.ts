@@ -27,6 +27,7 @@ export type Command =
       paint: Paint;
     }
   | { op: 'layerBegin'; opacity: number; blend: number }
+  | { op: 'effectBegin'; opacity: number; blend: number; effect: 1 | 2; sigma: number; tint: number }
   | { op: 'defineImage'; id: number; mime: 0 | 1; bytes: Uint8Array }
   | { op: 'image'; id: number; x: number; y: number; width: number; height: number; opacity: number }
   | { op: 'maskBegin'; mode: MaskMode }
@@ -211,6 +212,15 @@ export function decode(bytes: Uint8Array): Command[] {
       case 0x12:
         cmds.push({ op: 'maskEnd' });
         break;
+      case 0x13: {
+        const opacity = f32();
+        const blend = enumU8('blend', 12);
+        const at = p;
+        const effect = u8();
+        if (effect !== 1 && effect !== 2) throw fail(`unknown effect ${effect} at offset ${at}`);
+        cmds.push({ op: 'effectBegin', opacity, blend, effect, sigma: f32(), tint: u32() });
+        break;
+      }
       default:
         throw fail(`unknown opcode 0x${opcode.toString(16).padStart(2, '0')} at offset ${start}`);
     }
@@ -299,6 +309,9 @@ export function debugDump(cmds: Command[]): string {
         break;
       case 'layerBegin':
         out += `LAYER_BEGIN ${formatNum(c.opacity)} ${BLEND_NAMES[c.blend]}`;
+        break;
+      case 'effectBegin':
+        out += `EFFECT_BEGIN ${formatNum(c.opacity)} ${BLEND_NAMES[c.blend]} ${c.effect === 1 ? 'blur' : 'glow'} ${formatNum(c.sigma)} #${c.tint.toString(16).padStart(8, '0').toUpperCase()}`;
         break;
       case 'defineImage':
         out += `DEFINE_IMAGE ${c.id} ${MIME_NAMES[c.mime]} ${c.bytes.length}`;

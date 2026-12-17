@@ -139,6 +139,12 @@ final class _DumpSink implements DrawListSink {
   @override
   void layerBegin(double opacity, int blend, bool singleDraw) =>
       out.writeln('LAYER_BEGIN ${formatNum(opacity)} ${_blendNames[blend]}');
+
+  @override
+  void effectBegin(double opacity, int blend, int effect, double sigma, int tint) => out.writeln(
+    'EFFECT_BEGIN ${formatNum(opacity)} ${_blendNames[blend]} ${effect == 1 ? 'blur' : 'glow'} '
+    '${formatNum(sigma)} #${tint.toRadixString(16).padLeft(8, '0').toUpperCase()}',
+  );
   @override
   void defineImage(int id, int mime, Uint8List bytes) =>
       out.writeln('DEFINE_IMAGE $id ${_mimeNames[mime]} ${bytes.length}');

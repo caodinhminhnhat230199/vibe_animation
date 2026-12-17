@@ -1,6 +1,6 @@
 //! Sibling mask grouping and draw-list emission (P3c Calls 3-4).
 
-use vbie_draw::{BlendMode, DrawMaskMode, Encoder, FillRule, Mat2D};
+use vbie_draw::{BlendMode, DrawEffect, DrawMaskMode, Encoder, FillRule, Mat2D};
 use vbie_schema::MaskMode;
 
 use super::{Frame, ShapeOp, finite};
@@ -10,6 +10,7 @@ struct PreparedMask {
     local: Mat2D,
     clips: Vec<(u32, FillRule, Mat2D)>,
     layer_opacity: Option<f32>,
+    effect: Option<(DrawEffect, f32, u32)>,
     ops: Vec<ShapeOp>,
 }
 
@@ -85,7 +86,9 @@ impl Frame<'_> {
             mask_ctm,
         )?;
         // Mask renders at parent factor 1.0 and Normal blend so parent opacity flows only to content.
-        let layer_opacity = (opacity < 1.0 && n.drawables > 1).then_some(opacity);
+        let effect = self.effect(n, mask_ctm);
+        let layer_opacity =
+            (effect.is_some() || (opacity < 1.0 && n.drawables > 1)).then_some(opacity);
         let ops = self.shape_ops(
             s,
             if layer_opacity.is_some() {
@@ -101,6 +104,7 @@ impl Frame<'_> {
             local,
             clips,
             layer_opacity,
+            effect,
             ops,
         })
     }
@@ -112,7 +116,11 @@ impl Frame<'_> {
             out.clip_path(id, rule, m);
         }
         if let Some(opacity) = mask.layer_opacity {
-            out.layer_begin(opacity, BlendMode::Normal);
+            if let Some((effect, sigma, tint)) = mask.effect {
+                out.effect_begin(opacity, BlendMode::Normal, effect, sigma, tint);
+            } else {
+                out.layer_begin(opacity, BlendMode::Normal);
+            }
         }
         Self::emit_shape_ops(mask.ops, out);
         if mask.layer_opacity.is_some() {

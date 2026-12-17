@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Command, ShapeInfo, StrokeInfo } from '../src/core/types';
 import { EffectsSection } from '../src/panels/EffectsSection';
+import { LayerEffect } from '../src/panels/LayerEffect';
 import { LiveEdit } from '../src/core/live';
 import { newDash, newTrim } from '../src/panels/paint';
 
@@ -77,5 +78,53 @@ describe('EffectsSection', () => {
   it('hidden_without_a_stroke', () => {
     setup({ ...INFO, strokes: [] });
     expect(screen.queryByText('Trim path')).toBeNull();
+  });
+});
+
+describe('LayerEffect', () => {
+  afterEach(cleanup);
+
+  it('dispatches effectMode, effectRadius, and effectColor commands', () => {
+    const core = { apply: vi.fn((cmds: Command[]) => cmds.map(() => 0)), begin: vi.fn(), commit: vi.fn(), rollback: vi.fn() };
+    const edit = (run: () => void) => run();
+    const live = new LiveEdit(core);
+    const view = render(<LayerEffect
+      props={{
+        effectMode: { value: 'none', mixed: false, animated: false },
+        effectRadius: { value: 4, mixed: false, animated: false },
+        effectColor: { value: '#FF00DFFF', mixed: false, animated: false },
+      }}
+      ids={[7]}
+      live={live}
+      edit={edit}
+      keying={null}
+    />);
+
+    fireEvent.change(screen.getByLabelText('Layer effect'), { target: { value: 'blur' } });
+    expect(core.apply).toHaveBeenLastCalledWith([{ op: 'set', id: 7, key: 'effectMode', value: 'blur' }]);
+
+    view.rerender(<LayerEffect
+      props={{
+        effectMode: { value: 'glow', mixed: false, animated: false },
+        effectRadius: { value: 6, mixed: false, animated: false },
+        effectColor: { value: '#FF00DFFF', mixed: false, animated: false },
+      }}
+      ids={[7]}
+      live={live}
+      edit={edit}
+      keying={null}
+    />);
+
+    const radius = screen.getByLabelText('Effect radius') as HTMLInputElement;
+    fireEvent.change(radius, { target: { value: '12' } });
+    fireEvent.keyDown(radius, { key: 'Enter' });
+    expect(core.apply).toHaveBeenLastCalledWith([{ op: 'set', id: 7, key: 'effectRadius', value: 12 }]);
+
+    fireEvent.change(screen.getByLabelText('Layer effect'), { target: { value: 'none' } });
+    expect(core.apply).toHaveBeenLastCalledWith([
+      { op: 'unset', id: 7, key: 'effectMode' },
+      { op: 'unset', id: 7, key: 'effectRadius' },
+      { op: 'unset', id: 7, key: 'effectColor' },
+    ]);
   });
 });

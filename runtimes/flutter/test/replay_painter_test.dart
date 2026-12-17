@@ -125,7 +125,13 @@ Future<Uint8List> render(
   VbieImageCache images,
 ) async {
   final recorder = PictureRecorder();
-  replay(Canvas(recorder), list, paths, images);
+  replay(
+    Canvas(recorder, Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble())),
+    list,
+    paths,
+    images,
+    viewport: Size(w.toDouble(), h.toDouble()),
+  );
   final image = await recorder.endRecording().toImage(w, h);
   return (await image.toByteData(format: ImageByteFormat.rawRgba))!.buffer.asUint8List();
 }
@@ -144,6 +150,61 @@ List<Symbol> spy(Uint8List list, [VbieImageCache? images]) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  for (final effect in [1, 2]) {
+    test('effect $effect isolates filtered pixels and applies outer opacity once', () async {
+      final frame = bytes(
+        (b) => b
+          ..rect(1, 12, 12, 8, 8)
+          ..u8(0x13)
+          ..f32(0.5)
+          ..u8(0)
+          ..u8(effect)
+          ..f32(3)
+          ..u32(0xff00ff00)
+          ..fill(1, 0xffff0000)
+          ..u8(0x0d),
+      );
+      final pixels = await render(32, 32, frame, PathCache(), VbieImageCache());
+      List<int> sample(int x) => pixels.sublist((16 * 32 + x) * 4, (16 * 32 + x) * 4 + 4);
+      final center = sample(16);
+      final fringe = sample(10);
+      expect(sample(0), [0, 0, 0, 0]);
+      expect(center[0], greaterThan(70));
+      expect(center[1], 0);
+      expect(center[2], 0);
+      expect(center[3], effect == 2 ? inInclusiveRange(127, 128) : lessThan(127));
+      expect(fringe[effect == 2 ? 1 : 0], greaterThan(8));
+      expect(fringe[effect == 2 ? 0 : 1], 0);
+    });
+
+    test('effect $effect captures outside ancestor clip and composites through it', () async {
+      final frame = bytes(
+        (b) => b
+          ..rect(1, 20, 16, 8, 8)
+          ..rect(2, 0, 0, 20, 40)
+          ..rect(3, 28, 4, 4, 4)
+          ..clip(2, 0, [1, 0, 0, 1, 0, 0])
+          ..u8(0x13)
+          ..f32(1)
+          ..u8(0)
+          ..u8(effect)
+          ..f32(2)
+          ..u32(0xff0000ff)
+          ..fill(1, 0xffff0000)
+          ..u8(0x0d)
+          ..fill(3, 0xffff0000),
+      );
+      final pixels = await render(40, 40, frame, PathCache(), VbieImageCache());
+      List<int> sample(int x, int y) => pixels.sublist((y * 40 + x) * 4, (y * 40 + x) * 4 + 4);
+      final spill = sample(19, 20);
+      expect(spill[effect == 2 ? 2 : 0], greaterThan(50));
+      expect(spill[effect == 2 ? 0 : 2], 0);
+      expect(spill[3], greaterThan(50));
+      expect(sample(20, 20), [0, 0, 0, 0]);
+      expect(sample(30, 6), [0, 0, 0, 0]);
+    });
+  }
 
   test('replays t0500 on a real canvas and paints the rotated rect', () async {
     final px = ByteData.sublistView(

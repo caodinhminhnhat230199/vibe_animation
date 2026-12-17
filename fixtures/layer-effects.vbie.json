@@ -1,0 +1,25 @@
+{
+  "format": "vbie",
+  "version": { "major": 1, "minor": 5 },
+  "minRuntime": { "major": 1, "minor": 5 },
+  "objects": [
+    { "type": "Artboard", "id": 1, "name": "Layer effects", "width": 320, "height": 200 },
+    { "type": "Shape", "id": 2, "parentId": 1, "name": "Background", "x": 160, "y": 100 },
+    { "type": "Rect", "id": 3, "parentId": 2, "width": 320, "height": 200 },
+    { "type": "Fill", "id": 4, "parentId": 2 },
+    { "type": "SolidColor", "id": 5, "parentId": 4, "color": "#FF141B30" },
+    { "type": "Group", "id": 6, "parentId": 1, "name": "Blur", "x": 90, "y": 100, "effectMode": "blur", "effectRadius": 6 },
+    { "type": "Shape", "id": 7, "parentId": 6, "name": "Blur panel" },
+    { "type": "Rect", "id": 8, "parentId": 7, "width": 80, "height": 64 },
+    { "type": "Fill", "id": 9, "parentId": 7 },
+    { "type": "SolidColor", "id": 10, "parentId": 9, "color": "#FFFF856D" },
+    { "type": "Shape", "id": 11, "parentId": 1, "name": "Glow panel", "x": 230, "y": 100, "effectMode": "glow", "effectRadius": 8, "effectColor": "#D000CFFF" },
+    { "type": "Rect", "id": 12, "parentId": 11, "width": 80, "height": 64 },
+    { "type": "Fill", "id": 13, "parentId": 11 },
+    { "type": "SolidColor", "id": 14, "parentId": 13, "color": "#FFBEEBFF" },
+    { "type": "Animation", "id": 15, "name": "Glow pulse", "duration": 1, "loop": "pingPong" },
+    { "type": "KeyedProperty", "id": 16, "parentId": 15, "objectId": 11, "property": "effectRadius" },
+    { "type": "Keyframe", "id": 17, "parentId": 16, "time": 0, "value": 8 },
+    { "type": "Keyframe", "id": 18, "parentId": 16, "time": 1, "value": 16 }
+  ]
+}

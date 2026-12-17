@@ -10,7 +10,7 @@ use tiny_skia::{
 use vbie_draw::{Command, DrawMaskMode, Mat2D, StrokeCap, StrokeJoin, StrokeStyle, Verb};
 
 use crate::image::Image;
-use crate::layer::{Layer, MAX_LAYER_DEPTH};
+use crate::layer::{Effect, Layer, MAX_LAYER_DEPTH};
 use crate::mask;
 use crate::paint;
 
@@ -125,14 +125,18 @@ impl Replay {
                 style,
                 paint,
             } => self.stroke(*path_id, style, paint::shader(paint)),
-            // Deeper than MAX_LAYER_DEPTH open layers: a SAVE (its LAYER_END restores).
-            Command::LayerBegin { .. } if self.layers >= MAX_LAYER_DEPTH => {
-                self.push(EntryKind::Save)
-            }
             Command::LayerBegin { opacity, blend } => {
-                let layer = Layer::begin(&mut self.target, *opacity, *blend);
-                self.layers += 1;
-                self.push(EntryKind::Layer(layer));
+                self.begin_layer(*opacity, *blend, None);
+            }
+            Command::EffectBegin {
+                opacity,
+                blend,
+                effect,
+                sigma,
+                tint,
+            } => {
+                let effect = Effect::new(&self.target, *effect, *sigma, *tint);
+                self.begin_layer(*opacity, *blend, effect);
             }
             Command::DefineImage { id, mime, bytes } => {
                 if let Some(img) = Image::define(self.images.get(id), *mime, bytes) {
@@ -148,6 +152,22 @@ impl Replay {
             Command::MaskBegin(mode) => self.mask_begin(*mode),
             Command::MaskContent => self.mask_content(),
             Command::MaskEnd => self.mask_end(),
+        }
+    }
+
+    fn begin_layer(&mut self, opacity: f32, blend: vbie_draw::BlendMode, effect: Option<Effect>) {
+        if self.layers >= MAX_LAYER_DEPTH {
+            // LAYER_END still restores when no offscreen surface can be opened.
+            self.push(EntryKind::Save);
+            return;
+        }
+        let clear_clip = effect.is_some();
+        let layer = Layer::begin(&mut self.target, opacity, blend, effect);
+        self.layers += 1;
+        self.push(EntryKind::Layer(layer));
+        if clear_clip {
+            // Filter the full source. Restore reapplies the held clip to the filtered result.
+            self.state.clip = None;
         }
     }
 

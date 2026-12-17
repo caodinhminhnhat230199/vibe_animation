@@ -4,8 +4,8 @@
 use std::borrow::Cow;
 
 use vbie_draw::{
-    BlendMode, Encoder, FillRule, GradientStop, Mat2D, Paint, Path, StrokeCap, StrokeJoin,
-    StrokeStyle,
+    BlendMode, DrawEffect, Encoder, FillRule, GradientStop, Mat2D, Paint, Path, StrokeCap,
+    StrokeJoin, StrokeStyle,
 };
 
 mod clip;
@@ -16,7 +16,7 @@ pub(crate) use text::TextCache;
 
 use crate::model::artboard::ArtboardDef;
 use crate::model::paint::{PaintKind, PaintSource, StopDef};
-use crate::model::scene::{NodeKind, ShapeDef, local_matrix, world_transforms};
+use crate::model::scene::{NodeDef, NodeKind, ShapeDef, local_matrix, world_transforms};
 
 /// Current animated values and generated paths of one instance.
 struct Frame<'a> {
@@ -218,6 +218,18 @@ impl Frame<'_> {
         }
     }
 
+    fn effect(&self, node: &NodeDef, ctm: Mat2D) -> Option<(DrawEffect, f32, u32)> {
+        let effect = node.effect.as_ref()?;
+        let [a, b, c, d, ..] = ctm.0.map(f64::from);
+        let scale = a.hypot(b).max(c.hypot(d));
+        let sigma = f64::from(self.floats[effect.radius]) * scale;
+        (sigma > 0.0).then_some((
+            effect.kind,
+            sigma.min(32.0) as f32,
+            self.colors[effect.tint],
+        ))
+    }
+
     /// `factor` is the inherited opacity folded into paint alpha; `ctm` is the
     /// parent's `fit·world` in f32, as the platform composes it.
     fn node(&self, i: usize, factor: f32, ctm: Mat2D, out: &mut Encoder) {
@@ -257,7 +269,9 @@ impl Frame<'_> {
             },
             _ => None,
         };
-        let layer = blend != BlendMode::Normal || (opacity < 1.0 && n.drawables > 1);
+        let effect = self.effect(n, ctm);
+        let layer =
+            effect.is_some() || blend != BlendMode::Normal || (opacity < 1.0 && n.drawables > 1);
         out.save();
         out.transform(local);
         for (id, rule, m) in clips {
@@ -267,7 +281,11 @@ impl Frame<'_> {
             out.clip_path(id, FillRule::NonZero, Mat2D::IDENTITY);
         }
         let factor = if layer {
-            out.layer_begin(factor * opacity, blend);
+            if let Some((effect, sigma, tint)) = effect {
+                out.effect_begin(factor * opacity, blend, effect, sigma, tint);
+            } else {
+                out.layer_begin(factor * opacity, blend);
+            }
             1.0
         } else {
             factor * opacity

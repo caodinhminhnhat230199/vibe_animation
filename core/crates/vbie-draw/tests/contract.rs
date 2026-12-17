@@ -185,6 +185,7 @@ fn contract_covers_everything() {
             }
             Command::MaskContent => 0x11,
             Command::MaskEnd => 0x12,
+            Command::EffectBegin { .. } => 0x13,
         };
         ops.insert(op);
     }

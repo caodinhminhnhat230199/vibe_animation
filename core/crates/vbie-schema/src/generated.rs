@@ -2,7 +2,7 @@
 use crate::{DefaultValue, EnumValue, Kind, PropDef, TypeDef};
 
 pub const FORMAT_MAJOR: u16 = 1;
-pub const FORMAT_MINOR: u16 = 4;
+pub const FORMAT_MINOR: u16 = 5;
 
 pub mod types {
     pub const ARTBOARD: u16 = 1;
@@ -182,6 +182,9 @@ pub mod props {
     pub const DISTANCE_MODE: u16 = 619;
     pub const PATH_OFFSET: u16 = 620;
     pub const ORIENT: u16 = 621;
+    pub const EFFECT_MODE: u16 = 900;
+    pub const EFFECT_RADIUS: u16 = 901;
+    pub const EFFECT_COLOR: u16 = 902;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -213,6 +216,24 @@ impl FillRule {
         match v {
             0 => Some(Self::Nonzero),
             1 => Some(Self::Evenodd),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EffectMode {
+    None = 0,
+    Blur = 1,
+    Glow = 2,
+}
+
+impl EffectMode {
+    pub const fn from_u32(v: u32) -> Option<Self> {
+        match v {
+            0 => Some(Self::None),
+            1 => Some(Self::Blur),
+            2 => Some(Self::Glow),
             _ => None,
         }
     }
@@ -2910,10 +2931,64 @@ pub static PROPS: &[PropDef] = &[
         since: (1, 4),
         skippable: false,
     },
+    PropDef {
+        key: 900,
+        name: "effectMode",
+        kind: Kind::Enum,
+        owners: &[2, 4, 100, 501, 600],
+        required: false,
+        default: DefaultValue::Enum(0),
+        enum_values: &[
+            EnumValue {
+                name: "none",
+                value: 0,
+                since: (1, 5),
+            },
+            EnumValue {
+                name: "blur",
+                value: 1,
+                since: (1, 5),
+            },
+            EnumValue {
+                name: "glow",
+                value: 2,
+                since: (1, 5),
+            },
+        ],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 5),
+        skippable: false,
+    },
+    PropDef {
+        key: 901,
+        name: "effectRadius",
+        kind: Kind::Float,
+        owners: &[2, 4, 100, 501, 600],
+        required: false,
+        default: DefaultValue::Float(4.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 5),
+        skippable: false,
+    },
+    PropDef {
+        key: 902,
+        name: "effectColor",
+        kind: Kind::Color,
+        owners: &[2, 4, 100, 501, 600],
+        required: false,
+        default: DefaultValue::Color(0xFF00DFFF),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 5),
+        skippable: false,
+    },
 ];
 
-pub static RESERVED: &[(u16, u16, &str)] = &[
-    (700, 799, "layout"),
-    (800, 899, "data"),
-    (900, 999, "effects"),
-];
+pub static RESERVED: &[(u16, u16, &str)] = &[(700, 799, "layout"), (800, 899, "data")];

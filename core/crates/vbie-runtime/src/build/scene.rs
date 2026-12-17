@@ -2,15 +2,15 @@
 
 use std::collections::HashMap;
 
-use vbie_draw::{BlendMode, FillRule, StrokeCap, StrokeJoin};
+use vbie_draw::{BlendMode, DrawEffect, FillRule, StrokeCap, StrokeJoin};
 use vbie_format::{Object, Value};
-use vbie_schema::{MaskMode, TrimMode, props, types};
+use vbie_schema::{EffectMode, MaskMode, TrimMode, props, types};
 
 use super::skin::{PendingSkin, RawSkin};
 use super::slots::Slots;
 use crate::model::paint::{PaintDef, PaintKind, PaintSource, StopDef};
 use crate::model::path::{DashDef, GeomDef, PathDef, PathSource, TrimDef, VertexDef};
-use crate::model::scene::{ClipDef, NodeDef, NodeKind, ShapeDef, TransformSlots};
+use crate::model::scene::{ClipDef, EffectSlots, NodeDef, NodeKind, ShapeDef, TransformSlots};
 
 /// Nodes nested deeper are dropped, so building and drawing never recurse
 /// unboundedly on a hostile file.
@@ -83,6 +83,16 @@ impl<'a> SceneBuilder<'a> {
             origin_y: s.float(o, props::ORIGIN_Y),
             opacity: s.float(o, props::OPACITY),
         };
+        let effect = match EffectMode::from_u32(o.uint(props::EFFECT_MODE)) {
+            Some(EffectMode::Blur) => Some(DrawEffect::Blur),
+            Some(EffectMode::Glow) => Some(DrawEffect::Glow),
+            _ => None,
+        }
+        .map(|kind| EffectSlots {
+            kind,
+            radius: s.float(o, props::EFFECT_RADIUS),
+            tint: s.color(o, props::EFFECT_COLOR),
+        });
         let (kind, children, drawables) = if let Some(image_id) = image_id {
             let kind = NodeKind::Image {
                 image_id,
@@ -118,6 +128,7 @@ impl<'a> SceneBuilder<'a> {
             id: o.id(),
             parent: None,
             transform,
+            effect,
             children,
             drawables,
             kind,

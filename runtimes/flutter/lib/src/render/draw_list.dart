@@ -59,6 +59,7 @@ abstract interface class DrawListSink {
   /// [singleDraw]: the next command is one FILL_SOLID, FILL_LINEAR, FILL_RADIAL, STROKE or IMAGE
   /// and the one after it is LAYER_END (ADR-0004 layer collapse).
   void layerBegin(double opacity, int blend, bool singleDraw);
+  void effectBegin(double opacity, int blend, int effect, double sigma, int tint);
   void layerEnd();
 
   /// [bytes] is a view into the input: copy to keep.
@@ -216,6 +217,13 @@ void walkDrawList(Uint8List bytes, DrawListSink sink) {
         sink.maskContent();
       case 0x12:
         sink.maskEnd();
+      case 0x13:
+        final opacity = f32();
+        final blend = enumU8('blend', 12);
+        final at = p;
+        final effect = u8();
+        if (effect != 1 && effect != 2) throw err('unknown effect $effect at offset $at');
+        sink.effectBegin(opacity, blend, effect, f32(), u32());
       default:
         throw err('unknown opcode 0x${opcode.toRadixString(16).padLeft(2, '0')} at offset $start');
     }

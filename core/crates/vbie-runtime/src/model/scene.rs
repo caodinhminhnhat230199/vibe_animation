@@ -1,4 +1,4 @@
-use vbie_draw::{BlendMode, FillRule, Mat2D};
+use vbie_draw::{BlendMode, DrawEffect, FillRule, Mat2D};
 use vbie_schema::{MaskMode, TextAlign, TextWrap};
 
 use super::artboard::ArtboardDef;
@@ -16,12 +16,19 @@ pub(crate) struct TransformSlots {
     pub opacity: usize,
 }
 
+pub(crate) struct EffectSlots {
+    pub kind: DrawEffect,
+    pub radius: usize,
+    pub tint: usize,
+}
+
 pub(crate) struct NodeDef {
     /// Object id.
     pub id: u32,
     /// Parent node index in `ArtboardDef::nodes`, `None` for artboard roots.
     pub parent: Option<usize>,
     pub transform: TransformSlots,
+    pub effect: Option<EffectSlots>,
     /// Child node indices, file order.
     pub children: Vec<usize>,
     /// Fills/Strokes on Shapes with geometry in this subtree (Call 10).

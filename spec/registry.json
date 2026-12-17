@@ -1,5 +1,5 @@
 {
-  "format": { "major": 1, "minor": 4 },
+  "format": { "major": 1, "minor": 5 },
   "groups": [
     { "name": "core", "range": [1, 99] },
     { "name": "shapes", "range": [100, 199] },
@@ -7,16 +7,17 @@
     { "name": "animation", "range": [300, 399] },
     { "name": "interaction", "range": [400, 499], "skippable": true, "since": "1.1" },
     { "name": "text", "range": [500, 599], "since": "1.2" },
-    { "name": "rig", "range": [600, 699], "since": "1.3" }
+    { "name": "rig", "range": [600, 699], "since": "1.3" },
+    { "name": "effects", "range": [900, 999], "since": "1.5" }
   ],
   "reserved": [
     { "range": [700, 799], "for": "layout" },
-    { "range": [800, 899], "for": "data" },
-    { "range": [900, 999], "for": "effects" }
+    { "range": [800, 899], "for": "data" }
   ],
   "enums": [
     { "name": "LoopMode", "values": [ { "name": "oneShot", "value": 0 }, { "name": "loop", "value": 1 }, { "name": "pingPong", "value": 2 } ] },
     { "name": "FillRule", "values": [ { "name": "nonzero", "value": 0 }, { "name": "evenodd", "value": 1 } ] },
+    { "name": "EffectMode", "values": [ { "name": "none", "value": 0, "since": "1.5" }, { "name": "blur", "value": 1, "since": "1.5" }, { "name": "glow", "value": 2, "since": "1.5" } ] },
     { "name": "ImageMime", "values": [ { "name": "png", "value": 0 }, { "name": "jpeg", "value": 1 } ] },
     { "name": "VertexKind", "values": [ { "name": "straight", "value": 0 }, { "name": "cubic", "value": 1 } ] },
     { "name": "TrimMode", "values": [ { "name": "sequential", "value": 0 }, { "name": "synchronized", "value": 1 } ] },
@@ -210,6 +211,9 @@
     { "key": 618, "name": "distance", "kind": "float", "owners": ["DistanceConstraint"], "default": 50, "since": "1.4" },
     { "key": 619, "name": "distanceMode", "kind": "enum", "enum": "DistanceMode", "owners": ["DistanceConstraint"], "default": "limit", "since": "1.4" },
     { "key": 620, "name": "pathOffset", "kind": "float", "owners": ["FollowPathConstraint"], "default": 0, "since": "1.4" },
-    { "key": 621, "name": "orient", "kind": "bool", "owners": ["FollowPathConstraint"], "default": true, "since": "1.4" }
+    { "key": 621, "name": "orient", "kind": "bool", "owners": ["FollowPathConstraint"], "default": true, "since": "1.4" },
+    { "key": 900, "name": "effectMode", "kind": "enum", "enum": "EffectMode", "owners": ["Group", "Bone", "Shape", "Image", "Text"], "default": "none", "since": "1.5" },
+    { "key": 901, "name": "effectRadius", "kind": "float", "owners": ["Group", "Bone", "Shape", "Image", "Text"], "default": 4, "since": "1.5" },
+    { "key": 902, "name": "effectColor", "kind": "color", "owners": ["Group", "Bone", "Shape", "Image", "Text"], "default": "#FF00DFFF", "since": "1.5" }
   ]
 }

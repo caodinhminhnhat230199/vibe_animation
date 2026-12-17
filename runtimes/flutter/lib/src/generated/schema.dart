@@ -2,7 +2,7 @@
 
 abstract final class FormatVersion {
   static const major = 1;
-  static const minor = 4;
+  static const minor = 5;
 }
 
 abstract final class TypeKey {
@@ -251,6 +251,9 @@ abstract final class PropertyKey {
   static const distanceMode = 619;
   static const pathOffset = 620;
   static const orient = 621;
+  static const effectMode = 900;
+  static const effectRadius = 901;
+  static const effectColor = 902;
 }
 
 abstract final class PropertyKeySince {
@@ -363,6 +366,9 @@ abstract final class PropertyKeySince {
   static const distanceMode = '1.4';
   static const pathOffset = '1.4';
   static const orient = '1.4';
+  static const effectMode = '1.5';
+  static const effectRadius = '1.5';
+  static const effectColor = '1.5';
 }
 
 abstract final class LoopMode {
@@ -385,6 +391,18 @@ abstract final class FillRule {
 abstract final class FillRuleSince {
   static const nonzero = '1.0';
   static const evenodd = '1.0';
+}
+
+abstract final class EffectMode {
+  static const none = 0;
+  static const blur = 1;
+  static const glow = 2;
+}
+
+abstract final class EffectModeSince {
+  static const none = '1.5';
+  static const blur = '1.5';
+  static const glow = '1.5';
 }
 
 abstract final class ImageMime {

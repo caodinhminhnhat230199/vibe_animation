@@ -18,6 +18,25 @@ pub(crate) const OP_IMAGE: u8 = 0x0F;
 pub(crate) const OP_MASK_BEGIN: u8 = 0x10;
 pub(crate) const OP_MASK_CONTENT: u8 = 0x11;
 pub(crate) const OP_MASK_END: u8 = 0x12;
+pub(crate) const OP_EFFECT_BEGIN: u8 = 0x13;
+
+/// Isolated layer effect byte encoded in `OP_EFFECT_BEGIN` (draw list v1.2).
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DrawEffect {
+    Blur = 1,
+    Glow = 2,
+}
+
+impl DrawEffect {
+    pub fn from_u8(v: u8) -> Option<Self> {
+        match v {
+            1 => Some(Self::Blur),
+            2 => Some(Self::Glow),
+            _ => None,
+        }
+    }
+}
 
 /// Mask mode byte encoded in `OP_MASK_BEGIN` (draw list v1.1).
 #[repr(u8)]
@@ -158,6 +177,21 @@ impl Encoder {
         self.buf.push(OP_LAYER_BEGIN);
         self.f32(opacity);
         self.buf.push(blend as u8);
+    }
+
+    pub fn effect_begin(
+        &mut self,
+        opacity: f32,
+        blend: BlendMode,
+        effect: DrawEffect,
+        sigma: f32,
+        tint: u32,
+    ) {
+        self.buf.push(OP_EFFECT_BEGIN);
+        self.f32(opacity);
+        self.buf.extend_from_slice(&[blend as u8, effect as u8]);
+        self.f32(sigma);
+        self.u32(tint);
     }
 
     pub fn layer_end(&mut self) {

@@ -356,3 +356,26 @@ fn point_budget_is_reapplied_per_pose() {
     assert!(freed2.is_empty());
     assert_eq!(set2.len(), 602); // n UPDATEs back to sharp, the freed ones DEFINEd again
 }
+
+#[test]
+fn animated_layer_effect_scales_to_viewport_and_clamps_sigma() {
+    let objects = format!(
+        r##"{BOARD},
+        {{"type":"Group","id":2,"parentId":1,"scaleX":2,"effectMode":"glow","effectRadius":4,"effectColor":"#8000FFCC"}},
+        {{"type":"Shape","id":3,"parentId":2}},
+        {{"type":"Rect","id":4,"parentId":3,"width":12,"height":12}},
+        {{"type":"Fill","id":5,"parentId":3}},
+        {{"type":"SolidColor","id":6,"parentId":5,"color":"#FFFFFFFF"}}{}"##,
+        keyed(2, "effectRadius", &[(0.0, 4.0), (1.0, 100.0)])
+    );
+    let json = doc(&objects).replace("\"minor\":0", "\"minor\":5");
+    let f = frames(&json, &[0.0, 1.0]);
+    assert_eq!(
+        lines(&f[0], "EFFECT_BEGIN"),
+        ["EFFECT_BEGIN 1.000 normal glow 8.000 #8000FFCC"]
+    );
+    assert_eq!(
+        lines(&f[1], "EFFECT_BEGIN"),
+        ["EFFECT_BEGIN 1.000 normal glow 32.000 #8000FFCC"]
+    );
+}

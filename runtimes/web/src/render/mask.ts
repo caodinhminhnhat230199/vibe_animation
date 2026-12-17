@@ -1,4 +1,5 @@
 import type { Ctx2D } from './replay';
+import type { LayerEffect } from './effects';
 
 export type EntryKind = 'save' | 'layer' | 'maskPhase' | 'maskContent' | 'cappedMaskBegin' | 'cappedMaskContent';
 
@@ -9,6 +10,7 @@ export interface Entry {
   parent?: Ctx2D;
   opacity?: number;
   blend?: GlobalCompositeOperation;
+  effect?: LayerEffect;
   maskCtx?: Ctx2D;
   contentCtx?: Ctx2D;
   luminance?: boolean;

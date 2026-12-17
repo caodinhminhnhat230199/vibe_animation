@@ -4,6 +4,10 @@
 use tiny_skia::{Color, FilterQuality, Mask, Pixmap, PixmapPaint, Transform};
 use vbie_draw::BlendMode;
 
+#[path = "layer_effect.rs"]
+mod effect;
+pub(crate) use effect::Effect;
+
 use crate::paint::unit;
 
 /// Open layers beyond this make LAYER_BEGIN act as SAVE (bounds offscreen memory).
@@ -12,16 +16,23 @@ pub(crate) const MAX_LAYER_DEPTH: usize = 32;
 pub(crate) struct Layer {
     parent: Pixmap,
     paint: PixmapPaint,
+    effect: Option<Effect>,
 }
 
 impl Layer {
     /// Swaps a transparent pixmap of the same size in as `target`.
-    pub(crate) fn begin(target: &mut Pixmap, opacity: f32, blend: BlendMode) -> Layer {
+    pub(crate) fn begin(
+        target: &mut Pixmap,
+        opacity: f32,
+        blend: BlendMode,
+        effect: Option<Effect>,
+    ) -> Layer {
         // Clone + clear: infallible, unlike `Pixmap::new`.
         let mut layer = target.clone();
         layer.fill(Color::TRANSPARENT);
         Layer {
             parent: std::mem::replace(target, layer),
+            effect,
             paint: PixmapPaint {
                 opacity: unit(opacity),
                 blend_mode: blend_mode(blend),
@@ -33,7 +44,10 @@ impl Layer {
     /// Puts the parent back as `target` and composites the layer onto it
     /// through `clip` (the clip at LAYER_BEGIN).
     pub(crate) fn end(self, target: &mut Pixmap, clip: Option<&Mask>) {
-        let layer = std::mem::replace(target, self.parent);
+        let mut layer = std::mem::replace(target, self.parent);
+        if let Some(effect) = self.effect {
+            effect.apply(&mut layer);
+        }
         target.draw_pixmap(
             0,
             0,

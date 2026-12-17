@@ -231,3 +231,48 @@ fn oversized_images_are_skipped() {
         assert_eq!(!blank(&p), drawn, "{w}x{h}");
     }
 }
+
+#[test]
+fn effect_layer_filters_content_and_glow_preserves_the_source() {
+    for effect in [vbie_draw::DrawEffect::Blur, vbie_draw::DrawEffect::Glow] {
+        let mut e = Encoder::new();
+        e.define_path(1, &rect_at(20.0, 20.0, 8.0, 8.0));
+        e.effect_begin(0.5, BlendMode::Normal, effect, 2.0, 0xff0000ff);
+        e.fill_solid(1, RED, FillRule::NonZero);
+        e.layer_end();
+        let image = draw(&e, 40, 40);
+        assert_eq!(px(&image, 10, 20), [0, 0, 0, 0]);
+        if effect == vbie_draw::DrawEffect::Blur {
+            assert_eq!(px(&image, 15, 20), [50, 0, 0, 50]);
+            assert_eq!(px(&image, 20, 20), [122, 0, 0, 122]);
+        } else {
+            assert_eq!(px(&image, 15, 20), [0, 0, 50, 50]);
+            assert_eq!(px(&image, 20, 20), [128, 0, 0, 128]);
+        }
+    }
+}
+
+#[test]
+fn effects_capture_outside_ancestor_clip_then_composite_through_it() {
+    use vbie_draw::DrawEffect;
+    for (effect, spill) in [
+        (DrawEffect::Blur, [100, 0, 0, 100]),
+        (DrawEffect::Glow, [0, 0, 100, 100]),
+    ] {
+        let mut e = Encoder::new();
+        e.define_path(1, &rect_at(24.0, 20.0, 8.0, 8.0));
+        e.define_path(2, &rect_at(10.0, 20.0, 20.0, 40.0));
+        e.define_path(3, &rect_at(30.0, 6.0, 4.0, 4.0));
+        e.clip_path(2, FillRule::NonZero, Mat2D::IDENTITY);
+        e.effect_begin(1.0, BlendMode::Normal, effect, 2.0, 0xff0000ff);
+        // The opaque source touches the outside edge of the inherited clip.
+        e.fill_solid(1, RED, FillRule::NonZero);
+        e.layer_end();
+        // The inherited clip also applies to subsequent commands.
+        e.fill_solid(3, RED, FillRule::NonZero);
+        let image = draw(&e, 40, 40);
+        assert_eq!(px(&image, 19, 20), spill, "{effect:?}");
+        assert_eq!(px(&image, 20, 20), [0; 4], "{effect:?}");
+        assert_eq!(px(&image, 30, 6), [0; 4], "{effect:?}");
+    }
+}
