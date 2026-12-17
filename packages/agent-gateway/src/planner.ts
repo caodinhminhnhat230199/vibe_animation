@@ -18,7 +18,7 @@ function intent(prompt: string): { shape: Shape; motion?: Motion } | null {
       : /\bpuls/i.test(prompt) ? 'pulse'
         : /\bslid/i.test(prompt) ? 'slide'
           : /\bfad/i.test(prompt) ? 'fade' : undefined;
-  const shape: Shape | undefined = /\b(star|sparkle)/i.test(prompt) ? 'star'
+  const shape: Shape | undefined = /\b(stars?|sparkles?)\b/i.test(prompt) ? 'star'
     : /\b(ball|circle|ellipse|spinner)/i.test(prompt) ? 'ellipse'
       : /\bpolygon/i.test(prompt) ? 'polygon'
         : /\b(box|rectangle|rect|card|button)/i.test(prompt) ? 'rect' : undefined;
@@ -57,7 +57,7 @@ function keys(motion: Motion, shapeId: number, scale: number): Array<{ id: numbe
     spin: [['rotation', 0, 0], ['rotation', 1, 6.28318]],
     pulse: [['scaleX', 0, 1], ['scaleX', 0.5, 1.3], ['scaleX', 1, 1],
       ['scaleY', 0, 1], ['scaleY', 0.5, 1.3], ['scaleY', 1, 1]],
-    slide: [['x', 0, 20], ['x', 1, 180]],
+    slide: [['x', 0, -60], ['x', 1, 180]],
     fade: [['opacity', 0, 0], ['opacity', 1, 1]],
   };
   return samples[motion].map(([key, time, value]) => ({ id: shapeId, key, time,

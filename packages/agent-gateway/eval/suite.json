@@ -1,0 +1,18 @@
+[
+  {"id":"bounce","prompt":"Animate a bouncing ball that lands back where it started","check":"bounce","geometry":"Ellipse"},
+  {"id":"spin","prompt":"Make a star spin one full turn","check":"spin","geometry":"Star"},
+  {"id":"pulse","prompt":"Create a pulsing circle that grows and shrinks evenly","check":"pulse","geometry":"Ellipse"},
+  {"id":"slide","prompt":"Slide a card in from the left with smooth easing","check":"slide","geometry":"Rect"},
+  {"id":"fade","prompt":"Fade a rectangle from invisible to fully visible","check":"fade","geometry":"Rect"},
+  {"id":"rectangle-icon","prompt":"Draw a rectangle icon","check":"shape","geometry":"Rect"},
+  {"id":"ellipse-icon","prompt":"Draw a circle icon","check":"shape","geometry":"Ellipse"},
+  {"id":"polygon-icon","prompt":"Create a triangular polygon icon","check":"shape","geometry":"Polygon"},
+  {"id":"star-icon","prompt":"Create a star icon","check":"shape","geometry":"Star"},
+  {"id":"text","prompt":"Create a Vietnamese text banner “Chào buổi sáng”","check":"text","label":"Chào buổi sáng"},
+  {"id":"button","prompt":"Create an interactive button that changes on press and returns on release","check":"button"},
+  {"id":"ik","prompt":"Animate a two-bone IK pendulum swing","check":"ik"},
+  {"id":"pendulum","prompt":"Make a pendulum loop","check":"pendulum"},
+  {"id":"loading-success","prompt":"Animate a loading circle that turns into a success checkmark","check":"loading"},
+  {"id":"rename","prompt":"Rename the selected layer to “Loading icon”","check":"rename","label":"Loading icon"},
+  {"id":"missing-selection","prompt":"Rename the selected layer to “Loading icon”","check":"no-selection"}
+]

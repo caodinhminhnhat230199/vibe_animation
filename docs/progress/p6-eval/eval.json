@@ -1,0 +1,188 @@
+{
+  "provider": "mock",
+  "drafts": {
+    "passed": 15,
+    "total": 15,
+    "rate": 1
+  },
+  "negative": {
+    "passed": 1,
+    "total": 1
+  },
+  "invalidDocuments": 0,
+  "cases": [
+    {
+      "id": "bounce",
+      "prompt": "Animate a bouncing ball that lands back where it started",
+      "valid": true,
+      "steps": 8,
+      "passed": true,
+      "phase": "passed",
+      "drawCalls": 1,
+      "drawListBytes": 187,
+      "warnings": 0
+    },
+    {
+      "id": "spin",
+      "prompt": "Make a star spin one full turn",
+      "valid": true,
+      "steps": 8,
+      "passed": true,
+      "phase": "passed",
+      "drawCalls": 1,
+      "drawListBytes": 168,
+      "warnings": 0
+    },
+    {
+      "id": "pulse",
+      "prompt": "Create a pulsing circle that grows and shrinks evenly",
+      "valid": true,
+      "steps": 8,
+      "passed": true,
+      "phase": "passed",
+      "drawCalls": 1,
+      "drawListBytes": 187,
+      "warnings": 0
+    },
+    {
+      "id": "slide",
+      "prompt": "Slide a card in from the left with smooth easing",
+      "valid": true,
+      "steps": 8,
+      "passed": true,
+      "phase": "passed",
+      "drawCalls": 1,
+      "drawListBytes": 114,
+      "warnings": 0
+    },
+    {
+      "id": "fade",
+      "prompt": "Fade a rectangle from invisible to fully visible",
+      "valid": true,
+      "steps": 8,
+      "passed": true,
+      "phase": "passed",
+      "drawCalls": 1,
+      "drawListBytes": 114,
+      "warnings": 0
+    },
+    {
+      "id": "rectangle-icon",
+      "prompt": "Draw a rectangle icon",
+      "valid": true,
+      "steps": 3,
+      "passed": true,
+      "phase": "passed",
+      "drawCalls": 1,
+      "drawListBytes": 114,
+      "warnings": 0
+    },
+    {
+      "id": "ellipse-icon",
+      "prompt": "Draw a circle icon",
+      "valid": true,
+      "steps": 3,
+      "passed": true,
+      "phase": "passed",
+      "drawCalls": 1,
+      "drawListBytes": 187,
+      "warnings": 0
+    },
+    {
+      "id": "polygon-icon",
+      "prompt": "Create a triangular polygon icon",
+      "valid": true,
+      "steps": 3,
+      "passed": true,
+      "phase": "passed",
+      "drawCalls": 1,
+      "drawListBytes": 105,
+      "warnings": 0
+    },
+    {
+      "id": "star-icon",
+      "prompt": "Create a star icon",
+      "valid": true,
+      "steps": 3,
+      "passed": true,
+      "phase": "passed",
+      "drawCalls": 1,
+      "drawListBytes": 168,
+      "warnings": 0
+    },
+    {
+      "id": "text",
+      "prompt": "Create a Vietnamese text banner “Chào buổi sáng”",
+      "valid": true,
+      "steps": 7,
+      "passed": true,
+      "phase": "passed",
+      "drawCalls": 1,
+      "drawListBytes": 5706,
+      "warnings": 0
+    },
+    {
+      "id": "button",
+      "prompt": "Create an interactive button that changes on press and returns on release",
+      "valid": true,
+      "steps": 10,
+      "passed": true,
+      "phase": "passed",
+      "drawCalls": 1,
+      "drawListBytes": 114,
+      "warnings": 0
+    },
+    {
+      "id": "ik",
+      "prompt": "Animate a two-bone IK pendulum swing",
+      "valid": true,
+      "steps": 9,
+      "passed": true,
+      "phase": "passed",
+      "drawCalls": 3,
+      "drawListBytes": 415,
+      "warnings": 0
+    },
+    {
+      "id": "pendulum",
+      "prompt": "Make a pendulum loop",
+      "valid": true,
+      "steps": 8,
+      "passed": true,
+      "phase": "passed",
+      "drawCalls": 2,
+      "drawListBytes": 301,
+      "warnings": 0
+    },
+    {
+      "id": "loading-success",
+      "prompt": "Animate a loading circle that turns into a success checkmark",
+      "valid": true,
+      "steps": 6,
+      "passed": true,
+      "phase": "passed",
+      "drawCalls": 1,
+      "drawListBytes": 227,
+      "warnings": 0
+    },
+    {
+      "id": "rename",
+      "prompt": "Rename the selected layer to “Loading icon”",
+      "valid": true,
+      "steps": 3,
+      "passed": true,
+      "phase": "passed",
+      "drawCalls": 2,
+      "drawListBytes": 274,
+      "warnings": 0
+    },
+    {
+      "id": "missing-selection",
+      "prompt": "Rename the selected layer to “Loading icon”",
+      "valid": true,
+      "steps": 1,
+      "passed": true,
+      "phase": "passed"
+    }
+  ]
+}

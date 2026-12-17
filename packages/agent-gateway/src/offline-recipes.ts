@@ -170,6 +170,26 @@ function* pendulum(ik: boolean): Recipe {
   yield* verify(id(animation));
 }
 
+function* loadingSuccess(): Recipe {
+  const { parentId, scale } = artboard(yield* summary());
+  const [circle, checkmark, animation] = created(yield apply(
+    { op: 'addShape', parentId, kind: 'ellipse', rect: [84, 84, 152, 152].map((value) => value * scale) },
+    { op: 'addPath', parentId, closed: false,
+      vertices: [{ x: 104, y: 162 }, { x: 144, y: 202 }, { x: 218, y: 116 }]
+        .map(({ x, y }) => ({ x: x * scale, y: y * scale })) },
+    { op: 'addAnimation', name: 'Loading to Success', duration: 1, loop: 'oneShot' },
+  ), 3);
+  const keyframes = [
+    { id: circle, time: 0, value: 1 },
+    { id: circle, time: 1, value: 0 },
+    { id: checkmark, time: 0, value: 0 },
+    { id: checkmark, time: 0.25, value: 0 },
+    { id: checkmark, time: 1, value: 1 },
+  ].map((point) => ({ ...point, key: 'opacity' }));
+  created(yield { name: 'add_keyframes', args: { animationId: animation, keyframes } }, keyframes.length);
+  yield* verify(id(animation));
+}
+
 function* rename(name: string): Recipe {
   const ids = list(fields(json(yield { name: 'get_selection', args: {} })).ids);
   if (ids.length !== 1) throw new Error('mockSelectOneLayer');
@@ -193,6 +213,7 @@ export function offlineRecipe(prompt: string): Recipe | undefined {
   if (/\b(button|state machine)\b/i.test(request) && /\b(state machine|interactive|click|press)\b/i.test(request)) {
     return button();
   }
+  if (/\bloading\b/i.test(request) && /\b(success|checkmark)\b/i.test(request)) return loadingSuccess();
   if (/\b(ik|inverse kinematics|pendulum)\b/i.test(request)) {
     return pendulum(/\b(ik|inverse kinematics)\b/i.test(request));
   }

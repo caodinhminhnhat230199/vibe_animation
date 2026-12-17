@@ -7,11 +7,11 @@ import { CORE_TOOL_DEFINITIONS } from './core-tools.generated.js';
 const MAX_RUN_BODY = 64 * 1024;
 // Agent render proposals are capped at 1M pixels: RGBA PNG + base64 fits under 8 MiB.
 const MAX_IMAGE_PIXELS = 1024 * 1024;
-const MAX_RESULT_BODY = 8 * 1024 * 1024;
-const MAX_RUN_RESULT_BYTES = 32 * 1024 * 1024;
+export const MAX_RESULT_BODY = 8 * 1024 * 1024;
+export const MAX_RUN_RESULT_BYTES = 32 * 1024 * 1024;
 const MAX_RUNS = 8;
 const MAX_ADMISSIONS_PER_MINUTE = 60;
-const MAX_STEPS = 12;
+export const MAX_STEPS = 12;
 const RESULT_TIMEOUT_MS = 30_000;
 const PLANNER_TIMEOUT_MS = 10_000;
 const TOOLS = new Set<string>(CORE_TOOL_DEFINITIONS.map((tool) => tool.name));
@@ -100,7 +100,7 @@ function resultEvent(value: unknown): unknown {
   return value;
 }
 
-function imageAllowed(name: string, args: Record<string, unknown>): boolean {
+export function imageAllowed(name: string, args: Record<string, unknown>): boolean {
   if (name !== 'render_frame' && name !== 'render_strip') return true;
   const { width, height } = args;
   const count = name === 'render_strip' ? args.count : 1;

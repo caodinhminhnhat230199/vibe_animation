@@ -30,6 +30,7 @@ Use `provider: "mock"` for local runs without a key. Example prompts:
 - `Create a Vietnamese text banner "Chào buổi sáng"`
 - `Create a button with a state machine`
 - `Animate an IK pendulum swing` or `Make a pendulum loop`
+- `Animate a loading circle that turns into a success checkmark`
 - `Rename the selected layer to "Loading icon"` with one layer selected
 
 The offline planner matches supported phrases to fixed recipes. Text uses the repository's bundled Roboto font. The button recipe creates Idle and Pressed states that respond to a pointer. The rig recipes build visible bone hierarchies and animate them. The planner checks tool results before reporting completion.
@@ -49,3 +50,28 @@ Live calls require `VBIE_AI_LIVE_ENABLED=1`, a matching set of tool definitions 
 | `gemini` | `GEMINI_API_KEY` | `VBIE_GEMINI_MODEL` |
 
 Live providers receive the prompt and bounded tool result summaries. Image summaries contain only the length of the base64 string. Local gateway logs record run ID, provider, outcome, step count, and duration. The default gateway permits 60 run attempts per minute, eight active runs, and eight concurrent result uploads per process. Each pending tool call accepts one upload at a time.
+## First-draft evaluation
+
+From the repository root, build the editor WASM and run the fixed offline benchmark:
+
+```sh
+scripts/build-editor-wasm.sh
+pnpm --filter @vbie/agent-gateway eval
+```
+
+The command prints the output directory for `eval.json` and `eval.md`. Set
+`VBIE_EVAL_OUTPUT` to an absolute path to choose the directory. The benchmark
+scores the planner's first attempt at each prompt with independent Rust WASM
+validation, document queries, sampled renders and draw-list metrics. The
+missing-selection case has its own score. See the [offline baseline](../../docs/progress/p6-eval/eval.md).
+
+To run an external provider, set the matching key and model from the table above
+and opt in on the evaluation command:
+
+```sh
+VBIE_AI_LIVE_ENABLED=1 VBIE_EVAL_PROVIDER=openai VBIE_EVAL_OUTPUT=/tmp/vbie-live-eval \
+  pnpm --filter @vbie/agent-gateway eval
+```
+
+The offline target applies to the bundled recipes. A live run writes the scores
+for the selected provider and model.

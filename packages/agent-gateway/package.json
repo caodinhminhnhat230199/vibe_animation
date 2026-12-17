@@ -7,7 +7,8 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "test": "vitest run",
-    "lint": "eslint src test"
+    "eval": "VBIE_EVAL_EXPORT=1 vitest run test/eval.test.ts",
+    "lint": "eslint src test eval"
   },
   "devDependencies": {
     "@types/node": "24.19.4",
