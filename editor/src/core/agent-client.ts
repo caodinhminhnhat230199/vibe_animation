@@ -6,6 +6,7 @@ const UPLOAD_BYTES = 8 * 1024 * 1024;
 const RUN_UPLOAD_BYTES = 32 * 1024 * 1024;
 const LINE_CHARS = 9 * 1024 * 1024;
 const STEPS = 12;
+const DEEPSEEK_STEPS = 24;
 const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/;
 
 export interface DeepSeekRequest {
@@ -89,6 +90,12 @@ const ERROR_TEXT: Record<string, string> = {
   providerHttp401: 'DeepSeek rejected the API key. Check the key in AI Agent.',
   providerHttp402: 'DeepSeek reports insufficient account balance.',
   providerHttp429: 'DeepSeek is rate-limiting requests. Try again shortly.',
+  toolDenied: 'The agent proposed a disallowed edit.',
+  providerTimeout: 'Could not reach DeepSeek. Try again shortly.',
+  providerUnavailable: 'Could not reach DeepSeek. Try again shortly.',
+  providerIncomplete: 'DeepSeek stopped before finishing the response. Try again.',
+  providerContextTooLarge: 'The draft context grew too large for DeepSeek. Try a simpler prompt.',
+  stepLimit: 'The agent reached its edit limit. Try narrowing the requested animation.',
   plannerTimeout: 'The planner took too long. Try again.',
 };
 
@@ -96,7 +103,7 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
   const gateway = new URL(url);
   if (deepseek && (gateway.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(gateway.hostname)
     || gateway.username || gateway.password)) throw new Error('DeepSeek requires a local AI gateway.');
-  const signal = AbortSignal.any([cancel, AbortSignal.timeout(deepseek ? 240_000 : 120_000)]);
+  const signal = AbortSignal.any([cancel, AbortSignal.timeout(deepseek ? 300_000 : 120_000)]);
   const post = (path: string, body: string) => fetcher(new URL(path, url).href, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal, redirect: 'error',
   });
@@ -143,7 +150,7 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
       pending = null;
       continue;
     }
-    if (event.type !== 'tool_call' || pending !== null || seen.size === STEPS
+    if (event.type !== 'tool_call' || pending !== null || seen.size === (deepseek ? DEEPSEEK_STEPS : STEPS)
       || typeof event.callId !== 'string' || !UUID.test(event.callId) || seen.has(event.callId)
       || typeof event.name !== 'string' || !tools.includes(event.name) || !record(event.args)) invalid();
     checkRender(event.name, event.args);

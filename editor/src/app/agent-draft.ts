@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { runAgent, type DeepSeekRequest } from '../core/agent-client';
+import { defaultRobotoBase64, preloadDefaultFont } from '../core/default-font';
 import type { EditorCore } from '../core/editor-core';
+import { EditorError, type AgentToolResult } from '../core/types';
 import type { Store } from '../store/store';
 import type { Mode, UiState } from '../store/ui';
 import type { Edit } from './edit';
@@ -14,6 +16,17 @@ const EDITS: Record<string, string> = {
   set_interpolation: 'Set easing', create_state_machine: 'Create state machine', add_transition: 'Add transition',
 };
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
+
+function hasDefaultFontlessText(command: unknown): boolean {
+  if (typeof command !== 'object' || command === null) return false;
+  const item = command as { op?: unknown; fontId?: unknown; commands?: unknown };
+  if (item.op === 'addText' && item.fontId == null) return true;
+  return item.op === 'keyed' && Array.isArray(item.commands) && item.commands.some(hasDefaultFontlessText);
+}
+
+function needsDefaultFont(name: string, args: Record<string, unknown>): boolean {
+  return name === 'apply_commands' && Array.isArray(args.commands) && args.commands.some(hasDefaultFontlessText);
+}
 
 function changes(name: string, args: Record<string, unknown>): string[] {
   if (Object.hasOwn(EDITS, name)) return [EDITS[name]!];
@@ -69,7 +82,21 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
     };
   }, [core, ui, cancel, discard, locked]);
 
-  const start = (prompt: string, deepseek?: DeepSeekRequest) => {
+  function commit(active: Session, completed: Draft) {
+    edit(() => {
+      if (session.current !== active) return;
+      session.current = null;
+      try {
+        core.commit();
+        setDraft(completed);
+      } catch (error) {
+        ui.set(active.timeline);
+        setDraft({ ...IDLE, phase: 'error', message: message(error) });
+      }
+    });
+  }
+
+  const start = (prompt: string, deepseek?: DeepSeekRequest, autoApply = false) => {
     if (locked() || ui.get().preview || !prompt.trim()) return;
     edit(() => {
       try { core.begin(); } catch (error) {
@@ -93,8 +120,11 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
       };
       const edits: string[] = [];
       let image: Uint8Array | undefined;
+      let rejected: { name: string; reason: string } | undefined;
+      const fontReady = deepseek ? preloadDefaultFont() : null;
       const run = async () => {
         try {
+          if (fontReady) await fontReady.catch(() => null);
           await runAgent({
             url: import.meta.env.VITE_VBIE_AGENT_URL ?? 'http://127.0.0.1:8787',
             prompt: prompt.trim(), deepseek, signal: active.abort.signal, tools: core.toolDefinitions().map(({ name }) => name),
@@ -105,9 +135,32 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
               if (session.current !== active || core.generation !== active.generation || ui.get().preview) {
                 throw new Error('The draft closed before the tool ran.');
               }
-              const result = core.callTool(name, args, selection);
+              const isEditTool = name === 'apply_commands' || Object.hasOwn(EDITS, name);
+              if (deepseek && needsDefaultFont(name, args) && core.fonts().length === 0) {
+                try {
+                  core.callTool('apply_commands', {
+                    commands: [{ op: 'addFont', name: 'Roboto Regular', bytes: defaultRobotoBase64() }],
+                  }, selection);
+                } catch {
+                  // Let addText proceed if default font loading failed.
+                }
+              }
+              let result: AgentToolResult;
+              try {
+                result = core.callTool(name, args, selection);
+              } catch (error) {
+                if (!deepseek || !(error instanceof EditorError)
+                  || error.code === 'transactionOpen' || error.code === 'noTransaction') throw error;
+                const reason = error.message.slice(0, 512);
+                if (isEditTool) {
+                  rejected = { name, reason };
+                  setDraft((old) => ({ ...old, message: 'The agent is correcting a rejected edit…' }));
+                }
+                return { kind: 'json', value: { error: { code: error.code, message: reason } } };
+              }
               active.abort.signal.throwIfAborted();
               const applied = changes(name, args);
+              if (isEditTool && (rejected?.name === name || applied.length > 0)) rejected = undefined;
               if (applied.length) {
                 image = undefined;
                 edits.push(...applied);
@@ -128,9 +181,15 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
             },
           });
           if (session.current !== active) return;
+          if (rejected) throw new Error(`The agent could not complete the draft. ${rejected.reason}`);
+          if (deepseek && !core.validate().valid) throw new Error('The agent produced an invalid draft.');
           if (edits.length === 0) throw new Error('The agent did not propose any edits.');
           const preview = motion ? core.renderStrip({ animation: motion.id, from: 0, to: motion.duration,
             count: 3, width: 128, height: 128 }) : image ?? core.renderFrame(128, 128);
+          if (autoApply) {
+            commit(active, { phase: 'idle', message: 'Animation applied. Undo to revert.', edits, image: preview });
+            return;
+          }
           active.ready = true;
           setDraft({ phase: 'ready', message: 'Draft ready to review.', edits, image: preview });
         } catch (error) {
@@ -144,16 +203,8 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
   };
 
   const accept = () => {
-    if (!session.current?.ready || ui.get().preview) return;
-    edit(() => {
-      session.current = null;
-      try {
-        core.commit();
-        setDraft({ ...IDLE, message: 'Draft accepted.' });
-      } catch (error) {
-        setDraft({ ...IDLE, phase: 'error', message: message(error) });
-      }
-    });
+    const active = session.current;
+    if (active?.ready && !ui.get().preview) commit(active, { ...IDLE, message: 'Draft accepted.' });
   };
   return { draft, start, accept, cancel, locked, active: draft.phase === 'running' || draft.phase === 'ready' };
 }

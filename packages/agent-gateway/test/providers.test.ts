@@ -129,3 +129,46 @@ it('sends DeepSeek reference images and returns both parallel tool results in or
     type: 'function_call_output', call_id, output: JSON.stringify(result),
   })));
 });
+
+it('requests a corrected DeepSeek turn instead of running queued calls after a tool error', async () => {
+  const [reject, stale] = ['reject', 'stale'].map((call_id) => ({
+    type: 'function_call', call_id, name: 'create_shape', arguments: '{}',
+  }));
+  const { fetcher, requests } = responder([{ output: [reject, stale] }, { output: [
+    { type: 'function_call', call_id: 'repair', name: 'create_shape', arguments: '{"kind":"rect"}' },
+  ] }]);
+  const planner = new ProviderPlanner('deepseek', tools, { key: 'test-key', model: 'deepseek-flash', fetcher });
+  const signal = new AbortController().signal;
+  const first = await planner.next('Resize the shape', [], signal);
+  const failure = { kind: 'json', value: { error: { code: 'unknownProperty', message: 'Shape has no property "height"' } } };
+  const corrected = await planner.next('Resize the shape', [{ ...first!, result: failure }], signal);
+  expect(corrected).toEqual({ name: 'create_shape', args: { kind: 'rect' } });
+  expect((requests[1]?.body.input as unknown[]).slice(-2)).toEqual([
+    { type: 'function_call_output', call_id: 'reject', output: JSON.stringify(failure) },
+    { type: 'function_call_output', call_id: 'stale', output: expect.stringContaining('"skipped"') },
+  ]);
+});
+
+it('keeps 16 KB tool summaries intact for DeepSeek while bounding results above 64 KB', async () => {
+  const { fetcher, requests } = responder([
+    { output: [{ type: 'function_call', call_id: 'sum_1', name: 'create_shape', arguments: '{"kind":"rect"}' }] },
+    { output: [{ type: 'function_call', call_id: 'sum_2', name: 'create_shape', arguments: '{"kind":"rect"}' }] },
+    { output: [] },
+  ]);
+  const planner = new ProviderPlanner('deepseek', tools, { key: 'test-key', model: 'deepseek-flash', fetcher });
+  const signal = new AbortController().signal;
+  const first = await planner.next('Inspect scene', [], signal);
+  const mediumSummary = { kind: 'json', value: { artboards: [{ id: 1, note: 'a'.repeat(16_000) }] } };
+  const second = await planner.next('Inspect scene', [{ ...first!, result: mediumSummary }], signal);
+  expect(requests[1]?.body.instructions).toContain('get_document_summary');
+  expect(requests[1]?.body.instructions).toContain('fontId');
+  expect(requests[1]?.body.instructions).toContain('duplicate');
+  expect(requests[1]?.body.instructions).toContain('StateMachine');
+  expect(requests[1]?.body.instructions).toContain('Listener');
+  const firstOutput = (requests[1]?.body.input as Array<{ output?: string }>).at(-1)?.output;
+  expect(firstOutput).toBe(JSON.stringify(mediumSummary));
+  const oversized = { kind: 'json', value: { artboards: [{ id: 1, note: 'b'.repeat(70_000) }] } };
+  await planner.next('Inspect scene', [{ ...first!, result: mediumSummary }, { ...second!, result: oversized }], signal);
+  const secondOutput = (requests[2]?.body.input as Array<{ output?: string }>).at(-1)?.output;
+  expect(JSON.parse(secondOutput!)).toMatchObject({ truncated: true });
+});

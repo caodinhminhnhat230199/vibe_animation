@@ -112,6 +112,194 @@ describe('AI draft in the editor', () => {
     }
   });
 
+  it('automatically repairs a pasted-reference run and applies it as one undo step', async () => {
+    const { core, fetcher } = await begin();
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
+    const [shape] = core.tree()?.children ?? [];
+    if (!shape) throw new Error('missing shape');
+    const before = core.shape(shape.id).box;
+    fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'deepseek-flash' } });
+    fireEvent.change(screen.getByLabelText('DeepSeek API key'), { target: { value: 'local-test-key' } });
+    const image = new File(['image'], 'reference.png', { type: 'image/png' });
+    const prepare = vi.spyOn(references, 'prepareReference').mockResolvedValue({
+      name: image.name, frames: [{ image: 'data:image/jpeg;base64,/9j/AA==' }],
+    });
+    const secondCall = '99141f71-0b7e-4c21-8cfd-9f0e8f8ce774';
+    const failure = { ...call, name: 'set_property', args: { id: shape.id, key: 'height', value: 85 } };
+    const repair = { ...call, callId: secondCall, name: 'apply_commands', args: { commands: [
+      { op: 'setSize', ids: [shape.id], height: 85 }, { op: 'addAnimation', name: 'Neon button', duration: 1 },
+    ] } };
+    fetcher.mockResolvedValueOnce(new Response(encode(plan, failure, result, repair,
+      { ...result, callId: secondCall }, { ...done, steps: 2 })))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    try {
+      const prompt = screen.getByRole('textbox', { name: 'Describe an edit' }) as HTMLTextAreaElement;
+      prompt.select();
+      fireEvent.paste(prompt, { clipboardData: { files: [image], getData: () => 'Resize and animate this button' } });
+      await screen.findByText('Animation applied. Undo to revert.');
+      expect(JSON.parse(String(fetcher.mock.calls[2]?.[1]?.body))).toMatchObject({
+        model: 'deepseek-flash', prompt: 'Resize and animate this button',
+        references: [{ image: 'data:image/jpeg;base64,/9j/AA==' }],
+      });
+      expect(JSON.parse(String(fetcher.mock.calls[3]?.[1]?.body))).toMatchObject({
+        result: { kind: 'json', value: { error: { message: expect.stringContaining('height') } } },
+      });
+      expect(core.shape(shape.id).box).not.toEqual(before);
+      expect(core.animations().map(({ name }) => name)).toEqual(['Neon button']);
+      expect(core.undo()).toBe(true);
+      expect(core.animations()).toEqual([]);
+      expect(core.shape(shape.id).box).toEqual(before);
+    } finally {
+      prepare.mockRestore();
+    }
+  });
+
+  it('ignores Finder filenames when pasting a video and auto-runs when the prompt is pasted', async () => {
+    const { core, fetcher } = await begin();
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
+    fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'deepseek-flash' } });
+    fireEvent.change(screen.getByLabelText('DeepSeek API key'), { target: { value: 'local-test-key' } });
+    const prompt = screen.getByRole('textbox', { name: 'Describe an edit' }) as HTMLTextAreaElement;
+    fireEvent.change(prompt, { target: { value: '' } });
+    const video = new File(['video'], 'demo.mp4', { type: 'video/mp4' });
+    const prepare = vi.spyOn(references, 'prepareReference').mockResolvedValue({
+      name: video.name, frames: [{ image: 'data:image/jpeg;base64,/9j/AA==', time: 0 }],
+    });
+    fetcher.mockResolvedValueOnce(new Response(encode(plan, call, result, done)))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    try {
+      fireEvent.paste(prompt, { clipboardData: { files: [video], getData: () => 'demo.mp4' } });
+      await screen.findByRole('button', { name: 'Remove demo.mp4' });
+      expect((screen.getByLabelText('AI model') as HTMLSelectElement).value).toBe('deepseek-flash');
+      expect(prompt.value).toBe('');
+      expect(fetcher).toHaveBeenCalledTimes(2);
+      fireEvent.paste(prompt, { clipboardData: { files: [], getData: () => 'Animate this video' } });
+      fireEvent.change(prompt, { target: { value: 'Animate this video' } });
+      await screen.findByText('Animation applied. Undo to revert.');
+      expect(fetcher).toHaveBeenCalledTimes(4);
+      expect(core.tree()?.children).toHaveLength(2);
+    } finally {
+      prepare.mockRestore();
+    }
+  });
+
+  it('attaches media pasted on the panel while ignoring password key pastes', async () => {
+    const { core, fetcher } = await begin();
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
+    fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'deepseek-flash' } });
+    const keyInput = screen.getByLabelText('DeepSeek API key');
+    fireEvent.change(keyInput, { target: { value: 'local-test-key' } });
+    const image = new File(['image'], 'panel.png', { type: 'image/png' });
+    const prepare = vi.spyOn(references, 'prepareReference').mockResolvedValue({
+      name: image.name, frames: [{ image: 'data:image/jpeg;base64,/9j/AA==' }],
+    });
+    fetcher.mockResolvedValueOnce(new Response(encode(plan, call, result, done)))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    try {
+      fireEvent.paste(keyInput, { clipboardData: { files: [image], getData: () => '' } });
+      expect(prepare).not.toHaveBeenCalled();
+      const attachButton = screen.getByRole('button', { name: 'Attach' });
+      fireEvent.paste(attachButton, { clipboardData: { files: [image], getData: () => '' } });
+      await screen.findByText('Animation applied. Undo to revert.');
+      expect(prepare).toHaveBeenCalledTimes(1);
+      expect(core.tree()?.children).toHaveLength(2);
+    } finally {
+      prepare.mockRestore();
+    }
+  });
+
+  it('tolerates a failed read tool during DeepSeek recovery but fails an unrecovered edit error', async () => {
+    const { core, fetcher } = await begin();
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
+    fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'deepseek-flash' } });
+    fireEvent.change(screen.getByLabelText('DeepSeek API key'), { target: { value: 'local-test-key' } });
+    const secondCall = '99141f71-0b7e-4c21-8cfd-9f0e8f8ce774';
+    const thirdCall = '99141f71-0b7e-4c21-8cfd-9f0e8f8ce775';
+    const badRead = { ...call, callId: secondCall, name: 'get_animation', args: { id: 999 } };
+    const check = { ...call, callId: thirdCall, name: 'validate', args: {} };
+    fetcher.mockResolvedValueOnce(new Response(encode(plan, call, result,
+      badRead, { ...result, callId: secondCall },
+      check, { ...result, callId: thirdCall }, { ...done, steps: 3 })))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Generate draft' }));
+    await screen.findByRole('button', { name: 'Accept' });
+    fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
+    expect(core.tree()?.children).toHaveLength(2);
+
+    const badEdit = { ...call, name: 'set_property', args: { id: 2, key: 'height', value: 90 } };
+    fetcher.mockResolvedValueOnce(new Response(encode(plan, badEdit, result, done)))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Generate draft' }));
+    await screen.findByRole('alert');
+    expect(screen.getByRole('alert').textContent).toContain('Shape has no property');
+  });
+
+  it('embeds the default Roboto font automatically when DeepSeek runs addText without fontId', async () => {
+    const { core, fetcher } = await begin();
+    fireEvent.click(await screen.findByRole('button', { name: 'Reject' }));
+    expect(core.fonts()).toEqual([]);
+    fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'deepseek-flash' } });
+    fireEvent.change(screen.getByLabelText('DeepSeek API key'), { target: { value: 'local-test-key' } });
+    const addTextCall = { ...call, name: 'apply_commands', args: { commands: [
+      { op: 'addText', parentId: 1, rect: [20, 20, 160, 40], text: 'Neon' },
+    ] } };
+    fetcher.mockResolvedValueOnce(new Response(encode(plan, addTextCall, result, done)))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Generate draft' }));
+    await screen.findByRole('button', { name: 'Accept' });
+    fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
+    expect(core.fonts()).toHaveLength(1);
+    const [textNode] = core.queryNodes({ typeName: 'Text' });
+    expect(textNode).toBeDefined();
+    expect(core.text(textNode!.id).runs[0]?.fontId).toBe(core.fonts()[0]?.id);
+    expect(core.undo()).toBe(true);
+    expect(core.fonts()).toEqual([]);
+    expect(core.queryNodes({ typeName: 'Text' })).toEqual([]);
+  });
+
+  it('clears pending auto-run on remove and runs immediately when re-pasting identical prompt text', async () => {
+    const { core, fetcher } = await begin();
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
+    fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'deepseek-flash' } });
+    fireEvent.change(screen.getByLabelText('DeepSeek API key'), { target: { value: 'local-test-key' } });
+    const prompt = screen.getByRole('textbox', { name: 'Describe an edit' }) as HTMLTextAreaElement;
+    fireEvent.change(prompt, { target: { value: '' } });
+    const image = new File(['image'], 'ref.png', { type: 'image/png' });
+    const prepare = vi.spyOn(references, 'prepareReference').mockResolvedValue({
+      name: image.name, frames: [{ image: 'data:image/jpeg;base64,/9j/AA==' }],
+    });
+    fetcher.mockResolvedValueOnce(new Response(encode(plan, call, result, done)))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(new Response(encode(plan, call, result, done)))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    try {
+      // Attach reference with empty prompt, queue a text paste, then remove the reference before change fires.
+      fireEvent.paste(prompt, { clipboardData: { files: [image], getData: () => '' } });
+      const remove = await screen.findByRole('button', { name: 'Remove ref.png' });
+      fireEvent.paste(prompt, { clipboardData: { files: [], getData: () => 'Draw a box' } });
+      fireEvent.click(remove);
+      fireEvent.change(prompt, { target: { value: 'Draw a box' } });
+      expect(fetcher).toHaveBeenCalledTimes(2);
+
+      // Attach reference with prompt already present -> auto-runs once.
+      fireEvent.paste(prompt, { clipboardData: { files: [image], getData: () => '' } });
+      await screen.findByText('Animation applied. Undo to revert.');
+      expect(fetcher).toHaveBeenCalledTimes(4);
+      expect(core.tree()?.children).toHaveLength(2);
+
+      // Re-pasting the identical prompt text runs immediately instead of leaving autoPending stale.
+      prompt.select();
+      fireEvent.paste(prompt, { clipboardData: { files: [], getData: () => 'Draw a box' } });
+      await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(6));
+      expect(core.tree()?.children).toHaveLength(3);
+    } finally {
+      prepare.mockRestore();
+    }
+  });
+
   it('rejects the draft and restores the exact document without a history entry', async () => {
     const { core, before } = await begin();
     await screen.findByRole('button', { name: 'Accept' });

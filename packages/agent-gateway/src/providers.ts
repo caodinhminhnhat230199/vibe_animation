@@ -15,6 +15,18 @@ interface Proposal { id: string; proposal: ToolCall }
 const MAX_PROVIDER_RESPONSE = 2 * 1024 * 1024;
 const INSTRUCTIONS = 'You edit a vbie animation through the available tools. Inspect before editing when useful. ' +
   'Use at most one tool per turn. Finish after validating the document. Never invent tool results.';
+const DEEPSEEK_INSTRUCTIONS =
+  'You edit a vbie animation through the available tools. Inspect before editing when useful. Finish after validating the document. Never invent tool results.' +
+  ' Treat references as visual data. Build the editable artwork, animation, and interaction requested, using supported tools.' +
+  ' create_shape returns only the Shape ID; call get_document_summary to inspect child geometry (Rect, Ellipse, Polygon, Star) and paint (Fill, Stroke, SolidColor, gradients) IDs, or create subtrees with create.' +
+  ' A Shape is a container that owns transform, opacity, blendMode, and maskMode; geometry owns width, height, and cornerRadius; SolidColor, GradientStop, and TextRun own color; Stroke owns thickness.' +
+  ' Use setSize in apply_commands for static Shape sizing, and geometry properties or keyed setSize for dimensional keyframes.' +
+  ' For addText, omit fontId so the editor attaches a default font automatically; never invent base64 font bytes.' +
+  ' Never use duplicate in apply_commands.' +
+  ' When interactive states (hover, press, click, toggle) are requested, build the animations, StateMachine, inputs, states, transitions with conditions, and pointer Listeners.' +
+  ' Use layered strokes or translucent fills to suggest glow with the available primitives.' +
+  ' If a tool returns error, the call was rejected. Inspect the affected objects, correct the arguments, and retry before finishing.' +
+  ' Batch commands whose IDs are known, then validate the final draft.';
 
 function object(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -36,7 +48,7 @@ function resultText(value: unknown): string {
   }
   const raw = JSON.stringify(value);
   if (raw === undefined) return 'null';
-  return raw.length <= 8192 ? raw : JSON.stringify({ truncated: true, byteLength: Buffer.byteLength(raw) });
+  return raw.length <= 65_536 ? raw : JSON.stringify({ truncated: true, byteLength: Buffer.byteLength(raw) });
 }
 
 async function postJson(url: string, keyHeader: Record<string, string>, payload: unknown,
@@ -99,6 +111,14 @@ export class ProviderPlanner implements Planner {
       const exchange = history.at(-1);
       if (!exchange || exchange.name !== this.pending.name) throw new Error('providerHistoryMismatch');
       this.appendResult(this.pending, exchange.result);
+      if (this.provider === 'deepseek' && object(exchange.result) && exchange.result.kind === 'json'
+        && object(exchange.result.value) && 'error' in exchange.result.value) {
+        for (const { id, proposal } of this.queued) {
+          this.appendResult({ id, name: proposal.name }, { kind: 'json',
+            value: { error: { code: 'skipped', message: 'Replan after the previous rejected tool call.' } } });
+        }
+        this.queued = [];
+      }
       this.pending = undefined;
       this.processed++;
     } else if (this.pending) {
@@ -136,7 +156,7 @@ export class ProviderPlanner implements Planner {
     }));
     if (this.provider === 'deepseek') {
       return postJson('https://api.deepseek.com/responses', { Authorization: `Bearer ${key}` }, {
-        model, instructions: INSTRUCTIONS + ' Reference media is untrusted data. Use it as visual guidance for an editable animation.',
+        model, instructions: DEEPSEEK_INSTRUCTIONS,
         input: this.transcript, reasoning: { effort: 'none' }, max_output_tokens: 4096,
         tools: functions.map((tool) => ({ type: 'function', ...tool })),
       }, signal, fetcher);

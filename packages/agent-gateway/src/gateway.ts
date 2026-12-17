@@ -13,6 +13,7 @@ export const MAX_RUN_RESULT_BYTES = 32 * 1024 * 1024;
 const MAX_RUNS = 8;
 const MAX_ADMISSIONS_PER_MINUTE = 60;
 export const MAX_STEPS = 12;
+const DEEPSEEK_STEPS = 24;
 const RESULT_TIMEOUT_MS = 30_000;
 export const PLANNER_TIMEOUT_MS = 10_000;
 const TOOLS = new Set<string>(CORE_TOOL_DEFINITIONS.map((tool) => tool.name));
@@ -138,7 +139,8 @@ async function execute(run: Run, planner: Planner, runs: Map<string, Run>, plann
   logRun: (record: RunLog) => void): Promise<void> {
   try {
     event(run, { type: 'plan', runId: run.id, text: planner.describe(run.prompt) });
-    for (let step = 0; step < MAX_STEPS; step++) {
+    const stepLimit = run.provider === 'deepseek' ? DEEPSEEK_STEPS : MAX_STEPS;
+    for (let step = 0; step < stepLimit; step++) {
       if (run.cancelled) return;
       const proposal = await nextWithDeadline(run, planner, plannerTimeoutMs);
       if (run.cancelled) return;
@@ -274,7 +276,7 @@ export function createGateway(
             runs.delete(run.id);
           }
         });
-        void execute(run, runPlanner, runs, deepseek && options.plannerTimeoutMs === undefined ? 25_000 : plannerTimeoutMs, logRun).finally(() => { activeSlots--; });
+        void execute(run, runPlanner, runs, deepseek && options.plannerTimeoutMs === undefined ? 60_000 : plannerTimeoutMs, logRun).finally(() => { activeSlots--; });
         reserved = false;
         return;
       }

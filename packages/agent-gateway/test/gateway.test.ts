@@ -395,3 +395,88 @@ it('accepts DeepSeek only from the local editor and passes an inline reference t
   expect(outbound[0]?.body).toContain('/9j/AA==');
   expect(outbound[0]?.body).not.toContain('test-key');
 });
+
+it('recovers a DeepSeek run through real WASM after Shape height rejection and skipped stale calls', async () => {
+  const wasm = new URL('../../../editor/src/wasm/vbie_editor_wasm_bg.wasm', import.meta.url);
+  const core = await EditorCore.create(readFileSync(wasm));
+  const turns: Array<Record<string, unknown>> = [];
+  const server = createGateway(undefined, {
+    providerEnv: { VBIE_AI_LIVE_ENABLED: '1' },
+    providerFetch: async (_url, init) => {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      turns.push(body);
+      const step = turns.length;
+      if (step === 1) {
+        return new Response(JSON.stringify({ output: [
+          { type: 'function_call', call_id: 'c1', name: 'create_shape', arguments: '{"parentId":1,"kind":"rect","rect":[20,20,120,40]}' },
+        ] }));
+      }
+      if (step === 2) {
+        return new Response(JSON.stringify({ output: [
+          { type: 'function_call', call_id: 'c2', name: 'set_property', arguments: '{"id":2,"key":"height","value":80}' },
+          { type: 'function_call', call_id: 'c3', name: 'validate', arguments: '{}' },
+        ] }));
+      }
+      if (step === 3) {
+        return new Response(JSON.stringify({ output: [
+          { type: 'function_call', call_id: 'c4', name: 'apply_commands', arguments: JSON.stringify({
+            commands: [
+              { op: 'setSize', ids: [2], height: 80 },
+              { op: 'addAnimation', name: 'Glow', duration: 1 },
+            ],
+          }) },
+          { type: 'function_call', call_id: 'c5', name: 'validate', arguments: '{}' },
+        ] }));
+      }
+      return new Response(JSON.stringify({ output: [] }));
+    },
+    logRun: () => {},
+  });
+  servers.push(server);
+  try {
+    core.begin();
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('missing TCP address');
+    const url = `http://127.0.0.1:${address.port}`;
+    const response = await fetch(`${url}/v1/agent/deepseek`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', Origin: process.env.VBIE_AI_ORIGIN ?? 'http://localhost:5173' },
+      body: JSON.stringify({
+        provider: 'deepseek',
+        model: 'deepseek-flash',
+        apiKey: 'test-key',
+        prompt: 'Create a glowing button',
+        references: [{ image: 'data:image/jpeg;base64,/9j/AA==' }],
+      }),
+    });
+    expect(response.status).toBe(200);
+    const outcome = [];
+    for await (const event of events(response.body!)) {
+      if (event.type !== 'tool_call') { outcome.push(event); continue; }
+      let wireResult: unknown;
+      try {
+        const result = core.callTool(event.name as string, event.args as Record<string, unknown>);
+        wireResult = result.kind === 'png'
+          ? { kind: 'png', base64: Buffer.from(result.bytes).toString('base64') } : result;
+      } catch (error) {
+        wireResult = { kind: 'json', value: { error: { code: 'badCommand', message: error instanceof Error ? error.message : String(error) } } };
+      }
+      const reply = await post(`${url}/v1/agent/runs/${event.runId}/results`, { callId: event.callId, result: wireResult });
+      expect(reply.status).toBe(204);
+    }
+    expect(outcome.at(-1)).toMatchObject({ type: 'done', steps: 4 });
+    expect(turns).toHaveLength(4);
+    expect(turns[2]?.input).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: 'function_call_output', call_id: 'c2', output: expect.stringContaining('Shape has no property') }),
+      expect.objectContaining({ type: 'function_call_output', call_id: 'c3', output: expect.stringContaining('"skipped"') }),
+    ]));
+    expect(core.validate().valid).toBe(true);
+    expect(core.animations().map(({ name }) => name)).toEqual(['Glow']);
+    core.commit();
+    expect(core.undo()).toBe(true);
+    expect(core.animations()).toEqual([]);
+  } finally {
+    core.free();
+  }
+});

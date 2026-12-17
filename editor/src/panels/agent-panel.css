@@ -95,3 +95,6 @@
 .agent-changes summary span { color: var(--agent-muted); }
 .agent-changes ul { margin: 5px 0 0; padding-left: 16px; }
 .agent-actions button { flex: 1; min-width: 0; }
+
+.agent-auto { display: flex; align-items: center; gap: 6px; color: var(--agent-muted); }
+.agent-auto input { margin: 0; accent-color: var(--agent-accent); }
