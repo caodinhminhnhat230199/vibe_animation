@@ -34,6 +34,7 @@ const EDITS: Record<string, string> = {
   set_interpolation: 'Set easing', create_state_machine: 'Create state machine', add_transition: 'Add transition',
   import_svg: 'Import SVG',
   clone_subtree: 'Clone subtree',
+  layout_nodes: 'Layout nodes',
   trace_reference: 'Trace reference',
   import_reference_parts: 'Import reference parts',
 };
@@ -67,6 +68,7 @@ function stepLabel(name: string, args: Record<string, unknown>): string {
   if (name === 'render_frame' && args.width && args.height) return `render_frame (${String(args.width)}×${String(args.height)})`;
   if (name === 'render_strip' && args.count) return `render_strip (${String(args.count)} frames)`;
   if (name === 'clone_subtree' && args.count) return `clone_subtree (×${String(args.count)})`;
+  if (name === 'layout_nodes' && typeof args.mode === 'string') return `layout_nodes (${args.mode})`;
   return name;
 }
 

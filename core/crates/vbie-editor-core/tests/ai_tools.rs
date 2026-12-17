@@ -52,7 +52,10 @@ fn read_and_check_tools_share_core_queries() {
             "import_svg",
             "trace_reference",
             "import_reference_parts",
-            "clone_subtree"
+            "clone_subtree",
+            "measure_text",
+            "get_visual_bounds",
+            "layout_nodes"
         ]
     );
     assert!(
@@ -848,4 +851,149 @@ fn clone_subtree_clones_with_overrides_enforces_budget_and_undoes_in_one_step() 
         .code(),
         "badCommand"
     );
+}
+
+#[test]
+fn measure_text_visual_bounds_and_layout_nodes_prevent_overlap() {
+    let mut text_ed = open("text");
+    let measured = data(
+        &mut text_ed,
+        "measure_text",
+        json!({ "text": "THANK YOU", "fontSize": 18 }),
+        &[],
+    );
+    assert_eq!(measured["measuredWithFont"], true);
+    assert!(measured["width"].as_f64().unwrap() > 40.0);
+    assert!(measured["height"].as_f64().unwrap() > 14.0);
+
+    // Fallback measurement works even on an empty document without fonts.
+    let mut editor = Editor::new();
+    let fallback = data(
+        &mut editor,
+        "measure_text",
+        json!({ "text": "LOG IN", "fontSize": 16 }),
+        &[],
+    );
+    assert_eq!(fallback["measuredWithFont"], false);
+    assert!(fallback["width"].as_f64().unwrap() > 20.0);
+
+    // Create overlapping icon + label, then stackH with gap 12 to separate cleanly.
+    let icon = data(
+        &mut editor,
+        "create_shape",
+        json!({"parentId":1,"kind":"rect","rect":[50,50,24,24]}),
+        &[],
+    )["created"][0]
+        .as_u64()
+        .unwrap();
+    let label = data(
+        &mut editor,
+        "create_shape",
+        json!({"parentId":1,"kind":"rect","rect":[50,56,90,14]}),
+        &[],
+    )["created"][0]
+        .as_u64()
+        .unwrap();
+    let before = editor.save_json();
+
+    let stacked = data(
+        &mut editor,
+        "layout_nodes",
+        json!({ "ids": [icon, label], "mode": "stackH", "gap": 12, "align": "centerY" }),
+        &[],
+    );
+    assert_eq!(stacked["moved"].as_array().unwrap().len(), 2);
+
+    let bounds = data(
+        &mut editor,
+        "get_visual_bounds",
+        json!({ "ids": [icon, label] }),
+        &[],
+    );
+    let b0 = &bounds["bounds"][0];
+    let b1 = &bounds["bounds"][1];
+    let icon_right = b0["x"].as_f64().unwrap() + b0["width"].as_f64().unwrap();
+    let label_left = b1["x"].as_f64().unwrap();
+    assert!(
+        (label_left - icon_right - 12.0).abs() < 0.05,
+        "bounds={bounds}"
+    );
+    assert!((b0["centerY"].as_f64().unwrap() - b1["centerY"].as_f64().unwrap()).abs() < 0.05);
+
+    // Single undo restores pre-layout positions.
+    assert!(editor.undo().unwrap());
+    assert_eq!(editor.save_json(), before);
+
+    // Grid layout centered in artboard + distribute + align
+    let c3 = data(
+        &mut editor,
+        "create_shape",
+        json!({"parentId":1,"kind":"rect","rect":[0,0,60,30]}),
+        &[],
+    )["created"][0]
+        .as_u64()
+        .unwrap();
+    let c4 = data(
+        &mut editor,
+        "create_shape",
+        json!({"parentId":1,"kind":"rect","rect":[0,0,60,30]}),
+        &[],
+    )["created"][0]
+        .as_u64()
+        .unwrap();
+    data(
+        &mut editor,
+        "layout_nodes",
+        json!({ "ids": [icon, label, c3, c4], "mode": "grid", "columns": 2, "gap": 16, "rowGap": 20, "align": "center" }),
+        &[],
+    );
+    let grid_bounds = data(
+        &mut editor,
+        "get_visual_bounds",
+        json!({ "ids": [icon, label, c3, c4] }),
+        &[],
+    );
+    let union = &grid_bounds["union"];
+    assert!(
+        (union["centerX"].as_f64().unwrap() - 200.0).abs() < 0.2,
+        "{union}"
+    );
+    assert!(
+        (union["centerY"].as_f64().unwrap() - 200.0).abs() < 0.2,
+        "{union}"
+    );
+
+    // Also verify align, stackV, distribute, and centerInArtboard
+    data(
+        &mut editor,
+        "layout_nodes",
+        json!({ "ids": [icon, label, c3], "mode": "stackV", "gap": 8, "align": "left" }),
+        &[],
+    );
+    data(
+        &mut editor,
+        "layout_nodes",
+        json!({ "ids": [icon, label, c3], "mode": "distribute", "align": "y" }),
+        &[],
+    );
+    data(
+        &mut editor,
+        "layout_nodes",
+        json!({ "ids": [icon, label], "mode": "align", "align": "top" }),
+        &[],
+    );
+    data(
+        &mut editor,
+        "layout_nodes",
+        json!({ "ids": [icon], "mode": "centerInArtboard" }),
+        &[],
+    );
+    let centered = data(
+        &mut editor,
+        "get_visual_bounds",
+        json!({ "ids": [icon] }),
+        &[],
+    );
+    assert!((centered["bounds"][0]["centerX"].as_f64().unwrap() - 200.0).abs() < 0.2);
+    assert!((centered["bounds"][0]["centerY"].as_f64().unwrap() - 200.0).abs() < 0.2);
 }

@@ -197,12 +197,15 @@ fn file_tools_only_use_the_paths_granted_at_launch() {
         .iter()
         .map(|tool| tool["name"].as_str().unwrap())
         .collect();
-    assert_eq!(names.len(), 21);
+    assert_eq!(names.len(), 24);
     assert_eq!(
         &names[17..],
         [
             "import_svg",
             "clone_subtree",
+            "measure_text",
+            "get_visual_bounds",
+            "layout_nodes",
             "open_document",
             "save_document"
         ]

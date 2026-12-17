@@ -2,6 +2,7 @@
 
 mod clone;
 mod edit;
+mod layout;
 mod reference;
 mod refs;
 mod schema;
@@ -220,6 +221,9 @@ pub fn call_tool(
         }
         "import_svg" => import_svg(editor, value),
         "clone_subtree" => clone::call(editor, value),
+        "measure_text" => layout::measure_text(editor, value),
+        "get_visual_bounds" => layout::get_visual_bounds(editor, value),
+        "layout_nodes" => layout::layout_nodes(editor, value),
         "apply_commands"
         | "create_shape"
         | "set_property"

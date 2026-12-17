@@ -419,7 +419,7 @@ mod tests {
     fn agent_tool_bridge_returns_json_and_png_with_bounded_input() {
         let mut e = WasmEditor::new();
         let defs: serde_json::Value = serde_json::from_str(&tool_definitions()).unwrap();
-        assert_eq!(defs.as_array().unwrap().len(), 21);
+        assert_eq!(defs.as_array().unwrap().len(), 24);
         let created: serde_json::Value = serde_json::from_str(
             &e.tool_json(
                 "create_shape",

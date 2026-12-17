@@ -11,9 +11,10 @@ describe.skipIf(!built && !process.env.CI)('agent tool bridge', () => {
     const core = await make();
     try {
       const names = core.toolDefinitions().map((d) => d.name);
-      expect(names).toHaveLength(21);
+      expect(names).toHaveLength(24);
       expect(names).toContain('import_svg');
       expect(names).toContain('clone_subtree');
+      expect(names).toContain('layout_nodes');
       core.begin();
       expect(core.callTool('create_shape', { parentId: 1, kind: 'rect', rect: [0, 0, 40, 40] }))
         .toEqual({ kind: 'json', value: { created: [2] } });

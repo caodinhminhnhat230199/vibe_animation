@@ -210,5 +210,41 @@ pub fn tool_definitions() -> Json {
             }),
             &["sourceId", "count"],
         ),
+        def(
+            "measure_text",
+            "Measure exact shaped text width, height, baseline, and line count using the embedded font (or deterministic fallback if no font is embedded yet). Call before positioning icons next to labels to avoid overlap.",
+            json!({
+                "text": {"type": "string", "maxLength": 16384},
+                "fontId": id,
+                "fontSize": {"type": "number", "exclusiveMinimum": 0},
+                "lineHeight": {"type": "number", "exclusiveMinimum": 0},
+                "letterSpacing": {"type": "number"},
+                "maxWidth": {"type": "number", "minimum": 0}
+            }),
+            &["text", "fontSize"],
+        ),
+        def(
+            "get_visual_bounds",
+            "Return exact artboard-space visual bounding boxes (x, y, width, height, centerX, centerY) and their union for 1..=256 node IDs at base or animated pose.",
+            json!({
+                "ids": {"type": "array", "items": id, "minItems": 1, "maxItems": 256},
+                "animation": id,
+                "time": {"type": "number"}
+            }),
+            &["ids"],
+        ),
+        def(
+            "layout_nodes",
+            "Align, distribute, stack horizontally/vertically with gap, arrange into a grid, or center nodes in the artboard in one atomic undo step using exact visual bounds. Use stackH to place icons next to text without overlap, and grid to arrange button/card grids cleanly.",
+            json!({
+                "ids": {"type": "array", "items": id, "minItems": 1, "maxItems": 128},
+                "mode": {"enum": ["align", "distribute", "stackH", "stackV", "grid", "centerInArtboard"]},
+                "align": {"type": "string"},
+                "gap": {"type": "number"},
+                "rowGap": {"type": "number"},
+                "columns": {"type": "integer", "minimum": 1, "maximum": 128}
+            }),
+            &["ids", "mode"],
+        ),
     ])
 }
