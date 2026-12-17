@@ -10,11 +10,6 @@ import type { AgentSettings } from '../core/agent-settings';
 
 const MAX_REFERENCE_FRAMES = 5;
 const VIDEO_FRAMES = 4;
-const STARTERS = [
-  'Animate a bouncing ball',
-  'Create a glowing neon button with hover and press',
-  'Animate a cute winking cat with a wagging tail',
-] as const;
 
 interface AttachedReference extends AgentReference { id: number }
 
@@ -303,53 +298,44 @@ function AgentPanel({
       </div>}
     </header>
 
-    <div className="agent-thread">
-      {!hasThread ? <div className="agent-empty">
-        <p className="agent-empty-title">Describe an animation or attach images/video</p>
-        <p className="agent-empty-sub">Paste or drop up to 5 reference frames below. Try a starter prompt:</p>
-        <div className="agent-starters">
-          {STARTERS.map((text) => <button key={text} type="button" className="agent-starter"
-            onClick={() => setPrompt(text)}>{text}</button>)}
-        </div>
-      </div> : <>
-        {lastPrompt && <div className="agent-user-bubble">{lastPrompt}</div>}
-        <section className="agent-review" aria-label="Draft review">
-          {draft.message && <p className="agent-status" data-phase={draft.phase} role={draft.phase === 'error' ? 'alert' : 'status'}>{draft.message}</p>}
-          {preview && <img className="agent-preview" src={preview} alt="Draft preview" />}
-          {draft.log.length > 0 && <div className="agent-log-box">
-            <div className="agent-log-header">
-              <span>Step history ({draft.log.length})</span>
-              {!agent.active && <button type="button" className="agent-log-clear" onClick={() => {
-                setLastPrompt('');
-                agent.clear();
-              }}>Clear</button>}
-            </div>
-            <ol ref={logList} className="agent-log" aria-label="Step history">
-              {draft.log.map((entry) => <li key={entry.id} data-status={entry.status}>
-                <span className="agent-log-step">{entry.step !== undefined ? `#${entry.step}` : '•'}</span>
-                <div className="agent-log-body">
-                  <div className="agent-log-top">
-                    <span className="agent-log-label">{entry.label}</span>
-                    <span className="agent-log-time">{(entry.elapsedMs / 1000).toFixed(1)}s</span>
-                  </div>
-                  {entry.detail && <div className="agent-log-detail">{entry.detail}</div>}
+    {hasThread && <div className="agent-thread">
+      {lastPrompt && <div className="agent-user-bubble">{lastPrompt}</div>}
+      <section className="agent-review" aria-label="Draft review">
+        {draft.message && <p className="agent-status" data-phase={draft.phase} role={draft.phase === 'error' ? 'alert' : 'status'}>{draft.message}</p>}
+        {preview && <img className="agent-preview" src={preview} alt="Draft preview" />}
+        {draft.log.length > 0 && <div className="agent-log-box">
+          <div className="agent-log-header">
+            <span>Step history ({draft.log.length})</span>
+            {!agent.active && <button type="button" className="agent-log-clear" onClick={() => {
+              setLastPrompt('');
+              agent.clear();
+            }}>Clear</button>}
+          </div>
+          <ol ref={logList} className="agent-log" aria-label="Step history">
+            {draft.log.map((entry) => <li key={entry.id} data-status={entry.status}>
+              <span className="agent-log-step">{entry.step !== undefined ? `#${entry.step}` : '•'}</span>
+              <div className="agent-log-body">
+                <div className="agent-log-top">
+                  <span className="agent-log-label">{entry.label}</span>
+                  <span className="agent-log-time">{(entry.elapsedMs / 1000).toFixed(1)}s</span>
                 </div>
-              </li>)}
-            </ol>
-          </div>}
-          {draft.edits.length > 0 && <details className="agent-changes">
-            <summary>Changes <span>{draft.edits.length}</span></summary>
-            <ul>{draft.edits.map((edit, index) => <li key={index}>{edit}</li>)}</ul>
-          </details>}
-          {agent.active && <div className="agent-actions">
-            {draft.phase === 'ready' && <button type="button" className="agent-primary" onClick={agent.accept}>Accept</button>}
-            <button type="button" onClick={agent.cancel}>{draft.phase === 'ready' ? 'Reject' : 'Cancel draft'}</button>
-          </div>}
-        </section>
-      </>}
-    </div>
+                {entry.detail && <div className="agent-log-detail">{entry.detail}</div>}
+              </div>
+            </li>)}
+          </ol>
+        </div>}
+        {draft.edits.length > 0 && <details className="agent-changes">
+          <summary>Changes <span>{draft.edits.length}</span></summary>
+          <ul>{draft.edits.map((edit, index) => <li key={index}>{edit}</li>)}</ul>
+        </details>}
+        {agent.active && <div className="agent-actions">
+          {draft.phase === 'ready' && <button type="button" className="agent-primary" onClick={agent.accept}>Accept</button>}
+          <button type="button" onClick={agent.cancel}>{draft.phase === 'ready' ? 'Reject' : 'Cancel draft'}</button>
+        </div>}
+      </section>
+    </div>}
 
-    <div className="agent-dock">
+    <div className={hasThread ? 'agent-dock' : 'agent-dock idle'}>
       <form
         className="agent-prompt"
         onSubmit={(event) => { event.preventDefault(); submitDraft(); }}

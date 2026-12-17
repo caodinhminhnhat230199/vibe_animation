@@ -631,15 +631,13 @@ describe('AI draft in the editor', () => {
     expect(screen.queryByRole('separator', { name: 'Resize AI Agent panel' })).toBeNull();
   });
 
-  it('fills prompt from starter chips, attaches dropped images without auto-running, and submits on Ctrl+Enter', async () => {
+  it('hides the empty starter card when idle, attaches dropped images without auto-running, and submits on Ctrl+Enter', async () => {
     const { core, fetcher } = await begin();
     fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
-    fireEvent.change(screen.getByRole('textbox', { name: 'Describe an edit' }), { target: { value: '' } });
-
-    const starter = screen.getByRole('button', { name: 'Animate a bouncing ball' });
-    fireEvent.click(starter);
+    expect(screen.queryByText('Describe an animation or attach images/video')).toBeNull();
     const prompt = screen.getByRole('textbox', { name: 'Describe an edit' }) as HTMLTextAreaElement;
+    fireEvent.change(prompt, { target: { value: 'Animate a bouncing ball' } });
     expect(prompt.value).toBe('Animate a bouncing ball');
     expect(fetcher).toHaveBeenCalledTimes(2);
 

@@ -46,22 +46,14 @@
 .agent-topbar { flex: none; display: grid; gap: 8px; }
 .agent-thread { flex: 1; min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: 10px; padding-right: 2px; }
 .agent-dock { flex: none; border-top: 1px solid var(--agent-line); padding-top: 10px; }
+.agent-dock.idle { flex: 1; min-height: 0; border-top: 0; padding-top: 0; display: flex; flex-direction: column; }
+.agent-dock.idle .agent-prompt { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.agent-dock.idle .agent-composer { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.agent-dock.idle .agent-composer textarea { flex: 1; min-height: 140px; }
 .agent-prompt, .agent-header, .agent-key, .agent-review { display: grid; gap: 8px; min-width: 0; }
 .agent-header h2 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: -.025em; }
 .agent-model-row, .agent-actions { display: flex; gap: 6px; align-items: center; }
 
-.agent-empty {
-  padding: 14px;
-  border: 1px dashed var(--agent-line);
-  border-radius: 12px;
-  background: var(--agent-surface);
-  display: grid;
-  gap: 8px;
-}
-.agent-empty-title { margin: 0; font-weight: 650; font-size: 13px; }
-.agent-empty-sub { margin: 0; color: var(--agent-muted); font-size: 12px; }
-.agent-starters { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
-.agent-panel .agent-starter { min-height: 28px; padding: 4px 10px; font-size: 12px; text-align: left; border-radius: 999px; }
 .agent-user-bubble {
   justify-self: end;
   max-width: 92%;
@@ -88,6 +80,16 @@
 .agent-panel :is(button, select):hover:not(:disabled) { border-color: var(--agent-muted); }
 .agent-panel :is(button, select):disabled { cursor: default; opacity: .5; }
 .agent-panel :is(button, select, input, summary):focus-visible { outline: 2px solid var(--agent-accent); outline-offset: 2px; }
+.agent-panel select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 5px 32px 5px 10px;
+  background-color: var(--agent-raised);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='none' stroke='%23b7bac8' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 12px 12px;
+}
 .agent-model-row select { flex: 1; min-width: 0; }
 .agent-model-row .agent-settings { flex: none; color: var(--agent-accent); }
 .agent-key { padding: 9px; border: 1px solid var(--agent-line); border-radius: 10px; background: var(--agent-surface); }
