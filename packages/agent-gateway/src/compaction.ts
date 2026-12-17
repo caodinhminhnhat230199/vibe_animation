@@ -1,0 +1,101 @@
+/** Transcript compaction and provider prompt-caching helpers to keep context tight and fast. */
+
+const SUPERSEDABLE_TOOLS = new Set(['get_document_summary', 'query_nodes', 'get_state_machines', 'get_rig']);
+const MAX_ACTIVE_RENDER_IMAGES = 2;
+
+function isObj(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function hasImageBlock(output: unknown): boolean {
+  if (!Array.isArray(output)) return false;
+  return output.some((part) => isObj(part)
+    && (part.type === 'input_image' || part.type === 'image'));
+}
+
+function stripImages(output: unknown): unknown {
+  if (!Array.isArray(output)) return output;
+  const kept = output.filter((part) => !isObj(part) || (part.type !== 'input_image' && part.type !== 'image'));
+  return [...kept, { type: 'input_text', text: '[Earlier draft preview image compacted]' }];
+}
+
+/**
+ * Returns a compacted shallow copy of `transcript`:
+ * - Replaces superseded large read-only snapshots (`get_document_summary`, `query_nodes`, etc.)
+ *   when a newer result for the same tool exists later in the transcript.
+ * - Retains at most `MAX_ACTIVE_RENDER_IMAGES` recent tool-result preview images.
+ */
+export function compactTranscript(
+  transcript: readonly unknown[],
+  callNames: ReadonlyMap<string, string>,
+): unknown[] {
+  const latestByTool = new Map<string, number>();
+  const imageIndices: number[] = [];
+
+  for (let i = 0; i < transcript.length; i++) {
+    const entry = transcript[i];
+    if (!isObj(entry)) continue;
+    if (entry.type === 'function_call_output' && typeof entry.call_id === 'string') {
+      const tool = callNames.get(entry.call_id);
+      if (tool && SUPERSEDABLE_TOOLS.has(tool)) latestByTool.set(tool, i);
+      if (hasImageBlock(entry.output)) imageIndices.push(i);
+    } else if (entry.role === 'user' && Array.isArray(entry.content)) {
+      const first = entry.content[0];
+      if (isObj(first) && first.type === 'tool_result' && typeof first.tool_use_id === 'string') {
+        const tool = callNames.get(first.tool_use_id);
+        if (tool && SUPERSEDABLE_TOOLS.has(tool)) latestByTool.set(tool, i);
+        if (hasImageBlock(first.content)) imageIndices.push(i);
+      }
+    }
+  }
+
+  const keepImages = new Set(imageIndices.slice(-MAX_ACTIVE_RENDER_IMAGES));
+
+  return transcript.map((entry, idx) => {
+    if (!isObj(entry)) return entry;
+    if (entry.type === 'function_call_output' && typeof entry.call_id === 'string') {
+      const tool = callNames.get(entry.call_id);
+      if (tool && SUPERSEDABLE_TOOLS.has(tool) && latestByTool.get(tool) !== idx) {
+        return {
+          ...entry,
+          output: `{"compacted":true,"tool":${JSON.stringify(tool)},"note":"Superseded by a newer snapshot."}`,
+        };
+      }
+      if (hasImageBlock(entry.output) && !keepImages.has(idx)) {
+        return { ...entry, output: stripImages(entry.output) };
+      }
+    } else if (entry.role === 'user' && Array.isArray(entry.content)) {
+      const first = entry.content[0];
+      if (isObj(first) && first.type === 'tool_result' && typeof first.tool_use_id === 'string') {
+        const tool = callNames.get(first.tool_use_id);
+        if (tool && SUPERSEDABLE_TOOLS.has(tool) && latestByTool.get(tool) !== idx) {
+          return {
+            ...entry,
+            content: [{
+              ...first,
+              content: `{"compacted":true,"tool":${JSON.stringify(tool)},"note":"Superseded by a newer snapshot."}`,
+            }],
+          };
+        }
+        if (hasImageBlock(first.content) && !keepImages.has(idx)) {
+          const textOnly = Array.isArray(first.content)
+            ? first.content.filter((p) => !isObj(p) || p.type !== 'image')
+            : [];
+          return {
+            ...entry,
+            content: [{
+              ...first,
+              content: [...textOnly, { type: 'text', text: '[Earlier draft preview image compacted]' }],
+            }],
+          };
+        }
+      }
+    }
+    return entry;
+  });
+}
+
+/** Formats Anthropic system instructions with ephemeral prompt caching enabled. */
+export function anthropicSystemBlocks(instructions: string) {
+  return [{ type: 'text', text: instructions, cache_control: { type: 'ephemeral' } }];
+}

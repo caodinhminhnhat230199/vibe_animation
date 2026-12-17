@@ -155,9 +155,23 @@ it.each(['deepseek-flash', 'deepseek-v4-pro'])('returns at most four visual draf
     { type: 'input_text', text: expect.stringContaining('draft') },
     { type: 'input_image', image_url: `data:image/png;base64,${png}` },
   ];
+  const compactedVisual = [
+    { type: 'input_text', text: expect.stringContaining('draft') },
+    { type: 'input_text', text: '[Earlier draft preview image compacted]' },
+  ];
+  if (model === 'deepseek-flash') {
+    // Each of the first 4 renders was delivered visually on its immediate turn.
+    for (let i = 0; i < 4; i++) {
+      const turnOutputs = (requests[i + 1]?.body.input as Array<{ type?: string; call_id?: string; output?: unknown }>)
+        .filter(({ type }) => type === 'function_call_output');
+      expect(turnOutputs.at(-1)).toEqual({ type: 'function_call_output', call_id: `render_${i}`, output: visual });
+    }
+  }
   expect(results).toEqual(renders.map((_, i) => ({
     type: 'function_call_output', call_id: `render_${i}`,
-    output: model === 'deepseek-flash' && i < 4 ? visual : JSON.stringify({ kind: 'png', base64Length: png.length }),
+    output: model === 'deepseek-flash' && i < 4
+      ? (i < 2 ? compactedVisual : visual)
+      : JSON.stringify({ kind: 'png', base64Length: png.length }),
   })));
 });
 

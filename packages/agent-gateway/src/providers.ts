@@ -1,6 +1,8 @@
+import { anthropicSystemBlocks, compactTranscript } from './compaction.js';
 import { referenceInput, type ChatHistoryItem, type DeepSeekReasoningEffort, type ReferenceFrame } from './deepseek.js';
 import type { Exchange, Planner, ToolCall } from './planner.js';
 import { previewPng, stripMotionDelta } from './png.js';
+import { selectReasoningEffort } from './routing.js';
 import { extractUsage, readProviderResponse, type StepUsage, type StreamDelta } from './stream.js';
 
 export type ProviderName = 'openai' | 'anthropic' | 'gemini';
@@ -141,6 +143,8 @@ async function postJson(url: string, keyHeader: Record<string, string>, payload:
 /** A fresh planner is created for each run; only call IDs and bounded model context live here. */
 export class ProviderPlanner implements Planner {
   private transcript: unknown[] = [];
+  private callNames = new Map<string, string>();
+  private lastTool?: string;
   private pending?: PendingCall;
   private processed = 0;
   private queued: Proposal[] = [];
@@ -219,6 +223,8 @@ export class ProviderPlanner implements Planner {
   }
 
   private appendResult(pending: PendingCall, result: unknown): void {
+    this.callNames.set(pending.id, pending.name);
+    this.lastTool = pending.name;
     const failed = object(result) && result.kind === 'json' && object(result.value) && 'error' in result.value;
     if (!failed) {
       if (EDIT_TOOL_NAMES.has(pending.name)) {
@@ -292,6 +298,7 @@ export class ProviderPlanner implements Planner {
   private async request(signal: AbortSignal): Promise<Record<string, unknown>> {
     const { key, model, fetcher = fetch } = this.options;
     const instructions = INSTRUCTIONS + this.reviewInstructions();
+    const compacted = compactTranscript(this.transcript, this.callNames);
     const functions = this.tools.map(({ name, description, inputSchema }) => ({
       name, description, parameters: inputSchema,
     }));
@@ -302,17 +309,24 @@ export class ProviderPlanner implements Planner {
         description: tool.description,
         parameters: deepseekToolSchema(tool),
       }));
+      const effectiveEffort = selectReasoningEffort({
+        baseEffort: this.options.reasoningEffort ?? 'none',
+        processedSteps: this.processed,
+        remainingSteps: this.options.stepLimit === undefined ? undefined : this.options.stepLimit - this.processed,
+        lastTool: this.lastTool,
+        validatedSinceEdit: this.validatedSinceEdit,
+      });
       return postJson('https://api.deepseek.com/responses', { Authorization: `Bearer ${key}` }, {
         model, instructions: this.deepseekInstructions(),
-        input: this.transcript, reasoning: { effort: this.options.reasoningEffort ?? 'none' },
-        max_output_tokens: deepseekMaxOutputTokens(this.options.reasoningEffort, this.incompleteRetries),
+        input: compacted, reasoning: { effort: effectiveEffort },
+        max_output_tokens: deepseekMaxOutputTokens(effectiveEffort, this.incompleteRetries),
         tools: deepseekTools,
         ...(this.options.stream ? { stream: true } : {}),
       }, signal, fetcher, this.options.onDelta, this.options.onUsage);
     }
     if (this.provider === 'openai') {
       return postJson('https://api.openai.com/v1/responses', { Authorization: `Bearer ${key}` }, {
-        model, store: false, instructions, input: this.transcript,
+        model, store: false, instructions, input: compacted,
         parallel_tool_calls: false, tools: functions.map((tool) => ({ type: 'function', ...tool, strict: false })),
         ...(this.options.stream ? { stream: true } : {}),
       }, signal, fetcher, this.options.onDelta, this.options.onUsage);
@@ -320,7 +334,7 @@ export class ProviderPlanner implements Planner {
     if (this.provider === 'anthropic') {
       return postJson('https://api.anthropic.com/v1/messages', {
         'x-api-key': key, 'anthropic-version': '2023-06-01',
-      }, { model, max_tokens: 2048, system: instructions, messages: this.transcript,
+      }, { model, max_tokens: 2048, system: anthropicSystemBlocks(instructions), messages: compacted,
         tool_choice: { type: 'auto', disable_parallel_tool_use: true },
         tools: this.tools.map(({ name, description, inputSchema }) => ({
           name, description, input_schema: inputSchema,
@@ -331,7 +345,7 @@ export class ProviderPlanner implements Planner {
     return postJson('https://generativelanguage.googleapis.com/v1beta/interactions', {
       'x-goog-api-key': key, 'Api-Revision': '2026-05-20',
     }, { model, store: false, system_instruction: instructions,
-      input: this.transcript, tools: functions.map((tool) => ({ type: 'function', ...tool })),
+      input: compacted, tools: functions.map((tool) => ({ type: 'function', ...tool })),
     }, signal, fetcher, this.options.onDelta, this.options.onUsage);
   }
 
