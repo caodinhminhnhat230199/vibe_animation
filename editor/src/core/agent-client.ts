@@ -1,5 +1,5 @@
 import type { ReferenceFrame } from './agent-reference';
-import type { ReasoningEffort } from './agent-settings';
+import { originMismatchHint, type ReasoningEffort } from './agent-settings';
 import type { AgentToolResult } from './types';
 
 const RUN_BYTES = 40 * 1024 * 1024;
@@ -133,7 +133,7 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
     }));
   } catch {
     signal.throwIfAborted();
-    throw new Error('Could not reach the local AI gateway. Start it and try again.');
+    throw new Error(`Could not reach the local AI gateway. Start it and try again.${originMismatchHint()}`);
   }
   if (!response.ok || !response.body) {
     await response.body?.cancel();

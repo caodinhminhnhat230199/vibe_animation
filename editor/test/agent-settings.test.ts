@@ -87,6 +87,11 @@ describe('AI agent settings store & gateway validation', () => {
     expect(await checkGatewayStatus('http://127.0.0.1:8787', legacyFetcher)).toMatchObject({ state: 'online' });
 
     const offlineFetcher = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('Failed to fetch'));
-    expect(await checkGatewayStatus('http://127.0.0.1:8787', offlineFetcher)).toMatchObject({ state: 'offline' });
+    const offline = await checkGatewayStatus('http://127.0.0.1:8787', offlineFetcher);
+    expect(offline.state).toBe('offline');
+    expect(offline.message).toContain('Gateway is offline.');
+    if (window.location.origin !== 'http://localhost:5173') {
+      expect(offline.message).toContain(`VBIE_AI_ORIGIN=${window.location.origin}`);
+    }
   });
 });

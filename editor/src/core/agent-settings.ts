@@ -125,6 +125,13 @@ export function resetAgentPreferences(currentApiKey: string): AgentSettings {
   };
 }
 
+export function originMismatchHint(): string {
+  if (typeof window === 'undefined') return '';
+  const origin = window.location?.origin;
+  if (!origin || !/^https?:\/\//.test(origin) || origin === 'http://localhost:5173') return '';
+  return ` This tab is on ${origin}; make sure the gateway allows VBIE_AI_ORIGIN=${origin} (or restart with pnpm dev:ai).`;
+}
+
 /** Probes the configured loopback gateway's status endpoint for BYOK availability. */
 export async function checkGatewayStatus(
   url: string,
@@ -154,6 +161,6 @@ export async function checkGatewayStatus(
     return { state: 'offline', message: `Gateway responded with HTTP ${statusRes.status}.` };
   } catch (error) {
     if (signal?.aborted) throw error;
-    return { state: 'offline', message: 'Gateway is offline. Start it with pnpm dev:ai.' };
+    return { state: 'offline', message: `Gateway is offline. Start it with pnpm dev:ai.${originMismatchHint()}` };
   }
 }
