@@ -61,26 +61,40 @@ function motion(animation: AnimationInfo, id: number, check: Motion): boolean {
   }
 }
 
-function pressAndRelease(core: EditorCore, target: number): boolean {
+function buttonFailure(core: EditorCore, target: number): 'structural' | 'visual' | undefined {
   const [machine] = core.stateMachines();
   const bounds = core.bounds([target])?.aabb;
-  if (!machine || !bounds) return false;
+  if (!machine || !bounds) return 'structural';
   const [left, top, width, height] = bounds;
   const x = left + width / 2;
   const y = top + height / 2;
   core.playStart(machine.id);
   try {
     core.playAdvance(0.05);
-    const idle = core.playCurrentStates().join(',');
+    const idle = state();
     core.drawList();
-    if (!core.playPointer(POINTER.down, x, y)) return false;
+    if (!core.playPointer(POINTER.down, x, y)) return 'structural';
     core.playAdvance(0.05);
-    const pressed = core.playCurrentStates().join(',');
-    if (!core.playPointer(POINTER.up, x, y)) return false;
+    const pressed = state();
+    core.drawList();
+    if (!core.playPointer(POINTER.up, x, y)) return 'structural';
     core.playAdvance(0.05);
-    return idle !== '' && pressed !== '' && pressed !== idle && core.playCurrentStates().join(',') === idle;
+    if (!idle || !pressed || idle.id === pressed.id || state()?.id !== idle.id) return 'structural';
+    const idleFrame = frame(idle.animationId);
+    const pressedFrame = frame(pressed.animationId);
+    if (!changed(idleFrame, pressedFrame)) return 'visual';
+    return undefined;
   } finally {
     core.playStop();
+  }
+
+  function state() {
+    const [id] = core.playCurrentStates();
+    return machine?.layers[0]?.states.find((item) => item.id === id);
+  }
+
+  function frame(animation: number | undefined) {
+    return core.renderFrame(128, 128, animation === undefined ? null : { animation, time: 0.05 });
   }
 }
 
@@ -130,7 +144,7 @@ function matches(core: EditorCore, test: Case, animations: AnimationInfo[], base
       return runs.map(({ text }) => text).join('') === test.label && runs.every(({ fontId }) => fontId !== null);
     });
     case 'rename': return baseline.expected === baseline.after;
-    case 'button': return target !== undefined && pressAndRelease(core, target);
+    case 'button': return target !== undefined;
     case 'ik': case 'pendulum': return !!animation && rigMatches(core, animation, test.check);
     case 'loading': return !!animation && loadingMatches(core, animation, shapes);
     case 'no-selection': return false;
@@ -140,7 +154,12 @@ function matches(core: EditorCore, test: Case, animations: AnimationInfo[], base
 export function score(core: EditorCore, test: Case, baseline: Baseline): Score {
   const animations = core.animations();
   if (!matches(core, test, animations, baseline)) return { passed: false, phase: 'structural' };
-  const animation = test.check === 'button' ? animations.find(({ properties }) => properties.length > 0) : animations[0];
+  if (test.check === 'button') {
+    const [target] = core.queryNodes({ typeName: 'Shape' });
+    const phase = target ? buttonFailure(core, target.id) : 'structural';
+    if (phase) return { passed: false, phase };
+  }
+  const animation = test.check === 'button' ? undefined : animations[0];
   const staticFrame = core.renderFrame(128, 128, null);
   let visible = changed(staticFrame, baseline.frame);
   let pose: Pose | null = null;

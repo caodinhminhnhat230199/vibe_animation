@@ -1,11 +1,13 @@
 import { expect, it } from 'vitest';
 import { BuiltInPlanner } from '../src/planner.js';
-import { evaluate, loadSuite, runCase } from '../eval/runner.js';
+import { CASE_TIMEOUT_MS, evaluate, loadSuite, runCase } from '../eval/runner.js';
 import { configureEval, writeReports } from '../eval/report.js';
+
+const suite = loadSuite();
 
 it('scores the 16 fixed P6 prompts against independent Rust WASM checks', async () => {
   const config = configureEval();
-  const report = await evaluate(loadSuite(), config.planner, config.provider, config.model);
+  const report = await evaluate(suite, config.planner, config.provider, config.model);
   if (config.output) writeReports(report, config.output);
   expect(report.cases).toHaveLength(16);
   expect(report.drafts.total).toBe(15);
@@ -17,7 +19,7 @@ it('scores the 16 fixed P6 prompts against independent Rust WASM checks', async 
     expect(report.invalidDocuments).toBe(0);
     expect(report.drafts.rate).toBeGreaterThan(0.5);
   }
-}, 5 * 60_000);
+}, suite.length * CASE_TIMEOUT_MS + 60_000);
 
 it('rejects a valid draft that draws the wrong geometry', async () => {
   const [shape] = loadSuite().filter(({ id }) => id === 'ellipse-icon');
@@ -46,4 +48,20 @@ it('requires a dedicated evaluation command and explicit live opt-in', () => {
   expect(() => configureEval({ ...env, VBIE_EVAL_EXPORT: '1' })).toThrow('VBIE_AI_LIVE_ENABLED=1');
   expect(configureEval({ ...env, VBIE_EVAL_EXPORT: '1', VBIE_AI_LIVE_ENABLED: '1' }))
     .toMatchObject({ provider: 'openai', model: 'test-model', output: env.VBIE_EVAL_OUTPUT });
+});
+
+it('rejects a button whose pointer states produce identical drawings', async () => {
+  const button = loadSuite().find(({ id }) => id === 'button');
+  if (!button) throw new Error('missing button case');
+  const planner = new BuiltInPlanner();
+  const row = await runCase(button, { describe: () => '', async next(prompt, history) {
+    if (history.length === 8) return null;
+    const call = await planner.next(prompt, history);
+    if (call?.name !== 'render_strip') return call;
+    const keyedBatch = history.find(({ args }) => Array.isArray(args.commands)
+      && args.commands.some((command) => command.op === 'setKeyframe'));
+    const { value } = keyedBatch?.result as { value: { created: number[] } };
+    return { name: 'apply_commands', args: { commands: value.created.slice(-2).map((id) => ({ op: 'delete', id })) } };
+  } });
+  expect(row).toMatchObject({ passed: false, valid: true, phase: 'visual' });
 });

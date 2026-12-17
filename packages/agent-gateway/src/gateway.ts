@@ -13,7 +13,7 @@ const MAX_RUNS = 8;
 const MAX_ADMISSIONS_PER_MINUTE = 60;
 export const MAX_STEPS = 12;
 const RESULT_TIMEOUT_MS = 30_000;
-const PLANNER_TIMEOUT_MS = 10_000;
+export const PLANNER_TIMEOUT_MS = 10_000;
 const TOOLS = new Set<string>(CORE_TOOL_DEFINITIONS.map((tool) => tool.name));
 const CORE_TOOLS = new Map<string, ToolDefinition>(
   CORE_TOOL_DEFINITIONS.map((tool) => [tool.name, tool]));

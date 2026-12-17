@@ -1,12 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { EditorCore } from '../../../editor/src/core/editor-core.js';
-import { imageAllowed, MAX_RESULT_BODY, MAX_RUN_RESULT_BYTES, MAX_STEPS } from '../src/gateway.js';
+import { imageAllowed, MAX_RESULT_BODY, MAX_RUN_RESULT_BYTES, MAX_STEPS, PLANNER_TIMEOUT_MS } from '../src/gateway.js';
 import type { Exchange, Planner } from '../src/planner.js';
 import type { ProviderName } from '../src/providers.js';
 import { score, type Case, type Score } from './score.js';
 
 export type Provider = 'mock' | ProviderName;
 export interface Result extends Score { id: string; prompt: string; valid: boolean; steps: number }
+
+export const CASE_TIMEOUT_MS = MAX_STEPS * PLANNER_TIMEOUT_MS;
 
 const wasm = new URL('../../../editor/src/wasm/vbie_editor_wasm_bg.wasm', import.meta.url);
 const block = { version: 1 as const, selection: [], view: { x: 0, y: 0, zoom: 1 } };
@@ -17,13 +19,15 @@ export function loadSuite(): Case[] {
 
 async function draft(core: EditorCore, planner: Planner, prompt: string, selection: number[], history: Exchange[]): Promise<boolean> {
   const allowed = new Set(core.toolDefinitions().map(({ name }) => name));
-  const signal = AbortSignal.timeout(120_000);
+  const signal = AbortSignal.timeout(CASE_TIMEOUT_MS);
   let resultBytes = 0;
   for (let step = 0; step < MAX_STEPS; step++) {
     signal.throwIfAborted();
+    const stepSignal = AbortSignal.any([signal, AbortSignal.timeout(PLANNER_TIMEOUT_MS)]);
     let call;
     try {
-      call = await planner.next(prompt, history, signal);
+      call = await planner.next(prompt, history, stepSignal);
+      stepSignal.throwIfAborted();
     } catch (error) {
       if (error instanceof Error && error.message === 'mockSelectOneLayer') return true;
       throw error;
@@ -38,7 +42,6 @@ async function draft(core: EditorCore, planner: Planner, prompt: string, selecti
     history.push({ ...call, result });
   }
   throw new Error('stepLimit');
-
 }
 
 export async function runCase(test: Case, planner: Planner): Promise<Result> {
