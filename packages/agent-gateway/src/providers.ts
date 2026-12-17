@@ -19,7 +19,13 @@ interface Proposal { id: string; proposal: ToolCall }
 
 const MAX_PROVIDER_RESPONSE = 2 * 1024 * 1024;
 const MAX_MALFORMED_RETRIES = 2;
+const MAX_INCOMPLETE_RETRIES = 2;
 const MAX_DRAFT_REVIEWS = 2;
+
+function deepseekMaxOutputTokens(effort?: DeepSeekReasoningEffort, retry = 0): number {
+  const base = effort === 'max' ? 65_536 : effort === 'high' ? 32_768 : effort === 'low' ? 16_384 : 8_192;
+  return retry > 0 ? Math.min(65_536, base * 2) : base;
+}
 const DRAFT_REVIEW_INSTRUCTIONS =
   ' Before final validation, review the draft in a separate tool turn with an available render tool (render_frame or render_strip).' +
   ' Use 128px per frame and 3 frames for an animation strip. Compare composition, colors and motion with the prompt and any references.' +
@@ -139,6 +145,8 @@ export class ProviderPlanner implements Planner {
   private processed = 0;
   private queued: Proposal[] = [];
   private malformedRetries = 0;
+  private incompleteRetries = 0;
+  private retryInstruction = '';
   private draftReviews = 0;
 
   constructor(private readonly provider: AdapterName, private readonly tools: ToolDefinition[],
@@ -187,7 +195,8 @@ export class ProviderPlanner implements Planner {
   }
 
   private deepseekInstructions(): string {
-    const instructions = DEEPSEEK_INSTRUCTIONS + this.reviewInstructions();
+    const instructions = DEEPSEEK_INSTRUCTIONS + this.reviewInstructions()
+      + (this.retryInstruction ? ` ${this.retryInstruction}` : '');
     if (this.options.stepLimit === undefined) return instructions;
     const remaining = this.options.stepLimit - this.processed;
     if (remaining <= 2) {
@@ -258,7 +267,8 @@ export class ProviderPlanner implements Planner {
       }));
       return postJson('https://api.deepseek.com/responses', { Authorization: `Bearer ${key}` }, {
         model, instructions: this.deepseekInstructions(),
-        input: this.transcript, reasoning: { effort: this.options.reasoningEffort ?? 'none' }, max_output_tokens: 8192,
+        input: this.transcript, reasoning: { effort: this.options.reasoningEffort ?? 'none' },
+        max_output_tokens: deepseekMaxOutputTokens(this.options.reasoningEffort, this.incompleteRetries),
         tools: deepseekTools,
       }, signal, fetcher);
     }
@@ -287,7 +297,17 @@ export class ProviderPlanner implements Planner {
 
   private readCall(response: Record<string, unknown>): { id: string; proposal: ToolCall } | 'retry' | null {
     if (this.provider === 'deepseek') {
-      if (response.status !== undefined && response.status !== 'completed') throw new Error('providerIncomplete');
+      if (response.status !== undefined && response.status !== 'completed') {
+        const truncated = response.status === 'incomplete' && object(response.incomplete_details)
+          && response.incomplete_details.reason === 'max_output_tokens';
+        if (truncated && this.incompleteRetries < MAX_INCOMPLETE_RETRIES) {
+          this.incompleteRetries++;
+          this.retryInstruction =
+            'Your previous turn hit the output token limit before completing. Keep reasoning concise and split large SVGs or apply_commands batches into smaller tool calls.';
+          return 'retry';
+        }
+        throw new Error('providerIncomplete');
+      }
       const output = array(response.output);
       const calls = output.filter((item) => object(item) && item.type === 'function_call');
       if (calls.length > 32) throw new Error('providerParallelCalls');
@@ -318,6 +338,8 @@ export class ProviderPlanner implements Planner {
         return 'retry';
       }
       this.malformedRetries = 0;
+      this.incompleteRetries = 0;
+      this.retryInstruction = '';
       this.queued = parsed.map(({ id, proposal }) => ({ id, proposal: proposal! }));
       this.transcript.push(...output);
       return this.queued.shift() ?? null;

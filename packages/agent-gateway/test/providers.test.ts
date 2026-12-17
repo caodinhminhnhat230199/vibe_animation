@@ -376,3 +376,53 @@ it('omits duplicate from DeepSeek apply_commands schema without mutating shared 
   expect(sentOpenAi).toBeDefined();
   expect(readOps(sentOpenAi!.parameters)).toContain('duplicate');
 });
+
+it('scales DeepSeek max_output_tokens with reasoning effort and retries incomplete max_output_tokens turns', async () => {
+  const signal = new AbortController().signal;
+  for (const [effort, expected] of [
+    ['none', 8_192],
+    ['low', 16_384],
+    ['high', 32_768],
+    ['max', 65_536],
+  ] as const) {
+    const { fetcher, requests } = responder([{ output: [] }]);
+    const planner = new ProviderPlanner('deepseek', tools, {
+      key: 'test-key', model: 'deepseek-flash', reasoningEffort: effort, fetcher,
+    });
+    expect(await planner.next('Draw', [], signal)).toBeNull();
+    expect(requests[0]?.body.max_output_tokens).toBe(expected);
+  }
+
+  const { fetcher, requests } = responder([
+    { status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' }, output: [{ type: 'reasoning', content: [] }] },
+    { status: 'completed', output: [{ type: 'function_call', call_id: 'c1', name: 'create_shape', arguments: '{"kind":"rect"}' }] },
+    { status: 'completed', output: [] },
+  ]);
+  const planner = new ProviderPlanner('deepseek', tools, {
+    key: 'test-key', model: 'deepseek-flash', reasoningEffort: 'high', fetcher,
+  });
+  const call = await planner.next('Complex hero', [], signal);
+  expect(call).toEqual({ name: 'create_shape', args: { kind: 'rect' } });
+  expect(requests).toHaveLength(2);
+  expect(requests[0]?.body.max_output_tokens).toBe(32_768);
+  expect(requests[1]?.body.max_output_tokens).toBe(65_536);
+  expect(requests[1]?.body.input).toHaveLength(1);
+  expect(requests[1]?.body.instructions).toContain('output token limit');
+  expect(await planner.next('Complex hero', [{ ...call!, result }], signal)).toBeNull();
+  expect(requests[2]?.body.max_output_tokens).toBe(32_768);
+  expect(requests[2]?.body.instructions).not.toContain('output token limit');
+
+  const { fetcher: exhaustedFetch } = responder([
+    { status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' }, output: [] },
+    { status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' }, output: [] },
+    { status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' }, output: [] },
+  ]);
+  const exhausted = new ProviderPlanner('deepseek', tools, { key: 'test-key', model: 'deepseek-flash', fetcher: exhaustedFetch });
+  await expect(exhausted.next('Too big', [], signal)).rejects.toThrow('providerIncomplete');
+
+  const { fetcher: otherIncompleteFetch } = responder([
+    { status: 'incomplete', incomplete_details: { reason: 'content_filter' }, output: [] },
+  ]);
+  const otherIncomplete = new ProviderPlanner('deepseek', tools, { key: 'test-key', model: 'deepseek-flash', fetcher: otherIncompleteFetch });
+  await expect(otherIncomplete.next('Filtered', [], signal)).rejects.toThrow('providerIncomplete');
+});

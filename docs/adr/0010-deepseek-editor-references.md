@@ -52,7 +52,9 @@ inspection. If DeepSeek proposes several tools in one response (up to 32
 serialized calls per turn, normalizing empty argument strings to `{}`), the
 gateway serializes them under a 128-step DeepSeek run budget with a 180-second
 per-turn planner timeout (10-minute client run timeout), `max_output_tokens`
-set to 8192 for moderate batched `apply_commands` calls (~15–40 commands), and
+scaled with reasoning effort (`8192` for `none`, `16384` for `low`, `32768`
+for `high`, `65536` for `max`, doubled up to `65536` on bounded `max_output_tokens`
+incomplete-turn retries up to twice with a smaller-batch reminder), and
 low-budget wrap-up reminders sent via `instructions` before the cap is reached.
 If DeepSeek runs `validate` with `valid: true` on the final step, the gateway
 completes normally; if it hits the cap while still editing, the gateway signals

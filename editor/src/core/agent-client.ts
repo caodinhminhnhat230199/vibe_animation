@@ -106,7 +106,7 @@ const ERROR_TEXT: Record<string, string> = {
   resultTimeout: 'The editor took too long to return a tool result.',
   providerTimeout: 'Could not reach DeepSeek. Try again shortly.',
   providerUnavailable: 'Could not reach DeepSeek. Try again shortly.',
-  providerIncomplete: 'DeepSeek stopped before finishing the response. Try again.',
+  providerIncomplete: 'DeepSeek hit its output token limit before finishing. Try lowering Reasoning effort in AI Settings or simplifying the prompt.',
   providerContextTooLarge: 'The draft context grew too large for DeepSeek. Try a simpler prompt.',
   stepLimit: 'The agent reached its edit limit. Try narrowing the requested animation.',
   plannerTimeout: 'The planner took too long. Try again.',
