@@ -172,5 +172,43 @@ pub fn tool_definitions() -> Json {
             }}}),
             &["referenceIndex", "name", "regions"],
         ),
+        def(
+            "clone_subtree",
+            "Clone an existing node subtree 1..=32 times (max 1024 created objects) in one atomic undo step with per-clone overrides (name, x, y, scaleX, scaleY, rotation, opacity, text, fillColor, strokeColor, effectColor, byName). Ideal for repeated UI buttons, cards, or particles.",
+            json!({
+                "sourceId": id,
+                "parentId": id,
+                "count": {"type": "integer", "minimum": 1, "maximum": super::clone::MAX_CLONE_COUNT},
+                "overrides": {
+                    "type": "array",
+                    "maxItems": super::clone::MAX_CLONE_COUNT,
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "name": {"type": "string"},
+                            "x": {"type": "number"},
+                            "y": {"type": "number"},
+                            "scaleX": {"type": "number"},
+                            "scaleY": {"type": "number"},
+                            "rotation": {"type": "number"},
+                            "opacity": {"type": "number"},
+                            "text": {"type": "string"},
+                            "fillColor": {"type": "string"},
+                            "strokeColor": {"type": "string"},
+                            "effectColor": {"type": "string"},
+                            "byName": {
+                                "type": "object",
+                                "additionalProperties": {
+                                    "type": "object",
+                                    "additionalProperties": true
+                                }
+                            }
+                        }
+                    }
+                }
+            }),
+            &["sourceId", "count"],
+        ),
     ])
 }

@@ -1,5 +1,6 @@
 //! Shared agent tool execution. Each operation delegates to the validated Editor API.
 
+mod clone;
 mod edit;
 mod reference;
 mod refs;
@@ -218,6 +219,7 @@ pub fn call_tool(
                 .map(ToolResult::Png)
         }
         "import_svg" => import_svg(editor, value),
+        "clone_subtree" => clone::call(editor, value),
         "apply_commands"
         | "create_shape"
         | "set_property"

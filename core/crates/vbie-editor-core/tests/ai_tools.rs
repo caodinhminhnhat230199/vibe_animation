@@ -51,7 +51,8 @@ fn read_and_check_tools_share_core_queries() {
             "perf_report",
             "import_svg",
             "trace_reference",
-            "import_reference_parts"
+            "import_reference_parts",
+            "clone_subtree"
         ]
     );
     assert!(
@@ -747,4 +748,104 @@ fn apply_commands_supports_symbolic_refs_and_structured_error_diagnostics() {
             "badCommand"
         );
     }
+}
+
+#[test]
+fn clone_subtree_clones_with_overrides_enforces_budget_and_undoes_in_one_step() {
+    let mut editor = Editor::new();
+    let created = data(
+        &mut editor,
+        "apply_commands",
+        json!({
+            "commands": [
+                {
+                    "op": "create",
+                    "object": {
+                        "type": "Group",
+                        "ref": "$tpl",
+                        "parentId": 1,
+                        "props": { "name": "Btn_Template", "x": 100, "y": 60 },
+                        "children": [
+                            {
+                                "type": "Shape",
+                                "props": { "name": "Glow", "effectMode": "glow", "effectRadius": 8, "effectColor": "#FF00E5FF" },
+                                "children": [
+                                    { "type": "Rect", "props": { "width": 160, "height": 48, "cornerRadius": 12 } },
+                                    { "type": "Fill", "children": [{ "type": "SolidColor", "props": { "color": "#FF112233" } }] },
+                                    { "type": "Stroke", "props": { "thickness": 2 }, "children": [{ "type": "SolidColor", "props": { "color": "#FF00E5FF" } }] }
+                                ]
+                            }
+                        ]
+                    }
+                }
+            ]
+        }),
+        &[],
+    );
+    let tpl_id = created["refs"]["$tpl"].as_u64().unwrap();
+    let before = editor.save_json();
+
+    let cloned = data(
+        &mut editor,
+        "clone_subtree",
+        json!({
+            "sourceId": tpl_id,
+            "count": 3,
+            "overrides": [
+                { "name": "Btn_Search", "x": 300, "y": 60, "fillColor": "#FF441144", "strokeColor": "#FFFF33CC", "effectColor": "#FFFF33CC" },
+                { "name": "Btn_Settings", "x": 100, "y": 140, "opacity": 0.85 },
+                { "name": "Btn_BuyNow", "x": 300, "y": 140, "byName": { "Glow": { "effectRadius": 14 } } }
+            ]
+        }),
+        &[],
+    );
+    let roots = cloned["roots"].as_array().unwrap();
+    assert_eq!(roots.len(), 3);
+    assert_eq!(cloned["createdCount"].as_u64().unwrap(), 21); // 7 objects * 3 clones
+    assert_eq!(data(&mut editor, "validate", json!({}), &[])["valid"], true);
+
+    let summary = data(&mut editor, "get_document_summary", json!({}), &[]);
+    let children = summary["artboards"][0]["children"].as_array().unwrap();
+    assert_eq!(children.len(), 4);
+    assert_eq!(children[1]["name"], "Btn_Search");
+    assert_eq!(children[1]["x"], 300);
+    assert_eq!(children[1]["children"][0]["effectColor"], "#FFFF33CC");
+    assert_eq!(
+        children[1]["children"][0]["children"][1]["children"][0]["color"],
+        "#FF441144"
+    );
+    assert_eq!(
+        children[1]["children"][0]["children"][2]["children"][0]["color"],
+        "#FFFF33CC"
+    );
+    assert_eq!(children[2]["name"], "Btn_Settings");
+    assert_eq!(children[3]["children"][0]["effectRadius"], 14);
+
+    // One single undo restores all 3 clones.
+    assert!(editor.undo().unwrap());
+    assert_eq!(editor.save_json(), before);
+
+    // Hostile count (>32 or >1024 nodes) rejected cleanly.
+    assert_eq!(
+        call_tool(
+            &mut editor,
+            "clone_subtree",
+            &json!({"sourceId": tpl_id, "count": 33}),
+            &[]
+        )
+        .unwrap_err()
+        .code(),
+        "badQuery"
+    );
+    assert_eq!(
+        call_tool(
+            &mut editor,
+            "clone_subtree",
+            &json!({"sourceId": tpl_id, "count": 0}),
+            &[]
+        )
+        .unwrap_err()
+        .code(),
+        "badCommand"
+    );
 }

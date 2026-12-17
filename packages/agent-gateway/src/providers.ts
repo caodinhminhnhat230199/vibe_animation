@@ -27,7 +27,7 @@ const MAX_DRAFT_REVIEWS = 4;
 const EDIT_TOOL_NAMES = new Set([
   'create_shape', 'set_property', 'add_keyframes', 'set_interpolation',
   'create_state_machine', 'add_transition', 'apply_commands', 'import_svg',
-  'trace_reference', 'import_reference_parts',
+  'clone_subtree', 'trace_reference', 'import_reference_parts',
 ]);
 
 function deepseekMaxOutputTokens(effort?: DeepSeekReasoningEffort, retry = 0): number {
@@ -50,7 +50,7 @@ const DEEPSEEK_INSTRUCTIONS =
   ' create_shape returns only the Shape ID; call get_document_summary to inspect child geometry and paint IDs, or create full subtrees with create.' +
   ' Use setSize in apply_commands for static Shape sizing, and geometry properties or keyed setSize for dimensional keyframes.' +
   ' For addText, omit fontId so the editor attaches a default font automatically; never invent base64 font bytes.' +
-  ' Never use duplicate in apply_commands.' +
+  ' Never use duplicate in apply_commands; for repeated UI elements (grids, button rows, cards, particles), build ONE clean template subtree first and call clone_subtree with per-instance overrides (name, x, y, text, fillColor, strokeColor, effectColor, byName) in a single step.' +
   ' When interactive states (hover, press, click, toggle) are requested, build the animations, StateMachine, inputs, states, transitions with conditions, and pointer Listeners.' +
   ' Enums: addListener pointerEvent is down|up|enter|exit|move and setBool change is setTrue|setFalse|toggle (never true/false); addCondition operator is equal|notEqual|less|lessOrEqual|greater|greaterOrEqual; addAnimation loop is oneShot|loop|pingPong; Text align is left|center|right; Stroke cap is butt|round|square and join is miter|round|bevel; TrimPath mode is sequential|synchronized.' +
   ' For real blur or neon glow (format 1.5), set effectMode ("none"|"blur"|"glow"), effectRadius (0..32), and effectColor (#AARRGGBB) directly on Group, Bone, Shape, Image, or Text, keeping at most 1-3 focused glow/blur layers for smooth 60fps performance.' +
