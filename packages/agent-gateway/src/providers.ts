@@ -13,6 +13,7 @@ interface PendingCall { id: string; name: string }
 interface Proposal { id: string; proposal: ToolCall }
 
 const MAX_PROVIDER_RESPONSE = 2 * 1024 * 1024;
+const MAX_MALFORMED_RETRIES = 2;
 const INSTRUCTIONS = 'You edit a vbie animation through the available tools. Inspect before editing when useful. ' +
   'Use at most one tool per turn. Finish after validating the document. Never invent tool results.';
 const DEEPSEEK_INSTRUCTIONS =
@@ -25,6 +26,7 @@ const DEEPSEEK_INSTRUCTIONS =
   ' For addText, omit fontId so the editor attaches a default font automatically; never invent base64 font bytes.' +
   ' Never use duplicate in apply_commands.' +
   ' When interactive states (hover, press, click, toggle) are requested, build the animations, StateMachine, inputs, states, transitions with conditions, and pointer Listeners.' +
+  ' Enums: addListener pointerEvent is down|up|enter|exit|move and setBool change is setTrue|setFalse|toggle (never true/false); addCondition operator is equal|notEqual|less|lessOrEqual|greater|greaterOrEqual; addAnimation loop is oneShot|loop|pingPong; Text align is left|center|right; Stroke cap is butt|round|square and join is miter|round|bevel; TrimPath mode is sequential|synchronized.' +
   ' Use layered strokes or translucent fills to suggest glow with the available primitives.' +
   ' If a tool returns error, the call was rejected. Inspect the affected objects, correct the arguments, and retry before finishing.' +
   ' Batch commands whose IDs are known, then validate the final draft.';
@@ -97,6 +99,7 @@ export class ProviderPlanner implements Planner {
   private pending?: PendingCall;
   private processed = 0;
   private queued: Proposal[] = [];
+  private malformedRetries = 0;
 
   constructor(private readonly provider: AdapterName, private readonly tools: ToolDefinition[],
     private readonly options: ProviderOptions) {}
@@ -131,7 +134,13 @@ export class ProviderPlanner implements Planner {
         : this.provider === 'anthropic' ? { role: 'user', content: prompt }
           : { type: 'user_input', content: [{ type: 'text', text: prompt }] });
     }
-    const call = this.queued.shift() ?? this.readCall(await this.request(signal));
+    let call = this.queued.shift();
+    while (!call) {
+      const outcome = this.readCall(await this.request(signal));
+      if (outcome === 'retry') continue;
+      call = outcome ?? undefined;
+      break;
+    }
     if (!call) return null;
     this.pending = { id: call.id, name: call.proposal.name };
     return call.proposal;
@@ -197,12 +206,48 @@ export class ProviderPlanner implements Planner {
     }, signal, fetcher);
   }
 
-  private readCall(response: Record<string, unknown>): { id: string; proposal: ToolCall } | null {
-    if (this.provider === 'openai' || this.provider === 'deepseek') {
+  private readCall(response: Record<string, unknown>): { id: string; proposal: ToolCall } | 'retry' | null {
+    if (this.provider === 'deepseek') {
       if (response.status !== undefined && response.status !== 'completed') throw new Error('providerIncomplete');
       const output = array(response.output);
       const calls = output.filter((item) => object(item) && item.type === 'function_call');
-      if (calls.length > (this.provider === 'deepseek' ? 32 : 1)) throw new Error('providerParallelCalls');
+      if (calls.length > 32) throw new Error('providerParallelCalls');
+      const ids = new Set<string>();
+      const parsed = calls.map((call) => {
+        if (!object(call) || typeof call.call_id !== 'string' || ids.has(call.call_id)
+          || typeof call.name !== 'string') throw new Error('providerMalformed');
+        ids.add(call.call_id);
+        let args: unknown;
+        if (object(call.arguments)) args = call.arguments;
+        else if (typeof call.arguments === 'string') {
+          const rawArgs = call.arguments.trim();
+          try { args = rawArgs ? JSON.parse(rawArgs) : {}; } catch { args = null; }
+        }
+        return object(args)
+          ? { id: call.call_id, name: call.name, proposal: { name: call.name, args } }
+          : { id: call.call_id, name: call.name, proposal: null };
+      });
+      if (parsed.some(({ proposal }) => !proposal)) {
+        if (this.malformedRetries >= MAX_MALFORMED_RETRIES) throw new Error('providerMalformed');
+        this.malformedRetries++;
+        this.transcript.push(...output);
+        for (const { id, name, proposal } of parsed) {
+          this.appendResult({ id, name }, { kind: 'json', value: { error: proposal
+            ? { code: 'skipped', message: 'Replan after malformed tool arguments.' }
+            : { code: 'badArguments', message: 'Invalid JSON arguments for tool call. Emit valid JSON and retry with a smaller apply_commands batch.' } } });
+        }
+        return 'retry';
+      }
+      this.malformedRetries = 0;
+      this.queued = parsed.map(({ id, proposal }) => ({ id, proposal: proposal! }));
+      this.transcript.push(...output);
+      return this.queued.shift() ?? null;
+    }
+    if (this.provider === 'openai') {
+      if (response.status !== undefined && response.status !== 'completed') throw new Error('providerIncomplete');
+      const output = array(response.output);
+      const calls = output.filter((item) => object(item) && item.type === 'function_call');
+      if (calls.length > 1) throw new Error('providerParallelCalls');
       const ids = new Set<string>();
       this.queued = calls.map((call) => {
         if (!object(call) || typeof call.call_id !== 'string' || ids.has(call.call_id)

@@ -28,6 +28,20 @@ function needsDefaultFont(name: string, args: Record<string, unknown>): boolean 
   return name === 'apply_commands' && Array.isArray(args.commands) && args.commands.some(hasDefaultFontlessText);
 }
 
+function errorHint(text: string): string | undefined {
+  if (/boolChange/i.test(text)) return 'Use "setTrue", "setFalse", or "toggle" for ListenerAction setBool change.';
+  if (/pointerEvent/i.test(text)) return 'Use "down", "up", "enter", "exit", or "move" for pointerEvent.';
+  if (/\b(op|operator)\b/i.test(text) && /enum/i.test(text)) {
+    return 'Use "equal", "notEqual", "less", "lessOrEqual", "greater", or "greaterOrEqual" for condition operator.';
+  }
+  if (/\bloop\b/i.test(text) && /enum/i.test(text)) return 'Use "oneShot", "loop", or "pingPong" for animation loop.';
+  if (/Shape has no property/i.test(text)) {
+    return 'Shape is a container; use setSize in apply_commands or set width/height/cornerRadius on its child geometry ID from get_document_summary.';
+  }
+  if (/expects a color/i.test(text)) return 'Colors must be #RRGGBB or #AARRGGBB (alpha first, e.g. #402EFF7B).';
+  return undefined;
+}
+
 function changes(name: string, args: Record<string, unknown>): string[] {
   if (Object.hasOwn(EDITS, name)) return [EDITS[name]!];
   if (name !== 'apply_commands' || !Array.isArray(args.commands)) return [];
@@ -152,11 +166,12 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
                 if (!deepseek || !(error instanceof EditorError)
                   || error.code === 'transactionOpen' || error.code === 'noTransaction') throw error;
                 const reason = error.message.slice(0, 512);
+                const hint = errorHint(reason);
                 if (isEditTool) {
                   rejected = { name, reason };
                   setDraft((old) => ({ ...old, message: 'The agent is correcting a rejected edit…' }));
                 }
-                return { kind: 'json', value: { error: { code: error.code, message: reason } } };
+                return { kind: 'json', value: { error: { code: error.code, message: reason, ...(hint ? { hint } : {}) } } };
               }
               active.abort.signal.throwIfAborted();
               const applied = changes(name, args);
@@ -181,11 +196,18 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
             },
           });
           if (session.current !== active) return;
-          if (rejected) throw new Error(`The agent could not complete the draft. ${rejected.reason}`);
           if (deepseek && !core.validate().valid) throw new Error('The agent produced an invalid draft.');
-          if (edits.length === 0) throw new Error('The agent did not propose any edits.');
+          if (edits.length === 0) {
+            throw new Error(rejected ? `The agent could not complete the draft. ${rejected.reason}` : 'The agent did not propose any edits.');
+          }
           const preview = motion ? core.renderStrip({ animation: motion.id, from: 0, to: motion.duration,
             count: 3, width: 128, height: 128 }) : image ?? core.renderFrame(128, 128);
+          if (rejected) {
+            active.ready = true;
+            setDraft({ phase: 'ready', message: `Draft ready with a warning: ${rejected.reason}. Review and Accept or Reject.`,
+              edits, image: preview });
+            return;
+          }
           if (autoApply) {
             commit(active, { phase: 'idle', message: 'Animation applied. Undo to revert.', edits, image: preview });
             return;

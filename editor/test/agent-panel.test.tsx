@@ -246,6 +246,46 @@ describe('AI draft in the editor', () => {
     expect(screen.getByRole('alert').textContent).toContain('Shape has no property');
   });
 
+  it('includes actionable boolChange hints and preserves valid edits for review on a late edit error', async () => {
+    const { core, fetcher } = await begin();
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
+    fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'deepseek-flash' } });
+    fireEvent.change(screen.getByLabelText('DeepSeek API key'), { target: { value: 'local-test-key' } });
+    const secondCall = '99141f71-0b7e-4c21-8cfd-9f0e8f8ce774';
+    const thirdCall = '99141f71-0b7e-4c21-8cfd-9f0e8f8ce775';
+    const badListener = { ...call, callId: secondCall, name: 'apply_commands', args: { commands: [
+      { op: 'create', object: { type: 'StateMachine', id: 100, props: { name: 'SM' }, children: [
+        { type: 'StateMachineLayer', id: 101, props: { name: 'L' }, children: [
+          { type: 'EntryState', id: 102, props: { x: 80, y: 60 } },
+          { type: 'AnyState', id: 103, props: { x: 80, y: 160 } },
+          { type: 'ExitState', id: 104, props: { x: 560, y: 60 } },
+        ] },
+        { type: 'BoolInput', id: 105, props: { name: 'pressed' } },
+      ] } },
+      { op: 'addListener', stateMachineId: 100, targetId: 2, actions: [{ type: 'setBool', inputId: 105, change: 'true' }] },
+    ] } };
+    const check = { ...call, callId: thirdCall, name: 'validate', args: {} };
+    fetcher.mockResolvedValueOnce(new Response(encode(plan, call, result,
+      badListener, { ...result, callId: secondCall },
+      check, { ...result, callId: thirdCall }, { ...done, steps: 3 })))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Generate draft' }));
+    const accept = await screen.findByRole('button', { name: 'Accept' });
+    await screen.findByText(/Draft ready with a warning:.*boolChange/);
+    const uploadedError = JSON.parse(String(fetcher.mock.calls[4]?.[1]?.body));
+    expect(uploadedError).toMatchObject({
+      result: { kind: 'json', value: { error: { hint: expect.stringContaining('setTrue') } } },
+    });
+    expect(uploadedError.result.value.error.hint).toContain('setFalse');
+    expect(uploadedError.result.value.error.hint).toContain('toggle');
+    fireEvent.click(accept);
+    expect(core.tree()?.children).toHaveLength(2);
+    expect(core.undo()).toBe(true);
+    expect(core.tree()?.children).toHaveLength(1);
+  });
+
   it('embeds the default Roboto font automatically when DeepSeek runs addText without fontId', async () => {
     const { core, fetcher } = await begin();
     fireEvent.click(await screen.findByRole('button', { name: 'Reject' }));

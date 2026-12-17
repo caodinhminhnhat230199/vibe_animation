@@ -43,10 +43,14 @@ gateway serializes them under a 64-step DeepSeek run budget with
 `max_output_tokens` set to 8192 for batched `apply_commands` calls and
 low-budget wrap-up reminders sent via `instructions` before the cap is reached.
 Gateway run logs include `errorCode` on failed runs and the editor surfaces
-specific error codes. When a tool call fails a recoverable editor validation
-error, the editor returns the structured error to DeepSeek, the gateway marks
-any queued calls from that turn as skipped so DeepSeek can replan, and the
-draft completes only if no edit error remains unrecovered and `validate` passes.
+specific error codes. The gateway automatically retries malformed DeepSeek JSON
+tool arguments (up to twice) by returning `badArguments` so DeepSeek can emit
+valid JSON. When a tool call fails a recoverable editor validation error, the
+editor returns the structured error with an actionable `hint` to DeepSeek, the
+gateway marks any queued calls from that turn as skipped so DeepSeek can replan,
+and if valid edits have already been applied and `validate` passes despite an
+unrecovered late edit error, the editor leaves the draft open for Accept/Reject
+review with a warning instead of auto-applying or discarding valid work.
 Pasting prompt text or reference media never auto-submits; clicking **Generate &
 apply** with **Auto-apply result with references** (on by default) runs the
 draft and commits the validated result as one undoable step. DeepSeek draft

@@ -170,6 +170,13 @@ it('keeps 16 KB tool summaries intact for DeepSeek while bounding results above 
   expect(requests[1]?.body.instructions).toContain('duplicate');
   expect(requests[1]?.body.instructions).toContain('StateMachine');
   expect(requests[1]?.body.instructions).toContain('Listener');
+  expect(requests[1]?.body.instructions).toContain('setTrue');
+  expect(requests[1]?.body.instructions).toContain('setFalse');
+  expect(requests[1]?.body.instructions).toContain('toggle');
+  expect(requests[1]?.body.instructions).toContain('pointerEvent');
+  expect(requests[1]?.body.instructions).toContain('notEqual');
+  expect(requests[1]?.body.instructions).toContain('oneShot');
+  expect(requests[1]?.body.instructions).toContain('pingPong');
   const firstOutput = (requests[1]?.body.input as Array<{ output?: string }>).at(-1)?.output;
   expect(firstOutput).toBe(JSON.stringify(mediumSummary));
   const oversized = { kind: 'json', value: { artboards: [{ id: 1, note: 'b'.repeat(70_000) }] } };
@@ -220,4 +227,35 @@ it('accepts up to 32 serialized DeepSeek parallel calls and empty arguments whil
   const { fetcher: overFetcher } = responder([{ output: tooMany }]);
   const overPlanner = new ProviderPlanner('deepseek', tools, { key: 'test-key', model: 'deepseek-flash', fetcher: overFetcher });
   await expect(overPlanner.next('Too many', [], signal)).rejects.toThrow('providerParallelCalls');
+});
+
+it('recovers from malformed DeepSeek JSON arguments up to twice and accepts object arguments', async () => {
+  const { fetcher, requests } = responder([
+    { output: [
+      { type: 'function_call', call_id: 'bad_1', name: 'create_shape', arguments: '{"commands": [' },
+      { type: 'function_call', call_id: 'sib_1', name: 'create_shape', arguments: '{"kind":"rect"}' },
+    ] },
+    { output: [
+      { type: 'function_call', call_id: 'ok_1', name: 'create_shape', arguments: { kind: 'rect' } },
+    ] },
+    { output: [] },
+  ]);
+  const planner = new ProviderPlanner('deepseek', tools, { key: 'test-key', model: 'deepseek-flash', fetcher });
+  const signal = new AbortController().signal;
+  const repaired = await planner.next('Draw a box', [], signal);
+  expect(repaired).toEqual({ name: 'create_shape', args: { kind: 'rect' } });
+  expect(requests).toHaveLength(2);
+  expect(requests[1]?.body.input).toEqual(expect.arrayContaining([
+    expect.objectContaining({ type: 'function_call_output', call_id: 'bad_1', output: expect.stringContaining('"badArguments"') }),
+    expect.objectContaining({ type: 'function_call_output', call_id: 'sib_1', output: expect.stringContaining('"skipped"') }),
+  ]));
+  expect(await planner.next('Draw a box', [{ ...repaired!, result }], signal)).toBeNull();
+
+  const { fetcher: failFetcher } = responder([
+    { output: [{ type: 'function_call', call_id: 'm1', name: 'create_shape', arguments: '{' }] },
+    { output: [{ type: 'function_call', call_id: 'm2', name: 'create_shape', arguments: '{' }] },
+    { output: [{ type: 'function_call', call_id: 'm3', name: 'create_shape', arguments: '{' }] },
+  ]);
+  const failPlanner = new ProviderPlanner('deepseek', tools, { key: 'test-key', model: 'deepseek-flash', fetcher: failFetcher });
+  await expect(failPlanner.next('Fail repeatedly', [], signal)).rejects.toThrow('providerMalformed');
 });
