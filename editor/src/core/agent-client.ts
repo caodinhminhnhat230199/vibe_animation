@@ -13,8 +13,10 @@ const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/;
 export interface ChatHistoryItem { role: 'user' | 'assistant'; text: string }
 
 export interface DeepSeekRequest {
-  model: 'deepseek-flash' | 'deepseek-v4-pro';
+  provider?: 'deepseek' | 'openai' | 'anthropic' | 'gemini' | 'openai-compatible';
+  model: string;
   apiKey: string;
+  baseUrl?: string;
   references: ReferenceFrame[];
   reasoningEffort?: ReasoningEffort;
   renderReview?: boolean;
@@ -138,11 +140,15 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal, redirect: 'error',
   });
   let response: Response;
+  const byokMulti = Boolean(deepseek?.provider && deepseek.provider !== 'deepseek');
+  const endpoint = byokMulti ? '/v1/agent/byok' : deepseek ? '/v1/agent/deepseek' : '/v1/agent/run';
+  const provider = byokMulti ? deepseek!.provider! : deepseek ? 'deepseek' : 'mock';
   try {
-    response = await post(deepseek ? '/v1/agent/deepseek' : '/v1/agent/run', JSON.stringify({
-      provider: deepseek ? 'deepseek' : 'mock', prompt, allowedTools: tools,
+    response = await post(endpoint, JSON.stringify({
+      provider, prompt, allowedTools: tools,
       ...(deepseek && {
         model: deepseek.model, apiKey: deepseek.apiKey,
+        ...(deepseek.baseUrl ? { baseUrl: deepseek.baseUrl } : {}),
         references: deepseek.references.map(({ image, time }) => ({ image, time })),
         ...(deepseek.reasoningEffort !== undefined && { reasoningEffort: deepseek.reasoningEffort }),
         ...(deepseek.renderReview !== undefined && { renderReview: deepseek.renderReview }),

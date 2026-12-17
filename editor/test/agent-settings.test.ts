@@ -3,10 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   checkGatewayStatus,
   DEFAULT_GATEWAY_URL,
+  formatUsageTelemetry,
   loadAgentSettings,
   resetAgentPreferences,
   saveApiKey,
   saveAutoApply,
+  saveCustomBaseUrl,
+  saveCustomModel,
   saveGatewayUrl,
   saveModel,
   saveReasoningEffort,
@@ -93,5 +96,23 @@ describe('AI agent settings store & gateway validation', () => {
     if (window.location.origin !== 'http://localhost:5173') {
       expect(offline.message).toContain(`VBIE_AI_ORIGIN=${window.location.origin}`);
     }
+  });
+
+  it('persists multi-provider custom model/baseUrl and formats token/cost telemetry', () => {
+    saveModel('openai-compatible');
+    saveCustomModel('anthropic/claude-sonnet-4');
+    saveCustomBaseUrl('https://openrouter.ai/api/v1');
+    expect(loadAgentSettings()).toMatchObject({
+      model: 'openai-compatible',
+      customModel: 'anthropic/claude-sonnet-4',
+      customBaseUrl: 'https://openrouter.ai/api/v1',
+    });
+    const badge = formatUsageTelemetry('deepseek-flash', {
+      inputTokens: 12400, outputTokens: 1800, cachedTokens: 6000, elapsedMs: 14200,
+    });
+    expect(badge).toContain('14.2s');
+    expect(badge).toContain('12.4k in (6.0k cached)');
+    expect(badge).toContain('1.8k out');
+    expect(badge).toContain('~$');
   });
 });

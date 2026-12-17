@@ -7,7 +7,11 @@ import type { useAgentDraft } from '../app/agent-draft';
 import { pngBase64 } from '../core/agent-client';
 import { clearChatHistory, loadChatHistory, saveChatHistory, toConversationContext, type ChatTurn } from '../core/agent-history';
 import { prepareReference, type AgentModel, type AgentReference } from '../core/agent-reference';
-import type { AgentSettings } from '../core/agent-settings';
+import {
+  DEFAULT_BYOK_MODELS,
+  isByokMultiProvider,
+  type AgentSettings,
+} from '../core/agent-settings';
 import { ChatTurnCard } from './AgentChatTurn';
 
 const MAX_REFERENCE_FRAMES = 5;
@@ -245,8 +249,9 @@ function AgentPanel({
   }
 
   const totalFrames = references.reduce((sum, ref) => sum + ref.frames.length, 0);
-  const referenceMismatch = model !== 'deepseek-flash' && references.length > 0;
-  const canGenerate = !!prompt.trim() && !preparing && !referenceMismatch && (model === 'mock' || !!apiKey.trim());
+  const referenceMismatch = model === 'deepseek-v4-pro' && references.length > 0;
+  const needsCustomBase = model === 'openai-compatible' && !settings.customBaseUrl?.trim();
+  const canGenerate = !!prompt.trim() && !preparing && !referenceMismatch && !needsCustomBase && (model === 'mock' || !!apiKey.trim());
 
   function submitDraft() {
     if (!canGenerate || agent.active) return;
@@ -265,12 +270,15 @@ function AgentPanel({
       log: [],
       createdAt: Date.now(),
     }]);
+    const resolvedByok = isByokMultiProvider(model);
     agent.start(prompt, model === 'mock' ? undefined : {
-      model,
+      ...(resolvedByok ? { provider: model } : {}),
+      model: resolvedByok ? (settings.customModel?.trim() || DEFAULT_BYOK_MODELS[model] || 'gpt-4.1') : model,
       apiKey: apiKey.trim(),
+      ...(model === 'openai-compatible' && settings.customBaseUrl?.trim() ? { baseUrl: settings.customBaseUrl.trim() } : {}),
       references: references.flatMap(({ frames }) => frames),
       reasoningEffort,
-      renderReview: model === 'deepseek-flash' ? renderReview : undefined,
+      renderReview: model === 'deepseek-flash' || resolvedByok ? renderReview : undefined,
       history,
     }, autoApply && references.length > 0, gatewayUrl);
   }
@@ -336,6 +344,10 @@ function AgentPanel({
             <option value="mock">Offline demo</option>
             <option value="deepseek-flash">DeepSeek Flash</option>
             <option value="deepseek-v4-pro">DeepSeek V4 Pro</option>
+            <option value="openai">OpenAI (BYOK)</option>
+            <option value="anthropic">Anthropic Claude (BYOK)</option>
+            <option value="gemini">Google Gemini (BYOK)</option>
+            <option value="openai-compatible">Custom OpenAI-compatible</option>
           </select>
           <button type="button" className="agent-settings" onClick={onOpenSettings}>
             Settings

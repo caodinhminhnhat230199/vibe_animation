@@ -3,6 +3,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { AgentModel } from '../core/agent-reference';
 import {
   checkGatewayStatus,
+  DEFAULT_BYOK_MODELS,
+  isByokMultiProvider,
   validateLocalGatewayUrl,
   type AgentSettings,
   type GatewayCheck,
@@ -20,6 +22,8 @@ interface AgentSettingsDialogProps {
   onRenderReviewChange: (enabled: boolean) => void;
   onAutoApplyChange: (enabled: boolean) => void;
   onGatewayUrlChange: (url: string) => void;
+  onCustomModelChange?: (model: string) => void;
+  onCustomBaseUrlChange?: (baseUrl: string) => void;
   onReset: () => void;
 }
 
@@ -41,6 +45,8 @@ export function AgentSettingsDialog({
   onRenderReviewChange,
   onAutoApplyChange,
   onGatewayUrlChange,
+  onCustomModelChange,
+  onCustomBaseUrlChange,
   onReset,
 }: AgentSettingsDialogProps) {
   const id = useId();
@@ -79,7 +85,8 @@ export function AgentSettingsDialog({
   if (!open) return null;
 
   const hasSavedKey = Boolean(settings.apiKey.trim());
-  const hasFlash = settings.model === 'deepseek-flash';
+  const isMultiProvider = isByokMultiProvider(settings.model);
+  const hasFlash = settings.model === 'deepseek-flash' || isMultiProvider;
 
   function commitKey(nextValue: string) {
     const trimmed = nextValue.trim();
@@ -201,9 +208,46 @@ export function AgentSettingsDialog({
               >
                 <option value="deepseek-flash">DeepSeek Flash (images, video &amp; visual review)</option>
                 <option value="deepseek-v4-pro">DeepSeek V4 Pro (text prompts only)</option>
+                <option value="openai">OpenAI (BYOK)</option>
+                <option value="anthropic">Anthropic Claude (BYOK)</option>
+                <option value="gemini">Google Gemini (BYOK)</option>
+                <option value="openai-compatible">Custom OpenAI-compatible (OpenRouter / local)</option>
                 <option value="mock">Offline demo (no API key)</option>
               </select>
             </div>
+
+            {isMultiProvider && (
+              <div className="ai-settings-field">
+                <label htmlFor={`${id}-custom-model`}>Provider model ID</label>
+                <input
+                  id={`${id}-custom-model`}
+                  type="text"
+                  spellCheck={false}
+                  maxLength={128}
+                  placeholder={DEFAULT_BYOK_MODELS[settings.model] ?? 'gpt-4.1'}
+                  value={settings.customModel ?? ''}
+                  disabled={disabled}
+                  onChange={(event) => onCustomModelChange?.(event.currentTarget.value)}
+                />
+              </div>
+            )}
+
+            {settings.model === 'openai-compatible' && (
+              <div className="ai-settings-field">
+                <label htmlFor={`${id}-custom-base-url`}>Custom API Base URL</label>
+                <input
+                  id={`${id}-custom-base-url`}
+                  type="url"
+                  spellCheck={false}
+                  maxLength={512}
+                  placeholder="https://openrouter.ai/api/v1"
+                  value={settings.customBaseUrl ?? ''}
+                  disabled={disabled}
+                  onChange={(event) => onCustomBaseUrlChange?.(event.currentTarget.value)}
+                />
+                <span className="ai-settings-help">HTTPS public endpoint or local loopback http://127.0.0.1:&lt;port&gt;/v1.</span>
+              </div>
+            )}
 
             <div className="ai-settings-field">
               <label htmlFor={`${id}-reasoning`}>Reasoning effort</label>

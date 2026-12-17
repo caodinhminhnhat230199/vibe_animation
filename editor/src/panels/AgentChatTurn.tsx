@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { DraftLogEntry } from '../app/agent-draft';
 import type { ChatTurn } from '../core/agent-history';
+import { formatUsageTelemetry, MODEL_LABELS } from '../core/agent-settings';
 
 const STATUS_BADGE = {
   running: 'Running',
@@ -62,9 +63,14 @@ export function ChatTurnCard({
         <div className="agent-turn-meta">
           <span className="agent-turn-badge" data-status={turn.status}>{STATUS_BADGE[turn.status]}</span>
           <span className="agent-turn-model">
-            {turn.model === 'deepseek-flash' ? 'DeepSeek Flash' : turn.model === 'deepseek-v4-pro' ? 'DeepSeek V4 Pro' : 'Offline demo'}
+            {MODEL_LABELS[turn.model] ?? turn.model}
           </span>
         </div>
+        {turn.usage && (
+          <div className="agent-usage" aria-label="Token usage telemetry">
+            {formatUsageTelemetry(turn.model, turn.usage)}
+          </div>
+        )}
         {turn.message && (
           <p
             className="agent-status"

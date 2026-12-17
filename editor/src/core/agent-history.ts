@@ -43,7 +43,8 @@ function isLogEntry(value: unknown): value is DraftLogEntry {
 }
 
 function isModel(value: unknown): value is AgentModel {
-  return value === 'mock' || value === 'deepseek-flash' || value === 'deepseek-v4-pro';
+  return value === 'mock' || value === 'deepseek-flash' || value === 'deepseek-v4-pro'
+    || value === 'openai' || value === 'anthropic' || value === 'gemini' || value === 'openai-compatible';
 }
 
 function normalizeStatus(value: unknown): ChatTurnStatus | null {
@@ -74,6 +75,7 @@ export function loadChatHistory(): ChatTurn[] {
         message: typeof turn.message === 'string' ? turn.message : '',
         edits: Array.isArray(turn.edits) ? turn.edits.filter((e): e is string => typeof e === 'string') : [],
         log: Array.isArray(turn.log) ? turn.log.filter(isLogEntry).slice(-MAX_STORED_LOG) : [],
+        ...(turn.usage && typeof turn.usage.inputTokens === 'number' ? { usage: turn.usage } : {}),
         createdAt: typeof turn.createdAt === 'number' ? turn.createdAt : 0,
       });
     }
@@ -94,6 +96,7 @@ export function saveChatHistory(turns: readonly ChatTurn[]): void {
     message: turn.message,
     edits: turn.edits.slice(0, 64),
     log: turn.log.slice(-MAX_STORED_LOG),
+    ...(turn.usage ? { usage: turn.usage } : {}),
     createdAt: turn.createdAt,
   }));
   try {

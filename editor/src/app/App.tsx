@@ -5,6 +5,8 @@ import {
   resetAgentPreferences,
   saveApiKey,
   saveAutoApply,
+  saveCustomBaseUrl,
+  saveCustomModel,
   saveGatewayUrl,
   saveModel,
   saveReasoningEffort,
@@ -412,6 +414,14 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
     const gatewayUrl = saveGatewayUrl(url);
     setAgentSettings((current) => ({ ...current, gatewayUrl }));
   };
+  const onCustomModelChange = (raw: string) => {
+    const customModel = saveCustomModel(raw) || undefined;
+    setAgentSettings((current) => ({ ...current, customModel }));
+  };
+  const onCustomBaseUrlChange = (raw: string) => {
+    const customBaseUrl = saveCustomBaseUrl(raw) || undefined;
+    setAgentSettings((current) => ({ ...current, customBaseUrl }));
+  };
   const onResizeStart = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.preventDefault();
     const handle = event.currentTarget;
@@ -499,6 +509,8 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         onRenderReviewChange={onRenderReviewChange}
         onAutoApplyChange={onAutoApplyChange}
         onGatewayUrlChange={onGatewayUrlChange}
+        onCustomModelChange={onCustomModelChange}
+        onCustomBaseUrlChange={onCustomBaseUrlChange}
         onReset={onResetSettings}
       />
       {showBottom && (

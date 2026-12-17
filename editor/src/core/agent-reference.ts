@@ -2,7 +2,14 @@ import { checkImageDimensions, checkVideoDimensions } from './reference-dimensio
 
 export interface ReferenceFrame { image: string; time?: number; source?: Uint8Array }
 export interface AgentReference { name: string; frames: ReferenceFrame[] }
-export type AgentModel = 'mock' | 'deepseek-flash' | 'deepseek-v4-pro';
+export type AgentModel =
+  | 'mock'
+  | 'deepseek-flash'
+  | 'deepseek-v4-pro'
+  | 'openai'
+  | 'anthropic'
+  | 'gemini'
+  | 'openai-compatible';
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_IMAGE_LENGTH = 180_000;
