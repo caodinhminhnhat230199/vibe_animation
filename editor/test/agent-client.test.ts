@@ -200,4 +200,30 @@ describe('editor gateway client', () => {
     expect(sentBody.references).toEqual([{ image: 'data:image/jpeg;base64,/9j/AA==' }]);
     expect('source' in (sentBody.references[0] ?? {})).toBe(false);
   });
+
+  it('forwards optional DeepSeek reasoningEffort and renderReview settings', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(stream([plan, call, result, done]))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await runAgent({
+      url: 'http://127.0.0.1:8787',
+      prompt: 'Create a neon button',
+      tools: ['create_shape'],
+      deepseek: {
+        model: 'deepseek-flash',
+        apiKey: 'test-key',
+        references: [],
+        reasoningEffort: 'high',
+        renderReview: false,
+      },
+      signal: new AbortController().signal,
+      fetcher,
+      execute: () => ({ kind: 'json', value: { created: [42] } }),
+    });
+    expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toMatchObject({
+      provider: 'deepseek',
+      model: 'deepseek-flash',
+      reasoningEffort: 'high',
+      renderReview: false,
+    });
+  });
 });

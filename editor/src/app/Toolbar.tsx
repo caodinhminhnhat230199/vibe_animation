@@ -40,8 +40,8 @@ function ModeSwitch({ ui, onMode }: { ui: Store<UiState>; onMode: (mode: Mode) =
   );
 }
 
-export function Toolbar({ ui, files, onMode, hasMachines = false, onPreview }: {
-  ui: Store<UiState>; files: FileActions; onMode: (mode: Mode) => void; hasMachines?: boolean; onPreview?: () => void;
+export function Toolbar({ ui, files, onMode, hasMachines = false, onPreview, onOpenSettings }: {
+  ui: Store<UiState>; files: FileActions; onMode: (mode: Mode) => void; hasMachines?: boolean; onPreview?: () => void; onOpenSettings?: () => void;
 }) {
   const tool = useStore(ui, (s) => s.tool);
   const fileName = useStore(ui, (s) => s.fileName);
@@ -94,6 +94,7 @@ export function Toolbar({ ui, files, onMode, hasMachines = false, onPreview }: {
           <option value="trace">Trace image to vectors</option>
           <option value="parts">Import rigged image parts</option>
         </select>}
+        {onOpenSettings && <button type="button" title="AI Settings" onClick={onOpenSettings}>AI Settings</button>}
       </div>
     </div>
   );

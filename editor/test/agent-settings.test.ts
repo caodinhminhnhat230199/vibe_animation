@@ -1,0 +1,92 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  checkGatewayStatus,
+  DEFAULT_GATEWAY_URL,
+  loadAgentSettings,
+  resetAgentPreferences,
+  saveApiKey,
+  saveAutoApply,
+  saveGatewayUrl,
+  saveModel,
+  saveReasoningEffort,
+  saveRenderReview,
+  validateLocalGatewayUrl,
+} from '../src/core/agent-settings';
+
+describe('AI agent settings store & gateway validation', () => {
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  it('validates loopback gateway URLs strictly and normalizes trailing slashes', () => {
+    expect(validateLocalGatewayUrl('http://127.0.0.1:8787')).toBe('http://127.0.0.1:8787');
+    expect(validateLocalGatewayUrl(' http://localhost:9000/ ')).toBe('http://localhost:9000');
+    expect(validateLocalGatewayUrl('https://localhost:8787')).toBeNull();
+    expect(validateLocalGatewayUrl('http://example.com:8787')).toBeNull();
+    expect(validateLocalGatewayUrl('http://user:pass@127.0.0.1:8787')).toBeNull();
+    expect(validateLocalGatewayUrl('http://127.0.0.1:8787/extra')).toBeNull();
+    expect(validateLocalGatewayUrl('')).toBeNull();
+  });
+
+  it('persists settings in localStorage and resets preferences without removing the API key', () => {
+    expect(loadAgentSettings()).toEqual({
+      model: 'mock',
+      apiKey: '',
+      reasoningEffort: 'none',
+      renderReview: true,
+      autoApply: true,
+      gatewayUrl: DEFAULT_GATEWAY_URL,
+    });
+
+    expect(saveApiKey('  sk-user-key  ')).toBe('sk-user-key');
+    saveModel('deepseek-v4-pro');
+    saveReasoningEffort('high');
+    saveRenderReview(false);
+    saveAutoApply(false);
+    expect(saveGatewayUrl('http://localhost:9797/')).toBe('http://localhost:9797');
+
+    expect(loadAgentSettings()).toEqual({
+      model: 'deepseek-v4-pro',
+      apiKey: 'sk-user-key',
+      reasoningEffort: 'high',
+      renderReview: false,
+      autoApply: false,
+      gatewayUrl: 'http://localhost:9797',
+    });
+
+    expect(resetAgentPreferences('sk-user-key')).toEqual({
+      model: 'deepseek-flash',
+      apiKey: 'sk-user-key',
+      reasoningEffort: 'none',
+      renderReview: true,
+      autoApply: true,
+      gatewayUrl: DEFAULT_GATEWAY_URL,
+    });
+    expect(loadAgentSettings().apiKey).toBe('sk-user-key');
+
+    expect(resetAgentPreferences('')).toMatchObject({ model: 'mock', apiKey: '' });
+  });
+
+  it('probes gateway status endpoints for online, disabled, legacy /health, offline, and invalid URLs', async () => {
+    expect(await checkGatewayStatus('https://remote.example')).toMatchObject({ state: 'invalid' });
+
+    const onlineFetcher = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ ok: true, deepseekEnabled: true })),
+    );
+    expect(await checkGatewayStatus('http://127.0.0.1:8787', onlineFetcher)).toMatchObject({ state: 'online' });
+
+    const disabledFetcher = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ ok: true, deepseekEnabled: false })),
+    );
+    expect(await checkGatewayStatus('http://127.0.0.1:8787', disabledFetcher)).toMatchObject({ state: 'disabled' });
+
+    const legacyFetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true })));
+    expect(await checkGatewayStatus('http://127.0.0.1:8787', legacyFetcher)).toMatchObject({ state: 'online' });
+
+    const offlineFetcher = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('Failed to fetch'));
+    expect(await checkGatewayStatus('http://127.0.0.1:8787', offlineFetcher)).toMatchObject({ state: 'offline' });
+  });
+});

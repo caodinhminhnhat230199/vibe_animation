@@ -92,7 +92,20 @@
 .agent-model-row .agent-settings { flex: none; color: var(--agent-accent); }
 .agent-key { padding: 9px; border: 1px solid var(--agent-line); border-radius: 10px; background: var(--agent-surface); }
 .agent-key input { width: 100%; }
-.agent-key button { justify-self: start; }
+.agent-key-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.agent-prefs-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border: 1px solid var(--agent-line);
+  border-radius: 7px;
+  background: var(--agent-surface);
+  color: var(--agent-muted);
+  font-size: 11px;
+}
+.agent-panel .agent-prefs-link { min-height: 22px; padding: 1px 7px; font-size: 11px; color: var(--agent-accent); }
 
 .agent-composer {
   min-width: 0;

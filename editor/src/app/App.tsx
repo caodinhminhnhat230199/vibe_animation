@@ -1,4 +1,17 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import type { AgentModel } from '../core/agent-reference';
+import {
+  loadAgentSettings,
+  resetAgentPreferences,
+  saveApiKey,
+  saveAutoApply,
+  saveGatewayUrl,
+  saveModel,
+  saveReasoningEffort,
+  saveRenderReview,
+  type AgentSettings,
+  type ReasoningEffort,
+} from '../core/agent-settings';
 import type { EditorCore } from '../core/editor-core';
 import { commitOpen } from '../core/live';
 import { EditorError, treeIds, type AnimationInfo, type Pt2, type TreeNode } from '../core/types';
@@ -7,6 +20,7 @@ import { exportName, FileTooLarge, isAbort, openFile, saveFile, saveName, SOURCE
 import { restoreView } from '../io/view';
 import { BottomPanel } from '../panels/BottomPanel';
 import { InspectorTabs } from '../panels/AgentPanel';
+import { AgentSettingsDialog } from '../panels/AgentSettingsDialog';
 import { DesignPanel } from '../panels/DesignPanel';
 import { LayersPanel } from '../panels/LayersPanel';
 import { SmInspector } from '../panels/SmInspector';
@@ -359,6 +373,41 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   const onPreview = () => { cancelDraft(); togglePreview(); };
   const [inspectorTab, setInspectorTab] = useState(0);
   const [agentWidth, setAgentWidth] = useState(loadAgentWidth);
+  const [agentSettings, setAgentSettings] = useState<AgentSettings>(loadAgentSettings);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const onModelChange = (model: AgentModel) => {
+    saveModel(model);
+    setAgentSettings((current) => ({ ...current, model }));
+  };
+  const onApiKeyDraft = (apiKey: string) => {
+    setAgentSettings((current) => ({ ...current, apiKey }));
+  };
+  const onSaveApiKey = (rawKey: string) => {
+    const apiKey = saveApiKey(rawKey);
+    setAgentSettings((current) => {
+      const nextModel = apiKey && current.model === 'mock' ? 'deepseek-flash' : current.model;
+      if (nextModel !== current.model) saveModel(nextModel);
+      return { ...current, apiKey, model: nextModel };
+    });
+    return apiKey;
+  };
+  const onReasoningChange = (reasoningEffort: ReasoningEffort) => {
+    saveReasoningEffort(reasoningEffort);
+    setAgentSettings((current) => ({ ...current, reasoningEffort }));
+  };
+  const onRenderReviewChange = (renderReview: boolean) => {
+    saveRenderReview(renderReview);
+    setAgentSettings((current) => ({ ...current, renderReview }));
+  };
+  const onAutoApplyChange = (autoApply: boolean) => {
+    saveAutoApply(autoApply);
+    setAgentSettings((current) => ({ ...current, autoApply }));
+  };
+  const onGatewayUrlChange = (url: string) => {
+    const gatewayUrl = saveGatewayUrl(url);
+    setAgentSettings((current) => ({ ...current, gatewayUrl }));
+  };
   const onResizeStart = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.preventDefault();
     const handle = event.currentTarget;
@@ -378,13 +427,17 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
     handle.addEventListener('pointercancel', stop);
   };
   const onResizeReset = () => { setAgentWidth(DEFAULT_AGENT_W); saveAgentWidth(DEFAULT_AGENT_W); };
+  const onResetSettings = () => {
+    setAgentSettings((current) => resetAgentPreferences(current.apiKey));
+    onResizeReset();
+  };
 
   return (
     <div
       className={showBottom ? 'app animate' : 'app'}
       style={inspectorTab === 1 ? ({ '--inspector-w': `${agentWidth}px` } as CSSProperties) : undefined}
     >
-      <Toolbar ui={ui} files={files} onMode={onMode} hasMachines={machines.length > 0} onPreview={onPreview} />
+      <Toolbar ui={ui} files={files} onMode={onMode} hasMachines={machines.length > 0} onPreview={onPreview} onOpenSettings={() => setSettingsOpen(true)} />
       <div className="layers" inert={preview || agent.active || undefined}>
         <LayersPanel
           key={core.generation} // a new document starts fully expanded
@@ -420,9 +473,29 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         onTabChange={setInspectorTab}
         onResizeStart={onResizeStart}
         onResizeReset={onResizeReset}
+        settings={agentSettings}
+        settingsOpen={settingsOpen}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onModelChange={onModelChange}
+        onApiKeyDraft={onApiKeyDraft}
+        onApiKeyCommit={onSaveApiKey}
+        onAutoApplyChange={onAutoApplyChange}
         inspector={smCtx
           ? <SmInspector core={core} machine={smCtx.machine} layer={smCtx.layer} sel={smCtx.sel} anims={anims} events={events} edit={edit} />
           : <DesignPanel core={core} selection={live} revision={revision} edit={edit} keys={keys} onError={report} />}
+      />
+      <AgentSettingsDialog
+        open={settingsOpen}
+        disabled={agent.active || preview}
+        settings={agentSettings}
+        onClose={() => setSettingsOpen(false)}
+        onSaveApiKey={onSaveApiKey}
+        onModelChange={onModelChange}
+        onReasoningChange={onReasoningChange}
+        onRenderReviewChange={onRenderReviewChange}
+        onAutoApplyChange={onAutoApplyChange}
+        onGatewayUrlChange={onGatewayUrlChange}
+        onReset={onResetSettings}
       />
       {showBottom && (
         <BottomPanel

@@ -64,7 +64,8 @@ Pinned toolchains:
 You also need wasm-pack and cargo-llvm-cov. Xcode is needed only for the iOS build.
 
 Try it:
-- Editor: `pnpm --filter @vbie/editor dev`.
+- AI Agent + Editor (one command): `pnpm dev:ai` (builds gateway/WASM if needed and starts both `@vbie/agent-gateway` on `127.0.0.1:8787` and `@vbie/editor` on `localhost:5173`; open **AI Settings** to enter your own DeepSeek API key).
+- Editor only: `pnpm --filter @vbie/editor dev`.
 - Web gallery: `pnpm --filter web-gallery dev`. Choose `button.vbie.json` (state machine `Button`) or `masks.vbie.json` (leave State machine empty).
 - Flutter gallery: `cd examples/flutter-gallery && fvm flutter run`.
 
@@ -73,8 +74,8 @@ Which file each agent product reads first (Codex, Gemini, Claude Code, others) a
 ## How to continue
 
 - P6 is complete. The Chrome walkthrough covered the preview strip, Accept, single-step Undo and Redo, Reject, and export validation. The exported Pulse animation was valid format `1.0` and rendered different frames at 0 and 0.5 seconds. [P6 results](progress/2026-12-15-p6-results.html).
-- The editor also supports DeepSeek Flash with visual references and DeepSeek V4 Pro for text. [DeepSeek setup](../packages/agent-gateway/README.md#try-deepseek-from-the-editor) and [ADR-0010](adr/0010-deepseek-editor-references.md).
-- DeepSeek Flash can review two rendered draft previews before validation. OpenAI, Anthropic and Gemini render review is a gateway opt-in (`VBIE_AI_RENDER_REVIEW=1`), and DeepSeek reasoning is opt-in (`VBIE_DEEPSEEK_REASONING_EFFORT=low|high|max`).
+- The editor also supports user-supplied DeepSeek API keys (BYOK) via **AI Settings** (and inline quick-key setup), with **DeepSeek Flash** for visual references and **DeepSeek V4 Pro** for text. [DeepSeek setup](../packages/agent-gateway/README.md#try-deepseek-from-the-editor) and [ADR-0010](adr/0010-deepseek-editor-references.md).
+- Users can configure DeepSeek `reasoningEffort` (`none`/`low`/`high`/`max`), Flash `renderReview` (up to two rendered draft PNGs), `autoApply`, and a validated loopback gateway URL (+ live `/v1/agent/status` connection check) directly in **AI Settings** (`AgentSettingsDialog`), or run `pnpm dev:ai` to start gateway + editor together. OpenAI, Anthropic and Gemini on `/v1/agent/run` remain gateway opt-in via `VBIE_AI_LIVE_ENABLED=1` and `VBIE_AI_RENDER_REVIEW=1`.
 - The AI Agent workspace is a spacious resizable chat panel (`420px` default, `320–680px` drag resize, multi-image paste/drop up to 5 frames, live scrollable `Step history` preserved on failure, starter prompt chips, and `⌘/Ctrl+Enter`).
 - Authoring tools now include `import_svg` (editable named vector groups in 1 Undo step) plus local-still-image `trace_reference` (flat-color vector tracing) and `import_reference_parts` (transparent PNG layers parented under pivot `Bone`s), also exposed via Toolbar **Import artwork**.
 - Format `1.5` (`ADR-0011`) adds hardware/raster parity `effectMode` (`none` / `blur` / `glow`), `effectRadius` (`0..32`), and `effectColor` (`#AARRGGBB`) on `Group`, `Bone`, `Shape`, `Image`, and `Text` across Rust, Web, Flutter, and Editor (`LayerEffect`), preserving ancestor clips and `minRuntime: 1.5` forward-compatibility.

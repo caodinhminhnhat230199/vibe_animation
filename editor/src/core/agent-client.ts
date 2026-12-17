@@ -1,4 +1,5 @@
 import type { ReferenceFrame } from './agent-reference';
+import type { ReasoningEffort } from './agent-settings';
 import type { AgentToolResult } from './types';
 
 const RUN_BYTES = 40 * 1024 * 1024;
@@ -13,6 +14,8 @@ export interface DeepSeekRequest {
   model: 'deepseek-flash' | 'deepseek-v4-pro';
   apiKey: string;
   references: ReferenceFrame[];
+  reasoningEffort?: ReasoningEffort;
+  renderReview?: boolean;
 }
 
 export interface AgentRequest {
@@ -124,6 +127,8 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
       ...(deepseek && {
         model: deepseek.model, apiKey: deepseek.apiKey,
         references: deepseek.references.map(({ image, time }) => ({ image, time })),
+        ...(deepseek.reasoningEffort !== undefined && { reasoningEffort: deepseek.reasoningEffort }),
+        ...(deepseek.renderReview !== undefined && { renderReview: deepseek.renderReview }),
       }),
     }));
   } catch {
@@ -132,7 +137,7 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
   }
   if (!response.ok || !response.body) {
     await response.body?.cancel();
-    if (deepseek && response.status === 403) throw new Error('Start the local gateway with VBIE_AI_LIVE_ENABLED=1 and the editor origin.');
+    if (deepseek && response.status === 403) throw new Error('The local AI gateway rejected the DeepSeek request (403). Check VBIE_AI_ORIGIN and ensure VBIE_AI_LIVE_ENABLED is not set to 0.');
     throw new Error(`Gateway could not start the run (${response.status})`);
   }
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { runAgent, type DeepSeekRequest } from '../core/agent-client';
 import { base64Bytes } from '../core/agent-reference';
 import { defaultRobotoBase64, preloadDefaultFont } from '../core/default-font';
+import { DEFAULT_GATEWAY_URL } from '../core/agent-settings';
 import type { EditorCore } from '../core/editor-core';
 import { EditorError, type AgentToolResult } from '../core/types';
 import type { Store } from '../store/store';
@@ -187,7 +188,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
     });
   }
 
-  const start = (prompt: string, deepseek?: DeepSeekRequest, autoApply = false) => {
+  const start = (prompt: string, deepseek?: DeepSeekRequest, autoApply = false, gatewayUrl = DEFAULT_GATEWAY_URL) => {
     if (locked() || ui.get().preview || !prompt.trim()) return;
     edit(() => {
       try { core.begin(); } catch (error) {
@@ -201,7 +202,11 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
         startedAt: performance.now(), nextLogId: 1, log: [], edits: [],
       };
       session.current = active;
-      pushLog(active, { status: 'info', label: 'Started run', detail: deepseek ? deepseek.model : 'Offline demo' });
+      const runDetail = deepseek
+        ? (deepseek.reasoningEffort && deepseek.reasoningEffort !== 'none'
+          ? `${deepseek.model} · reasoning ${deepseek.reasoningEffort}` : deepseek.model)
+        : 'Offline demo';
+      pushLog(active, { status: 'info', label: 'Started run', detail: runDetail });
       setDraft({ ...IDLE, phase: 'running', message: 'Preparing draft…', log: [...active.log] });
       const selection = [...ui.get().selection];
       const existingAnimations = new Set(core.animations().map(({ id }) => id));
@@ -224,7 +229,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
           if (fontReady) await fontReady.catch(() => null);
           const hasStill = deepseek?.references.some(({ time }) => time === undefined);
           const outcome = await runAgent({
-            url: import.meta.env.VITE_VBIE_AGENT_URL ?? 'http://127.0.0.1:8787',
+            url: gatewayUrl || DEFAULT_GATEWAY_URL,
             prompt: prompt.trim(), deepseek, signal: active.abort.signal,
             tools: core.toolDefinitions().map(({ name }) => name).filter((name) => hasStill || !REFERENCE_TOOLS.has(name)),
             onPlan: (text) => {

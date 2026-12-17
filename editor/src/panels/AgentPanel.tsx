@@ -6,10 +6,8 @@ import {
 import type { useAgentDraft } from '../app/agent-draft';
 import { pngBase64 } from '../core/agent-client';
 import { prepareReference, type AgentModel, type AgentReference } from '../core/agent-reference';
+import type { AgentSettings } from '../core/agent-settings';
 
-const KEY_STORAGE = 'vbie.deepseek.key';
-const MODEL_STORAGE = 'vbie.ai.model';
-const AUTO_STORAGE = 'vbie.ai.auto-reference';
 const MAX_REFERENCE_FRAMES = 5;
 const VIDEO_FRAMES = 4;
 const STARTERS = [
@@ -29,15 +27,6 @@ function uniqueName(name: string, existing: readonly { name: string }[]): string
   let index = 2;
   while (used.has(`${stem} (${index})${ext}`)) index++;
   return `${stem} (${index})${ext}`;
-}
-
-function stored(key: string): string {
-  try { return localStorage.getItem(key) ?? ''; } catch { return ''; }
-}
-
-function store(key: string, value: string): void {
-  if (value) localStorage.setItem(key, value);
-  else localStorage.removeItem(key);
 }
 
 function pastedPromptText(text: string, files: File[]): string {
@@ -60,10 +49,18 @@ interface InspectorTabsProps {
   onTabChange?: (next: number) => void;
   onResizeStart?: (event: ReactPointerEvent<HTMLDivElement>) => void;
   onResizeReset?: () => void;
+  settings: AgentSettings;
+  settingsOpen?: boolean;
+  onOpenSettings: () => void;
+  onModelChange: (model: AgentModel) => void;
+  onApiKeyDraft: (value: string) => void;
+  onApiKeyCommit: (value: string) => string;
+  onAutoApplyChange: (value: boolean) => void;
 }
 
 export function InspectorTabs({
   inspector, agent, preview, tab: controlledTab, onTabChange, onResizeStart, onResizeReset,
+  settings, settingsOpen = false, onOpenSettings, onModelChange, onApiKeyDraft, onApiKeyCommit, onAutoApplyChange,
 }: InspectorTabsProps) {
   const [internalTab, setInternalTab] = useState(0);
   const tab = controlledTab ?? internalTab;
@@ -101,31 +98,53 @@ export function InspectorTabs({
     {TABS.map((label, index) => <div key={label} id={`${id}-panel-${index}`} role="tabpanel" hidden={index !== tab}
       className={index === 1 ? 'agent-tabpanel' : undefined}
       aria-labelledby={`${id}-tab-${index}`} tabIndex={index === 0 && index === tab ? 0 : undefined}>
-      {index === tab && (index === 0 ? inspector : <AgentPanel agent={agent} />)}
+      {index === tab && (index === 0 ? inspector : <AgentPanel
+        agent={agent}
+        settings={settings}
+        settingsOpen={settingsOpen}
+        onOpenSettings={onOpenSettings}
+        onModelChange={onModelChange}
+        onApiKeyDraft={onApiKeyDraft}
+        onApiKeyCommit={onApiKeyCommit}
+        onAutoApplyChange={onAutoApplyChange}
+      />)}
     </div>)}
   </div>;
 }
 
-function AgentPanel({ agent }: { agent: Agent }) {
+interface AgentPanelProps {
+  agent: Agent;
+  settings: AgentSettings;
+  settingsOpen: boolean;
+  onOpenSettings: () => void;
+  onModelChange: (model: AgentModel) => void;
+  onApiKeyDraft: (value: string) => void;
+  onApiKeyCommit: (value: string) => string;
+  onAutoApplyChange: (value: boolean) => void;
+}
+
+const EFFORT_LABEL = { none: 'Off', low: 'Low', high: 'High', max: 'Max' } as const;
+
+function AgentPanel({
+  agent, settings, settingsOpen, onOpenSettings, onModelChange, onApiKeyDraft, onApiKeyCommit, onAutoApplyChange,
+}: AgentPanelProps) {
   const [prompt, setPrompt] = useState('');
   const [lastPrompt, setLastPrompt] = useState('');
-  const [model, setModel] = useState<AgentModel>(() => {
-    const saved = stored(MODEL_STORAGE);
-    return saved === 'deepseek-flash' || saved === 'deepseek-v4-pro' ? saved : 'mock';
-  });
-  const [apiKey, setApiKey] = useState(() => stored(KEY_STORAGE));
-  const [showKey, setShowKey] = useState(() => !stored(KEY_STORAGE));
+  const [showKey, setShowKey] = useState(() => !settings.apiKey.trim());
   const picker = useRef<HTMLInputElement>(null);
   const logList = useRef<HTMLOListElement>(null);
   const nextRefId = useRef(1);
-  const [autoApply, setAutoApply] = useState(() => stored(AUTO_STORAGE) !== 'off');
   const [references, setReferences] = useState<AttachedReference[]>([]);
   const [preparing, setPreparing] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [notice, setNotice] = useState('');
   const media = useRef<AbortController | null>(null);
   const { draft } = agent;
+  const { model, apiKey, autoApply, reasoningEffort, renderReview, gatewayUrl } = settings;
   useEffect(() => () => media.current?.abort(), []);
+  useEffect(() => {
+    if (!apiKey.trim()) setShowKey(true);
+  }, [apiKey]);
   useEffect(() => {
     if (draft.phase === 'running' && logList.current) {
       logList.current.scrollTop = logList.current.scrollHeight;
@@ -133,18 +152,16 @@ function AgentPanel({ agent }: { agent: Agent }) {
   }, [draft.log.length, draft.phase]);
 
   function setAuto(value: boolean) {
-    setAutoApply(value);
-    try { store(AUTO_STORAGE, value ? 'on' : 'off'); } catch { setNotice('Could not save the automatic-run setting.'); }
+    try { onAutoApplyChange(value); } catch { setNotice('Could not save the automatic-run setting.'); }
   }
   function selectModel(next: AgentModel) {
-    setModel(next);
-    try { store(MODEL_STORAGE, next); } catch { setNotice('Could not save the model on this browser.'); }
+    try { onModelChange(next); } catch { setNotice('Could not save the model on this browser.'); }
   }
   function saveKey() {
     try {
-      store(KEY_STORAGE, apiKey.trim());
-      setNotice(apiKey.trim() ? 'Key saved in this browser.' : 'Saved key removed.');
-      if (apiKey.trim()) setShowKey(false);
+      const saved = onApiKeyCommit(apiKey);
+      setNotice(saved ? 'Key saved in this browser.' : 'Saved key removed.');
+      if (saved) setShowKey(false);
     } catch {
       setNotice('Could not save the key on this browser.');
     }
@@ -204,8 +221,12 @@ function AgentPanel({ agent }: { agent: Agent }) {
     if (!canGenerate || agent.active) return;
     setLastPrompt(prompt.trim());
     agent.start(prompt, model === 'mock' ? undefined : {
-      model, apiKey: apiKey.trim(), references: references.flatMap(({ frames }) => frames),
-    }, autoApply && references.length > 0);
+      model,
+      apiKey: apiKey.trim(),
+      references: references.flatMap(({ frames }) => frames),
+      reasoningEffort,
+      renderReview: model === 'deepseek-flash' ? renderReview : undefined,
+    }, autoApply && references.length > 0, gatewayUrl);
   }
 
   function handleDrop(event: DragEvent<HTMLFormElement>) {
@@ -259,18 +280,26 @@ function AgentPanel({ agent }: { agent: Agent }) {
             <option value="deepseek-flash">DeepSeek Flash</option>
             <option value="deepseek-v4-pro">DeepSeek V4 Pro</option>
           </select>
-          {model !== 'mock' && <button type="button" aria-expanded={showKey} className="agent-settings"
-            onClick={() => setShowKey(!showKey)}>{apiKey.trim() ? 'API key' : 'Add key'}</button>}
+          <button type="button" className="agent-settings" onClick={onOpenSettings}>
+            Settings
+          </button>
         </div>
       </div>
-      {model !== 'mock' && showKey && <div className="agent-key">
+      {model !== 'mock' && !showKey && <div className="agent-prefs-bar">
+        <span>{apiKey.trim() ? 'Key saved' : 'No key'} · Reasoning: {EFFORT_LABEL[reasoningEffort]}{model === 'deepseek-flash' ? ` · Review: ${renderReview ? 'On' : 'Off'}` : ''}</span>
+        <button type="button" className="agent-prefs-link" onClick={onOpenSettings}>Edit</button>
+      </div>}
+      {model !== 'mock' && showKey && !settingsOpen && <div className="agent-key">
         <label htmlFor={`${id}-key`}>DeepSeek API key</label>
         <input id={`${id}-key`} type="password" autoComplete="off" spellCheck={false} maxLength={256}
-          placeholder="Paste your API key" value={apiKey} disabled={agent.active || preparing}
-          onChange={(event) => setApiKey(event.target.value)} />
-        <button type="button" disabled={agent.active || preparing} onClick={saveKey}>
-          {apiKey.trim() ? 'Save key on this browser' : 'Remove saved key'}
-        </button>
+          placeholder="Paste your DeepSeek API key" value={apiKey} disabled={agent.active || preparing}
+          onChange={(event) => onApiKeyDraft(event.target.value)} />
+        <div className="agent-key-actions">
+          <button type="button" disabled={agent.active || preparing} onClick={saveKey}>
+            {apiKey.trim() ? 'Save key on this browser' : 'Remove saved key'}
+          </button>
+          <button type="button" disabled={agent.active || preparing} onClick={onOpenSettings}>AI Settings</button>
+        </div>
       </div>}
     </header>
 

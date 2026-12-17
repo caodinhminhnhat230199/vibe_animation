@@ -73,9 +73,13 @@ describe('AI draft in the editor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save key on this browser' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Design' }));
     fireEvent.click(screen.getByRole('tab', { name: 'AI Agent' }));
-    fireEvent.click(screen.getByRole('button', { name: 'API key' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    const dialog = screen.getByRole('dialog', { name: 'AI Settings' });
+    expect(dialog).toBeDefined();
     expect((screen.getByLabelText('DeepSeek API key') as HTMLInputElement).value).toBe('local-test-key');
     expect((screen.getByLabelText('AI model') as HTMLSelectElement).value).toBe('deepseek-v4-pro');
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
     fetcher.mockResolvedValueOnce(new Response(encode(plan, call, result, done)))
       .mockResolvedValueOnce(new Response(null, { status: 204 }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Describe an edit' }), { target: { value: 'Draw a box' } });
@@ -752,5 +756,59 @@ describe('AI draft in the editor', () => {
     } finally {
       prepare.mockRestore();
     }
+  });
+
+  it('opens AI Settings, manages BYOK key + preferences, tests connection, and sends custom settings', async () => {
+    const { fetcher } = await begin();
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'AI Settings' }));
+    expect(screen.getByRole('dialog', { name: 'AI Settings' })).toBeDefined();
+
+    const keyField = screen.getByLabelText('DeepSeek API key') as HTMLInputElement;
+    expect(keyField.type).toBe('password');
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }));
+    expect(keyField.type).toBe('text');
+    fireEvent.change(keyField, { target: { value: 'sk-byok-user' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save key on this browser' }));
+    expect((screen.getByLabelText('Default AI model') as HTMLSelectElement).value).toBe('deepseek-flash');
+
+    fireEvent.change(screen.getByLabelText('Reasoning effort'), { target: { value: 'high' } });
+    fireEvent.click(screen.getByLabelText(/Visual render review/));
+
+    const urlField = screen.getByLabelText('Local gateway URL') as HTMLInputElement;
+    fireEvent.change(urlField, { target: { value: 'https://evil.example' } });
+    fireEvent.blur(urlField);
+    expect(screen.getByRole('alert').textContent).toContain('http://127.0.0.1');
+
+    fireEvent.change(urlField, { target: { value: 'http://127.0.0.1:9797/' } });
+    fetcher.mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, deepseekEnabled: true })));
+    fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+    await screen.findByText(/Gateway is online and ready/);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset defaults' }));
+    expect((screen.getByLabelText('Reasoning effort') as HTMLSelectElement).value).toBe('none');
+    expect((screen.getByLabelText('DeepSeek API key') as HTMLInputElement).value).toBe('sk-byok-user');
+
+    fireEvent.change(screen.getByLabelText('Reasoning effort'), { target: { value: 'low' } });
+    fireEvent.change(screen.getByLabelText('Local gateway URL'), { target: { value: 'http://localhost:8888' } });
+    fireEvent.blur(screen.getByLabelText('Local gateway URL'));
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fetcher.mockResolvedValueOnce(new Response(encode(plan, call, result, done)))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Describe an edit' }), { target: { value: 'Pulse a glow' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Generate draft' }));
+    await screen.findByRole('button', { name: 'Accept' });
+
+    expect(fetcher.mock.calls[3]?.[0]).toBe('http://localhost:8888/v1/agent/deepseek');
+    expect(JSON.parse(String(fetcher.mock.calls[3]?.[1]?.body))).toMatchObject({
+      model: 'deepseek-flash',
+      apiKey: 'sk-byok-user',
+      reasoningEffort: 'low',
+      renderReview: true,
+    });
   });
 });
