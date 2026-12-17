@@ -38,6 +38,7 @@ The offline planner matches supported phrases to fixed recipes. Text uses the re
 ## HTTP and live providers
 
 - `GET /health` returns `{ "ok": true }`.
+- `GET /v1/agent/status` returns `{ "ok": true, "deepseekEnabled": boolean, "serverLiveEnabled": boolean }` for local gateway health & BYOK readiness checks.
 - `POST /v1/agent/run` accepts `provider`, `prompt`, and optional `allowedTools`. It streams `plan`, `tool_call`, and `tool_result` events as newline delimited JSON, followed by `done` or `error`.
 - For every `tool_call`, post `{ callId, result }` to `/v1/agent/runs/:id/results`. Use the IDs from the stream. JSON results use `{ kind: "json", value }` and image results use `{ kind: "png", base64 }`.
 
@@ -78,19 +79,15 @@ for the selected provider and model.
 
 ## Try DeepSeek from the editor
 
-Start the loopback gateway with live calls enabled:
+Start both the local loopback gateway and the web editor together with one command from the repository root (builds gateway and missing WASM automatically):
 
 ```sh
-pnpm --filter @vbie/agent-gateway build
-VBIE_AI_LIVE_ENABLED=1 pnpm --filter @vbie/agent-gateway start
+pnpm dev:ai
 ```
 
-In another terminal, run `pnpm --filter @vbie/editor dev` and open
-`http://localhost:5173`. In **AI Agent**, select **DeepSeek Flash** for visual
-references or **DeepSeek V4 Pro** for text prompts. Paste a DeepSeek API key and
-click **Save key on this browser** to reuse it on this editor origin. Clear the
-field and click **Remove saved key** to delete it. The browser stores it in
-localStorage in plaintext. Use a private browser profile on a shared machine.
+Or run them separately in two terminals (`pnpm --filter @vbie/agent-gateway build && pnpm --filter @vbie/agent-gateway start` and `pnpm --filter @vbie/editor dev --port 5173`). User-supplied DeepSeek API keys work from the configured loopback editor origin by default; set `VBIE_AI_LIVE_ENABLED=0` to disable live DeepSeek calls or `VBIE_AI_LIVE_ENABLED=1` when also enabling server-key adapters on `/v1/agent/run`.
+
+Open `http://localhost:5173`, switch to **AI Agent**, or click **AI Settings** (in the toolbar or **Settings** in the AI panel) to paste and save your own DeepSeek API key, choose **DeepSeek Flash** (images/video + visual render review) or **DeepSeek V4 Pro** (text prompts), configure reasoning effort (`none`/`low`/`high`/`max`), toggle visual render review, or change/test your local gateway URL (`http://127.0.0.1:8787`). Saving a key in Settings automatically switches from **Offline demo** to **DeepSeek Flash**. You can also clear or remove the saved key at any time; the browser stores it in `localStorage` in plaintext, so use a private browser profile on a shared machine.
 
 Use **Attach** to choose one image and one video, or paste an image or video
 (along with your prompt) directly into the **AI Agent** panel. Attaching media
@@ -106,10 +103,12 @@ image. A visual reference is context for editable animation, and is not
 embedded in the exported file. The Offline demo does not require a key.
 
 DeepSeek Flash can compare up to two PNG previews of the current draft with
-your references and adjust the draft before validation. For an editable
-vector illustration, ask the agent to import SVG with a named group for each
-moving part. To enable DeepSeek reasoning, start the gateway with
-`VBIE_DEEPSEEK_REASONING_EFFORT=low`, `high` or `max`.
+your references and adjust the draft before validation (configurable per request
+via **Visual render review** in **AI Settings**). For an editable vector
+illustration, ask the agent to import SVG with a named group for each moving
+part. You can pick DeepSeek reasoning effort (`Off`, `Low`, `High`, `Max`)
+directly in **AI Settings** (or set `VBIE_DEEPSEEK_REASONING_EFFORT` as a gateway
+fallback).
 
 Remember to run `pnpm --filter @vbie/agent-gateway build` before `start` after
 updating the gateway package so `node dist/server.js` runs the latest build.

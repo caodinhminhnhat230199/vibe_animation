@@ -1,5 +1,7 @@
 export interface ReferenceFrame { image: string; time?: number }
+export type DeepSeekReasoningEffort = 'none' | 'low' | 'high' | 'max';
 export const MAX_DEEPSEEK_BODY = 1024 * 1024;
+const REASONING_EFFORTS = new Set<DeepSeekReasoningEffort>(['none', 'low', 'high', 'max']);
 
 export function expansionAllowed(commands: unknown): boolean {
   if (!Array.isArray(commands)) return true;
@@ -9,11 +11,17 @@ export function expansionAllowed(commands: unknown): boolean {
 }
 
 export function deepseekOptions(input: Record<string, unknown>) {
-  const { apiKey, model, references = [] } = input;
+  const { apiKey, model, references = [], reasoningEffort, renderReview } = input;
   if (typeof apiKey !== 'string' || !/^[!-~]{1,256}$/.test(apiKey)
     || (model !== 'deepseek-flash' && model !== 'deepseek-v4-pro')
     || !Array.isArray(references) || references.length > 5
     || (model !== 'deepseek-flash' && references.length > 0)) return null;
+  if (reasoningEffort !== undefined
+    && (typeof reasoningEffort !== 'string' || !REASONING_EFFORTS.has(reasoningEffort as DeepSeekReasoningEffort))) {
+    return null;
+  }
+  if (renderReview !== undefined && typeof renderReview !== 'boolean') return null;
+  if (renderReview === true && model !== 'deepseek-flash') return null;
   if (!references.every((frame: unknown) => {
     if (!frame || typeof frame !== 'object' || !('image' in frame) || typeof frame.image !== 'string'
       || frame.image.length > 180_000 || !frame.image.startsWith('data:image/jpeg;base64,/9j/')
@@ -21,7 +29,13 @@ export function deepseekOptions(input: Record<string, unknown>) {
     return !('time' in frame) || (typeof frame.time === 'number'
       && Number.isFinite(frame.time) && frame.time >= 0 && frame.time <= 300);
   })) return null;
-  return { key: apiKey, model, references: references as ReferenceFrame[] };
+  return {
+    key: apiKey,
+    model,
+    references: references as ReferenceFrame[],
+    reasoningEffort: reasoningEffort as DeepSeekReasoningEffort | undefined,
+    renderReview: renderReview as boolean | undefined,
+  };
 }
 
 export function referenceInput(prompt: string, frames: ReferenceFrame[]) {

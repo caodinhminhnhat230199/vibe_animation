@@ -29,13 +29,22 @@ uses the same Rust tools as the offline editor. When DeepSeek uses `addText`
 without a `fontId` on a document with no fonts, the editor embeds the bundled
 Roboto font inside the same draft transaction.
 
-The user can explicitly save a DeepSeek key in the editor origin's browser
-storage. This storage is plaintext and specific to the browser profile. The
-client sends the key only to a loopback gateway when generating a draft.
-The gateway's separate credential route requires the configured loopback
-editor origin and live opt-in. The key is used in the upstream authorization
-header and is excluded from tool results and run logs. The upstream endpoint
-is fixed and redirects are rejected. The gateway does not persist credentials.
+The user can explicitly save their own DeepSeek API key in the editor origin's
+browser storage (`localStorage`, either from the inline prompt card or the **AI
+Settings** dialog). This storage is plaintext and specific to the browser
+profile; saving a non-empty key in Settings switches from **Offline demo** to
+**DeepSeek Flash** automatically so the user can start immediately. The client
+sends the key only to a loopback gateway (`http://127.0.0.1:<port>` or
+`http://localhost:<port>`) when generating a draft. The gateway's `/v1/agent/deepseek`
+credential route enforces the configured loopback editor origin, allows
+user-supplied BYOK DeepSeek requests by default (and still supports operator
+kill-switch opt-out via `VBIE_AI_LIVE_ENABLED=0`), uses the key in the upstream
+authorization header, excludes it from tool results and run logs, uses a fixed
+upstream endpoint, rejects redirects, and never persists credentials. Meanwhile,
+`/v1/agent/run` with server-held provider keys (`openai`, `anthropic`, `gemini`)
+still requires `VBIE_AI_LIVE_ENABLED=1`. `GET /v1/agent/status` exposes
+gateway BYOK/live availability so the Settings dialog can test local
+connectivity.
 
 The adapter uses the stateless Responses API. It feeds tool results back with
 their original call IDs and keeps JSON tool outputs up to 64 KiB intact for
@@ -60,11 +69,16 @@ unrecovered late edit error, the editor leaves the draft open for Accept/Reject
 review with a warning instead of auto-applying or discarding valid work.
 Pasting or dropping prompt text or reference media never auto-submits; clicking **Generate &
 apply** with **Auto-apply result with references** (on by default) runs the
-draft and commits the validated result as one undoable step. The AI Agent tab
-expands into a resizable chat workspace (`420px` default, draggable `320–680px`
-and persisted in `localStorage`) with a top model/key bar, scrollable conversation
-and live **Step history** log, starter prompt chips when idle, and a pinned
-bottom composer with drag-and-drop media and `⌘/Ctrl+Enter` submission.
+draft and commits the validated result as one undoable step. The AI Agent tab expands into a resizable chat workspace (`420px` default,
+draggable `320–680px` and persisted in `localStorage`) with a top model/settings
+bar, a dedicated **AI Settings** dialog (`AgentSettingsDialog`, opened from the
+toolbar or AI panel to manage the user's DeepSeek API key with show/hide and
+browser removal, default model, reasoning effort, Flash visual render review,
+auto-apply preference, validated loopback gateway URL + live connection test,
+and Reset defaults), scrollable conversation and live **Step history** log,
+starter prompt chips when idle, and a pinned bottom composer with drag-and-drop
+media and `⌘/Ctrl+Enter` submission. For local development, `pnpm dev:ai` starts
+both the loopback gateway and Vite editor together in one command.
 
 To turn attached still images directly into editable scenes, the Rust core and
 editor WASM expose two local reference tools when a still image is attached:
@@ -97,17 +111,20 @@ and edit summary across errors and cancellations until the user clears them or
 starts a new draft.
 
 DeepSeek Flash receives up to two draft previews as inline PNG tool results
-matched to the original call IDs. The gateway checks PNGs from `render_frame`
-and `render_strip` and fits them within 512 pixels per side and 32,768 pixels
-total. The model can compare composition and motion with the prompt and any
-reference, apply a correction and render again before validation. The text
-path uses the PNG length summary. NDJSON and run logs carry no PNG bytes.
-OpenAI, Anthropic and Gemini can use the same previews with a vision-capable
-model when the gateway starts with `VBIE_AI_RENDER_REVIEW=1`.
+matched to the original call IDs when **Visual render review** is enabled (the
+default for Flash, or disabled per-request via `renderReview: false` in **AI
+Settings**). The gateway checks PNGs from `render_frame` and `render_strip`
+and fits them within 512 pixels per side and 32,768 pixels total. The model can
+compare composition and motion with the prompt and any reference, apply a
+correction and render again before validation. The text path uses the PNG length
+summary. NDJSON and run logs carry no PNG bytes. OpenAI, Anthropic and Gemini can
+use the same previews with a vision-capable model when the gateway starts with
+`VBIE_AI_RENDER_REVIEW=1`.
 
-The gateway defaults to no reasoning effort for DeepSeek. An operator can set
-`VBIE_DEEPSEEK_REASONING_EFFORT=low`, `high` or `max` and the existing
-stateless transcript replays reasoning items alongside tool calls.
+The gateway defaults to no reasoning effort (`none`) for DeepSeek. Users can
+select `none`, `low`, `high` or `max` per-request from **AI Settings** (or an
+operator can configure a fallback with `VBIE_DEEPSEEK_REASONING_EFFORT`), and
+the existing stateless transcript replays reasoning items alongside tool calls.
 
 ## Consequences
 

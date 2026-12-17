@@ -722,3 +722,109 @@ it('fails closed on repeated DeepSeek policy denials or empty allowedTools', asy
 it('uses a 180s DeepSeek per-turn planner timeout', () => {
   expect(DEEPSEEK_PLANNER_TIMEOUT_MS).toBe(180_000);
 });
+
+it('reports agent status and allows BYOK DeepSeek by default while respecting VBIE_AI_LIVE_ENABLED=0', async () => {
+  const listen = async (providerEnv: Record<string, string | undefined>, calls: Array<Record<string, unknown>>) => {
+    const server = createGateway(undefined, {
+      providerEnv,
+      providerFetch: async (_url, init) => {
+        calls.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        return new Response(JSON.stringify({ output: [] }));
+      },
+      logRun: () => {},
+    });
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('missing TCP address');
+    return `http://127.0.0.1:${address.port}`;
+  };
+
+  const defaultCalls: Array<Record<string, unknown>> = [];
+  const defaultUrl = await listen({}, defaultCalls);
+  expect(await fetch(`${defaultUrl}/v1/agent/status`).then((r) => r.json())).toEqual({
+    ok: true, deepseekEnabled: true, serverLiveEnabled: false,
+  });
+  const origin = process.env.VBIE_AI_ORIGIN ?? 'http://localhost:5173';
+  const defaultRun = await fetch(`${defaultUrl}/v1/agent/deepseek`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', Origin: origin },
+    body: JSON.stringify({ provider: 'deepseek', model: 'deepseek-flash', apiKey: 'user-key', prompt: 'Animate' }),
+  });
+  expect(defaultRun.status).toBe(200);
+  expect(defaultCalls).toHaveLength(1);
+
+  const disabledUrl = await listen({ VBIE_AI_LIVE_ENABLED: '0' }, []);
+  expect(await fetch(`${disabledUrl}/v1/agent/status`).then((r) => r.json())).toEqual({
+    ok: true, deepseekEnabled: false, serverLiveEnabled: false,
+  });
+  const blocked = await fetch(`${disabledUrl}/v1/agent/deepseek`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', Origin: origin },
+    body: JSON.stringify({ provider: 'deepseek', model: 'deepseek-flash', apiKey: 'user-key', prompt: 'Animate' }),
+  });
+  expect(blocked.status).toBe(403);
+  expect(await blocked.json()).toEqual({ error: 'liveDisabled' });
+
+  const liveUrl = await listen({ VBIE_AI_LIVE_ENABLED: '1' }, []);
+  expect(await fetch(`${liveUrl}/v1/agent/status`).then((r) => r.json())).toEqual({
+    ok: true, deepseekEnabled: true, serverLiveEnabled: true,
+  });
+});
+
+it('forwards request-level DeepSeek reasoningEffort and renderReview and rejects invalid settings', async () => {
+  const requests: Array<{ instructions: string; reasoning: unknown; input: unknown[] }> = [];
+  const server = createGateway(undefined, {
+    providerEnv: { VBIE_DEEPSEEK_REASONING_EFFORT: 'high' },
+    providerFetch: async (_url, init) => {
+      const body = JSON.parse(String(init?.body)) as { instructions: string; reasoning: unknown; input: unknown[] };
+      requests.push(body);
+      if (requests.length === 1) {
+        return new Response(JSON.stringify({
+          output: [{ type: 'function_call', call_id: 'r1', name: 'render_frame', arguments: '{"width":64,"height":64}' }],
+        }));
+      }
+      return new Response(JSON.stringify({ output: [] }));
+    },
+    logRun: () => {},
+  });
+  servers.push(server);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('missing TCP address');
+  const url = `http://127.0.0.1:${address.port}/v1/agent/deepseek`;
+  const origin = process.env.VBIE_AI_ORIGIN ?? 'http://localhost:5173';
+  const send = (body: Record<string, unknown>) => fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', Origin: origin },
+    body: JSON.stringify({ provider: 'deepseek', apiKey: 'user-key', prompt: 'Draw', ...body }),
+  });
+
+  for (const invalidBody of [
+    { model: 'deepseek-flash', reasoningEffort: 'extreme' },
+    { model: 'deepseek-flash', renderReview: 'yes' },
+    { model: 'deepseek-v4-pro', renderReview: true },
+  ]) {
+    const rejected = await send(invalidBody);
+    expect(rejected.status).toBe(400);
+    expect(await rejected.json()).toEqual({ error: 'badDeepSeekSettings' });
+  }
+
+  const response = await send({ model: 'deepseek-flash', reasoningEffort: 'none', renderReview: false });
+  expect(response.status).toBe(200);
+  for await (const event of events(response.body!)) {
+    if (event.type !== 'tool_call') continue;
+    const upload = await post(`http://127.0.0.1:${address.port}/v1/agent/runs/${event.runId}/results`, {
+      callId: event.callId,
+      result: { kind: 'png', base64: Buffer.from('fake-png').toString('base64') },
+    });
+    expect(upload.status).toBe(204);
+  }
+  expect(requests).toHaveLength(2);
+  expect(requests[0]?.reasoning).toEqual({ effort: 'none' });
+  expect(requests[0]?.instructions).not.toContain('Before final validation, review the draft');
+  expect(requests[1]?.input).toContainEqual(
+    expect.objectContaining({ type: 'function_call_output', call_id: 'r1', output: '{"kind":"png","base64Length":12}' }),
+  );
+  expect(JSON.stringify(requests[1]?.input)).not.toContain('input_image');
+});

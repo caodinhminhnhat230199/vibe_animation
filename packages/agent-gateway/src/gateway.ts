@@ -259,6 +259,15 @@ export function createGateway(
     }
     if (request.method === 'OPTIONS') { response.writeHead(204); response.end(); return; }
     if (request.method === 'GET' && request.url === '/health') { json(response, 200, { ok: true }); return; }
+    if (request.method === 'GET' && request.url === '/v1/agent/status') {
+      const env = options.providerEnv ?? process.env;
+      json(response, 200, {
+        ok: true,
+        deepseekEnabled: env.VBIE_AI_LIVE_ENABLED !== '0',
+        serverLiveEnabled: env.VBIE_AI_LIVE_ENABLED === '1',
+      });
+      return;
+    }
     let reserved = false;
     let created: Run | undefined;
     try {
@@ -273,7 +282,7 @@ export function createGateway(
         if (deepseek && (origin !== allowedOrigin || !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))) {
           throw new HttpError(403, 'originDenied');
         }
-        if (deepseek && env.VBIE_AI_LIVE_ENABLED !== '1') throw new HttpError(403, 'liveDisabled');
+        if (deepseek && env.VBIE_AI_LIVE_ENABLED === '0') throw new HttpError(403, 'liveDisabled');
         const now = Date.now();
         if (now < admissionWindow || now - admissionWindow >= 60_000) {
           admissionWindow = now;
@@ -297,8 +306,9 @@ export function createGateway(
         if (deepseek) {
           const settings = deepseekOptions(input);
           if (!settings) throw new HttpError(400, 'badDeepSeekSettings');
-          const effort = env.VBIE_DEEPSEEK_REASONING_EFFORT;
-          const reasoningEffort = effort === 'low' || effort === 'high' || effort === 'max' ? effort : undefined;
+          const envEffort = env.VBIE_DEEPSEEK_REASONING_EFFORT;
+          const fallbackEffort = envEffort === 'low' || envEffort === 'high' || envEffort === 'max' ? envEffort : undefined;
+          const reasoningEffort = settings.reasoningEffort ?? fallbackEffort;
           runPlanner = new ProviderPlanner('deepseek', [...allowed].flatMap((name) => CORE_TOOLS.get(name) ?? []),
             { ...settings, stepLimit: deepseekStepLimit, reasoningEffort, fetcher: options.providerFetch });
         } else if (liveProvider(input.provider)) {

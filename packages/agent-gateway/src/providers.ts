@@ -1,4 +1,4 @@
-import { referenceInput, type ReferenceFrame } from './deepseek.js';
+import { referenceInput, type DeepSeekReasoningEffort, type ReferenceFrame } from './deepseek.js';
 import type { Exchange, Planner, ToolCall } from './planner.js';
 import { previewPng } from './png.js';
 
@@ -11,7 +11,7 @@ export interface ToolDefinition {
 }
 interface ProviderOptions {
   key: string; model: string; stepLimit?: number; fetcher?: typeof fetch; references?: ReferenceFrame[];
-  reasoningEffort?: 'low' | 'high' | 'max';
+  reasoningEffort?: DeepSeekReasoningEffort;
   renderReview?: boolean;
 }
 interface PendingCall { id: string; name: string }
@@ -223,7 +223,9 @@ export class ProviderPlanner implements Planner {
   }
 
   private reviewsRenders(): boolean {
-    return this.provider === 'deepseek' ? this.options.model === 'deepseek-flash' : this.options.renderReview === true;
+    return this.provider === 'deepseek'
+      ? this.options.model === 'deepseek-flash' && this.options.renderReview !== false
+      : this.options.renderReview === true;
   }
 
   private reviewInstructions(): string {
