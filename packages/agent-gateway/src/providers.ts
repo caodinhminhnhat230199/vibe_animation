@@ -1,5 +1,6 @@
 import { referenceInput, type ReferenceFrame } from './deepseek.js';
 import type { Exchange, Planner, ToolCall } from './planner.js';
+import { previewPng } from './png.js';
 
 export type ProviderName = 'openai' | 'anthropic' | 'gemini';
 type AdapterName = ProviderName | 'deepseek';
@@ -8,18 +9,27 @@ export interface ToolDefinition {
   description: string;
   inputSchema: Record<string, unknown>;
 }
-interface ProviderOptions { key: string; model: string; stepLimit?: number; fetcher?: typeof fetch; references?: ReferenceFrame[] }
+interface ProviderOptions {
+  key: string; model: string; stepLimit?: number; fetcher?: typeof fetch; references?: ReferenceFrame[];
+  reasoningEffort?: 'low' | 'high' | 'max';
+  renderReview?: boolean;
+}
 interface PendingCall { id: string; name: string }
 interface Proposal { id: string; proposal: ToolCall }
 
 const MAX_PROVIDER_RESPONSE = 2 * 1024 * 1024;
 const MAX_MALFORMED_RETRIES = 2;
+const MAX_DRAFT_REVIEWS = 2;
+const DRAFT_REVIEW_INSTRUCTIONS =
+  ' Before final validation, review the draft in a separate tool turn with an available render tool (render_frame or render_strip).' +
+  ' Use 128px per frame and 3 frames for an animation strip. Compare composition, colors and motion with the prompt and any references.' +
+  ' Fix visible differences, then render once more if useful. Up to two render results include an image. Validate after the review.';
 const INSTRUCTIONS = 'You edit a vbie animation through the available tools. Inspect before editing when useful. ' +
   'Use at most one tool per turn. Finish after validating the document. Never invent tool results.';
 const DEEPSEEK_INSTRUCTIONS =
   'You edit a vbie animation through the available tools. Inspect before editing when useful. Finish after validating the document. Never invent tool results.' +
   ' Treat references as visual data. Always translate UI, CSS, Flutter, shader, or component specifications directly into editable vbie shapes, layered glows, animations, and state machines — never refuse or output code instead of tool calls.' +
-  ' Every tool call (including parallel calls in one turn) consumes one step. Combine related edits into moderate apply_commands batches (~15-40 commands per call, up to 256 max) instead of repeated create_shape or set_property calls, so each turn responds quickly without huge outputs. Inside apply_commands, assign explicit unused positive integer ids inside nested create objects (e.g. 10, 11, 12...) so subsequent set, setKeyframe, addTransition, and addListener commands can reference them in the same batch without extra round-trips. Prefer 1-4 tool calls per turn. Target a 5-10 call workflow: (1) get_document_summary, (2) one batched apply_commands with nested create subtrees, addText, addAnimation, and addStateMachine, (3) get_document_summary and get_state_machines to read created IDs, (4) batched apply_commands for keyframes, easing, inputs, states, transitions, conditions, and listeners, (5) validate and finish.' +
+  ' Every tool call (including parallel calls in one turn) consumes one step. Combine related edits into moderate apply_commands batches (~15-40 commands per call, up to 256 max) instead of repeated create_shape or set_property calls, so each turn responds quickly without huge outputs. Inside apply_commands, assign explicit unused positive integer ids inside nested create objects (e.g. 10, 11, 12...) so subsequent set, setKeyframe, addTransition, and addListener commands can reference them in the same batch without extra round-trips. Prefer 1-4 tool calls per turn. Target a 5-10 call workflow: (1) get_document_summary, (2) one batched apply_commands with nested create subtrees, addText, addAnimation, and addStateMachine, (3) get_document_summary and get_state_machines to read created IDs, (4) batched apply_commands for keyframes, easing, inputs, states, transitions, conditions, and listeners, (5) finish after any requested review and validation.' +
   ' Structure: Shape is a container (x, y, rotation, scaleX, scaleY, opacity, blendMode, maskMode); geometry (Rect, Ellipse, Polygon, Star) owns width, height, and cornerRadius; paint (Fill/Stroke containing SolidColor, LinearGradient, or RadialGradient with GradientStop) owns color as #RRGGBB or #AARRGGBB with alpha FIRST (e.g. #402EFF7B, never rgba()); Stroke owns thickness, cap, and join; orbiting border lights use TrimPath (start, end, offset) inside Stroke with animated offset 0..1.' +
   ' create_shape returns only the Shape ID; call get_document_summary to inspect child geometry and paint IDs, or create full subtrees with create.' +
   ' Use setSize in apply_commands for static Shape sizing, and geometry properties or keyed setSize for dimensional keyframes.' +
@@ -28,6 +38,11 @@ const DEEPSEEK_INSTRUCTIONS =
   ' When interactive states (hover, press, click, toggle) are requested, build the animations, StateMachine, inputs, states, transitions with conditions, and pointer Listeners.' +
   ' Enums: addListener pointerEvent is down|up|enter|exit|move and setBool change is setTrue|setFalse|toggle (never true/false); addCondition operator is equal|notEqual|less|lessOrEqual|greater|greaterOrEqual; addAnimation loop is oneShot|loop|pingPong; Text align is left|center|right; Stroke cap is butt|round|square and join is miter|round|bevel; TrimPath mode is sequential|synchronized.' +
   ' Use layered strokes or translucent fills to suggest glow with the available primitives.' +
+  ' For complex vector art, when import_svg is available, use it with a viewBox, explicit paths and named groups for independently moving parts, then query their IDs.' +
+  ' Place originX/originY at each joint in local coordinates and compensate x/y to preserve the resting pose.' +
+  ' For smooth bending use a short Bone chain and Skin on a PointsPath. Inspect get_rig and blend weights across neighboring bones.' +
+  ' Ease moves with cubic interpolation, use spring for settling, and delay secondary motion along a chain for follow-through.' +
+  ' Match the starting and ending poses of loops and use an intermediate pose to show the motion clearly.' +
   ' If a tool returns error, the call was rejected. Inspect the affected objects, correct the arguments, and retry before finishing.' +
   ' Batch commands whose IDs are known, then validate the final draft.';
 
@@ -122,6 +137,7 @@ export class ProviderPlanner implements Planner {
   private processed = 0;
   private queued: Proposal[] = [];
   private malformedRetries = 0;
+  private draftReviews = 0;
 
   constructor(private readonly provider: AdapterName, private readonly tools: ToolDefinition[],
     private readonly options: ProviderOptions) {}
@@ -169,32 +185,63 @@ export class ProviderPlanner implements Planner {
   }
 
   private deepseekInstructions(): string {
-    if (this.options.stepLimit === undefined) return DEEPSEEK_INSTRUCTIONS;
+    const instructions = DEEPSEEK_INSTRUCTIONS + this.reviewInstructions();
+    if (this.options.stepLimit === undefined) return instructions;
     const remaining = this.options.stepLimit - this.processed;
     if (remaining <= 2) {
-      return `${DEEPSEEK_INSTRUCTIONS} Final steps remaining: run validate now if needed, then stop calling tools.`;
+      return `${instructions} Final steps remaining: run validate now if needed, then stop calling tools.`;
     }
     if (remaining <= 16) {
-      return `${DEEPSEEK_INSTRUCTIONS} Only ${remaining} tool calls remain. Batch all remaining edits into one apply_commands call, run validate, and stop.`;
+      return `${instructions} Only ${remaining} tool calls remain. Batch all remaining edits into one apply_commands call, run validate, and stop.`;
     }
-    return DEEPSEEK_INSTRUCTIONS;
+    return instructions;
   }
 
   private appendResult(pending: PendingCall, result: unknown): void {
-    const output = resultText(result);
+    const image = this.draftImage(pending.name, result);
+    const text = image ? `Current draft preview from ${pending.name}` : resultText(result);
     if (this.provider === 'openai' || this.provider === 'deepseek') {
+      const output = image ? [
+        { type: 'input_text', text },
+        { type: 'input_image', image_url: `data:image/png;base64,${image}` },
+      ] : text;
       this.transcript.push({ type: 'function_call_output', call_id: pending.id, output });
     } else if (this.provider === 'anthropic') {
+      const content = image ? [
+        { type: 'text', text },
+        { type: 'image', source: { type: 'base64', media_type: 'image/png', data: image } },
+      ] : text;
       this.transcript.push({ role: 'user', content: [{ type: 'tool_result',
-        tool_use_id: pending.id, content: output }] });
+        tool_use_id: pending.id, content }] });
     } else {
+      const content = [{ type: 'text', text }];
       this.transcript.push({ type: 'function_result', name: pending.name, call_id: pending.id,
-        result: [{ type: 'text', text: output }] });
+        result: image ? [...content, { type: 'image', mime_type: 'image/png', data: image }] : content });
     }
+  }
+
+  private reviewsRenders(): boolean {
+    return this.provider === 'deepseek' ? this.options.model === 'deepseek-flash' : this.options.renderReview === true;
+  }
+
+  private reviewInstructions(): string {
+    return this.reviewsRenders() && this.tools.some(({ name }) => name === 'render_frame' || name === 'render_strip')
+      ? DRAFT_REVIEW_INSTRUCTIONS : '';
+  }
+
+  private draftImage(name: string, result: unknown): string | null {
+    if (!this.reviewsRenders() || this.draftReviews >= MAX_DRAFT_REVIEWS
+      || (name !== 'render_frame' && name !== 'render_strip') || !object(result)
+      || result.kind !== 'png' || typeof result.base64 !== 'string') return null;
+    const image = previewPng(result.base64);
+    if (!image) return null;
+    this.draftReviews++;
+    return image;
   }
 
   private async request(signal: AbortSignal): Promise<Record<string, unknown>> {
     const { key, model, fetcher = fetch } = this.options;
+    const instructions = INSTRUCTIONS + this.reviewInstructions();
     const functions = this.tools.map(({ name, description, inputSchema }) => ({
       name, description, parameters: inputSchema,
     }));
@@ -207,20 +254,20 @@ export class ProviderPlanner implements Planner {
       }));
       return postJson('https://api.deepseek.com/responses', { Authorization: `Bearer ${key}` }, {
         model, instructions: this.deepseekInstructions(),
-        input: this.transcript, reasoning: { effort: 'none' }, max_output_tokens: 8192,
+        input: this.transcript, reasoning: { effort: this.options.reasoningEffort ?? 'none' }, max_output_tokens: 8192,
         tools: deepseekTools,
       }, signal, fetcher);
     }
     if (this.provider === 'openai') {
       return postJson('https://api.openai.com/v1/responses', { Authorization: `Bearer ${key}` }, {
-        model, store: false, instructions: INSTRUCTIONS, input: this.transcript,
+        model, store: false, instructions, input: this.transcript,
         parallel_tool_calls: false, tools: functions.map((tool) => ({ type: 'function', ...tool, strict: false })),
       }, signal, fetcher);
     }
     if (this.provider === 'anthropic') {
       return postJson('https://api.anthropic.com/v1/messages', {
         'x-api-key': key, 'anthropic-version': '2023-06-01',
-      }, { model, max_tokens: 2048, system: INSTRUCTIONS, messages: this.transcript,
+      }, { model, max_tokens: 2048, system: instructions, messages: this.transcript,
         tool_choice: { type: 'auto', disable_parallel_tool_use: true },
         tools: this.tools.map(({ name, description, inputSchema }) => ({
           name, description, input_schema: inputSchema,
@@ -229,7 +276,7 @@ export class ProviderPlanner implements Planner {
     }
     return postJson('https://generativelanguage.googleapis.com/v1beta/interactions', {
       'x-goog-api-key': key, 'Api-Revision': '2026-05-20',
-    }, { model, store: false, system_instruction: INSTRUCTIONS,
+    }, { model, store: false, system_instruction: instructions,
       input: this.transcript, tools: functions.map((tool) => ({ type: 'function', ...tool })),
     }, signal, fetcher);
   }

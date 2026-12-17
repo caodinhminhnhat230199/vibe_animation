@@ -297,8 +297,10 @@ export function createGateway(
         if (deepseek) {
           const settings = deepseekOptions(input);
           if (!settings) throw new HttpError(400, 'badDeepSeekSettings');
+          const effort = env.VBIE_DEEPSEEK_REASONING_EFFORT;
+          const reasoningEffort = effort === 'low' || effort === 'high' || effort === 'max' ? effort : undefined;
           runPlanner = new ProviderPlanner('deepseek', [...allowed].flatMap((name) => CORE_TOOLS.get(name) ?? []),
-            { ...settings, stepLimit: deepseekStepLimit, fetcher: options.providerFetch });
+            { ...settings, stepLimit: deepseekStepLimit, reasoningEffort, fetcher: options.providerFetch });
         } else if (liveProvider(input.provider)) {
           if (env.VBIE_AI_LIVE_ENABLED !== '1') throw new HttpError(403, 'liveDisabled');
           if (!definitions(input.toolDefinitions, allowed)) throw new HttpError(400, 'badToolDefinitions');
@@ -311,7 +313,7 @@ export function createGateway(
           if (!key || !model) throw new HttpError(503, 'providerNotConfigured');
           runPlanner = new ProviderPlanner(input.provider,
             [...allowed].flatMap((name) => CORE_TOOLS.get(name) ?? []),
-            { key, model, fetcher: options.providerFetch });
+            { key, model, renderReview: env.VBIE_AI_RENDER_REVIEW === '1', fetcher: options.providerFetch });
         }
         const run: Run = { id: randomUUID(), response, prompt: input.prompt,
           allowed, history: [], dispatchedSteps: 0, cancelled: false,

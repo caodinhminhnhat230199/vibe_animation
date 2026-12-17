@@ -112,6 +112,8 @@ Everything that is known, open and not part of a current plan. It is compiled fr
 - Later — **Small duplicates:** the typed-draft latch, the Rust `NewObject` builders and tree `find`. (ledger P2b)
 
 ## 7. Editor core / AI foundations
+
+- Later — **Turn image references into rig-ready assets.** Trace flat-color artwork into editable SVG paths and groups. For painted artwork, segment foreground parts into transparent PNG layers and import those as `ImageAsset` / `Image` objects with editable transforms and rig attachment points. Establish acceptance fixtures for both paths. Native blur and glow require a cross-runtime rendering design under [Roadmap P5](ROADMAP.md).
 - Later — **Share subtree-copy expansion limits before enabling external browser planners.** MCP bounds subtree copies before expansion. The browser's built-in planner does not propose them. Move the preflight into shared tool dispatch before expanding the browser integration beyond the built-in planner. (P6 final review)
 - P1 — **Choose a live provider and deployment policy before hosted use.** Agree on provider, authentication, cost and document-data handling. Run a separate live evaluation with the chosen model. (ADR-0009)
 - P2 — **Every change rebuilds the whole preview.** It also re-queries the tree and props, resends images, and validates a clone. The upgrade is an incremental rebuild. (ADR-0006)

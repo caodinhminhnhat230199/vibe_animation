@@ -49,7 +49,7 @@ Live calls require `VBIE_AI_LIVE_ENABLED=1`, a matching set of tool definitions 
 | `anthropic` | `ANTHROPIC_API_KEY` | `VBIE_ANTHROPIC_MODEL` |
 | `gemini` | `GEMINI_API_KEY` | `VBIE_GEMINI_MODEL` |
 
-Live providers receive the prompt and bounded tool result summaries. Image summaries contain only the length of the base64 string. Local gateway logs record run ID, provider, outcome, step count, and duration. The default gateway permits 60 run attempts per minute, eight active runs, and eight concurrent result uploads per process. Each pending tool call accepts one upload at a time.
+Live providers receive the prompt and bounded tool result summaries. For a vision-capable OpenAI, Anthropic or Gemini model, set `VBIE_AI_RENDER_REVIEW=1` to include up to two PNG draft previews for visual review. Otherwise these adapters receive the encoded image length. Local gateway logs record run ID, provider, outcome, step count, and duration. The default gateway permits 60 run attempts per minute, eight active runs, and eight concurrent result uploads per process. Each pending tool call accepts one upload at a time.
 ## First-draft evaluation
 
 From the repository root, build the editor WASM and run the fixed offline benchmark:
@@ -104,6 +104,12 @@ up to 16 megapixels, 8192 pixels per side and five minutes long. The browser
 makes up to four timestamped JPEG thumbnails from the video and resizes the
 image. A visual reference is context for editable animation, and is not
 embedded in the exported file. The Offline demo does not require a key.
+
+DeepSeek Flash can compare up to two PNG previews of the current draft with
+your references and adjust the draft before validation. For an editable
+vector illustration, ask the agent to import SVG with a named group for each
+moving part. To enable DeepSeek reasoning, start the gateway with
+`VBIE_DEEPSEEK_REASONING_EFFORT=low`, `high` or `max`.
 
 Remember to run `pnpm --filter @vbie/agent-gateway build` before `start` after
 updating the gateway package so `node dist/server.js` runs the latest build.

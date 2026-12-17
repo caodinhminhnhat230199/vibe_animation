@@ -1,4 +1,4 @@
-import { inflateSync } from 'node:zlib';
+import { deflateSync, inflateSync } from 'node:zlib';
 
 const SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 const MAX_BASE64 = 8 * 1024 * 1024;
@@ -86,6 +86,42 @@ function decodePng(base64: unknown): Decoded | null {
 }
 
 export function validPng(base64: unknown): boolean { return decodePng(base64) !== null; }
+
+function chunk(type: string, data: Buffer): Buffer {
+  const bytes = Buffer.alloc(data.length + 12);
+  bytes.writeUInt32BE(data.length);
+  bytes.write(type, 4, 'ascii');
+  data.copy(bytes, 8);
+  bytes.writeUInt32BE(crc32(bytes.subarray(4, -4)), bytes.length - 4);
+  return bytes;
+}
+
+/** Preserve small renders and fit larger renders into a bounded provider preview. */
+export function previewPng(base64: string): string | null {
+  const image = decodePng(base64);
+  if (!image) return null;
+  const scale = Math.min(1, 512 / Math.max(image.width, image.height),
+    Math.sqrt(32_768 / (image.width * image.height)));
+  if (scale === 1 && base64.length <= 180_000) return base64;
+  const width = Math.max(1, Math.floor(image.width * scale));
+  const height = Math.max(1, Math.floor(image.height * scale));
+  const stride = width * 4 + 1;
+  const rows = Buffer.alloc(height * stride);
+  for (let y = 0; y < height; y++) {
+    const sourceRow = Math.floor((y + 0.5) * image.height / height) * image.width;
+    for (let x = 0; x < width; x++) {
+      const source = (sourceRow + Math.floor((x + 0.5) * image.width / width)) * 4;
+      image.pixels.copy(rows, y * stride + 1 + x * 4, source, source + 4);
+    }
+  }
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8;
+  header[9] = 6;
+  return Buffer.concat([SIGNATURE, chunk('IHDR', header), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))])
+    .toString('base64');
+}
 
 export function validChangedFrame(base64: unknown, baseline: unknown): boolean {
   const image = decodePng(base64);

@@ -5,7 +5,9 @@ import { ProviderPlanner, type ToolDefinition } from '../src/providers.js';
 const tools: ToolDefinition[] = [{ name: 'create_shape', description: 'Create shape', inputSchema: {
   type: 'object', properties: { kind: { type: 'string' } }, required: ['kind'],
 } }];
+const renderTools = CORE_TOOL_DEFINITIONS.filter(({ name }) => name === 'render_frame' || name === 'render_strip');
 const result = { kind: 'json', value: { created: [2] } };
+const png = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAADklEQVR4nGP4z8DwHwQBEPgD/U6VwW8AAAAASUVORK5CYII=';
 
 function responder(replies: unknown[]) {
   const requests: Array<{ url: string; init: RequestInit; body: Record<string, unknown> }> = [];
@@ -129,6 +131,84 @@ it('sends DeepSeek reference images and returns both parallel tool results in or
   expect((requests[1]?.body.input as unknown[]).slice(-2)).toEqual(['a', 'b'].map((call_id) => ({
     type: 'function_call_output', call_id, output: JSON.stringify(result),
   })));
+});
+
+it.each(['deepseek-flash', 'deepseek-v4-pro'])('returns at most two visual draft reviews to %s', async (model) => {
+  const renders = ['render_frame', 'render_strip', 'render_frame'];
+  const { fetcher, requests } = responder([
+    ...renders.map((name, i) => ({ output: [{ type: 'function_call', call_id: `render_${i}`, name, arguments: '{}' }] })),
+    { output: [] },
+  ]);
+  const planner = new ProviderPlanner('deepseek', renderTools, { key: 'test-key', model, fetcher });
+  const signal = new AbortController().signal;
+  const history = [];
+  for (const name of renders) {
+    const call = await planner.next('Animate a cat', history, signal);
+    expect(call?.name).toBe(name);
+    history.push({ ...call!, result: { kind: 'png', base64: png } });
+  }
+  expect(await planner.next('Animate a cat', history, signal)).toBeNull();
+  const results = (requests[3]?.body.input as Array<{ type?: string }>)
+    .filter(({ type }) => type === 'function_call_output');
+  const visual = [
+    { type: 'input_text', text: expect.stringContaining('draft') },
+    { type: 'input_image', image_url: `data:image/png;base64,${png}` },
+  ];
+  expect(results).toEqual(renders.map((_, i) => ({
+    type: 'function_call_output', call_id: `render_${i}`,
+    output: model === 'deepseek-flash' && i < 2 ? visual : JSON.stringify({ kind: 'png', base64Length: png.length }),
+  })));
+});
+
+it.each(['openai', 'anthropic', 'gemini'] as const)('returns a native image result to an opt-in %s model', async (provider) => {
+  const name = 'render_frame';
+  const responses = {
+    openai: [{ output: [{ type: 'function_call', call_id: 'frame', name, arguments: '{}' }] }, { output: [] }],
+    anthropic: [{ content: [{ type: 'tool_use', id: 'frame', name, input: {} }] }, { content: [] }],
+    gemini: [{ steps: [{ type: 'function_call', id: 'frame', name, arguments: {} }] }, { steps: [] }],
+  };
+  const { fetcher, requests } = responder(responses[provider]);
+  const planner = new ProviderPlanner(provider, renderTools, { key: 'test-key', model: 'vision-model', renderReview: true, fetcher });
+  const signal = new AbortController().signal;
+  const call = await planner.next('Draw a cat', [], signal);
+  await planner.next('Draw a cat', [{ ...call!, result: { kind: 'png', base64: png } }], signal);
+  const text = 'Current draft preview from render_frame';
+  const expected = {
+    openai: { type: 'function_call_output', call_id: 'frame', output: [
+      { type: 'input_text', text }, { type: 'input_image', image_url: `data:image/png;base64,${png}` },
+    ] },
+    anthropic: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'frame', content: [
+      { type: 'text', text }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: png } },
+    ] }] },
+    gemini: { type: 'function_result', name, call_id: 'frame', result: [
+      { type: 'text', text }, { type: 'image', mime_type: 'image/png', data: png },
+    ] },
+  };
+  const transcript = requests[1]?.body[provider === 'anthropic' ? 'messages' : 'input'] as unknown[];
+  expect(transcript.at(-1)).toEqual(expected[provider]);
+});
+
+it('omits render instructions when the provided tools exclude rendering', async () => {
+  const { fetcher, requests } = responder([{ output: [] }]);
+  const planner = new ProviderPlanner('openai', tools, { key: 'test-key', model: 'vision-model', renderReview: true, fetcher });
+  await planner.next('Draw a cat', [], new AbortController().signal);
+  expect(requests[0]?.body.instructions).not.toContain('render_frame');
+});
+
+it('uses configured DeepSeek reasoning and preserves it across an edit tool turn', async () => {
+  const thinking = { type: 'reasoning', content: [{ type: 'reasoning_text', text: 'Plan the pose.' }] };
+  const { fetcher, requests } = responder([{ output: [
+    thinking, { type: 'function_call', call_id: 'rig', name: 'create_shape', arguments: '{}' },
+  ] }, { output: [] }]);
+  const planner = new ProviderPlanner('deepseek', tools, {
+    key: 'test-key', model: 'deepseek-flash', reasoningEffort: 'low', fetcher,
+  });
+  const signal = new AbortController().signal;
+  const call = await planner.next('Animate a tail', [], signal);
+  await planner.next('Animate a tail', [{ ...call!, result }], signal);
+  expect(requests[1]?.body.reasoning).toEqual({ effort: 'low' });
+  expect(requests[1]?.body.input).toContainEqual(thinking);
+  expect(requests[1]?.body.instructions).toContain('originX/originY');
 });
 
 it('requests a corrected DeepSeek turn instead of running queued calls after a tool error', async () => {

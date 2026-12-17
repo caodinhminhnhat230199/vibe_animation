@@ -3,8 +3,10 @@ import { readFileSync } from 'node:fs';
 import type { Server } from 'node:http';
 import { request, type ClientRequest } from 'node:http';
 import { EditorCore } from '../../../editor/src/core/editor-core.js';
+import { runAgent } from '../../../editor/src/core/agent-client.js';
 import { createGateway, DEEPSEEK_PLANNER_TIMEOUT_MS, type RunLog } from '../src/gateway.js';
 import type { Planner } from '../src/planner.js';
+import { validPng } from '../src/png.js';
 import { CORE_TOOL_DEFINITIONS } from '../src/core-tools.generated.js';
 
 const servers: Server[] = [];
@@ -394,6 +396,68 @@ it('accepts DeepSeek only from the local editor and passes an inline reference t
   expect(outbound[0]?.headers).toMatchObject({ Authorization: 'Bearer test-key' });
   expect(outbound[0]?.body).toContain('/9j/AA==');
   expect(outbound[0]?.body).not.toContain('test-key');
+});
+
+it('uses a resized WASM render to request a correction to an imported SVG draft', async () => {
+  const wasm = new URL('../../../editor/src/wasm/vbie_editor_wasm_bg.wasm', import.meta.url);
+  const core = await EditorCore.create(readFileSync(wasm));
+  const replies = [
+    ['import_svg', { name: 'Cat', svg: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><circle cx="20" cy="20" r="16"/></svg>' }],
+    ['render_frame', { width: 640, height: 480 }],
+    ['set_property', { id: 2, key: 'x', value: 90 }],
+    ['validate', {}],
+  ] as const;
+  const requests: Array<{ input: unknown[]; reasoning: unknown }> = [];
+  function draftPng(request: { input: unknown[] } | undefined) {
+    const output = request?.input.find((item) =>
+      (item as { type?: string; call_id?: string }).type === 'function_call_output'
+      && (item as { call_id?: string }).call_id === 'c2') as { output?: Array<{ image_url?: string }> } | undefined;
+    return output?.output?.[1]?.image_url?.split(',')[1] ?? '';
+  }
+  const origin = process.env.VBIE_AI_ORIGIN ?? 'http://localhost:5173';
+  const server = createGateway(undefined, {
+    providerEnv: { VBIE_AI_LIVE_ENABLED: '1', VBIE_DEEPSEEK_REASONING_EFFORT: 'low' },
+    providerFetch: async (_url, init) => {
+      const reply = replies[requests.length];
+      requests.push(JSON.parse(String(init?.body)));
+      const sawPreview = requests.length !== 3 || validPng(draftPng(requests[2]));
+      return new Response(JSON.stringify({ output: reply && sawPreview ? [{
+        type: 'function_call', call_id: `c${requests.length}`, name: reply[0], arguments: JSON.stringify(reply[1]),
+      }] : [] }));
+    },
+    logRun: () => {},
+  });
+  servers.push(server);
+  try {
+    core.begin();
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('missing TCP address');
+    await runAgent({
+      url: `http://127.0.0.1:${address.port}`, prompt: 'Create a cat and check the layout',
+      tools: core.toolDefinitions().map(({ name }) => name),
+      deepseek: { model: 'deepseek-flash', apiKey: 'test-key', references: [] },
+      signal: new AbortController().signal, execute: (name, args) => core.callTool(name, args),
+      fetcher: (url, init) => {
+        const headers = new Headers(init?.headers);
+        headers.set('Origin', origin);
+        return fetch(url, { ...init, headers });
+      },
+    });
+    const png = draftPng(requests[2]);
+    expect(validPng(png)).toBe(true);
+    const bytes = Buffer.from(png, 'base64');
+    expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([209, 156]);
+    expect(requests[0]?.reasoning).toEqual({ effort: 'low' });
+    const [cat] = core.queryNodes({ nameContains: 'Cat' });
+    expect(cat?.bounds?.[0]).toBeCloseTo(94);
+    expect(core.validate().valid).toBe(true);
+    core.commit();
+    expect(core.undo()).toBe(true);
+    expect(core.tree()?.children).toHaveLength(0);
+  } finally {
+    core.free();
+  }
 });
 
 it('recovers a DeepSeek run through real WASM after Shape height rejection and skipped stale calls', async () => {

@@ -12,7 +12,9 @@ Designers need to draft animations from a prompt, inspect the result and continu
 
 ### Share tool definitions and execution in Rust
 
-`vbie-editor-core::tools` defines 17 Read, See, Edit and Check tools. Edit tools use the existing command bus. Read and Check use editor queries. See tools use the Rust renderer for PNG frames and strips. Validation works on a clone. Performance checks report draw-list metrics for a fresh frame. The WASM bridge returns structured JSON or PNG bytes to the browser. The CLI hosts the same tool layer for MCP. The host supplies the selection for `get_selection`.
+`vbie-editor-core::tools` defines 18 Read, See, Edit and Check tools. Edit tools use the existing command bus. Read and Check use editor queries. See tools use the Rust renderer for PNG frames and strips. Validation works on a clone. Performance checks report draw-list metrics for a fresh frame. The WASM bridge returns structured JSON or PNG bytes to the browser. The CLI hosts the same tool layer for MCP. The host supplies the selection for `get_selection`.
+
+`import_svg` adds an editable group under the first artboard and returns its ID and the import report. Named SVG groups become named layers. The tool checks inline SVG against a 64 KiB byte limit and a 1,024-node XML limit before asking the existing importer to create objects. It requires explicit geometry in place of SVG `<use>` references, which can expand recursively. The import joins the caller's transaction and MCP applies its document budget before committing.
 
 The shared layer bounds argument size, nesting and array width before dispatch. Each host enforces its own transport budget before parsing. The gateway uses a generated tool catalog from Rust as its authority for tool names and provider schemas. `scripts/export-agent-tools.sh --check` detects catalog drift.
 
@@ -24,13 +26,13 @@ The browser receives tool proposals over HTTP with NDJSON events. It executes th
 
 ### Keep provider configuration server-side
 
-`@vbie/agent-gateway` binds to loopback by default. The editor uses the deterministic `mock` planner. OpenAI, Anthropic and Gemini adapters are opt-in and require a provider-specific key and model on the server. Live adapters receive the prompt and bounded result summaries. Image results contribute a length summary. The gateway logs run metadata.
+`@vbie/agent-gateway` binds to loopback by default. The editor uses the deterministic `mock` planner. OpenAI, Anthropic and Gemini adapters are opt-in and require a provider-specific key and model on the server. Live adapters receive the prompt and bounded result summaries. On a vision-capable deployment, `VBIE_AI_RENDER_REVIEW=1` enables draft previews in these adapters. See [ADR-0010](0010-deepseek-editor-references.md) for the preview limits. The gateway logs run metadata.
 
 The gateway caps starts at 60 per minute per process, active runs and concurrent result uploads at eight each, and proposals at 12 per run. Each result request is capped at 8 MiB, with a 32 MiB cumulative result budget per run. Render proposals have a pixel budget, including strip dividers. The HTTP transport checks browser origins and bounds planner and result waits. Deployment, authentication and provider choice are separate owner decisions.
 
 ### Give MCP a bounded native editor session
 
-`vbie mcp` uses newline-delimited JSON-RPC over stdio and supports MCP `2024-11-05` and `2025-03-26`. It exposes the same 17 Rust tools and optional file operations. Launch-time `--file` and `--save` grant fixed paths. A save requires an explicit tool call. Errors roll back edit calls before replying. The native host checks input lines, results, document data, rendered pixels and command expansion against budgets.
+`vbie mcp` uses newline-delimited JSON-RPC over stdio and supports MCP `2024-11-05` and `2025-03-26`. It exposes the same Rust tools and optional file operations. Launch-time `--file` and `--save` grant fixed paths. A save requires an explicit tool call. Errors roll back edit calls before replying. The native host checks input lines, results, document data, rendered pixels and command expansion against budgets.
 
 ### Measure the first draft with real WASM
 

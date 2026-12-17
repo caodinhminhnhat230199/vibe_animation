@@ -78,6 +78,19 @@ self-cancelling the open draft. The AI Agent panel streams a live scrollable
 and edit summary across errors and cancellations until the user clears them or
 starts a new draft.
 
+DeepSeek Flash receives up to two draft previews as inline PNG tool results
+matched to the original call IDs. The gateway checks PNGs from `render_frame`
+and `render_strip` and fits them within 512 pixels per side and 32,768 pixels
+total. The model can compare composition and motion with the prompt and any
+reference, apply a correction and render again before validation. The text
+path uses the PNG length summary. NDJSON and run logs carry no PNG bytes.
+OpenAI, Anthropic and Gemini can use the same previews with a vision-capable
+model when the gateway starts with `VBIE_AI_RENDER_REVIEW=1`.
+
+The gateway defaults to no reasoning effort for DeepSeek. An operator can set
+`VBIE_DEEPSEEK_REASONING_EFFORT=low`, `high` or `max` and the existing
+stateless transcript replays reasoning items alongside tool calls.
+
 ## Consequences
 
 Video supplies visual samples and timing context. Audio and frames between
