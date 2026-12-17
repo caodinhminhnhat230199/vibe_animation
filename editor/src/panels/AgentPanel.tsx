@@ -115,7 +115,10 @@ function AgentPanel({ agent }: { agent: Agent }) {
       });
     }}>
       <label>AI model
-        <select value={model} disabled={agent.active} onChange={(event) => selectModel(event.target.value as AgentModel)}>
+        <select value={model} disabled={agent.active} onChange={(event) => {
+          selectModel(event.currentTarget.value as AgentModel);
+          event.currentTarget.blur();
+        }}>
           <option value="mock">Offline demo</option>
           <option value="deepseek-flash">DeepSeek Flash · image and video frames</option>
           <option value="deepseek-v4-pro">DeepSeek V4 Pro · text</option>
@@ -131,7 +134,7 @@ function AgentPanel({ agent }: { agent: Agent }) {
         </button>
       </>}
       {model === 'deepseek-flash' && <label>Reference image or video
-        <input type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,video/*"
+        <input type="file" multiple accept="image/jpeg,image/png,video/*"
           disabled={agent.active || preparing} onChange={(event) => {
             const files = Array.from(event.currentTarget.files ?? []);
             event.currentTarget.value = '';

@@ -104,7 +104,7 @@ const DATA = {
         { n: 2, t: "Lớp tool Rust thống nhất (vbie-editor-core::tools) + bridge WASM & EditorCore TS", s: "done", note: "Đủ 17 tool Read/See/Edit/Check, bridge WASM/TS và giới hạn đầu vào; Edit đi qua command bus, draft gom thành 1 bước Undo. TDD, check-all xanh, review từng phần Approved." },
         { n: 5, t: "MCP server (`vbie mcp` trong vbie-cli) qua stdio JSON-RPC 2.0", s: "done", note: "vbie mcp dùng chung 17 tool Rust, trả ảnh PNG và mở/lưu theo đường dẫn cấp lúc khởi động. 5 bài test stdio, full check-all và review độc lập đã qua." }
       ] },
-    { key: "P6b + P6c + P6e", title: "Gateway, Chat Panel, Eval & Đóng gói P6", desc: "Agent gateway tách API key (Anthropic/OpenAI/Gemini + mock offline planner), AgentPanel trong editor với Accept/Reject, benchmark 16 prompt (> 50%), ADR-0009 và merge local.",
+    { key: "P6b + P6c + P6e", title: "Gateway, Chat Panel, Eval & Đóng gói P6", desc: "Agent gateway hỗ trợ Anthropic/OpenAI/Gemini, DeepSeek và mock offline, AgentPanel trong editor với Accept/Reject, benchmark 16 prompt (> 50%), ADR-0009 và merge local.",
       tasks: [
         { n: 3, t: "Package @vbie/agent-gateway (HTTP/NDJSON, đa provider + BuiltInPlanner offline)", s: "done", note: "Gateway HTTP/NDJSON, ba adapter bật theo cấu hình và các mẫu offline đã qua full check-all và review độc lập. Có 40 bài test gateway. Adapter live được kiểm thử bằng HTTP giả lập." },
         { n: 4, t: "Editor AgentPanel: tab AI Agent, draft transaction, preview strip, Accept/Reject", s: "done", note: "Tab AI Agent chạy qua gateway cục bộ. Canvas, timeline và dải ảnh hiển thị bản nháp. Accept tạo một bước Undo, Reject khôi phục tài liệu. Full check-all, Chrome và review độc lập đã qua." },
@@ -132,7 +132,7 @@ const DATA = {
   decisions: [
     "Lớp tool AI đặt trong vbie-editor-core::tools để Editor WASM và vbie mcp dùng chung schema và logic, không nhân đôi code ở JS/Rust.",
     "Agent luôn sửa tài liệu qua transaction nháp (begin/commit/rollback) và Command chuẩn; Designer Accept biến mọi thay đổi thành 1 bước undo duy nhất.",
-    "@vbie/agent-gateway tách API key khỏi trình duyệt và có BuiltInPlanner (mock) giúp test offline/CI chạy đầy đủ không cần key ngoài.",
+    "@vbie/agent-gateway lưu key của OpenAI, Anthropic và Gemini trên server. Key DeepSeek có thể lưu trong trình duyệt; mock chạy offline không cần key.",
     "Live provider cần bật rõ trên server; gateway chỉ ghi metadata run, giới hạn 60 lượt bắt đầu run mỗi phút cho một tiến trình và tối đa 8 run đồng thời."
   ],
   docs: [

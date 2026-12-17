@@ -1,3 +1,5 @@
+import { checkImageDimensions, checkSourceDimensions } from './reference-dimensions';
+
 export interface ReferenceFrame { image: string; time?: number }
 export interface AgentReference { name: string; frames: ReferenceFrame[] }
 export type AgentModel = 'mock' | 'deepseek-flash' | 'deepseek-v4-pro';
@@ -5,7 +7,7 @@ export type AgentModel = 'mock' | 'deepseek-flash' | 'deepseek-v4-pro';
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_IMAGE_LENGTH = 180_000;
 const FRAME_SIDE = 512;
-const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const IMAGE_TYPES = ['image/jpeg', 'image/png'];
 
 function snapshot(source: CanvasImageSource, width: number, height: number): string {
   if (width < 1 || height < 1) throw new Error('The reference has no visible frames.');
@@ -43,13 +45,19 @@ async function videoFrames(file: File, signal: AbortSignal): Promise<ReferenceFr
   const video = document.createElement('video');
   const url = URL.createObjectURL(file);
   try {
-    video.preload = 'auto';
+    video.preload = 'metadata';
     video.muted = true;
-    const loaded = mediaEvent(video, 'loadeddata', signal);
+    const loaded = mediaEvent(video, 'loadedmetadata', signal);
     video.src = url;
     await loaded;
     if (!Number.isFinite(video.duration) || video.duration <= 0 || video.duration > 300) {
       throw new Error('Choose a video up to 5 minutes long.');
+    }
+    checkSourceDimensions(video.videoWidth, video.videoHeight);
+    if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+      const decoded = mediaEvent(video, 'loadeddata', signal);
+      video.preload = 'auto';
+      await decoded;
     }
     const frames: ReferenceFrame[] = [];
     for (const fraction of [0, 1 / 3, 2 / 3, 0.95]) {
@@ -59,6 +67,7 @@ async function videoFrames(file: File, signal: AbortSignal): Promise<ReferenceFr
         video.currentTime = time;
         await sought;
       }
+      checkSourceDimensions(video.videoWidth, video.videoHeight);
       frames.push({ image: snapshot(video, video.videoWidth, video.videoHeight), time });
     }
     return frames;
@@ -73,7 +82,9 @@ export async function prepareReference(file: File, cancel: AbortSignal): Promise
   if (file.size === 0 || file.size > MAX_FILE_BYTES) throw new Error('Choose a reference under 50 MiB.');
   const signal = AbortSignal.any([cancel, AbortSignal.timeout(15_000)]);
   if (file.type.startsWith('video/')) return { name: file.name, frames: await videoFrames(file, signal) };
-  if (!IMAGE_TYPES.includes(file.type)) throw new Error('Choose a JPEG, PNG, WebP, GIF or browser-supported video.');
+  if (!IMAGE_TYPES.includes(file.type)) throw new Error('Choose a JPEG, PNG or browser-supported video.');
+  await checkImageDimensions(file);
+  signal.throwIfAborted();
   const bitmap = await createImageBitmap(file);
   try {
     signal.throwIfAborted();

@@ -92,9 +92,9 @@ click **Save key on this browser** to reuse it on this editor origin. Clear the
 field and click **Remove saved key** to delete it. The browser stores it in
 localStorage in plaintext. Use a private browser profile on a shared machine.
 
-Flash accepts one image and one video together. Choose a JPEG, PNG, WebP, GIF,
-or a video the browser can decode. Each file can be up to 50 MiB, and videos can
-be up to five minutes. The browser makes up to four timestamped JPEG thumbnails
+Flash accepts one image and one video together. Choose a JPEG, PNG or a video the browser
+can decode. Each file can be up to 50 MiB and 16 megapixels, and videos can be
+up to five minutes. The browser makes up to four timestamped JPEG thumbnails
 from the video and resizes the image. Generate sends these thumbnails and the
 prompt to DeepSeek via the local gateway. Review the draft and choose Accept or
 Reject. A visual reference is context for editable animation, and is not
