@@ -214,6 +214,7 @@ describe('editor gateway client', () => {
         references: [],
         reasoningEffort: 'high',
         renderReview: false,
+        history: [{ role: 'user', text: 'Draw a fox' }, { role: 'assistant', text: 'Applied: fox.' }],
       },
       signal: new AbortController().signal,
       fetcher,
@@ -224,6 +225,7 @@ describe('editor gateway client', () => {
       model: 'deepseek-flash',
       reasoningEffort: 'high',
       renderReview: false,
+      history: [{ role: 'user', text: 'Draw a fox' }, { role: 'assistant', text: 'Applied: fox.' }],
     });
   });
 });

@@ -1,12 +1,14 @@
 import './agent-panel.css';
 import {
-  useEffect, useId, useMemo, useRef, useState,
+  useEffect, useId, useRef, useState,
   type ClipboardEvent, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode,
 } from 'react';
 import type { useAgentDraft } from '../app/agent-draft';
 import { pngBase64 } from '../core/agent-client';
+import { clearChatHistory, loadChatHistory, saveChatHistory, toConversationContext, type ChatTurn } from '../core/agent-history';
 import { prepareReference, type AgentModel, type AgentReference } from '../core/agent-reference';
 import type { AgentSettings } from '../core/agent-settings';
+import { ChatTurnCard } from './AgentChatTurn';
 
 const MAX_REFERENCE_FRAMES = 5;
 const VIDEO_FRAMES = 4;
@@ -124,11 +126,14 @@ function AgentPanel({
   agent, settings, settingsOpen, onOpenSettings, onModelChange, onApiKeyDraft, onApiKeyCommit, onAutoApplyChange,
 }: AgentPanelProps) {
   const [prompt, setPrompt] = useState('');
-  const [lastPrompt, setLastPrompt] = useState('');
+  const [turns, setTurns] = useState<ChatTurn[]>(loadChatHistory);
   const [showKey, setShowKey] = useState(() => !settings.apiKey.trim());
   const picker = useRef<HTMLInputElement>(null);
-  const logList = useRef<HTMLOListElement>(null);
+  const threadRef = useRef<HTMLDivElement>(null);
   const nextRefId = useRef(1);
+  const pendingTurnId = useRef<string | null>(null);
+  const runTurnMap = useRef(new Map<number, string>());
+  const nextTurnSeq = useRef(1);
   const [references, setReferences] = useState<AttachedReference[]>([]);
   const [preparing, setPreparing] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -141,10 +146,39 @@ function AgentPanel({
     if (!apiKey.trim()) setShowKey(true);
   }, [apiKey]);
   useEffect(() => {
-    if (draft.phase === 'running' && logList.current) {
-      logList.current.scrollTop = logList.current.scrollHeight;
+    if (!draft.runId) return;
+    let turnId = runTurnMap.current.get(draft.runId);
+    if (!turnId && pendingTurnId.current) {
+      turnId = pendingTurnId.current;
+      pendingTurnId.current = null;
+      runTurnMap.current.set(draft.runId, turnId);
     }
-  }, [draft.log.length, draft.phase]);
+    if (!turnId) return;
+    const preview = draft.image ? `data:image/png;base64,${pngBase64(draft.image)}` : undefined;
+    setTurns((current) => {
+      const idx = current.findIndex((item) => item.id === turnId);
+      if (idx < 0) return current;
+      const old = current[idx]!;
+      const nextTurn: ChatTurn = {
+        ...old,
+        status: draft.outcome === 'idle' ? old.status : draft.outcome,
+        message: draft.message,
+        edits: [...draft.edits],
+        log: [...draft.log],
+        preview: preview ?? (draft.edits.length > 0 && draft.phase === 'running' ? undefined : old.preview),
+      };
+      const updated = [...current.slice(0, idx), nextTurn, ...current.slice(idx + 1)];
+      if (draft.outcome === 'applied' || draft.outcome === 'discarded' || draft.outcome === 'error') {
+        saveChatHistory(updated);
+      }
+      return updated;
+    });
+  }, [draft]);
+  useEffect(() => {
+    if (threadRef.current) {
+      threadRef.current.scrollTop = threadRef.current.scrollHeight;
+    }
+  }, [turns.length, draft.log.length]);
 
   function setAuto(value: boolean) {
     try { onAutoApplyChange(value); } catch { setNotice('Could not save the automatic-run setting.'); }
@@ -214,13 +248,28 @@ function AgentPanel({
 
   function submitDraft() {
     if (!canGenerate || agent.active) return;
-    setLastPrompt(prompt.trim());
+    const trimmedPrompt = prompt.trim();
+    const history = model === 'mock' ? undefined : toConversationContext(turns);
+    const turnId = `turn-${Date.now()}-${nextTurnSeq.current++}`;
+    pendingTurnId.current = turnId;
+    setTurns((current) => [...current, {
+      id: turnId,
+      prompt: trimmedPrompt,
+      attachments: references.map((ref) => ref.name),
+      model,
+      status: 'running',
+      message: 'Preparing draft…',
+      edits: [],
+      log: [],
+      createdAt: Date.now(),
+    }]);
     agent.start(prompt, model === 'mock' ? undefined : {
       model,
       apiKey: apiKey.trim(),
       references: references.flatMap(({ frames }) => frames),
       reasoningEffort,
       renderReview: model === 'deepseek-flash' ? renderReview : undefined,
+      history,
     }, autoApply && references.length > 0, gatewayUrl);
   }
 
@@ -260,12 +309,23 @@ function AgentPanel({
     void attach(pasted);
   }
   const id = useId();
-  const preview = useMemo(() => draft.image ? `data:image/png;base64,${pngBase64(draft.image)}` : null, [draft.image]);
-  const hasThread = Boolean(draft.message || preview || draft.edits.length > 0 || draft.log.length > 0 || agent.active);
+  const hasThread = turns.length > 0;
+  function clearHistory() {
+    pendingTurnId.current = null;
+    runTurnMap.current.clear();
+    setTurns([]);
+    clearChatHistory();
+    agent.clear();
+  }
   return <section className="agent-panel" aria-label="AI draft" onPaste={pasteReference}>
     <header className="agent-topbar">
       <div className="agent-header">
-        <h2>Create animation</h2>
+        <div className="agent-title-row">
+          <h2>Create animation</h2>
+          {hasThread && !agent.active && (
+            <button type="button" className="agent-log-clear" onClick={clearHistory}>Clear</button>
+          )}
+        </div>
         <div className="agent-model-row">
           <select aria-label="AI model" value={model} disabled={agent.active || preparing} onChange={(event) => {
             selectModel(event.currentTarget.value as AgentModel);
@@ -298,41 +358,17 @@ function AgentPanel({
       </div>}
     </header>
 
-    {hasThread && <div className="agent-thread">
-      {lastPrompt && <div className="agent-user-bubble">{lastPrompt}</div>}
-      <section className="agent-review" aria-label="Draft review">
-        {draft.message && <p className="agent-status" data-phase={draft.phase} role={draft.phase === 'error' ? 'alert' : 'status'}>{draft.message}</p>}
-        {preview && <img className="agent-preview" src={preview} alt="Draft preview" />}
-        {draft.log.length > 0 && <div className="agent-log-box">
-          <div className="agent-log-header">
-            <span>Step history ({draft.log.length})</span>
-            {!agent.active && <button type="button" className="agent-log-clear" onClick={() => {
-              setLastPrompt('');
-              agent.clear();
-            }}>Clear</button>}
-          </div>
-          <ol ref={logList} className="agent-log" aria-label="Step history">
-            {draft.log.map((entry) => <li key={entry.id} data-status={entry.status}>
-              <span className="agent-log-step">{entry.step !== undefined ? `#${entry.step}` : '•'}</span>
-              <div className="agent-log-body">
-                <div className="agent-log-top">
-                  <span className="agent-log-label">{entry.label}</span>
-                  <span className="agent-log-time">{(entry.elapsedMs / 1000).toFixed(1)}s</span>
-                </div>
-                {entry.detail && <div className="agent-log-detail">{entry.detail}</div>}
-              </div>
-            </li>)}
-          </ol>
-        </div>}
-        {draft.edits.length > 0 && <details className="agent-changes">
-          <summary>Changes <span>{draft.edits.length}</span></summary>
-          <ul>{draft.edits.map((edit, index) => <li key={index}>{edit}</li>)}</ul>
-        </details>}
-        {agent.active && <div className="agent-actions">
-          {draft.phase === 'ready' && <button type="button" className="agent-primary" onClick={agent.accept}>Accept</button>}
-          <button type="button" onClick={agent.cancel}>{draft.phase === 'ready' ? 'Reject' : 'Cancel draft'}</button>
-        </div>}
-      </section>
+    {hasThread && <div ref={threadRef} className="agent-thread">
+      {turns.map((turn, index) => (
+        <ChatTurnCard
+          key={turn.id}
+          turn={turn}
+          isLatest={index === turns.length - 1}
+          active={agent.active}
+          onAccept={agent.accept}
+          onCancel={agent.cancel}
+        />
+      ))}
     </div>}
 
     <div className={hasThread ? 'agent-dock' : 'agent-dock idle'}>

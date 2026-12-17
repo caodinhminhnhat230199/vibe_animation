@@ -1,0 +1,133 @@
+import type { DraftLogEntry } from '../app/agent-draft';
+import type { ChatHistoryItem } from './agent-client';
+import type { AgentModel } from './agent-reference';
+
+export type ChatTurnStatus = 'running' | 'ready' | 'applied' | 'discarded' | 'error';
+
+export interface ChatTurn {
+  id: string;
+  prompt: string;
+  attachments: string[];
+  model: AgentModel;
+  status: ChatTurnStatus;
+  message: string;
+  edits: string[];
+  log: DraftLogEntry[];
+  preview?: string;
+  createdAt: number;
+}
+
+export const CHAT_HISTORY_STORAGE = 'vbie.ai.chat-history';
+const MAX_TURNS = 20;
+const MAX_STORED_LOG = 40;
+const MAX_CONTEXT_TURNS = 6;
+const MAX_CONTEXT_CHARS = 800;
+
+function readStorage(key: string): string {
+  try {
+    return localStorage.getItem(key) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function isLogEntry(value: unknown): value is DraftLogEntry {
+  if (!value || typeof value !== 'object') return false;
+  const entry = value as Partial<DraftLogEntry>;
+  return typeof entry.id === 'number'
+    && (entry.status === 'info' || entry.status === 'ok' || entry.status === 'warn' || entry.status === 'error')
+    && typeof entry.label === 'string'
+    && typeof entry.elapsedMs === 'number';
+}
+
+function isModel(value: unknown): value is AgentModel {
+  return value === 'mock' || value === 'deepseek-flash' || value === 'deepseek-v4-pro';
+}
+
+function normalizeStatus(value: unknown): ChatTurnStatus | null {
+  if (value === 'running') return 'discarded';
+  if (value === 'ready' || value === 'applied' || value === 'discarded' || value === 'error') return value;
+  return null;
+}
+
+/** Loads persisted chat turns from localStorage, normalizing any interrupted run. */
+export function loadChatHistory(): ChatTurn[] {
+  const raw = readStorage(CHAT_HISTORY_STORAGE);
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const out: ChatTurn[] = [];
+    for (const item of parsed) {
+      if (!item || typeof item !== 'object') continue;
+      const turn = item as Partial<ChatTurn>;
+      const status = normalizeStatus(turn.status);
+      if (typeof turn.id !== 'string' || typeof turn.prompt !== 'string' || !status || !isModel(turn.model)) continue;
+      out.push({
+        id: turn.id,
+        prompt: turn.prompt,
+        attachments: Array.isArray(turn.attachments) ? turn.attachments.filter((a): a is string => typeof a === 'string') : [],
+        model: turn.model,
+        status,
+        message: typeof turn.message === 'string' ? turn.message : '',
+        edits: Array.isArray(turn.edits) ? turn.edits.filter((e): e is string => typeof e === 'string') : [],
+        log: Array.isArray(turn.log) ? turn.log.filter(isLogEntry).slice(-MAX_STORED_LOG) : [],
+        createdAt: typeof turn.createdAt === 'number' ? turn.createdAt : 0,
+      });
+    }
+    return out.slice(-MAX_TURNS);
+  } catch {
+    return [];
+  }
+}
+
+/** Saves bounded chat turns to localStorage without keeping large preview data URLs. */
+export function saveChatHistory(turns: readonly ChatTurn[]): void {
+  const bounded = turns.slice(-MAX_TURNS).map((turn) => ({
+    id: turn.id,
+    prompt: turn.prompt,
+    attachments: turn.attachments.slice(0, 8),
+    model: turn.model,
+    status: turn.status,
+    message: turn.message,
+    edits: turn.edits.slice(0, 64),
+    log: turn.log.slice(-MAX_STORED_LOG),
+    createdAt: turn.createdAt,
+  }));
+  try {
+    if (bounded.length === 0) localStorage.removeItem(CHAT_HISTORY_STORAGE);
+    else localStorage.setItem(CHAT_HISTORY_STORAGE, JSON.stringify(bounded));
+  } catch {
+    // Ignore storage quota errors in restricted profiles.
+  }
+}
+
+export function clearChatHistory(): void {
+  try {
+    localStorage.removeItem(CHAT_HISTORY_STORAGE);
+  } catch {
+    // Ignore storage removal errors.
+  }
+}
+
+function summarizeAssistantTurn(turn: ChatTurn): string {
+  const parts = [turn.status === 'applied' ? `Applied: ${turn.message}` : `${turn.status}: ${turn.message}`];
+  if (turn.edits.length > 0) parts.push(`Edits: ${turn.edits.slice(0, 6).join(', ')}`);
+  return parts.join(' | ').trim().slice(0, MAX_CONTEXT_CHARS);
+}
+
+/** Builds bounded user/assistant context pairs for DeepSeek follow-up turns. */
+export function toConversationContext(turns: readonly ChatTurn[]): ChatHistoryItem[] {
+  const eligible = turns.filter((turn) =>
+    turn.model !== 'mock' && (turn.status === 'applied' || turn.status === 'ready' || turn.status === 'error'));
+  const recent = eligible.slice(-MAX_CONTEXT_TURNS);
+  const items: ChatHistoryItem[] = [];
+  for (const turn of recent) {
+    const userText = turn.prompt.trim().slice(0, MAX_CONTEXT_CHARS);
+    const assistantText = summarizeAssistantTurn(turn);
+    if (!userText || !assistantText) continue;
+    items.push({ role: 'user', text: userText });
+    items.push({ role: 'assistant', text: assistantText });
+  }
+  return items;
+}

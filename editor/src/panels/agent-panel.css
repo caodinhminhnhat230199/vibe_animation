@@ -52,7 +52,24 @@
 .agent-dock.idle .agent-composer textarea { flex: 1; min-height: 140px; }
 .agent-prompt, .agent-header, .agent-key, .agent-review { display: grid; gap: 8px; min-width: 0; }
 .agent-header h2 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: -.025em; }
+.agent-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .agent-model-row, .agent-actions { display: flex; gap: 6px; align-items: center; }
+.agent-turn { display: grid; gap: 8px; }
+.agent-turn-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; }
+.agent-turn-badge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--agent-line);
+  background: var(--agent-raised);
+  color: var(--agent-muted);
+  font-weight: 600;
+}
+.agent-turn-badge[data-status='applied'],
+.agent-turn-badge[data-status='ready'] { border-color: #356c50; background: #1e3529; color: #afe6c7; }
+.agent-turn-badge[data-status='error'] { border-color: #753841; background: #311d21; color: #ffb8bf; }
+.agent-turn-badge[data-status='running'] { border-color: #3c5478; background: #212e42; color: var(--agent-accent); }
+.agent-turn-model { color: var(--agent-muted); }
+.agent-user-files { margin-top: 4px; color: var(--agent-accent); font-size: 11px; }
 
 .agent-user-bubble {
   justify-self: end;
@@ -168,7 +185,7 @@
 .agent-changes ul { margin: 5px 0 0; padding-left: 16px; }
 .agent-log-box { display: grid; gap: 6px; min-width: 0; }
 .agent-log-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--agent-muted); font-weight: 600; }
-.agent-log-clear { min-height: 22px; padding: 2px 7px; font-size: 11px; }
+.agent-panel .agent-log-clear { min-height: 22px; padding: 2px 7px; font-size: 11px; }
 .agent-log {
   margin: 0;
   padding: 6px;

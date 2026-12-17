@@ -10,12 +10,15 @@ const STEPS = 12;
 const DEEPSEEK_STEPS = 128;
 const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/;
 
+export interface ChatHistoryItem { role: 'user' | 'assistant'; text: string }
+
 export interface DeepSeekRequest {
   model: 'deepseek-flash' | 'deepseek-v4-pro';
   apiKey: string;
   references: ReferenceFrame[];
   reasoningEffort?: ReasoningEffort;
   renderReview?: boolean;
+  history?: ChatHistoryItem[];
 }
 
 export interface AgentRequest {
@@ -129,6 +132,7 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
         references: deepseek.references.map(({ image, time }) => ({ image, time })),
         ...(deepseek.reasoningEffort !== undefined && { reasoningEffort: deepseek.reasoningEffort }),
         ...(deepseek.renderReview !== undefined && { renderReview: deepseek.renderReview }),
+        ...(deepseek.history?.length && { history: deepseek.history }),
       }),
     }));
   } catch {

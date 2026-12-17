@@ -809,4 +809,46 @@ describe('AI draft in the editor', () => {
       renderReview: true,
     });
   });
+
+  it('retains multi-turn chat history across runs and remounts, forwards DeepSeek context, and clears cleanly', async () => {
+    const { app, core, fetcher, ui } = await begin();
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
+
+    fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'deepseek-flash' } });
+    fireEvent.change(screen.getByLabelText('DeepSeek API key'), { target: { value: 'local-test-key' } });
+
+    fetcher.mockResolvedValueOnce(new Response(encode(plan, call, result, done)))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Describe an edit' }), { target: { value: 'Create fox' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Generate draft' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
+
+    fetcher.mockResolvedValueOnce(new Response(encode(plan, call, result, done)))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Describe an edit' }), { target: { value: 'Wag tails smoothly' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Generate draft' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
+
+    const thread = app.container.querySelector('.agent-thread')!;
+    expect(thread.textContent).toContain('Draw a box');
+    expect(thread.textContent).toContain('Create fox');
+    expect(thread.textContent).toContain('Wag tails smoothly');
+    expect(JSON.parse(String(fetcher.mock.calls[4]?.[1]?.body))).toMatchObject({
+      history: [
+        { role: 'user', text: 'Create fox' },
+        { role: 'assistant', text: 'Applied: Draft accepted. | Edits: Create shape' },
+      ],
+    });
+
+    app.unmount();
+    const remounted = render(<App core={core} ui={ui} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'AI Agent' }));
+    const restoredThread = remounted.container.querySelector('.agent-thread')!;
+    expect(restoredThread.textContent).toContain('Create fox');
+    expect(restoredThread.textContent).toContain('Wag tails smoothly');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(remounted.container.querySelector('.agent-thread')).toBeNull();
+    expect(localStorage.getItem('vbie.ai.chat-history')).toBeNull();
+  });
 });

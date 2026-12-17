@@ -92,9 +92,9 @@
 const DATA = {
   updated: "2026-12-17 — Hoàn tất P6 + Nâng cấp AI & Format 1.5 Blur/Glow (check-all xanh).",
   kpis: [
-    { v: "7/7", l: "task nâng cấp AI+" },
+    { v: "8/8", l: "task nâng cấp AI+" },
     { v: "20", l: "tool AI dùng chung" },
-    { v: "798", l: "test JS/TS" },
+    { v: "806", l: "test JS/TS" },
     { v: "15/15", l: "bản nháp đạt P6e" }
   ],
   parts: [
@@ -119,10 +119,12 @@ const DATA = {
         { n: 11, t: "Pipeline ảnh mẫu: `trace_reference` (vector hoá ảnh phẳng) & `import_reference_parts` (cắt lớp PNG + Bone)", s: "done", note: "Hoàn tất `raster_artwork.rs`, `raster_parts.rs`, `raster_trace.rs`, `tools/reference.rs`, Toolbar Import artwork và test WASM/Rust đầy đủ." },
         { n: 12, t: "Hiệu ứng Blur / Glow format v1.5 (`spec/registry.json`, draw list `0x13`) đồng bộ Rust, Web, Flutter & Editor", s: "done", note: "Hoàn tất codegen v1.5, 3-box Gaussian premultiplied khớp Rust/Web/Flutter (gồm xử lý ancestor clip), fixture `layer-effects.vbie.json` và inspector `LayerEffect`." },
         { n: 13, t: "Cập nhật ADR-0010, viết ADR-0011, đồng bộ test clip+effect/MCP/registry & kiểm tra full check-all", s: "done", note: "Sửa xong các test còn thiếu (`mcp.rs`, `registry.rs`), clippy/fmt, bổ sung test `tools/reference.rs`, clip+effect Web/Flutter, `LayerEffect`, và test WASM `trace_reference`." },
-        { n: 14, t: "Trang AI Settings thân thiện (BYOK DeepSeek) & lệnh khởi chạy gộp `pnpm dev:ai`", s: "done", note: "Cho phép user tự nhập/lưu/hiện/ẩn/xoá DeepSeek API key ngay trên modal AI Settings, chỉnh Reasoning effort, Visual render review, Auto-apply, Local gateway URL + Test connection, Reset defaults; gateway mở sẵn route BYOK cục bộ (tắt bằng VBIE_AI_LIVE_ENABLED=0) và thêm `pnpm dev:ai`." }
+        { n: 14, t: "Trang AI Settings thân thiện (BYOK DeepSeek) & lệnh khởi chạy gộp `pnpm dev:ai`", s: "done", note: "Cho phép user tự nhập/lưu/hiện/ẩn/xoá DeepSeek API key ngay trên modal AI Settings, chỉnh Reasoning effort, Visual render review, Auto-apply, Local gateway URL + Test connection, Reset defaults; gateway mở sẵn route BYOK cục bộ (tắt bằng VBIE_AI_LIVE_ENABLED=0) và thêm `pnpm dev:ai`." },
+        { n: 15, t: "Tối ưu 60fps Playback, tách nền ảnh mẫu sắc nét, ép AI tự kiểm tra hình ảnh & lưu lịch sử chat nhiều lượt", s: "done", note: "Chuyển hiệu ứng Blur/Glow trình duyệt sang GPU filter + tách `docRevision` tránh query WASM thừa khi phát 60fps; `import_reference_parts` tách nền cạnh cho cả vùng outline + trả `width`/`height`; nâng preview PNG lên 131K px (4 lượt) + ép tự review & `validate`; lưu lịch sử chat multi-turn (`localStorage`) + truyền ngữ cảnh nối tiếp." }
       ] }
   ],
   log: [
+    { at: "12-17", m: "Khắc phục 4 vấn đề hiệu năng & chất lượng AI Agent: chuyển hiệu ứng Blur/Glow trình duyệt sang GPU (`ctx.filter`) + tách `docRevision` để phát animation mượt 60fps; cập nhật `import_reference_parts` tách nền ảnh mẫu ở cả vùng outline và ưu tiên cắt lớp PNG theo ảnh mẫu thay vì vẽ lại SVG tay; nâng ảnh preview cho DeepSeek lên 640px/131K px (4 ảnh) kèm tự nhắc kiểm tra hình + `validate` trước khi kết thúc; lưu lịch sử chat nhiều lượt vào `localStorage` và gửi ngữ cảnh nối tiếp." },
     { at: "12-17", m: "Bổ sung modal AI Settings thân thiện cho user tự nhập DeepSeek API key (BYOK), chỉnh Reasoning effort, Visual render review, Auto-apply, URL gateway cục bộ + kiểm tra kết nối (/v1/agent/status), đặt lại mặc định (giữ nguyên API key), bật sẵn route BYOK trên gateway localhost và thêm một lệnh chạy gộp `pnpm dev:ai`." },
     { at: "12-17", m: "Hoàn thiện phần nâng cấp còn dở của Codex & gộp với UI Chat mới: sửa 4 test Rust (`mcp.rs`, `registry.rs`) và lỗi clippy/fmt trên `raster_trace.rs`/`raster_parts.rs`/`raster_artwork.rs`; bổ sung test cover `tools/reference.rs`, test parity clip+effect trên Web & Flutter, test UI `LayerEffect`, và test WASM chạy `trace_reference`; cập nhật ADR-0010, viết ADR-0011 cho format 1.5 Blur/Glow; chốt khung chat AI rộng 420px kéo giãn được (320–680px), drag-drop ảnh và Ctrl/Cmd+Enter." },
     { at: "12-17", m: "DeepSeek Flash nhận tối đa hai ảnh PNG từ bản nháp để đối chiếu và chỉnh sửa. Gateway hỗ trợ bật luồng này cho OpenAI, Claude và Gemini. Agent có tool import_svg để tạo các lớp vector có tên trong cùng một bước Undo. DeepSeek có tuỳ chọn reasoning ở gateway và chỉ dẫn về khớp xoay, Bone/Skin, easing và chuyển động nối tiếp." },
