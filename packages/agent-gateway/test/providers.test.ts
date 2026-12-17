@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { CORE_TOOL_DEFINITIONS } from '../src/core-tools.generated.js';
 import { ProviderPlanner, type ToolDefinition } from '../src/providers.js';
 
 const tools: ToolDefinition[] = [{ name: 'create_shape', description: 'Create shape', inputSchema: {
@@ -259,4 +260,39 @@ it('recovers from malformed DeepSeek JSON arguments up to twice and accepts obje
   ]);
   const failPlanner = new ProviderPlanner('deepseek', tools, { key: 'test-key', model: 'deepseek-flash', fetcher: failFetcher });
   await expect(failPlanner.next('Fail repeatedly', [], signal)).rejects.toThrow('providerMalformed');
+});
+
+it('omits duplicate from DeepSeek apply_commands schema without mutating shared CORE_TOOL_DEFINITIONS', async () => {
+  const applyCommands = CORE_TOOL_DEFINITIONS.find((tool) => tool.name === 'apply_commands');
+  if (!applyCommands) throw new Error('missing apply_commands definition');
+  const readOps = (schema: Record<string, unknown>) => {
+    const props = schema.properties as Record<string, unknown>;
+    const commands = props.commands as Record<string, unknown>;
+    const items = commands.items as Record<string, unknown>;
+    const oneOf = items.oneOf as Array<{ properties?: { op?: { const?: string } } }>;
+    return oneOf.map((entry) => entry.properties?.op?.const);
+  };
+  expect(readOps(applyCommands.inputSchema)).toContain('duplicate');
+
+  const signal = new AbortController().signal;
+  const { fetcher: deepseekFetch, requests: deepseekReqs } = responder([{ output: [] }]);
+  const deepseekPlanner = new ProviderPlanner('deepseek', [...CORE_TOOL_DEFINITIONS], {
+    key: 'test-key', model: 'deepseek-flash', fetcher: deepseekFetch,
+  });
+  await deepseekPlanner.next('Draw a box', [], signal);
+  const sentDeepSeek = (deepseekReqs[0]?.body.tools as Array<{ name: string; parameters: Record<string, unknown> }>)
+    .find((tool) => tool.name === 'apply_commands');
+  expect(sentDeepSeek).toBeDefined();
+  expect(readOps(sentDeepSeek!.parameters)).not.toContain('duplicate');
+  expect(readOps(applyCommands.inputSchema)).toContain('duplicate');
+
+  const { fetcher: openaiFetch, requests: openaiReqs } = responder([{ output: [] }]);
+  const openaiPlanner = new ProviderPlanner('openai', [...CORE_TOOL_DEFINITIONS], {
+    key: 'test-key', model: 'test-model', fetcher: openaiFetch,
+  });
+  await openaiPlanner.next('Draw a box', [], signal);
+  const sentOpenAi = (openaiReqs[0]?.body.tools as Array<{ name: string; parameters: Record<string, unknown> }>)
+    .find((tool) => tool.name === 'apply_commands');
+  expect(sentOpenAi).toBeDefined();
+  expect(readOps(sentOpenAi!.parameters)).toContain('duplicate');
 });

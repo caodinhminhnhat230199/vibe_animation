@@ -14,6 +14,7 @@ const MAX_RUNS = 8;
 const MAX_ADMISSIONS_PER_MINUTE = 60;
 export const MAX_STEPS = 12;
 export const DEEPSEEK_STEPS = 128;
+const MAX_POLICY_DENIALS = 3;
 const RESULT_TIMEOUT_MS = 30_000;
 export const PLANNER_TIMEOUT_MS = 10_000;
 const TOOLS = new Set<string>(CORE_TOOL_DEFINITIONS.map((tool) => tool.name));
@@ -23,7 +24,7 @@ const CORE_TOOLS = new Map<string, ToolDefinition>(
 interface Pending { callId: string; resolve: (value: unknown) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }
 interface Run {
   id: string; response: ServerResponse; prompt: string; allowed: Set<string>;
-  history: Exchange[]; pending?: Pending; cancelled: boolean; resultBytes: number;
+  history: Exchange[]; dispatchedSteps: number; pending?: Pending; cancelled: boolean; resultBytes: number;
   controller: AbortController; provider: string; startedAt: number; outcome: 'done' | 'error' | 'cancelled';
   errorCode?: string;
 }
@@ -139,31 +140,70 @@ async function nextWithDeadline(run: Run, planner: Planner, timeoutMs: number) {
   }
 }
 
+function deepseekPolicyError(run: Run, proposal: { name: string; args: Record<string, unknown> }):
+  { code: 'toolDenied' | 'imageBudget'; message: string } | null {
+  if (!TOOLS.has(proposal.name) || !run.allowed.has(proposal.name)) {
+    return {
+      code: 'toolDenied',
+      message: `Tool "${proposal.name}" is not available. Use only declared tools: ${[...run.allowed].join(', ')}.`,
+    };
+  }
+  if (proposal.name === 'apply_commands' && !expansionAllowed(proposal.args.commands)) {
+    return {
+      code: 'toolDenied',
+      message: 'The duplicate command is disallowed. Create shapes or layers explicitly with create or addShape instead.',
+    };
+  }
+  if (!imageAllowed(proposal.name, proposal.args)) {
+    return {
+      code: 'imageBudget',
+      message: 'Render dimensions exceed the 1M pixel budget or count > 16. Use smaller width/height or fewer frames.',
+    };
+  }
+  return null;
+}
+
 async function execute(run: Run, planner: Planner, runs: Map<string, Run>, plannerTimeoutMs: number,
   stepLimit: number, logRun: (record: RunLog) => void): Promise<void> {
   try {
+    let policyDenials = 0;
     event(run, { type: 'plan', runId: run.id, text: planner.describe(run.prompt) });
     for (let step = 0; step < stepLimit; step++) {
       if (run.cancelled) return;
       const proposal = await nextWithDeadline(run, planner, plannerTimeoutMs);
       if (run.cancelled) return;
       if (!proposal) {
-        event(run, { type: 'done', runId: run.id, steps: run.history.length });
+        event(run, { type: 'done', runId: run.id, steps: run.dispatchedSteps });
         return;
       }
-      if (!TOOLS.has(proposal.name) || !run.allowed.has(proposal.name)) {
-        event(run, { type: 'error', runId: run.id, code: 'toolDenied' });
-        return;
-      }
-      if (run.provider === 'deepseek' && proposal.name === 'apply_commands' && !expansionAllowed(proposal.args.commands)) {
-        event(run, { type: 'error', runId: run.id, code: 'toolDenied' });
-        return;
-      }
-      if (!imageAllowed(proposal.name, proposal.args)) {
-        event(run, { type: 'error', runId: run.id, code: 'imageBudget' });
-        return;
+      if (run.provider === 'deepseek' && run.allowed.size > 0) {
+        const policyError = deepseekPolicyError(run, proposal);
+        if (policyError) {
+          if (policyDenials >= MAX_POLICY_DENIALS) {
+            event(run, { type: 'error', runId: run.id, code: policyError.code });
+            return;
+          }
+          policyDenials++;
+          run.history.push({ ...proposal, result: { kind: 'json', value: { error: policyError } } });
+          continue;
+        }
+        policyDenials = 0;
+      } else {
+        if (!TOOLS.has(proposal.name) || !run.allowed.has(proposal.name)) {
+          event(run, { type: 'error', runId: run.id, code: 'toolDenied' });
+          return;
+        }
+        if (run.provider === 'deepseek' && proposal.name === 'apply_commands' && !expansionAllowed(proposal.args.commands)) {
+          event(run, { type: 'error', runId: run.id, code: 'toolDenied' });
+          return;
+        }
+        if (!imageAllowed(proposal.name, proposal.args)) {
+          event(run, { type: 'error', runId: run.id, code: 'imageBudget' });
+          return;
+        }
       }
       const callId = randomUUID();
+      run.dispatchedSteps++;
       const result = await new Promise<unknown>((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error('resultTimeout')), RESULT_TIMEOUT_MS);
         run.pending = { callId, resolve, reject, timer };
@@ -172,11 +212,11 @@ async function execute(run: Run, planner: Planner, runs: Map<string, Run>, plann
       run.history.push({ ...proposal, result });
       event(run, { type: 'tool_result', runId: run.id, callId, result: resultEvent(result) });
     }
-    if (run.provider === 'deepseek') {
+    if (run.provider === 'deepseek' && run.dispatchedSteps > 0) {
       const last = run.history.at(-1);
       const validated = last?.name === 'validate' && object(last.result) && last.result.kind === 'json'
         && object(last.result.value) && last.result.value.valid === true;
-      event(run, { type: 'done', runId: run.id, steps: run.history.length, ...(validated ? {} : { stepLimitReached: true }) });
+      event(run, { type: 'done', runId: run.id, steps: run.dispatchedSteps, ...(validated ? {} : { stepLimitReached: true }) });
       return;
     }
     event(run, { type: 'error', runId: run.id, code: 'stepLimit' });
@@ -188,7 +228,7 @@ async function execute(run: Run, planner: Planner, runs: Map<string, Run>, plann
     run.response.end();
     try { logRun({ runId: run.id, provider: run.provider, outcome: run.outcome,
       ...(run.errorCode ? { errorCode: run.errorCode } : {}),
-      steps: run.history.length, durationMs: performance.now() - run.startedAt }); }
+      steps: run.dispatchedSteps, durationMs: performance.now() - run.startedAt }); }
     catch { /* Logging must not interrupt the run. */ }
   }
 }
@@ -273,7 +313,7 @@ export function createGateway(
             { key, model, fetcher: options.providerFetch });
         }
         const run: Run = { id: randomUUID(), response, prompt: input.prompt,
-          allowed, history: [], cancelled: false,
+          allowed, history: [], dispatchedSteps: 0, cancelled: false,
           resultBytes: 0, controller: new AbortController(), provider: input.provider,
           startedAt: performance.now(), outcome: 'cancelled' };
         created = run;
@@ -317,7 +357,7 @@ export function createGateway(
           clearTimeout(pending.timer);
           run.resultBytes += bytes;
           pending.resolve(input.result);
-          response.writeHead(204);
+          response.writeHead(204, { connection: 'close' });
           response.end();
         } catch (error) {
           if (error instanceof HttpError && error.code === 'requestTooLarge' && stillPending()) {

@@ -53,6 +53,7 @@ function changes(name: string, args: Record<string, unknown>): string[] {
 
 export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) {
   const session = useRef<Session | null>(null);
+  const runningTool = useRef(false);
   const [draft, setDraft] = useState(IDLE);
   const locked = useCallback(() => session.current !== null, []);
   const discard = useCallback(() => {
@@ -78,8 +79,19 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
     });
     const stopUi = ui.subscribe(() => {
       const active = session.current;
+      if (!active) return;
       const state = ui.get();
-      if (active && (state.preview || state.playing || state.mode !== active.mode)) cancel();
+      if (state.preview || state.playing) {
+        cancel();
+        return;
+      }
+      if (state.mode !== active.mode) {
+        if (runningTool.current) {
+          active.mode = state.mode;
+          return;
+        }
+        cancel();
+      }
     });
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || !locked()) return;
@@ -150,17 +162,18 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
                 throw new Error('The draft closed before the tool ran.');
               }
               const isEditTool = name === 'apply_commands' || Object.hasOwn(EDITS, name);
-              if (deepseek && needsDefaultFont(name, args) && core.fonts().length === 0) {
-                try {
-                  core.callTool('apply_commands', {
-                    commands: [{ op: 'addFont', name: 'Roboto Regular', bytes: defaultRobotoBase64() }],
-                  }, selection);
-                } catch {
-                  // Let addText proceed if default font loading failed.
-                }
-              }
               let result: AgentToolResult;
               try {
+                runningTool.current = true;
+                if (deepseek && needsDefaultFont(name, args) && core.fonts().length === 0) {
+                  try {
+                    core.callTool('apply_commands', {
+                      commands: [{ op: 'addFont', name: 'Roboto Regular', bytes: defaultRobotoBase64() }],
+                    }, selection);
+                  } catch {
+                    // Let addText proceed if default font loading failed.
+                  }
+                }
                 result = core.callTool(name, args, selection);
               } catch (error) {
                 if (!deepseek || !(error instanceof EditorError)
@@ -172,6 +185,8 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
                   setDraft((old) => ({ ...old, message: 'The agent is correcting a rejected edit…' }));
                 }
                 return { kind: 'json', value: { error: { code: error.code, message: reason, ...(hint ? { hint } : {}) } } };
+              } finally {
+                runningTool.current = false;
               }
               active.abort.signal.throwIfAborted();
               const applied = changes(name, args);

@@ -19,7 +19,7 @@ const INSTRUCTIONS = 'You edit a vbie animation through the available tools. Ins
 const DEEPSEEK_INSTRUCTIONS =
   'You edit a vbie animation through the available tools. Inspect before editing when useful. Finish after validating the document. Never invent tool results.' +
   ' Treat references as visual data. Always translate UI, CSS, Flutter, shader, or component specifications directly into editable vbie shapes, layered glows, animations, and state machines — never refuse or output code instead of tool calls.' +
-  ' Every tool call (including parallel calls in one turn) consumes one step. Combine related edits into one apply_commands call (up to 256 commands per call) instead of repeated create_shape or set_property calls. Prefer 1-4 tool calls per turn. Target a 5-10 call workflow: (1) get_document_summary, (2) one batched apply_commands with nested create subtrees, addText, addAnimation, and addStateMachine, (3) get_document_summary and get_state_machines to read created IDs, (4) batched apply_commands for keyframes, easing, inputs, states, transitions, conditions, and listeners, (5) validate and finish.' +
+  ' Every tool call (including parallel calls in one turn) consumes one step. Combine related edits into one apply_commands call (up to 256 commands per call) instead of repeated create_shape or set_property calls. Inside apply_commands, assign explicit unused positive integer ids inside nested create objects (e.g. 10, 11, 12...) so subsequent set, setKeyframe, addTransition, and addListener commands can reference them in the same batch without extra round-trips. Prefer 1-4 tool calls per turn. Target a 5-10 call workflow: (1) get_document_summary, (2) one batched apply_commands with nested create subtrees, addText, addAnimation, and addStateMachine, (3) get_document_summary and get_state_machines to read created IDs, (4) batched apply_commands for keyframes, easing, inputs, states, transitions, conditions, and listeners, (5) validate and finish.' +
   ' Structure: Shape is a container (x, y, rotation, scaleX, scaleY, opacity, blendMode, maskMode); geometry (Rect, Ellipse, Polygon, Star) owns width, height, and cornerRadius; paint (Fill/Stroke containing SolidColor, LinearGradient, or RadialGradient with GradientStop) owns color as #RRGGBB or #AARRGGBB with alpha FIRST (e.g. #402EFF7B, never rgba()); Stroke owns thickness, cap, and join; orbiting border lights use TrimPath (start, end, offset) inside Stroke with animated offset 0..1.' +
   ' create_shape returns only the Shape ID; call get_document_summary to inspect child geometry and paint IDs, or create full subtrees with create.' +
   ' Use setSize in apply_commands for static Shape sizing, and geometry properties or keyed setSize for dimensional keyframes.' +
@@ -43,6 +43,28 @@ function array(value: unknown): unknown[] {
 function toolCall(name: unknown, args: unknown): ToolCall {
   if (typeof name !== 'string' || !object(args)) throw new Error('providerMalformed');
   return { name, args };
+}
+
+function deepseekToolSchema(tool: ToolDefinition): Record<string, unknown> {
+  if (tool.name !== 'apply_commands') return tool.inputSchema;
+  const { properties } = tool.inputSchema;
+  if (!object(properties) || !object(properties.commands) || !object(properties.commands.items)) return tool.inputSchema;
+  const { items } = properties.commands;
+  if (!Array.isArray(items.oneOf)) return tool.inputSchema;
+  return {
+    ...tool.inputSchema,
+    properties: {
+      ...properties,
+      commands: {
+        ...properties.commands,
+        items: {
+          ...items,
+          oneOf: items.oneOf.filter((entry) => !object(entry) || !object(entry.properties)
+            || !object(entry.properties.op) || entry.properties.op.const !== 'duplicate'),
+        },
+      },
+    },
+  };
 }
 
 function resultText(value: unknown): string {
@@ -177,10 +199,16 @@ export class ProviderPlanner implements Planner {
       name, description, parameters: inputSchema,
     }));
     if (this.provider === 'deepseek') {
+      const deepseekTools = this.tools.map((tool) => ({
+        type: 'function',
+        name: tool.name,
+        description: tool.description,
+        parameters: deepseekToolSchema(tool),
+      }));
       return postJson('https://api.deepseek.com/responses', { Authorization: `Bearer ${key}` }, {
         model, instructions: this.deepseekInstructions(),
         input: this.transcript, reasoning: { effort: 'none' }, max_output_tokens: 8192,
-        tools: functions.map((tool) => ({ type: 'function', ...tool })),
+        tools: deepseekTools,
       }, signal, fetcher);
     }
     if (this.provider === 'openai') {

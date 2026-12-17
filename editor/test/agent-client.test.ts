@@ -130,4 +130,51 @@ describe('editor gateway client', () => {
       })).rejects.toThrow(expected);
     }
   });
+
+  it('retries once on a transient result-upload network error and stops when aborted or failing twice', async () => {
+    const recoveredFetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(stream([plan, call, result, done]))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await runAgent({
+      url: 'http://127.0.0.1:8787',
+      prompt: 'Create a box',
+      tools: ['create_shape'],
+      signal: new AbortController().signal,
+      fetcher: recoveredFetcher,
+      execute: () => ({ kind: 'json', value: { created: [2] } }),
+    });
+    expect(recoveredFetcher).toHaveBeenCalledTimes(3);
+
+    const failingFetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(stream([plan, call, result, done]))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(runAgent({
+      url: 'http://127.0.0.1:8787',
+      prompt: 'Create a box',
+      tools: ['create_shape'],
+      signal: new AbortController().signal,
+      fetcher: failingFetcher,
+      execute: () => ({ kind: 'json', value: { created: [2] } }),
+    })).rejects.toThrow('Lost connection to the local AI gateway while sending a tool result.');
+    expect(failingFetcher).toHaveBeenCalledTimes(3);
+
+    const controller = new AbortController();
+    const abortedFetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(stream([plan, call, result, done]))
+      .mockImplementationOnce(async () => {
+        controller.abort();
+        throw new DOMException('Aborted', 'AbortError');
+      });
+    await expect(runAgent({
+      url: 'http://127.0.0.1:8787',
+      prompt: 'Create a box',
+      tools: ['create_shape'],
+      signal: controller.signal,
+      fetcher: abortedFetcher,
+      execute: () => ({ kind: 'json', value: { created: [2] } }),
+    })).rejects.toThrow();
+    expect(abortedFetcher).toHaveBeenCalledTimes(2);
+  });
 });

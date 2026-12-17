@@ -176,7 +176,20 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
     if (size > UPLOAD_BYTES) throw new Error('A tool result exceeds the 8 MiB gateway limit.');
     uploaded += size;
     if (uploaded > RUN_UPLOAD_BYTES) throw new Error('Tool results exceed the 32 MiB budget for this draft.');
-    const upload = await post(`/v1/agent/runs/${runId}/results`, payload);
+    const uploadResult = async (): Promise<Response> => {
+      try {
+        return await post(`/v1/agent/runs/${runId}/results`, payload);
+      } catch {
+        signal.throwIfAborted();
+        try {
+          return await post(`/v1/agent/runs/${runId}/results`, payload);
+        } catch {
+          signal.throwIfAborted();
+          throw new Error('Lost connection to the local AI gateway while sending a tool result.');
+        }
+      }
+    };
+    const upload = await uploadResult();
     if (upload.status !== 204) {
       await upload.body?.cancel();
       throw new Error(`Gateway rejected a tool result (${upload.status})`);

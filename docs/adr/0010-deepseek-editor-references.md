@@ -59,7 +59,18 @@ Pasting prompt text or reference media never auto-submits; clicking **Generate &
 apply** with **Auto-apply result with references** (on by default) runs the
 draft and commits the validated result as one undoable step. DeepSeek draft
 commands cannot duplicate subtrees until shared copy expansion limits can be
-enforced over the whole browser transaction.
+enforced over the whole browser transaction: `duplicate` is omitted from
+DeepSeek's `apply_commands` tool schema while remaining enforced server-side.
+Recoverable DeepSeek gateway policy rejections (undeclared/disallowed tool,
+`duplicate`, or oversized render dimensions) return structured error feedback to
+the model up to three consecutive times without dispatching to the browser,
+keep `done.steps` aligned with browser-dispatched tool calls, and fail closed
+after repeated denials or when `allowedTools` is empty. Result uploads close
+their HTTP connection (`Connection: close`) and the editor client retries a
+transient result-upload network error once to avoid idle keep-alive socket races
+across multi-second model turns, while temporary mode transitions from
+`pruneAnimation` during agent tool execution update `active.mode` instead of
+self-cancelling the open draft.
 
 ## Consequences
 

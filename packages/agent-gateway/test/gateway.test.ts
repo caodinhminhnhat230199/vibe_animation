@@ -533,3 +533,124 @@ it('finishes DeepSeek cleanly when validate succeeds on the final step and flags
   );
   expect(hitLimit).toMatchObject({ type: 'done', steps: 2, stepLimitReached: true });
 });
+
+it('recovers DeepSeek runs from disallowed duplicate, unknown tool, and imageBudget without dispatching them to the browser', async () => {
+  const turns: Array<Record<string, unknown>> = [];
+  const logs: RunLog[] = [];
+  const server = createGateway(undefined, {
+    providerEnv: { VBIE_AI_LIVE_ENABLED: '1' },
+    providerFetch: async (_url, init) => {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      turns.push(body);
+      const step = turns.length;
+      if (step === 1) {
+        return new Response(JSON.stringify({ output: [
+          { type: 'function_call', call_id: 'ok1', name: 'create_shape', arguments: '{"parentId":1,"kind":"rect","rect":[0,0,40,40]}' },
+        ] }));
+      }
+      if (step === 2) {
+        return new Response(JSON.stringify({ output: [
+          { type: 'function_call', call_id: 'dup1', name: 'apply_commands', arguments: '{"commands":[{"op":"duplicate","ids":[2]}]}' },
+          { type: 'function_call', call_id: 'sib1', name: 'validate', arguments: '{}' },
+        ] }));
+      }
+      if (step === 3) {
+        return new Response(JSON.stringify({ output: [
+          { type: 'function_call', call_id: 'unk1', name: 'delete_shape', arguments: '{"id":2}' },
+        ] }));
+      }
+      if (step === 4) {
+        return new Response(JSON.stringify({ output: [
+          { type: 'function_call', call_id: 'img1', name: 'render_frame', arguments: '{"width":2000,"height":2000}' },
+        ] }));
+      }
+      if (step === 5) {
+        return new Response(JSON.stringify({ output: [
+          { type: 'function_call', call_id: 'ok2', name: 'validate', arguments: '{}' },
+        ] }));
+      }
+      return new Response(JSON.stringify({ output: [] }));
+    },
+    logRun: (record) => logs.push(record),
+  });
+  servers.push(server);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('missing TCP address');
+  const url = `http://127.0.0.1:${address.port}`;
+  const response = await fetch(`${url}/v1/agent/deepseek`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', Origin: process.env.VBIE_AI_ORIGIN ?? 'http://localhost:5173' },
+    body: JSON.stringify({ provider: 'deepseek', model: 'deepseek-flash', apiKey: 'test-key', prompt: 'Build' }),
+  });
+  expect(response.status).toBe(200);
+  const dispatched: string[] = [];
+  const outcome: Record<string, unknown>[] = [];
+  for await (const item of events(response.body!)) {
+    if (item.type !== 'tool_call') { outcome.push(item); continue; }
+    dispatched.push(String(item.name));
+    const reply = await post(`${url}/v1/agent/runs/${item.runId}/results`, {
+      callId: item.callId,
+      result: item.name === 'validate' ? { kind: 'json', value: { valid: true, issues: [] } } : { kind: 'json', value: { created: [2] } },
+    });
+    expect(reply.status).toBe(204);
+    expect(reply.headers.get('connection')).toBe('close');
+  }
+  expect(dispatched).toEqual(['create_shape', 'validate']);
+  expect(outcome.at(-1)).toMatchObject({ type: 'done', steps: 2 });
+  expect(logs).toHaveLength(1);
+  expect(logs[0]).toMatchObject({ outcome: 'done', steps: 2 });
+  expect(turns[2]?.input).toEqual(expect.arrayContaining([
+    expect.objectContaining({ type: 'function_call_output', call_id: 'dup1', output: expect.stringContaining('"toolDenied"') }),
+    expect.objectContaining({ type: 'function_call_output', call_id: 'sib1', output: expect.stringContaining('"skipped"') }),
+  ]));
+  expect(turns[3]?.input).toEqual(expect.arrayContaining([
+    expect.objectContaining({ type: 'function_call_output', call_id: 'unk1', output: expect.stringContaining('"toolDenied"') }),
+  ]));
+  expect(turns[4]?.input).toEqual(expect.arrayContaining([
+    expect.objectContaining({ type: 'function_call_output', call_id: 'img1', output: expect.stringContaining('"imageBudget"') }),
+  ]));
+});
+
+it('fails closed on repeated DeepSeek policy denials or empty allowedTools', async () => {
+  let turn = 0;
+  const server = createGateway(undefined, {
+    providerEnv: { VBIE_AI_LIVE_ENABLED: '1' },
+    providerFetch: async () => {
+      turn++;
+      return new Response(JSON.stringify({ output: [
+        { type: 'function_call', call_id: `bad_${turn}`, name: 'delete_shape', arguments: '{"id":2}' },
+      ] }));
+    },
+    logRun: () => {},
+  });
+  servers.push(server);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('missing TCP address');
+  const url = `http://127.0.0.1:${address.port}/v1/agent/deepseek`;
+  const repeated = await fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', Origin: process.env.VBIE_AI_ORIGIN ?? 'http://localhost:5173' },
+    body: JSON.stringify({ provider: 'deepseek', model: 'deepseek-flash', apiKey: 'test-key', prompt: 'Repeat denial' }),
+  });
+  const repeatedEvents: Record<string, unknown>[] = [];
+  for await (const item of events(repeated.body!)) repeatedEvents.push(item);
+  expect(repeatedEvents.some((item) => item.type === 'tool_call')).toBe(false);
+  expect(repeatedEvents.at(-1)).toMatchObject({ type: 'error', code: 'toolDenied' });
+  expect(turn).toBe(4);
+
+  turn = 0;
+  const emptyAllowed = await fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', Origin: process.env.VBIE_AI_ORIGIN ?? 'http://localhost:5173' },
+    body: JSON.stringify({
+      provider: 'deepseek', model: 'deepseek-flash', apiKey: 'test-key', prompt: 'No tools', allowedTools: [],
+    }),
+  });
+  const emptyEvents: Record<string, unknown>[] = [];
+  for await (const item of events(emptyAllowed.body!)) emptyEvents.push(item);
+  expect(emptyEvents.some((item) => item.type === 'tool_call')).toBe(false);
+  expect(emptyEvents.at(-1)).toMatchObject({ type: 'error', code: 'toolDenied' });
+  expect(turn).toBe(1);
+});

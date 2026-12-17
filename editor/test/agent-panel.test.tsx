@@ -462,4 +462,31 @@ describe('AI draft in the editor', () => {
     await screen.findByRole('button', { name: 'Accept' });
     expect(screen.getByRole('tab', { name: 'Pressed' }).getAttribute('aria-selected')).toBe('true');
   });
+
+  it('does not self-cancel a draft when the agent deletes its own animation and recreates another', async () => {
+    const secondId = '99141f71-0b7e-4c21-8cfd-9f0e8f8ce774';
+    const thirdId = '99141f71-0b7e-4c21-8cfd-9f0e8f8ce775';
+    const firstAnim = { ...call, name: 'apply_commands', args: { commands: [
+      { op: 'create', object: { type: 'Animation', id: 50, props: { name: 'First', duration: 1 } } },
+    ] } };
+    const deleteAnim = { ...call, callId: secondId, name: 'apply_commands', args: { commands: [
+      { op: 'deleteAnimation', id: 50 },
+    ] } };
+    const secondAnim = { ...call, callId: thirdId, name: 'apply_commands', args: { commands: [
+      { op: 'addAnimation', name: 'Second', duration: 1 },
+    ] } };
+    const packet = encode(
+      plan,
+      firstAnim, result,
+      deleteAnim, { ...result, callId: secondId },
+      secondAnim, { ...result, callId: thirdId },
+      { ...done, steps: 3 },
+    );
+    const { core } = await begin(new ReadableStream({ start(c) { c.enqueue(packet); c.close(); } }), undefined, {}, 3);
+    const accept = await screen.findByRole('button', { name: 'Accept' });
+    fireEvent.click(accept);
+    expect(core.animations().map(({ name }) => name)).toEqual(['Second']);
+    expect(core.undo()).toBe(true);
+    expect(core.animations()).toEqual([]);
+  });
 });
