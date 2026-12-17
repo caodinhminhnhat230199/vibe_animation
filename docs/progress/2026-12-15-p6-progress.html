@@ -94,7 +94,7 @@ const DATA = {
   kpis: [
     { v: "7/7", l: "task P6" },
     { v: "17", l: "tool AI dùng chung" },
-    { v: "752", l: "test JS/TS" },
+    { v: "754", l: "test JS/TS" },
     { v: "15/15", l: "bản nháp đạt P6e" }
   ],
   parts: [
@@ -113,6 +113,7 @@ const DATA = {
       ] }
   ],
   log: [
+    { at: "12-17", m: "Sửa dứt điểm lỗi chạm trần bước (`stepLimit`) trên DeepSeek khi gọi nhiều tool song song: nâng trần lên 128 bước, cảnh báo sớm khi còn 16 bước và 2 bước cuối, kết thúc bình thường nếu bước cuối là `validate` hợp lệ, và chuyển sang chế độ duyệt `Accept`/`Reject` thay vì huỷ bỏ canvas nếu chạm trần trong lúc vẫn đang chỉnh sửa." },
     { at: "12-17", m: "Tự phục hồi tối đa 2 lần khi DeepSeek trả JSON tham số tool bị lỗi (`badArguments`), bổ sung tên enum chuẩn (`setTrue`/`setFalse`/`toggle`, `pointerEvent`, `operator`, `loop`, ...) vào chỉ dẫn và `hint` lỗi cụ thể phía editor; nếu bản nháp đã có chỉnh sửa hợp lệ (`validate` đạt) nhưng còn lỗi muộn chưa sửa xong, chuyển sang chế độ duyệt `Accept`/`Reject` kèm cảnh báo thay vì huỷ toàn bộ công sức." },
     { at: "12-17", m: "Tắt tự động chạy khi dán prompt/ảnh/video (chỉ chạy khi người dùng nhấn Generate & apply với tuỳ chọn Auto-apply result with references), nâng giới hạn tool song song của DeepSeek lên 32, chuẩn hoá tham số rỗng `\"\"` thành `{}`, chuyển lời nhắc ngân sách bước vào `instructions` thay vì chèn vào `input`, và hiển thị rõ mã lỗi chi tiết trên UI và log gateway." },
     { at: "12-17", m: "Khắc phục lỗi `stepLimit` khi tạo component phức tạp nhiều lớp/tương tác (Neon Glow Button): tăng ngân sách bước DeepSeek lên 64 bước (timeout tổng 360 giây), nâng `max_output_tokens` lên 8192, bổ sung chỉ dẫn gộp lệnh `apply_commands`, dùng `TrimPath` cho vệt sáng chạy viền, định dạng màu `#AARRGGBB`, và chèn nhắc nhở hoàn tất khi gần chạm trần bước. Đã build lại gateway và chạy `scripts/check-all.sh` xanh." },

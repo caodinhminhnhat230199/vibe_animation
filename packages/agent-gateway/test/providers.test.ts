@@ -185,7 +185,7 @@ it('keeps 16 KB tool summaries intact for DeepSeek while bounding results above 
   expect(JSON.parse(secondOutput!)).toMatchObject({ truncated: true });
 });
 
-it('reminds DeepSeek to wrap up via instructions without mutating input when remaining step budget is low and on the final step', async () => {
+it('reminds DeepSeek to wrap up via instructions without mutating input when remaining step budget is low and on the final steps', async () => {
   const { fetcher, requests } = responder([
     { output: [{ type: 'function_call', call_id: 's1', name: 'create_shape', arguments: '{"kind":"rect"}' }] },
     { output: [{ type: 'function_call', call_id: 's2', name: 'create_shape', arguments: '{"kind":"rect"}' }] },
@@ -196,13 +196,14 @@ it('reminds DeepSeek to wrap up via instructions without mutating input when rem
   });
   const signal = new AbortController().signal;
   const first = await planner.next('Build neon button', [], signal);
+  expect(requests[0]?.body.instructions).toContain('Every tool call');
   expect(requests[0]?.body.instructions).toContain('Only 3 tool calls remain');
   expect(requests[0]?.body.input).toHaveLength(1);
   const second = await planner.next('Build neon button', [{ ...first!, result }], signal);
-  expect(requests[1]?.body.instructions).toContain('Only 2 tool calls remain');
+  expect(requests[1]?.body.instructions).toContain('Final steps remaining');
   expect(requests[1]?.body.input).toHaveLength(3);
   expect(await planner.next('Build neon button', [{ ...first!, result }, { ...second!, result }], signal)).toBeNull();
-  expect(requests[2]?.body.instructions).toContain('Final tool call remaining');
+  expect(requests[2]?.body.instructions).toContain('Final steps remaining');
   expect(requests[2]?.body.input).toHaveLength(5);
 });
 

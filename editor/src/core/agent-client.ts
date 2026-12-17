@@ -6,7 +6,7 @@ const UPLOAD_BYTES = 8 * 1024 * 1024;
 const RUN_UPLOAD_BYTES = 32 * 1024 * 1024;
 const LINE_CHARS = 9 * 1024 * 1024;
 const STEPS = 12;
-const DEEPSEEK_STEPS = 64;
+const DEEPSEEK_STEPS = 128;
 const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/;
 
 export interface DeepSeekRequest {
@@ -154,7 +154,7 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
     }
     if (event.type === 'done') {
       if (pending !== null || seen.size === 0 || event.steps !== seen.size) invalid();
-      return;
+      return { stepLimitReached: event.stepLimitReached === true };
     }
     if (event.type === 'tool_result') {
       if (pending === null || event.callId !== pending) invalid();

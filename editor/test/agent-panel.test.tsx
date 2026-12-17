@@ -286,6 +286,33 @@ describe('AI draft in the editor', () => {
     expect(core.tree()?.children).toHaveLength(1);
   });
 
+  it('opens Accept/Reject review instead of auto-applying or discarding when stepLimitReached is true', async () => {
+    const { core, fetcher } = await begin();
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
+    fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'deepseek-flash' } });
+    fireEvent.change(screen.getByLabelText('DeepSeek API key'), { target: { value: 'local-test-key' } });
+    const image = new File(['image'], 'limit.png', { type: 'image/png' });
+    const prepare = vi.spyOn(references, 'prepareReference').mockResolvedValue({
+      name: image.name, frames: [{ image: 'data:image/jpeg;base64,/9j/AA==' }],
+    });
+    fetcher.mockResolvedValueOnce(new Response(encode(plan, call, result, { ...done, stepLimitReached: true })))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    try {
+      const prompt = screen.getByRole('textbox', { name: 'Describe an edit' });
+      fireEvent.paste(prompt, { clipboardData: { files: [image], getData: () => '' } });
+      await screen.findByRole('button', { name: 'Remove limit.png' });
+      fireEvent.click(screen.getByRole('button', { name: 'Generate & apply' }));
+      const accept = await screen.findByRole('button', { name: 'Accept' });
+      await screen.findByText('Reached the step limit. Review the draft on canvas and Accept or Reject.');
+      expect(core.tree()?.children).toHaveLength(2);
+      fireEvent.click(accept);
+      expect(core.undo()).toBe(true);
+      expect(core.tree()?.children).toHaveLength(1);
+    } finally {
+      prepare.mockRestore();
+    }
+  });
+
   it('embeds the default Roboto font automatically when DeepSeek runs addText without fontId', async () => {
     const { core, fetcher } = await begin();
     fireEvent.click(await screen.findByRole('button', { name: 'Reject' }));

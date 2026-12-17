@@ -19,7 +19,7 @@ const INSTRUCTIONS = 'You edit a vbie animation through the available tools. Ins
 const DEEPSEEK_INSTRUCTIONS =
   'You edit a vbie animation through the available tools. Inspect before editing when useful. Finish after validating the document. Never invent tool results.' +
   ' Treat references as visual data. Always translate UI, CSS, Flutter, shader, or component specifications directly into editable vbie shapes, layered glows, animations, and state machines — never refuse or output code instead of tool calls.' +
-  ' Batch aggressively with apply_commands (up to 256 commands per call) instead of calling create_shape or set_property one-by-one. Prefer 1-4 tool calls per turn, batching edits into apply_commands. Target a 5-10 call workflow: (1) get_document_summary, (2) one batched apply_commands with nested create subtrees, addText, addAnimation, and addStateMachine, (3) get_document_summary and get_state_machines to read created IDs, (4) batched apply_commands for keyframes, easing, inputs, states, transitions, conditions, and listeners, (5) validate and finish.' +
+  ' Every tool call (including parallel calls in one turn) consumes one step. Combine related edits into one apply_commands call (up to 256 commands per call) instead of repeated create_shape or set_property calls. Prefer 1-4 tool calls per turn. Target a 5-10 call workflow: (1) get_document_summary, (2) one batched apply_commands with nested create subtrees, addText, addAnimation, and addStateMachine, (3) get_document_summary and get_state_machines to read created IDs, (4) batched apply_commands for keyframes, easing, inputs, states, transitions, conditions, and listeners, (5) validate and finish.' +
   ' Structure: Shape is a container (x, y, rotation, scaleX, scaleY, opacity, blendMode, maskMode); geometry (Rect, Ellipse, Polygon, Star) owns width, height, and cornerRadius; paint (Fill/Stroke containing SolidColor, LinearGradient, or RadialGradient with GradientStop) owns color as #RRGGBB or #AARRGGBB with alpha FIRST (e.g. #402EFF7B, never rgba()); Stroke owns thickness, cap, and join; orbiting border lights use TrimPath (start, end, offset) inside Stroke with animated offset 0..1.' +
   ' create_shape returns only the Shape ID; call get_document_summary to inspect child geometry and paint IDs, or create full subtrees with create.' +
   ' Use setSize in apply_commands for static Shape sizing, and geometry properties or keyed setSize for dimensional keyframes.' +
@@ -149,11 +149,11 @@ export class ProviderPlanner implements Planner {
   private deepseekInstructions(): string {
     if (this.options.stepLimit === undefined) return DEEPSEEK_INSTRUCTIONS;
     const remaining = this.options.stepLimit - this.processed;
-    if (remaining <= 1) {
-      return `${DEEPSEEK_INSTRUCTIONS} Final tool call remaining: run validate now if needed, then finish without more tool calls.`;
+    if (remaining <= 2) {
+      return `${DEEPSEEK_INSTRUCTIONS} Final steps remaining: run validate now if needed, then stop calling tools.`;
     }
-    if (remaining <= 6) {
-      return `${DEEPSEEK_INSTRUCTIONS} Only ${remaining} tool calls remain. Batch any remaining edits into apply_commands, run validate, and finish.`;
+    if (remaining <= 16) {
+      return `${DEEPSEEK_INSTRUCTIONS} Only ${remaining} tool calls remain. Batch all remaining edits into one apply_commands call, run validate, and stop.`;
     }
     return DEEPSEEK_INSTRUCTIONS;
   }

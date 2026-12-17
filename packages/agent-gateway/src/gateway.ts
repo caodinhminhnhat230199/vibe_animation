@@ -13,7 +13,7 @@ export const MAX_RUN_RESULT_BYTES = 32 * 1024 * 1024;
 const MAX_RUNS = 8;
 const MAX_ADMISSIONS_PER_MINUTE = 60;
 export const MAX_STEPS = 12;
-export const DEEPSEEK_STEPS = 64;
+export const DEEPSEEK_STEPS = 128;
 const RESULT_TIMEOUT_MS = 30_000;
 export const PLANNER_TIMEOUT_MS = 10_000;
 const TOOLS = new Set<string>(CORE_TOOL_DEFINITIONS.map((tool) => tool.name));
@@ -140,10 +140,9 @@ async function nextWithDeadline(run: Run, planner: Planner, timeoutMs: number) {
 }
 
 async function execute(run: Run, planner: Planner, runs: Map<string, Run>, plannerTimeoutMs: number,
-  logRun: (record: RunLog) => void): Promise<void> {
+  stepLimit: number, logRun: (record: RunLog) => void): Promise<void> {
   try {
     event(run, { type: 'plan', runId: run.id, text: planner.describe(run.prompt) });
-    const stepLimit = run.provider === 'deepseek' ? DEEPSEEK_STEPS : MAX_STEPS;
     for (let step = 0; step < stepLimit; step++) {
       if (run.cancelled) return;
       const proposal = await nextWithDeadline(run, planner, plannerTimeoutMs);
@@ -173,6 +172,13 @@ async function execute(run: Run, planner: Planner, runs: Map<string, Run>, plann
       run.history.push({ ...proposal, result });
       event(run, { type: 'tool_result', runId: run.id, callId, result: resultEvent(result) });
     }
+    if (run.provider === 'deepseek') {
+      const last = run.history.at(-1);
+      const validated = last?.name === 'validate' && object(last.result) && last.result.kind === 'json'
+        && object(last.result.value) && last.result.value.valid === true;
+      event(run, { type: 'done', runId: run.id, steps: run.history.length, ...(validated ? {} : { stepLimitReached: true }) });
+      return;
+    }
     event(run, { type: 'error', runId: run.id, code: 'stepLimit' });
   } catch (error) {
     event(run, { type: 'error', runId: run.id, code: error instanceof Error ? error.message : 'internal' });
@@ -189,7 +195,7 @@ async function execute(run: Run, planner: Planner, runs: Map<string, Run>, plann
 
 export function createGateway(
   planner: Planner = new BuiltInPlanner(), options: {
-    plannerTimeoutMs?: number; providerFetch?: typeof fetch; providerEnv?: NodeJS.ProcessEnv;
+    plannerTimeoutMs?: number; deepseekStepLimit?: number; providerFetch?: typeof fetch; providerEnv?: NodeJS.ProcessEnv;
     logRun?: (record: RunLog) => void;
   } = {},
 ): Server {
@@ -200,6 +206,7 @@ export function createGateway(
   let admissions = 0;
   const logRun = options.logRun ?? ((record: RunLog) => console.info(JSON.stringify({ type: 'agent_run', ...record })));
   const plannerTimeoutMs = Math.min(PLANNER_TIMEOUT_MS, Math.max(1, options.plannerTimeoutMs ?? PLANNER_TIMEOUT_MS));
+  const deepseekStepLimit = Math.min(DEEPSEEK_STEPS, Math.max(1, Math.floor(options.deepseekStepLimit ?? DEEPSEEK_STEPS)));
   const server = createServer({ connectionsCheckingInterval: 1000 }, async (request, response) => {
     const origin = request.headers.origin;
     const allowedOrigin = process.env.VBIE_AI_ORIGIN ?? 'http://localhost:5173';
@@ -250,7 +257,7 @@ export function createGateway(
           const settings = deepseekOptions(input);
           if (!settings) throw new HttpError(400, 'badDeepSeekSettings');
           runPlanner = new ProviderPlanner('deepseek', [...allowed].flatMap((name) => CORE_TOOLS.get(name) ?? []),
-            { ...settings, stepLimit: DEEPSEEK_STEPS, fetcher: options.providerFetch });
+            { ...settings, stepLimit: deepseekStepLimit, fetcher: options.providerFetch });
         } else if (liveProvider(input.provider)) {
           if (env.VBIE_AI_LIVE_ENABLED !== '1') throw new HttpError(403, 'liveDisabled');
           if (!definitions(input.toolDefinitions, allowed)) throw new HttpError(400, 'badToolDefinitions');
@@ -281,7 +288,8 @@ export function createGateway(
             runs.delete(run.id);
           }
         });
-        void execute(run, runPlanner, runs, deepseek && options.plannerTimeoutMs === undefined ? 60_000 : plannerTimeoutMs, logRun).finally(() => { activeSlots--; });
+        void execute(run, runPlanner, runs, deepseek && options.plannerTimeoutMs === undefined ? 60_000 : plannerTimeoutMs,
+          deepseek ? deepseekStepLimit : MAX_STEPS, logRun).finally(() => { activeSlots--; });
         reserved = false;
         return;
       }

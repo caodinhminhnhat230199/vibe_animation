@@ -39,9 +39,13 @@ The adapter uses the stateless Responses API. It feeds tool results back with
 their original call IDs and keeps JSON tool outputs up to 64 KiB intact for
 inspection. If DeepSeek proposes several tools in one response (up to 32
 serialized calls per turn, normalizing empty argument strings to `{}`), the
-gateway serializes them under a 64-step DeepSeek run budget with
+gateway serializes them under a 128-step DeepSeek run budget with
 `max_output_tokens` set to 8192 for batched `apply_commands` calls and
 low-budget wrap-up reminders sent via `instructions` before the cap is reached.
+If DeepSeek runs `validate` with `valid: true` on the final step, the gateway
+completes normally; if it hits the cap while still editing, the gateway signals
+`stepLimitReached` and the editor falls back to Accept/Reject review rather than
+auto-applying or discarding valid work.
 Gateway run logs include `errorCode` on failed runs and the editor surfaces
 specific error codes. The gateway automatically retries malformed DeepSeek JSON
 tool arguments (up to twice) by returning `badArguments` so DeepSeek can emit

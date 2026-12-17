@@ -480,3 +480,56 @@ it('recovers a DeepSeek run through real WASM after Shape height rejection and s
     core.free();
   }
 });
+
+it('finishes DeepSeek cleanly when validate succeeds on the final step and flags stepLimitReached otherwise', async () => {
+  const runCase = async (calls: Array<{ call_id: string; name: string; arguments: string }>, results: unknown[]) => {
+    let turn = 0;
+    const server = createGateway(undefined, {
+      providerEnv: { VBIE_AI_LIVE_ENABLED: '1' },
+      deepseekStepLimit: 2,
+      providerFetch: async () => new Response(JSON.stringify({
+        output: turn < calls.length ? [{ type: 'function_call', ...calls[turn++]! }] : [],
+      })),
+      logRun: () => {},
+    });
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('missing TCP address');
+    const url = `http://127.0.0.1:${address.port}`;
+    const response = await fetch(`${url}/v1/agent/deepseek`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', Origin: process.env.VBIE_AI_ORIGIN ?? 'http://localhost:5173' },
+      body: JSON.stringify({ provider: 'deepseek', model: 'deepseek-flash', apiKey: 'test-key', prompt: 'Build' }),
+    });
+    const out: Record<string, unknown>[] = [];
+    let index = 0;
+    for await (const item of events(response.body!)) {
+      if (item.type !== 'tool_call') { out.push(item); continue; }
+      const reply = await post(`${url}/v1/agent/runs/${item.runId}/results`, {
+        callId: item.callId, result: results[index++],
+      });
+      expect(reply.status).toBe(204);
+    }
+    return out.at(-1);
+  };
+
+  const validatedLast = await runCase(
+    [
+      { call_id: 'a1', name: 'create_shape', arguments: '{"parentId":1,"kind":"rect","rect":[0,0,50,50]}' },
+      { call_id: 'a2', name: 'validate', arguments: '{}' },
+    ],
+    [{ kind: 'json', value: { created: [2] } }, { kind: 'json', value: { valid: true, issues: [] } }],
+  );
+  expect(validatedLast).toMatchObject({ type: 'done', steps: 2 });
+  expect(validatedLast).not.toHaveProperty('stepLimitReached');
+
+  const hitLimit = await runCase(
+    [
+      { call_id: 'b1', name: 'create_shape', arguments: '{"parentId":1,"kind":"rect","rect":[0,0,50,50]}' },
+      { call_id: 'b2', name: 'create_shape', arguments: '{"parentId":1,"kind":"rect","rect":[10,10,50,50]}' },
+    ],
+    [{ kind: 'json', value: { created: [2] } }, { kind: 'json', value: { created: [3] } }],
+  );
+  expect(hitLimit).toMatchObject({ type: 'done', steps: 2, stepLimitReached: true });
+});

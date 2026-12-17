@@ -79,14 +79,14 @@ describe('editor gateway client', () => {
     expect(fetcher).toHaveBeenCalledTimes(5); // one start and four results
   });
 
-  it('allows up to 64 steps for DeepSeek runs while keeping mock runs capped at 12', async () => {
-    const deepseekEvents = (count: number) => [plan, ...Array.from({ length: count }, (_, i) => {
+  it('allows up to 128 steps for DeepSeek runs, reports stepLimitReached, and keeps mock runs capped at 12', async () => {
+    const deepseekEvents = (count: number, extra: Record<string, unknown> = {}) => [plan, ...Array.from({ length: count }, (_, i) => {
       const id = `${callId.slice(0, -2)}${i.toString(16).padStart(2, '0')}`;
       return [{ ...call, callId: id }, { ...result, callId: id }];
-    }).flat(), { ...done, steps: count }];
-    const okFetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(stream(deepseekEvents(26)))
+    }).flat(), { ...done, steps: count, ...extra }];
+    const okFetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(stream(deepseekEvents(70, { stepLimitReached: true })))
       .mockImplementation(async () => new Response(null, { status: 204 }));
-    await runAgent({
+    const outcome = await runAgent({
       url: 'http://127.0.0.1:8787',
       prompt: 'Build neon button',
       tools: ['create_shape'],
@@ -95,7 +95,8 @@ describe('editor gateway client', () => {
       fetcher: okFetcher,
       execute: () => ({ kind: 'json', value: { created: [2] } }),
     });
-    expect(okFetcher).toHaveBeenCalledTimes(27);
+    expect(outcome).toEqual({ stepLimitReached: true });
+    expect(okFetcher).toHaveBeenCalledTimes(71);
 
     const mockFetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(stream(deepseekEvents(13)))
       .mockImplementation(async () => new Response(null, { status: 204 }));

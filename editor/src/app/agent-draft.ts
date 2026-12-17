@@ -139,7 +139,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
       const run = async () => {
         try {
           if (fontReady) await fontReady.catch(() => null);
-          await runAgent({
+          const outcome = await runAgent({
             url: import.meta.env.VITE_VBIE_AGENT_URL ?? 'http://127.0.0.1:8787',
             prompt: prompt.trim(), deepseek, signal: active.abort.signal, tools: core.toolDefinitions().map(({ name }) => name),
             onPlan: (text) => {
@@ -202,9 +202,11 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
           }
           const preview = motion ? core.renderStrip({ animation: motion.id, from: 0, to: motion.duration,
             count: 3, width: 128, height: 128 }) : image ?? core.renderFrame(128, 128);
-          if (rejected) {
+          if (rejected || outcome.stepLimitReached) {
             active.ready = true;
-            setDraft({ phase: 'ready', message: `Draft ready with a warning: ${rejected.reason}. Review and Accept or Reject.`,
+            setDraft({ phase: 'ready', message: rejected
+              ? `Draft ready with a warning: ${rejected.reason}. Review and Accept or Reject.`
+              : 'Reached the step limit. Review the draft on canvas and Accept or Reject.',
               edits, image: preview });
             return;
           }
