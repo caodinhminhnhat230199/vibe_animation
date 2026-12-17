@@ -45,12 +45,6 @@ fn apply(editor: &mut Editor, commands: &[Command]) -> Result<ToolResult, EditEr
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct CommandsArg {
-    commands: Vec<Command>,
-}
-
-#[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ShapeArg {
     parent_id: u32,
@@ -108,7 +102,7 @@ struct TransitionArg {
 
 pub(super) fn call(editor: &mut Editor, name: &str, value: &Json) -> Result<ToolResult, EditError> {
     match name {
-        "apply_commands" => apply(editor, &args::<CommandsArg>(value)?.commands),
+        "apply_commands" => super::refs::apply_commands_with_refs(editor, value),
         "create_shape" => {
             let a: ShapeArg = args(value)?;
             apply(

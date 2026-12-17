@@ -73,6 +73,13 @@ pub enum EditError {
     BadFile(FormatError),
     #[error("editor block must be a JSON object")]
     BadEditorBlock,
+    #[error("op #{op_index} ({op}): {detail}")]
+    BatchFailed {
+        op_index: usize,
+        op: String,
+        code: &'static str,
+        detail: String,
+    },
 }
 
 impl EditError {
@@ -107,6 +114,7 @@ impl EditError {
             Self::Invalid(_) => "invalid",
             Self::BadFile(_) => "badFile",
             Self::BadEditorBlock => "badEditorBlock",
+            Self::BatchFailed { code, .. } => code,
         }
     }
 }

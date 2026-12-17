@@ -118,7 +118,7 @@ fn stdio_lists_shared_tools_and_edits_and_renders_a_draft() {
     );
     assert_eq!(
         replies[3]["result"]["content"][0]["text"],
-        r#"{"created":[6]}"#
+        r#"{"created":[6],"nextFreeId":7}"#
     );
     assert_eq!(
         replies[4]["result"]["content"][0]["text"],

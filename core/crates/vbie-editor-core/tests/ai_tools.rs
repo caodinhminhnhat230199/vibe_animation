@@ -606,3 +606,145 @@ fn reference_tools_trace_and_import_parts_within_draft_transaction() {
             .is_empty()
     );
 }
+
+#[test]
+fn apply_commands_supports_symbolic_refs_and_structured_error_diagnostics() {
+    let mut editor = Editor::new();
+    let res = data(
+        &mut editor,
+        "apply_commands",
+        json!({
+            "commands": [
+                {
+                    "op": "create",
+                    "object": {
+                        "type": "Group",
+                        "ref": "$btn",
+                        "parentId": 1,
+                        "props": { "name": "Btn_Ok", "x": 100, "y": 80 },
+                        "children": [
+                            {
+                                "type": "Shape",
+                                "id": "$bg",
+                                "props": { "name": "Bg" },
+                                "children": [
+                                    { "type": "Rect", "ref": "$rect", "props": { "width": 160, "height": 48 } },
+                                    { "type": "Fill", "children": [
+                                        { "type": "SolidColor", "ref": "$fill", "props": { "color": "#FF22AAFF" } }
+                                    ]}
+                                ]
+                            }
+                        ]
+                    }
+                },
+                { "op": "set", "id": "$rect", "key": "cornerRadius", "value": 12 },
+                { "op": "addAnimation", "ref": "$anim", "name": "Hover", "duration": 0.4 },
+                { "op": "setKeyframe", "animationId": "$anim", "id": "$btn", "key": "x", "time": 0.0, "value": 100 },
+                { "op": "setKeyframe", "animationId": "$anim", "id": "$btn", "key": "x", "time": 0.4, "value": 112 }
+            ]
+        }),
+        &[],
+    );
+    let refs = res["refs"].as_object().unwrap();
+    let btn_id = refs["$btn"].as_u64().unwrap();
+    let bg_id = refs["$bg"].as_u64().unwrap();
+    let rect_id = refs["$rect"].as_u64().unwrap();
+    let fill_id = refs["$fill"].as_u64().unwrap();
+    let anim_id = refs["$anim"].as_u64().unwrap();
+    assert!(
+        btn_id > 1 && bg_id > btn_id && rect_id > bg_id && fill_id > rect_id && anim_id > fill_id
+    );
+    assert!(res["nextFreeId"].as_u64().unwrap() > anim_id);
+    assert_eq!(data(&mut editor, "validate", json!({}), &[])["valid"], true);
+
+    // Duplicate symbolic ref in one batch is rejected atomically.
+    let before = editor.save_json();
+    let dup_ref_err = call_tool(
+        &mut editor,
+        "apply_commands",
+        &json!({
+            "commands": [
+                { "op": "addShape", "ref": "$dup", "parentId": 1, "kind": "rect", "rect": [0, 0, 20, 20] },
+                { "op": "addShape", "ref": "$dup", "parentId": 1, "kind": "rect", "rect": [10, 10, 20, 20] }
+            ]
+        }),
+        &[],
+    )
+    .unwrap_err();
+    assert_eq!(dup_ref_err.code(), "badCommand");
+    assert!(dup_ref_err.to_string().contains("$dup"), "{dup_ref_err}");
+    assert!(dup_ref_err.to_string().contains("op #1"), "{dup_ref_err}");
+    assert_eq!(editor.save_json(), before);
+
+    // Unknown symbolic ref is rejected atomically with op index.
+    let unknown_ref_err = call_tool(
+        &mut editor,
+        "apply_commands",
+        &json!({
+            "commands": [
+                { "op": "set", "id": "$missing", "key": "x", "value": 5 }
+            ]
+        }),
+        &[],
+    )
+    .unwrap_err();
+    assert_eq!(unknown_ref_err.code(), "badCommand");
+    assert!(
+        unknown_ref_err.to_string().contains("$missing"),
+        "{unknown_ref_err}"
+    );
+    assert_eq!(editor.save_json(), before);
+
+    // Duplicate numeric ID error reports op index, conflicting object info, and nextFreeId.
+    let dup_id_err = call_tool(
+        &mut editor,
+        "apply_commands",
+        &json!({
+            "commands": [
+                { "op": "set", "id": btn_id, "key": "x", "value": 120 },
+                { "op": "create", "object": { "type": "Group", "id": btn_id, "parentId": 1, "props": { "name": "Clash" } } }
+            ]
+        }),
+        &[],
+    )
+    .unwrap_err();
+    assert_eq!(dup_id_err.code(), "duplicateId");
+    let msg = dup_id_err.to_string();
+    assert!(msg.contains("op #1"), "{msg}");
+    assert!(msg.contains("Btn_Ok"), "{msg}");
+    assert!(msg.contains("nextFreeId"), "{msg}");
+    assert_eq!(editor.save_json(), before);
+
+    // Mixed explicit numeric ID + $ref avoids colliding with explicit future ID; keyed resolves $ref.
+    let explicit_id = res["nextFreeId"].as_u64().unwrap();
+    let mixed = data(
+        &mut editor,
+        "apply_commands",
+        json!({
+            "commands": [
+                { "op": "create", "object": { "type": "Group", "ref": "$first", "parentId": 1, "props": { "name": "First" } } },
+                { "op": "create", "object": { "type": "Group", "id": explicit_id, "parentId": 1, "props": { "name": "ExplicitNext" } } },
+                { "op": "keyed", "animationId": anim_id, "time": 0.2, "commands": [
+                    { "op": "set", "id": "$first", "key": "x", "value": 42 }
+                ] }
+            ]
+        }),
+        &[],
+    );
+    assert_ne!(mixed["refs"]["$first"].as_u64().unwrap(), explicit_id);
+
+    // Invalid ref syntax, ref on non-creating command, and conflicting ref/id are rejected.
+    for bad in [
+        json!({ "commands": [{ "op": "addShape", "ref": "$bad name", "parentId": 1, "kind": "rect", "rect": [0, 0, 10, 10] }] }),
+        json!({ "commands": [{ "op": "set", "ref": "$noop", "id": btn_id, "key": "x", "value": 1 }] }),
+        json!({ "commands": [{ "op": "create", "object": { "type": "Group", "ref": "$a", "id": "$b", "parentId": 1 } }] }),
+        json!({ "commands": [{ "op": "keyed", "animationId": anim_id, "time": 0.1, "commands": [{ "op": "addShape", "ref": "$nested", "parentId": 1, "kind": "rect", "rect": [0, 0, 10, 10] }] }] }),
+    ] {
+        assert_eq!(
+            call_tool(&mut editor, "apply_commands", &bad, &[])
+                .unwrap_err()
+                .code(),
+            "badCommand"
+        );
+    }
+}

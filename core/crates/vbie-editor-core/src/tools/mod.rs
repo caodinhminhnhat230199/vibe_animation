@@ -2,6 +2,7 @@
 
 mod edit;
 mod reference;
+mod refs;
 mod schema;
 
 use serde::Deserialize;

@@ -90,13 +90,49 @@ impl Editor {
     /// transaction the batch is its own transaction (validated, one undo step).
     /// Returns the ids of the `create` commands, in order.
     pub fn apply(&mut self, cmds: &[Command]) -> Result<Vec<u32>, EditError> {
+        self.apply_batch(
+            cmds.len(),
+            &mut (),
+            |_, i, _| Ok(cmds[i].clone()),
+            |_, _, _| Ok(()),
+        )
+        .map_err(|(_, e)| e)
+    }
+
+    /// Applies `count` commands produced sequentially, rolling back the whole batch on error.
+    /// `on_step` receives `(state, index, created_by_step)` right after each step applies.
+    pub(crate) fn apply_batch<S, F, G>(
+        &mut self,
+        count: usize,
+        state: &mut S,
+        mut next_cmd: F,
+        mut on_step: G,
+    ) -> Result<Vec<u32>, (usize, EditError)>
+    where
+        F: FnMut(&mut S, usize, &EditDocument) -> Result<Command, EditError>,
+        G: FnMut(&mut S, usize, &[u32]) -> Result<(), EditError>,
+    {
         let mut created = Vec::new();
+        let mut last_created = Vec::new();
         let mut records = Vec::new();
-        for cmd in cmds {
-            if let Err(e) = self.apply_one(cmd, None, &mut created, &mut records) {
+        for i in 0..count {
+            let cmd = match next_cmd(state, i, &self.doc) {
+                Ok(cmd) => cmd,
+                Err(e) => {
+                    self.discard(records);
+                    return Err((i, e));
+                }
+            };
+            last_created.clear();
+            if let Err(e) = self.apply_one(&cmd, None, &mut last_created, &mut records) {
                 self.discard(records);
-                return Err(e);
+                return Err((i, e));
             }
+            if let Err(e) = on_step(state, i, &last_created) {
+                self.discard(records);
+                return Err((i, e));
+            }
+            created.extend_from_slice(&last_created);
         }
         if records.is_empty() {
             return Ok(created);
@@ -108,7 +144,7 @@ impl Editor {
                 records.into_iter().for_each(|u| tx.push(u));
                 if let Err(e) = self.check() {
                     self.discard(tx.into_records());
-                    return Err(e);
+                    return Err((count.saturating_sub(1), e));
                 }
                 self.history.push(tx.into_records());
             }

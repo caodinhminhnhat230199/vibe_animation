@@ -21,7 +21,7 @@ pub fn tool_definitions() -> Json {
         .unwrap_or_else(|| json!({}));
     let mut apply_commands = def(
         "apply_commands",
-        "Apply up to 256 validated editor commands atomically",
+        "Apply up to 256 validated editor commands atomically. Supports optional symbolic \"$ref\" strings (e.g. \"ref\": \"$btn\" on commands/objects or \"id\": \"$btn\" inside create objects) that auto-allocate unused IDs and resolve across later commands in the same batch; returns created IDs, refs map, and nextFreeId.",
         json!({"commands":{"type":"array","maxItems":256,"items":command}}),
         &["commands"],
     );
