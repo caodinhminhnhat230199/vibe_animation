@@ -1,3 +1,4 @@
+import { deepseekOptions, expansionAllowed, MAX_DEEPSEEK_BODY } from './deepseek.js';
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { BuiltInPlanner, type Exchange, type Planner } from './planner.js';
@@ -149,6 +150,10 @@ async function execute(run: Run, planner: Planner, runs: Map<string, Run>, plann
         event(run, { type: 'error', runId: run.id, code: 'toolDenied' });
         return;
       }
+      if (run.provider === 'deepseek' && proposal.name === 'apply_commands' && !expansionAllowed(proposal.args.commands)) {
+        event(run, { type: 'error', runId: run.id, code: 'toolDenied' });
+        return;
+      }
       if (!imageAllowed(proposal.name, proposal.args)) {
         event(run, { type: 'error', runId: run.id, code: 'imageBudget' });
         return;
@@ -207,7 +212,13 @@ export function createGateway(
         const mediaType = request.headers['content-type']?.split(';', 1)[0]?.trim().toLowerCase();
         if (mediaType !== 'application/json') throw new HttpError(415, 'jsonRequired');
       }
-      if (request.method === 'POST' && request.url === '/v1/agent/run') {
+      const deepseek = request.url === '/v1/agent/deepseek';
+      if (request.method === 'POST' && (request.url === '/v1/agent/run' || deepseek)) {
+        const env = options.providerEnv ?? process.env;
+        if (deepseek && (origin !== allowedOrigin || !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))) {
+          throw new HttpError(403, 'originDenied');
+        }
+        if (deepseek && env.VBIE_AI_LIVE_ENABLED !== '1') throw new HttpError(403, 'liveDisabled');
         const now = Date.now();
         if (now < admissionWindow || now - admissionWindow >= 60_000) {
           admissionWindow = now;
@@ -218,17 +229,22 @@ export function createGateway(
         if (activeSlots >= MAX_RUNS) throw new HttpError(429, 'tooManyRuns');
         activeSlots++;
         reserved = true;
-        const { value: input } = await body(request, MAX_RUN_BODY);
+        const { value: input } = await body(request, deepseek ? MAX_DEEPSEEK_BODY : MAX_RUN_BODY);
         if (!object(input) || typeof input.prompt !== 'string' || !input.prompt.trim() || input.prompt.length > 8192
-          || (input.provider !== 'mock' && !liveProvider(input.provider)) || (input.allowedTools !== undefined &&
+          || (input.provider !== 'mock' && input.provider !== 'deepseek' && !liveProvider(input.provider))
+          || deepseek !== (input.provider === 'deepseek') || (input.allowedTools !== undefined &&
             (!Array.isArray(input.allowedTools) || input.allowedTools.length > TOOLS.size ||
               !input.allowedTools.every((name) => typeof name === 'string' && TOOLS.has(name))))) {
           throw new HttpError(400, 'badRun');
         }
         const allowed = new Set<string>((input.allowedTools as string[] | undefined) ?? TOOLS);
         let runPlanner = planner;
-        if (liveProvider(input.provider)) {
-          const env = options.providerEnv ?? process.env;
+        if (deepseek) {
+          const settings = deepseekOptions(input);
+          if (!settings) throw new HttpError(400, 'badDeepSeekSettings');
+          runPlanner = new ProviderPlanner('deepseek', [...allowed].flatMap((name) => CORE_TOOLS.get(name) ?? []),
+            { ...settings, fetcher: options.providerFetch });
+        } else if (liveProvider(input.provider)) {
           if (env.VBIE_AI_LIVE_ENABLED !== '1') throw new HttpError(403, 'liveDisabled');
           if (!definitions(input.toolDefinitions, allowed)) throw new HttpError(400, 'badToolDefinitions');
           const config = {
@@ -258,7 +274,7 @@ export function createGateway(
             runs.delete(run.id);
           }
         });
-        void execute(run, runPlanner, runs, plannerTimeoutMs, logRun).finally(() => { activeSlots--; });
+        void execute(run, runPlanner, runs, deepseek && options.plannerTimeoutMs === undefined ? 25_000 : plannerTimeoutMs, logRun).finally(() => { activeSlots--; });
         reserved = false;
         return;
       }

@@ -362,3 +362,36 @@ describe('agent gateway HTTP tool loop', () => {
     expect(logs[0]).toMatchObject({ outcome: 'cancelled', steps: 0 });
   });
 });
+
+it('accepts DeepSeek only from the local editor and passes an inline reference to the API', async () => {
+  const outbound: RequestInit[] = [];
+  const server = createGateway(undefined, {
+    providerEnv: { VBIE_AI_LIVE_ENABLED: '1' },
+    providerFetch: async (_url, init) => {
+      if (init) outbound.push(init);
+      return new Response(JSON.stringify({ output: [] }));
+    },
+    logRun: () => {},
+  });
+  servers.push(server);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('missing TCP address');
+  const url = `http://127.0.0.1:${address.port}/v1/agent/deepseek`;
+  const input = { provider: 'deepseek', model: 'deepseek-flash', apiKey: 'test-key', prompt: 'Animate this',
+    references: [{ image: 'data:image/jpeg;base64,/9j/AA==' }] };
+  expect((await post(url, input)).status).toBe(403);
+  const browser = (body: unknown) => fetch(url, { method: 'POST', body: JSON.stringify(body),
+    headers: { 'content-type': 'application/json', Origin: process.env.VBIE_AI_ORIGIN ?? 'http://localhost:5173' } });
+  expect((await browser({ ...input, model: 'deepseek-v4-pro' })).status).toBe(400);
+  expect((await browser({ ...input, references: [{ image: 'https://example.invalid/a.jpg' }] })).status).toBe(400);
+  const response = await browser(input);
+  expect(response.status).toBe(200);
+  const events = await response.text();
+  expect(events).toContain('"type":"done"');
+  expect(events).not.toContain('test-key');
+  expect(outbound).toHaveLength(1);
+  expect(outbound[0]?.headers).toMatchObject({ Authorization: 'Bearer test-key' });
+  expect(outbound[0]?.body).toContain('/9j/AA==');
+  expect(outbound[0]?.body).not.toContain('test-key');
+});

@@ -103,3 +103,29 @@ describe('provider tool adapters', () => {
     expect(JSON.stringify(requests[1]?.body)).not.toContain('AAAA');
   });
 });
+
+it('sends DeepSeek reference images and returns both parallel tool results in order', async () => {
+  const calls = ['a', 'b'].map((call_id) => ({
+    type: 'function_call', call_id, name: 'create_shape', arguments: '{"kind":"rect"}',
+  }));
+  const image = 'data:image/jpeg;base64,/9j/AA==';
+  const { fetcher, requests } = responder([{ output: calls }, { output: [] }]);
+  const planner = new ProviderPlanner('deepseek', tools, {
+    key: 'test-key', model: 'deepseek-flash', references: [{ image, time: 0.5 }], fetcher,
+  });
+  const signal = new AbortController().signal;
+  const first = await planner.next('Draw a box', [], signal);
+  expect(requests[0]?.url).toBe('https://api.deepseek.com/responses');
+  expect(requests[0]?.body).toMatchObject({ model: 'deepseek-flash', input: [{
+    role: 'user', content: [expect.anything(), { type: 'input_text', text: 'Video frame at 0.50 s' },
+      { type: 'input_image', image_url: image }],
+  }] });
+  const firstExchange = { ...first!, result };
+  const second = await planner.next('Draw a box', [firstExchange], signal);
+  expect(second).toEqual(first);
+  expect(requests).toHaveLength(1);
+  expect(await planner.next('Draw a box', [firstExchange, { ...second!, result }], signal)).toBeNull();
+  expect((requests[1]?.body.input as unknown[]).slice(-2)).toEqual(['a', 'b'].map((call_id) => ({
+    type: 'function_call_output', call_id, output: JSON.stringify(result),
+  })));
+});
