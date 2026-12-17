@@ -2,7 +2,7 @@
 
 The single place that says **what vbie will become, in what order, what is done, and what "done" means for each step**. Any agent or human picking up the project starts here, after `RULES.md`.
 
-- **Status date:** 2026-12-17. P4 is complete on local `main`. **P6 is in progress** on `feat/p6-ai-agent`. Tasks 1–6 are complete and Task 7 (walkthrough and closeout) is next. See `docs/progress/2026-12-15-p6-progress.html`.
+- **Status date:** 2026-12-17. P4 and P6 are complete on local `main`. P5 workstreams start on product demand. See `docs/progress/2026-12-15-p6-results.html`.
 - **Source of truth:** the architecture spec `docs/superpowers/specs/2026-11-30-vbie-architecture-design.html` (§3 feature scope, §7 editor phases, §8 AI agent, §9–11 platforms, §18 opening up, §19 roadmap, §20 risks). Phase designs live in `docs/superpowers/specs/`, plans in `docs/superpowers/plans/`, and decisions in `docs/adr/`.
 - **Open items list:** `docs/BACKLOG.md` (deferred fixes, limitations, manual checks), with priorities.
 - **Keeping it current:** when a phase or part finishes, update its row, its "Done when" check and the "Next" pointer here, in the same change as the phase's results page.
@@ -40,9 +40,9 @@ The project fails if:
 | P3c | Masks + P3 close-out | ✅ | alpha/luminance masks render identically on all runtimes and are editable; P3 results page | ADR-0007 (`## P3c — Masks`), `docs/progress/2026-12-14-p3-results.html` |
 | P4 | Text + rig | ✅ | a character with bones and constraints runs identically on every runtime; text renders identically | ADR-0008, `docs/progress/2026-12-15-p4-results.html` |
 | P5 | Expansion and opening up | 💤 | per workstream (§6 below) | spec §19 |
-| P6 | AI agent in the editor | 🟡 (Tasks 1–6 done, walkthrough next) | a designer describes an animation in words, the agent drafts it correctly in more than 50% of cases, and the designer refines it by hand | `docs/progress/2026-12-15-p6-progress.html`, P6 spec/plan |
+| P6 | AI agent in the editor | ✅ (7/7 tasks, fixed offline suite passed) | a designer describes an animation in words, the agent drafts it correctly in more than 50% of cases, and the designer refines it by hand | ADR-0009, `docs/progress/2026-12-15-p6-results.html` |
 
-**Order:** P3 done (P3a, P3b, P3c) → **P4 ✅ (P4a ✅ → P4b ✅ → P4c ✅)** → **P6 🟡 (AI agent, active)**. P5 workstreams start only when a real product needs them.
+**Order:** P3 done (P3a, P3b, P3c) → **P4 ✅ (P4a ✅ → P4b ✅ → P4c ✅)** → **P6 ✅ (AI agent)**. P5 workstreams start only when a real product needs them.
 
 ---
 
@@ -102,9 +102,9 @@ Still open from the P3 spec but out of P3 scope: 2D blend states, nested artboar
 
 ---
 
-## 4. Current: P6 (AI agent in the editor) 🟡
+## 4. Latest completed phases: P4 and P6
 
-- **P4c — constraints and IK ✅** (just completed; results in `docs/progress/2026-12-15-p4-results.html`):
+- **P4c — constraints and IK ✅** (results in `docs/progress/2026-12-15-p4-results.html`):
   - Format `1.4` extends non-skippable `rig` (`600–699`) with `DistanceMode`, six constraints (`604–609`: `IKConstraint`, `TransformConstraint`, `RotationConstraint`, `ScaleConstraint`, `DistanceConstraint`, `FollowPathConstraint`), properties `609–621` (`constraintTargetId` `609`, separate from skippable `400 targetId`), and widened `302 objectId` targets (`KeyedProperty`); pre-P3 `1.0` runtimes reject with `UnsupportedVersion`.
   - `vbie-runtime` solves constraints in Kahn topological order (`Reverse(file_index)` tie-breaking + deterministic cycle fallback, `MAX_CONSTRAINTS = 256`, `MAX_IK_CHAIN = 16`) in `f64` (1-bone aim, 2-bone analytic IK, N-bone FABRIK with collinear arch init, Transform/Rotation/Scale/Distance/FollowPath) between unskinned animation and LBS skinning (`NodeView` + `emit` + `hit::node_hit`).
   - `vbie-editor-core` adds `Command::AddConstraint`, widened `Query::Rig` constraints, and `validate_set`/`validate_unset` IK chain checks; `@vbie/editor` adds `ConstraintsSection` + dashed canvas target overlay (`p4c-editor-ik.png` exported 11 objects validated as format `1.4`).
@@ -158,15 +158,15 @@ Risks: a font stack in WASM and mobile binaries (size budget: spec §20 says rou
 | Collaboration | comments, share links, then real-time collaboration (a spec non-goal for the early phases) | backend, accounts | — |
 | Open to external users | publish the format spec; semver + changelog + API reports (cargo-semver-checks, TS/Dart API report); packages on npm, pub.dev, Maven Central, SPM, signed and reproducible; license (MIT/Apache-2.0 for spec, core and runtimes, editor closed; legal to confirm; CLA); security process; fuzzing (`cargo-fuzz`) for parser and draw list | owner and legal decisions | first public release |
 
-### P6 — AI agent in the editor 🟡 (in progress)
+### P6 — AI agent in the editor ✅
 
 Foundations already built: commands as plain data, `command_schema` (JSON Schema), transactions with preview, rollback and commit, `summary()`, `render_frame()` PNG, and the `keyed` command.
 
-Tasks 1–2 provide the 17 shared Rust tools and WASM/TS bridge. Task 3 completed the HTTP/NDJSON gateway, opt-in adapters and offline planner. Task 4 added AgentPanel with canvas and timeline previews, Accept and Reject. Task 5 exposed the shared tools over MCP stdio. Task 6 passed 15/15 first drafts and 1/1 missing-selection checks on the fixed offline suite, with zero invalid documents. Task 7 covers the browser walkthrough and phase closeout. [Evaluation report](progress/p6-eval/eval.md). Live provider and hosting choices remain with the owner. See `docs/progress/2026-12-15-p6-progress.html`.
+Tasks 1–2 provide the 17 shared Rust tools and WASM/TS bridge. Task 3 completed the HTTP/NDJSON gateway, opt-in adapters and offline planner. Task 4 added AgentPanel with canvas and timeline previews, Accept and Reject. Task 5 exposed the shared tools over MCP stdio. Task 6 passed 15/15 first drafts and 1/1 missing-selection checks on the fixed offline suite, with zero invalid documents. Task 7 verified preview, Accept, single-step Undo and Redo, Reject, and CLI validation of the browser export. [Evaluation report](progress/p6-eval/eval.md). Live provider and hosting choices remain with the owner. See `docs/progress/2026-12-15-p6-results.html`.
 
 | Part | Scope |
 |---|---|
-| P6a Tool layer | tools generated from `command_schema` plus queries. Read: `get_document_summary`, `get_selection`, `query_nodes`, `get_animation`. See: `render_frame`, `render_strip`. Edit: `create_shape`, `set_property`, `add_keyframes`, `set_interpolation`, `create_state_machine`, `add_transition`, and so on. Check: `validate`, `perf_report` |
+| P6a Tool layer | shared tool definitions and executors in `vbie-editor-core::tools`. Read: `get_document_summary`, `get_selection`, `query_nodes`, `get_animation`. See: `render_frame`, `render_strip`. Edit: `create_shape`, `set_property`, `add_keyframes`, `set_interpolation`, `create_state_machine`, `add_transition`, and so on. Check: `validate`, `perf_report` |
 | P6b Agent gateway | a server that calls the LLM, keeps the API key, limits permissions and logs. Provider and hosting are an **owner decision** (spec §20) |
 | P6c Chat panel | in the editor: describe a request; the agent works in a draft transaction, renders frames to check itself, and shows a preview and change list; Accept turns it into one undo step, Reject drops it |
 | P6d MCP server | the same tools for external agents (dev agents, Claude Code, Gemini CLI) to create fixtures and tests |

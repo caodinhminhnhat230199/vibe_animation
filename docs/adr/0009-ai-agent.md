@@ -1,0 +1,51 @@
+# ADR-0009: AI Agent in the Editor
+
+- Status: Accepted
+- Date: 2026-12-17
+- Scope: P6 shared tools, browser drafts, agent gateway, MCP host and evaluation
+
+## Context
+
+Designers need to draft animations from a prompt, inspect the result and continue editing by hand. External agents need the same editing operations. ADR-0006 puts document ownership, command validation and exact history in the Rust editor. P6 keeps that boundary and uses the existing file format and draw list.
+
+## Decisions
+
+### Share tool definitions and execution in Rust
+
+`vbie-editor-core::tools` defines 17 Read, See, Edit and Check tools. Edit tools use the existing command bus. Read and Check use editor queries. See tools use the Rust renderer for PNG frames and strips. Validation works on a clone. Performance checks report draw-list metrics for a fresh frame. The WASM bridge returns structured JSON or PNG bytes to the browser. The CLI hosts the same tool layer for MCP. The host supplies the selection for `get_selection`.
+
+The shared layer bounds argument size, nesting and array width before dispatch. Each host enforces its own transport budget before parsing. The gateway uses a generated tool catalog from Rust as its authority for tool names and provider schemas. `scripts/export-agent-tools.sh --check` detects catalog drift.
+
+### Keep the browser in charge of the draft
+
+The AI Agent panel opens a single Rust transaction through the editor's edit path. The canvas and timeline show changes during the draft, and the panel displays rendered previews and a change list. Accept commits one undo step. Reject rolls it back. Escape, leaving the tab, file replacement, Undo/Redo, conflicting modes and unmount cancel the draft. Manual edits are locked while it is open.
+
+The browser receives tool proposals over HTTP with NDJSON events. It executes the tools against its own WASM document and posts bounded result envelopes to the matching run and call. The gateway has no document editor or arbitrary filesystem tool.
+
+### Keep provider configuration server-side
+
+`@vbie/agent-gateway` binds to loopback by default. The editor uses the deterministic `mock` planner. OpenAI, Anthropic and Gemini adapters are opt-in and require a provider-specific key and model on the server. Live adapters receive the prompt and bounded result summaries. Image results contribute a length summary. The gateway logs run metadata.
+
+The gateway caps starts at 60 per minute per process, active runs and concurrent result uploads at eight each, and proposals at 12 per run. Each result request is capped at 8 MiB, with a 32 MiB cumulative result budget per run. Render proposals have a pixel budget, including strip dividers. The HTTP transport checks browser origins and bounds planner and result waits. Deployment, authentication and provider choice are separate owner decisions.
+
+### Give MCP a bounded native editor session
+
+`vbie mcp` uses newline-delimited JSON-RPC over stdio and supports MCP `2024-11-05` and `2025-03-26`. It exposes the same 17 Rust tools and optional file operations. Launch-time `--file` and `--save` grant fixed paths. A save requires an explicit tool call. Errors roll back edit calls before replying. The native host checks input lines, results, document data, rendered pixels and command expansion against budgets.
+
+### Measure the first draft with real WASM
+
+The fixed suite evaluates the first attempt at 15 design prompts using independent validation, structural checks, rendered samples, runtime pointer inputs and draw-list metrics. The missing-selection case has a separate score. The offline baseline reached 15/15 design drafts and 1/1 missing-selection checks with zero invalid documents. This measures the built-in recipes on the fixed prompts. Live adapter tests use fake HTTP. Live scoring requires a separate opt-in run with a configured key, model and output directory.
+
+## Consequences
+
+- P6 introduces no file-format or draw-list version. Accepted edits export as normal `.vbie` documents.
+- The editor and MCP share command validation and tool schemas. They have different session boundaries. The editor groups a full draft into one Undo step. MCP commits successful edit calls per request.
+- The offline planner covers fixed recipes. The benchmark does not establish a success rate for open-ended prompts or external providers.
+- Hosted access, live quality and provider data policy remain open. The browser walkthrough exercises the download export path. Native file picker interaction and multi-layer button transition blending remain outside the checked scenarios.
+
+## Evidence
+
+- [P6 results and Chrome walkthrough](../progress/2026-12-15-p6-results.html)
+- [Offline evaluation report](../progress/p6-eval/eval.md)
+- [Gateway setup](../../packages/agent-gateway/README.md)
+- [MCP setup](../../core/crates/vbie-cli/README.md)

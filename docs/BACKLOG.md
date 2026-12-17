@@ -1,6 +1,6 @@
-# vbie backlog — open items (state 2026-12-15, end of P4)
+# vbie backlog — open items (state 2026-12-17, end of P6)
 
-Everything that is known, open and not part of a current plan. It is compiled from the ADRs (0001–0008), the archived decision ledgers (`docs/process/ledgers/`) and `docs/HANDOFF.md`. The roadmap is in `docs/ROADMAP.md`.
+Everything that is known, open and not part of a current plan. It is compiled from the ADRs (0001–0009), the archived decision ledgers (`docs/process/ledgers/`) and `docs/HANDOFF.md`. The roadmap is in `docs/ROADMAP.md`.
 
 **Priority**
 - **P1**: fix before the next release-quality milestone.
@@ -112,6 +112,7 @@ Everything that is known, open and not part of a current plan. It is compiled fr
 - Later — **Small duplicates:** the typed-draft latch, the Rust `NewObject` builders and tree `find`. (ledger P2b)
 
 ## 7. Editor core / AI foundations
+- P1 — **Choose a live provider and deployment policy before hosted use.** Agree on provider, authentication, cost and document-data handling. Run a separate live evaluation with the chosen model. (ADR-0009)
 - P2 — **Every change rebuilds the whole preview.** It also re-queries the tree and props, resends images, and validates a clone. The upgrade is an incremental rebuild. (ADR-0006)
 - Later — **`edit/mod.rs` coverage is 84%** (debug-assert branches). The delete survivor scan and `set_parent` assume ordering. (ledger P2a)
 - Later — **`new`/`seek` setup is duplicated.** (ledger P2a T1)
