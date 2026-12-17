@@ -3,16 +3,34 @@ import { prepareReference } from '../src/core/agent-reference';
 
 afterEach(() => vi.unstubAllGlobals());
 
-it('rejects oversized image dimensions before invoking the decoder', async () => {
-  const header = new Uint8Array(33);
+function pngHeader(width: number, height: number): Uint8Array<ArrayBuffer> {
+  const header = new Uint8Array(new ArrayBuffer(33));
   header.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]);
   const view = new DataView(header.buffer);
-  view.setUint32(16, 8192);
-  view.setUint32(20, 8192);
+  view.setUint32(16, width);
+  view.setUint32(20, height);
+  return header;
+}
+
+it('rejects oversized image dimensions before invoking the decoder and reports actual dimensions', async () => {
   const decode = vi.fn().mockRejectedValue(new Error('decoder invoked'));
   vi.stubGlobal('createImageBitmap', decode);
-  const file = new File([header], 'oversized.png', { type: 'image/png' });
-  await expect(prepareReference(file, new AbortController().signal)).rejects.toThrow('source is too large');
+  const pixelOverflow = new File([pngHeader(16384, 16384)], 'oversized.png', { type: 'image/png' });
+  await expect(prepareReference(pixelOverflow, new AbortController().signal)).rejects.toThrow('16384×16384 (268.4 MP)');
+  const sideOverflow = new File([pngHeader(32769, 100)], 'wide.png', { type: 'image/png' });
+  await expect(prepareReference(sideOverflow, new AbortController().signal)).rejects.toThrow('32769×100');
+  expect(decode).not.toHaveBeenCalled();
+});
+
+it('rejects zero-dimension PNG and JPEG headers as unreadable dimensions', async () => {
+  const decode = vi.fn().mockRejectedValue(new Error('decoder invoked'));
+  vi.stubGlobal('createImageBitmap', decode);
+  const zeroPng = new File([pngHeader(0, 100)], 'zero.png', { type: 'image/png' });
+  await expect(prepareReference(zeroPng, new AbortController().signal)).rejects.toThrow('Could not read the JPEG or PNG dimensions.');
+  const zeroJpegHeader = new Uint8Array(24);
+  zeroJpegHeader.set([0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 0, 100, 0, 0]);
+  const zeroJpeg = new File([zeroJpegHeader], 'zero.jpg', { type: 'image/jpeg' });
+  await expect(prepareReference(zeroJpeg, new AbortController().signal)).rejects.toThrow('Could not read the JPEG or PNG dimensions.');
   expect(decode).not.toHaveBeenCalled();
 });
 
@@ -29,17 +47,20 @@ it('accepts JPEG dimensions from a frame header and rejects a mismatched format'
   expect(decode).toHaveBeenCalledTimes(1);
 });
 
-it('accepts a large screenshot and asks the browser for a smaller bitmap', async () => {
-  const header = new Uint8Array(33);
-  header.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]);
-  const view = new DataView(header.buffer);
-  view.setUint32(16, 6000);
-  view.setUint32(20, 4000);
+it('accepts large and tall screenshots up to 128 MP / 32,768 px and requests bounded non-zero resize dimensions', async () => {
   const decode = vi.fn().mockRejectedValue(new Error('decoder reached'));
   vi.stubGlobal('createImageBitmap', decode);
-  const file = new File([header], 'screenshot.png', { type: 'image/png' });
-  await expect(prepareReference(file, new AbortController().signal)).rejects.toThrow('decoder reached');
-  expect(decode).toHaveBeenCalledWith(file, { resizeWidth: 512, resizeQuality: 'high' });
+  const cases: Array<[number, number, number, number]> = [
+    [6000, 4000, 512, 341],
+    [8192, 8192, 512, 512],
+    [2000, 20000, 51, 512],
+    [10, 32768, 1, 512],
+  ];
+  for (const [width, height, resizeWidth, resizeHeight] of cases) {
+    const file = new File([pngHeader(width, height)], `shot-${width}x${height}.png`, { type: 'image/png' });
+    await expect(prepareReference(file, new AbortController().signal)).rejects.toThrow('decoder reached');
+    expect(decode).toHaveBeenLastCalledWith(file, { resizeWidth, resizeHeight, resizeQuality: 'high' });
+  }
 });
 
 it('keeps the decoder busy until the native decode settles after cancellation', async () => {

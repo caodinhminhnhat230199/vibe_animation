@@ -98,7 +98,7 @@ selects Flash automatically, and **Auto-run and apply with references** (enabled
 by default) starts the DeepSeek run as soon as your prompt, API key, and media
 are ready and applies the validated result as a single Undo step. Uncheck it if
 you prefer to review with Accept or Reject first. Each file can be up to 50 MiB.
-Still images can be up to 48 megapixels and 16,384 pixels per side. Videos can be
+Still images can be up to 128 megapixels and 32,768 pixels per side. Videos can be
 up to 16 megapixels, 8192 pixels per side and five minutes long. The browser
 makes up to four timestamped JPEG thumbnails from the video and resizes the
 image. A visual reference is context for editable animation, and is not

@@ -1,6 +1,7 @@
 const MAX_HEADER_BYTES = 1024 * 1024;
 const MAX_VIDEO_PIXELS = 16_000_000;
-const MAX_IMAGE_PIXELS = 48_000_000;
+const MAX_IMAGE_PIXELS = 128_000_000;
+const MAX_IMAGE_SIDE = 32_768;
 const PNG_SIGNATURE = 0x89504e47;
 const PNG_SIGNATURE_END = 0x0d0a1a0a;
 const PNG_IHDR = 0x49484452;
@@ -39,10 +40,11 @@ export async function checkImageDimensions(file: File): Promise<[number, number]
       size = jpegSize(header);
     }
   }
-  if (!size) throw new Error('Could not read the JPEG or PNG dimensions.');
+  if (!size || size[0] < 1 || size[1] < 1) throw new Error('Could not read the JPEG or PNG dimensions.');
   const [width, height] = size;
-  if (width < 1 || height < 1 || width > 16_384 || height > 16_384 || width * height > MAX_IMAGE_PIXELS) {
-    throw new Error('The image source is too large. Choose an image up to 48 megapixels and 16,384 pixels per side.');
+  if (width > MAX_IMAGE_SIDE || height > MAX_IMAGE_SIDE || width * height > MAX_IMAGE_PIXELS) {
+    const megapixels = (width * height / 1_000_000).toFixed(1);
+    throw new Error(`The image is ${width}×${height} (${megapixels} MP). Choose an image up to 128 megapixels and 32,768 pixels per side.`);
   }
   return size;
 }

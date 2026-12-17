@@ -91,9 +91,11 @@ export async function prepareReference(file: File, cancel: AbortSignal): Promise
   decodingImage = true;
   let bitmap: ImageBitmap | undefined;
   try {
+    const scale = FRAME_SIDE / Math.max(width, height);
     bitmap = Math.max(width, height) <= FRAME_SIDE ? await createImageBitmap(file)
       : await createImageBitmap(file, {
-        ...(width >= height ? { resizeWidth: FRAME_SIDE } : { resizeHeight: FRAME_SIDE }),
+        resizeWidth: Math.max(1, Math.round(width * scale)),
+        resizeHeight: Math.max(1, Math.round(height * scale)),
         resizeQuality: 'high',
       });
     signal.throwIfAborted();

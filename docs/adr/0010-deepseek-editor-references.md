@@ -19,8 +19,8 @@ frames, then downsizes references to JPEGs no larger than 512 pixels on either
 side. Still images and videos can be selected with the file picker or pasted
 anywhere in the AI Agent panel outside password inputs; file pastes whose plain
 text only repeats the pasted filenames leave the prompt clean. The browser
-requests a resized bitmap for large screenshots. Source limits are 48 megapixels
-for still images and 16 megapixels for video. An attached video contributes four
+requests a resized bitmap for large screenshots. Source limits are 128 megapixels
+and 32,768 pixels per side for still images and 16 megapixels for video. An attached video contributes four
 timestamped frames. The gateway accepts at most five reference frames and caps
 the request at 1 MiB. The original media remains in the browser, and the draft
 uses the same Rust tools as the offline editor. When DeepSeek uses `addText`
