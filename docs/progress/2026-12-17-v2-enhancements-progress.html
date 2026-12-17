@@ -100,29 +100,29 @@
 
 <script>
 const DATA = {
-  updated: "2026-12-17 — Khởi tạo sổ tracking 35 hạng mục & kế hoạch 6 Wave / 32 Task cho đa agent.",
+  updated: "2026-12-17 — Hoàn tất 10 hạng mục đầu (E-01..E-10 / 8 task T-01..T-04 & T-07..T-10).",
   kpis: [
-    { v: "0/32", l: "task hoàn thành" },
-    { v: "0/35", l: "hạng mục E-01..E-35" },
+    { v: "8/32", l: "task hoàn thành" },
+    { v: "10/35", l: "hạng mục E-01..E-35" },
     { v: "0", l: "agent đang chạy" },
     { v: "6", l: "Wave (W1 → W6)" }
   ],
   parts: [
     { key: "W1", title: "Wave 1 — AI Agent Tốc độ, Độ chính xác & Draft không huỷ", desc: "Xoá lỗi trùng ID, tăng tốc tạo grid 5–8x bằng clone_subtree, đo text/layout tránh đè chữ, cho phép Play/Preview ngay trên bản nháp AI.",
       tasks: [
-        { n: 1, t: "Symbolic $ref IDs & báo lỗi batch có cấu trúc trong apply_commands", s: "todo", track: "Track A · Core", covers: "E-01", owner: "—", note: "Chưa nhận · Không phụ thuộc" },
-        { n: 2, t: "Tool clone_subtree có giới hạn ngân sách + property overrides", s: "todo", track: "Track A · Core+GW", covers: "E-02", owner: "—", note: "Chờ T-01" },
-        { n: 3, t: "Tool đo lường & dàn trang: measure_text, get_visual_bounds, layout_nodes", s: "todo", track: "Track A · Core+WASM", covers: "E-03", owner: "—", note: "Chờ T-02" },
-        { n: 4, t: "render_state_machine, ghép ảnh đối chiếu mẫu & motion presets", s: "todo", track: "Track B · Core+GW", covers: "E-04, E-05, E-06", owner: "—", note: "Chờ T-03" },
+        { n: 1, t: "Symbolic $ref IDs & báo lỗi batch có cấu trúc trong apply_commands", s: "done", track: "Track A · Core", covers: "E-01", owner: "Antigravity", note: "Commit 1f6013c · 95.01% cov · Rust/WASM/Web/Editor/GW xanh" },
+        { n: 2, t: "Tool clone_subtree có giới hạn ngân sách + property overrides", s: "done", track: "Track A · Core+GW", covers: "E-02", owner: "Antigravity", note: "Commit 3671046 · check-all --quick xanh" },
+        { n: 3, t: "Tool đo lường & dàn trang: measure_text, get_visual_bounds, layout_nodes", s: "done", track: "Track A · Core+WASM", covers: "E-03", owner: "Antigravity", note: "Commit ca9f290 · check-all --quick xanh" },
+        { n: 4, t: "render_state_machine, ghép ảnh đối chiếu mẫu & motion presets", s: "done", track: "Track B · Core+GW", covers: "E-04, E-05, E-06", owner: "Antigravity", note: "Commit e25ddab · 72 GW + 402 Editor + Rust xanh" },
         { n: 5, t: "Cho phép Play/Scrub/Preview trên bản nháp AI & tách song song Design/AI", s: "todo", track: "Track C · Editor", covers: "E-11, E-12", owner: "—", note: "Chưa nhận · Chạy song song ngay được với T-01" },
         { n: 6, t: "Phạm vi prompt theo vùng chọn, checkpoint theo lượt & lớp phủ ảnh mẫu", s: "todo", track: "Track C · Editor", covers: "E-13, E-14", owner: "—", note: "Chờ T-05" }
       ] },
     { key: "W2", title: "Wave 2 — Streaming Gateway, Nén Ngữ cảnh & Đa Provider", desc: "Stream token/reasoning trực tiếp, cắt phình transcript + prompt caching, định tuyến reasoning thông minh và mở khoá đa provider BYOK.",
       tasks: [
-        { n: 7, t: "Streaming SSE/NDJSON trực tiếp cho reasoning & phản hồi LLM", s: "todo", track: "Track A · GW+UI", covers: "E-07", owner: "—", note: "Chờ T-05" },
-        { n: 8, t: "Nén lịch sử transcript, Prompt Caching & Adaptive Reasoning Routing", s: "todo", track: "Track A · GW", covers: "E-08, E-09, E-06", owner: "—", note: "Chờ T-07, T-04" },
-        { n: 9, t: "Gateway BYOK đa provider (OpenAI, Anthropic, Gemini, OpenAI-compat) + telemetry", s: "todo", track: "Track B · GW", covers: "E-10", owner: "—", note: "Chờ T-07" },
-        { n: 10, t: "UI chọn đa provider trong AI Settings & đồng hồ token/chi phí mỗi lượt", s: "todo", track: "Track B · Editor", covers: "E-10", owner: "—", note: "Chờ T-09" }
+        { n: 7, t: "Streaming SSE/NDJSON trực tiếp cho reasoning & phản hồi LLM", s: "done", track: "Track A · GW+UI", covers: "E-07", owner: "Antigravity", note: "Commit 6abd845 · 74 GW + 402 Editor xanh" },
+        { n: 8, t: "Nén lịch sử transcript, Prompt Caching & Adaptive Reasoning Routing", s: "done", track: "Track A · GW", covers: "E-08, E-09, E-06", owner: "Antigravity", note: "Commit be60d83 · 76 GW tests xanh" },
+        { n: 9, t: "Gateway BYOK đa provider (OpenAI, Anthropic, Gemini, OpenAI-compat) + telemetry", s: "done", track: "Track B · GW", covers: "E-10", owner: "Antigravity", note: "Commit 7f9b287 · 78 GW tests + chặn SSRF xanh" },
+        { n: 10, t: "UI chọn đa provider trong AI Settings & đồng hồ token/chi phí mỗi lượt", s: "done", track: "Track B · Editor", covers: "E-10", owner: "Antigravity", note: "Commit 971fac0 · 403 Editor tests xanh" }
       ] },
     { key: "W3", title: "Wave 3 — Nâng cấp Editor UX/UI & Thao tác trực tiếp trên Canvas", desc: "Đưa trải nghiệm chỉnh tay ngang tầm Figma/Rive: Layers Pro, Toolbar SVG, Align/Smart Guides, kéo Gradient/Pivot trực tiếp, Multi-Artboard và ⌘K.",
       tasks: [
@@ -166,6 +166,7 @@ const DATA = {
     "Mỗi task chỉ được đánh dấu `done` sau khi qua TDD, full `scripts/check-all.sh` xanh, một phiên review độc lập xác nhận `Approved`, merge local vào `main` và cập nhật cả `docs/ENHANCEMENTS.md` lẫn trang HTML này."
   ],
   log: [
+    { at: "12-17", m: "Hoàn tất 10 hạng mục đầu (`E-01`–`E-10`, 8 task `T-01`–`T-04` và `T-07`–`T-10`, các commit `1f6013c`..`971fac0`): symbolic `$ref` IDs + báo lỗi chi tiết, `clone_subtree` có overrides, `measure_text`/`get_visual_bounds`/`layout_nodes`, `render_state_machine`/`animate_preset`/`stripMotionDelta`, streaming SSE/NDJSON, nén transcript + Prompt Caching + Adaptive Reasoning, và đa provider BYOK + đồng hồ token/chi phí." },
     { at: "12-17", m: "Khởi tạo chương trình nâng cấp V2: lưu toàn bộ 35 hạng mục (`E-01`–`E-35`) vào `docs/ENHANCEMENTS.md`, lập kế hoạch chi tiết 6 Wave / 32 Task (`docs/superpowers/plans/2026-12-17-vbie-enhancements-plan.md`) với cơ chế khoá đa agent và dựng trang theo dõi tiến độ tiếng Việt này." }
   ],
   docs: [

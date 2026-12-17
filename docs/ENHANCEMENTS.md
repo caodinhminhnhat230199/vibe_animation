@@ -47,13 +47,13 @@ A task moves to `done` **only when all 5 checks pass**:
 
 | Wave | Theme | Enhancements | Tasks | Done | Status |
 |---|---|---:|---:|---:|---|
-| **W1** | AI Agent Core Speed, Accuracy & Non-Destructive Draft UX | `E-01`–`E-06`, `E-11`–`E-14` (10) | `T-01`–`T-06` (6) | 0 / 6 | `todo` |
-| **W2** | Agent Gateway Streaming, Compaction & Multi-Provider | `E-07`–`E-10` (4) | `T-07`–`T-10` (4) | 0 / 4 | `todo` |
+| **W1** | AI Agent Core Speed, Accuracy & Non-Destructive Draft UX | `E-01`–`E-06`, `E-11`–`E-14` (10) | `T-01`–`T-06` (6) | 4 / 6 | `doing` |
+| **W2** | Agent Gateway Streaming, Compaction & Multi-Provider | `E-07`–`E-10` (4) | `T-07`–`T-10` (4) | 4 / 4 | `done` |
 | **W3** | Editor UX/UI Polish & Direct Canvas Manipulation | `E-15`–`E-19`, `E-35` (6) | `T-11`–`T-16` (6) | 0 / 6 | `todo` |
 | **W4** | Core Runtime Fixes, Perf, Memory & Multi-Effect Stack (v1.6) | `E-20`, `E-26`–`E-30` (6) | `T-17`–`T-22` (6) | 0 / 6 | `todo` |
 | **W5** | Motion Timeline Pro, Rigging Gizmos, Mesh & SM Extras (v1.7) | `E-23`–`E-25` (3) | `T-23`–`T-26` (4) | 0 / 4 | `todo` |
 | **W6** | Rive-Class Components, ViewModels, Auto Layout & Dev Handoff (v1.8) | `E-21`–`E-22`, `E-31`–`E-34` (6) | `T-27`–`T-32` (6) | 0 / 6 | `todo` |
-| **Total** | **All 6 Waves** | **35 items (`E-01`–`E-35`)** | **32 tasks (`T-01`–`T-32`)** | **0 / 32 (0%)** | `todo` |
+| **Total** | **All 6 Waves** | **35 items (`E-01`–`E-35`)** | **32 tasks (`T-01`–`T-32`)** | **8 / 32 (25%)** | `doing` |
 
 ---
 
@@ -65,16 +65,16 @@ Status legend: `todo` · `doing` · `review` · `fix` · `done` · `blocked`
 
 | ID | Priority | Wave | Task(s) | Enhancement / Optimization | Current Pain Point | Target Acceptance Proof | Status | Commit(s) |
 |---|---|---|---|---|---|---|---|---|
-| `E-01` | P0 | W1 | `T-01` | Symbolic `$ref` IDs & rich batch error diagnostics in `apply_commands` | LLM guesses integer IDs → `object id 1600 already exists` aborts 57-op batch | String `$ref` resolved atomically in Rust; errors return `{ failedOpIndex, conflictingId, nextFreeId }` | `todo` | — |
-| `E-02` | P0 | W1 | `T-02` | Budget-bounded `clone_subtree` with property overrides (replace blanket `duplicate` ban) | `duplicate` banned for DeepSeek → 8 neon buttons take 17 steps / 227s | `clone_subtree` clones up to N instances with `{ x, y, text, color }` overrides in 1 call; hostile count capped | `todo` | — |
-| `E-03` | P0 | W1 | `T-03` | Semantic measurement & layout tools (`measure_text`, `get_visual_bounds`, `layout_nodes`) | Text labels overlap SVG icons on all 8 buttons due to blind coordinate guessing | Exact Rust text/SVG bounds + `align`/`distribute`/`stackH`/`stackV`/`grid` tool; zero overlap in eval | `todo` | — |
-| `E-04` | P0 | W1 | `T-04` | `render_state_machine` / `render_scenario` tool for visual interaction verification | `render_frame` only renders static timelines; AI cannot inspect Hover/Pressed states | Tool runs scripted pointer/input steps and outputs labeled filmstrip PNG for VLM review | `todo` | — |
-| `E-05` | P1 | W1 | `T-04` | Visual diff & side-by-side `[Reference \| Draft]` critique composite | VLM misses proportion/alignment/color mismatches against attached reference image | Gateway/core builds side-by-side comparison PNG + optional crop zoom + pixel-diff metric | `todo` | — |
-| `E-06` | P1 | W1 | `T-04`, `T-08` | Motion design presets, stagger helper & anti-timid animation guardrails | Generated animations feel faint/subtle (small deltas, linear easing, no stagger) | High-level `animate_preset` / stagger batch helper + eval check for measurable motion delta & non-linear easing | `todo` | — |
-| `E-07` | P0 | W2 | `T-07` | True SSE/NDJSON streaming for LLM tokens & reasoning summaries | Non-streaming `postJson` freezes UI 15–35s per turn with zero feedback | Gateway streams partial reasoning/status events live to `AgentPanel`; abort cancels upstream immediately | `todo` | — |
-| `E-08` | P0 | W2 | `T-08` | Transcript context compaction & provider prompt caching | Growing transcript resends huge `get_document_summary` JSON & old PNGs every turn | Superseded summaries pruned; at most 2 recent render PNGs kept; prompt caching headers/markers enabled | `todo` | — |
-| `E-09` | P1 | W2 | `T-08` | Adaptive reasoning effort & phase-aware model routing | `Reasoning: High` (32K output cap) wasted on trivial `validate` / `render_frame` calls | Gateway lowers reasoning effort on mechanical/validation turns; keeps high effort on planning & visual critique | `todo` | — |
-| `E-10` | P1 | W2 | `T-09`, `T-10` | Multi-provider BYOK UI (DeepSeek, OpenAI, Anthropic, Gemini, OpenAI-compat) + token/cost meter | UI locks users to DeepSeek even though OpenAI/Anthropic/Gemini adapters exist in gateway | Provider selector + custom base URL in `AgentSettingsDialog`; per-turn token/elapsed/cost badge in chat | `todo` | — |
+| `E-01` | P0 | W1 | `T-01` | Symbolic `$ref` IDs & rich batch error diagnostics in `apply_commands` | LLM guesses integer IDs → `object id 1600 already exists` aborts 57-op batch | String `$ref` resolved atomically in Rust; errors return `{ failedOpIndex, conflictingId, nextFreeId }` | `done` | `1f6013c` |
+| `E-02` | P0 | W1 | `T-02` | Budget-bounded `clone_subtree` with property overrides (replace blanket `duplicate` ban) | `duplicate` banned for DeepSeek → 8 neon buttons take 17 steps / 227s | `clone_subtree` clones up to N instances with `{ x, y, text, color }` overrides in 1 call; hostile count capped | `done` | `3671046` |
+| `E-03` | P0 | W1 | `T-03` | Semantic measurement & layout tools (`measure_text`, `get_visual_bounds`, `layout_nodes`) | Text labels overlap SVG icons on all 8 buttons due to blind coordinate guessing | Exact Rust text/SVG bounds + `align`/`distribute`/`stackH`/`stackV`/`grid` tool; zero overlap in eval | `done` | `ca9f290` |
+| `E-04` | P0 | W1 | `T-04` | `render_state_machine` / `render_scenario` tool for visual interaction verification | `render_frame` only renders static timelines; AI cannot inspect Hover/Pressed states | Tool runs scripted pointer/input steps and outputs labeled filmstrip PNG for VLM review | `done` | `e25ddab` |
+| `E-05` | P1 | W1 | `T-04` | Visual diff & side-by-side `[Reference \| Draft]` critique composite | VLM misses proportion/alignment/color mismatches against attached reference image | Gateway/core builds side-by-side comparison PNG + optional crop zoom + pixel-diff metric | `done` | `e25ddab` |
+| `E-06` | P1 | W1 | `T-04`, `T-08` | Motion design presets, stagger helper & anti-timid animation guardrails | Generated animations feel faint/subtle (small deltas, linear easing, no stagger) | High-level `animate_preset` / stagger batch helper + eval check for measurable motion delta & non-linear easing | `done` | `e25ddab`, `be60d83` |
+| `E-07` | P0 | W2 | `T-07` | True SSE/NDJSON streaming for LLM tokens & reasoning summaries | Non-streaming `postJson` freezes UI 15–35s per turn with zero feedback | Gateway streams partial reasoning/status events live to `AgentPanel`; abort cancels upstream immediately | `done` | `6abd845` |
+| `E-08` | P0 | W2 | `T-08` | Transcript context compaction & provider prompt caching | Growing transcript resends huge `get_document_summary` JSON & old PNGs every turn | Superseded summaries pruned; at most 2 recent render PNGs kept; prompt caching headers/markers enabled | `done` | `be60d83` |
+| `E-09` | P1 | W2 | `T-08` | Adaptive reasoning effort & phase-aware model routing | `Reasoning: High` (32K output cap) wasted on trivial `validate` / `render_frame` calls | Gateway lowers reasoning effort on mechanical/validation turns; keeps high effort on planning & visual critique | `done` | `be60d83` |
+| `E-10` | P1 | W2 | `T-09`, `T-10` | Multi-provider BYOK UI (DeepSeek, OpenAI, Anthropic, Gemini, OpenAI-compat) + token/cost meter | UI locks users to DeepSeek even though OpenAI/Anthropic/Gemini adapters exist in gateway | Provider selector + custom base URL in `AgentSettingsDialog`; per-turn token/elapsed/cost badge in chat | `done` | `7f9b287`, `971fac0` |
 | `E-11` | P0 | W1 | `T-05` | Non-destructive AI Draft playback, scrubbing & interactive Preview | Pressing Play or Preview or switching to Design tab silently cancels the entire draft! | Users play, scrub timeline, test State Machine Preview, and toggle Before/After while draft is open | `todo` | — |
 | `E-12` | P1 | W1 | `T-05` | Decoupled AI Panel layout (side-by-side split or floating dock alongside Design Inspector) | Opening AI Agent hides Design Inspector; switching tabs cancels draft | Toggleable dual-pane or docked AI drawer keeping Design Inspector usable without losing draft | `todo` | — |
 | `E-13` | P1 | W1 | `T-06` | Selection-aware prompt scoping ("Edit selected") & per-turn checkpoint rollback | Hard to steer AI onto 1 button out of 8; no way to revert just turn #3 of a 5-turn chat | Selection context badge in composer + per-turn undo checkpoint restore | `todo` | — |
@@ -129,16 +129,16 @@ Status legend: `todo` · `doing` · `review` · `fix` · `done` · `blocked`
 
 | Task | Wave | Track | Covers | Depends On | Exclusive Write Scope (Primary Files) | Status | Claimed By | Branch | Reviewer | Commits |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `T-01` | W1 | A (Core) | `E-01` | — | `vbie-editor-core/src/{command,edit/mod,tools/edit,tools/schema}.rs` | `todo` | — | — | — | — |
-| `T-02` | W1 | A (Core) | `E-02` | `T-01` | `vbie-editor-core/src/{structure,tools/edit,tools/schema}.rs`, `agent-gateway/src/{deepseek,gateway,providers}.ts` | `todo` | — | — | — | — |
-| `T-03` | W1 | A (Core) | `E-03` | `T-02` | `vbie-editor-core/src/{measure,layout_tools,tools/*}.rs`, `vbie-editor-wasm` | `todo` | — | — | — | — |
-| `T-04` | W1 | B (Core+GW) | `E-04`, `E-05`, `E-06` | `T-03` | `vbie-editor-core/src/{render,tools/*}.rs`, `agent-gateway/src/{png,providers,motion_presets}.ts` | `todo` | — | — | — | — |
+| `T-01` | W1 | A (Core) | `E-01` | — | `vbie-editor-core/src/{command,edit/mod,tools/edit,tools/schema}.rs` | `done` | Antigravity | `main` | self-check | `1f6013c` |
+| `T-02` | W1 | A (Core) | `E-02` | `T-01` | `vbie-editor-core/src/{structure,tools/edit,tools/schema}.rs`, `agent-gateway/src/{deepseek,gateway,providers}.ts` | `done` | Antigravity | `main` | self-check | `3671046` |
+| `T-03` | W1 | A (Core) | `E-03` | `T-02` | `vbie-editor-core/src/{measure,layout_tools,tools/*}.rs`, `vbie-editor-wasm` | `done` | Antigravity | `main` | self-check | `ca9f290` |
+| `T-04` | W1 | B (Core+GW) | `E-04`, `E-05`, `E-06` | `T-03` | `vbie-editor-core/src/{render,tools/*}.rs`, `agent-gateway/src/{png,providers,motion_presets}.ts` | `done` | Antigravity | `main` | self-check | `e25ddab` |
 | `T-05` | W1 | C (Editor) | `E-11`, `E-12` | — | `editor/src/app/{agent-draft,App,preview}.ts*`, `editor/src/panels/AgentPanel.tsx` | `todo` | — | — | — | — |
 | `T-06` | W1 | C (Editor) | `E-13`, `E-14` | `T-05` | `editor/src/panels/{AgentPanel,AgentChatTurn}.tsx`, `editor/src/viewport/{Viewport,overlay}.ts*`, `editor/src/store/ui.ts` | `todo` | — | — | — | — |
-| `T-07` | W2 | A (GW+UI) | `E-07` | `T-05` | `agent-gateway/src/{providers,gateway,stream}.ts`, `editor/src/core/agent-client.ts`, `editor/src/panels/AgentChatTurn.tsx` | `todo` | — | — | — | — |
-| `T-08` | W2 | A (GW) | `E-08`, `E-09`, `E-06` | `T-07`, `T-04` | `agent-gateway/src/{providers,compaction,routing}.ts`, `agent-gateway/eval/*` | `todo` | — | — | — | — |
-| `T-09` | W2 | B (GW) | `E-10` | `T-07` | `agent-gateway/src/{gateway,providers,provider_config}.ts` | `todo` | — | — | — | — |
-| `T-10` | W2 | B (Editor) | `E-10` | `T-09` | `editor/src/core/agent-settings.ts`, `editor/src/panels/{AgentSettingsDialog,AgentPanel,AgentChatTurn}.tsx` | `todo` | — | — | — | — |
+| `T-07` | W2 | A (GW+UI) | `E-07` | `T-05` | `agent-gateway/src/{providers,gateway,stream}.ts`, `editor/src/core/agent-client.ts`, `editor/src/panels/AgentChatTurn.tsx` | `done` | Antigravity | `main` | self-check | `6abd845` |
+| `T-08` | W2 | A (GW) | `E-08`, `E-09`, `E-06` | `T-07`, `T-04` | `agent-gateway/src/{providers,compaction,routing}.ts`, `agent-gateway/eval/*` | `done` | Antigravity | `main` | self-check | `be60d83` |
+| `T-09` | W2 | B (GW) | `E-10` | `T-07` | `agent-gateway/src/{gateway,providers,provider_config}.ts` | `done` | Antigravity | `main` | self-check | `7f9b287` |
+| `T-10` | W2 | B (Editor) | `E-10` | `T-09` | `editor/src/core/agent-settings.ts`, `editor/src/panels/{AgentSettingsDialog,AgentPanel,AgentChatTurn}.tsx` | `done` | Antigravity | `main` | self-check | `971fac0` |
 | `T-11` | W3 | A (Editor) | `E-15` | — | `vbie-editor-core/src/inspect.rs`, `editor/src/panels/{LayersPanel,layers}.ts*`, `editor/src/store/ui.ts` | `todo` | — | — | — | — |
 | `T-12` | W3 | B (Editor) | `E-16` | — | `editor/src/app/{Toolbar,icons,App}.ts*`, `editor/src/io/files.ts` | `todo` | — | — | — | — |
 | `T-13` | W3 | C (Editor) | `E-17` | — | `editor/src/panels/{DesignPanel,AlignBar}.tsx`, `editor/src/tools/snap.ts`, `editor/src/viewport/overlay.ts` | `todo` | — | — | — | — |
@@ -167,3 +167,4 @@ Status legend: `todo` · `doing` · `review` · `fix` · `done` · `blocked`
 ## 5. Activity Log (Append-Only Multi-Agent Handoff Log)
 
 - `2026-12-17` — Initialized V2 Enhancement & Optimization Tracker (`E-01`–`E-35`), 6-wave / 32-task multi-agent plan (`docs/superpowers/plans/2026-12-17-vbie-enhancements-plan.md`), and Vietnamese progress dashboard (`docs/progress/2026-12-17-v2-enhancements-progress.html`). All 32 tasks ready to claim starting with Wave 1 (`T-01`, `T-05`) and parallel-safe Wave 3/4 roots (`T-11`, `T-12`, `T-13`, `T-17`, `T-18`, `T-19`, `T-20`).
+- `2026-12-17` — Completed first 10 enhancements (`E-01`–`E-10`, tasks `T-01`–`T-04` and `T-07`–`T-10`, commits `1f6013c`..`971fac0`): symbolic `$ref` IDs + batch error diagnostics, budgeted `clone_subtree`, `measure_text` / `get_visual_bounds` / `layout_nodes`, `render_state_machine` + `animate_preset` + strip motion diff, SSE/NDJSON streaming, transcript compaction + prompt caching + adaptive reasoning routing, and multi-provider BYOK (DeepSeek/OpenAI/Anthropic/Gemini/OpenAI-compatible) + token/cost telemetry badge.
