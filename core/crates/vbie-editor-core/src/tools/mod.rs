@@ -3,9 +3,11 @@
 mod clone;
 mod edit;
 mod layout;
+mod motion;
 mod reference;
 mod refs;
 mod schema;
+mod sm_render;
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -224,6 +226,8 @@ pub fn call_tool(
         "measure_text" => layout::measure_text(editor, value),
         "get_visual_bounds" => layout::get_visual_bounds(editor, value),
         "layout_nodes" => layout::layout_nodes(editor, value),
+        "render_state_machine" => sm_render::call(editor, value),
+        "animate_preset" => motion::call(editor, value),
         "apply_commands"
         | "create_shape"
         | "set_property"

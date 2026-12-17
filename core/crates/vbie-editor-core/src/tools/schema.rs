@@ -246,5 +246,47 @@ pub fn tool_definitions() -> Json {
             }),
             &["ids", "mode"],
         ),
+        def(
+            "render_state_machine",
+            "Replay 1..=16 interactive state machine steps (advance, pointer down/up/move/leave, setBool, setNumber, fireTrigger) on a fresh runtime instance and return a side-by-side PNG filmstrip to visually verify hover/press/active transitions.",
+            json!({
+                "machine": {"type": "string"},
+                "width": {"type": "integer", "minimum": 1, "maximum": 8192},
+                "height": {"type": "integer", "minimum": 1, "maximum": 8192},
+                "steps": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 16,
+                    "items": {
+                        "type": "object",
+                        "required": ["kind"],
+                        "properties": {
+                            "kind": {"enum": ["advance", "pointer", "setBool", "setNumber", "fireTrigger"]},
+                            "dt": {"type": "number", "minimum": 0, "maximum": 60},
+                            "event": {"enum": ["down", "up", "move", "leave", "enter", "exit"]},
+                            "x": {"type": "number"},
+                            "y": {"type": "number"},
+                            "name": {"type": "string"},
+                            "value": {}
+                        }
+                    }
+                }
+            }),
+            &["steps", "width", "height"],
+        ),
+        def(
+            "animate_preset",
+            "Apply an expressive, eased (cubic/spring) motion preset (fadeIn, popIn, slideUp, pulseGlow, hoverLift, pressSquish, borderSweep) to 1..=32 target nodes with optional stagger delay in one atomic undo step.",
+            json!({
+                "animationId": id,
+                "targets": {"type": "array", "items": id, "minItems": 1, "maxItems": 32},
+                "preset": {"enum": ["fadeIn", "popIn", "slideUp", "pulseGlow", "hoverLift", "pressSquish", "borderSweep"]},
+                "startTime": {"type": "number", "minimum": 0},
+                "duration": {"type": "number", "minimum": 0.01, "maximum": 60},
+                "stagger": {"type": "number", "minimum": 0, "maximum": 5},
+                "intensity": {"type": "number", "minimum": 0.1, "maximum": 3.0}
+            }),
+            &["animationId", "targets", "preset", "duration"],
+        ),
     ])
 }

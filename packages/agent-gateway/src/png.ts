@@ -161,3 +161,61 @@ export function validAnimatedStrip(base64: unknown): boolean {
   }
   return false;
 }
+
+/** Measure average channel delta between consecutive frames in a 1px-separated filmstrip PNG. */
+export function stripMotionDelta(base64: unknown, frameCount: number): { maxMeanDiff: number; staticFrames: boolean } | null {
+  if (!Number.isInteger(frameCount) || frameCount < 2 || frameCount > 16) return null;
+  const image = decodePng(base64);
+  if (!image) return null;
+  const frameWidth = Math.floor((image.width - (frameCount - 1)) / frameCount);
+  if (frameWidth < 1 || frameWidth * frameCount + (frameCount - 1) !== image.width) return null;
+  const { pixels, width, height } = image;
+  const pixelCount = frameWidth * height;
+  let maxMeanDiff = 0;
+  for (let i = 0; i < frameCount - 1; i++) {
+    let sum = 0;
+    const xA = i * (frameWidth + 1);
+    const xB = (i + 1) * (frameWidth + 1);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < frameWidth; x++) {
+        const a = (y * width + xA + x) * 4;
+        const b = (y * width + xB + x) * 4;
+        sum += Math.abs((pixels[a] ?? 0) - (pixels[b] ?? 0))
+          + Math.abs((pixels[a + 1] ?? 0) - (pixels[b + 1] ?? 0))
+          + Math.abs((pixels[a + 2] ?? 0) - (pixels[b + 2] ?? 0))
+          + Math.abs((pixels[a + 3] ?? 0) - (pixels[b + 3] ?? 0));
+      }
+    }
+    const mean = sum / (pixelCount * 4);
+    if (mean > maxMeanDiff) maxMeanDiff = mean;
+  }
+  return { maxMeanDiff: Math.round(maxMeanDiff * 100) / 100, staticFrames: maxMeanDiff < 1.0 };
+}
+
+/** Stitch two decoded RGBA PNGs side by side with a 2px divider for visual A/B diffing. */
+export function composeSideBySidePng(leftBase64: string, rightBase64: string): string | null {
+  const left = decodePng(leftBase64);
+  const right = decodePng(rightBase64);
+  if (!left || !right) return null;
+  const height = Math.max(left.height, right.height);
+  const gap = 2;
+  const width = left.width + gap + right.width;
+  if (width * height > MAX_PIXELS) return null;
+  const out = Buffer.alloc(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    if (y < left.height) {
+      left.pixels.copy(out, y * width * 4, y * left.width * 4, (y + 1) * left.width * 4);
+    }
+    for (let g = 0; g < gap; g++) {
+      const idx = (y * width + left.width + g) * 4;
+      out[idx] = 48; out[idx + 1] = 48; out[idx + 2] = 56; out[idx + 3] = 255;
+    }
+    if (y < right.height) {
+      right.pixels.copy(
+        out, (y * width + left.width + gap) * 4,
+        y * right.width * 4, (y + 1) * right.width * 4,
+      );
+    }
+  }
+  return encodeScaledPng({ width, height, pixels: out }, 640, 131_072);
+}

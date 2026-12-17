@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CORE_TOOL_DEFINITIONS } from '../src/core-tools.generated.js';
+import { composeSideBySidePng, stripMotionDelta, validPng } from '../src/png.js';
 import { ProviderPlanner, type ToolDefinition } from '../src/providers.js';
 
 const tools: ToolDefinition[] = [{ name: 'create_shape', description: 'Create shape', inputSchema: {
@@ -480,4 +481,13 @@ it('prepends multi-turn conversation history and nudges DeepSeek to visually ins
     ],
     signal,
   )).toBeNull();
+});
+
+it('measures strip motion delta and composes side-by-side comparison PNGs', () => {
+  const stitched = composeSideBySidePng(png, png);
+  expect(stitched).not.toBeNull();
+  expect(validPng(stitched)).toBe(true);
+  // A 3x1 strip is two 1x1 frames separated by a 1px divider; png is 2x1 so frameCount=2 returns null cleanly.
+  expect(stripMotionDelta(png, 2)).toBeNull();
+  expect(stripMotionDelta(stitched, 1)).toBeNull();
 });

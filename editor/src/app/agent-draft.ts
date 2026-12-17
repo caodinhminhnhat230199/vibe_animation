@@ -35,6 +35,7 @@ const EDITS: Record<string, string> = {
   import_svg: 'Import SVG',
   clone_subtree: 'Clone subtree',
   layout_nodes: 'Layout nodes',
+  animate_preset: 'Animate preset',
   trace_reference: 'Trace reference',
   import_reference_parts: 'Import reference parts',
 };
@@ -69,6 +70,8 @@ function stepLabel(name: string, args: Record<string, unknown>): string {
   if (name === 'render_strip' && args.count) return `render_strip (${String(args.count)} frames)`;
   if (name === 'clone_subtree' && args.count) return `clone_subtree (×${String(args.count)})`;
   if (name === 'layout_nodes' && typeof args.mode === 'string') return `layout_nodes (${args.mode})`;
+  if (name === 'render_state_machine' && Array.isArray(args.steps)) return `render_state_machine (${args.steps.length} steps)`;
+  if (name === 'animate_preset' && typeof args.preset === 'string') return `animate_preset (${args.preset})`;
   return name;
 }
 

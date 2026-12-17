@@ -1,6 +1,6 @@
 import { referenceInput, type ChatHistoryItem, type DeepSeekReasoningEffort, type ReferenceFrame } from './deepseek.js';
 import type { Exchange, Planner, ToolCall } from './planner.js';
-import { previewPng } from './png.js';
+import { previewPng, stripMotionDelta } from './png.js';
 
 export type ProviderName = 'openai' | 'anthropic' | 'gemini';
 type AdapterName = ProviderName | 'deepseek';
@@ -15,7 +15,7 @@ interface ProviderOptions {
   renderReview?: boolean;
   history?: ChatHistoryItem[];
 }
-interface PendingCall { id: string; name: string }
+interface PendingCall { id: string; name: string; args?: Record<string, unknown> }
 interface Proposal { id: string; proposal: ToolCall }
 
 const MAX_PROVIDER_RESPONSE = 2 * 1024 * 1024;
@@ -27,7 +27,7 @@ const MAX_DRAFT_REVIEWS = 4;
 const EDIT_TOOL_NAMES = new Set([
   'create_shape', 'set_property', 'add_keyframes', 'set_interpolation',
   'create_state_machine', 'add_transition', 'apply_commands', 'import_svg',
-  'clone_subtree', 'layout_nodes', 'trace_reference', 'import_reference_parts',
+  'clone_subtree', 'layout_nodes', 'animate_preset', 'trace_reference', 'import_reference_parts',
 ]);
 
 function deepseekMaxOutputTokens(effort?: DeepSeekReasoningEffort, retry = 0): number {
@@ -62,7 +62,8 @@ const DEEPSEEK_INSTRUCTIONS =
   ' Ease moves with cubic interpolation, use spring for settling, and delay secondary motion along a chain for follow-through.' +
   ' Match the starting and ending poses of loops and use an intermediate pose to show the motion clearly.' +
   ' If a tool returns error, the call was rejected. Inspect the affected objects, correct the arguments, and retry before finishing.' +
-  ' Mandatory workflow before stopping: review with render_frame (320x320) and render_strip (180x180), compare against the prompt and references, fix flaws, run perf_report if available, and run validate as final check.';
+  ' Use animate_preset (fadeIn/popIn/slideUp/pulseGlow/hoverLift/pressSquish/borderSweep) with stagger for expressive cubic/spring motion instead of timid tiny linear deltas. When a StateMachine exists, verify Hover/Pressed transitions with render_state_machine before stopping.' +
+  ' Mandatory workflow before stopping: review with render_frame (320x320) and render_strip (180x180) or render_state_machine, compare against the prompt and references, fix flaws, run perf_report if available, and run validate as final check.';
 
 function object(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -180,7 +181,7 @@ export class ProviderPlanner implements Planner {
       if (this.provider === 'deepseek' && object(exchange.result) && exchange.result.kind === 'json'
         && object(exchange.result.value) && 'error' in exchange.result.value) {
         for (const { id, proposal } of this.queued) {
-          this.appendResult({ id, name: proposal.name }, { kind: 'json',
+          this.appendResult({ id, name: proposal.name, args: proposal.args }, { kind: 'json',
             value: { error: { code: 'skipped', message: 'Replan after the previous rejected tool call.' } } });
         }
         this.queued = [];
@@ -210,7 +211,7 @@ export class ProviderPlanner implements Planner {
       break;
     }
     if (!call) return null;
-    this.pending = { id: call.id, name: call.proposal.name };
+    this.pending = { id: call.id, name: call.proposal.name, args: call.proposal.args };
     return call.proposal;
   }
 
@@ -234,14 +235,29 @@ export class ProviderPlanner implements Planner {
       if (EDIT_TOOL_NAMES.has(pending.name)) {
         this.hasEdited = true;
         this.validatedSinceEdit = false;
-      } else if (pending.name === 'render_frame' || pending.name === 'render_strip') {
+      } else if (pending.name === 'render_frame' || pending.name === 'render_strip' || pending.name === 'render_state_machine') {
         this.reviewedAny = true;
       } else if (pending.name === 'validate') {
         this.validatedSinceEdit = true;
       }
     }
     const image = this.draftImage(pending.name, result);
-    const text = image ? `Current draft preview from ${pending.name}` : resultText(result);
+    let motionNote = '';
+    if ((pending.name === 'render_strip' || pending.name === 'render_state_machine')
+      && object(result) && result.kind === 'png' && typeof result.base64 === 'string') {
+      const count = pending.name === 'render_strip'
+        ? Number(pending.args?.count)
+        : (Array.isArray(pending.args?.steps) ? pending.args.steps.length : 0);
+      const metric = stripMotionDelta(result.base64, count);
+      if (metric) {
+        motionNote = metric.staticFrames
+          ? ` WARNING: Frames show almost no visible motion (maxMeanDiff=${metric.maxMeanDiff}). Amplify keyframe deltas, easing contrast, or verify state machine transitions.`
+          : ` Measured visible motion delta across frames: maxMeanDiff=${metric.maxMeanDiff}.`;
+      }
+    }
+    const text = image
+      ? `Current draft preview from ${pending.name}${motionNote}`
+      : `${resultText(result)}${motionNote}`;
     if (this.provider === 'openai' || this.provider === 'deepseek') {
       const output = image ? [
         { type: 'input_text', text },
@@ -269,13 +285,14 @@ export class ProviderPlanner implements Planner {
   }
 
   private reviewInstructions(): string {
-    return this.reviewsRenders() && this.tools.some(({ name }) => name === 'render_frame' || name === 'render_strip')
+    return this.reviewsRenders()
+      && this.tools.some(({ name }) => name === 'render_frame' || name === 'render_strip' || name === 'render_state_machine')
       ? DRAFT_REVIEW_INSTRUCTIONS : '';
   }
 
   private draftImage(name: string, result: unknown): string | null {
     if (!this.reviewsRenders() || this.draftReviews >= MAX_DRAFT_REVIEWS
-      || (name !== 'render_frame' && name !== 'render_strip') || !object(result)
+      || (name !== 'render_frame' && name !== 'render_strip' && name !== 'render_state_machine') || !object(result)
       || result.kind !== 'png' || typeof result.base64 !== 'string') return null;
     const image = previewPng(result.base64);
     if (!image) return null;

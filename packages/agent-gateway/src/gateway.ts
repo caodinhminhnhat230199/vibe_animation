@@ -109,9 +109,13 @@ function resultEvent(value: unknown): unknown {
 }
 
 export function imageAllowed(name: string, args: Record<string, unknown>): boolean {
-  if (name !== 'render_frame' && name !== 'render_strip') return true;
+  if (name !== 'render_frame' && name !== 'render_strip' && name !== 'render_state_machine') return true;
   const { width, height } = args;
-  const count = name === 'render_strip' ? args.count : 1;
+  const count = name === 'render_strip'
+    ? args.count
+    : name === 'render_state_machine'
+      ? (Array.isArray(args.steps) ? args.steps.length : 0)
+      : 1;
   if (!Number.isInteger(width) || !Number.isInteger(height) || !Number.isInteger(count)
     || (width as number) < 1 || (height as number) < 1 || (count as number) < 1
     || (count as number) > 16) return false;

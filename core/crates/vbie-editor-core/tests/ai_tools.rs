@@ -55,7 +55,9 @@ fn read_and_check_tools_share_core_queries() {
             "clone_subtree",
             "measure_text",
             "get_visual_bounds",
-            "layout_nodes"
+            "layout_nodes",
+            "render_state_machine",
+            "animate_preset"
         ]
     );
     assert!(
@@ -996,4 +998,116 @@ fn measure_text_visual_bounds_and_layout_nodes_prevent_overlap() {
     );
     assert!((centered["bounds"][0]["centerX"].as_f64().unwrap() - 200.0).abs() < 0.2);
     assert!((centered["bounds"][0]["centerY"].as_f64().unwrap() - 200.0).abs() < 0.2);
+}
+
+#[test]
+fn render_state_machine_and_animate_preset_verify_interactive_and_staggered_motion() {
+    let mut btn = open("button");
+    let strip = call_tool(
+        &mut btn,
+        "render_state_machine",
+        &json!({
+            "machine": "Button",
+            "width": 64,
+            "height": 48,
+            "steps": [
+                { "kind": "advance", "dt": 0.05 },
+                { "kind": "pointer", "event": "move", "x": 100, "y": 50, "dt": 0.1 },
+                { "kind": "pointer", "event": "down", "x": 100, "y": 50, "dt": 0.1 }
+            ]
+        }),
+        &[],
+    )
+    .unwrap();
+    let ToolResult::Png(png) = strip else {
+        panic!("expected PNG from render_state_machine");
+    };
+    let pix = Pixmap::decode_png(&png).unwrap();
+    assert_eq!((pix.width(), pix.height()), (64 * 3 + 2, 48));
+    // First frame (Idle) and third frame (Pressed) must differ visibly.
+    let stride = pix.width() as usize * 4;
+    let mut diff_bytes = 0usize;
+    for y in 0..48usize {
+        let a = &pix.data()[y * stride..y * stride + 64 * 4];
+        let c = &pix.data()[y * stride + (64 * 2 + 2) * 4..y * stride + (64 * 3 + 2) * 4];
+        for (pa, pc) in a.iter().zip(c.iter()) {
+            if pa.abs_diff(*pc) > 4 {
+                diff_bytes += 1;
+            }
+        }
+    }
+    assert!(
+        diff_bytes > 50,
+        "expected visible Idle vs Pressed diff, got {diff_bytes}"
+    );
+
+    // Hostile step count (>16) rejected.
+    assert_eq!(
+        call_tool(
+            &mut btn,
+            "render_state_machine",
+            &json!({
+                "width": 32,
+                "height": 32,
+                "steps": vec![json!({"kind":"advance","dt":0.05}); 17]
+            }),
+            &[],
+        )
+        .unwrap_err()
+        .code(),
+        "render"
+    );
+
+    // animate_preset creates staggered cubic/spring keyframes in 1 undo step.
+    let mut editor = Editor::new();
+    let s1 = data(
+        &mut editor,
+        "create_shape",
+        json!({"parentId":1,"kind":"rect","rect":[40,40,60,30]}),
+        &[],
+    )["created"][0]
+        .as_u64()
+        .unwrap();
+    let s2 = data(
+        &mut editor,
+        "create_shape",
+        json!({"parentId":1,"kind":"rect","rect":[120,40,60,30]}),
+        &[],
+    )["created"][0]
+        .as_u64()
+        .unwrap();
+    let anim = data(
+        &mut editor,
+        "apply_commands",
+        json!({"commands":[{"op":"addAnimation","name":"Intro","duration":1.2}]}),
+        &[],
+    )["created"][0]
+        .as_u64()
+        .unwrap();
+    let before = editor.save_json();
+
+    let applied = data(
+        &mut editor,
+        "animate_preset",
+        json!({
+            "animationId": anim,
+            "targets": [s1, s2],
+            "preset": "popIn",
+            "startTime": 0.0,
+            "duration": 0.5,
+            "stagger": 0.15,
+            "intensity": 1.2
+        }),
+        &[],
+    );
+    assert!(applied["createdKeyframes"].as_u64().unwrap() >= 10);
+    assert_eq!(data(&mut editor, "validate", json!({}), &[])["valid"], true);
+    let anim_info = data(&mut editor, "get_animation", json!({"id": anim}), &[]);
+    let props = anim_info["properties"].as_array().unwrap();
+    assert!(
+        props.len() >= 4,
+        "expected scaleX/scaleY/opacity properties on both targets: {anim_info}"
+    );
+    assert!(editor.undo().unwrap());
+    assert_eq!(editor.save_json(), before);
 }

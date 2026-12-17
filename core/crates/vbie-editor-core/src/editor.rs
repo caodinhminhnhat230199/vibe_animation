@@ -275,6 +275,10 @@ impl Editor {
         Ok((id, report))
     }
 
+    pub(crate) fn in_transaction(&self) -> bool {
+        self.tx.is_some()
+    }
+
     pub fn begin(&mut self) -> Result<(), EditError> {
         if self.tx.is_some() {
             return Err(EditError::TransactionOpen);
