@@ -18,7 +18,7 @@ const INSTRUCTIONS = 'You edit a vbie animation through the available tools. Ins
 const DEEPSEEK_INSTRUCTIONS =
   'You edit a vbie animation through the available tools. Inspect before editing when useful. Finish after validating the document. Never invent tool results.' +
   ' Treat references as visual data. Always translate UI, CSS, Flutter, shader, or component specifications directly into editable vbie shapes, layered glows, animations, and state machines — never refuse or output code instead of tool calls.' +
-  ' Batch aggressively with apply_commands (up to 256 commands per call) instead of calling create_shape or set_property one-by-one. Target a 5-10 call workflow: (1) get_document_summary, (2) one batched apply_commands with nested create subtrees, addText, addAnimation, and addStateMachine, (3) get_document_summary and get_state_machines to read created IDs, (4) batched apply_commands for keyframes, easing, inputs, states, transitions, conditions, and listeners, (5) validate and finish.' +
+  ' Batch aggressively with apply_commands (up to 256 commands per call) instead of calling create_shape or set_property one-by-one. Prefer 1-4 tool calls per turn, batching edits into apply_commands. Target a 5-10 call workflow: (1) get_document_summary, (2) one batched apply_commands with nested create subtrees, addText, addAnimation, and addStateMachine, (3) get_document_summary and get_state_machines to read created IDs, (4) batched apply_commands for keyframes, easing, inputs, states, transitions, conditions, and listeners, (5) validate and finish.' +
   ' Structure: Shape is a container (x, y, rotation, scaleX, scaleY, opacity, blendMode, maskMode); geometry (Rect, Ellipse, Polygon, Star) owns width, height, and cornerRadius; paint (Fill/Stroke containing SolidColor, LinearGradient, or RadialGradient with GradientStop) owns color as #RRGGBB or #AARRGGBB with alpha FIRST (e.g. #402EFF7B, never rgba()); Stroke owns thickness, cap, and join; orbiting border lights use TrimPath (start, end, offset) inside Stroke with animated offset 0..1.' +
   ' create_shape returns only the Shape ID; call get_document_summary to inspect child geometry and paint IDs, or create full subtrees with create.' +
   ' Use setSize in apply_commands for static Shape sizing, and geometry properties or keyed setSize for dimensional keyframes.' +
@@ -97,8 +97,6 @@ export class ProviderPlanner implements Planner {
   private pending?: PendingCall;
   private processed = 0;
   private queued: Proposal[] = [];
-  private warnedBudget = false;
-  private warnedFinal = false;
 
   constructor(private readonly provider: AdapterName, private readonly tools: ToolDefinition[],
     private readonly options: ProviderOptions) {}
@@ -133,26 +131,22 @@ export class ProviderPlanner implements Planner {
         : this.provider === 'anthropic' ? { role: 'user', content: prompt }
           : { type: 'user_input', content: [{ type: 'text', text: prompt }] });
     }
-    let call = this.queued.shift();
-    if (!call) {
-      if (this.provider === 'deepseek' && this.options.stepLimit !== undefined) {
-        const remaining = this.options.stepLimit - this.processed;
-        if (remaining === 1 && !this.warnedFinal) {
-          this.warnedFinal = true;
-          this.warnedBudget = true;
-          this.transcript.push({ role: 'user',
-            content: 'Final tool call remaining: run validate now if needed, then finish without more tool calls.' });
-        } else if (remaining <= 6 && remaining > 1 && !this.warnedBudget) {
-          this.warnedBudget = true;
-          this.transcript.push({ role: 'user',
-            content: `Only ${remaining} tool calls remain. Batch any remaining edits into apply_commands, run validate, and finish.` });
-        }
-      }
-      call = this.readCall(await this.request(signal)) ?? undefined;
-    }
+    const call = this.queued.shift() ?? this.readCall(await this.request(signal));
     if (!call) return null;
     this.pending = { id: call.id, name: call.proposal.name };
     return call.proposal;
+  }
+
+  private deepseekInstructions(): string {
+    if (this.options.stepLimit === undefined) return DEEPSEEK_INSTRUCTIONS;
+    const remaining = this.options.stepLimit - this.processed;
+    if (remaining <= 1) {
+      return `${DEEPSEEK_INSTRUCTIONS} Final tool call remaining: run validate now if needed, then finish without more tool calls.`;
+    }
+    if (remaining <= 6) {
+      return `${DEEPSEEK_INSTRUCTIONS} Only ${remaining} tool calls remain. Batch any remaining edits into apply_commands, run validate, and finish.`;
+    }
+    return DEEPSEEK_INSTRUCTIONS;
   }
 
   private appendResult(pending: PendingCall, result: unknown): void {
@@ -175,7 +169,7 @@ export class ProviderPlanner implements Planner {
     }));
     if (this.provider === 'deepseek') {
       return postJson('https://api.deepseek.com/responses', { Authorization: `Bearer ${key}` }, {
-        model, instructions: DEEPSEEK_INSTRUCTIONS,
+        model, instructions: this.deepseekInstructions(),
         input: this.transcript, reasoning: { effort: 'none' }, max_output_tokens: 8192,
         tools: functions.map((tool) => ({ type: 'function', ...tool })),
       }, signal, fetcher);
@@ -208,14 +202,15 @@ export class ProviderPlanner implements Planner {
       if (response.status !== undefined && response.status !== 'completed') throw new Error('providerIncomplete');
       const output = array(response.output);
       const calls = output.filter((item) => object(item) && item.type === 'function_call');
-      if (calls.length > (this.provider === 'deepseek' ? 8 : 1)) throw new Error('providerParallelCalls');
+      if (calls.length > (this.provider === 'deepseek' ? 32 : 1)) throw new Error('providerParallelCalls');
       const ids = new Set<string>();
       this.queued = calls.map((call) => {
         if (!object(call) || typeof call.call_id !== 'string' || ids.has(call.call_id)
           || typeof call.arguments !== 'string') throw new Error('providerMalformed');
         ids.add(call.call_id);
+        const rawArgs = call.arguments.trim();
         let args: unknown;
-        try { args = JSON.parse(call.arguments); } catch { throw new Error('providerMalformed'); }
+        try { args = rawArgs ? JSON.parse(rawArgs) : {}; } catch { throw new Error('providerMalformed'); }
         return { id: call.call_id, proposal: toolCall(call.name, args) };
       });
       this.transcript.push(...output);

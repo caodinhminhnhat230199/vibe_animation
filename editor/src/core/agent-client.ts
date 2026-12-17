@@ -87,10 +87,20 @@ const ERROR_TEXT: Record<string, string> = {
   unsupportedPrompt: 'Try a supported request, such as “Animate a bouncing ball”.',
   mockSelectOneLayer: 'Select one layer before asking to rename it.',
   mockImageInvalid: 'The draft did not produce the expected visual change.',
+  providerHttp400: 'DeepSeek rejected the request (HTTP 400).',
   providerHttp401: 'DeepSeek rejected the API key. Check the key in AI Agent.',
   providerHttp402: 'DeepSeek reports insufficient account balance.',
   providerHttp429: 'DeepSeek is rate-limiting requests. Try again shortly.',
+  providerHttp500: 'DeepSeek returned a server error. Try again shortly.',
+  providerHttp502: 'DeepSeek returned a server error. Try again shortly.',
+  providerHttp503: 'DeepSeek returned a server error. Try again shortly.',
+  providerHttp504: 'DeepSeek returned a server error. Try again shortly.',
+  providerParallelCalls: 'DeepSeek proposed too many parallel tool calls in one turn. Try again.',
+  providerMalformed: 'DeepSeek returned a malformed tool call. Try again.',
+  providerResponseTooLarge: 'DeepSeek returned a response larger than the 2 MiB limit.',
   toolDenied: 'The agent proposed a disallowed edit.',
+  imageBudget: 'The agent requested a preview image larger than the allowed pixel budget.',
+  resultTimeout: 'The editor took too long to return a tool result.',
   providerTimeout: 'Could not reach DeepSeek. Try again shortly.',
   providerUnavailable: 'Could not reach DeepSeek. Try again shortly.',
   providerIncomplete: 'DeepSeek stopped before finishing the response. Try again.',
@@ -139,7 +149,8 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
     if (event.runId !== runId) invalid();
     if (event.type === 'error') {
       const code = typeof event.code === 'string' ? event.code : '';
-      throw new Error(Object.hasOwn(ERROR_TEXT, code) ? ERROR_TEXT[code] : 'The AI gateway could not complete the draft.');
+      const detail = code && /^[A-Za-z0-9_-]{1,64}$/.test(code) ? ` (${code})` : '';
+      throw new Error(Object.hasOwn(ERROR_TEXT, code) ? ERROR_TEXT[code] : `The AI gateway could not complete the draft${detail}.`);
     }
     if (event.type === 'done') {
       if (pending !== null || seen.size === 0 || event.steps !== seen.size) invalid();

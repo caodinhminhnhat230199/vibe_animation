@@ -178,7 +178,7 @@ it('keeps 16 KB tool summaries intact for DeepSeek while bounding results above 
   expect(JSON.parse(secondOutput!)).toMatchObject({ truncated: true });
 });
 
-it('reminds DeepSeek to wrap up when remaining step budget is low and on the final step', async () => {
+it('reminds DeepSeek to wrap up via instructions without mutating input when remaining step budget is low and on the final step', async () => {
   const { fetcher, requests } = responder([
     { output: [{ type: 'function_call', call_id: 's1', name: 'create_shape', arguments: '{"kind":"rect"}' }] },
     { output: [{ type: 'function_call', call_id: 's2', name: 'create_shape', arguments: '{"kind":"rect"}' }] },
@@ -189,15 +189,35 @@ it('reminds DeepSeek to wrap up when remaining step budget is low and on the fin
   });
   const signal = new AbortController().signal;
   const first = await planner.next('Build neon button', [], signal);
-  expect(requests[0]?.body.input).toEqual(expect.arrayContaining([
-    expect.objectContaining({ role: 'user', content: expect.stringContaining('Only 3 tool calls remain') }),
-  ]));
+  expect(requests[0]?.body.instructions).toContain('Only 3 tool calls remain');
+  expect(requests[0]?.body.input).toHaveLength(1);
   const second = await planner.next('Build neon button', [{ ...first!, result }], signal);
-  expect(requests[1]?.body.input).not.toEqual(expect.arrayContaining([
-    expect.objectContaining({ role: 'user', content: expect.stringContaining('Only 2 tool calls remain') }),
-  ]));
+  expect(requests[1]?.body.instructions).toContain('Only 2 tool calls remain');
+  expect(requests[1]?.body.input).toHaveLength(3);
   expect(await planner.next('Build neon button', [{ ...first!, result }, { ...second!, result }], signal)).toBeNull();
-  expect(requests[2]?.body.input).toEqual(expect.arrayContaining([
-    expect.objectContaining({ role: 'user', content: expect.stringContaining('Final tool call remaining') }),
-  ]));
+  expect(requests[2]?.body.instructions).toContain('Final tool call remaining');
+  expect(requests[2]?.body.input).toHaveLength(5);
+});
+
+it('accepts up to 32 serialized DeepSeek parallel calls and empty arguments while capping OpenAI at 1', async () => {
+  const tenCalls = Array.from({ length: 10 }, (_, index) => ({
+    type: 'function_call', call_id: `call_${index}`, name: 'create_shape', arguments: index === 0 ? '' : '{"kind":"rect"}',
+  }));
+  const { fetcher } = responder([{ output: tenCalls }, { output: [] }]);
+  const planner = new ProviderPlanner('deepseek', tools, { key: 'test-key', model: 'deepseek-flash', fetcher });
+  const signal = new AbortController().signal;
+  const history: Array<{ name: string; args: Record<string, unknown>; result: unknown }> = [];
+  for (let index = 0; index < 10; index++) {
+    const next = await planner.next('Draw many shapes', history, signal);
+    expect(next).toEqual({ name: 'create_shape', args: index === 0 ? {} : { kind: 'rect' } });
+    history.push({ ...next!, result });
+  }
+  expect(await planner.next('Draw many shapes', history, signal)).toBeNull();
+
+  const tooMany = Array.from({ length: 33 }, (_, index) => ({
+    type: 'function_call', call_id: `over_${index}`, name: 'create_shape', arguments: '{}',
+  }));
+  const { fetcher: overFetcher } = responder([{ output: tooMany }]);
+  const overPlanner = new ProviderPlanner('deepseek', tools, { key: 'test-key', model: 'deepseek-flash', fetcher: overFetcher });
+  await expect(overPlanner.next('Too many', [], signal)).rejects.toThrow('providerParallelCalls');
 });

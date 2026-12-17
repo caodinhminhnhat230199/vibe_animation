@@ -69,15 +69,6 @@ function AgentPanel({ agent }: { agent: Agent }) {
   const [showKey, setShowKey] = useState(() => !stored(KEY_STORAGE));
   const picker = useRef<HTMLInputElement>(null);
   const [autoApply, setAutoApply] = useState(() => stored(AUTO_STORAGE) !== 'off');
-  const autoPending = useRef(false);
-  const autoRef = useRef(autoApply);
-  const keyRef = useRef(apiKey);
-  const promptRef = useRef(prompt);
-  useEffect(() => {
-    autoRef.current = autoApply;
-    keyRef.current = apiKey;
-    promptRef.current = prompt;
-  }, [autoApply, apiKey, prompt]);
   const [references, setReferences] = useState<AgentReference[]>([]);
   const [preparing, setPreparing] = useState(false);
   const [notice, setNotice] = useState('');
@@ -85,8 +76,6 @@ function AgentPanel({ agent }: { agent: Agent }) {
   useEffect(() => () => media.current?.abort(), []);
 
   function setAuto(value: boolean) {
-    autoPending.current = false;
-    autoRef.current = value;
     setAutoApply(value);
     try { store(AUTO_STORAGE, value ? 'on' : 'off'); } catch { setNotice('Could not save the automatic-run setting.'); }
   }
@@ -103,7 +92,7 @@ function AgentPanel({ agent }: { agent: Agent }) {
       setNotice('Could not save the key on this browser.');
     }
   }
-  async function attach(files: File[], text = prompt) {
+  async function attach(files: File[]) {
     if (media.current) return;
     const videos = files.filter(({ type }) => type.startsWith('video/')).length;
     if (videos > 1 || files.length - videos > 1) {
@@ -119,8 +108,6 @@ function AgentPanel({ agent }: { agent: Agent }) {
       for (const file of files) ready.push(await prepareReference(file, next.signal));
       if (!next.signal.aborted) {
         if (model !== 'deepseek-flash') selectModel('deepseek-flash');
-        const hasPrompt = !!(text.trim() || promptRef.current.trim());
-        autoPending.current ||= autoRef.current && !!keyRef.current.trim() && hasPrompt;
         setReferences((current) => [
           ...current.filter((reference) => !ready.some(({ frames }) =>
             (frames[0]?.time === undefined) === (reference.frames[0]?.time === undefined))),
@@ -128,10 +115,7 @@ function AgentPanel({ agent }: { agent: Agent }) {
         ]);
       }
     } catch (error) {
-      if (!next.signal.aborted) {
-        autoPending.current = false;
-        setNotice(error instanceof Error ? error.message : 'Could not read the reference.');
-      }
+      if (!next.signal.aborted) setNotice(error instanceof Error ? error.message : 'Could not read the reference.');
     } finally {
       media.current = null;
       if (!next.signal.aborted) setPreparing(false);
@@ -140,13 +124,6 @@ function AgentPanel({ agent }: { agent: Agent }) {
 
   const referenceMismatch = model !== 'deepseek-flash' && references.length > 0;
   const canGenerate = !!prompt.trim() && !preparing && !referenceMismatch && (model === 'mock' || !!apiKey.trim());
-  const start = agent.start;
-  const active = agent.active;
-  useEffect(() => {
-    if (!autoPending.current || !autoApply || !canGenerate || active || model !== 'deepseek-flash' || references.length === 0) return;
-    autoPending.current = false;
-    start(prompt, { model, apiKey: apiKey.trim(), references: references.flatMap(({ frames }) => frames) }, true);
-  }, [active, apiKey, autoApply, canGenerate, model, prompt, references, start]);
 
   function pasteReference(event: ClipboardEvent<HTMLElement>) {
     if (agent.active) return;
@@ -156,26 +133,14 @@ function AgentPanel({ agent }: { agent: Agent }) {
     const direct = Array.from(files ?? []).filter(isMedia);
     const pasted = direct.length ? direct : Array.from(items ?? []).filter((item) => item.kind === 'file' && isMedia(item))
       .flatMap((item) => item.getAsFile() ?? []);
-    const text = event.clipboardData.getData?.('text/plain') ?? '';
-    if (pasted.length === 0) {
-      if (!(event.target instanceof HTMLTextAreaElement)) return;
-      if (text.trim() && autoApply && apiKey.trim() && (media.current || (model === 'deepseek-flash' && references.length > 0))) {
-        const field = event.target;
-        const nextPrompt = (prompt.slice(0, field.selectionStart) + text + prompt.slice(field.selectionEnd)).slice(0, 8192);
-        if (!media.current && nextPrompt === prompt && canGenerate) {
-          start(prompt, { model: 'deepseek-flash', apiKey: apiKey.trim(), references: references.flatMap(({ frames }) => frames) }, true);
-        } else {
-          autoPending.current = true;
-        }
-      }
-      return;
-    }
+    if (pasted.length === 0) return;
     event.preventDefault();
     event.stopPropagation();
     if (media.current) return;
+    const text = event.clipboardData.getData?.('text/plain') ?? '';
     const cleanText = pastedPromptText(text, pasted);
-    let nextPrompt = prompt;
     if (cleanText) {
+      let nextPrompt = prompt;
       if (event.target instanceof HTMLTextAreaElement) {
         const field = event.target;
         nextPrompt = (prompt.slice(0, field.selectionStart) + cleanText + prompt.slice(field.selectionEnd)).slice(0, 8192);
@@ -184,7 +149,7 @@ function AgentPanel({ agent }: { agent: Agent }) {
       }
       if (nextPrompt !== prompt) setPrompt(nextPrompt);
     }
-    void attach(pasted, nextPrompt);
+    void attach(pasted);
   }
   const id = useId();
   const { draft } = agent;
@@ -193,7 +158,6 @@ function AgentPanel({ agent }: { agent: Agent }) {
     <form className="agent-prompt" onSubmit={(event) => {
       event.preventDefault();
       if (!canGenerate || agent.active) return;
-      autoPending.current = false;
       agent.start(prompt, model === 'mock' ? undefined : {
         model, apiKey: apiKey.trim(), references: references.flatMap(({ frames }) => frames),
       }, autoApply && references.length > 0);
@@ -225,20 +189,14 @@ function AgentPanel({ agent }: { agent: Agent }) {
       <div className="agent-composer" data-active={agent.active}>
         <label htmlFor={id}>Describe an edit</label>
         <textarea id={id} rows={6} maxLength={8192} placeholder="Describe the motion, timing or style…"
-          value={prompt} readOnly={agent.active} onChange={(event) => {
-            if (!event.target.value.trim()) autoPending.current = false;
-            setPrompt(event.target.value);
-          }} />
+          value={prompt} readOnly={agent.active} onChange={(event) => setPrompt(event.target.value)} />
         {references.length > 0 && <ul className="agent-references" aria-label="References">
           {references.map((reference, index) => <li key={reference.frames[0]?.time === undefined ? 'image' : 'video'}>
             <img src={reference.frames[Math.floor(reference.frames.length / 2)]?.image} alt="" />
             <div><strong title={reference.name}>{reference.name}</strong>
               <span>{reference.frames.length === 1 ? 'Image reference' : `${reference.frames.length} video frames`}</span></div>
             <button type="button" aria-label={`Remove ${reference.name}`} disabled={agent.active || preparing}
-              onClick={() => {
-                autoPending.current = false;
-                setReferences(references.filter((_, i) => i !== index));
-              }}>×</button>
+              onClick={() => setReferences(references.filter((_, i) => i !== index))}>×</button>
           </li>)}
         </ul>}
         {!agent.active && <div className="agent-compose-tools">
@@ -259,7 +217,7 @@ function AgentPanel({ agent }: { agent: Agent }) {
       </div>}
       {!agent.active && <label className="agent-auto">
         <input type="checkbox" checked={autoApply} disabled={preparing} onChange={(event) => setAuto(event.target.checked)} />
-        Auto-run and apply with references
+        Auto-apply result with references
       </label>}
       {!agent.active && <button type="submit" className="agent-primary" disabled={!canGenerate}>
         {autoApply && references.length > 0 ? 'Generate & apply' : 'Generate draft'}

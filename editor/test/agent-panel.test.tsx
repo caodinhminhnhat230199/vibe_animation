@@ -112,7 +112,7 @@ describe('AI draft in the editor', () => {
     }
   });
 
-  it('automatically repairs a pasted-reference run and applies it as one undo step', async () => {
+  it('does not auto-run on paste and repairs + auto-applies when clicking Generate & apply', async () => {
     const { core, fetcher } = await begin();
     fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
     const [shape] = core.tree()?.children ?? [];
@@ -120,6 +120,7 @@ describe('AI draft in the editor', () => {
     const before = core.shape(shape.id).box;
     fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'deepseek-flash' } });
     fireEvent.change(screen.getByLabelText('DeepSeek API key'), { target: { value: 'local-test-key' } });
+    expect(screen.getByLabelText('Auto-apply result with references')).toBeDefined();
     const image = new File(['image'], 'reference.png', { type: 'image/png' });
     const prepare = vi.spyOn(references, 'prepareReference').mockResolvedValue({
       name: image.name, frames: [{ image: 'data:image/jpeg;base64,/9j/AA==' }],
@@ -137,6 +138,9 @@ describe('AI draft in the editor', () => {
       const prompt = screen.getByRole('textbox', { name: 'Describe an edit' }) as HTMLTextAreaElement;
       prompt.select();
       fireEvent.paste(prompt, { clipboardData: { files: [image], getData: () => 'Resize and animate this button' } });
+      await screen.findByRole('button', { name: 'Remove reference.png' });
+      expect(fetcher).toHaveBeenCalledTimes(2);
+      fireEvent.click(screen.getByRole('button', { name: 'Generate & apply' }));
       await screen.findByText('Animation applied. Undo to revert.');
       expect(JSON.parse(String(fetcher.mock.calls[2]?.[1]?.body))).toMatchObject({
         model: 'deepseek-flash', prompt: 'Resize and animate this button',
@@ -155,7 +159,7 @@ describe('AI draft in the editor', () => {
     }
   });
 
-  it('ignores Finder filenames when pasting a video and auto-runs when the prompt is pasted', async () => {
+  it('ignores Finder filenames when pasting a video and waits for Generate & apply after pasting the prompt', async () => {
     const { core, fetcher } = await begin();
     fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
     fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'deepseek-flash' } });
@@ -176,6 +180,8 @@ describe('AI draft in the editor', () => {
       expect(fetcher).toHaveBeenCalledTimes(2);
       fireEvent.paste(prompt, { clipboardData: { files: [], getData: () => 'Animate this video' } });
       fireEvent.change(prompt, { target: { value: 'Animate this video' } });
+      expect(fetcher).toHaveBeenCalledTimes(2);
+      fireEvent.click(screen.getByRole('button', { name: 'Generate & apply' }));
       await screen.findByText('Animation applied. Undo to revert.');
       expect(fetcher).toHaveBeenCalledTimes(4);
       expect(core.tree()?.children).toHaveLength(2);
@@ -184,7 +190,7 @@ describe('AI draft in the editor', () => {
     }
   });
 
-  it('attaches media pasted on the panel while ignoring password key pastes', async () => {
+  it('attaches media pasted on the panel without auto-running while ignoring password key pastes', async () => {
     const { core, fetcher } = await begin();
     fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
     fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'deepseek-flash' } });
@@ -201,8 +207,11 @@ describe('AI draft in the editor', () => {
       expect(prepare).not.toHaveBeenCalled();
       const attachButton = screen.getByRole('button', { name: 'Attach' });
       fireEvent.paste(attachButton, { clipboardData: { files: [image], getData: () => '' } });
-      await screen.findByText('Animation applied. Undo to revert.');
+      await screen.findByRole('button', { name: 'Remove panel.png' });
       expect(prepare).toHaveBeenCalledTimes(1);
+      expect(fetcher).toHaveBeenCalledTimes(2);
+      fireEvent.click(screen.getByRole('button', { name: 'Generate & apply' }));
+      await screen.findByText('Animation applied. Undo to revert.');
       expect(core.tree()?.children).toHaveLength(2);
     } finally {
       prepare.mockRestore();
@@ -260,7 +269,7 @@ describe('AI draft in the editor', () => {
     expect(core.queryNodes({ typeName: 'Text' })).toEqual([]);
   });
 
-  it('clears pending auto-run on remove and runs immediately when re-pasting identical prompt text', async () => {
+  it('never auto-runs when re-pasting prompt text with an attached reference until Generate & apply is clicked', async () => {
     const { core, fetcher } = await begin();
     fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
     fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'deepseek-flash' } });
@@ -272,29 +281,19 @@ describe('AI draft in the editor', () => {
       name: image.name, frames: [{ image: 'data:image/jpeg;base64,/9j/AA==' }],
     });
     fetcher.mockResolvedValueOnce(new Response(encode(plan, call, result, done)))
-      .mockResolvedValueOnce(new Response(null, { status: 204 }))
-      .mockResolvedValueOnce(new Response(encode(plan, call, result, done)))
       .mockResolvedValueOnce(new Response(null, { status: 204 }));
     try {
-      // Attach reference with empty prompt, queue a text paste, then remove the reference before change fires.
       fireEvent.paste(prompt, { clipboardData: { files: [image], getData: () => '' } });
-      const remove = await screen.findByRole('button', { name: 'Remove ref.png' });
+      await screen.findByRole('button', { name: 'Remove ref.png' });
       fireEvent.paste(prompt, { clipboardData: { files: [], getData: () => 'Draw a box' } });
-      fireEvent.click(remove);
       fireEvent.change(prompt, { target: { value: 'Draw a box' } });
+      prompt.select();
+      fireEvent.paste(prompt, { clipboardData: { files: [], getData: () => 'Draw a box' } });
       expect(fetcher).toHaveBeenCalledTimes(2);
-
-      // Attach reference with prompt already present -> auto-runs once.
-      fireEvent.paste(prompt, { clipboardData: { files: [image], getData: () => '' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Generate & apply' }));
       await screen.findByText('Animation applied. Undo to revert.');
       expect(fetcher).toHaveBeenCalledTimes(4);
       expect(core.tree()?.children).toHaveLength(2);
-
-      // Re-pasting the identical prompt text runs immediately instead of leaving autoPending stale.
-      prompt.select();
-      fireEvent.paste(prompt, { clipboardData: { files: [], getData: () => 'Draw a box' } });
-      await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(6));
-      expect(core.tree()?.children).toHaveLength(3);
     } finally {
       prepare.mockRestore();
     }

@@ -37,18 +37,21 @@ is fixed and redirects are rejected. The gateway does not persist credentials.
 
 The adapter uses the stateless Responses API. It feeds tool results back with
 their original call IDs and keeps JSON tool outputs up to 64 KiB intact for
-inspection. If DeepSeek proposes several tools in one response, the gateway
-serializes them under a 64-step DeepSeek run budget with `max_output_tokens`
-set to 8192 for batched `apply_commands` calls and low-budget wrap-up reminders
-before the cap is reached. When a tool call fails a
-recoverable editor validation error, the editor returns the structured error to
-DeepSeek, the gateway marks any queued calls from that turn as skipped so
-DeepSeek can replan, and the draft completes only if no edit error remains
-unrecovered and `validate` passes. An **Auto-run and apply with references**
-toggle (on by default) automatically runs DeepSeek once prompt, key, and
-reference media are ready and commits the validated draft as one undoable step.
-DeepSeek draft commands cannot duplicate subtrees until shared copy expansion
-limits can be enforced over the whole browser transaction.
+inspection. If DeepSeek proposes several tools in one response (up to 32
+serialized calls per turn, normalizing empty argument strings to `{}`), the
+gateway serializes them under a 64-step DeepSeek run budget with
+`max_output_tokens` set to 8192 for batched `apply_commands` calls and
+low-budget wrap-up reminders sent via `instructions` before the cap is reached.
+Gateway run logs include `errorCode` on failed runs and the editor surfaces
+specific error codes. When a tool call fails a recoverable editor validation
+error, the editor returns the structured error to DeepSeek, the gateway marks
+any queued calls from that turn as skipped so DeepSeek can replan, and the
+draft completes only if no edit error remains unrecovered and `validate` passes.
+Pasting prompt text or reference media never auto-submits; clicking **Generate &
+apply** with **Auto-apply result with references** (on by default) runs the
+draft and commits the validated result as one undoable step. DeepSeek draft
+commands cannot duplicate subtrees until shared copy expansion limits can be
+enforced over the whole browser transaction.
 
 ## Consequences
 

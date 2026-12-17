@@ -108,4 +108,25 @@ describe('editor gateway client', () => {
       execute: () => ({ kind: 'json', value: { created: [2] } }),
     })).rejects.toThrow('Invalid agent response');
   });
+
+  it('surfaces explicit gateway and provider error codes to the editor UI', async () => {
+    const cases: Array<[string, string]> = [
+      ['providerParallelCalls', 'too many parallel tool calls'],
+      ['providerMalformed', 'malformed tool call'],
+      ['providerHttp400', 'HTTP 400'],
+      ['providerHttp503', 'server error'],
+      ['customGatewayFailure', '(customGatewayFailure)'],
+    ];
+    for (const [code, expected] of cases) {
+      const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(stream([plan, { type: 'error', runId, code }]));
+      await expect(runAgent({
+        url: 'http://localhost:8787',
+        prompt: 'Create a box',
+        tools: ['create_shape'],
+        signal: new AbortController().signal,
+        fetcher,
+        execute: () => ({ kind: 'json', value: {} }),
+      })).rejects.toThrow(expected);
+    }
+  });
 });

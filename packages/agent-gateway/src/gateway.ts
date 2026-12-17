@@ -25,9 +25,10 @@ interface Run {
   id: string; response: ServerResponse; prompt: string; allowed: Set<string>;
   history: Exchange[]; pending?: Pending; cancelled: boolean; resultBytes: number;
   controller: AbortController; provider: string; startedAt: number; outcome: 'done' | 'error' | 'cancelled';
+  errorCode?: string;
 }
 
-export interface RunLog { runId: string; provider: string; outcome: 'done' | 'error' | 'cancelled'; steps: number; durationMs: number }
+export interface RunLog { runId: string; provider: string; outcome: 'done' | 'error' | 'cancelled'; errorCode?: string; steps: number; durationMs: number }
 
 class HttpError extends Error {
   constructor(readonly status: number, readonly code: string) { super(code); }
@@ -91,7 +92,10 @@ function json(response: ServerResponse, status: number, value: unknown): void {
 
 function event(run: Run, value: Record<string, unknown>): void {
   if (!run.cancelled && value.type === 'done') run.outcome = 'done';
-  if (!run.cancelled && value.type === 'error') run.outcome = 'error';
+  if (!run.cancelled && value.type === 'error') {
+    run.outcome = 'error';
+    run.errorCode = typeof value.code === 'string' ? value.code : 'internal';
+  }
   if (!run.response.writableEnded) run.response.write(`${JSON.stringify(value)}\n`);
 }
 
@@ -177,6 +181,7 @@ async function execute(run: Run, planner: Planner, runs: Map<string, Run>, plann
     runs.delete(run.id);
     run.response.end();
     try { logRun({ runId: run.id, provider: run.provider, outcome: run.outcome,
+      ...(run.errorCode ? { errorCode: run.errorCode } : {}),
       steps: run.history.length, durationMs: performance.now() - run.startedAt }); }
     catch { /* Logging must not interrupt the run. */ }
   }

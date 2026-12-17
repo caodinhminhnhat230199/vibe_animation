@@ -93,7 +93,7 @@ describe('agent gateway HTTP tool loop', () => {
     expect((await stream.next()).value).toMatchObject({ type: 'error', code: 'toolDenied' });
     expect((await stream.next()).done).toBe(true);
     expect(logs).toHaveLength(1);
-    expect(logs[0]).toMatchObject({ provider: 'mock', outcome: 'error', steps: 0 });
+    expect(logs[0]).toMatchObject({ provider: 'mock', outcome: 'error', errorCode: 'toolDenied', steps: 0 });
     expect(JSON.stringify(logs)).not.toContain('private design brief');
     for (let index = 1; index < 60; index++) {
       const rejected = await post(`${url}/v1/agent/run`, { provider: 'mock', prompt: '' });
