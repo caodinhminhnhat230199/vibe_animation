@@ -160,7 +160,12 @@ it('keeps 16 KB tool summaries intact for DeepSeek while bounding results above 
   const first = await planner.next('Inspect scene', [], signal);
   const mediumSummary = { kind: 'json', value: { artboards: [{ id: 1, note: 'a'.repeat(16_000) }] } };
   const second = await planner.next('Inspect scene', [{ ...first!, result: mediumSummary }], signal);
+  expect(requests[1]?.body.max_output_tokens).toBe(8192);
   expect(requests[1]?.body.instructions).toContain('get_document_summary');
+  expect(requests[1]?.body.instructions).toContain('apply_commands');
+  expect(requests[1]?.body.instructions).toContain('TrimPath');
+  expect(requests[1]?.body.instructions).toContain('#AARRGGBB');
+  expect(requests[1]?.body.instructions).toContain('editable vbie');
   expect(requests[1]?.body.instructions).toContain('fontId');
   expect(requests[1]?.body.instructions).toContain('duplicate');
   expect(requests[1]?.body.instructions).toContain('StateMachine');
@@ -171,4 +176,28 @@ it('keeps 16 KB tool summaries intact for DeepSeek while bounding results above 
   await planner.next('Inspect scene', [{ ...first!, result: mediumSummary }, { ...second!, result: oversized }], signal);
   const secondOutput = (requests[2]?.body.input as Array<{ output?: string }>).at(-1)?.output;
   expect(JSON.parse(secondOutput!)).toMatchObject({ truncated: true });
+});
+
+it('reminds DeepSeek to wrap up when remaining step budget is low and on the final step', async () => {
+  const { fetcher, requests } = responder([
+    { output: [{ type: 'function_call', call_id: 's1', name: 'create_shape', arguments: '{"kind":"rect"}' }] },
+    { output: [{ type: 'function_call', call_id: 's2', name: 'create_shape', arguments: '{"kind":"rect"}' }] },
+    { output: [] },
+  ]);
+  const planner = new ProviderPlanner('deepseek', tools, {
+    key: 'test-key', model: 'deepseek-flash', stepLimit: 3, fetcher,
+  });
+  const signal = new AbortController().signal;
+  const first = await planner.next('Build neon button', [], signal);
+  expect(requests[0]?.body.input).toEqual(expect.arrayContaining([
+    expect.objectContaining({ role: 'user', content: expect.stringContaining('Only 3 tool calls remain') }),
+  ]));
+  const second = await planner.next('Build neon button', [{ ...first!, result }], signal);
+  expect(requests[1]?.body.input).not.toEqual(expect.arrayContaining([
+    expect.objectContaining({ role: 'user', content: expect.stringContaining('Only 2 tool calls remain') }),
+  ]));
+  expect(await planner.next('Build neon button', [{ ...first!, result }, { ...second!, result }], signal)).toBeNull();
+  expect(requests[2]?.body.input).toEqual(expect.arrayContaining([
+    expect.objectContaining({ role: 'user', content: expect.stringContaining('Final tool call remaining') }),
+  ]));
 });

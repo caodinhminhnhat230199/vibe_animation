@@ -78,4 +78,34 @@ describe('editor gateway client', () => {
     })).rejects.toThrow('32 MiB');
     expect(fetcher).toHaveBeenCalledTimes(5); // one start and four results
   });
+
+  it('allows up to 64 steps for DeepSeek runs while keeping mock runs capped at 12', async () => {
+    const deepseekEvents = (count: number) => [plan, ...Array.from({ length: count }, (_, i) => {
+      const id = `${callId.slice(0, -2)}${i.toString(16).padStart(2, '0')}`;
+      return [{ ...call, callId: id }, { ...result, callId: id }];
+    }).flat(), { ...done, steps: count }];
+    const okFetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(stream(deepseekEvents(26)))
+      .mockImplementation(async () => new Response(null, { status: 204 }));
+    await runAgent({
+      url: 'http://127.0.0.1:8787',
+      prompt: 'Build neon button',
+      tools: ['create_shape'],
+      deepseek: { model: 'deepseek-flash', apiKey: 'test-key', references: [] },
+      signal: new AbortController().signal,
+      fetcher: okFetcher,
+      execute: () => ({ kind: 'json', value: { created: [2] } }),
+    });
+    expect(okFetcher).toHaveBeenCalledTimes(27);
+
+    const mockFetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(stream(deepseekEvents(13)))
+      .mockImplementation(async () => new Response(null, { status: 204 }));
+    await expect(runAgent({
+      url: 'http://localhost:8787',
+      prompt: 'Create a box',
+      tools: ['create_shape'],
+      signal: new AbortController().signal,
+      fetcher: mockFetcher,
+      execute: () => ({ kind: 'json', value: { created: [2] } }),
+    })).rejects.toThrow('Invalid agent response');
+  });
 });

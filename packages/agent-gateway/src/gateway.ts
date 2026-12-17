@@ -13,7 +13,7 @@ export const MAX_RUN_RESULT_BYTES = 32 * 1024 * 1024;
 const MAX_RUNS = 8;
 const MAX_ADMISSIONS_PER_MINUTE = 60;
 export const MAX_STEPS = 12;
-const DEEPSEEK_STEPS = 24;
+export const DEEPSEEK_STEPS = 64;
 const RESULT_TIMEOUT_MS = 30_000;
 export const PLANNER_TIMEOUT_MS = 10_000;
 const TOOLS = new Set<string>(CORE_TOOL_DEFINITIONS.map((tool) => tool.name));
@@ -245,7 +245,7 @@ export function createGateway(
           const settings = deepseekOptions(input);
           if (!settings) throw new HttpError(400, 'badDeepSeekSettings');
           runPlanner = new ProviderPlanner('deepseek', [...allowed].flatMap((name) => CORE_TOOLS.get(name) ?? []),
-            { ...settings, fetcher: options.providerFetch });
+            { ...settings, stepLimit: DEEPSEEK_STEPS, fetcher: options.providerFetch });
         } else if (liveProvider(input.provider)) {
           if (env.VBIE_AI_LIVE_ENABLED !== '1') throw new HttpError(403, 'liveDisabled');
           if (!definitions(input.toolDefinitions, allowed)) throw new HttpError(400, 'badToolDefinitions');

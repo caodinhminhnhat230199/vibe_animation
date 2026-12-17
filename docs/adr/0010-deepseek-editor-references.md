@@ -38,7 +38,9 @@ is fixed and redirects are rejected. The gateway does not persist credentials.
 The adapter uses the stateless Responses API. It feeds tool results back with
 their original call IDs and keeps JSON tool outputs up to 64 KiB intact for
 inspection. If DeepSeek proposes several tools in one response, the gateway
-serializes them under a 24-step DeepSeek run budget. When a tool call fails a
+serializes them under a 64-step DeepSeek run budget with `max_output_tokens`
+set to 8192 for batched `apply_commands` calls and low-budget wrap-up reminders
+before the cap is reached. When a tool call fails a
 recoverable editor validation error, the editor returns the structured error to
 DeepSeek, the gateway marks any queued calls from that turn as skipped so
 DeepSeek can replan, and the draft completes only if no edit error remains

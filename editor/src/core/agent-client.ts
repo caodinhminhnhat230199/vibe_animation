@@ -6,7 +6,7 @@ const UPLOAD_BYTES = 8 * 1024 * 1024;
 const RUN_UPLOAD_BYTES = 32 * 1024 * 1024;
 const LINE_CHARS = 9 * 1024 * 1024;
 const STEPS = 12;
-const DEEPSEEK_STEPS = 24;
+const DEEPSEEK_STEPS = 64;
 const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/;
 
 export interface DeepSeekRequest {
@@ -103,7 +103,7 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
   const gateway = new URL(url);
   if (deepseek && (gateway.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(gateway.hostname)
     || gateway.username || gateway.password)) throw new Error('DeepSeek requires a local AI gateway.');
-  const signal = AbortSignal.any([cancel, AbortSignal.timeout(deepseek ? 300_000 : 120_000)]);
+  const signal = AbortSignal.any([cancel, AbortSignal.timeout(deepseek ? 360_000 : 120_000)]);
   const post = (path: string, body: string) => fetcher(new URL(path, url).href, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal, redirect: 'error',
   });
