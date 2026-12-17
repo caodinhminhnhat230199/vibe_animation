@@ -1,12 +1,13 @@
 const MAX_HEADER_BYTES = 1024 * 1024;
-const MAX_SOURCE_PIXELS = 16 * 1024 * 1024;
+const MAX_VIDEO_PIXELS = 16_000_000;
+const MAX_IMAGE_PIXELS = 48_000_000;
 const PNG_SIGNATURE = 0x89504e47;
 const PNG_SIGNATURE_END = 0x0d0a1a0a;
 const PNG_IHDR = 0x49484452;
 
-export function checkSourceDimensions(width: number, height: number): void {
-  if (width < 1 || height < 1 || width > 8192 || height > 8192 || width * height > MAX_SOURCE_PIXELS) {
-    throw new Error('The reference source is too large. Choose media up to 16 megapixels.');
+export function checkVideoDimensions(width: number, height: number): void {
+  if (width < 1 || height < 1 || width > 8192 || height > 8192 || width * height > MAX_VIDEO_PIXELS) {
+    throw new Error('The reference source is too large. Choose video up to 16 megapixels and 8192 pixels per side.');
   }
 }
 
@@ -27,7 +28,7 @@ function jpegSize(header: DataView): [number, number] | null {
   return null;
 }
 
-export async function checkImageDimensions(file: File): Promise<void> {
+export async function checkImageDimensions(file: File): Promise<[number, number]> {
   const header = new DataView(await file.slice(0, MAX_HEADER_BYTES).arrayBuffer());
   let size: [number, number] | null = null;
   if (header.byteLength >= 24) {
@@ -39,5 +40,9 @@ export async function checkImageDimensions(file: File): Promise<void> {
     }
   }
   if (!size) throw new Error('Could not read the JPEG or PNG dimensions.');
-  checkSourceDimensions(...size);
+  const [width, height] = size;
+  if (width < 1 || height < 1 || width > 16_384 || height > 16_384 || width * height > MAX_IMAGE_PIXELS) {
+    throw new Error('The image source is too large. Choose an image up to 48 megapixels and 16,384 pixels per side.');
+  }
+  return size;
 }

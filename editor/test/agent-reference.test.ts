@@ -28,3 +28,16 @@ it('accepts JPEG dimensions from a frame header and rejects a mismatched format'
     .rejects.toThrow('Could not read the JPEG or PNG dimensions');
   expect(decode).toHaveBeenCalledTimes(1);
 });
+
+it('accepts a large screenshot and asks the browser for a smaller bitmap', async () => {
+  const header = new Uint8Array(33);
+  header.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]);
+  const view = new DataView(header.buffer);
+  view.setUint32(16, 6000);
+  view.setUint32(20, 4000);
+  const decode = vi.fn().mockRejectedValue(new Error('decoder reached'));
+  vi.stubGlobal('createImageBitmap', decode);
+  const file = new File([header], 'screenshot.png', { type: 'image/png' });
+  await expect(prepareReference(file, new AbortController().signal)).rejects.toThrow('decoder reached');
+  expect(decode).toHaveBeenCalledWith(file, { resizeWidth: 512, resizeQuality: 'high' });
+});

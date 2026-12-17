@@ -1,4 +1,4 @@
-import { checkImageDimensions, checkSourceDimensions } from './reference-dimensions';
+import { checkImageDimensions, checkVideoDimensions } from './reference-dimensions';
 
 export interface ReferenceFrame { image: string; time?: number }
 export interface AgentReference { name: string; frames: ReferenceFrame[] }
@@ -53,7 +53,7 @@ async function videoFrames(file: File, signal: AbortSignal): Promise<ReferenceFr
     if (!Number.isFinite(video.duration) || video.duration <= 0 || video.duration > 300) {
       throw new Error('Choose a video up to 5 minutes long.');
     }
-    checkSourceDimensions(video.videoWidth, video.videoHeight);
+    checkVideoDimensions(video.videoWidth, video.videoHeight);
     if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
       const decoded = mediaEvent(video, 'loadeddata', signal);
       video.preload = 'auto';
@@ -67,7 +67,7 @@ async function videoFrames(file: File, signal: AbortSignal): Promise<ReferenceFr
         video.currentTime = time;
         await sought;
       }
-      checkSourceDimensions(video.videoWidth, video.videoHeight);
+      checkVideoDimensions(video.videoWidth, video.videoHeight);
       frames.push({ image: snapshot(video, video.videoWidth, video.videoHeight), time });
     }
     return frames;
@@ -83,9 +83,13 @@ export async function prepareReference(file: File, cancel: AbortSignal): Promise
   const signal = AbortSignal.any([cancel, AbortSignal.timeout(15_000)]);
   if (file.type.startsWith('video/')) return { name: file.name, frames: await videoFrames(file, signal) };
   if (!IMAGE_TYPES.includes(file.type)) throw new Error('Choose a JPEG, PNG or browser-supported video.');
-  await checkImageDimensions(file);
+  const [width, height] = await checkImageDimensions(file);
   signal.throwIfAborted();
-  const bitmap = await createImageBitmap(file);
+  const bitmap = Math.max(width, height) <= FRAME_SIDE ? await createImageBitmap(file)
+    : await createImageBitmap(file, {
+      ...(width >= height ? { resizeWidth: FRAME_SIDE } : { resizeHeight: FRAME_SIDE }),
+      resizeQuality: 'high',
+    });
   try {
     signal.throwIfAborted();
     return { name: file.name, frames: [{ image: snapshot(bitmap, bitmap.width, bitmap.height) }] };
