@@ -92,9 +92,25 @@ fn stdio_lists_shared_tools_and_edits_and_renders_a_draft() {
     let replies = exchange(&[], &lines);
     assert_eq!(replies.len(), 8);
     assert_eq!(replies[0]["result"]["protocolVersion"], "2024-11-05");
-    assert_eq!(
-        replies[1]["result"]["tools"],
-        vbie_editor_core::tools::tool_definitions()
+    let mut expected_tools = vbie_editor_core::tools::tool_definitions()
+        .as_array()
+        .unwrap()
+        .clone();
+    expected_tools.retain(|tool| {
+        !tool["name"]
+            .as_str()
+            .is_some_and(vbie_editor_core::tools::is_reference_tool)
+    });
+    assert_eq!(replies[1]["result"]["tools"], Value::Array(expected_tools));
+    assert!(
+        !replies[1]["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|tool| matches!(
+                tool["name"].as_str(),
+                Some("trace_reference" | "import_reference_parts")
+            ))
     );
     assert_eq!(
         replies[2]["result"]["content"][0]["text"],

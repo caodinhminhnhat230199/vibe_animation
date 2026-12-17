@@ -58,12 +58,30 @@ gateway marks any queued calls from that turn as skipped so DeepSeek can replan,
 and if valid edits have already been applied and `validate` passes despite an
 unrecovered late edit error, the editor leaves the draft open for Accept/Reject
 review with a warning instead of auto-applying or discarding valid work.
-Pasting prompt text or reference media never auto-submits; clicking **Generate &
+Pasting or dropping prompt text or reference media never auto-submits; clicking **Generate &
 apply** with **Auto-apply result with references** (on by default) runs the
-draft and commits the validated result as one undoable step. DeepSeek draft
-commands cannot duplicate subtrees until shared copy expansion limits can be
-enforced over the whole browser transaction: `duplicate` is omitted from
-DeepSeek's `apply_commands` tool schema while remaining enforced server-side.
+draft and commits the validated result as one undoable step. The AI Agent tab
+expands into a resizable chat workspace (`420px` default, draggable `320–680px`
+and persisted in `localStorage`) with a top model/key bar, scrollable conversation
+and live **Step history** log, starter prompt chips when idle, and a pinned
+bottom composer with drag-and-drop media and `⌘/Ctrl+Enter` submission.
+
+To turn attached still images directly into editable scenes, the Rust core and
+editor WASM expose two local reference tools when a still image is attached:
+- `trace_reference`: removes near-uniform edge backgrounds and runs median-cut
+  palette quantization plus closed contour tracing to create editable vector
+  groups and paths (`2–16` colors, bounded to `512×512` trace resolution and
+  `40,000` segments).
+- `import_reference_parts`: slices normalized-outline polygons (or automatic
+  disconnected foreground components) from the local image into transparent PNG
+  `ImageAsset` + `Image` layers parented under positioned pivot `Bone`s inside
+  the open transaction. Local image source bytes stay in the browser (never
+  uploaded to the gateway), reference edits are capped at four per draft within
+  an `8 MiB` document asset budget, and `vbie mcp` omits both host-reference tools.
+
+DeepSeek draft commands cannot duplicate subtrees until shared copy expansion
+limits can be enforced over the whole browser transaction: `duplicate` is omitted
+from DeepSeek's `apply_commands` tool schema while remaining enforced server-side.
 Recoverable DeepSeek gateway policy rejections (undeclared/disallowed tool,
 `duplicate`, or oversized render dimensions) return structured error feedback to
 the model up to three consecutive times without dispatching to the browser,

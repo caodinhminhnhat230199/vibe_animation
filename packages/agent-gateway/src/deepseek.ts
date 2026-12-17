@@ -27,8 +27,8 @@ export function deepseekOptions(input: Record<string, unknown>) {
 export function referenceInput(prompt: string, frames: ReferenceFrame[]) {
   return { role: 'user', content: [
     { type: 'input_text', text: prompt },
-    ...frames.flatMap(({ image, time }) => [
-      { type: 'input_text', text: time === undefined ? 'Reference image' : `Video frame at ${time.toFixed(2)} s` },
+    ...frames.flatMap(({ image, time }, index) => [
+      { type: 'input_text', text: time === undefined ? `Reference image (index ${index})` : `Video frame at ${time.toFixed(2)} s` },
       { type: 'input_image', image_url: image },
     ]),
   ] };

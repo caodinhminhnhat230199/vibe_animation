@@ -49,7 +49,9 @@ fn read_and_check_tools_share_core_queries() {
             "add_transition",
             "validate",
             "perf_report",
-            "import_svg"
+            "import_svg",
+            "trace_reference",
+            "import_reference_parts"
         ]
     );
     assert!(
@@ -525,4 +527,82 @@ fn transition_tool_uses_existing_states_and_draft_commits_once() {
             .is_empty()
     );
     assert!(!editor.undo().unwrap());
+}
+
+#[test]
+fn reference_tools_trace_and_import_parts_within_draft_transaction() {
+    use vbie_editor_core::tools::{call_reference_tool, is_reference_tool};
+
+    assert!(is_reference_tool("trace_reference"));
+    assert!(is_reference_tool("import_reference_parts"));
+    assert!(!is_reference_tool("import_svg"));
+    assert!(!is_reference_tool("apply_commands"));
+
+    let mut image = Pixmap::new(24, 12).unwrap();
+    for y in 2..10 {
+        for x in 2..10 {
+            let at = (y * 24 + x) * 4;
+            image.data_mut()[at..at + 4].copy_from_slice(&[255, 80, 20, 255]);
+        }
+    }
+    let png = image.encode_png().unwrap();
+
+    let mut editor = Editor::new();
+    editor.begin().unwrap();
+    let traced = match call_reference_tool(
+        &mut editor,
+        "trace_reference",
+        &json!({ "name": "Cat", "colors": 4 }),
+        &png,
+    )
+    .unwrap()
+    {
+        ToolResult::Json(v) => v,
+        ToolResult::Png(_) => panic!("expected json"),
+    };
+    assert!(traced["id"].as_u64().unwrap() > 1);
+    assert!(traced["report"]["paths"].as_u64().unwrap() >= 1);
+    assert_eq!(data(&mut editor, "validate", json!({}), &[])["valid"], true);
+
+    let parted = match call_reference_tool(
+        &mut editor,
+        "import_reference_parts",
+        &json!({
+            "name": "Rig",
+            "regions": [{
+                "name": "body",
+                "outline": [[0.08, 0.15], [0.45, 0.15], [0.45, 0.85], [0.08, 0.85]],
+                "pivot": [0.25, 0.5]
+            }]
+        }),
+        &png,
+    )
+    .unwrap()
+    {
+        ToolResult::Json(v) => v,
+        ToolResult::Png(_) => panic!("expected json"),
+    };
+    assert_eq!(parted["parts"][0]["name"], "body");
+    assert!(parted["parts"][0]["boneId"].as_u64().is_some());
+    assert!(parted["parts"][0]["imageId"].as_u64().is_some());
+
+    assert!(call_reference_tool(&mut editor, "other", &json!({}), &png).is_err());
+    assert!(call_reference_tool(&mut editor, "trace_reference", &json!({}), &png).is_err());
+    assert!(
+        call_reference_tool(
+            &mut editor,
+            "trace_reference",
+            &json!({ "name": "Bad", "colors": 4 }),
+            b"not-an-image"
+        )
+        .is_err()
+    );
+
+    editor.rollback().unwrap();
+    assert!(
+        editor.query(&vbie_editor_core::Query::Tree).unwrap()["children"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
 }

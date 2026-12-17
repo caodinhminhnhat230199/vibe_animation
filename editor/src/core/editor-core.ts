@@ -130,6 +130,10 @@ export class EditorCore {
   importSvg(svg: string, name: string, at: Pt2 = [0, 0]): { id: number; report: ImportReport } {
     return JSON.parse(this.run(() => this.wasm.import_svg(svg, name, at[0], at[1])));
   }
+  referenceTool(name: string, args: Record<string, unknown>, source: Uint8Array): AgentToolResult {
+    const value: unknown = JSON.parse(this.run(() => this.wasm.reference_tool(name, JSON.stringify(args), source)));
+    return { kind: 'json', value };
+  }
   begin(): void { this.run(() => this.wasm.begin()); }
   commit(): void { this.run(() => this.wasm.commit()); }
   rollback(): void { this.run(() => this.wasm.rollback()); }

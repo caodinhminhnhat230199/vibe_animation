@@ -37,8 +37,10 @@ const DEEPSEEK_INSTRUCTIONS =
   ' Never use duplicate in apply_commands.' +
   ' When interactive states (hover, press, click, toggle) are requested, build the animations, StateMachine, inputs, states, transitions with conditions, and pointer Listeners.' +
   ' Enums: addListener pointerEvent is down|up|enter|exit|move and setBool change is setTrue|setFalse|toggle (never true/false); addCondition operator is equal|notEqual|less|lessOrEqual|greater|greaterOrEqual; addAnimation loop is oneShot|loop|pingPong; Text align is left|center|right; Stroke cap is butt|round|square and join is miter|round|bevel; TrimPath mode is sequential|synchronized.' +
-  ' Use layered strokes or translucent fills to suggest glow with the available primitives.' +
+  ' For real blur or neon glow (format 1.5), set effectMode ("none"|"blur"|"glow"), effectRadius (0..32), and effectColor (#AARRGGBB) directly on Group, Bone, Shape, Image, or Text (optionally combined with layered strokes for brighter cores).' +
   ' For complex vector art, when import_svg is available, use it with a viewBox, explicit paths and named groups for independently moving parts, then query their IDs.' +
+  ' With a still image, use trace_reference when available and requested to reproduce flat-color art as editable paths.' +
+  ' For a painted character, when import_reference_parts is available, outline each moving part in normalized image coordinates, name its layer, and put its pivot at the joint. Import parent parts before children and animate the returned bone IDs.' +
   ' Place originX/originY at each joint in local coordinates and compensate x/y to preserve the resting pose.' +
   ' For smooth bending use a short Bone chain and Skin on a PointsPath. Inspect get_rig and blend weights across neighboring bones.' +
   ' Ease moves with cubic interpolation, use spring for settling, and delay secondary motion along a chain for follow-through.' +

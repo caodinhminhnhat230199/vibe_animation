@@ -27,6 +27,9 @@ pub fn tool_definitions() -> Json {
     );
     apply_commands["inputSchema"]["$defs"] = definitions;
     let interpolation = schemars::schema_for!(crate::Interpolation).to_value();
+    let point = json!({"type":"array","items":{"type":"number","minimum":0,"maximum":1},"minItems":2,"maxItems":2});
+    let at = json!({"type":"array","items":{"type":"number"},"minItems":2,"maxItems":2});
+    let reference = json!({"type":"integer","minimum":0,"maximum":4});
     Json::Array(vec![
         def(
             "get_document_summary",
@@ -149,6 +152,25 @@ pub fn tool_definitions() -> Json {
             json!({"svg":{"type":"string","maxLength":super::MAX_TOOL_SVG_BYTES},
                 "name":{"type":"string"}, "at":{"type":"array","items":{"type":"number"},"minItems":2,"maxItems":2}}),
             &["svg", "name"],
+        ),
+        def(
+            "trace_reference",
+            "Trace an attached still image by zero-based reference index into editable vector layers. Best for flat-color art.",
+            json!({"referenceIndex":reference,"name":{"type":"string"},"at":at,
+                "colors":{"type":"integer","minimum":2,"maximum":16}}),
+            &["referenceIndex", "name"],
+        ),
+        def(
+            "import_reference_parts",
+            "Cut an attached still image into transparent PNG layers on bones. Supply named clockwise or counterclockwise polygon outlines and pivots in normalized image coordinates. Put a parent region before its children. An empty regions list splits disconnected foreground.",
+            json!({"referenceIndex":reference,"name":{"type":"string"},"at":at,
+            "regions":{"type":"array","maxItems":crate::raster_parts::MAX_PARTS,"items":{
+                "type":"object","additionalProperties":false,"required":["name","outline"],
+                "properties":{"name":{"type":"string","maxLength":128},"outline":{"type":"array","items":point,
+                    "minItems":3,"maxItems":crate::raster_parts::MAX_POINTS},"pivot":point,
+                    "parent":{"type":"integer","minimum":0,"maximum":15}}
+            }}}),
+            &["referenceIndex", "name", "regions"],
         ),
     ])
 }

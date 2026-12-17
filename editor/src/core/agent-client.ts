@@ -120,7 +120,11 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
   let response: Response;
   try {
     response = await post(deepseek ? '/v1/agent/deepseek' : '/v1/agent/run', JSON.stringify({
-      provider: deepseek ? 'deepseek' : 'mock', prompt, allowedTools: tools, ...deepseek,
+      provider: deepseek ? 'deepseek' : 'mock', prompt, allowedTools: tools,
+      ...(deepseek && {
+        model: deepseek.model, apiKey: deepseek.apiKey,
+        references: deepseek.references.map(({ image, time }) => ({ image, time })),
+      }),
     }));
   } catch {
     signal.throwIfAborted();

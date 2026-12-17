@@ -1,6 +1,6 @@
 import { checkImageDimensions, checkVideoDimensions } from './reference-dimensions';
 
-export interface ReferenceFrame { image: string; time?: number }
+export interface ReferenceFrame { image: string; time?: number; source?: Uint8Array }
 export interface AgentReference { name: string; frames: ReferenceFrame[] }
 export type AgentModel = 'mock' | 'deepseek-flash' | 'deepseek-v4-pro';
 
@@ -11,7 +11,7 @@ const IMAGE_TYPES = ['image/jpeg', 'image/png'];
 // The native decoder can outlive the panel that started it.
 let decodingImage = false;
 
-function snapshot(source: CanvasImageSource, width: number, height: number): string {
+function snapshot(source: CanvasImageSource, width: number, height: number, keepAlpha = false): ReferenceFrame {
   if (width < 1 || height < 1) throw new Error('The reference has no visible frames.');
   const scale = Math.min(1, FRAME_SIDE / Math.max(width, height));
   const canvas = document.createElement('canvas');
@@ -19,14 +19,34 @@ function snapshot(source: CanvasImageSource, width: number, height: number): str
   canvas.height = Math.max(1, Math.round(height * scale));
   const context = canvas.getContext('2d');
   if (!context) throw new Error('Could not prepare the reference image.');
+  context.drawImage(source, 0, 0, canvas.width, canvas.height);
+  const png = keepAlpha ? canvas.toDataURL('image/png') : undefined;
+  context.globalCompositeOperation = 'destination-over';
   context.fillStyle = '#fff';
   context.fillRect(0, 0, canvas.width, canvas.height);
-  context.drawImage(source, 0, 0, canvas.width, canvas.height);
   const image = canvas.toDataURL('image/jpeg', 0.78);
   if (image.length > MAX_IMAGE_LENGTH || !image.startsWith('data:image/jpeg;base64,')) {
     throw new Error('The reference frame is too large to attach.');
   }
-  return image;
+  const rgba = png?.startsWith('data:image/png;base64,') ? base64Bytes(png) : undefined;
+  return rgba ? { image, source: rgba } : { image };
+}
+
+export function base64Bytes(image: string): Uint8Array {
+  return Uint8Array.from(atob(image.slice(image.indexOf(',') + 1)), (c) => c.charCodeAt(0));
+}
+
+/** PNGs with orientation metadata use the same pixels as the displayed reference. */
+function originalPng(bytes: Uint8Array): boolean {
+  const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  for (let at = 8; at + 12 <= bytes.length;) {
+    const length = data.getUint32(at);
+    const type = data.getUint32(at + 4);
+    if (type === 0x65584966 || length > bytes.length - at - 12) return false; // eXIf
+    if (type === 0x49454e44) return true; // IEND
+    at += length + 12;
+  }
+  return false;
 }
 
 function mediaEvent(media: HTMLVideoElement, name: string, signal: AbortSignal): Promise<void> {
@@ -70,7 +90,7 @@ async function videoFrames(file: File, signal: AbortSignal): Promise<ReferenceFr
         await sought;
       }
       checkVideoDimensions(video.videoWidth, video.videoHeight);
-      frames.push({ image: snapshot(video, video.videoWidth, video.videoHeight), time });
+      frames.push({ ...snapshot(video, video.videoWidth, video.videoHeight), time });
     }
     return frames;
   } finally {
@@ -99,7 +119,14 @@ export async function prepareReference(file: File, cancel: AbortSignal): Promise
         resizeQuality: 'high',
       });
     signal.throwIfAborted();
-    return { name: file.name, frames: [{ image: snapshot(bitmap, bitmap.width, bitmap.height) }] };
+    const png = file.type === 'image/png';
+    const bytes = png && file.size <= 4 * 1024 * 1024 && width * height <= 4 * 1024 * 1024
+      ? new Uint8Array(await file.arrayBuffer()) : undefined;
+    signal.throwIfAborted();
+    const original = bytes && originalPng(bytes) ? bytes : undefined;
+    const frame = snapshot(bitmap, bitmap.width, bitmap.height, png && !original);
+    if (original) frame.source = original;
+    return { name: file.name, frames: [frame] };
   } finally {
     bitmap?.close();
     decodingImage = false;

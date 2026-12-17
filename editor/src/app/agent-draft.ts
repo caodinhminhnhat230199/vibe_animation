@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { runAgent, type DeepSeekRequest } from '../core/agent-client';
+import { base64Bytes } from '../core/agent-reference';
 import { defaultRobotoBase64, preloadDefaultFont } from '../core/default-font';
 import type { EditorCore } from '../core/editor-core';
 import { EditorError, type AgentToolResult } from '../core/types';
@@ -30,7 +31,19 @@ const EDITS: Record<string, string> = {
   create_shape: 'Create shape', set_property: 'Set property', add_keyframes: 'Add keyframes',
   set_interpolation: 'Set easing', create_state_machine: 'Create state machine', add_transition: 'Add transition',
   import_svg: 'Import SVG',
+  trace_reference: 'Trace reference',
+  import_reference_parts: 'Import reference parts',
 };
+const REFERENCE_TOOLS = new Set(['trace_reference', 'import_reference_parts']);
+const MAX_REFERENCE_EDITS = 4;
+
+function localReference(deepseek: DeepSeekRequest | undefined, index: unknown): Uint8Array {
+  const frame = typeof index === 'number' && Number.isInteger(index) ? deepseek?.references[index] : undefined;
+  if (!frame || frame.time !== undefined) {
+    throw new EditorError('badQuery', 'Choose the index of an attached still image.');
+  }
+  return frame.source ?? base64Bytes(frame.image);
+}
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 function stepLabel(name: string, args: Record<string, unknown>): string {
@@ -204,13 +217,16 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
       let image: Uint8Array | undefined;
       let rejected: { name: string; reason: string } | undefined;
       let stepCount = 0;
+      let referenceEdits = 0;
       const fontReady = deepseek ? preloadDefaultFont() : null;
       const run = async () => {
         try {
           if (fontReady) await fontReady.catch(() => null);
+          const hasStill = deepseek?.references.some(({ time }) => time === undefined);
           const outcome = await runAgent({
             url: import.meta.env.VITE_VBIE_AGENT_URL ?? 'http://127.0.0.1:8787',
-            prompt: prompt.trim(), deepseek, signal: active.abort.signal, tools: core.toolDefinitions().map(({ name }) => name),
+            prompt: prompt.trim(), deepseek, signal: active.abort.signal,
+            tools: core.toolDefinitions().map(({ name }) => name).filter((name) => hasStill || !REFERENCE_TOOLS.has(name)),
             onPlan: (text) => {
               if (session.current !== active) return;
               pushLog(active, { status: 'info', label: text });
@@ -236,7 +252,17 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
                     // Let addText proceed if default font loading failed.
                   }
                 }
-                result = core.callTool(name, args, selection);
+                if (REFERENCE_TOOLS.has(name)) {
+                  if (referenceEdits >= MAX_REFERENCE_EDITS) {
+                    throw new EditorError('badCommand', 'This draft has reached its four reference edits. Continue with the existing layers.');
+                  }
+                  const { referenceIndex, ...options } = args;
+                  const source = localReference(deepseek, referenceIndex);
+                  referenceEdits++;
+                  result = core.referenceTool(name, options, source);
+                } else {
+                  result = core.callTool(name, args, selection);
+                }
               } catch (error) {
                 if (!deepseek || !(error instanceof EditorError)
                   || error.code === 'transactionOpen' || error.code === 'noTransaction') {

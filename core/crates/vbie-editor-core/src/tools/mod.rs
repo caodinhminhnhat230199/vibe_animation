@@ -1,6 +1,7 @@
 //! Shared agent tool execution. Each operation delegates to the validated Editor API.
 
 mod edit;
+mod reference;
 mod schema;
 
 use serde::Deserialize;
@@ -10,6 +11,7 @@ use std::collections::HashSet;
 
 use crate::{EditError, Editor, Query};
 
+pub use reference::{call_reference_tool, is_reference_tool};
 pub use schema::tool_definitions;
 
 /// Limits the memory that parsing a tool argument can duplicate. Hosts also cap raw request bytes.

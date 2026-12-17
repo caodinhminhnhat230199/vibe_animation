@@ -7,7 +7,7 @@ use std::io::{self, BufRead, Read, Write};
 use serde_json::{Value, json};
 use vbie_editor_core::{
     Editor,
-    tools::{ToolResult, call_tool, tool_definitions},
+    tools::{ToolResult, call_tool, is_reference_tool, tool_definitions},
 };
 
 use crate::Failure;
@@ -307,6 +307,7 @@ pub(super) fn run(args: &[&str]) -> Result<(), Failure> {
             "expected an array of shared tool definitions".into(),
         ));
     };
+    definitions.retain(|tool| !tool["name"].as_str().is_some_and(is_reference_tool));
     definitions.extend(files.tools());
     match serve(
         Session {

@@ -20,7 +20,10 @@ function ToolButton({ ui, tool, b }: { ui: Store<UiState>; tool: ToolName; b: Bu
   );
 }
 
-export interface FileActions { open(): void; save(): void; export(): void; importSvg(): void }
+export interface FileActions {
+  open(): void; save(): void; export(): void; importSvg(): void;
+  importArtwork?(kind: 'trace' | 'parts'): void;
+}
 
 /** Design | Animate (Call 8, no key). App switches the mode: entering Animate may first create an animation. */
 function ModeSwitch({ ui, onMode }: { ui: Store<UiState>; onMode: (mode: Mode) => void }) {
@@ -82,6 +85,15 @@ export function Toolbar({ ui, files, onMode, hasMachines = false, onPreview }: {
         <button title="Save (⌘S)" onClick={files.save}>Save</button>
         <button title="Export .vbie (⇧⌘E)" onClick={files.export}>Export</button>
         <button title="Import SVG (⇧⌘K)" onClick={files.importSvg}>Import SVG</button>
+        {files.importArtwork && <select aria-label="Import artwork" value="" onChange={(event) => {
+          const kind = event.currentTarget.value;
+          event.currentTarget.blur();
+          if (kind === 'trace' || kind === 'parts') files.importArtwork?.(kind);
+        }}>
+          <option value="">Import artwork</option>
+          <option value="trace">Trace image to vectors</option>
+          <option value="parts">Import rigged image parts</option>
+        </select>}
       </div>
     </div>
   );

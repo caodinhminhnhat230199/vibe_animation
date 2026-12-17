@@ -260,6 +260,30 @@ impl WasmEditor {
         self.import_svg_json(svg, name, x, y).map_err(js)
     }
 
+    /// Execute an artwork tool using a source supplied by the host, outside the JSON payload.
+    pub fn reference_tool(
+        &mut self,
+        name: &str,
+        json: &str,
+        source: &[u8],
+    ) -> Result<String, JsError> {
+        if name.len() > 128 || json.len() > vbie_editor_core::tools::MAX_TOOL_ARG_BYTES {
+            return Err(js(EditError::BadQuery(
+                "artwork arguments are too large".into(),
+            )));
+        }
+        let args = serde_json::from_str(json)
+            .map_err(|error| js(EditError::BadQuery(error.to_string())))?;
+        let result = vbie_editor_core::tools::call_reference_tool(&mut self.0, name, &args, source)
+            .map_err(js)?;
+        match result {
+            vbie_editor_core::tools::ToolResult::Json(value) => Ok(value.to_string()),
+            vbie_editor_core::tools::ToolResult::Png(_) => {
+                Err(js(EditError::BadQuery("expected artwork report".into())))
+            }
+        }
+    }
+
     /// Tags this document's clips (`copy` `source`); see `Editor::set_clip_source`.
     pub fn set_clip_source(&mut self, source: &str) {
         self.0.set_clip_source(source);
@@ -395,7 +419,7 @@ mod tests {
     fn agent_tool_bridge_returns_json_and_png_with_bounded_input() {
         let mut e = WasmEditor::new();
         let defs: serde_json::Value = serde_json::from_str(&tool_definitions()).unwrap();
-        assert_eq!(defs.as_array().unwrap().len(), 18);
+        assert_eq!(defs.as_array().unwrap().len(), 20);
         let created: serde_json::Value = serde_json::from_str(
             &e.tool_json(
                 "create_shape",

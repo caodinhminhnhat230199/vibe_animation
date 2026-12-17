@@ -46,10 +46,11 @@ export class FileTooLarge extends Error {}
 const OPEN = {
   vbie: { accept: '.vbie,.json', types: [{ description: 'vbie file', accept: { 'application/json': ['.json'], 'application/octet-stream': ['.vbie'] } }] },
   svg: { accept: '.svg', types: [{ description: 'SVG', accept: { 'image/svg+xml': ['.svg'] } }] },
+  raster: { accept: '.png,.jpg,.jpeg', types: [{ description: 'Artwork', accept: { 'image/png': ['.png'], 'image/jpeg': ['.jpg', '.jpeg'] } }] },
 };
 
 /** The picker when present, else a file input. A dismissed picker is null; a file over `maxBytes` throws FileTooLarge unread. */
-export async function openFile(env: FileEnv = browserEnv, kind: 'vbie' | 'svg' = 'vbie', maxBytes = Infinity): Promise<OpenedFile | null> {
+export async function openFile(env: FileEnv = browserEnv, kind: keyof typeof OPEN = 'vbie', maxBytes = Infinity): Promise<OpenedFile | null> {
   const read = async (file: File) => {
     if (file.size > maxBytes) throw new FileTooLarge(file.name);
     return new Uint8Array(await file.arrayBuffer());

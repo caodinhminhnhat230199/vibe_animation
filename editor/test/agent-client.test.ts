@@ -177,4 +177,27 @@ describe('editor gateway client', () => {
     })).rejects.toThrow();
     expect(abortedFetcher).toHaveBeenCalledTimes(2);
   });
+
+  it('excludes local source bytes from DeepSeek reference payloads', async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(stream([plan, { ...done, steps: 1 }]));
+    await expect(runAgent({
+      url: 'http://127.0.0.1:8787',
+      prompt: 'Trace this cat',
+      tools: ['trace_reference'],
+      deepseek: {
+        model: 'deepseek-flash',
+        apiKey: 'test-key',
+        references: [{ image: 'data:image/jpeg;base64,/9j/AA==', source: new Uint8Array([1, 2, 3, 4]) }],
+      },
+      signal: new AbortController().signal,
+      fetcher,
+      execute: () => ({ kind: 'json', value: {} }),
+    })).rejects.toThrow();
+    const sentBody = JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body)) as {
+      references: Array<Record<string, unknown>>;
+    };
+    expect(sentBody.references).toEqual([{ image: 'data:image/jpeg;base64,/9j/AA==' }]);
+    expect('source' in (sentBody.references[0] ?? {})).toBe(false);
+  });
 });
