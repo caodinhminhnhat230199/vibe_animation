@@ -23,9 +23,16 @@ interface Session {
   runId: number; abort: AbortController; generation: number; mode: Mode; ready: boolean; timeline: TimelineState;
   startedAt: number; nextLogId: number; log: DraftLogEntry[]; edits: string[];
 }
+export interface DraftUsage {
+  inputTokens: number;
+  outputTokens: number;
+  cachedTokens: number;
+  elapsedMs: number;
+}
 export interface Draft {
   runId: number; phase: 'idle' | 'running' | 'ready' | 'error'; outcome: DraftOutcome;
   message: string; edits: string[]; log: DraftLogEntry[]; image?: Uint8Array;
+  streamText?: string; usage?: DraftUsage;
 }
 const MAX_LOG_ENTRIES = 512;
 const IDLE: Draft = { runId: 0, phase: 'idle', outcome: 'idle', message: '', edits: [], log: [] };
@@ -231,6 +238,8 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
       };
       const edits = active.edits;
       let image: Uint8Array | undefined;
+      let streamText = '';
+      let usage: DraftUsage | undefined;
       let rejected: { name: string; reason: string } | undefined;
       let stepCount = 0;
       let referenceEdits = 0;
@@ -247,6 +256,21 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
               if (session.current !== active) return;
               pushLog(active, { status: 'info', label: text });
               setDraft((old) => ({ ...old, message: text, log: [...active.log] }));
+            },
+            onDelta: (_channel, text) => {
+              if (session.current !== active) return;
+              streamText = (streamText + text).slice(-2000);
+              setDraft((old) => ({ ...old, streamText }));
+            },
+            onUsage: (stepUsage) => {
+              if (session.current !== active) return;
+              usage = {
+                inputTokens: (usage?.inputTokens ?? 0) + stepUsage.inputTokens,
+                outputTokens: (usage?.outputTokens ?? 0) + stepUsage.outputTokens,
+                cachedTokens: (usage?.cachedTokens ?? 0) + stepUsage.cachedTokens,
+                elapsedMs: Math.max(0, Math.round(performance.now() - active.startedAt)),
+              };
+              setDraft((old) => ({ ...old, usage }));
             },
             execute: (name, args) => {
               if (session.current !== active || core.generation !== active.generation || ui.get().preview) {
@@ -331,7 +355,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
               } else {
                 pushLog(active, { step, status: 'ok', label });
               }
-              setDraft((old) => ({ ...old, image, edits: [...edits], log: [...active.log] }));
+              setDraft((old) => ({ ...old, image, edits: [...edits], log: [...active.log], streamText, usage }));
               return result;
             },
           });

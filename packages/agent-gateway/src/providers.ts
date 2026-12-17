@@ -1,6 +1,7 @@
 import { referenceInput, type ChatHistoryItem, type DeepSeekReasoningEffort, type ReferenceFrame } from './deepseek.js';
 import type { Exchange, Planner, ToolCall } from './planner.js';
 import { previewPng, stripMotionDelta } from './png.js';
+import { extractUsage, readProviderResponse, type StepUsage, type StreamDelta } from './stream.js';
 
 export type ProviderName = 'openai' | 'anthropic' | 'gemini';
 type AdapterName = ProviderName | 'deepseek';
@@ -14,6 +15,9 @@ interface ProviderOptions {
   reasoningEffort?: DeepSeekReasoningEffort;
   renderReview?: boolean;
   history?: ChatHistoryItem[];
+  stream?: boolean;
+  onDelta?: (delta: StreamDelta) => void;
+  onUsage?: (usage: StepUsage) => void;
 }
 interface PendingCall { id: string; name: string; args?: Record<string, unknown> }
 interface Proposal { id: string; proposal: ToolCall }
@@ -111,7 +115,9 @@ function resultText(value: unknown): string {
 }
 
 async function postJson(url: string, keyHeader: Record<string, string>, payload: unknown,
-  signal: AbortSignal, fetcher: typeof fetch): Promise<Record<string, unknown>> {
+  signal: AbortSignal, fetcher: typeof fetch, onDelta?: (delta: StreamDelta) => void,
+  onUsage?: (usage: StepUsage) => void): Promise<Record<string, unknown>> {
+  const startedAt = performance.now();
   const requestBody = JSON.stringify(payload);
   if (Buffer.byteLength(requestBody) > MAX_PROVIDER_RESPONSE) throw new Error('providerContextTooLarge');
   let response: Response;
@@ -126,27 +132,10 @@ async function postJson(url: string, keyHeader: Record<string, string>, payload:
     await response.body?.cancel();
     throw new Error(`providerHttp${response.status}`);
   }
-  if (!response.body) throw new Error('providerMalformed');
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      size += value.length;
-      if (size > MAX_PROVIDER_RESPONSE) throw new Error('providerResponseTooLarge');
-      chunks.push(value);
-    }
-  } finally {
-    await reader.cancel().catch(() => {});
-    reader.releaseLock();
-  }
-  try {
-    const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-    if (object(parsed)) return parsed;
-  } catch { /* Fail closed below. */ }
-  throw new Error('providerMalformed');
+  const parsed = await readProviderResponse(response, MAX_PROVIDER_RESPONSE, onDelta);
+  const usage = extractUsage(parsed, performance.now() - startedAt);
+  if (usage) onUsage?.(usage);
+  return parsed;
 }
 
 /** A fresh planner is created for each run; only call IDs and bounded model context live here. */
@@ -318,13 +307,15 @@ export class ProviderPlanner implements Planner {
         input: this.transcript, reasoning: { effort: this.options.reasoningEffort ?? 'none' },
         max_output_tokens: deepseekMaxOutputTokens(this.options.reasoningEffort, this.incompleteRetries),
         tools: deepseekTools,
-      }, signal, fetcher);
+        ...(this.options.stream ? { stream: true } : {}),
+      }, signal, fetcher, this.options.onDelta, this.options.onUsage);
     }
     if (this.provider === 'openai') {
       return postJson('https://api.openai.com/v1/responses', { Authorization: `Bearer ${key}` }, {
         model, store: false, instructions, input: this.transcript,
         parallel_tool_calls: false, tools: functions.map((tool) => ({ type: 'function', ...tool, strict: false })),
-      }, signal, fetcher);
+        ...(this.options.stream ? { stream: true } : {}),
+      }, signal, fetcher, this.options.onDelta, this.options.onUsage);
     }
     if (this.provider === 'anthropic') {
       return postJson('https://api.anthropic.com/v1/messages', {
@@ -334,13 +325,14 @@ export class ProviderPlanner implements Planner {
         tools: this.tools.map(({ name, description, inputSchema }) => ({
           name, description, input_schema: inputSchema,
         })),
-      }, signal, fetcher);
+        ...(this.options.stream ? { stream: true } : {}),
+      }, signal, fetcher, this.options.onDelta, this.options.onUsage);
     }
     return postJson('https://generativelanguage.googleapis.com/v1beta/interactions', {
       'x-goog-api-key': key, 'Api-Revision': '2026-05-20',
     }, { model, store: false, system_instruction: instructions,
       input: this.transcript, tools: functions.map((tool) => ({ type: 'function', ...tool })),
-    }, signal, fetcher);
+    }, signal, fetcher, this.options.onDelta, this.options.onUsage);
   }
 
   private readCall(response: Record<string, unknown>): { id: string; proposal: ToolCall } | 'retry' | null {

@@ -74,6 +74,9 @@ export function ChatTurnCard({
             {turn.message}
           </p>
         )}
+        {isLatest && turn.status === 'running' && turn.streamText && (
+          <pre className="agent-stream" aria-label="Live reasoning stream">{turn.streamText}</pre>
+        )}
         {turn.preview && <img className="agent-preview" src={turn.preview} alt="Draft preview" />}
         {turn.log.length > 0 && (isLatest ? (
           <div className="agent-log-box">

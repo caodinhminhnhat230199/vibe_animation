@@ -166,6 +166,8 @@ function AgentPanel({
         edits: [...draft.edits],
         log: [...draft.log],
         preview: preview ?? (draft.edits.length > 0 && draft.phase === 'running' ? undefined : old.preview),
+        streamText: draft.streamText ?? old.streamText,
+        usage: draft.usage ?? old.usage,
       };
       const updated = [...current.slice(0, idx), nextTurn, ...current.slice(idx + 1)];
       if (draft.outcome === 'applied' || draft.outcome === 'discarded' || draft.outcome === 'error') {

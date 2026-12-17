@@ -21,6 +21,14 @@ export interface DeepSeekRequest {
   history?: ChatHistoryItem[];
 }
 
+export interface AgentUsageEvent {
+  step: number;
+  inputTokens: number;
+  outputTokens: number;
+  cachedTokens: number;
+  elapsedMs: number;
+}
+
 export interface AgentRequest {
   url: string;
   prompt: string;
@@ -29,6 +37,8 @@ export interface AgentRequest {
   signal: AbortSignal;
   execute(name: string, args: Record<string, unknown>): AgentToolResult;
   onPlan?(text: string): void;
+  onDelta?(channel: 'reasoning' | 'assistant', text: string): void;
+  onUsage?(usage: AgentUsageEvent): void;
   fetcher?: typeof fetch;
 }
 
@@ -81,9 +91,13 @@ export function pngBase64(bytes: Uint8Array): string {
 }
 
 function checkRender(name: string, args: Record<string, unknown>) {
-  if (name !== 'render_frame' && name !== 'render_strip') return;
+  if (name !== 'render_frame' && name !== 'render_strip' && name !== 'render_state_machine') return;
   const { width, height } = args;
-  const count = name === 'render_strip' ? args.count : 1;
+  const count = name === 'render_strip'
+    ? args.count
+    : name === 'render_state_machine'
+      ? (Array.isArray(args.steps) ? args.steps.length : 0)
+      : 1;
   if (typeof width !== 'number' || typeof height !== 'number' || typeof count !== 'number'
     || ![width, height, count].every((n) => Number.isInteger(n) && n > 0)
     || count > 16 || (width * count + count - 1) * height > 1024 * 1024) invalid();
@@ -115,7 +129,7 @@ const ERROR_TEXT: Record<string, string> = {
   plannerTimeout: 'The planner took too long. Try again.',
 };
 
-export async function runAgent({ url, prompt, tools, signal: cancel, execute, onPlan, deepseek, fetcher = fetch }: AgentRequest) {
+export async function runAgent({ url, prompt, tools, signal: cancel, execute, onPlan, onDelta, onUsage, deepseek, fetcher = fetch }: AgentRequest) {
   const gateway = new URL(url);
   if (deepseek && (gateway.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(gateway.hostname)
     || gateway.username || gateway.password)) throw new Error('DeepSeek requires a local AI gateway.');
@@ -168,6 +182,23 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
     if (event.type === 'done') {
       if (pending !== null || seen.size === 0 || event.steps !== seen.size) invalid();
       return { stepLimitReached: event.stepLimitReached === true };
+    }
+    if (event.type === 'delta') {
+      if ((event.channel !== 'reasoning' && event.channel !== 'assistant') || typeof event.text !== 'string') invalid();
+      onDelta?.(event.channel, event.text);
+      continue;
+    }
+    if (event.type === 'usage') {
+      if (typeof event.inputTokens === 'number' && typeof event.outputTokens === 'number') {
+        onUsage?.({
+          step: typeof event.step === 'number' ? event.step : 0,
+          inputTokens: event.inputTokens,
+          outputTokens: event.outputTokens,
+          cachedTokens: typeof event.cachedTokens === 'number' ? event.cachedTokens : 0,
+          elapsedMs: typeof event.elapsedMs === 'number' ? event.elapsedMs : 0,
+        });
+      }
+      continue;
     }
     if (event.type === 'tool_result') {
       if (pending === null || event.callId !== pending) invalid();

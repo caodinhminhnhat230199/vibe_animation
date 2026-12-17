@@ -27,7 +27,7 @@ interface Run {
   id: string; response: ServerResponse; prompt: string; allowed: Set<string>;
   history: Exchange[]; dispatchedSteps: number; pending?: Pending; cancelled: boolean; resultBytes: number;
   controller: AbortController; provider: string; startedAt: number; outcome: 'done' | 'error' | 'cancelled';
-  errorCode?: string;
+  errorCode?: string; planSent?: boolean;
 }
 
 export interface RunLog { runId: string; provider: string; outcome: 'done' | 'error' | 'cancelled'; errorCode?: string; steps: number; durationMs: number }
@@ -173,6 +173,7 @@ async function execute(run: Run, planner: Planner, runs: Map<string, Run>, plann
   try {
     let policyDenials = 0;
     event(run, { type: 'plan', runId: run.id, text: planner.describe(run.prompt) });
+    run.planSent = true;
     for (let step = 0; step < stepLimit; step++) {
       if (run.cancelled) return;
       const proposal = await nextWithDeadline(run, planner, plannerTimeoutMs);
@@ -306,6 +307,18 @@ export function createGateway(
           throw new HttpError(400, 'badRun');
         }
         const allowed = new Set<string>((input.allowedTools as string[] | undefined) ?? TOOLS);
+        const run: Run = { id: randomUUID(), response, prompt: input.prompt,
+          allowed, history: [], dispatchedSteps: 0, cancelled: false,
+          resultBytes: 0, controller: new AbortController(), provider: input.provider,
+          startedAt: performance.now(), outcome: 'cancelled' };
+        const emitDelta = (delta: { channel: 'reasoning' | 'assistant'; text: string }) => {
+          if (run.cancelled || !run.planSent || !delta.text) return;
+          event(run, { type: 'delta', runId: run.id, channel: delta.channel, text: delta.text.slice(0, 4096) });
+        };
+        const emitUsage = (usage: { inputTokens: number; outputTokens: number; cachedTokens: number; elapsedMs: number }) => {
+          if (run.cancelled || !run.planSent) return;
+          event(run, { type: 'usage', runId: run.id, step: run.dispatchedSteps, ...usage });
+        };
         let runPlanner = planner;
         if (deepseek) {
           const settings = deepseekOptions(input);
@@ -314,7 +327,8 @@ export function createGateway(
           const fallbackEffort = envEffort === 'low' || envEffort === 'high' || envEffort === 'max' ? envEffort : undefined;
           const reasoningEffort = settings.reasoningEffort ?? fallbackEffort;
           runPlanner = new ProviderPlanner('deepseek', [...allowed].flatMap((name) => CORE_TOOLS.get(name) ?? []),
-            { ...settings, stepLimit: deepseekStepLimit, reasoningEffort, fetcher: options.providerFetch });
+            { ...settings, stepLimit: deepseekStepLimit, reasoningEffort, fetcher: options.providerFetch,
+              stream: options.providerFetch === undefined, onDelta: emitDelta, onUsage: emitUsage });
         } else if (liveProvider(input.provider)) {
           if (env.VBIE_AI_LIVE_ENABLED !== '1') throw new HttpError(403, 'liveDisabled');
           if (!definitions(input.toolDefinitions, allowed)) throw new HttpError(400, 'badToolDefinitions');
@@ -327,12 +341,9 @@ export function createGateway(
           if (!key || !model) throw new HttpError(503, 'providerNotConfigured');
           runPlanner = new ProviderPlanner(input.provider,
             [...allowed].flatMap((name) => CORE_TOOLS.get(name) ?? []),
-            { key, model, renderReview: env.VBIE_AI_RENDER_REVIEW === '1', fetcher: options.providerFetch });
+            { key, model, renderReview: env.VBIE_AI_RENDER_REVIEW === '1', fetcher: options.providerFetch,
+              stream: options.providerFetch === undefined, onDelta: emitDelta, onUsage: emitUsage });
         }
-        const run: Run = { id: randomUUID(), response, prompt: input.prompt,
-          allowed, history: [], dispatchedSteps: 0, cancelled: false,
-          resultBytes: 0, controller: new AbortController(), provider: input.provider,
-          startedAt: performance.now(), outcome: 'cancelled' };
         created = run;
         runs.set(run.id, run);
         response.writeHead(200, { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store' });

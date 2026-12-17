@@ -1,4 +1,4 @@
-import type { DraftLogEntry } from '../app/agent-draft';
+import type { DraftLogEntry, DraftUsage } from '../app/agent-draft';
 import type { ChatHistoryItem } from './agent-client';
 import type { AgentModel } from './agent-reference';
 
@@ -14,6 +14,8 @@ export interface ChatTurn {
   edits: string[];
   log: DraftLogEntry[];
   preview?: string;
+  streamText?: string;
+  usage?: DraftUsage;
   createdAt: number;
 }
 

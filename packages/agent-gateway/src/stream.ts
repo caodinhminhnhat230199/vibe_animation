@@ -1,0 +1,167 @@
+/** Bounded JSON & SSE stream parser for provider responses, emitting live reasoning/text deltas and usage stats. */
+
+export interface StreamDelta {
+  channel: 'reasoning' | 'assistant';
+  text: string;
+}
+
+export interface StepUsage {
+  inputTokens: number;
+  outputTokens: number;
+  cachedTokens: number;
+  elapsedMs: number;
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function num(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0;
+}
+
+/** Normalize token usage across DeepSeek/OpenAI Responses, Anthropic Messages, and Gemini Interactions. */
+export function extractUsage(response: Record<string, unknown>, elapsedMs: number): StepUsage | null {
+  const usage = response.usage;
+  if (!isObject(usage)) return null;
+  const details = isObject(usage.input_tokens_details) ? usage.input_tokens_details : undefined;
+  const inputTokens = num(usage.input_tokens ?? usage.prompt_tokens ?? usage.total_input_tokens);
+  const outputTokens = num(usage.output_tokens ?? usage.completion_tokens ?? usage.total_output_tokens);
+  const cachedTokens = num(details?.cached_tokens ?? usage.cache_read_input_tokens ?? usage.cached_tokens);
+  if (inputTokens === 0 && outputTokens === 0 && cachedTokens === 0) return null;
+  return { inputTokens, outputTokens, cachedTokens, elapsedMs: Math.max(0, Math.round(elapsedMs)) };
+}
+
+async function readSse(
+  body: ReadableStream<Uint8Array>,
+  maxBytes: number,
+  onDelta?: (delta: StreamDelta) => void,
+): Promise<Record<string, unknown>> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder('utf-8', { fatal: false });
+  let size = 0;
+  let buffer = '';
+  let finalResponse: Record<string, unknown> | null = null;
+  const fallbackOutput: unknown[] = [];
+  let fallbackUsage: Record<string, unknown> | undefined;
+  const toolCalls = new Map<string, { call_id: string; name: string; arguments: string }>();
+
+  const processData = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed === '[DONE]') return;
+    let parsed: unknown;
+    try { parsed = JSON.parse(trimmed); } catch { return; }
+    if (!isObject(parsed)) return;
+    const type = typeof parsed.type === 'string' ? parsed.type : '';
+    if ((type === 'response.completed' || type === 'response.incomplete') && isObject(parsed.response)) {
+      finalResponse = parsed.response;
+      return;
+    }
+    if ((type === 'response.reasoning_summary_text.delta' || type === 'response.reasoning.delta')
+      && typeof parsed.delta === 'string' && parsed.delta) {
+      onDelta?.({ channel: 'reasoning', text: parsed.delta });
+      return;
+    }
+    if (type === 'response.output_text.delta' && typeof parsed.delta === 'string' && parsed.delta) {
+      onDelta?.({ channel: 'assistant', text: parsed.delta });
+      return;
+    }
+    if (type === 'response.output_item.added' && isObject(parsed.item) && parsed.item.type === 'function_call') {
+      const id = typeof parsed.item.id === 'string' ? parsed.item.id : String(parsed.output_index ?? toolCalls.size);
+      const callId = typeof parsed.item.call_id === 'string' ? parsed.item.call_id : id;
+      const name = typeof parsed.item.name === 'string' ? parsed.item.name : '';
+      toolCalls.set(id, { call_id: callId, name, arguments: typeof parsed.item.arguments === 'string' ? parsed.item.arguments : '' });
+      return;
+    }
+    if (type === 'response.function_call_arguments.delta' && typeof parsed.delta === 'string') {
+      const key = typeof parsed.item_id === 'string' ? parsed.item_id : String(parsed.output_index ?? 0);
+      const entry = toolCalls.get(key);
+      if (entry) entry.arguments += parsed.delta;
+      return;
+    }
+    if (type === 'response.output_item.done' && isObject(parsed.item)) {
+      fallbackOutput.push(parsed.item);
+      return;
+    }
+    // Anthropic SSE delta support
+    if (type === 'content_block_delta' && isObject(parsed.delta)) {
+      if (parsed.delta.type === 'thinking_delta' && typeof parsed.delta.thinking === 'string') {
+        onDelta?.({ channel: 'reasoning', text: parsed.delta.thinking });
+      } else if (parsed.delta.type === 'text_delta' && typeof parsed.delta.text === 'string') {
+        onDelta?.({ channel: 'assistant', text: parsed.delta.text });
+      }
+      return;
+    }
+    if (isObject(parsed.usage)) {
+      fallbackUsage = parsed.usage;
+    }
+  };
+
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > maxBytes) throw new Error('providerResponseTooLarge');
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() ?? '';
+      for (const line of lines) {
+        if (line.startsWith('data:')) processData(line.slice(5));
+      }
+    }
+    buffer += decoder.decode();
+    for (const line of buffer.split(/\r?\n/)) {
+      if (line.startsWith('data:')) processData(line.slice(5));
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+
+  if (finalResponse) return finalResponse;
+  if (fallbackOutput.length > 0) {
+    return { status: 'completed', output: fallbackOutput, ...(fallbackUsage ? { usage: fallbackUsage } : {}) };
+  }
+  if (toolCalls.size > 0) {
+    return {
+      status: 'completed',
+      output: [...toolCalls.values()].map((call) => ({ type: 'function_call', ...call })),
+      ...(fallbackUsage ? { usage: fallbackUsage } : {}),
+    };
+  }
+  throw new Error('providerMalformed');
+}
+
+/** Reads either an SSE event-stream or a bounded JSON provider response. */
+export async function readProviderResponse(
+  response: Response,
+  maxBytes: number,
+  onDelta?: (delta: StreamDelta) => void,
+): Promise<Record<string, unknown>> {
+  if (!response.body) throw new Error('providerMalformed');
+  const contentType = response.headers.get('content-type')?.toLowerCase() ?? '';
+  if (contentType.includes('text/event-stream')) {
+    return readSse(response.body, maxBytes, onDelta);
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > maxBytes) throw new Error('providerResponseTooLarge');
+      chunks.push(value);
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+  try {
+    const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    if (isObject(parsed)) return parsed;
+  } catch { /* Fail closed below. */ }
+  throw new Error('providerMalformed');
+}
