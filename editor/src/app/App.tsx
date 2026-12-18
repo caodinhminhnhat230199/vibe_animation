@@ -40,6 +40,7 @@ import { TextTool } from '../tools/text';
 import type { Tool } from '../tools/tool';
 import { VertexTool } from '../tools/vertex';
 import { Viewport, type Actions } from '../viewport/Viewport';
+import { FpsMeter, PerfHud } from '../viewport/PerfHud';
 import { pause, poseOf, pruneAnimation, stepFrame, togglePlay } from './animate';
 import { useAgentDraft } from './agent-draft';
 import { editable } from './dom';
@@ -547,6 +548,10 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const viewOptions = useStore(ui, (s) => s.viewOptions ?? defaultViewOptions);
+  const fpsMeter = useMemo(() => new FpsMeter(), []);
+  useEffect(() => {
+    if (!viewOptions.showPerfHud) fpsMeter.reset();
+  }, [viewOptions.showPerfHud, fpsMeter]);
 
   const onModelChange = (model: AgentModel) => {
     saveModel(model);
@@ -801,7 +806,9 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
           onDropFiles={drop}
           draftLocked={agent.locked}
           preview={preview ? onPreviewPointer : undefined}
+          onFrame={viewOptions.showPerfHud ? (t) => fpsMeter.record(t) : undefined}
         />
+        <PerfHud core={core} docRevision={docRevision} visible={Boolean(viewOptions.showPerfHud)} frameSource={fpsMeter} />
         <Toast ui={ui} />
       </div>
       <InspectorTabs

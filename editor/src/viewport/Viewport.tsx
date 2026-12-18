@@ -36,19 +36,22 @@ const inspectorButton = (target: EventTarget | null) =>
  * While a pointer drag is active only camera shortcuts run; a drag that loses its pointer-up is cancelled.
  * A multi-gesture session (pen) is finished before any non-camera action, on a tool change and on unmount.
  */
-export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, preview, draftLocked }: {
+export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, preview, draftLocked, onFrame }: {
   core: EditorCore; ui: Store<UiState>; tool: Tool | null; actions?: Actions;
   onDropFiles?: (files: File[], at: Pt2) => void; // the dropped SVG files; `at`: the drop point in artboard units
   preview?: (kind: PointerKind, p: Pt2) => void;
   draftLocked?: () => boolean;
+  onFrame?: (nowMs: number) => void;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const toolRef = useRef(tool);
   const actionsRef = useRef(appActions);
   const dropRef = useRef(onDropFiles);
   const previewRef = useRef(preview);
+  const onFrameRef = useRef(onFrame);
   const refreshRef = useRef<() => void>(() => {});
   const cancelActiveRef = useRef<() => void>(() => {});
+  useEffect(() => { onFrameRef.current = onFrame; }, [onFrame]);
   useEffect(() => {
     toolRef.current = tool;
     return () => tool?.finish?.(); // on a tool change (the previous tool) and on unmount: no open session is left
@@ -206,6 +209,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
               if (viewOpts?.rulers) drawRulers(c, view.w, view.h, camera);
             },
       });
+      onFrameRef.current?.(performance.now());
     };
 
     const actions: Actions = {

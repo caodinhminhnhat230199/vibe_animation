@@ -215,6 +215,7 @@ export function buildEditorActions(ctx: CommandContext): EditorAction[] {
     { id: 'view.bones', label: `${ctx.viewOptions.showBones ? 'Hide' : 'Show'} Bones`, category: 'View', enabled: true, run: () => ctx.onToggleView('showBones') },
     { id: 'view.constraints', label: `${ctx.viewOptions.showConstraints ? 'Hide' : 'Show'} Constraints`, category: 'View', enabled: true, run: () => ctx.onToggleView('showConstraints') },
     { id: 'view.onionSkin', label: `${ctx.viewOptions.onionSkin ? 'Hide' : 'Show'} Onion Skin`, category: 'View', enabled: true, run: () => ctx.onToggleView('onionSkin') },
+    { id: 'view.perfHud', label: `${ctx.viewOptions.showPerfHud ? 'Hide' : 'Show'} Performance HUD`, category: 'View', keywords: ['fps', 'budget', 'metrics', 'perf'], enabled: true, run: () => ctx.onToggleView('showPerfHud') },
     { id: 'view.zoomFit', label: 'Zoom to Fit', category: 'View', shortcut: '⇧1', enabled: true, run: () => ctx.onZoom('fit') },
     { id: 'view.zoom100', label: 'Zoom 100%', category: 'View', shortcut: '⇧0', enabled: true, run: () => ctx.onZoom(1) },
     { id: 'view.zoomSelection', label: 'Zoom to Selection', category: 'View', shortcut: '⇧2', enabled: true, run: () => ctx.onZoom('selection') },

@@ -78,6 +78,7 @@ function ViewMenu({ ui }: { ui: Store<UiState> }) {
     ['showBones', 'Show Bones'],
     ['showConstraints', 'Show Constraints'],
     ['onionSkin', 'Onion Skin'],
+    ['showPerfHud', 'Performance HUD'],
   ];
 
   return (
