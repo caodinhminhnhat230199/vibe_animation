@@ -1110,4 +1110,42 @@ fn render_state_machine_and_animate_preset_verify_interactive_and_staggered_moti
     );
     assert!(editor.undo().unwrap());
     assert_eq!(editor.save_json(), before);
+
+    // Exercise every remaining motion preset (fadeIn, slideUp, pulseGlow, hoverLift, pressSquish, borderSweep).
+    let stroked = data(
+        &mut editor,
+        "apply_commands",
+        json!({"commands":[{"op":"addPath","parentId":1,"vertices":[{"x":0,"y":0},{"x":80,"y":0},{"x":80,"y":40}],"closed":true}]}),
+        &[],
+    )["created"][0]
+        .as_u64()
+        .unwrap();
+    for preset in [
+        "fadeIn",
+        "slideUp",
+        "pulseGlow",
+        "hoverLift",
+        "pressSquish",
+        "borderSweep",
+    ] {
+        let target = if preset == "borderSweep" { stroked } else { s1 };
+        let res = data(
+            &mut editor,
+            "animate_preset",
+            json!({
+                "animationId": anim,
+                "targets": [target],
+                "preset": preset,
+                "startTime": 0.0,
+                "duration": 0.5,
+                "intensity": 1.0
+            }),
+            &[],
+        );
+        assert!(
+            res["createdKeyframes"].as_u64().unwrap() > 0,
+            "{preset}: {res}"
+        );
+        assert!(editor.undo().unwrap());
+    }
 }

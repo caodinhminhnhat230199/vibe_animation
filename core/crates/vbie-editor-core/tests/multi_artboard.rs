@@ -101,4 +101,44 @@ fn assets_query_groups_swatches_and_updates_in_one_undo() {
     let reverted = query(&mut e, json!({"query": "assets"}));
     assert_ne!(reverted["swatches"][0]["color"], "#FFFF00AA");
     assert!(s1 != s2);
+
+    // Invalid artboard dimensions are rejected cleanly.
+    assert_eq!(
+        apply(
+            &mut e,
+            json!([{"op": "addArtboard", "width": 0, "height": 100}])
+        )
+        .unwrap_err()
+        .code(),
+        "badCommand"
+    );
+    assert_eq!(
+        apply(
+            &mut e,
+            json!([{"op": "addArtboard", "width": 20000, "height": 100}])
+        )
+        .unwrap_err()
+        .code(),
+        "badCommand"
+    );
+
+    // Fixtures with images & fonts report usage counts accurately.
+    let images_bytes = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../fixtures/images.vbie.json"
+    ))
+    .unwrap();
+    let mut img_ed = Editor::open(&images_bytes).unwrap();
+    let img_assets = query(&mut img_ed, json!({"query": "assets"}));
+    assert!(!img_assets["images"].as_array().unwrap().is_empty());
+
+    let text_bytes = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../fixtures/text.vbie.json"
+    ))
+    .unwrap();
+    let mut txt_ed = Editor::open(&text_bytes).unwrap();
+    let txt_assets = query(&mut txt_ed, json!({"query": "assets"}));
+    assert!(!txt_assets["fonts"].as_array().unwrap().is_empty());
+    assert!(txt_assets["fonts"][0]["usageCount"].as_u64().unwrap() >= 1);
 }
