@@ -44,6 +44,24 @@ describe.skipIf(!built && !process.env.CI)('EditorCore', () => {
     expect(core.docRevision).toBe(docRev + 1);
   });
 
+  it('reuses the layer tree on transform edits and refreshes its name and visibility', () => {
+    core.open(bounce());
+    const before = core.tree();
+    core.apply([{ op: 'set', id: 2, key: 'x', value: 110 }]);
+    expect(core.tree()).toBe(before);
+    core.apply([
+      { op: 'set', id: 2, key: 'name', value: 'Moved' },
+      { op: 'set', id: 2, key: 'x', value: 120 },
+    ]);
+    const renamed = core.tree();
+    expect(renamed?.children[0]?.name).toBe('Moved');
+    expect(renamed).not.toBe(before);
+    core.apply([{ op: 'set', id: 2, key: 'opacity', value: 0 }]);
+    expect(core.tree()?.children[0]?.hidden).toBe(true);
+    expect(core.undo()).toBe(true);
+    expect(core.tree()?.children[0]?.hidden).toBeUndefined();
+  });
+
   it('errors_carry_code_and_message', () => {
     core.open(bounce());
     let err: unknown;

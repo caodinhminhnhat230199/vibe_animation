@@ -22,7 +22,10 @@ use vbie_schema::{props, types};
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum EditImpact {
     Metadata,
-    SlotPatch(Vec<(u32, u16)>),
+    SlotPatch {
+        keys: Vec<(u32, u16)>,
+        tree_dirty: bool,
+    },
     Structure,
     Assets,
 }
@@ -489,8 +492,8 @@ impl Editor {
             EditImpact::Metadata => {
                 self.dirty_mask |= DIRTY_TREE | DIRTY_PROPS;
             }
-            EditImpact::SlotPatch(keys) => {
-                if keys.iter().any(|&(_, k)| k == props::OPACITY) {
+            EditImpact::SlotPatch { keys, tree_dirty } => {
+                if tree_dirty || keys.iter().any(|&(_, k)| k == props::OPACITY) {
                     self.dirty_mask |= DIRTY_TREE;
                 }
                 self.preview.mark_slot_patch(keys);
@@ -515,7 +518,7 @@ impl Editor {
 fn classify_impact(doc: &EditDocument, records: &[Undo]) -> EditImpact {
     let is_asset_type = |t: u16| t == types::IMAGE_ASSET || t == types::FONT_ASSET;
     let mut keys = Vec::new();
-    let mut metadata_only = true;
+    let mut tree_dirty = false;
     let mut patch_only = true;
     for u in records {
         match u {
@@ -531,7 +534,6 @@ fn classify_impact(doc: &EditDocument, records: &[Undo]) -> EditImpact {
             | Undo::Remove { .. }
             | Undo::InsertMany { .. }
             | Undo::RemoveMany { .. } => {
-                metadata_only = false;
                 patch_only = false;
             }
             Undo::Prop { id, key, .. } => {
@@ -541,21 +543,25 @@ fn classify_impact(doc: &EditDocument, records: &[Undo]) -> EditImpact {
                 if is_asset_type(obj.type_key) {
                     return EditImpact::Assets;
                 }
-                if *key != props::NAME {
-                    metadata_only = false;
-                }
                 if is_slot_patchable_prop(obj.type_key, *key) {
                     keys.push((*id, *key));
-                } else if *key != props::NAME {
+                } else if *key == props::NAME
+                    && matches!(
+                        obj.type_key,
+                        types::SHAPE | types::GROUP | types::BONE | types::IMAGE | types::TEXT
+                    )
+                {
+                    tree_dirty = true;
+                } else {
                     patch_only = false;
                 }
             }
         }
     }
-    if metadata_only {
+    if patch_only && keys.is_empty() {
         EditImpact::Metadata
     } else if patch_only {
-        EditImpact::SlotPatch(keys)
+        EditImpact::SlotPatch { keys, tree_dirty }
     } else {
         EditImpact::Structure
     }

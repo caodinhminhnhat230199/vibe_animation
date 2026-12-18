@@ -7,6 +7,7 @@ import {
 } from './types';
 
 let ready: Promise<InitOutput> | undefined;
+const DIRTY_TREE = 1 << 0; // vbie_editor_core::DIRTY_TREE
 
 /** Turns the `{"code","message"}` JsError of the WASM side into an EditorError. */
 function rethrow(e: unknown): never {
@@ -32,10 +33,12 @@ export class EditorCore {
   #generation = 0;
   #pose: Pose | null = null;
   #playing = false;
+  #tree: TreeNode | null | undefined;
 
   private constructor(private readonly memory: WebAssembly.Memory) {
     this.wasm = new WasmEditor();
     this.lastWasmRevision = this.wasm.revision();
+    this.wasm.clear_dirty_mask();
   }
 
   static async create(wasm?: InitInput): Promise<EditorCore> {
@@ -84,6 +87,8 @@ export class EditorCore {
     const r = this.wasm.revision();
     if (r === this.lastWasmRevision) return;
     this.lastWasmRevision = r;
+    if ((this.wasm.dirty_mask() & DIRTY_TREE) !== 0) this.#tree = undefined;
+    this.wasm.clear_dirty_mask();
     this.#docRevision++;
     this.#playing = false;
     // ponytail: one animations query per revision while posed; an id-only query if it ever shows in profiles.
@@ -111,6 +116,8 @@ export class EditorCore {
     this.wasm.free();
     this.wasm = fresh;
     this.lastWasmRevision = fresh.revision();
+    fresh.clear_dirty_mask();
+    this.#tree = undefined;
     this.#docRevision++;
     this.#generation++;
     this.#pose = null;
@@ -148,7 +155,10 @@ export class EditorCore {
     return JSON.parse(this.run(() => this.wasm.query(JSON.stringify(q)))) as T;
   }
 
-  tree(): TreeNode | null { return this.query({ query: 'tree' }); }
+  tree(): TreeNode | null {
+    if (this.#tree === undefined) this.#tree = this.query<TreeNode | null>({ query: 'tree' });
+    return this.#tree;
+  }
   artboard(): ArtboardInfo | null { return this.query({ query: 'artboard' }); }
   /** A query at the pose, when one is set. */
   private posed<T>(q: object): T { return this.query({ ...q, ...this.#pose }); }

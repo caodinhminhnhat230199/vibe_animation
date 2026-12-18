@@ -52,9 +52,10 @@ pub(crate) struct Preview {
     instance: Option<Instance>,
     /// The pose the instance was last seeked to; `None` right after a rebuild.
     posed: Option<(Option<usize>, u32)>,
-    /// Highest path ID known to the host replayer across rebuilds, to emit `FREE_PATH` on shrink.
+    /// The live base has edits that are absent from the immutable instance file.
+    patched_instance: bool,
+    /// Highest path ID sent in the previous draw, independent of query-only rebuilds.
     prev_max_path_id: u32,
-    pending_free_from: Option<(u32, u32)>,
     /// The active artboard's own size, so the fit is identity and draws are in artboard units.
     view: Viewport,
 }
@@ -78,8 +79,8 @@ impl Preview {
             file: None,
             instance: None,
             posed: None,
+            patched_instance: false,
             prev_max_path_id: 0,
-            pending_free_from: None,
             view: Viewport {
                 width: 0.0,
                 height: 0.0,
@@ -105,7 +106,6 @@ impl Preview {
         self.dirty = DirtyKind::Assets;
         self.file_stale = true;
         self.prev_max_path_id = 0;
-        self.pending_free_from = None;
     }
 
     /// Forces a full asset + instance rebuild and fresh `DEFINE_PATH`/`DEFINE_IMAGE`.
@@ -186,6 +186,10 @@ impl Preview {
     /// rebuild or when the pose changes.
     pub(crate) fn instance(&mut self, doc: &Document, pose: Pose) -> Option<&mut Instance> {
         self.refresh(doc);
+        if self.patched_instance && self.posed != Some(pose.key()) {
+            // seek restores from Instance's immutable file, even if file() separately refreshed its Arc.
+            self.rebuild(doc, false);
+        }
         let inst = self.instance.as_mut()?;
         if self.posed != Some(pose.key()) {
             inst.seek(pose.animation, pose.time);
@@ -241,6 +245,7 @@ impl Preview {
             DirtyKind::Clean => {}
             DirtyKind::SlotPatch(keys) => {
                 if self.try_patch(doc, &keys) {
+                    self.patched_instance = true;
                     return;
                 }
                 // Fall back cleanly to a structure rebuild (still reusing assets).
@@ -252,13 +257,6 @@ impl Preview {
     }
 
     fn rebuild(&mut self, doc: &Document, force_assets: bool) {
-        let prev_images_sent = self.instance.as_ref().is_some_and(Instance::images_sent);
-        let prev_images = self
-            .instance
-            .as_ref()
-            .map(|i| i.artboard_images().to_vec())
-            .unwrap_or_default();
-
         let file = match (!force_assets).then_some(self.file.as_ref()).flatten() {
             Some(prev) => File::from_document_reusing_assets(doc, prev),
             None => File::from_document(doc),
@@ -287,30 +285,16 @@ impl Preview {
         };
         let mut inst = Instance::new(file.clone(), if idx == 0 { None } else { name }, None).ok();
         if !force_assets
-            && prev_images_sent
             && let Some(new_inst) = inst.as_mut()
-            && new_inst.artboard_images() == prev_images.as_slice()
+            && let Some(previous) = self.instance.as_ref()
         {
-            new_inst.set_images_sent(true);
+            new_inst.reuse_sent_images_from(previous);
         }
-        let new_max = inst
-            .as_ref()
-            .and_then(|i| u32::try_from(i.total_path_count()).ok())
-            .unwrap_or(0);
-        if self.prev_max_path_id > new_max {
-            let lo = new_max + 1;
-            let hi = self
-                .pending_free_from
-                .map_or(self.prev_max_path_id, |(_, prev_hi)| {
-                    prev_hi.max(self.prev_max_path_id)
-                });
-            self.pending_free_from = Some((lo, hi));
-        }
-        self.prev_max_path_id = new_max;
         self.instance = inst;
         self.file = Some(file);
         self.file_stale = false;
         self.posed = None;
+        self.patched_instance = false;
     }
 
     /// Replaces `out` with the draw list at `pose`; empty without a drawable artboard.
@@ -320,15 +304,16 @@ impl Preview {
         out.clear();
         self.refresh(doc);
         let view = self.view;
-        let frees = self.pending_free_from.take();
-        if let Some(inst) = self.instance(doc, pose) {
+        let known = self.prev_max_path_id;
+        let current = if let Some(inst) = self.instance(doc, pose) {
             inst.draw(view, out);
-            self.prev_max_path_id = u32::try_from(inst.total_path_count()).unwrap_or(0);
-        }
-        if let Some((lo, hi)) = frees {
-            for id in lo..=hi {
-                out.free_path(id);
-            }
+            u32::try_from(inst.total_path_count()).unwrap_or(0)
+        } else {
+            0
+        };
+        self.prev_max_path_id = current;
+        for id in current.saturating_add(1)..=known {
+            out.free_path(id);
         }
     }
 }

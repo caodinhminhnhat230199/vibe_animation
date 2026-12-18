@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render } from '@testing-library/react';
+import { Replayer } from '@vbie/web/render';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EditorCore } from '../src/core/editor-core';
 import { createStore } from '../src/store/store';
@@ -28,6 +29,25 @@ describe('Viewport', () => {
     view.unmount();
     expect(other.finish).toHaveBeenCalledOnce();
     expect(pen.finish).toHaveBeenCalledOnce();
+  });
+
+  it('clears cached drawing assets when a new document replaces the current one', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as CanvasRenderingContext2D);
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
+    const clear = vi.spyOn(Replayer.prototype, 'clear');
+    let notify = () => {};
+    const core = {
+      generation: 0, invalidateDraw: vi.fn(),
+      subscribe: (callback: () => void) => { notify = callback; return () => {}; },
+    };
+    render(<Viewport core={core as unknown as EditorCore} ui={createStore(initialUi)} tool={fake()} />);
+    notify();
+    expect(clear).not.toHaveBeenCalled();
+    core.generation++;
+    notify();
+    expect(clear).toHaveBeenCalledOnce();
+    expect(core.invalidateDraw).toHaveBeenCalledTimes(2);
   });
 
   it('offers_keys_to_the_tool_first_and_forwards_dblclick', () => {

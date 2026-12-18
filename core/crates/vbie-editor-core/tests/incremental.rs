@@ -184,3 +184,117 @@ fn deleting_shapes_emits_free_path_on_next_draw() {
             .any(|c| matches!(c, Command::FreePath { id: 2 }))
     );
 }
+
+#[test]
+fn seeking_after_live_edit_keeps_new_base_slots() {
+    let mut editor = Editor::new();
+    let ids = editor
+        .apply(
+            &parse_commands(
+                r#"[
+        {"op":"addShape","parentId":1,"kind":"rect","rect":[0,0,20,20]},
+        {"op":"addAnimation","name":"Unkeyed","duration":1}
+    ]"#,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+    let [shape, animation] = ids.as_slice() else {
+        panic!("expected shape and animation")
+    };
+    editor.draw(None, 0.0).unwrap();
+    editor
+        .apply(
+            &parse_commands(&format!(
+                r#"[{{"op":"set","id":{shape},"key":"x","value":100}}]"#
+            ))
+            .unwrap(),
+        )
+        .unwrap();
+    editor.draw(None, 0.0).unwrap();
+
+    for animation in [Some(*animation), None] {
+        let bounds = editor
+            .query(&Query::Bounds {
+                ids: vec![*shape],
+                animation,
+                time: 0.5,
+            })
+            .unwrap();
+        assert_eq!(bounds["aabb"][0].as_f64(), Some(90.0));
+    }
+}
+
+#[test]
+fn undo_before_draw_does_not_free_live_paths() {
+    let mut editor = Editor::new();
+    let ids = editor
+        .apply(
+            &parse_commands(
+                r#"[
+        {"op":"addShape","parentId":1,"kind":"rect","rect":[0,0,20,20]},
+        {"op":"addShape","parentId":1,"kind":"rect","rect":[30,30,20,20]}
+    ]"#,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+    editor.draw(None, 0.0).unwrap();
+    editor
+        .apply(&parse_commands(&format!(r#"[{{"op":"delete","id":{}}}]"#, ids[1])).unwrap())
+        .unwrap();
+    editor
+        .query(&Query::Bounds {
+            ids: vec![ids[0]],
+            animation: None,
+            time: 0.0,
+        })
+        .unwrap();
+    assert!(editor.undo().unwrap());
+    editor.draw(None, 0.0).unwrap();
+    let draw = decode(editor.draw_list()).unwrap();
+    assert!(
+        draw.iter()
+            .any(|command| matches!(command, Command::DefinePath { id: 2, .. }))
+    );
+    assert!(
+        !draw
+            .iter()
+            .any(|command| matches!(command, Command::FreePath { id: 2 }))
+    );
+}
+
+#[test]
+fn renaming_a_state_machine_refreshes_playback_lookup() {
+    let mut editor = Editor::new();
+    let ids = editor
+        .apply(&parse_commands(r#"[{"op":"addStateMachine","name":"Before"}]"#).unwrap())
+        .unwrap();
+    editor.draw(None, 0.0).unwrap();
+    editor
+        .apply(
+            &parse_commands(&format!(
+                r#"[{{"op":"set","id":{},"key":"name","value":"After"}}]"#,
+                ids[0]
+            ))
+            .unwrap(),
+        )
+        .unwrap();
+    editor.play_start(ids[0]).unwrap();
+}
+
+#[test]
+fn reusing_image_wire_ids_sends_changed_bytes() {
+    let bytes = include_bytes!("../../../../fixtures/kitchen-sink.vbie.json");
+    let mut editor = Editor::open(bytes).unwrap();
+    editor.draw(None, 0.0).unwrap();
+    let png = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAADklEQVR4nGP4z8DwHwQBEPgD/U6VwW8AAAAASUVORK5CYII=";
+    editor.apply(&parse_commands(&format!(r#"[
+        {{"op":"create","index":0,"object":{{"type":"ImageAsset","id":999,"props":{{"mime":"png","bytes":"{png}"}}}}}},
+        {{"op":"set","id":126,"key":"assetId","value":999}}
+    ]"#)).unwrap()).unwrap();
+    editor.draw(None, 0.0).unwrap();
+    assert!(decode(editor.draw_list()).unwrap().iter().any(
+        |command| matches!(command, Command::DefineImage { id: 1, bytes, .. } if bytes.len() == 71)
+    ));
+}

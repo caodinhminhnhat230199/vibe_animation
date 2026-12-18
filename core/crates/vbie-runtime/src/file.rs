@@ -1,5 +1,7 @@
 //! Parsed, immutable animation file shared between instances.
 
+use std::sync::Arc;
+
 use vbie_draw::ImageMime;
 use vbie_format::{Object, Value};
 use vbie_schema::{props, types};
@@ -13,7 +15,7 @@ use crate::text::{FontData, MAX_FONTS};
 pub struct File {
     pub(crate) artboards: Vec<ArtboardDef>,
     /// Image assets in file order; index + 1 is the image id.
-    pub(crate) assets: Vec<(ImageMime, Vec<u8>)>,
+    pub(crate) assets: Arc<[(ImageMime, Vec<u8>)]>,
     /// Font assets in file order (at most `MAX_FONTS`).
     pub(crate) fonts: Vec<Option<FontData>>,
     /// Every Event object, file order.
@@ -81,7 +83,7 @@ impl File {
         let (events, event_index, rejected_events) = build::events(&doc.objects);
         File {
             artboards: build::artboards(&doc.objects, &event_index, &font_index),
-            assets,
+            assets: assets.into(),
             fonts,
             events,
             rejected_images,
@@ -100,7 +102,8 @@ impl File {
         let (assets, rejected_images) = if image_sig == prev.image_sig {
             (prev.assets.clone(), prev.rejected_images)
         } else {
-            build::assets(&doc.objects)
+            let (assets, rejected_images) = build::assets(&doc.objects);
+            (assets.into(), rejected_images)
         };
         let (fonts, font_index, rejected_fonts) = if font_sig == prev.font_sig {
             let idx = doc

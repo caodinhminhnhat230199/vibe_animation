@@ -398,6 +398,8 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
       docDirty = true;
       if (generation !== core.generation) {
         generation = core.generation;
+        replayer.clear();
+        core.invalidateDraw();
         fitPending = true;
       }
       requestRender();

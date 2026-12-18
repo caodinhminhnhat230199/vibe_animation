@@ -11,11 +11,18 @@ type Pt = [f32; 2];
 
 #[derive(Default)]
 pub(crate) struct PathScratch {
-    pub(crate) contours: Vec<Contour>,
+    contours: Vec<Contour>,
+    contour_count: usize,
     pub(crate) chords: Vec<f32>,
     pub(crate) pattern: Vec<f64>,
     pub(crate) lengths: Vec<f32>,
     pub(crate) tmp_path: Path,
+}
+
+impl PathScratch {
+    pub(crate) fn contours(&self) -> &[Contour] {
+        &self.contours[..self.contour_count]
+    }
 }
 
 fn dist(a: Pt, b: Pt) -> f32 {
@@ -69,6 +76,11 @@ impl Seg {
         // NaN casts to 0 and +inf saturates, so the clamp also bounds hostile input.
         let n = ((0.75 * m / FLATTEN_TOLERANCE).sqrt().ceil() as usize).clamp(1, per_cubic_cap);
         let offset = chords.len();
+        let required = offset + n + 1;
+        if required > chords.capacity() {
+            let capacity = required.max(chords.capacity() * 2).min(MAX_TOTAL_CHORDS);
+            chords.reserve_exact(capacity - offset);
+        }
         let (mut acc, mut prev) = (0.0, c[0]);
         chords.push(0.0);
         for i in 1..=n {
@@ -126,6 +138,14 @@ impl Contour {
             close_line: false,
             length: 0.0,
         }
+    }
+
+    fn reset(&mut self, start: Pt) {
+        self.start = start;
+        self.pieces.clear();
+        self.closed = false;
+        self.close_line = false;
+        self.length = 0.0;
     }
 
     fn push(&mut self, seg: Seg, chords: &[f32]) {
@@ -282,7 +302,7 @@ fn cubic_tangent(c: [Pt; 4], t: f32) -> [f32; 2] {
 pub(crate) fn sample_point_and_tangent(path: &Path, t: f32) -> Option<(Pt, [f32; 2])> {
     let mut scratch = PathScratch::default();
     measure_into(path, &mut scratch);
-    let c = scratch.contours.first()?;
+    let c = scratch.contours().first()?;
     if c.length <= 0.0 || !c.length.is_finite() {
         return None;
     }
@@ -334,7 +354,6 @@ pub(crate) fn sample_point_and_tangent(path: &Path, t: f32) -> Option<(Pt, [f32;
 /// Splits `path` into contours into `scratch` (one per `M`), reusing buffers;
 /// zero-length and non-finite contours are dropped.
 pub(crate) fn measure_into(path: &Path, scratch: &mut PathScratch) {
-    scratch.contours.clear();
     scratch.chords.clear();
     let cubics = path
         .verbs
@@ -342,59 +361,67 @@ pub(crate) fn measure_into(path: &Path, scratch: &mut PathScratch) {
         .filter(|v| **v == Verb::Cubic)
         .count()
         .max(1);
-    let per_cubic_cap = (MAX_TOTAL_CHORDS / cubics).clamp(1, MAX_CHORDS);
-    let keep = |out: &mut Vec<Contour>, c: Contour| {
-        if c.length > 0.0 && c.length.is_finite() {
-            out.push(c);
-        }
-    };
-    let mut cur = Contour::new([0.0, 0.0]);
-    let mut last = cur.start;
+    // Every table needs one entry for the starting point in addition to its chords.
+    let per_cubic_cap = (MAX_TOTAL_CHORDS / cubics)
+        .saturating_sub(1)
+        .clamp(1, MAX_CHORDS);
+    let mut count = 0;
+    let mut last = [0.0, 0.0];
     let mut pts = path.points.iter().copied();
+    let mut current = reset_contour(&mut scratch.contours, count, last);
     for verb in &path.verbs {
         match verb {
             Verb::Move => {
                 let Some(p) = pts.next() else { break };
-                keep(
-                    &mut scratch.contours,
-                    std::mem::replace(&mut cur, Contour::new(p)),
-                );
+                count += usize::from(current.length > 0.0 && current.length.is_finite());
+                current = reset_contour(&mut scratch.contours, count, p);
                 last = p;
             }
             Verb::Line => {
                 let Some(p) = pts.next() else { break };
-                cur.push(Seg::Line(last, p), &scratch.chords);
+                current.push(Seg::Line(last, p), &scratch.chords);
                 last = p;
             }
             Verb::Cubic => {
                 let (Some(a), Some(b), Some(p)) = (pts.next(), pts.next(), pts.next()) else {
                     break;
                 };
-                if scratch.chords.len() < MAX_TOTAL_CHORDS {
-                    let seg = Seg::cubic([last, a, b, p], &mut scratch.chords, per_cubic_cap);
-                    cur.push(seg, &scratch.chords);
+                let remaining = MAX_TOTAL_CHORDS - scratch.chords.len();
+                let seg = if remaining >= 2 {
+                    Seg::cubic(
+                        [last, a, b, p],
+                        &mut scratch.chords,
+                        per_cubic_cap.min(remaining - 1),
+                    )
                 } else {
-                    // Fallback straight chord if path exceeds cumulative chord memory cap.
-                    cur.push(Seg::Line(last, p), &scratch.chords);
-                }
+                    Seg::Line(last, p)
+                };
+                current.push(seg, &scratch.chords);
                 last = p;
             }
             Verb::Close => {
-                let start = cur.start;
+                let start = current.start;
                 if dist(last, start) > 0.0 {
-                    cur.push(Seg::Line(last, start), &scratch.chords);
-                    cur.close_line = true;
+                    current.push(Seg::Line(last, start), &scratch.chords);
+                    current.close_line = true;
                 }
-                cur.closed = true;
-                keep(
-                    &mut scratch.contours,
-                    std::mem::replace(&mut cur, Contour::new(start)),
-                );
+                current.closed = true;
+                count += usize::from(current.length > 0.0 && current.length.is_finite());
+                current = reset_contour(&mut scratch.contours, count, start);
                 last = start;
             }
         }
     }
-    keep(&mut scratch.contours, cur);
+    scratch.contour_count = count + usize::from(current.length > 0.0 && current.length.is_finite());
+}
+
+fn reset_contour(contours: &mut Vec<Contour>, index: usize, start: Pt) -> &mut Contour {
+    if index == contours.len() {
+        contours.push(Contour::new(start));
+    }
+    let contour = &mut contours[index];
+    contour.reset(start);
+    contour
 }
 
 #[cfg(test)]
@@ -405,6 +432,7 @@ mod tests {
     fn measure(path: &Path) -> (Vec<Contour>, Vec<f32>) {
         let mut s = PathScratch::default();
         measure_into(path, &mut s);
+        s.contours.truncate(s.contour_count);
         (s.contours, s.chords)
     }
 
@@ -534,11 +562,31 @@ mod tests {
         }
         let mut scratch = PathScratch::default();
         measure_into(&Path { verbs, points }, &mut scratch);
-        // Would be 10_000 * 101 = 1_010_000 without global cap; stays bounded below 2*MAX_TOTAL_CHORDS.
+        // 10,000 cubics with 101 entries each would exceed the hard budget.
         assert!(
-            scratch.chords.len() <= MAX_TOTAL_CHORDS + 20_000,
+            scratch.chords.len() <= MAX_TOTAL_CHORDS
+                && scratch.chords.capacity() <= MAX_TOTAL_CHORDS,
             "{}",
             scratch.chords.len()
+        );
+    }
+
+    #[test]
+    fn shrinking_the_measured_contours_retains_their_piece_buffers() {
+        let mut path = line(0., 0., 2., 0.);
+        path.verbs.extend([Verb::Move, Verb::Line]);
+        path.points.extend([[4., 0.], [6., 0.]]);
+        let mut scratch = PathScratch::default();
+        measure_into(&path, &mut scratch);
+        let held = scratch.contours[1].pieces.capacity();
+        assert!(held > 0);
+        measure_into(&line(0., 0., 3., 0.), &mut scratch);
+        assert_eq!(
+            scratch
+                .contours
+                .get(1)
+                .map(|contour| contour.pieces.capacity()),
+            Some(held)
         );
     }
 

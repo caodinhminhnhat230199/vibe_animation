@@ -51,7 +51,7 @@ pub(crate) fn trim_into(
     a -= shift;
     b -= shift;
     measure_into(path, scratch);
-    let contours = &scratch.contours;
+    let contours = scratch.contours();
     let chords = &scratch.chords;
     match mode {
         TrimMode::Sequential => ranges(contours, chords, a, b, out),

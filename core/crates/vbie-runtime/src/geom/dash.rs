@@ -40,7 +40,7 @@ pub(crate) fn dash_into(
     // A phase can split one dash over the contour start, hence the + 1 per contour.
     let pairs = (scratch.pattern.len() / 2) as f64;
     let count: f64 = scratch
-        .contours
+        .contours()
         .iter()
         .map(|c| ((f64::from(c.length()) / sum).ceil() + 1.0) * pairs)
         .sum();
@@ -55,7 +55,7 @@ pub(crate) fn dash_into(
         0.0
     };
     let phase = (offset % sum + sum) % sum;
-    for c in &scratch.contours {
+    for c in scratch.contours() {
         let len = f64::from(c.length());
         let mut pos = -phase;
         // Terminates: each cycle advances by `sum`, and the count check bounds len / sum.

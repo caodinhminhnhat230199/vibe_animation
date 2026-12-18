@@ -249,6 +249,18 @@ impl Instance {
         &self.file.artboards[self.artboard].images
     }
 
+    /// Copy the sent flag only when every image ID still has the same wire bytes.
+    pub fn reuse_sent_images_from(&mut self, previous: &Self) {
+        if !previous.images_sent || self.artboard_images() != previous.artboard_images() {
+            return;
+        }
+        self.images_sent = Arc::ptr_eq(&self.file.assets, &previous.file.assets)
+            || self.artboard_images().iter().all(|&id| {
+                let index = id as usize - 1;
+                self.file.assets.get(index) == previous.file.assets.get(index)
+            });
+    }
+
     /// Total path IDs allocated on the active artboard (`paths + text_paths`).
     pub fn total_path_count(&self) -> usize {
         let b = &self.file.artboards[self.artboard];
