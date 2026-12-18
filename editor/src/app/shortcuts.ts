@@ -1,7 +1,7 @@
 import type { KeyIn } from '../tools/tool';
 
 export type Action = 'undo' | 'redo' | 'zoomFit' | 'zoom100' | 'zoomSelection' | 'toolSelect' | 'toolHand' | 'toolRect' | 'toolEllipse' | 'toolPen' | 'toolText' | 'toolBone' | 'open' | 'save' | 'export'
-  | 'group' | 'ungroup' | 'duplicate' | 'delete' | 'importSvg' | 'play' | 'prevFrame' | 'nextFrame' | 'preview';
+  | 'group' | 'ungroup' | 'duplicate' | 'delete' | 'importSvg' | 'play' | 'prevFrame' | 'nextFrame' | 'preview' | 'commandPalette';
 
 // Letters by `key.toLowerCase()`, digits by `code` (layout independent under Shift).
 const PLAIN = new Map<string, Action>([
@@ -11,7 +11,7 @@ const PLAIN = new Map<string, Action>([
 // ←/→ are not here: on the canvas the tool nudges with them; they step frames only while the timeline has focus.
 const PLAIN_CODE = new Map<string, Action>([['Comma', 'prevFrame'], ['Period', 'nextFrame']]);
 const SHIFT = new Map<string, Action>([['Digit1', 'zoomFit'], ['Digit0', 'zoom100'], ['Digit2', 'zoomSelection'], ['Space', 'preview']]);
-const MOD = new Map<string, Action>([['z', 'undo'], ['o', 'open'], ['s', 'save'], ['g', 'group'], ['d', 'duplicate']]);
+const MOD = new Map<string, Action>([['z', 'undo'], ['o', 'open'], ['s', 'save'], ['g', 'group'], ['d', 'duplicate'], ['k', 'commandPalette']]);
 const MOD_SHIFT = new Map<string, Action>([['z', 'redo'], ['e', 'export'], ['g', 'ungroup'], ['k', 'importSvg']]);
 
 const CAMERA: ReadonlySet<Action> = new Set(['zoomFit', 'zoom100', 'zoomSelection']);
@@ -19,8 +19,8 @@ const CAMERA: ReadonlySet<Action> = new Set(['zoomFit', 'zoom100', 'zoomSelectio
 /** While a pointer drag is active only camera actions run: the rest would pull the tool or the document out from under it. */
 export const allowedWhileDragging = (a: Action): boolean => CAMERA.has(a);
 
-/** In Preview only camera actions and toggling/leaving Preview run. */
-export const allowedInPreview = (a: Action): boolean => CAMERA.has(a) || a === 'preview';
+/** In Preview only camera actions, Command Palette and toggling/leaving Preview run. */
+export const allowedInPreview = (a: Action): boolean => CAMERA.has(a) || a === 'preview' || a === 'commandPalette';
 
 /** Figma's shortcut for a key press, or null. */
 export function shortcut(k: KeyIn): Action | null {
@@ -36,5 +36,5 @@ const MODIFIERS: ReadonlySet<string> = new Set(['Shift', 'Meta', 'Control', 'Alt
 /** Keys that leave playback running: the playback keys, camera actions and bare modifiers. Any other key may edit. */
 export function keepsPlaying(k: KeyIn): boolean {
   const a = shortcut(k);
-  return MODIFIERS.has(k.key) || (a !== null && (a === 'play' || a === 'prevFrame' || a === 'nextFrame' || a === 'preview' || CAMERA.has(a)));
+  return MODIFIERS.has(k.key) || (a !== null && (a === 'play' || a === 'prevFrame' || a === 'nextFrame' || a === 'preview' || a === 'commandPalette' || CAMERA.has(a)));
 }

@@ -28,7 +28,7 @@ describe('shortcut', () => {
       [k('G', 'KeyG', { mod: true, shift: true }), 'ungroup'],
       [k('d', 'KeyD', { mod: true }), 'duplicate'],
       [k('K', 'KeyK', { mod: true, shift: true }), 'importSvg'],
-      [k('k', 'KeyK', { mod: true }), null],
+      [k('k', 'KeyK', { mod: true }), 'commandPalette'],
       [k('Backspace', 'Backspace'), 'delete'],
       [k('Delete', 'Delete'), 'delete'],
       [k('Backspace', 'Backspace', { mod: true }), null],
@@ -53,7 +53,7 @@ describe('shortcut', () => {
   });
 
   it('only_camera_actions_run_while_dragging', () => {
-    const all: Action[] = ['undo', 'redo', 'zoomFit', 'zoom100', 'zoomSelection', 'toolSelect', 'toolHand', 'toolRect', 'toolEllipse', 'toolPen', 'toolText', 'toolBone', 'open', 'save', 'export', 'group', 'ungroup', 'duplicate', 'delete', 'importSvg', 'play', 'prevFrame', 'nextFrame', 'preview'];
+    const all: Action[] = ['undo', 'redo', 'zoomFit', 'zoom100', 'zoomSelection', 'toolSelect', 'toolHand', 'toolRect', 'toolEllipse', 'toolPen', 'toolText', 'toolBone', 'open', 'save', 'export', 'group', 'ungroup', 'duplicate', 'delete', 'importSvg', 'play', 'prevFrame', 'nextFrame', 'preview', 'commandPalette'];
     expect(all.filter(allowedWhileDragging)).toEqual(['zoomFit', 'zoom100', 'zoomSelection']);
   });
 
@@ -68,10 +68,12 @@ describe('shortcut', () => {
     expect(allowedInPreview('zoom100')).toBe(true);
     expect(allowedInPreview('zoomSelection')).toBe(true);
     expect(allowedInPreview('preview')).toBe(true);
+    expect(allowedInPreview('commandPalette')).toBe(true);
     expect(allowedInPreview('undo')).toBe(false);
     expect(allowedInPreview('delete')).toBe(false);
     expect(allowedInPreview('play')).toBe(false);
     expect(allowedInPreview('toolRect')).toBe(false);
     expect(keepsPlaying(k(' ', 'Space', { shift: true }))).toBe(true);
+    expect(keepsPlaying(k('k', 'KeyK', { mod: true }))).toBe(true);
   });
 });

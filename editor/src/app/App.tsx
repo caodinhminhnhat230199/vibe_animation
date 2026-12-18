@@ -30,7 +30,7 @@ import { LayersPanel } from '../panels/LayersPanel';
 import { SmInspector } from '../panels/SmInspector';
 import { ViewModelPanel } from '../panels/ViewModelPanel';
 import { useStore, type Store } from '../store/store';
-import type { Mode, ToolName, UiState } from '../store/ui';
+import { defaultViewOptions, type Mode, type ToolName, type UiState } from '../store/ui';
 import { SelectTool } from '../tools/select';
 import { BoneTool } from '../tools/bone';
 import { PenTool } from '../tools/pen';
@@ -49,6 +49,8 @@ import { usePreviewController } from './preview';
 import { pruneSelection, topmost, watchEditing } from './selection';
 import { Toast } from './Toast';
 import { Toolbar, type FileActions } from './Toolbar';
+import { CommandPalette } from './CommandPalette';
+import { buildAlignBatch, buildEditorActions } from './commands';
 
 const WIDTH_STORAGE = 'vbie.ai.panel-width';
 const DEFAULT_AGENT_W = 420;
@@ -345,6 +347,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
       toolPen: () => ui.set({ tool: 'pen' }), toolText: () => ui.set({ tool: 'text' }), toolBone: () => ui.set({ tool: 'bone' }),
       ...structuralActions(core, ui, edit),
       ...playback,
+      commandPalette: () => setPaletteOpen((v) => !v),
       play: () => { if (!agent.locked()) playback.play?.(); },
     };
   }, [core, ui, files, edit, selected, report, cancelDraft, agent.locked]);
@@ -517,6 +520,8 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   const [agentWidth, setAgentWidth] = useState(loadAgentWidth);
   const [agentSettings, setAgentSettings] = useState<AgentSettings>(loadAgentSettings);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const viewOptions = useStore(ui, (s) => s.viewOptions ?? defaultViewOptions);
 
   const onModelChange = (model: AgentModel) => {
     saveModel(model);
@@ -581,6 +586,86 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
     setAgentSettings((current) => resetAgentPreferences(current.apiKey));
     onResizeReset();
   };
+  const paletteActions = useMemo(() => {
+    const dispatchKey = (code: string, key: string) => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key, code, shiftKey: true, bubbles: true }));
+    };
+    const effectDefaults: Record<'DropShadow' | 'OuterGlow' | 'LayerBlur', Record<string, number | string | boolean>> = {
+      DropShadow: { blurRadius: 8, offsetX: 0, offsetY: 4, spread: 0, effectTint: '#80000000', enabled: true },
+      OuterGlow: { blurRadius: 12, spread: 0, effectTint: '#FF00DFFF', enabled: true },
+      LayerBlur: { blurRadius: 6, enabled: true },
+    };
+    return buildEditorActions({
+      preview,
+      canUndo: core.canUndo,
+      canRedo: core.canRedo,
+      selection: live,
+      hasMachines: machines.length > 0,
+      viewOptions,
+      onTool: (nextTool) => ui.set({ tool: nextTool }),
+      onMode,
+      onPreview,
+      onUndo: () => actions.undo?.(),
+      onRedo: () => actions.redo?.(),
+      onOpen: () => files.open(),
+      onSave: () => files.save(),
+      onExport: () => files.export(),
+      onImportSvg: () => files.importSvg(),
+      onGroup: () => onLayerGroup(live),
+      onUngroup: () => onLayerUngroup(live),
+      onDuplicate: () => onLayerDuplicate(live),
+      onDelete: () => onLayerDelete(live),
+      onAlign: (op) => edit(() => {
+        const board = core.artboard();
+        const ref: [number, number, number, number] | null = board ? [0, 0, board.width, board.height] : null;
+        const cmds = buildAlignBatch(live, (id) => core.bounds([id])?.aabb ?? null, ref, op);
+        if (cmds.length > 0) core.apply(cmds);
+      }),
+      onToggleMask: () => {
+        if (live.length !== 1) return;
+        const id = live[0];
+        edit(() => {
+          const cur = core.props([id]).maskMode?.value;
+          if (cur && cur !== 'none') {
+            core.apply([{ op: 'unset', id, key: 'maskMode' }, { op: 'unset', id, key: 'invert' }]);
+          } else {
+            core.apply([{ op: 'set', id, key: 'maskMode', value: 'alpha' }]);
+          }
+        });
+      },
+      onBooleanOp: (kind) => edit(() => {
+        if (live.length < 2) return;
+        const created = core.apply([{ op: 'booleanOp', ids: live, kind }]);
+        if (created.length > 0) ui.set({ selection: created });
+      }),
+      onAddEffect: (type) => edit(() => {
+        if (live.length !== 1) return;
+        core.apply([{ op: 'create', object: { type, parentId: live[0], props: effectDefaults[type] } }]);
+      }),
+      onToggleView: (key) => {
+        const cur = ui.get().viewOptions ?? defaultViewOptions;
+        ui.set({ viewOptions: { ...cur, [key]: !cur[key] } });
+      },
+      onZoom: (preset) => {
+        if (preset === 'fit') dispatchKey('Digit1', '1');
+        else if (preset === 'selection') dispatchKey('Digit2', '2');
+        else dispatchKey('Digit0', '0');
+      },
+      onOpenAgent: () => setInspectorTab(1),
+      onOpenSettings: () => setSettingsOpen(true),
+    });
+  }, [
+    preview,
+    revision,
+    core,
+    live,
+    machines.length,
+    viewOptions,
+    ui,
+    actions,
+    files,
+    edit,
+  ]);
 
   return (
     <div
@@ -755,6 +840,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
           onForceState={onForceState}
         />
       )}
+      <CommandPalette open={paletteOpen} actions={paletteActions} onClose={() => setPaletteOpen(false)} />
     </div>
   );
 }
