@@ -36,12 +36,14 @@ export function ChatTurnCard({
   active,
   onAccept,
   onCancel,
+  onRestore,
 }: {
   turn: ChatTurn;
   isLatest: boolean;
   active: boolean;
   onAccept: () => void;
   onCancel: () => void;
+  onRestore?: () => void;
 }) {
   const logList = useRef<HTMLOListElement>(null);
   const [showBefore, setShowBefore] = useState(false);
@@ -134,6 +136,11 @@ export function ChatTurnCard({
             <button type="button" onClick={onCancel}>
               {turn.status === 'ready' ? 'Reject' : 'Cancel draft'}
             </button>
+          </div>
+        )}
+        {!active && turn.status === 'applied' && onRestore && (
+          <div className="agent-actions">
+            <button type="button" onClick={onRestore}>Restore before turn</button>
           </div>
         )}
       </section>

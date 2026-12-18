@@ -9,6 +9,7 @@ export interface Frame {
   artboard: { width: number; height: number } | null;
   cmds: Command[];
   replayer: Pick<Replayer, 'replay'>;
+  referenceImage?: { image: HTMLImageElement; opacity: number } | null;
   overlay?: (ctx: CanvasRenderingContext2D) => void; // screen space, CSS px
 }
 
@@ -28,6 +29,16 @@ export function renderFrame(ctx: CanvasRenderingContext2D, f: Frame): void {
     ctx.rect(0, 0, aw, ah);
     ctx.clip();
     f.replayer.replay(ctx, f.cmds);
+    if (f.referenceImage && f.referenceImage.image.naturalWidth > 0 && f.referenceImage.opacity > 0) {
+      const img = f.referenceImage.image;
+      const scale = Math.min(aw / img.naturalWidth, ah / img.naturalHeight);
+      const rw = img.naturalWidth * scale;
+      const rh = img.naturalHeight * scale;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, f.referenceImage.opacity));
+      ctx.drawImage(img, (aw - rw) / 2, (ah - rh) / 2, rw, rh);
+      ctx.restore();
+    }
     ctx.restore();
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

@@ -12,6 +12,7 @@ import {
   isByokMultiProvider,
   type AgentSettings,
 } from '../core/agent-settings';
+import type { ReferenceOverlay } from '../store/ui';
 import { ChatTurnCard } from './AgentChatTurn';
 
 const MAX_REFERENCE_FRAMES = 5;
@@ -57,11 +58,16 @@ interface InspectorTabsProps {
   onApiKeyDraft: (value: string) => void;
   onApiKeyCommit: (value: string) => string;
   onAutoApplyChange: (value: boolean) => void;
+  selectedNodes?: ReadonlyArray<{ id: number; name: string }>;
+  referenceOverlay?: ReferenceOverlay | null;
+  onReferenceOverlayChange?: (next: ReferenceOverlay | null) => void;
+  onUndoSteps?: (steps: number) => void;
 }
 
 export function InspectorTabs({
   inspector, agent, preview, tab: controlledTab, onTabChange, onResizeStart, onResizeReset,
   settings, settingsOpen = false, onOpenSettings, onModelChange, onApiKeyDraft, onApiKeyCommit, onAutoApplyChange,
+  selectedNodes = [], referenceOverlay = null, onReferenceOverlayChange, onUndoSteps,
 }: InspectorTabsProps) {
   const [internalTab, setInternalTab] = useState(0);
   const [split, setSplit] = useState(false);
@@ -130,6 +136,10 @@ export function InspectorTabs({
           onApiKeyDraft={onApiKeyDraft}
           onApiKeyCommit={onApiKeyCommit}
           onAutoApplyChange={onAutoApplyChange}
+          selectedNodes={selectedNodes}
+          referenceOverlay={referenceOverlay}
+          onReferenceOverlayChange={onReferenceOverlayChange}
+          onUndoSteps={onUndoSteps}
         />}
       </div>
     </div>
@@ -145,14 +155,21 @@ interface AgentPanelProps {
   onApiKeyDraft: (value: string) => void;
   onApiKeyCommit: (value: string) => string;
   onAutoApplyChange: (value: boolean) => void;
+  selectedNodes: ReadonlyArray<{ id: number; name: string }>;
+  referenceOverlay: ReferenceOverlay | null;
+  onReferenceOverlayChange?: (next: ReferenceOverlay | null) => void;
+  onUndoSteps?: (steps: number) => void;
 }
 
 const EFFORT_LABEL = { none: 'Off', low: 'Low', high: 'High', max: 'Max' } as const;
 
 function AgentPanel({
   agent, settings, settingsOpen, onOpenSettings, onModelChange, onApiKeyDraft, onApiKeyCommit, onAutoApplyChange,
+  selectedNodes, referenceOverlay, onReferenceOverlayChange, onUndoSteps,
 }: AgentPanelProps) {
   const [prompt, setPrompt] = useState('');
+  const [scopeSelection, setScopeSelection] = useState(false);
+  const [appliedStack, setAppliedStack] = useState<string[]>([]);
   const [turns, setTurns] = useState<ChatTurn[]>(loadChatHistory);
   const [showKey, setShowKey] = useState(() => !settings.apiKey.trim());
   const picker = useRef<HTMLInputElement>(null);
@@ -204,6 +221,9 @@ function AgentPanel({
       }
       return updated;
     });
+    if (draft.outcome === 'applied') {
+      setAppliedStack((stack) => (stack.includes(turnId!) ? stack : [...stack, turnId!]));
+    }
   }, [draft]);
   useEffect(() => {
     if (threadRef.current) {
@@ -281,6 +301,9 @@ function AgentPanel({
   function submitDraft() {
     if (!canGenerate || agent.active) return;
     const trimmedPrompt = prompt.trim();
+    const scopedPrompt = scopeSelection && selectedNodes.length > 0
+      ? `[Scope strictly to selected node IDs: ${selectedNodes.map((n) => `${n.id} (${n.name})`).join(', ')}]\n${trimmedPrompt}`
+      : trimmedPrompt;
     const history = model === 'mock' ? undefined : toConversationContext(turns);
     const turnId = `turn-${Date.now()}-${nextTurnSeq.current++}`;
     pendingTurnId.current = turnId;
@@ -296,7 +319,7 @@ function AgentPanel({
       createdAt: Date.now(),
     }]);
     const resolvedByok = isByokMultiProvider(model);
-    agent.start(prompt, model === 'mock' ? undefined : {
+    agent.start(scopedPrompt, model === 'mock' ? undefined : {
       ...(resolvedByok ? { provider: model } : {}),
       model: resolvedByok ? (settings.customModel?.trim() || DEFAULT_BYOK_MODELS[model] || 'gpt-4.1') : model,
       apiKey: apiKey.trim(),
@@ -398,16 +421,25 @@ function AgentPanel({
     </header>
 
     {hasThread && <div ref={threadRef} className="agent-thread">
-      {turns.map((turn, index) => (
-        <ChatTurnCard
-          key={turn.id}
-          turn={turn}
-          isLatest={index === turns.length - 1}
-          active={agent.active}
-          onAccept={agent.accept}
-          onCancel={agent.cancel}
-        />
-      ))}
+      {turns.map((turn, index) => {
+        const stackIdx = appliedStack.indexOf(turn.id);
+        const canRestore = stackIdx >= 0 && Boolean(onUndoSteps);
+        return (
+          <ChatTurnCard
+            key={turn.id}
+            turn={turn}
+            isLatest={index === turns.length - 1}
+            active={agent.active}
+            onAccept={agent.accept}
+            onCancel={agent.cancel}
+            onRestore={canRestore ? () => {
+              const steps = appliedStack.length - stackIdx;
+              onUndoSteps?.(steps);
+              setAppliedStack((s) => s.slice(0, stackIdx));
+            } : undefined}
+          />
+        );
+      })}
     </div>}
 
     <div className={hasThread ? 'agent-dock' : 'agent-dock idle'}>
@@ -424,14 +456,63 @@ function AgentPanel({
             {references.length > 0 && <span className="agent-frame-count">{totalFrames}/5 frames</span>}
           </div>
           {references.length > 0 && <ul className="agent-references" aria-label="References">
-            {references.map((reference) => <li key={reference.id}>
-              <img src={reference.frames[Math.floor(reference.frames.length / 2)]?.image} alt="" />
-              <div><strong title={reference.name}>{reference.name}</strong>
-                <span>{reference.frames.length === 1 ? 'Image reference' : `${reference.frames.length} video frames`}</span></div>
-              <button type="button" aria-label={`Remove ${reference.name}`} disabled={agent.active || preparing}
-                onClick={() => setReferences(references.filter((item) => item.id !== reference.id))}>×</button>
-            </li>)}
+            {references.map((reference) => {
+              const thumb = reference.frames[Math.floor(reference.frames.length / 2)]?.image ?? '';
+              const pinned = Boolean(referenceOverlay && referenceOverlay.url === thumb);
+              return <li key={reference.id}>
+                <img src={thumb} alt="" />
+                <div><strong title={reference.name}>{reference.name}</strong>
+                  <span>{reference.frames.length === 1 ? 'Image reference' : `${reference.frames.length} video frames`}</span></div>
+                {onReferenceOverlayChange && thumb && (
+                  <button
+                    type="button"
+                    aria-pressed={pinned}
+                    title={pinned ? 'Unpin canvas reference overlay' : 'Pin as translucent canvas trace overlay'}
+                    onClick={() => onReferenceOverlayChange(
+                      pinned ? null : { url: thumb, name: reference.name, opacity: 0.35, visible: true },
+                    )}
+                  >{pinned ? 'Unpin' : 'Pin'}</button>
+                )}
+                <button type="button" aria-label={`Remove ${reference.name}`} disabled={agent.active || preparing}
+                  onClick={() => {
+                    if (pinned) onReferenceOverlayChange?.(null);
+                    setReferences(references.filter((item) => item.id !== reference.id));
+                  }}>×</button>
+              </li>;
+            })}
           </ul>}
+          {referenceOverlay && onReferenceOverlayChange && (
+            <div className="agent-overlay-bar" aria-label="Canvas reference overlay controls">
+              <span>Overlay: {referenceOverlay.name}</span>
+              <input
+                type="range"
+                aria-label="Reference overlay opacity"
+                min={0}
+                max={100}
+                value={Math.round(referenceOverlay.opacity * 100)}
+                onChange={(e) => onReferenceOverlayChange({
+                  ...referenceOverlay, opacity: Number(e.currentTarget.value) / 100,
+                })}
+              />
+              <button
+                type="button"
+                onClick={() => onReferenceOverlayChange({ ...referenceOverlay, visible: !referenceOverlay.visible })}
+              >{referenceOverlay.visible ? 'Hide' : 'Show'}</button>
+            </div>
+          )}
+          {selectedNodes.length > 0 && !agent.active && (
+            <label className="agent-scope-pill">
+              <input
+                type="checkbox"
+                checked={scopeSelection}
+                onChange={(e) => setScopeSelection(e.currentTarget.checked)}
+              />
+              <span>
+                Scope to selection: {selectedNodes[0]!.name}
+                {selectedNodes.length > 1 ? ` (+${selectedNodes.length - 1})` : ''}
+              </span>
+            </label>
+          )}
           <textarea
             id={id}
             rows={4}

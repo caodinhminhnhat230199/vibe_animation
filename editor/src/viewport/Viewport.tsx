@@ -72,6 +72,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
     let rigDirty = true;
     let lastDocRev = -1;
     let hasRig = true;
+    let refCache: { url: string; image: HTMLImageElement } | null = null;
     let cmds: Command[] = [];
     let artboard: ArtboardInfo | null = null;
     let bones: BoneInfo[] = [];
@@ -127,9 +128,24 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
         fitPending = false;
         if (artboard) fit([0, 0, artboard.width, artboard.height]);
       }
-      const camera = ui.get().camera;
+      const uiState = ui.get();
+      const camera = uiState.camera;
+      let referenceImage: { image: HTMLImageElement; opacity: number } | null = null;
+      const overlayRef = uiState.referenceOverlay;
+      if (overlayRef?.visible && overlayRef.url) {
+        if (!refCache || refCache.url !== overlayRef.url) {
+          const img = new Image();
+          img.onload = requestRender;
+          img.src = overlayRef.url;
+          refCache = { url: overlayRef.url, image: img };
+        }
+        referenceImage = { image: refCache.image, opacity: overlayRef.opacity };
+      } else if (!overlayRef) {
+        refCache = null;
+      }
       renderFrame(ctx, {
         width: view.w, height: view.h, dpr: view.dpr, camera, artboard, cmds, replayer,
+        referenceImage,
         overlay: previewRef.current
           ? undefined
           : (c) => {

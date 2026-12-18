@@ -375,6 +375,25 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
     return ok ? { machine, layer, sel: graphSel } : null;
   }, [mode, tab, machines, machineId, layerId, graphSel]);
 
+  const referenceOverlay = useStore(ui, (s) => s.referenceOverlay ?? null);
+  const selectedLabels = useMemo(() => {
+    if (!tree || selection.length === 0) return [];
+    const byId = new Map<number, string>();
+    const walk = (n: TreeNode) => {
+      byId.set(n.id, n.name || n.type);
+      for (const c of n.children) walk(c);
+    };
+    walk(tree);
+    return selection
+      .filter((id) => byId.has(id))
+      .map((id) => ({ id, name: byId.get(id)! }));
+  }, [tree, selection]);
+  const onUndoSteps = (steps: number) => {
+    edit(() => {
+      for (let i = 0; i < steps && core.canUndo; i++) core.undo();
+      pruneSelection(ui, core);
+    });
+  };
   const showBottom = mode === 'animate' || preview;
   const onPreview = () => {
     if (agent.draft.phase === 'running') cancelDraft();
@@ -497,6 +516,10 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         onApiKeyDraft={onApiKeyDraft}
         onApiKeyCommit={onSaveApiKey}
         onAutoApplyChange={onAutoApplyChange}
+        selectedNodes={selectedLabels}
+        referenceOverlay={referenceOverlay}
+        onReferenceOverlayChange={(next) => ui.set({ referenceOverlay: next })}
+        onUndoSteps={onUndoSteps}
         inspector={smCtx
           ? <SmInspector core={core} machine={smCtx.machine} layer={smCtx.layer} sel={smCtx.sel} anims={anims} events={events} edit={edit} />
           : <DesignPanel core={core} selection={live} revision={playing ? docRevision : revision} edit={edit} keys={keys} onError={report} />}

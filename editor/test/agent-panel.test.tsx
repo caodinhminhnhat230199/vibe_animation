@@ -876,4 +876,54 @@ describe('AI draft in the editor', () => {
     expect(remounted.container.querySelector('.agent-thread')).toBeNull();
     expect(localStorage.getItem('vbie.ai.chat-history')).toBeNull();
   });
+
+  it('supports selection scoping, per-turn checkpoint restore, and canvas reference overlay pinning', async () => {
+    const { core, ui, fetcher, before } = await begin();
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
+    const [rect] = core.tree()?.children ?? [];
+    expect(rect).toBeDefined();
+
+    // Select the created shape -> scope pill appears & injects selected ID into prompt
+    act(() => ui.set({ selection: [rect!.id] }));
+    const scopeCheck = screen.getByRole('checkbox', { name: /Scope to selection: Rectangle 1/ });
+    fireEvent.click(scopeCheck);
+
+    // Pin an attached reference image to canvas overlay without mutating document
+    const docSnap = core.saveJson(editorBlock);
+    const prepare = vi.spyOn(references, 'prepareReference').mockResolvedValue({
+      name: 'neon-ref.png', frames: [{ image: 'data:image/jpeg;base64,/9j/AA==' }],
+    });
+    try {
+      const prompt = screen.getByRole('textbox', { name: 'Describe an edit' });
+      fireEvent.paste(prompt, { clipboardData: { files: [new File(['x'], 'neon-ref.png', { type: 'image/png' })], items: [] } });
+      const pinBtn = await screen.findByRole('button', { name: 'Pin' });
+      fireEvent.click(pinBtn);
+      expect(ui.get().referenceOverlay).toMatchObject({ name: 'neon-ref.png', visible: true, opacity: 0.35 });
+      fireEvent.change(screen.getByLabelText('Reference overlay opacity'), { target: { value: '60' } });
+      expect(ui.get().referenceOverlay?.opacity).toBe(0.6);
+      fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
+      expect(ui.get().referenceOverlay?.visible).toBe(false);
+      expect(core.saveJson(editorBlock)).toBe(docSnap);
+      fireEvent.click(screen.getByRole('button', { name: 'Unpin' }));
+      expect(ui.get().referenceOverlay).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Remove neon-ref.png' }));
+    } finally {
+      prepare.mockRestore();
+    }
+
+    // Submit scoped prompt on mock model
+    fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'mock' } });
+    fetcher.mockResolvedValueOnce(new Response(encode(plan, call, result, done)))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Describe an edit' }), { target: { value: 'Glow brighter' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Generate draft' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
+    expect(JSON.parse(String(fetcher.mock.calls[2]?.[1]?.body)).prompt).toContain(`Scope strictly to selected node IDs: ${rect!.id} (Rectangle 1)`);
+
+    // Restore before first turn undoes both turns cleanly back to `before`
+    const restoreButtons = screen.getAllByRole('button', { name: 'Restore before turn' });
+    expect(restoreButtons.length).toBeGreaterThanOrEqual(2);
+    fireEvent.click(restoreButtons[0]!);
+    expect(core.saveJson(editorBlock)).toBe(before);
+  });
 });
