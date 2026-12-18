@@ -17,6 +17,9 @@ scripts/export-agent-tools.sh --check
 step "Fixtures validate"
 (cd core && for f in ../fixtures/*.vbie.json ../fixtures/*.vbie; do cargo run -q -p vbie-cli -- validate "$f" >/dev/null || exit 1; done)
 
+step "Layer dependencies"
+scripts/check-layers.sh
+
 step "Rust: tests, clippy, fmt"
 (cd core && cargo test --workspace -q && cargo clippy --all-targets -q -- -D warnings && cargo fmt --check)
 

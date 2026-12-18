@@ -26,8 +26,15 @@ ADR-0001 chose a shared Rust core and a binary draw list replayed by Web and Flu
 | *Android emulator, software GPU* | 1 | ~30 (overlay) | n/a | n/a | Not representative. Renders correctly, no symbol errors. 10/50 not run. |
 | *In-app browser (Claude desktop, Mac), pane hidden* | 1 | 120.5 avg, 107.5 min (8.30 ms/frame) | n/a | n/a | rAF may be throttled; unreliable. Re-measure in visible Chrome/Safari. |
 | *same, 50 players* | 50 | ~31 avg, ~29 min (~32 ms/frame) | n/a | n/a | Same caveat. Rendering correct, no console errors. |
+| *Host WASM core (`scripts/bench-grid.mjs`, macOS M-series Node 24)* | 1 / 10 / 50 | > 3000 headroom | 0.001 / 0.014 / 0.029 ms (bounce); 0.010 / 0.072 / 0.330 ms (kitchen-sink) | n/a | Headless WASM `advance+draw` only (excludes Canvas2D/GPU raster); 200 frames (`p90` 0.407 ms at 50 `kitchen-sink` views) |
 
 ## How to measure
+
+Run the reproducible headless WASM core grid benchmark (measures 1, 10, and 50 concurrent instances of `advance+draw`):
+
+```sh
+scripts/build-wasm.sh && node scripts/bench-grid.mjs --frames 300
+```
 
 Run each target with 1, 10 and 50 views, let it settle ~10 s, and record the values.
 

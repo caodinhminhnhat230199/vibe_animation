@@ -35,7 +35,16 @@ jobs:
         run: cargo llvm-cov -p vbie-editor-core --fail-under-lines 90
       - name: Runtime coverage on its own
         run: cargo llvm-cov -p vbie-runtime --fail-under-lines 90
-      - run: cargo install cbindgen --version 0.29.4 --locked
+      - name: Layer boundary gates
+        run: ../scripts/check-layers.sh
+      - name: Cache cbindgen binary
+        uses: actions/cache@v4
+        id: cache-cbindgen
+        with:
+          path: ~/.cargo/bin/cbindgen
+          key: ${{ runner.os }}-cbindgen-0.29.4
+      - if: steps.cache-cbindgen.outputs.cache-hit != 'true'
+        run: cargo install cbindgen --version 0.29.4 --locked
       - name: Header is up to date
         run: |
           (cd crates/vbie-ffi && cbindgen --config cbindgen.toml --output include/vbie.h)
@@ -57,7 +66,16 @@ jobs:
         run: |
           rustup toolchain install
           rustup target add wasm32-unknown-unknown
-      - run: cargo install wasm-pack --locked
+      - name: Install binaryen for wasm-opt
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq binaryen
+      - name: Cache wasm-pack binary
+        uses: actions/cache@v4
+        id: cache-wasm-pack
+        with:
+          path: ~/.cargo/bin/wasm-pack
+          key: ${{ runner.os }}-wasm-pack-0.15.1
+      - if: steps.cache-wasm-pack.outputs.cache-hit != 'true'
+        run: cargo install wasm-pack --locked
       - uses: pnpm/action-setup@v4
         with:
           version: 11.5.1
@@ -66,7 +84,8 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: scripts/build-wasm.sh
+      - run: VBIE_REQUIRE_WASM_OPT=1 scripts/build-wasm.sh
+      - run: scripts/check-layers.sh
       - name: Web unit tests and image conformance
         run: pnpm --filter @vbie/web test
       - run: pnpm --filter @vbie/web exec tsc --noEmit
@@ -77,7 +96,7 @@ jobs:
       - run: pnpm --filter web-gallery exec tsc --noEmit
       - run: pnpm --filter web-gallery lint
       - run: pnpm --filter web-gallery build
-      - run: scripts/build-editor-wasm.sh
+      - run: VBIE_REQUIRE_WASM_OPT=1 scripts/build-editor-wasm.sh
       - name: Gateway and offline draft evaluation tests
         run: pnpm --filter @vbie/agent-gateway test
       - run: pnpm --filter @vbie/agent-gateway exec tsc --noEmit

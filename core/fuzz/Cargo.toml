@@ -1,0 +1,36 @@
+[package]
+name = "vbie-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[workspace]
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+vbie-draw = { path = "../crates/vbie-draw" }
+vbie-editor-core = { path = "../crates/vbie-editor-core" }
+vbie-format = { path = "../crates/vbie-format" }
+
+[[bin]]
+name = "fuzz_binary_read"
+path = "fuzz_targets/fuzz_binary_read.rs"
+doc = false
+
+[[bin]]
+name = "fuzz_json_read"
+path = "fuzz_targets/fuzz_json_read.rs"
+doc = false
+
+[[bin]]
+name = "fuzz_draw_decode"
+path = "fuzz_targets/fuzz_draw_decode.rs"
+doc = false
+
+[[bin]]
+name = "fuzz_svg_import"
+path = "fuzz_targets/fuzz_svg_import.rs"
+doc = false

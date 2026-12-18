@@ -116,7 +116,6 @@ Everything that is known, open and not part of a current plan. It is compiled fr
 ## 8. Testing / CI / tooling
 - P1 — **ADR-0002 is still "Proposed".** Update it once device numbers exist. (ADR-0002)
 - P2 — **Forward-compat depends on commit `af0525f` (tip of `feat/p2-editor`) staying reachable.** Keep that branch on `origin`, or vendor the old CLI. (ADR-0007)
-- P2 — **wasm-pack is uncached in CI and wasm-opt is disabled.** (ADR-0002)
 - P2 (unclear) — **The iOS CI step should enable SPM explicitly**, and Package.swift and the podspec need comments. (ledger P1c T12)
 - P2 (unclear) — **Golden overrides:** a misspelled override key must fail. Also, `render-png` accepts `+5x5`. (ledger P1c)
 - P2 — **Kitchen-sink fixture gaps.** The update test is weak; artboard "B" is never drawn; there is no JPEG and no EXIF JPEG fixture. (ledger P1b/P1c)
