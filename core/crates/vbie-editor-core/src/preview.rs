@@ -108,6 +108,11 @@ impl Preview {
         self.prev_max_path_id = 0;
     }
 
+    /// Names can affect file lookups without changing the live pose or draw list.
+    pub(crate) fn invalidate_file(&mut self) {
+        self.file_stale = true;
+    }
+
     /// Forces a full asset + instance rebuild and fresh `DEFINE_PATH`/`DEFINE_IMAGE`.
     pub(crate) fn mark_dirty(&mut self) {
         self.dirty = DirtyKind::Assets;

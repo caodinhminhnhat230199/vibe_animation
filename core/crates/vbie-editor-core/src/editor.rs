@@ -490,6 +490,7 @@ impl Editor {
         self.play = None;
         match impact {
             EditImpact::Metadata => {
+                self.preview.invalidate_file();
                 self.dirty_mask |= DIRTY_TREE | DIRTY_PROPS;
             }
             EditImpact::SlotPatch { keys, tree_dirty } => {
@@ -545,12 +546,7 @@ fn classify_impact(doc: &EditDocument, records: &[Undo]) -> EditImpact {
                 }
                 if is_slot_patchable_prop(obj.type_key, *key) {
                     keys.push((*id, *key));
-                } else if *key == props::NAME
-                    && matches!(
-                        obj.type_key,
-                        types::SHAPE | types::GROUP | types::BONE | types::IMAGE | types::TEXT
-                    )
-                {
+                } else if *key == props::NAME {
                     tree_dirty = true;
                 } else {
                     patch_only = false;
