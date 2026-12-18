@@ -29,11 +29,13 @@ impl Pose {
 
 pub(crate) struct Preview {
     dirty: bool,
+    artboard_id: Option<u32>,
+    artboard_index: usize,
     file: Option<Arc<File>>,
     instance: Option<Instance>,
     /// The pose the instance was last seeked to; `None` right after a rebuild.
     posed: Option<(Option<usize>, u32)>,
-    /// The first artboard's own size, so the fit is identity and draws are in artboard units.
+    /// The active artboard's own size, so the fit is identity and draws are in artboard units.
     view: Viewport,
 }
 
@@ -50,6 +52,8 @@ impl Preview {
     pub(crate) fn new() -> Preview {
         Preview {
             dirty: true,
+            artboard_id: None,
+            artboard_index: 0,
             file: None,
             instance: None,
             posed: None,
@@ -58,6 +62,17 @@ impl Preview {
                 height: 0.0,
                 fit: Fit::Contain,
             },
+        }
+    }
+
+    pub(crate) fn artboard_id(&self) -> Option<u32> {
+        self.artboard_id
+    }
+
+    pub(crate) fn set_artboard(&mut self, id: Option<u32>) {
+        if self.artboard_id != id {
+            self.artboard_id = id;
+            self.dirty = true;
         }
     }
 
@@ -78,7 +93,10 @@ impl Preview {
         };
         existing(doc, id)?;
         self.refresh(doc.document());
-        let index = self.file.as_ref().and_then(|f| f.animation_index(0, id));
+        let index = self
+            .file
+            .as_ref()
+            .and_then(|f| f.animation_index(self.artboard_index, id));
         let index = index.ok_or(EditError::NotAnimation(id))?;
         Ok(Pose {
             animation: Some(index),
@@ -114,13 +132,30 @@ impl Preview {
     fn refresh(&mut self, doc: &Document) {
         if self.dirty {
             let file = Arc::new(File::from_document(doc));
-            let (width, height) = file.artboard_size(0).unwrap_or_default();
+            let boards: Vec<&vbie_format::Object> = doc
+                .objects
+                .iter()
+                .filter(|o| o.type_key == vbie_schema::types::ARTBOARD)
+                .collect();
+            let idx = self
+                .artboard_id
+                .and_then(|id| boards.iter().position(|b| b.id() == id))
+                .unwrap_or(0);
+            self.artboard_index = idx;
+            let name = boards
+                .get(idx)
+                .and_then(|b| match b.get(vbie_schema::props::NAME) {
+                    Some(vbie_format::Value::String(s)) => Some(s.as_str()),
+                    _ => None,
+                });
+            let (width, height) = file.artboard_size(idx).unwrap_or_default();
             self.view = Viewport {
                 width,
                 height,
                 fit: Fit::Contain,
             };
-            self.instance = Instance::new(file.clone(), None, None).ok();
+            self.instance =
+                Instance::new(file.clone(), if idx == 0 { None } else { name }, None).ok();
             self.file = Some(file);
             self.posed = None;
             self.dirty = false;

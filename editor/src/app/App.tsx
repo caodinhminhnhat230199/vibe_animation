@@ -20,6 +20,7 @@ import { EditorError, treeIds, type AnimationInfo, type Pt2, type TreeNode } fro
 import { clipText, importMessage, MAX_SVG_BYTES, readClip, TOO_BIG } from '../io/clipboard';
 import { exportName, FileTooLarge, isAbort, openFile, saveFile, saveName, SOURCE_TYPES } from '../io/files';
 import { restoreView } from '../io/view';
+import { ArtboardBar, AssetsPanel } from '../panels/AssetsPanel';
 import { BottomPanel } from '../panels/BottomPanel';
 import { InspectorTabs } from '../panels/AgentPanel';
 import { AgentSettingsDialog } from '../panels/AgentSettingsDialog';
@@ -124,6 +125,11 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   }, [dirty]);
   // Document structure queries only re-run on actual document edits (not 60fps pose ticks).
   const tree = useMemo(() => core.tree(), [core, docRevision]);
+  const artboards = useMemo(() => (typeof core.artboards === 'function' ? core.artboards() : []), [core, docRevision]);
+  const assets = useMemo(
+    () => (typeof core.assets === 'function' ? core.assets() : { swatches: [], fonts: [], images: [] }),
+    [core, docRevision],
+  );
   const anims = useMemo(() => core.animations(), [core, docRevision]);
   const machines = useMemo(() => core.stateMachines(), [core, docRevision]);
   const events = useMemo(() => core.events(), [core, docRevision]);
@@ -473,6 +479,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
     if (agent.draft.phase === 'running') cancelDraft();
     togglePreview();
   };
+  const [leftTab, setLeftTab] = useState<'layers' | 'assets'>('layers');
   const [inspectorTab, setInspectorTab] = useState(0);
   const [agentWidth, setAgentWidth] = useState(loadAgentWidth);
   const [agentSettings, setAgentSettings] = useState<AgentSettings>(loadAgentSettings);
@@ -568,24 +575,76 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         }}
       />
       <div className="layers" inert={preview || agent.active || undefined}>
-        <LayersPanel
-          key={core.generation} // a new document starts fully expanded
-          tree={tree}
-          selection={selection}
-          locked={locked}
-          onSelect={(ids) => ui.set({ selection: ids.filter((id) => id !== tree?.id), graphSel: null })}
-          onRename={(id, value) => edit(() => core.apply([{ op: 'set', id, key: 'name', value }]))}
-          onPlace={(ids, target) => edit(() => core.apply([{ op: 'place', ids, ...target }]))}
-          onMask={(id, masked) => edit(() => core.apply(masked
-            ? [{ op: 'set', id, key: 'maskMode', value: 'alpha' }]
-            : [{ op: 'unset', id, key: 'maskMode' }, { op: 'unset', id, key: 'invert' }]))}
-          onToggleHidden={onToggleHidden}
-          onToggleLock={onToggleLock}
-          onDuplicate={onLayerDuplicate}
-          onDelete={onLayerDelete}
-          onGroup={onLayerGroup}
-          onUngroup={onLayerUngroup}
-        />
+        <div className="sidebar-tabs" role="tablist" aria-label="Sidebar panel">
+          <button type="button" role="tab" aria-selected={leftTab === 'layers'} onClick={() => setLeftTab('layers')}>Layers</button>
+          <button type="button" role="tab" aria-selected={leftTab === 'assets'} onClick={() => setLeftTab('assets')}>Assets</button>
+        </div>
+        {artboards.length > 0 && (
+          <ArtboardBar
+            artboards={artboards}
+            onSelectArtboard={(id) => {
+              edit(() => {
+                core.setActiveArtboard(id);
+                ui.set({ selection: [], editing: null, keys: [], graphSel: null });
+              });
+            }}
+            onAddArtboard={(width, height, name) => {
+              edit(() => {
+                const [id] = core.apply([{ op: 'addArtboard', ...(name ? { name } : {}), width, height }]);
+                if (id !== undefined) {
+                  core.setActiveArtboard(id);
+                  ui.set({ selection: [], editing: null, keys: [], graphSel: null });
+                }
+              });
+            }}
+          />
+        )}
+        {leftTab === 'layers' ? (
+          <LayersPanel
+            key={core.generation} // a new document starts fully expanded
+            tree={tree}
+            selection={selection}
+            locked={locked}
+            onSelect={(ids) => ui.set({ selection: ids.filter((id) => id !== tree?.id), graphSel: null })}
+            onRename={(id, value) => edit(() => core.apply([{ op: 'set', id, key: 'name', value }]))}
+            onPlace={(ids, target) => edit(() => core.apply([{ op: 'place', ids, ...target }]))}
+            onMask={(id, masked) => edit(() => core.apply(masked
+              ? [{ op: 'set', id, key: 'maskMode', value: 'alpha' }]
+              : [{ op: 'unset', id, key: 'maskMode' }, { op: 'unset', id, key: 'invert' }]))}
+            onToggleHidden={onToggleHidden}
+            onToggleLock={onToggleLock}
+            onDuplicate={onLayerDuplicate}
+            onDelete={onLayerDelete}
+            onGroup={onLayerGroup}
+            onUngroup={onLayerUngroup}
+          />
+        ) : (
+          <AssetsPanel
+            assets={assets}
+            hasSelection={live.length > 0}
+            onUpdateSwatch={(objectIds, nextColor) => {
+              edit(() => {
+                if (objectIds.length > 0) {
+                  core.apply(objectIds.map((id) => ({ op: 'set' as const, id, key: 'color', value: nextColor })));
+                }
+              });
+            }}
+            onApplySwatch={(color) => {
+              edit(() => {
+                const cmds: { op: 'set'; id: number; key: string; value: string }[] = [];
+                for (const id of live) {
+                  try {
+                    const shape = core.shape(id);
+                    const solid = shape.fills.find((f) => f.paint?.type === 'SolidColor')?.paint;
+                    if (solid) cmds.push({ op: 'set', id: solid.id, key: 'color', value: color });
+                  } catch { /* ignore non-shapes */ }
+                }
+                if (cmds.length > 0) core.apply(cmds);
+              });
+            }}
+            onDeleteAsset={(id) => edit(() => core.apply([{ op: 'delete', id }]))}
+          />
+        )}
       </div>
       <div
         className={mode === 'animate' ? 'canvas animate' : 'canvas'}

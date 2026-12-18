@@ -70,6 +70,7 @@ export type Command =
   | { op: 'ungroup'; ids: number[] }
   | { op: 'duplicate'; ids: number[] }
   | { op: 'booleanOp'; ids: number[]; kind: BooleanKind }
+  | { op: 'addArtboard'; name?: string; width: number; height: number }
   /** `source`: the clip's; outside references bind only when it is the core's clip source. */
   | { op: 'paste'; parentId: number; objects: NewObject[]; index?: number; source?: string }
   | { op: 'setSize'; ids: number[]; width?: number; height?: number }
@@ -165,7 +166,11 @@ export interface PerfReport {
   vertices: number; warnings: string[];
 }
 export interface TreeNode { id: number; type: string; name: string; mask?: 'alpha' | 'luminance'; hidden?: boolean; children: TreeNode[] }
-export interface ArtboardInfo { id: number; name: string; width: number; height: number }
+export interface ArtboardInfo { id: number; name: string; width: number; height: number; active?: boolean }
+export interface SwatchAsset { color: string; count: number; objectIds: number[] }
+export interface FontAssetInfo { id: number; name: string; byteLength: number; usageCount: number }
+export interface ImageAssetInfo { id: number; name: string; mime: string; byteLength: number; usageCount: number }
+export interface AssetsInfo { swatches: SwatchAsset[]; fonts: FontAssetInfo[]; images: ImageAssetInfo[] }
 export interface PropInfo { value: JsonValue | null; mixed: boolean; animated: boolean }
 export interface Bounds { aabb: Rect; obb: { corners: [Pt2, Pt2, Pt2, Pt2]; width: number; height: number; rotation: number } }
 export interface EditorBlock { version: 1; selection: number[]; view: { x: number; y: number; zoom: number }; locked?: number[] }

@@ -21,6 +21,10 @@ use vbie_schema::{DefaultValue, PropDef, prop_def, props, type_def, types};
 pub enum Query {
     Tree,
     Artboard,
+    /// Every Artboard in file order with active indicator.
+    Artboards,
+    /// Document swatches, fonts, and images with usage counts.
+    Assets,
     // Geometry and props queries take an optional pose: `animation` (an Animation id)
     // and `time`, ignored without `animation` (Call 1).
     Props {
@@ -187,12 +191,16 @@ pub(crate) fn run(
     let d = doc.document();
     let (animation, time) = q.pose();
     let pose = preview.pose(doc, animation, time)?;
+    let active_board =
+        crate::artboard::resolve_artboard(doc, preview.artboard_id()).map(|(_, b)| b);
     Ok(match q {
-        Query::Tree => first_artboard(doc).map_or(Json::Null, |b| tree(&children(doc), b, 0)),
-        Query::Artboard => first_artboard(doc).map_or(Json::Null, |b| {
+        Query::Tree => active_board.map_or(Json::Null, |b| tree(&children(doc), b, 0)),
+        Query::Artboard => active_board.map_or(Json::Null, |b| {
             json!({"id": b.id(), "name": name(b), "width": float(b, props::WIDTH),
                 "height": float(b, props::HEIGHT)})
         }),
+        Query::Artboards => crate::artboard::artboards_json(doc, preview.artboard_id()),
+        Query::Assets => crate::artboard::assets_json(doc),
         Query::Props { ids, .. } => {
             let inst = animation.and_then(|_| preview.instance(d, pose));
             props_of(doc, ids, animation, inst.as_deref())?
@@ -216,7 +224,7 @@ pub(crate) fn run(
         Query::HitTest {
             x, y, tolerance, ..
         } => {
-            let [_, _, w, h] = first_artboard(doc).map_or([0.0; 4], board_box);
+            let [_, _, w, h] = active_board.map_or([0.0; 4], board_box);
             let inside = (0.0..=w).contains(x) && (0.0..=h).contains(y);
             match preview.instance(d, pose) {
                 Some(inst) if inside => {
@@ -228,7 +236,7 @@ pub(crate) fn run(
             }
         }
         Query::InRect { rect, .. } => {
-            let board = first_artboard(doc);
+            let board = active_board;
             match (board, preview.instance(d, pose)) {
                 (Some(b), Some(inst)) => {
                     let posed = animation.is_some().then_some(&*inst);

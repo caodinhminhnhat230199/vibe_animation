@@ -338,6 +338,26 @@ impl Editor {
         self.history.can_redo()
     }
 
+    /// Selects the active artboard for queries and drawing (`None` = first artboard).
+    pub fn set_active_artboard(&mut self, id: Option<u32>) -> Result<(), EditError> {
+        if let Some(target) = id {
+            let obj = self.doc.get(target).ok_or(EditError::UnknownId(target))?;
+            if obj.type_key != types::ARTBOARD {
+                return Err(EditError::BadCommand(format!(
+                    "object {target} is not an Artboard"
+                )));
+            }
+        }
+        self.preview.set_artboard(id);
+        self.bump();
+        Ok(())
+    }
+
+    pub fn active_artboard(&self) -> Option<u32> {
+        crate::artboard::resolve_artboard(&self.doc, self.preview.artboard_id())
+            .map(|(_, b)| b.id())
+    }
+
     pub fn query(&mut self, q: &Query) -> Result<serde_json::Value, EditError> {
         run(&self.doc, &mut self.preview, q, &self.clip_source)
     }

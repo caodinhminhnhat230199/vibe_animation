@@ -186,6 +186,10 @@ impl WasmEditor {
         self.query_json(query).map_err(js)
     }
 
+    pub fn set_active_artboard(&mut self, id: Option<u32>) -> Result<(), JsError> {
+        self.0.set_active_artboard(id).map_err(js)
+    }
+
     /// Encodes the frame at the pose (`animation` id or none, `time`) and returns its length
     /// in bytes.
     pub fn draw(&mut self, animation: Option<u32>, time: f32) -> Result<usize, JsError> {

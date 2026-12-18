@@ -129,6 +129,7 @@ pub(crate) fn resolve(doc: &EditDocument, cmd: &Command) -> Result<Resolved, Edi
         | Command::Ungroup { .. }
         | Command::Duplicate { .. }
         | Command::BooleanOp { .. }
+        | Command::AddArtboard { .. }
         | Command::Paste { .. }
         | Command::SetSize { .. }
         | Command::AddAnimation { .. }

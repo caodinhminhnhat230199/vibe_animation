@@ -103,6 +103,11 @@ pub(crate) fn expand(
         Command::Ungroup { ids } => structure::ungroup(doc, ids)?,
         Command::Duplicate { ids } => structure::duplicate(doc, ids)?,
         Command::BooleanOp { ids, kind } => crate::boolean_ops::boolean_op(doc, nodes, ids, *kind)?,
+        Command::AddArtboard {
+            name,
+            width,
+            height,
+        } => crate::artboard::add_artboard(doc, name.as_deref(), *width, *height)?,
         Command::Paste {
             parent_id,
             objects,

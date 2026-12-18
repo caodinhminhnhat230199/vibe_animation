@@ -301,6 +301,13 @@ pub enum Command {
         event_id: u32,
         time: f32,
     },
+    /// Creates a new root Artboard of `width` × `height` with an optional name.
+    AddArtboard {
+        #[serde(default)]
+        name: Option<String>,
+        width: f32,
+        height: f32,
+    },
     /// Combines two or more Shapes with a 2D boolean operation into one PointsPath Shape.
     BooleanOp {
         ids: Vec<u32>,

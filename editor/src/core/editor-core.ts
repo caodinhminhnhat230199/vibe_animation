@@ -1,7 +1,7 @@
 import init, { command_schema, tool_definitions, WasmEditor, type InitInput, type InitOutput } from '../wasm/vbie_editor_wasm.js';
 import {
   EditorError, type ErrorCode,
-  type AgentNode, type AgentToolDefinition, type AgentToolResult, type AnimationInfo, type ArtboardInfo, type Bounds, type Clip, type Command, type EditorBlock, type EventInfo,
+  type AgentNode, type AgentToolDefinition, type AgentToolResult, type AnimationInfo, type ArtboardInfo, type AssetsInfo, type Bounds, type Clip, type Command, type EditorBlock, type EventInfo,
   type FontInfo, type ImportReport, type LiveInput, type PathInfo, type PlayEvent, type PointerKind, type Pose, type PropInfo,
   type PerfReport, type Pt2, type Rect, type RigInfo, type ShapeInfo, type StateMachineInfo, type TextInfo, type TreeNode, type ValidationReport,
 } from './types';
@@ -195,6 +195,11 @@ export class EditorCore {
   validate(): ValidationReport { return this.query({ query: 'validate' }); }
   perfReport(pose: Pose | null = this.#pose): PerfReport {
     return this.query({ query: 'perfReport', ...pose });
+  }
+  artboards(): ArtboardInfo[] { return this.query({ query: 'artboards' }); }
+  assets(): AssetsInfo { return this.query({ query: 'assets' }); }
+  setActiveArtboard(id: number | null): void {
+    this.run(() => this.wasm.set_active_artboard(id ?? undefined));
   }
 
   private runPlay<T>(f: () => T): T {

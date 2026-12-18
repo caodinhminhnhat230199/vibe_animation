@@ -2,6 +2,7 @@
 //! preview draw list and queries.
 
 mod animations;
+mod artboard;
 mod boolean_ops;
 mod clip;
 mod command;
