@@ -233,7 +233,7 @@ fn binary_drops_children_of_unknown_type() {
                 ],
             ),
             obj(
-                900,
+                999,
                 vec![(props::ID, Value::Id(2)), (props::PARENT_ID, Value::Id(1))],
             ),
             obj(

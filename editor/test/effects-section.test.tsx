@@ -127,4 +127,38 @@ describe('LayerEffect', () => {
       { op: 'unset', id: 7, key: 'effectColor' },
     ]);
   });
+
+  it('adds, toggles, reorders, and removes v1.6 multi-effect stack entries', () => {
+    const core = { apply: vi.fn((cmds: Command[]) => cmds.map(() => 0)), begin: vi.fn(), commit: vi.fn(), rollback: vi.fn() };
+    const edit = (run: () => void) => run();
+    const live = new LiveEdit(core);
+    render(
+      <LayerEffect
+        props={{ effectMode: { value: 'none', mixed: false, animated: false } }}
+        ids={[7]}
+        live={live}
+        edit={edit}
+        keying={null}
+        stack={[
+          { id: 20, type: 'DropShadow', index: 2, enabled: true, blurRadius: 8, offsetX: 0, offsetY: 4, spread: 0, effectTint: '#80000000' },
+          { id: 21, type: 'OuterGlow', index: 3, enabled: true, blurRadius: 12, spread: 0, effectTint: '#FF00DFFF' },
+        ]}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText('Add effect'), { target: { value: 'BackgroundBlur' } });
+    expect(core.apply).toHaveBeenLastCalledWith([{
+      op: 'create',
+      object: { type: 'BackgroundBlur', parentId: 7, props: { blurRadius: 10, enabled: true } },
+    }]);
+
+    fireEvent.click(screen.getByLabelText('Toggle Drop shadow'));
+    expect(core.apply).toHaveBeenLastCalledWith([{ op: 'set', id: 20, key: 'enabled', value: false }]);
+
+    fireEvent.click(screen.getByLabelText('Move Outer glow up'));
+    expect(core.apply).toHaveBeenLastCalledWith([{ op: 'move', id: 21, parentId: 7, index: 2 }]);
+
+    fireEvent.click(screen.getByLabelText('Remove Drop shadow'));
+    expect(core.apply).toHaveBeenLastCalledWith([{ op: 'delete', id: 20 }]);
+  });
 });

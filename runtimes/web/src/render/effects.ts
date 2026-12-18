@@ -1,3 +1,4 @@
+import type { EffectStackItem } from './decode';
 import type { Ctx2D } from './replay';
 
 export interface LayerEffect {
@@ -152,6 +153,160 @@ export function applyEffect(ctx: Ctx2D, { effect, sigma, tint }: LayerEffect): v
       }
       rgba[si + 3] = alpha;
     }
+  }
+  ctx.putImageData(image, 0, 0);
+}
+
+const MAX_BLUR_SIGMA = 64;
+const MAX_OFFSET = 512;
+const MAX_SPREAD = 64;
+
+function dilateAlpha(alpha: Uint8Array, width: number, height: number, radius: number): void {
+  const tmp = new Uint8Array(alpha.length);
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    for (let x = 0; x < width; x++) {
+      const lo = Math.max(0, x - radius);
+      const hi = Math.min(width, x + radius + 1);
+      let m = 0;
+      for (let xx = lo; xx < hi; xx++) {
+        const v = alpha[row + xx];
+        if (v > m) m = v;
+      }
+      tmp[row + x] = m;
+    }
+  }
+  for (let x = 0; x < width; x++) {
+    for (let y = 0; y < height; y++) {
+      const lo = Math.max(0, y - radius);
+      const hi = Math.min(height, y + radius + 1);
+      let m = 0;
+      for (let yy = lo; yy < hi; yy++) {
+        const v = tmp[yy * width + x];
+        if (v > m) m = v;
+      }
+      alpha[y * width + x] = m;
+    }
+  }
+}
+
+/** Applies an ordered v1.6 multi-effect stack using premultiplied RGBA math matching `vbie-raster`. */
+export function applyEffectStack(ctx: Ctx2D, parent: Ctx2D | null, effects: readonly EffectStackItem[]): void {
+  const { width, height } = ctx.canvas;
+  const pixels = width * height;
+  if (pixels === 0 || pixels > MAX_EFFECT_PIXELS || effects.length === 0) return;
+  const image = ctx.getImageData(0, 0, width, height);
+  const rgba = image.data;
+  // Convert to premultiplied RGBA once across the stack for exact parity with vbie-raster.
+  const pre = new Uint8Array(rgba.length);
+  for (let i = 0; i < rgba.length; i += 4) {
+    const a = rgba[i + 3];
+    pre[i] = round255(rgba[i] * a);
+    pre[i + 1] = round255(rgba[i + 1] * a);
+    pre[i + 2] = round255(rgba[i + 2] * a);
+    pre[i + 3] = a;
+  }
+
+  for (let idx = 0; idx < Math.min(effects.length, 8); idx++) {
+    const item = effects[idx];
+    const sigma = Number.isFinite(item.sigma) ? Math.max(0, Math.min(MAX_BLUR_SIGMA, item.sigma)) : 0;
+    const ox = Number.isFinite(item.offsetX) ? Math.round(Math.max(-MAX_OFFSET, Math.min(MAX_OFFSET, item.offsetX))) : 0;
+    const oy = Number.isFinite(item.offsetY) ? Math.round(Math.max(-MAX_OFFSET, Math.min(MAX_OFFSET, item.offsetY))) : 0;
+    const spread = Number.isFinite(item.spread) ? Math.round(Math.max(0, Math.min(MAX_SPREAD, item.spread))) : 0;
+    const tintA = (item.color >>> 24) & 255;
+    const tintRgb = [(item.color >>> 16) & 255, (item.color >>> 8) & 255, item.color & 255];
+
+    if (item.kind === 1) {
+      if (sigma > 0) blurRegion(pre, width, height, 4, boxWidths(sigma));
+    } else if (item.kind === 2 || item.kind === 3) {
+      const dx = item.kind === 3 ? ox : 0;
+      const dy = item.kind === 3 ? oy : 0;
+      const alpha = new Uint8Array(pixels);
+      for (let y = 0; y < height; y++) {
+        const sy = y - dy;
+        if (sy < 0 || sy >= height) continue;
+        const srow = sy * width;
+        const drow = y * width;
+        for (let x = 0; x < width; x++) {
+          const sx = x - dx;
+          if (sx >= 0 && sx < width) alpha[drow + x] = pre[(srow + sx) * 4 + 3];
+        }
+      }
+      if (spread > 0) dilateAlpha(alpha, width, height, spread);
+      if (sigma > 0) blurRegion(alpha, width, height, 1, boxWidths(sigma));
+      for (let i = 0; i < pixels; i++) {
+        const effA = round255(alpha[i] * tintA);
+        if (effA === 0) continue;
+        const pi = i * 4;
+        const behind = 255 - pre[pi + 3];
+        for (let c = 0; c < 3; c++) {
+          pre[pi + c] = Math.min(255, pre[pi + c] + round255(round255(effA * tintRgb[c]) * behind));
+        }
+        pre[pi + 3] = Math.min(255, pre[pi + 3] + round255(effA * behind));
+      }
+    } else if (item.kind === 4) {
+      const inv = new Uint8Array(pixels);
+      inv.fill(255);
+      for (let y = 0; y < height; y++) {
+        const sy = y - oy;
+        if (sy < 0 || sy >= height) continue;
+        const srow = sy * width;
+        const drow = y * width;
+        for (let x = 0; x < width; x++) {
+          const sx = x - ox;
+          if (sx >= 0 && sx < width) inv[drow + x] = 255 - pre[(srow + sx) * 4 + 3];
+        }
+      }
+      if (spread > 0) dilateAlpha(inv, width, height, spread);
+      if (sigma > 0) blurRegion(inv, width, height, 1, boxWidths(sigma));
+      for (let i = 0; i < pixels; i++) {
+        const pi = i * 4;
+        const dstA = pre[pi + 3];
+        const ia = inv[i];
+        if (dstA === 0 || ia === 0) continue;
+        const sa = round255(round255(ia * tintA) * dstA);
+        const invSa = 255 - sa;
+        for (let c = 0; c < 3; c++) {
+          pre[pi + c] = Math.min(255, round255(sa * tintRgb[c]) + round255(pre[pi + c] * invSa));
+        }
+      }
+    } else if (item.kind === 5 && sigma > 0 && parent && parent.canvas.width === width && parent.canvas.height === height) {
+      const bgImg = parent.getImageData(0, 0, width, height);
+      const bgData = bgImg.data;
+      const bg = new Uint8Array(bgData.length);
+      for (let i = 0; i < bgData.length; i += 4) {
+        const a = bgData[i + 3];
+        bg[i] = round255(bgData[i] * a);
+        bg[i + 1] = round255(bgData[i + 1] * a);
+        bg[i + 2] = round255(bgData[i + 2] * a);
+        bg[i + 3] = a;
+      }
+      blurRegion(bg, width, height, 4, boxWidths(sigma));
+      for (let i = 0; i < pixels; i++) {
+        const pi = i * 4;
+        const srcA = pre[pi + 3];
+        if (srcA === 0) continue;
+        const invA = 255 - srcA;
+        for (let c = 0; c < 4; c++) {
+          const maskedBg = round255(bg[pi + c] * srcA);
+          pre[pi + c] = Math.min(255, pre[pi + c] + round255(maskedBg * invA));
+        }
+      }
+    }
+  }
+
+  for (let i = 0; i < rgba.length; i += 4) {
+    const a = pre[i + 3];
+    if (a > 0) {
+      rgba[i] = Math.min(255, Math.round(pre[i] * 255 / a));
+      rgba[i + 1] = Math.min(255, Math.round(pre[i + 1] * 255 / a));
+      rgba[i + 2] = Math.min(255, Math.round(pre[i + 2] * 255 / a));
+    } else {
+      rgba[i] = 0;
+      rgba[i + 1] = 0;
+      rgba[i + 2] = 0;
+    }
+    rgba[i + 3] = a;
   }
   ctx.putImageData(image, 0, 0);
 }

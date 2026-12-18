@@ -173,3 +173,46 @@ pub(crate) fn snap_targets(
     }
     Json::Array(out)
 }
+
+const EFFECTS: &[u16] = &[
+    t::DROP_SHADOW,
+    t::INNER_SHADOW,
+    t::LAYER_BLUR,
+    t::OUTER_GLOW,
+    t::BACKGROUND_BLUR,
+];
+
+/// `NodeEffectInfo[]`: ordered v1.6 child effect objects of `id`, posed when animated.
+pub(crate) fn effects(
+    doc: &EditDocument,
+    id: u32,
+    inst: Option<&Instance>,
+) -> Result<Json, EditError> {
+    existing(doc, id)?;
+    let siblings = doc.children(Some(id));
+    let out: Vec<Json> = kids(doc, id, EFFECTS)
+        .into_iter()
+        .map(|o| {
+            let keys: &[u16] = match o.type_key {
+                t::DROP_SHADOW | t::INNER_SHADOW => &[
+                    p::ENABLED,
+                    p::BLUR_RADIUS,
+                    p::OFFSET_X,
+                    p::OFFSET_Y,
+                    p::SPREAD,
+                    p::EFFECT_TINT,
+                ],
+                t::OUTER_GLOW => &[p::ENABLED, p::BLUR_RADIUS, p::SPREAD, p::EFFECT_TINT],
+                _ => &[p::ENABLED, p::BLUR_RADIUS],
+            };
+            let mut m = fields(o, keys, inst);
+            m.insert("type".into(), json!(type_name(o)));
+            m.insert(
+                "index".into(),
+                json!(siblings.iter().position(|&c| c == o.id())),
+            );
+            Json::Object(m)
+        })
+        .collect();
+    Ok(Json::Array(out))
+}

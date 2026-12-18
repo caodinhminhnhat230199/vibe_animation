@@ -45,6 +45,25 @@ final class PaintView {
   }
 }
 
+/// One entry of `OP_EFFECT_STACK_BEGIN` (draw list v1.6).
+final class EffectStackEntry {
+  const EffectStackEntry({
+    required this.kind,
+    required this.sigma,
+    required this.offsetX,
+    required this.offsetY,
+    required this.spread,
+    required this.color,
+  });
+
+  final int kind;
+  final double sigma;
+  final double offsetX;
+  final double offsetY;
+  final double spread;
+  final int color;
+}
+
 abstract interface class DrawListSink {
   void definePath(int id, PathView path);
   void updatePath(int id, PathView path);
@@ -60,6 +79,7 @@ abstract interface class DrawListSink {
   /// and the one after it is LAYER_END (ADR-0004 layer collapse).
   void layerBegin(double opacity, int blend, bool singleDraw);
   void effectBegin(double opacity, int blend, int effect, double sigma, int tint);
+  void effectStackBegin(double opacity, int blend, List<EffectStackEntry> effects);
   void layerEnd();
 
   /// [bytes] is a view into the input: copy to keep.
@@ -224,6 +244,29 @@ void walkDrawList(Uint8List bytes, DrawListSink sink) {
         final effect = u8();
         if (effect != 1 && effect != 2) throw err('unknown effect $effect at offset $at');
         sink.effectBegin(opacity, blend, effect, f32(), u32());
+      case 0x15:
+        final opacity = f32();
+        final blend = enumU8('blend', 12);
+        final countAt = p;
+        final count = u8();
+        if (count == 0 || count > 8) throw err('unknown effect_count $count at offset $countAt');
+        final effects = <EffectStackEntry>[];
+        for (var i = 0; i < count; i++) {
+          final kindAt = p;
+          final kind = u8();
+          if (kind < 1 || kind > 5) throw err('unknown effect_kind $kind at offset $kindAt');
+          effects.add(
+            EffectStackEntry(
+              kind: kind,
+              sigma: f32(),
+              offsetX: f32(),
+              offsetY: f32(),
+              spread: f32(),
+              color: u32(),
+            ),
+          );
+        }
+        sink.effectStackBegin(opacity, blend, effects);
       default:
         throw err('unknown opcode 0x${opcode.toRadixString(16).padLeft(2, '0')} at offset $start');
     }

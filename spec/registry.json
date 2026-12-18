@@ -1,5 +1,5 @@
 {
-  "format": { "major": 1, "minor": 5 },
+  "format": { "major": 1, "minor": 6 },
   "groups": [
     { "name": "core", "range": [1, 99] },
     { "name": "shapes", "range": [100, 199] },
@@ -100,7 +100,12 @@
     { "key": 606, "name": "RotationConstraint", "parents": ["Group", "Bone", "Shape", "Image", "Text"], "since": "1.4" },
     { "key": 607, "name": "ScaleConstraint", "parents": ["Group", "Bone", "Shape", "Image", "Text"], "since": "1.4" },
     { "key": 608, "name": "DistanceConstraint", "parents": ["Group", "Bone", "Shape", "Image", "Text"], "since": "1.4" },
-    { "key": 609, "name": "FollowPathConstraint", "parents": ["Group", "Bone", "Shape", "Image", "Text"], "since": "1.4" }
+    { "key": 609, "name": "FollowPathConstraint", "parents": ["Group", "Bone", "Shape", "Image", "Text"], "since": "1.4" },
+    { "key": 900, "name": "DropShadow", "parents": ["Group", "Bone", "Shape", "Image", "Text"], "since": "1.6" },
+    { "key": 901, "name": "InnerShadow", "parents": ["Group", "Bone", "Shape", "Image", "Text"], "since": "1.6" },
+    { "key": 902, "name": "LayerBlur", "parents": ["Group", "Bone", "Shape", "Image", "Text"], "since": "1.6" },
+    { "key": 903, "name": "OuterGlow", "parents": ["Group", "Bone", "Shape", "Image", "Text"], "since": "1.6" },
+    { "key": 904, "name": "BackgroundBlur", "parents": ["Group", "Bone", "Shape", "Image", "Text"], "since": "1.6" }
   ],
   "properties": [
     { "key": 1, "name": "id", "kind": "id", "owners": "all", "required": true },
@@ -117,7 +122,7 @@
     { "key": 201, "name": "color", "kind": "color", "owners": ["SolidColor", "GradientStop", "TextRun"], "required": true },
     { "key": 300, "name": "duration", "kind": "float", "owners": ["Animation", "StateTransition"], "required": true },
     { "key": 301, "name": "loop", "kind": "enum", "enum": "LoopMode", "owners": ["Animation"], "default": "oneShot" },
-    { "key": 302, "name": "objectId", "kind": "id", "targets": ["Group", "Bone", "Shape", "Image", "Text", "TextRun", "Rect", "Ellipse", "Polygon", "Star", "Vertex", "VertexWeight", "IKConstraint", "TransformConstraint", "RotationConstraint", "ScaleConstraint", "DistanceConstraint", "FollowPathConstraint", "Stroke", "SolidColor", "LinearGradient", "RadialGradient", "GradientStop", "TrimPath", "Dash", "DashSegment"], "owners": ["KeyedProperty"], "required": true },
+    { "key": 302, "name": "objectId", "kind": "id", "targets": ["Group", "Bone", "Shape", "Image", "Text", "TextRun", "Rect", "Ellipse", "Polygon", "Star", "Vertex", "VertexWeight", "IKConstraint", "TransformConstraint", "RotationConstraint", "ScaleConstraint", "DistanceConstraint", "FollowPathConstraint", "Stroke", "SolidColor", "LinearGradient", "RadialGradient", "GradientStop", "TrimPath", "Dash", "DashSegment", "DropShadow", "InnerShadow", "LayerBlur", "OuterGlow", "BackgroundBlur"], "owners": ["KeyedProperty"], "required": true },
     { "key": 303, "name": "property", "kind": "uint", "jsonAs": "propertyName", "owners": ["KeyedProperty"], "required": true },
     { "key": 304, "name": "time", "kind": "float", "owners": ["Keyframe", "KeyframeColor", "EventKey"], "required": true },
     { "key": 305, "name": "value", "kind": "float", "owners": ["Keyframe", "NumberInput", "NumberCondition", "ListenerNumberChange", "BlendAnimation"], "required": true },
@@ -214,6 +219,12 @@
     { "key": 621, "name": "orient", "kind": "bool", "owners": ["FollowPathConstraint"], "default": true, "since": "1.4" },
     { "key": 900, "name": "effectMode", "kind": "enum", "enum": "EffectMode", "owners": ["Group", "Bone", "Shape", "Image", "Text"], "default": "none", "since": "1.5" },
     { "key": 901, "name": "effectRadius", "kind": "float", "owners": ["Group", "Bone", "Shape", "Image", "Text"], "default": 4, "since": "1.5" },
-    { "key": 902, "name": "effectColor", "kind": "color", "owners": ["Group", "Bone", "Shape", "Image", "Text"], "default": "#FF00DFFF", "since": "1.5" }
+    { "key": 902, "name": "effectColor", "kind": "color", "owners": ["Group", "Bone", "Shape", "Image", "Text"], "default": "#FF00DFFF", "since": "1.5" },
+    { "key": 903, "name": "blurRadius", "kind": "float", "owners": ["DropShadow", "InnerShadow", "LayerBlur", "OuterGlow", "BackgroundBlur"], "default": 8, "since": "1.6" },
+    { "key": 904, "name": "offsetX", "kind": "float", "owners": ["DropShadow", "InnerShadow"], "default": 0, "since": "1.6" },
+    { "key": 905, "name": "offsetY", "kind": "float", "owners": ["DropShadow", "InnerShadow"], "default": 4, "since": "1.6" },
+    { "key": 906, "name": "spread", "kind": "float", "owners": ["DropShadow", "InnerShadow", "OuterGlow"], "default": 0, "since": "1.6" },
+    { "key": 907, "name": "enabled", "kind": "bool", "owners": ["DropShadow", "InnerShadow", "LayerBlur", "OuterGlow", "BackgroundBlur"], "default": true, "since": "1.6" },
+    { "key": 908, "name": "effectTint", "kind": "color", "owners": ["DropShadow", "InnerShadow", "OuterGlow"], "default": "#80000000", "since": "1.6" }
   ]
 }

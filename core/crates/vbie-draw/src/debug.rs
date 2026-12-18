@@ -1,6 +1,6 @@
 use crate::{
-    BlendMode, Command, DrawEffect, DrawMaskMode, FillRule, GradientStop, ImageMime, Paint, Path,
-    StrokeCap, StrokeJoin, Verb,
+    BlendMode, Command, DrawEffect, DrawEffectKind, DrawMaskMode, FillRule, GradientStop,
+    ImageMime, Paint, Path, StrokeCap, StrokeJoin, Verb,
 };
 use std::fmt::Write;
 
@@ -207,6 +207,37 @@ pub fn debug_dump(commands: &[Command]) -> String {
                     blend_name(*blend),
                     num(*sigma)
                 );
+            }
+            Command::EffectStackBegin {
+                opacity,
+                blend,
+                effects,
+            } => {
+                let _ = write!(
+                    out,
+                    "EFFECT_STACK_BEGIN {} {} {}",
+                    num(*opacity),
+                    blend_name(*blend),
+                    effects.len()
+                );
+                for e in effects {
+                    let kind = match e.kind {
+                        DrawEffectKind::LayerBlur => "layerBlur",
+                        DrawEffectKind::OuterGlow => "outerGlow",
+                        DrawEffectKind::DropShadow => "dropShadow",
+                        DrawEffectKind::InnerShadow => "innerShadow",
+                        DrawEffectKind::BackgroundBlur => "backgroundBlur",
+                    };
+                    let _ = write!(
+                        out,
+                        " ({kind} {} {} {} {} #{:08X})",
+                        num(e.sigma),
+                        num(e.offset_x),
+                        num(e.offset_y),
+                        num(e.spread),
+                        e.color
+                    );
+                }
             }
             Command::LayerEnd => out.push_str("LAYER_END"),
             Command::DefineImage { id, mime, bytes } => {

@@ -138,6 +138,14 @@ impl Replay {
                 let effect = Effect::new(&self.target, *effect, *sigma, *tint);
                 self.begin_layer(*opacity, *blend, effect);
             }
+            Command::EffectStackBegin {
+                opacity,
+                blend,
+                effects,
+            } => {
+                let effect = Effect::stack(&self.target, effects);
+                self.begin_layer(*opacity, *blend, effect);
+            }
             Command::DefineImage { id, mime, bytes } => {
                 if let Some(img) = Image::define(self.images.get(id), *mime, bytes) {
                     self.images.insert(*id, img);

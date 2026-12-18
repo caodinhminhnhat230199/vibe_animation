@@ -1,4 +1,4 @@
-use vbie_draw::{BlendMode, DrawEffect, FillRule, Mat2D};
+use vbie_draw::{BlendMode, DrawEffect, DrawEffectKind, FillRule, Mat2D};
 use vbie_schema::{MaskMode, TextAlign, TextWrap};
 
 use super::artboard::ArtboardDef;
@@ -22,6 +22,15 @@ pub(crate) struct EffectSlots {
     pub tint: usize,
 }
 
+pub(crate) struct StackEffectSlots {
+    pub kind: DrawEffectKind,
+    pub blur_radius: usize,
+    pub offset_x: Option<usize>,
+    pub offset_y: Option<usize>,
+    pub spread: Option<usize>,
+    pub tint: Option<usize>,
+}
+
 pub(crate) struct NodeDef {
     /// Object id.
     pub id: u32,
@@ -29,6 +38,7 @@ pub(crate) struct NodeDef {
     pub parent: Option<usize>,
     pub transform: TransformSlots,
     pub effect: Option<EffectSlots>,
+    pub effect_stack: Vec<StackEffectSlots>,
     /// Child node indices, file order.
     pub children: Vec<usize>,
     /// Fills/Strokes on Shapes with geometry in this subtree (Call 10).

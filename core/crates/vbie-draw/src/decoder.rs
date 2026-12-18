@@ -1,11 +1,12 @@
 use crate::encoder::{
-    OP_CLIP_PATH, OP_DEFINE_IMAGE, OP_DEFINE_PATH, OP_EFFECT_BEGIN, OP_FILL_LINEAR, OP_FILL_RADIAL,
-    OP_FILL_SOLID, OP_FREE_PATH, OP_IMAGE, OP_LAYER_BEGIN, OP_LAYER_END, OP_MASK_BEGIN,
-    OP_MASK_CONTENT, OP_MASK_END, OP_RESTORE, OP_SAVE, OP_STROKE, OP_TRANSFORM, OP_UPDATE_PATH,
+    MAX_EFFECTS_PER_NODE, OP_CLIP_PATH, OP_DEFINE_IMAGE, OP_DEFINE_PATH, OP_EFFECT_BEGIN,
+    OP_EFFECT_STACK_BEGIN, OP_FILL_LINEAR, OP_FILL_RADIAL, OP_FILL_SOLID, OP_FREE_PATH, OP_IMAGE,
+    OP_LAYER_BEGIN, OP_LAYER_END, OP_MASK_BEGIN, OP_MASK_CONTENT, OP_MASK_END, OP_RESTORE, OP_SAVE,
+    OP_STROKE, OP_TRANSFORM, OP_UPDATE_PATH,
 };
 use crate::{
-    BlendMode, DrawEffect, DrawMaskMode, FillRule, GradientStop, ImageMime, Mat2D, Paint, Path,
-    StrokeCap, StrokeJoin, StrokeStyle, Verb,
+    BlendMode, DrawEffect, DrawEffectItem, DrawEffectKind, DrawMaskMode, FillRule, GradientStop,
+    ImageMime, Mat2D, Paint, Path, StrokeCap, StrokeJoin, StrokeStyle, Verb,
 };
 use thiserror::Error;
 
@@ -64,6 +65,11 @@ pub enum Command {
         effect: DrawEffect,
         sigma: f32,
         tint: u32,
+    },
+    EffectStackBegin {
+        opacity: f32,
+        blend: BlendMode,
+        effects: Vec<DrawEffectItem>,
     },
     LayerEnd,
     DefineImage {
@@ -258,6 +264,35 @@ pub fn decode(bytes: &[u8]) -> Result<Vec<Command>, DecodeError> {
                 sigma: c.f32()?,
                 tint: c.u32()?,
             },
+            OP_EFFECT_STACK_BEGIN => {
+                let opacity = c.f32()?;
+                let blend = c.enum_u8("blend", BlendMode::from_u8)?;
+                let count_at = c.pos;
+                let count = c.u8()? as usize;
+                if count == 0 || count > MAX_EFFECTS_PER_NODE {
+                    return Err(DecodeError::UnknownValue {
+                        offset: count_at,
+                        field: "effect_count",
+                        value: count as u8,
+                    });
+                }
+                let mut effects = Vec::with_capacity(count);
+                for _ in 0..count {
+                    effects.push(DrawEffectItem {
+                        kind: c.enum_u8("effect_kind", DrawEffectKind::from_u8)?,
+                        sigma: c.f32()?,
+                        offset_x: c.f32()?,
+                        offset_y: c.f32()?,
+                        spread: c.f32()?,
+                        color: c.u32()?,
+                    });
+                }
+                Command::EffectStackBegin {
+                    opacity,
+                    blend,
+                    effects,
+                }
+            }
             OP_LAYER_END => Command::LayerEnd,
             OP_DEFINE_IMAGE => {
                 let id = c.u32()?;

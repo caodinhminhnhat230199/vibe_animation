@@ -2,7 +2,7 @@
 use crate::{DefaultValue, EnumValue, Kind, PropDef, TypeDef};
 
 pub const FORMAT_MAJOR: u16 = 1;
-pub const FORMAT_MINOR: u16 = 5;
+pub const FORMAT_MINOR: u16 = 6;
 
 pub mod types {
     pub const ARTBOARD: u16 = 1;
@@ -70,6 +70,11 @@ pub mod types {
     pub const SCALE_CONSTRAINT: u16 = 607;
     pub const DISTANCE_CONSTRAINT: u16 = 608;
     pub const FOLLOW_PATH_CONSTRAINT: u16 = 609;
+    pub const DROP_SHADOW: u16 = 900;
+    pub const INNER_SHADOW: u16 = 901;
+    pub const LAYER_BLUR: u16 = 902;
+    pub const OUTER_GLOW: u16 = 903;
+    pub const BACKGROUND_BLUR: u16 = 904;
 }
 
 pub mod props {
@@ -185,6 +190,12 @@ pub mod props {
     pub const EFFECT_MODE: u16 = 900;
     pub const EFFECT_RADIUS: u16 = 901;
     pub const EFFECT_COLOR: u16 = 902;
+    pub const BLUR_RADIUS: u16 = 903;
+    pub const OFFSET_X: u16 = 904;
+    pub const OFFSET_Y: u16 = 905;
+    pub const SPREAD: u16 = 906;
+    pub const ENABLED: u16 = 907;
+    pub const EFFECT_TINT: u16 = 908;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1064,6 +1075,46 @@ pub static TYPES: &[TypeDef] = &[
         since: (1, 4),
         skippable: false,
     },
+    TypeDef {
+        key: 900,
+        name: "DropShadow",
+        parents: &[2, 600, 100, 4, 501],
+        parents_text: "Group or Bone or Shape or Image or Text",
+        since: (1, 6),
+        skippable: false,
+    },
+    TypeDef {
+        key: 901,
+        name: "InnerShadow",
+        parents: &[2, 600, 100, 4, 501],
+        parents_text: "Group or Bone or Shape or Image or Text",
+        since: (1, 6),
+        skippable: false,
+    },
+    TypeDef {
+        key: 902,
+        name: "LayerBlur",
+        parents: &[2, 600, 100, 4, 501],
+        parents_text: "Group or Bone or Shape or Image or Text",
+        since: (1, 6),
+        skippable: false,
+    },
+    TypeDef {
+        key: 903,
+        name: "OuterGlow",
+        parents: &[2, 600, 100, 4, 501],
+        parents_text: "Group or Bone or Shape or Image or Text",
+        since: (1, 6),
+        skippable: false,
+    },
+    TypeDef {
+        key: 904,
+        name: "BackgroundBlur",
+        parents: &[2, 600, 100, 4, 501],
+        parents_text: "Group or Bone or Shape or Image or Text",
+        since: (1, 6),
+        skippable: false,
+    },
 ];
 
 pub static PROPS: &[PropDef] = &[
@@ -1075,7 +1126,7 @@ pub static PROPS: &[PropDef] = &[
             1, 100, 101, 200, 201, 300, 301, 302, 303, 2, 3, 4, 102, 103, 104, 105, 106, 107, 108,
             109, 110, 202, 203, 204, 205, 304, 305, 306, 307, 400, 401, 402, 403, 404, 405, 406,
             407, 408, 409, 410, 411, 412, 413, 414, 415, 416, 417, 418, 419, 420, 421, 422, 500,
-            501, 502, 600, 601, 602, 603, 604, 605, 606, 607, 608, 609,
+            501, 502, 600, 601, 602, 603, 604, 605, 606, 607, 608, 609, 900, 901, 902, 903, 904,
         ],
         required: true,
         default: DefaultValue::None,
@@ -1094,7 +1145,7 @@ pub static PROPS: &[PropDef] = &[
             100, 101, 200, 201, 301, 302, 2, 4, 102, 103, 104, 105, 106, 107, 108, 109, 110, 202,
             203, 204, 205, 304, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 413,
             414, 415, 416, 417, 418, 419, 421, 422, 501, 502, 600, 601, 602, 603, 604, 605, 606,
-            607, 608, 609,
+            607, 608, 609, 900, 901, 902, 903, 904,
         ],
         required: true,
         default: DefaultValue::None,
@@ -1958,9 +2009,9 @@ pub static PROPS: &[PropDef] = &[
         enum_values: &[],
         targets: &[
             2, 600, 100, 4, 501, 502, 101, 102, 103, 104, 106, 603, 604, 605, 606, 607, 608, 609,
-            202, 201, 203, 204, 205, 108, 109, 110,
+            202, 201, 203, 204, 205, 108, 109, 110, 900, 901, 902, 903, 904,
         ],
-        targets_text: "Group or Bone or Shape or Image or Text or TextRun or Rect or Ellipse or Polygon or Star or Vertex or VertexWeight or IKConstraint or TransformConstraint or RotationConstraint or ScaleConstraint or DistanceConstraint or FollowPathConstraint or Stroke or SolidColor or LinearGradient or RadialGradient or GradientStop or TrimPath or Dash or DashSegment",
+        targets_text: "Group or Bone or Shape or Image or Text or TextRun or Rect or Ellipse or Polygon or Star or Vertex or VertexWeight or IKConstraint or TransformConstraint or RotationConstraint or ScaleConstraint or DistanceConstraint or FollowPathConstraint or Stroke or SolidColor or LinearGradient or RadialGradient or GradientStop or TrimPath or Dash or DashSegment or DropShadow or InnerShadow or LayerBlur or OuterGlow or BackgroundBlur",
         json_property_name: false,
         since: (1, 0),
         skippable: false,
@@ -2987,6 +3038,90 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 5),
+        skippable: false,
+    },
+    PropDef {
+        key: 903,
+        name: "blurRadius",
+        kind: Kind::Float,
+        owners: &[900, 901, 902, 903, 904],
+        required: false,
+        default: DefaultValue::Float(8.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 6),
+        skippable: false,
+    },
+    PropDef {
+        key: 904,
+        name: "offsetX",
+        kind: Kind::Float,
+        owners: &[900, 901],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 6),
+        skippable: false,
+    },
+    PropDef {
+        key: 905,
+        name: "offsetY",
+        kind: Kind::Float,
+        owners: &[900, 901],
+        required: false,
+        default: DefaultValue::Float(4.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 6),
+        skippable: false,
+    },
+    PropDef {
+        key: 906,
+        name: "spread",
+        kind: Kind::Float,
+        owners: &[900, 901, 903],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 6),
+        skippable: false,
+    },
+    PropDef {
+        key: 907,
+        name: "enabled",
+        kind: Kind::Bool,
+        owners: &[900, 901, 902, 903, 904],
+        required: false,
+        default: DefaultValue::Bool(true),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 6),
+        skippable: false,
+    },
+    PropDef {
+        key: 908,
+        name: "effectTint",
+        kind: Kind::Color,
+        owners: &[900, 901, 903],
+        required: false,
+        default: DefaultValue::Color(0x80000000),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 6),
         skippable: false,
     },
 ];

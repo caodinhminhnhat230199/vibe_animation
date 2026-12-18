@@ -166,7 +166,9 @@ fn inspect_draw_list(bytes: &[u8]) -> Result<Json, EditError> {
             | DrawCommand::Stroke { .. }
             | DrawCommand::Image { .. } => draws += 1,
             DrawCommand::MaskBegin(_) => masks += 1,
-            DrawCommand::LayerBegin { .. } | DrawCommand::EffectBegin { .. } => {
+            DrawCommand::LayerBegin { .. }
+            | DrawCommand::EffectBegin { .. }
+            | DrawCommand::EffectStackBegin { .. } => {
                 layers += 1;
                 depth += 1;
                 max_depth = max_depth.max(depth);

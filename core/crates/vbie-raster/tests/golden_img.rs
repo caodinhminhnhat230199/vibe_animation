@@ -22,6 +22,7 @@ const SIZES: &[(&str, u32, u32)] = &[
     ("kitchen-sink", 400, 400),
     ("kitchen-sink-B", 200, 200),
     ("layer-effects", 320, 200),
+    ("multi-effects", 320, 200),
     ("loading-success", 200, 200),
     ("masks", 320, 240),
     ("paint", 320, 320),

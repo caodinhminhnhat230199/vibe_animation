@@ -186,6 +186,7 @@ fn contract_covers_everything() {
             Command::MaskContent => 0x11,
             Command::MaskEnd => 0x12,
             Command::EffectBegin { .. } => 0x13,
+            Command::EffectStackBegin { .. } => 0x15,
         };
         ops.insert(op);
     }
@@ -207,4 +208,63 @@ fn contract_prefixes_never_panic() {
     for n in 0..=bin.len() {
         let _ = decode(&bin[..n]);
     }
+}
+
+#[test]
+fn effect_stack_round_trip_and_bounds() {
+    use vbie_draw::{BlendMode, DecodeError, DrawEffectItem, DrawEffectKind, Encoder, debug_dump};
+    let items = [
+        DrawEffectItem {
+            kind: DrawEffectKind::DropShadow,
+            sigma: 6.0,
+            offset_x: 2.0,
+            offset_y: 4.0,
+            spread: 1.0,
+            color: 0x80000000,
+        },
+        DrawEffectItem {
+            kind: DrawEffectKind::OuterGlow,
+            sigma: 10.0,
+            offset_x: 0.0,
+            offset_y: 0.0,
+            spread: 0.0,
+            color: 0xFF00DFFF,
+        },
+    ];
+    let mut enc = Encoder::new();
+    enc.effect_stack_begin(0.9, BlendMode::Normal, &items);
+    enc.layer_end();
+    let decoded = decode(enc.as_bytes()).unwrap();
+    assert_eq!(
+        decoded[0],
+        Command::EffectStackBegin {
+            opacity: 0.9,
+            blend: BlendMode::Normal,
+            effects: items.to_vec(),
+        }
+    );
+    let dump = debug_dump(&decoded);
+    assert!(dump.contains("EFFECT_STACK_BEGIN 0.900 normal 2 (dropShadow"));
+    assert!(dump.contains("(outerGlow"));
+
+    // Invalid count (0 or > 8) is rejected cleanly.
+    let mut bad = enc.as_bytes().to_vec();
+    bad[6] = 0;
+    assert!(matches!(
+        decode(&bad),
+        Err(DecodeError::UnknownValue {
+            field: "effect_count",
+            value: 0,
+            ..
+        })
+    ));
+    bad[6] = 9;
+    assert!(matches!(
+        decode(&bad),
+        Err(DecodeError::UnknownValue {
+            field: "effect_count",
+            value: 9,
+            ..
+        })
+    ));
 }

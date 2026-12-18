@@ -78,6 +78,14 @@ pub enum Query {
         #[serde(default)]
         time: f32,
     },
+    /// A node's ordered v1.6 child effect stack.
+    Effects {
+        id: u32,
+        #[serde(default)]
+        animation: Option<u32>,
+        #[serde(default)]
+        time: f32,
+    },
     /// Every Animation with its KeyedProperties and keyframes (P2c Call 6); see `animations.rs`.
     Animations,
     /// Every StateMachine with its inputs, layers and listeners; see `sm_query.rs`.
@@ -153,6 +161,9 @@ impl Query {
                 animation, time, ..
             }
             | Query::Path {
+                animation, time, ..
+            }
+            | Query::Effects {
                 animation, time, ..
             }
             | Query::Text {
@@ -257,6 +268,11 @@ pub(crate) fn run(
             let nodes = inst.map(|i| i.nodes()).unwrap_or_default();
             let posed = inst.filter(|_| animation.is_some());
             crate::inspect::path(doc, &nodes, *id, posed)?
+        }
+        Query::Effects { id, .. } => {
+            let inst = preview.instance(d, pose).map(|i| &*i);
+            let posed = inst.filter(|_| animation.is_some());
+            crate::inspect::effects(doc, *id, posed)?
         }
         Query::SnapTargets { exclude, .. } => {
             let inst = preview.instance(d, pose).map(|i| &*i);

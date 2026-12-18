@@ -280,8 +280,8 @@ fn rejects_bad_header() {
             FormatError::UnsupportedVersion(v(2, 0)),
         ),
         (
-            header(1, 0, 1, 6, 0),
-            FormatError::UnsupportedVersion(v(1, 6)),
+            header(1, 0, 1, 7, 0),
+            FormatError::UnsupportedVersion(v(1, 7)),
         ),
         (header(1, 0, 1, 0, 1), FormatError::UnsupportedFlags(1)),
     ];
@@ -518,7 +518,7 @@ fn writers_stamp_the_newest_entry_as_version() {
 fn binary_unknown_type_with_duplicate_still_seeds_orphans() {
     let bytes = file(&[
         raw(1, &[(1, &[1]), (9, &f32b(10.0)), (10, &f32b(10.0))]),
-        raw(900, &[(4, &f32b(1.0)), (4, &f32b(2.0)), (1, &[7])]),
+        raw(999, &[(4, &f32b(1.0)), (4, &f32b(2.0)), (1, &[7])]),
         raw(200, &[(1, &[8]), (2, &[7])]),
     ]);
     let (d, r) = read_binary(&bytes).unwrap();
@@ -789,11 +789,11 @@ fn mask_props_binary_round_trip_and_min_runtime() {
         assert_eq!(back.min_runtime, v(1, 1));
         assert_eq!(back.objects, d.objects);
 
-        // minRuntime 1.6 is rejected, minRuntime 1.1 is accepted.
-        bin[10] = 6;
+        // minRuntime 1.7 is rejected, minRuntime 1.1 is accepted.
+        bin[10] = 7;
         assert_eq!(
             read_binary(&bin).unwrap_err(),
-            FormatError::UnsupportedVersion(v(1, 6))
+            FormatError::UnsupportedVersion(v(1, 7))
         );
         bin[10] = 1;
         assert_eq!(read_binary(&bin).unwrap().0.min_runtime, v(1, 1));
@@ -851,10 +851,10 @@ fn text_binary_round_trip_and_min_runtime_1_2() {
     assert_eq!(back.min_runtime, v(1, 2));
     assert_eq!(back.objects, d.objects);
 
-    bin[10] = 6;
+    bin[10] = 7;
     assert_eq!(
         read_binary(&bin).unwrap_err(),
-        FormatError::UnsupportedVersion(v(1, 6))
+        FormatError::UnsupportedVersion(v(1, 7))
     );
 }
 
@@ -925,10 +925,10 @@ fn rig_binary_round_trip_and_min_runtime_1_3() {
     assert_eq!(back.min_runtime, v(1, 3));
     assert_eq!(back.objects, d.objects);
 
-    bin[10] = 6;
+    bin[10] = 7;
     assert_eq!(
         read_binary(&bin).unwrap_err(),
-        FormatError::UnsupportedVersion(v(1, 6))
+        FormatError::UnsupportedVersion(v(1, 7))
     );
 }
 
@@ -1028,9 +1028,9 @@ fn constraints_binary_round_trip_and_min_runtime_1_4() {
     assert_eq!(back.min_runtime, v(1, 4));
     assert_eq!(back.objects, d.objects);
 
-    bin[10] = 6;
+    bin[10] = 7;
     assert_eq!(
         read_binary(&bin).unwrap_err(),
-        FormatError::UnsupportedVersion(v(1, 6))
+        FormatError::UnsupportedVersion(v(1, 7))
     );
 }

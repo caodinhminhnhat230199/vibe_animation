@@ -167,6 +167,18 @@ export interface PerfReport {
 }
 export interface TreeNode { id: number; type: string; name: string; mask?: 'alpha' | 'luminance'; hidden?: boolean; children: TreeNode[] }
 export interface ArtboardInfo { id: number; name: string; width: number; height: number; active?: boolean }
+export type NodeEffectType = 'DropShadow' | 'InnerShadow' | 'LayerBlur' | 'OuterGlow' | 'BackgroundBlur';
+export interface NodeEffectInfo {
+  id: number;
+  type: NodeEffectType;
+  index: number;
+  enabled: boolean;
+  blurRadius: number;
+  offsetX?: number;
+  offsetY?: number;
+  spread?: number;
+  effectTint?: string;
+}
 export interface SwatchAsset { color: string; count: number; objectIds: number[] }
 export interface FontAssetInfo { id: number; name: string; byteLength: number; usageCount: number }
 export interface ImageAssetInfo { id: number; name: string; mime: string; byteLength: number; usageCount: number }

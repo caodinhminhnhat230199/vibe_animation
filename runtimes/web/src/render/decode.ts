@@ -8,6 +8,15 @@ export type Paint =
   | { kind: 'linear'; x0: number; y0: number; x1: number; y1: number; stops: Stop[] }
   | { kind: 'radial'; cx: number; cy: number; radius: number; stops: Stop[] };
 
+export interface EffectStackItem {
+  kind: 1 | 2 | 3 | 4 | 5;
+  sigma: number;
+  offsetX: number;
+  offsetY: number;
+  spread: number;
+  color: number;
+}
+
 export type Command =
   | { op: 'definePath' | 'updatePath'; id: number; verbs: Uint8Array; points: Float32Array }
   | { op: 'freePath'; id: number }
@@ -28,6 +37,7 @@ export type Command =
     }
   | { op: 'layerBegin'; opacity: number; blend: number }
   | { op: 'effectBegin'; opacity: number; blend: number; effect: 1 | 2; sigma: number; tint: number }
+  | { op: 'effectStackBegin'; opacity: number; blend: number; effects: EffectStackItem[] }
   | { op: 'defineImage'; id: number; mime: 0 | 1; bytes: Uint8Array }
   | { op: 'image'; id: number; x: number; y: number; width: number; height: number; opacity: number }
   | { op: 'maskBegin'; mode: MaskMode }
@@ -221,6 +231,29 @@ export function decode(bytes: Uint8Array): Command[] {
         cmds.push({ op: 'effectBegin', opacity, blend, effect, sigma: f32(), tint: u32() });
         break;
       }
+      case 0x15: {
+        const opacity = f32();
+        const blend = enumU8('blend', 12);
+        const countAt = p;
+        const count = u8();
+        if (count === 0 || count > 8) throw fail(`unknown effect_count ${count} at offset ${countAt}`);
+        const effects: EffectStackItem[] = [];
+        for (let i = 0; i < count; i++) {
+          const kindAt = p;
+          const kind = u8();
+          if (kind < 1 || kind > 5) throw fail(`unknown effect_kind ${kind} at offset ${kindAt}`);
+          effects.push({
+            kind: kind as 1 | 2 | 3 | 4 | 5,
+            sigma: f32(),
+            offsetX: f32(),
+            offsetY: f32(),
+            spread: f32(),
+            color: u32(),
+          });
+        }
+        cmds.push({ op: 'effectStackBegin', opacity, blend, effects });
+        break;
+      }
       default:
         throw fail(`unknown opcode 0x${opcode.toString(16).padStart(2, '0')} at offset ${start}`);
     }
@@ -313,6 +346,15 @@ export function debugDump(cmds: Command[]): string {
       case 'effectBegin':
         out += `EFFECT_BEGIN ${formatNum(c.opacity)} ${BLEND_NAMES[c.blend]} ${c.effect === 1 ? 'blur' : 'glow'} ${formatNum(c.sigma)} #${c.tint.toString(16).padStart(8, '0').toUpperCase()}`;
         break;
+      case 'effectStackBegin': {
+        const kindName = (k: number) =>
+          k === 1 ? 'layerBlur' : k === 2 ? 'outerGlow' : k === 3 ? 'dropShadow' : k === 4 ? 'innerShadow' : 'backgroundBlur';
+        out += `EFFECT_STACK_BEGIN ${formatNum(c.opacity)} ${BLEND_NAMES[c.blend]} ${c.effects.length}`;
+        for (const e of c.effects) {
+          out += ` (${kindName(e.kind)} ${formatNum(e.sigma)} ${formatNum(e.offsetX)} ${formatNum(e.offsetY)} ${formatNum(e.spread)} #${e.color.toString(16).padStart(8, '0').toUpperCase()})`;
+        }
+        break;
+      }
       case 'defineImage':
         out += `DEFINE_IMAGE ${c.id} ${MIME_NAMES[c.mime]} ${c.bytes.length}`;
         break;

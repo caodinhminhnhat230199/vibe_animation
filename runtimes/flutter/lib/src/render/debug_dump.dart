@@ -145,6 +145,25 @@ final class _DumpSink implements DrawListSink {
     'EFFECT_BEGIN ${formatNum(opacity)} ${_blendNames[blend]} ${effect == 1 ? 'blur' : 'glow'} '
     '${formatNum(sigma)} #${tint.toRadixString(16).padLeft(8, '0').toUpperCase()}',
   );
+
+  @override
+  void effectStackBegin(double opacity, int blend, List<EffectStackEntry> effects) {
+    out.write('EFFECT_STACK_BEGIN ${formatNum(opacity)} ${_blendNames[blend]} ${effects.length}');
+    for (final e in effects) {
+      final kind = switch (e.kind) {
+        1 => 'layerBlur',
+        2 => 'outerGlow',
+        3 => 'dropShadow',
+        4 => 'innerShadow',
+        _ => 'backgroundBlur',
+      };
+      final hex = e.color.toRadixString(16).padLeft(8, '0').toUpperCase();
+      out.write(
+        ' ($kind ${formatNum(e.sigma)} ${formatNum(e.offsetX)} ${formatNum(e.offsetY)} ${formatNum(e.spread)} #$hex)',
+      );
+    }
+    out.writeln();
+  }
   @override
   void defineImage(int id, int mime, Uint8List bytes) =>
       out.writeln('DEFINE_IMAGE $id ${_mimeNames[mime]} ${bytes.length}');

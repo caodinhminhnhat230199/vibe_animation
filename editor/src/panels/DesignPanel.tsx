@@ -16,7 +16,7 @@ import { TextSection } from './TextSection';
 import type { KeyContext } from './keys';
 import { diamond, Keyed, type Keying } from './KeyToggle';
 
-export type DesignCore = Pick<EditorCore, 'bounds' | 'props' | 'shape' | 'fonts' | 'text' | 'rig' | 'tree' | 'apply' | 'begin' | 'commit' | 'rollback'> & Partial<Pick<EditorCore, 'artboard'>>;
+export type DesignCore = Pick<EditorCore, 'bounds' | 'props' | 'shape' | 'fonts' | 'text' | 'rig' | 'tree' | 'apply' | 'begin' | 'commit' | 'rollback'> & Partial<Pick<EditorCore, 'artboard' | 'effects'>>;
 
 const BLEND_MODES = [
   'normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten',
@@ -61,11 +61,12 @@ export function DesignPanel({ core, selection, revision, edit, keys = null, onEr
     const bone = isBone && rig ? rig.bones.find((b) => b.id === ids[0]) ?? null : null;
     const radius = radiusTarget(shape);
     const radiusValue = radius === null ? null : num(core.props([radius]).cornerRadius);
-    return { fields: designFields(core.bounds(ids)), props, radius, radiusValue, shape, text, rig, bone, isBone, isSingleNode, pointsPaths };
+    const effectStack = isSingleNode && core.effects ? core.effects(ids[0]) : [];
+    return { fields: designFields(core.bounds(ids)), props, radius, radiusValue, shape, text, rig, bone, isBone, isSingleNode, pointsPaths, effectStack };
   }, [core, ids, revision]); // revision: re-query on every document change
   if (!view) return null;
 
-  const { fields, props, radius, radiusValue, shape, text, rig, bone, isBone, isSingleNode, pointsPaths } = view;
+  const { fields, props, radius, radiusValue, shape, text, rig, bone, isBone, isSingleNode, pointsPaths, effectStack } = view;
   const opacity = num(props.opacity);
   const set = (targets: number[], key: string, value: JsonValue): Command[] => targets.map((id) => ({ op: 'set', id, key, value }));
   const panelChange = liveChange(edit, live);
@@ -224,7 +225,7 @@ export function DesignPanel({ core, selection, revision, edit, keys = null, onEr
       )}
       {shape && <PaintSection live={live} edit={edit} info={shape} shapeId={ids[0]} keying={k} />}
       {shape && <EffectsSection live={live} edit={edit} info={shape} keying={k} />}
-      <LayerEffect props={props} ids={ids} live={live} edit={edit} keying={k} />
+      <LayerEffect props={props} ids={ids} live={live} edit={edit} keying={k} stack={effectStack} />
       {rig && <RigSection live={live} edit={edit} core={core} rig={rig} bone={bone} pointsPaths={pointsPaths} keying={k} />}
       {isSingleNode && rig && (
         <ConstraintsSection live={live} edit={edit} core={core} nodeId={ids[0]} isBone={isBone} rig={rig} keying={k} onError={onError} />

@@ -2,7 +2,7 @@
 
 abstract final class FormatVersion {
   static const major = 1;
-  static const minor = 5;
+  static const minor = 6;
 }
 
 abstract final class TypeKey {
@@ -71,6 +71,11 @@ abstract final class TypeKey {
   static const scaleConstraint = 607;
   static const distanceConstraint = 608;
   static const followPathConstraint = 609;
+  static const dropShadow = 900;
+  static const innerShadow = 901;
+  static const layerBlur = 902;
+  static const outerGlow = 903;
+  static const backgroundBlur = 904;
 }
 
 abstract final class TypeKeySince {
@@ -139,6 +144,11 @@ abstract final class TypeKeySince {
   static const scaleConstraint = '1.4';
   static const distanceConstraint = '1.4';
   static const followPathConstraint = '1.4';
+  static const dropShadow = '1.6';
+  static const innerShadow = '1.6';
+  static const layerBlur = '1.6';
+  static const outerGlow = '1.6';
+  static const backgroundBlur = '1.6';
 }
 
 abstract final class PropertyKey {
@@ -254,6 +264,12 @@ abstract final class PropertyKey {
   static const effectMode = 900;
   static const effectRadius = 901;
   static const effectColor = 902;
+  static const blurRadius = 903;
+  static const offsetX = 904;
+  static const offsetY = 905;
+  static const spread = 906;
+  static const enabled = 907;
+  static const effectTint = 908;
 }
 
 abstract final class PropertyKeySince {
@@ -369,6 +385,12 @@ abstract final class PropertyKeySince {
   static const effectMode = '1.5';
   static const effectRadius = '1.5';
   static const effectColor = '1.5';
+  static const blurRadius = '1.6';
+  static const offsetX = '1.6';
+  static const offsetY = '1.6';
+  static const spread = '1.6';
+  static const enabled = '1.6';
+  static const effectTint = '1.6';
 }
 
 abstract final class LoopMode {

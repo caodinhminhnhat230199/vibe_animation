@@ -266,6 +266,24 @@ final class _ReplaySink implements DrawListSink {
   }
 
   @override
+  void effectStackBegin(double opacity, int blend, List<EffectStackEntry> effects) {
+    if (_layers >= _maxLayerDepth) return save();
+    final bounds = _effects.isEmpty ? viewport : Offset.zero & _effects.last.bounds.size;
+    final layer = EffectLayer.openStack(
+      canvas,
+      bounds,
+      _unit(opacity),
+      _blend[blend],
+      effects,
+    );
+    if (layer == null) return layerBegin(opacity, blend, false);
+    _effects.add(layer);
+    _push(_Kind.effect);
+    _layers++;
+    canvas = layer.canvas;
+  }
+
+  @override
   void transform(double a, double b, double c, double d, double tx, double ty) =>
       canvas.transform(_matrix(a, b, c, d, tx, ty));
 

@@ -2,7 +2,7 @@ import init, { command_schema, tool_definitions, WasmEditor, type InitInput, typ
 import {
   EditorError, type ErrorCode,
   type AgentNode, type AgentToolDefinition, type AgentToolResult, type AnimationInfo, type ArtboardInfo, type AssetsInfo, type Bounds, type Clip, type Command, type EditorBlock, type EventInfo,
-  type FontInfo, type ImportReport, type LiveInput, type PathInfo, type PlayEvent, type PointerKind, type Pose, type PropInfo,
+  type FontInfo, type ImportReport, type LiveInput, type NodeEffectInfo, type PathInfo, type PlayEvent, type PointerKind, type Pose, type PropInfo,
   type PerfReport, type Pt2, type Rect, type RigInfo, type ShapeInfo, type StateMachineInfo, type TextInfo, type TreeNode, type ValidationReport,
 } from './types';
 
@@ -198,6 +198,7 @@ export class EditorCore {
   }
   artboards(): ArtboardInfo[] { return this.query({ query: 'artboards' }); }
   assets(): AssetsInfo { return this.query({ query: 'assets' }); }
+  effects(id: number): NodeEffectInfo[] { return this.query({ query: 'effects', id, ...this.#pose }); }
   setActiveArtboard(id: number | null): void {
     this.run(() => this.wasm.set_active_artboard(id ?? undefined));
   }

@@ -1,5 +1,5 @@
 import type { Command, Paint, Stop } from './decode';
-import { applyEffect, applyEffectGpu } from './effects';
+import { applyEffect, applyEffectGpu, applyEffectStack } from './effects';
 import { applyLuminance, compositeMasked, type Entry, findMaskEntry, prepareLayer } from './mask';
 
 export type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -175,7 +175,9 @@ export class Replayer {
         case 'layer':
           depth--;
           target = e.parent!;
-          if (e.effect) {
+          if (e.effectStack && e.effectStack.length > 0) {
+            applyEffectStack(e.ctx, target, e.effectStack);
+          } else if (e.effect) {
             if (this.host.gpuEffects && 'filter' in e.ctx) {
               const s0 = this.scratch(0, e.ctx.canvas.width, e.ctx.canvas.height);
               const s1 = e.effect.effect === 2 ? this.scratch(1, e.ctx.canvas.width, e.ctx.canvas.height) : s0;
@@ -256,6 +258,7 @@ export class Replayer {
             target.stroke(path);
             break;
           }
+          case 'effectStackBegin':
           case 'effectBegin':
           case 'layerBegin': {
             // Exactly one draw then LAYER_END: that draw with the layer's alpha and blend, no offscreen.
@@ -277,6 +280,7 @@ export class Replayer {
             stack.push({
               kind: 'layer', ctx: layer, parent: target, opacity: unit(c.opacity), blend: BLEND[c.blend],
               effect: c.op === 'effectBegin' ? c : undefined,
+              effectStack: c.op === 'effectStackBegin' ? c.effects : undefined,
             });
             target = layer;
             depth++;

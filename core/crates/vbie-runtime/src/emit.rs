@@ -4,8 +4,9 @@
 use std::borrow::Cow;
 
 use vbie_draw::{
-    BlendMode, DrawEffect, Encoder, FillRule, GradientStop, Mat2D, Paint, Path, StrokeCap,
-    StrokeJoin, StrokeStyle,
+    BlendMode, DrawEffect, DrawEffectItem, DrawEffectKind, Encoder, FillRule, GradientStop,
+    MAX_BLUR_RADIUS, MAX_EFFECT_OFFSET, MAX_EFFECT_SPREAD, MAX_EFFECTS_PER_NODE, Mat2D, Paint,
+    Path, StrokeCap, StrokeJoin, StrokeStyle,
 };
 
 mod clip;
@@ -230,6 +231,71 @@ impl Frame<'_> {
         ))
     }
 
+    pub(super) fn effect_stack(&self, node: &NodeDef, ctm: Mat2D) -> Vec<DrawEffectItem> {
+        if node.effect_stack.is_empty() {
+            return Vec::new();
+        }
+        let [a, b, c, d, ..] = ctm.0.map(f64::from);
+        let scale = a.hypot(b).max(c.hypot(d));
+        let mut items = Vec::new();
+        for eff in &node.effect_stack {
+            if items.len() >= MAX_EFFECTS_PER_NODE {
+                break;
+            }
+            let sigma = (f64::from(self.floats[eff.blur_radius].max(0.0)) * scale)
+                .clamp(0.0, f64::from(MAX_BLUR_RADIUS)) as f32;
+            let ox = eff.offset_x.map_or(0.0, |i| {
+                (f64::from(self.floats[i]) * scale)
+                    .clamp(-f64::from(MAX_EFFECT_OFFSET), f64::from(MAX_EFFECT_OFFSET))
+                    as f32
+            });
+            let oy = eff.offset_y.map_or(0.0, |i| {
+                (f64::from(self.floats[i]) * scale)
+                    .clamp(-f64::from(MAX_EFFECT_OFFSET), f64::from(MAX_EFFECT_OFFSET))
+                    as f32
+            });
+            let spread = eff.spread.map_or(0.0, |i| {
+                (f64::from(self.floats[i].max(0.0)) * scale)
+                    .clamp(0.0, f64::from(MAX_EFFECT_SPREAD)) as f32
+            });
+            let color = eff.tint.map_or(0, |i| self.colors[i]);
+            let active = match eff.kind {
+                DrawEffectKind::LayerBlur | DrawEffectKind::BackgroundBlur => sigma > 0.0,
+                DrawEffectKind::OuterGlow => (sigma > 0.0 || spread > 0.0) && (color >> 24) > 0,
+                DrawEffectKind::DropShadow | DrawEffectKind::InnerShadow => {
+                    (sigma > 0.0 || spread > 0.0 || ox != 0.0 || oy != 0.0) && (color >> 24) > 0
+                }
+            };
+            if active {
+                items.push(DrawEffectItem {
+                    kind: eff.kind,
+                    sigma,
+                    offset_x: ox,
+                    offset_y: oy,
+                    spread,
+                    color,
+                });
+            }
+        }
+        // If legacy v1.5 scalar effect is also present alongside v1.6 stack, fold it in.
+        if items.len() < MAX_EFFECTS_PER_NODE
+            && let Some((kind, sigma, tint)) = self.effect(node, ctm)
+        {
+            items.push(DrawEffectItem {
+                kind: match kind {
+                    DrawEffect::Blur => DrawEffectKind::LayerBlur,
+                    DrawEffect::Glow => DrawEffectKind::OuterGlow,
+                },
+                sigma,
+                offset_x: 0.0,
+                offset_y: 0.0,
+                spread: 0.0,
+                color: tint,
+            });
+        }
+        items
+    }
+
     /// `factor` is the inherited opacity folded into paint alpha; `ctm` is the
     /// parent's `fit·world` in f32, as the platform composes it.
     fn node(&self, i: usize, factor: f32, ctm: Mat2D, out: &mut Encoder) {
@@ -269,9 +335,16 @@ impl Frame<'_> {
             },
             _ => None,
         };
-        let effect = self.effect(n, ctm);
-        let layer =
-            effect.is_some() || blend != BlendMode::Normal || (opacity < 1.0 && n.drawables > 1);
+        let stack = self.effect_stack(n, ctm);
+        let effect = if stack.is_empty() {
+            self.effect(n, ctm)
+        } else {
+            None
+        };
+        let layer = !stack.is_empty()
+            || effect.is_some()
+            || blend != BlendMode::Normal
+            || (opacity < 1.0 && n.drawables > 1);
         out.save();
         out.transform(local);
         for (id, rule, m) in clips {
@@ -281,7 +354,9 @@ impl Frame<'_> {
             out.clip_path(id, FillRule::NonZero, Mat2D::IDENTITY);
         }
         let factor = if layer {
-            if let Some((effect, sigma, tint)) = effect {
+            if !stack.is_empty() {
+                out.effect_stack_begin(factor * opacity, blend, &stack);
+            } else if let Some((effect, sigma, tint)) = effect {
                 out.effect_begin(factor * opacity, blend, effect, sigma, tint);
             } else {
                 out.layer_begin(factor * opacity, blend);

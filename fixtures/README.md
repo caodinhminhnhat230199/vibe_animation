@@ -21,6 +21,7 @@ Both galleries (`examples/web-gallery`, `examples/flutter-gallery`) list every `
 | `paint.vbie.json` | `Paint` | 320 × 320 |
 | `rig-ik.vbie.json` | `Main` | 360 × 240 |
 | `layer-effects.vbie.json` | `Layer effects` | 320 × 200 |
+| `multi-effects.vbie.json` | `Multi effects` | 320 × 200 |
 | `rig-skin.vbie.json` | `Main` | 360 × 240 |
 | `shapes.vbie.json` | `Shapes` | 320 × 320 |
 | `text.vbie.json` | `Main` | 360 × 240 |

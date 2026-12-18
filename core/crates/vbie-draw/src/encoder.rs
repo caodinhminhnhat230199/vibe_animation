@@ -19,6 +19,48 @@ pub(crate) const OP_MASK_BEGIN: u8 = 0x10;
 pub(crate) const OP_MASK_CONTENT: u8 = 0x11;
 pub(crate) const OP_MASK_END: u8 = 0x12;
 pub(crate) const OP_EFFECT_BEGIN: u8 = 0x13;
+pub(crate) const OP_EFFECT_STACK_BEGIN: u8 = 0x15;
+
+/// Hostile-input caps shared across emitter, decoder, and renderers (ADR-0012).
+pub const MAX_EFFECTS_PER_NODE: usize = 8;
+pub const MAX_BLUR_RADIUS: f32 = 64.0;
+pub const MAX_EFFECT_OFFSET: f32 = 512.0;
+pub const MAX_EFFECT_SPREAD: f32 = 64.0;
+
+/// Ordered stack effect kind byte encoded in `OP_EFFECT_STACK_BEGIN` (draw list v1.6).
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DrawEffectKind {
+    LayerBlur = 1,
+    OuterGlow = 2,
+    DropShadow = 3,
+    InnerShadow = 4,
+    BackgroundBlur = 5,
+}
+
+impl DrawEffectKind {
+    pub fn from_u8(v: u8) -> Option<Self> {
+        match v {
+            1 => Some(Self::LayerBlur),
+            2 => Some(Self::OuterGlow),
+            3 => Some(Self::DropShadow),
+            4 => Some(Self::InnerShadow),
+            5 => Some(Self::BackgroundBlur),
+            _ => None,
+        }
+    }
+}
+
+/// One entry in `OP_EFFECT_STACK_BEGIN` (draw list v1.6).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DrawEffectItem {
+    pub kind: DrawEffectKind,
+    pub sigma: f32,
+    pub offset_x: f32,
+    pub offset_y: f32,
+    pub spread: f32,
+    pub color: u32,
+}
 
 /// Isolated layer effect byte encoded in `OP_EFFECT_BEGIN` (draw list v1.2).
 #[repr(u8)]
@@ -192,6 +234,31 @@ impl Encoder {
         self.buf.extend_from_slice(&[blend as u8, effect as u8]);
         self.f32(sigma);
         self.u32(tint);
+    }
+
+    pub fn effect_stack_begin(
+        &mut self,
+        opacity: f32,
+        blend: BlendMode,
+        effects: &[DrawEffectItem],
+    ) {
+        let count = effects.len().min(MAX_EFFECTS_PER_NODE);
+        if count == 0 {
+            self.layer_begin(opacity, blend);
+            return;
+        }
+        self.buf.push(OP_EFFECT_STACK_BEGIN);
+        self.f32(opacity);
+        self.buf.push(blend as u8);
+        self.buf.push(count as u8);
+        for item in &effects[..count] {
+            self.buf.push(item.kind as u8);
+            self.f32(item.sigma);
+            self.f32(item.offset_x);
+            self.f32(item.offset_y);
+            self.f32(item.spread);
+            self.u32(item.color);
+        }
     }
 
     pub fn layer_end(&mut self) {

@@ -1,3 +1,4 @@
+import type { EffectStackItem } from './decode';
 import type { Ctx2D } from './replay';
 import type { LayerEffect } from './effects';
 
@@ -11,6 +12,7 @@ export interface Entry {
   opacity?: number;
   blend?: GlobalCompositeOperation;
   effect?: LayerEffect;
+  effectStack?: EffectStackItem[];
   maskCtx?: Ctx2D;
   contentCtx?: Ctx2D;
   luminance?: boolean;

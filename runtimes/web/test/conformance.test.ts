@@ -77,8 +77,8 @@ const compareGolden = (dir: string, t: string, keep?: (c: Command) => boolean) =
   compare(new URL(`golden/${dir}/${t}.bin`, fixtures), new URL(`${dir}/${t}.png`, goldenImg), dir, keep);
 
 describe('conformance', () => {
-  it('has_68_cases_and_valid_override_keys', () => {
-    expect(cases).toHaveLength(68);
+  it('has_72_cases_and_valid_override_keys', () => {
+    expect(cases).toHaveLength(72);
     const dirs = new Set(cases.map(([d]) => d));
     for (const k of Object.keys(overrides())) expect(dirs.has(k), k).toBe(true);
   });

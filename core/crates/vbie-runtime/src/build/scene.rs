@@ -2,7 +2,9 @@
 
 use std::collections::HashMap;
 
-use vbie_draw::{BlendMode, DrawEffect, FillRule, StrokeCap, StrokeJoin};
+use vbie_draw::{
+    BlendMode, DrawEffect, DrawEffectKind, FillRule, MAX_EFFECTS_PER_NODE, StrokeCap, StrokeJoin,
+};
 use vbie_format::{Object, Value};
 use vbie_schema::{EffectMode, MaskMode, TrimMode, props, types};
 
@@ -10,7 +12,9 @@ use super::skin::{PendingSkin, RawSkin};
 use super::slots::Slots;
 use crate::model::paint::{PaintDef, PaintKind, PaintSource, StopDef};
 use crate::model::path::{DashDef, GeomDef, PathDef, PathSource, TrimDef, VertexDef};
-use crate::model::scene::{ClipDef, EffectSlots, NodeDef, NodeKind, ShapeDef, TransformSlots};
+use crate::model::scene::{
+    ClipDef, EffectSlots, NodeDef, NodeKind, ShapeDef, StackEffectSlots, TransformSlots,
+};
 
 /// Nodes nested deeper are dropped, so building and drawing never recurse
 /// unboundedly on a hostile file.
@@ -124,11 +128,13 @@ impl<'a> SceneBuilder<'a> {
             let (shape, drawables) = self.shape(o);
             (NodeKind::Shape(shape), Vec::new(), drawables)
         };
+        let effect_stack = self.build_effect_stack(o);
         self.nodes.push(NodeDef {
             id: o.id(),
             parent: None,
             transform,
             effect,
+            effect_stack,
             children,
             drawables,
             kind,
@@ -142,6 +148,63 @@ impl<'a> SceneBuilder<'a> {
         self.add_clips(o, Some(idx));
         self.add_constraints(o, idx);
         Some(idx)
+    }
+
+    /// Records v1.6 child effect objects of `o` in file order (capped at `MAX_EFFECTS_PER_NODE`).
+    fn build_effect_stack(&mut self, o: &Object) -> Vec<StackEffectSlots> {
+        let kids: Vec<&'a Object> = self.children_of(o).collect();
+        let mut out = Vec::new();
+        for c in kids {
+            if out.len() >= MAX_EFFECTS_PER_NODE {
+                break;
+            }
+            let kind = match c.type_key {
+                types::LAYER_BLUR => DrawEffectKind::LayerBlur,
+                types::OUTER_GLOW => DrawEffectKind::OuterGlow,
+                types::DROP_SHADOW => DrawEffectKind::DropShadow,
+                types::INNER_SHADOW => DrawEffectKind::InnerShadow,
+                types::BACKGROUND_BLUR => DrawEffectKind::BackgroundBlur,
+                _ => continue,
+            };
+            if matches!(c.get(props::ENABLED), Some(Value::Bool(false))) {
+                continue;
+            }
+            let blur_radius = self.slots.float(c, props::BLUR_RADIUS);
+            let (offset_x, offset_y) = matches!(
+                kind,
+                DrawEffectKind::DropShadow | DrawEffectKind::InnerShadow
+            )
+            .then(|| {
+                (
+                    self.slots.float(c, props::OFFSET_X),
+                    self.slots.float(c, props::OFFSET_Y),
+                )
+            })
+            .map_or((None, None), |(x, y)| (Some(x), Some(y)));
+            let spread = matches!(
+                kind,
+                DrawEffectKind::DropShadow
+                    | DrawEffectKind::InnerShadow
+                    | DrawEffectKind::OuterGlow
+            )
+            .then(|| self.slots.float(c, props::SPREAD));
+            let tint = matches!(
+                kind,
+                DrawEffectKind::DropShadow
+                    | DrawEffectKind::InnerShadow
+                    | DrawEffectKind::OuterGlow
+            )
+            .then(|| self.slots.color(c, props::EFFECT_TINT));
+            out.push(StackEffectSlots {
+                kind,
+                blur_radius,
+                offset_x,
+                offset_y,
+                spread,
+                tint,
+            });
+        }
+        out
     }
 
     /// Records the ClipPath children of `o` (owner `None` = the artboard).

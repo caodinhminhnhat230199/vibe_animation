@@ -22,6 +22,7 @@ const FIXTURES: &[&str] = &[
     "images",
     "effects",
     "layer-effects",
+    "multi-effects",
     "animation",
     "kitchen-sink",
     "loading-success",
@@ -154,6 +155,7 @@ fn opcode(c: &Command) -> u8 {
         Command::MaskContent => 0x11,
         Command::MaskEnd => 0x12,
         Command::EffectBegin { .. } => 0x13,
+        Command::EffectStackBegin { .. } => 0x15,
     }
 }
 

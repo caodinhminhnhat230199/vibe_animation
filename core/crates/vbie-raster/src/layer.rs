@@ -46,7 +46,7 @@ impl Layer {
     pub(crate) fn end(self, target: &mut Pixmap, clip: Option<&Mask>) {
         let mut layer = std::mem::replace(target, self.parent);
         if let Some(effect) = self.effect {
-            effect.apply(&mut layer);
+            effect.apply(&mut layer, target);
         }
         target.draw_pixmap(
             0,
