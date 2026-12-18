@@ -349,6 +349,12 @@ fn tree(kids: &HashMap<u32, Vec<&Object>>, o: &Object, depth: usize) -> Json {
     if let (Some(m), Some(obj)) = (mask, node.as_object_mut()) {
         obj.insert("mask".to_owned(), Json::String(m.to_owned()));
     }
+    if is_node(o)
+        && float(o, props::OPACITY) <= 0.0
+        && let Some(obj) = node.as_object_mut()
+    {
+        obj.insert("hidden".to_owned(), Json::Bool(true));
+    }
     node
 }
 

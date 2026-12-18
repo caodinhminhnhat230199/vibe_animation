@@ -370,4 +370,17 @@ describe('SelectTool', () => {
       (mod ? [1.48, 0, 0, 1, -24, 0] : [1.5, 0, 0, 1, -25, 0]).forEach((v, i) => expect(cmd.matrix[i]).toBeCloseTo(v, 9));
     }
   });
+
+  it('locked_node_ignored_by_canvas_hit_test', () => {
+    const t = setup();
+    t.ui.set({ locked: [2] });
+    t.fake.hit = [4, 2]; // leaf 4 inside locked group 2
+    t.click(20, 20);
+    expect(t.sel()).toEqual([]);
+    // Locked selected node cannot be nudged or dragged.
+    t.ui.set({ selection: [2] });
+    t.fake.box = B0;
+    expect(t.tool.key({ key: 'ArrowRight', code: 'ArrowRight', shift: false, alt: false, mod: false })).toBe(true);
+    expect(t.calls).toEqual([]);
+  });
 });

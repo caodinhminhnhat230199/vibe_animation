@@ -283,3 +283,17 @@ fn tree_reports_shape_mask_mode_only_when_set() {
     let bt = q(&mut b, r#"{"query":"tree"}"#);
     assert!(find(&bt, 2).unwrap().get("mask").is_none());
 }
+
+#[test]
+fn tree_reports_hidden_when_opacity_zero() {
+    let mut e = open("bounce");
+    let tree = q(&mut e, r#"{"query":"tree"}"#);
+    assert!(find(&tree, 2).unwrap().get("hidden").is_none());
+    e.apply(
+        &vbie_editor_core::parse_commands(r#"[{"op":"set","id":2,"key":"opacity","value":0}]"#)
+            .unwrap(),
+    )
+    .unwrap();
+    let hidden_tree = q(&mut e, r#"{"query":"tree"}"#);
+    assert_eq!(find(&hidden_tree, 2).unwrap()["hidden"], true);
+}

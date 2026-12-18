@@ -233,7 +233,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         const view = restoreView(core.editorBlock(), selectable(core));
         // Ids restart per document: an old key or animation id may name something else now.
         ui.set({
-          fileName: f.name, status: '', selection: view?.selection ?? [], editing: null, keys: [], animation: null,
+          fileName: f.name, status: '', selection: view?.selection ?? [], locked: view?.locked ?? [], editing: null, keys: [], animation: null,
           machine: null, layer: null, graphSel: null, ...(view && { camera: view.camera }),
         });
         pruneAnimation(ui, core.animations()); // the first animation, or Design mode
@@ -243,7 +243,13 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         pruneSelection(ui, core);
         const s = ui.get();
         const name = saveName(s.fileName);
-        const json = core.saveJson({ version: 1, selection: s.selection, view: s.camera });
+        const locked = s.locked ?? [];
+        const json = core.saveJson({
+          version: 1,
+          selection: s.selection,
+          view: s.camera,
+          ...(locked.length > 0 ? { locked } : {}),
+        });
         const h = await saveFile(json, name, handle.current, undefined, SOURCE_TYPES);
         handle.current = h?.name.endsWith('.vbie.json') ? h : undefined; // as on open: ⌘S only rewrites a source file
         const saved = h?.name ?? name;
@@ -375,6 +381,45 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
     return ok ? { machine, layer, sel: graphSel } : null;
   }, [mode, tab, machines, machineId, layerId, graphSel]);
 
+  const locked = useStore(ui, (s) => s.locked ?? []);
+  const savedOpacity = useRef<Map<number, number>>(new Map());
+  const onToggleHidden = (id: number, hidden: boolean) => {
+    edit(() => {
+      if (hidden) {
+        const cur = core.props([id]).opacity?.value;
+        if (typeof cur === 'number' && cur > 0) savedOpacity.current.set(id, cur);
+        core.apply([{ op: 'set', id, key: 'opacity', value: 0 }]);
+      } else {
+        const restore = savedOpacity.current.get(id) ?? 1;
+        core.apply([{ op: 'set', id, key: 'opacity', value: restore }]);
+      }
+    });
+  };
+  const onToggleLock = (id: number, nextLocked: boolean) => {
+    const cur = ui.get().locked ?? [];
+    const next = nextLocked ? (cur.includes(id) ? cur : [...cur, id]) : cur.filter((x) => x !== id);
+    ui.set({ locked: next });
+  };
+  const onLayerDuplicate = (ids: number[]) => edit(() => {
+    const top = topmost(core.tree(), ids);
+    if (top.length > 0) ui.set({ selection: core.apply([{ op: 'duplicate', ids: top }]) });
+  });
+  const onLayerDelete = (ids: number[]) => edit(() => {
+    const top = topmost(core.tree(), ids);
+    if (top.length === 0) return;
+    core.apply(top.map((id) => ({ op: 'delete' as const, id })));
+    pruneSelection(ui, core);
+  });
+  const onLayerGroup = (ids: number[]) => edit(() => {
+    const top = topmost(core.tree(), ids);
+    if (top.length > 0) ui.set({ selection: core.apply([{ op: 'group', ids: top }]) });
+  });
+  const onLayerUngroup = (ids: number[]) => edit(() => {
+    const top = topmost(core.tree(), ids);
+    if (top.length === 0) return;
+    core.apply([{ op: 'ungroup', ids: top }]);
+    pruneSelection(ui, core);
+  });
   const referenceOverlay = useStore(ui, (s) => s.referenceOverlay ?? null);
   const selectedLabels = useMemo(() => {
     if (!tree || selection.length === 0) return [];
@@ -479,12 +524,19 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
           key={core.generation} // a new document starts fully expanded
           tree={tree}
           selection={selection}
+          locked={locked}
           onSelect={(ids) => ui.set({ selection: ids.filter((id) => id !== tree?.id), graphSel: null })}
           onRename={(id, value) => edit(() => core.apply([{ op: 'set', id, key: 'name', value }]))}
           onPlace={(ids, target) => edit(() => core.apply([{ op: 'place', ids, ...target }]))}
           onMask={(id, masked) => edit(() => core.apply(masked
             ? [{ op: 'set', id, key: 'maskMode', value: 'alpha' }]
             : [{ op: 'unset', id, key: 'maskMode' }, { op: 'unset', id, key: 'invert' }]))}
+          onToggleHidden={onToggleHidden}
+          onToggleLock={onToggleLock}
+          onDuplicate={onLayerDuplicate}
+          onDelete={onLayerDelete}
+          onGroup={onLayerGroup}
+          onUngroup={onLayerUngroup}
         />
       </div>
       <div

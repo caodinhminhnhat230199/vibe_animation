@@ -57,11 +57,17 @@ export class SelectTool implements Tool {
     return sel.length > 0 ? (this.#core.bounds(sel)?.obb.corners ?? null) : null;
   }
 
+  #lockedSet(): Set<number> {
+    return new Set(this.#ui.get().locked ?? []);
+  }
+
   /** What a press at artboard point `a` grabs on the selection box. */
   #grab(a: Pt2, zoom: number): Drag | null {
     const box = this.#box();
     if (!box) return null;
     const ids = this.#ui.get().selection;
+    const locked = this.#lockedSet();
+    if (ids.some((id) => locked.has(id))) return null;
     const h = pickHandle(box, a, zoom);
     if (h) return { kind: h.kind, ids, box, handle: h.handle };
     return insideBox(box, a) ? { kind: 'move', ids } : null;
@@ -84,7 +90,9 @@ export class SelectTool implements Tool {
     const narrow = drag?.kind === 'move' && !p.shift && !p.mod && selection.length > 1;
     // Shift/mod inside the box still reach the object under the pointer (toggle, deep select).
     if (!drag || (drag.kind === 'move' && (p.shift || p.mod))) {
-      const hit = this.#core.hitTest(a[0], a[1], tolerance(camera.zoom));
+      const locked = this.#lockedSet();
+      const rawHit = this.#core.hitTest(a[0], a[1], tolerance(camera.zoom));
+      const hit = rawHit && !rawHit.some((id) => locked.has(id)) ? rawHit : null;
       if (hit) {
         toggle = this.#pick(hit, p);
         drag = { kind: 'move', ids: this.#ui.get().selection };
@@ -148,7 +156,10 @@ export class SelectTool implements Tool {
   #marqueeTo(from: Pt2, to: Pt2, p: PointerIn, camera: Camera, base: number[]): void {
     const s = toScreen(camera, from); // the start stays on its artboard point if the camera moves
     this.#marquee = [Math.min(s[0], p.x), Math.min(s[1], p.y), Math.abs(p.x - s[0]), Math.abs(p.y - s[1])];
-    const found = this.#core.inRect([Math.min(from[0], to[0]), Math.min(from[1], to[1]), Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1])]);
+    const locked = this.#lockedSet();
+    const found = this.#core
+      .inRect([Math.min(from[0], to[0]), Math.min(from[1], to[1]), Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1])])
+      .filter((id) => !locked.has(id));
     this.#ui.set({ selection: [...base, ...found.filter((id) => !base.includes(id))] });
   }
 
@@ -177,7 +188,9 @@ export class SelectTool implements Tool {
   dblclick(p: PointerIn): void {
     const { camera, selection } = this.#ui.get();
     const a = toArtboard(camera, [p.x, p.y]);
-    const hit = this.#core.hitTest(a[0], a[1], tolerance(camera.zoom));
+    const locked = this.#lockedSet();
+    const rawHit = this.#core.hitTest(a[0], a[1], tolerance(camera.zoom));
+    const hit = rawHit && !rawHit.some((id) => locked.has(id)) ? rawHit : null;
     if (!hit) return;
     const k = hit.findIndex((id, i) => i > 0 && selection.includes(id));
     if (k > 0) return this.#ui.set({ selection: [hit[k - 1]] });
@@ -210,6 +223,8 @@ export class SelectTool implements Tool {
     }
     const n = NUDGE.get(k.key);
     if (!n) return false;
+    const locked = this.#lockedSet();
+    if (sel.some((id) => locked.has(id))) return true;
     const step = k.shift ? 10 : 1;
     try {
       this.#core.apply([{ op: 'transform', ids: sel, matrix: translate(n[0] * step, n[1] * step) }]);

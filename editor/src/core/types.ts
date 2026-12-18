@@ -162,11 +162,11 @@ export interface PerfReport {
   masks: number; saveLayers: number; maxLayerDepth: number; clipCalls: number;
   vertices: number; warnings: string[];
 }
-export interface TreeNode { id: number; type: string; name: string; mask?: 'alpha' | 'luminance'; children: TreeNode[] }
+export interface TreeNode { id: number; type: string; name: string; mask?: 'alpha' | 'luminance'; hidden?: boolean; children: TreeNode[] }
 export interface ArtboardInfo { id: number; name: string; width: number; height: number }
 export interface PropInfo { value: JsonValue | null; mixed: boolean; animated: boolean }
 export interface Bounds { aabb: Rect; obb: { corners: [Pt2, Pt2, Pt2, Pt2]; width: number; height: number; rotation: number } }
-export interface EditorBlock { version: 1; selection: number[]; view: { x: number; y: number; zoom: number } }
+export interface EditorBlock { version: 1; selection: number[]; view: { x: number; y: number; zoom: number }; locked?: number[] }
 
 /** `EditError::code()` of vbie-editor-core. */
 export type ErrorCode =

@@ -15,9 +15,11 @@ describe('restoreView', () => {
 
   it('open_restores_or_clears_selection', () => {
     const block = { version: 1, selection: [2, 99], view: { x: 1, y: 2, zoom: 3 } };
-    expect(restoreView(block, new Set([1, 2]))).toEqual({ selection: [2], camera: { x: 1, y: 2, zoom: 3 } });
-    expect(restoreView({ ...block, selection: [2, 2, 1, 2] }, new Set([1, 2]))!.selection).toEqual([2, 1]);
-    expect(restoreView({ version: 1, selection: 'x', view: { x: 1, y: 2, zoom: 3 } }, new Set([1]))).toEqual({ selection: [], camera: { x: 1, y: 2, zoom: 3 } });
+    expect(restoreView(block, new Set([1, 2]))).toEqual({ selection: [2], camera: { x: 1, y: 2, zoom: 3 }, locked: [] });
+    expect(restoreView({ ...block, selection: [2, 2, 1, 2], locked: [1, 99, 1] }, new Set([1, 2]))).toEqual({
+      selection: [2, 1], camera: { x: 1, y: 2, zoom: 3 }, locked: [1],
+    });
+    expect(restoreView({ version: 1, selection: 'x', view: { x: 1, y: 2, zoom: 3 } }, new Set([1]))).toEqual({ selection: [], camera: { x: 1, y: 2, zoom: 3 }, locked: [] });
   });
 
   it('restore_clamps_the_zoom', () => {

@@ -4,18 +4,44 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TreeNode } from '../src/core/types';
 import { LayersPanel } from '../src/panels/LayersPanel';
 
-const node = (id: number, name: string, children: TreeNode[] = [], type = 'Shape', mask?: TreeNode['mask']): TreeNode =>
-  ({ id, type, name, ...(mask ? { mask } : {}), children });
+const node = (id: number, name: string, children: TreeNode[] = [], type = 'Shape', mask?: TreeNode['mask'], hidden?: boolean): TreeNode =>
+  ({ id, type, name, ...(mask ? { mask } : {}), ...(hidden ? { hidden } : {}), children });
 const tree = node(1, 'Groups', [node(2, 'Outer', [], 'Group'), node(8, 'Layered', [node(9, 'Red'), node(13, 'Green')], 'Group')], 'Artboard');
 
-function setup(selection: number[] = [], customTree: TreeNode = tree) {
+function setup(
+  selection: number[] = [],
+  customTree: TreeNode = tree,
+  opts: { locked?: number[] } = {},
+) {
   const onSelect = vi.fn();
   const onRename = vi.fn();
   const onPlace = vi.fn();
   const onMask = vi.fn();
-  render(<LayersPanel tree={customTree} selection={selection} onSelect={onSelect} onRename={onRename} onPlace={onPlace} onMask={onMask} />);
+  const onToggleHidden = vi.fn();
+  const onToggleLock = vi.fn();
+  const onDuplicate = vi.fn();
+  const onDelete = vi.fn();
+  const onGroup = vi.fn();
+  const onUngroup = vi.fn();
+  render(
+    <LayersPanel
+      tree={customTree}
+      selection={selection}
+      locked={opts.locked}
+      onSelect={onSelect}
+      onRename={onRename}
+      onPlace={onPlace}
+      onMask={onMask}
+      onToggleHidden={onToggleHidden}
+      onToggleLock={onToggleLock}
+      onDuplicate={onDuplicate}
+      onDelete={onDelete}
+      onGroup={onGroup}
+      onUngroup={onUngroup}
+    />,
+  );
   const row = (name: string) => screen.getByText(name).closest('[role="treeitem"]')!;
-  return { onSelect, onRename, onPlace, onMask, row };
+  return { onSelect, onRename, onPlace, onMask, onToggleHidden, onToggleLock, onDuplicate, onDelete, onGroup, onUngroup, row };
 }
 
 const names = () => screen.getAllByRole('treeitem').map((r) => r.textContent);
@@ -54,10 +80,11 @@ describe('LayersPanel', () => {
     expect(onSelect).toHaveBeenCalledWith([8]);
   });
 
-  it('shift_and_mod_click_toggle', () => {
+  it('shift_click_selects_contiguous_range_and_mod_click_toggles', () => {
     const { onSelect, row } = setup([2]);
+    // Visible order: Groups(1), Layered(8), Green(13), Red(9), Outer(2). Range from 2 to 8 = [8, 13, 9, 2].
     fireEvent.click(row('Layered'), { shiftKey: true });
-    expect(onSelect).toHaveBeenLastCalledWith([2, 8]);
+    expect(onSelect).toHaveBeenLastCalledWith([8, 13, 9, 2]);
     fireEvent.click(row('Outer'), { metaKey: true });
     expect(onSelect).toHaveBeenLastCalledWith([]);
   });
@@ -126,7 +153,60 @@ describe('LayersPanel', () => {
 
   it('chevron_collapses', () => {
     const { row } = setup();
-    fireEvent.click(within(row('Layered') as HTMLElement).getByRole('button'));
+    fireEvent.click(within(row('Layered') as HTMLElement).getByRole('button', { name: 'Collapse' }));
+    expect(names()).toEqual(['Groups', 'Layered', 'Outer']);
+  });
+
+  it('layers_search_filters_preserving_ancestors', () => {
+    setup();
+    const search = screen.getByRole('searchbox', { name: 'Filter layers' });
+    fireEvent.change(search, { target: { value: 'red' } });
+    // Red is nested under Layered -> Groups; Outer & Green are filtered out.
+    expect(names()).toEqual(['Groups', 'Layered', 'Red']);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filter' }));
+    expect(names()).toEqual(['Groups', 'Layered', 'Green', 'Red', 'Outer']);
+  });
+
+  it('eye_and_lock_buttons_toggle_layer_state_without_selecting', () => {
+    const hiddenTree = node(1, 'Board', [
+      node(2, 'VisibleShape', [], 'Shape'),
+      node(3, 'HiddenShape', [], 'Shape', undefined, true),
+    ], 'Artboard');
+    const { onSelect, onToggleHidden, onToggleLock, row } = setup([], hiddenTree, { locked: [3] });
+    fireEvent.click(within(row('VisibleShape') as HTMLElement).getByRole('button', { name: 'Hide layer' }));
+    expect(onToggleHidden).toHaveBeenCalledWith(2, true);
+    expect(onSelect).not.toHaveBeenCalled();
+
+    fireEvent.click(within(row('HiddenShape') as HTMLElement).getByRole('button', { name: 'Show layer' }));
+    expect(onToggleHidden).toHaveBeenCalledWith(3, false);
+
+    fireEvent.click(within(row('VisibleShape') as HTMLElement).getByRole('button', { name: 'Lock layer' }));
+    expect(onToggleLock).toHaveBeenCalledWith(2, true);
+
+    fireEvent.click(within(row('HiddenShape') as HTMLElement).getByRole('button', { name: 'Unlock layer' }));
+    expect(onToggleLock).toHaveBeenCalledWith(3, false);
+  });
+
+  it('context_menu_supports_duplicate_group_ungroup_delete_and_collapse_all', () => {
+    const { onDuplicate, onGroup, onUngroup, onDelete, row } = setup([9, 13]);
+    fireEvent.contextMenu(row('Red'), { clientX: 40, clientY: 50 });
+    fireEvent.click(within(screen.getByRole('menu', { name: 'Layer menu' })).getByRole('menuitem', { name: 'Duplicate' }));
+    expect(onDuplicate).toHaveBeenCalledWith([9, 13]);
+
+    fireEvent.contextMenu(row('Red'), { clientX: 40, clientY: 50 });
+    fireEvent.click(within(screen.getByRole('menu', { name: 'Layer menu' })).getByRole('menuitem', { name: 'Group' }));
+    expect(onGroup).toHaveBeenCalledWith([9, 13]);
+
+    fireEvent.contextMenu(row('Layered'), { clientX: 40, clientY: 50 });
+    fireEvent.click(within(screen.getByRole('menu', { name: 'Layer menu' })).getByRole('menuitem', { name: 'Ungroup' }));
+    expect(onUngroup).toHaveBeenCalledWith([8]);
+
+    fireEvent.contextMenu(row('Outer'), { clientX: 40, clientY: 50 });
+    fireEvent.click(within(screen.getByRole('menu', { name: 'Layer menu' })).getByRole('menuitem', { name: 'Delete' }));
+    expect(onDelete).toHaveBeenCalledWith([2]);
+
+    fireEvent.contextMenu(row('Groups'), { clientX: 40, clientY: 50 });
+    fireEvent.click(within(screen.getByRole('menu', { name: 'Layer menu' })).getByRole('menuitem', { name: 'Collapse all' }));
     expect(names()).toEqual(['Groups', 'Layered', 'Outer']);
   });
 
@@ -145,10 +225,11 @@ describe('LayersPanel', () => {
     expect(within(row('Lum') as HTMLElement).getByLabelText('Luminance mask')).toBeTruthy();
     expect(within(row('Plain') as HTMLElement).queryByLabelText(/mask/i)).toBeNull();
 
-    // Non-Shapes (Artboard, Group, Image) never open "Use as mask".
+    // Non-Shapes (Artboard, Group, Image) never show "Use as mask".
     for (const label of ['Board', 'Grp', 'Pic']) {
       fireEvent.contextMenu(row(label));
-      expect(screen.queryByRole('menu', { name: 'Layer menu' }), label).toBeNull();
+      const m = screen.getByRole('menu', { name: 'Layer menu' });
+      expect(within(m).queryByRole('menuitem', { name: /mask/i }), label).toBeNull();
     }
 
     // Shape without mask -> "Use as mask" -> onMask(3, true), menu closes.
