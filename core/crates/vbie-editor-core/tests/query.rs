@@ -297,3 +297,29 @@ fn tree_reports_hidden_when_opacity_zero() {
     let hidden_tree = q(&mut e, r#"{"query":"tree"}"#);
     assert_eq!(find(&hidden_tree, 2).unwrap()["hidden"], true);
 }
+
+#[test]
+fn effects_query_returns_v1_6_stack_and_posed_blur_radius() {
+    let mut e = open("multi-effects");
+    let stack = q(&mut e, r#"{"query":"effects","id":6}"#);
+    let arr = stack.as_array().unwrap();
+    assert_eq!(arr.len(), 3);
+    assert_eq!(arr[0]["type"], "DropShadow");
+    assert_eq!(arr[1]["type"], "OuterGlow");
+    assert_eq!(arr[1]["blurRadius"], 10.0);
+    assert_eq!(arr[2]["enabled"], false);
+
+    // Posed at animation 24 time 1.0 -> OuterGlow blurRadius animates to 18.0.
+    let posed = q(
+        &mut e,
+        r#"{"query":"effects","id":6,"animation":24,"time":1.0}"#,
+    );
+    assert_eq!(posed[1]["blurRadius"], 18.0);
+
+    // InnerShadow + LayerBlur on shape 13, BackgroundBlur on shape 19.
+    let s13 = q(&mut e, r#"{"query":"effects","id":13}"#);
+    assert_eq!(s13[0]["type"], "InnerShadow");
+    assert_eq!(s13[1]["type"], "LayerBlur");
+    let s19 = q(&mut e, r#"{"query":"effects","id":19}"#);
+    assert_eq!(s19[0]["type"], "BackgroundBlur");
+}

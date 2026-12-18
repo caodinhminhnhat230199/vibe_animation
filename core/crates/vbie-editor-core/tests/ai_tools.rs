@@ -1115,7 +1115,13 @@ fn render_state_machine_and_animate_preset_verify_interactive_and_staggered_moti
     let stroked = data(
         &mut editor,
         "apply_commands",
-        json!({"commands":[{"op":"addPath","parentId":1,"vertices":[{"x":0,"y":0},{"x":80,"y":0},{"x":80,"y":40}],"closed":true}]}),
+        json!({"commands":[{"op":"create","object":{"type":"Shape","parentId":1,"children":[
+            {"type":"Rect","props":{"width":80,"height":40}},
+            {"type":"Stroke","props":{"thickness":2},"children":[
+                {"type":"SolidColor","props":{"color":"#FF00DFFF"}},
+                {"type":"TrimPath","props":{"start":0,"end":1,"offset":0}}
+            ]}
+        ]}}]}),
         &[],
     )["created"][0]
         .as_u64()
