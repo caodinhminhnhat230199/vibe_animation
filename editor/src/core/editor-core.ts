@@ -277,6 +277,34 @@ export class EditorCore {
     return JSON.parse(this.runPlay(() => this.wasm.play_current_states())) as (number | null)[];
   }
 
+  playKey(keyCode: string, down: boolean): boolean {
+    const ok = this.runPlay(() => this.wasm.play_key(keyCode, down));
+    this.bump();
+    return ok;
+  }
+
+  playLayerDebugStates(): {
+    layerIndex: number;
+    activeStateId: number | null;
+    activeStateName: string;
+    mixFromStateId: number | null;
+    mixProgress: number | null;
+  }[] {
+    return JSON.parse(this.runPlay(() => this.wasm.play_layer_debug_states())) as {
+      layerIndex: number;
+      activeStateId: number | null;
+      activeStateName: string;
+      mixFromStateId: number | null;
+      mixProgress: number | null;
+    }[];
+  }
+
+  playForceState(layerIndex: number, stateId: number): boolean {
+    const ok = this.runPlay(() => this.wasm.play_force_state(layerIndex, stateId));
+    if (ok) this.bump();
+    return ok;
+  }
+
   /** Tags this document's clips: a paste binds outside references only to a clip with this source. */
   setClipSource(source: string): void { this.wasm.set_clip_source(source); }
 

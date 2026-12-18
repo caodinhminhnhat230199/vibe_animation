@@ -166,6 +166,9 @@ class NativeInstance implements Finalizable {
   /// [advance]. False before any draw, without a state machine or for a full queue.
   bool pointer(VbiePointer kind, double x, double y) => vbiePointer(_ptr, kind.index, x, y);
 
+  /// Delivers a keyboard event ([keyCode], [down]) to active `KeyboardListener`s.
+  bool key(String keyCode, bool down) => using((a) => vbieKey(_ptr, _str(keyCode, a), down));
+
   /// Drains the events queued since the last call.
   List<VbieEvent> events() => [
     for (final m in _json(vbieEvents(_ptr))) VbieEvent(m['name'] as String, m['payload'] as String),

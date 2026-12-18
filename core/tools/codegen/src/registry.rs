@@ -620,7 +620,7 @@ mod tests {
     #[test]
     fn real_registry_is_valid() {
         let r = load(REAL).unwrap();
-        assert_eq!((r.types.len(), r.props.len(), r.enums.len()), (73, 124, 19));
+        assert_eq!((r.types.len(), r.props.len(), r.enums.len()), (76, 131, 21));
     }
 
     #[test]
@@ -711,6 +711,8 @@ mod tests {
         let by_key = |k: u16| {
             if k < 400 {
                 (1, 0)
+            } else if (423..500).contains(&k) {
+                (1, 7)
             } else if k < 500 {
                 (1, 1)
             } else if k < 600 {
@@ -730,7 +732,7 @@ mod tests {
                 (1, 6)
             } else if k >= 900 {
                 (1, 5)
-            } else if (622..900).contains(&k) {
+            } else if (622..900).contains(&k) || (412..500).contains(&k) {
                 (1, 7)
             } else if k >= 609 {
                 (1, 4)
@@ -755,7 +757,9 @@ mod tests {
         ];
         let v1_2_enums = ["TextAlign", "TextWrap", "TextOverflow"];
         for e in &r.enums {
-            let since = if e.name == "EffectMode" {
+            let since = if e.name == "LayerBlendMode" || e.name == "KeyEventKind" {
+                (1, 7)
+            } else if e.name == "EffectMode" {
                 (1, 5)
             } else if e.name == "DistanceMode" {
                 (1, 4)

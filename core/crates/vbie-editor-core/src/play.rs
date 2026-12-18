@@ -118,6 +118,37 @@ impl Editor {
         Ok(self.play_ref()?.instance.current_states())
     }
 
+    pub fn play_key(&mut self, key_code: &str, down: bool) -> Result<bool, EditError> {
+        Ok(self.play_mut()?.instance.key(key_code, down))
+    }
+
+    pub fn play_layer_debug_states(&self) -> Result<serde_json::Value, EditError> {
+        let states: Vec<serde_json::Value> = self
+            .play_ref()?
+            .instance
+            .layer_debug_states()
+            .into_iter()
+            .map(|s| {
+                serde_json::json!({
+                    "layerIndex": s.layer_index,
+                    "activeStateId": s.active_state_id,
+                    "activeStateName": s.active_state_name,
+                    "mixFromStateId": s.mix_from_state_id,
+                    "mixProgress": s.mix_progress,
+                })
+            })
+            .collect();
+        Ok(serde_json::Value::Array(states))
+    }
+
+    pub fn play_force_state(
+        &mut self,
+        layer_index: usize,
+        state_id: u32,
+    ) -> Result<bool, EditError> {
+        Ok(self.play_mut()?.instance.force_state(layer_index, state_id))
+    }
+
     pub fn play_draw(&mut self) -> Result<usize, EditError> {
         let p = self.play.as_mut().ok_or(EditError::NotPlaying)?;
         self.out.clear();

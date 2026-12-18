@@ -17,14 +17,26 @@ type Drag =
 
 interface Band { x1: number; y1: number; x2: number; y2: number }
 
+export interface LayerDebugState {
+  layerIndex: number;
+  activeStateId: number | null;
+  activeStateName: string;
+  mixFromStateId: number | null;
+  mixProgress: number | null;
+}
+
 const z = (n: number) => (n === 0 ? 0 : n);
 const viewTransform = (v: Camera) => `translate(${z(v.x)} ${z(v.y)}) scale(${v.zoom})`;
 
-export function StateGraph({ layer, nodes, edges, anims, inputs, ui, edit, core, live, activeStates }: {
+export function StateGraph({ layer, nodes, edges, anims, inputs, ui, edit, core, live, preview = false, activeStates, debugState, lastFiredEvent, onForceState }: {
   layer: LayerInfo; nodes: GraphNode[]; edges: GraphEdge[];
   anims: AnimationInfo[]; inputs: InputInfo[];
   ui: Store<UiState>; edit: Edit; core: Pick<EditorCore, 'apply'>; live: LiveEdit;
+  preview?: boolean;
   activeStates?: ReadonlySet<number>;
+  debugState?: LayerDebugState;
+  lastFiredEvent?: string;
+  onForceState?: (stateId: number) => void;
 }) {
   const graphSel = useStore(ui, (s) => s.graphSel);
   const [view, setView] = useState<Camera>({ x: 0, y: 0, zoom: 1 });
@@ -241,7 +253,7 @@ export function StateGraph({ layer, nodes, edges, anims, inputs, ui, edit, core,
       onKeyDown={onKey}
       onClick={() => ui.get().graphSel && ui.set({ graphSel: null })}
     >
-      <div className="sm-bar" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+      <div className="sm-bar" inert={preview || undefined} onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
         <Select
           label="Add animation state"
           value=""
@@ -268,6 +280,9 @@ export function StateGraph({ layer, nodes, edges, anims, inputs, ui, edit, core,
         <button type="button" className="sm-fit" onClick={() => { const { w, h } = readSize(); setView(fitView(nodes, w, h)); }}>
           Fit
         </button>
+        {preview && lastFiredEvent && (
+          <span className="sm-event-flash" data-testid="sm-firing-event">⚡ {lastFiredEvent}</span>
+        )}
       </div>
       <svg
         ref={svgRef}
@@ -328,7 +343,7 @@ export function StateGraph({ layer, nodes, edges, anims, inputs, ui, edit, core,
                 aria-pressed={selected}
                 className={cls}
                 onPointerDown={(e) => {
-                  if (e.button !== 0 || drag.current) return;
+                  if (preview || e.button !== 0 || drag.current) return;
                   e.stopPropagation();
                   clearSuppress();
                   e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -341,11 +356,36 @@ export function StateGraph({ layer, nodes, edges, anims, inputs, ui, edit, core,
                 }}
                 onClick={(e) => {
                   e.stopPropagation();
-                  ui.set({ graphSel: { kind: 'state', id: node.id } });
+                  if (!preview) ui.set({ graphSel: { kind: 'state', id: node.id } });
                 }}
               >
                 <rect x={node.x - NODE_W / 2} y={node.y - NODE_H / 2} width={NODE_W} height={NODE_H} rx={6} />
+                {preview && debugState?.activeStateId === node.id && debugState.mixProgress != null && (
+                  <rect
+                    className="sm-progress"
+                    data-testid={`sm-progress-${node.id}`}
+                    x={node.x - NODE_W / 2}
+                    y={node.y + NODE_H / 2 - 3}
+                    width={Math.max(2, NODE_W * debugState.mixProgress)}
+                    height={3}
+                    fill="#38bdf8"
+                  />
+                )}
                 <text x={node.x} y={node.y} textAnchor="middle" dominantBaseline="central">{node.label}</text>
+                {preview && !node.fixed && onForceState && (
+                  <text
+                    x={node.x + NODE_W / 2 - 14}
+                    y={node.y - NODE_H / 2 + 10}
+                    className="sm-force-btn"
+                    role="button"
+                    aria-label={`Force ${node.label}`}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onForceState(node.id);
+                    }}
+                  >▶</text>
+                )}
                 {node.kind !== 'exit' && (
                   <circle
                     className="sm-port"
@@ -356,7 +396,7 @@ export function StateGraph({ layer, nodes, edges, anims, inputs, ui, edit, core,
                     r={5}
                     onClick={(e) => e.stopPropagation()}
                     onPointerDown={(e) => {
-                      if (e.button !== 0 || drag.current) return;
+                      if (preview || e.button !== 0 || drag.current) return;
                       e.stopPropagation();
                       clearSuppress();
                       e.currentTarget.setPointerCapture?.(e.pointerId);

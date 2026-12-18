@@ -13,7 +13,8 @@ use crate::model::paint::PaintKind;
 use crate::model::scene::{NodeKind, world_transforms};
 use crate::path_cache::PathCache;
 use crate::state_machine::{
-    Event, Fired, InputInfo, InputValue, PointerKind, StateMachineRun, check_budgets,
+    Event, Fired, InputInfo, InputValue, LayerDebugState, PointerKind, StateMachineRun,
+    check_budgets,
 };
 use crate::{File, RuntimeError};
 
@@ -530,6 +531,35 @@ impl Instance {
     pub fn fire_trigger(&mut self, name: &str) -> bool {
         let defs = &self.file.artboards[self.artboard].state_machines;
         (self.sm.as_mut()).is_some_and(|r| r.fire_trigger(&defs[r.def], name))
+    }
+
+    /// Delivers a keyboard event (`key_code`, `down`) to active `KeyboardListener`s.
+    pub fn key(&mut self, key_code: &str, down: bool) -> bool {
+        let board = &self.file.artboards[self.artboard];
+        let Some(run) = &mut self.sm else {
+            return false;
+        };
+        let def = &board.state_machines[run.def];
+        run.apply_key(def, key_code, down, &mut self.events, &self.file.events)
+    }
+
+    /// Live layer inspection states (active state id/name and transition progress).
+    pub fn layer_debug_states(&self) -> Vec<LayerDebugState> {
+        let defs = &self.file.artboards[self.artboard].state_machines;
+        (self.sm.as_ref()).map_or_else(Vec::new, |r| r.layer_debug_states(&defs[r.def]))
+    }
+
+    /// Forces `layer_index` onto `state_id` and re-evaluates the pose at `dt = 0`.
+    pub fn force_state(&mut self, layer_index: usize, state_id: u32) -> bool {
+        let board = &self.file.artboards[self.artboard];
+        let Some(run) = &mut self.sm else {
+            return false;
+        };
+        let ok = run.force_state(&board.state_machines[run.def], board, layer_index, state_id);
+        if ok {
+            self.advance(0.0);
+        }
+        ok
     }
 
     pub fn get_bool(&self, name: &str) -> Option<bool> {

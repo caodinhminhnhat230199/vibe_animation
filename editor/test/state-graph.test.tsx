@@ -288,4 +288,49 @@ describe('StateGraph gestures', () => {
     const fit = fitView(nodes, 600, 200);
     expect(g.getAttribute('transform')).toBe(`translate(${fit.x} ${fit.y}) scale(${fit.zoom})`);
   });
+
+  it('preview_debugger_shows_progress_event_and_force_state', () => {
+    const core = { apply: vi.fn(() => [94]), begin: vi.fn(), commit: vi.fn(), rollback: vi.fn() };
+    const live = new LiveEdit(core);
+    const ui = createStore<UiState>({
+      ...initialUi,
+      mode: 'animate',
+      tab: 'stateMachine',
+      machine: 58,
+      layer: LAYER.id,
+    });
+    const nodes = graphNodes(LAYER, ANIMS, INPUTS);
+    const edges = graphEdges(LAYER, nodes);
+    const onForceState = vi.fn();
+    render(
+      <StateGraph
+        layer={LAYER}
+        nodes={nodes}
+        edges={edges}
+        anims={ANIMS}
+        inputs={INPUTS}
+        ui={ui}
+        edit={(run) => run()}
+        core={core}
+        live={live}
+        preview
+        activeStates={new Set([66])}
+        debugState={{ layerIndex: 0, activeStateId: 66, activeStateName: 'Hover', mixFromStateId: 65, mixProgress: 0.5 }}
+        lastFiredEvent="HoverEnter"
+        onForceState={onForceState}
+      />,
+    );
+
+    expect(screen.getByTestId('sm-progress-66')).toBeTruthy();
+    expect(screen.getByTestId('sm-firing-event').textContent).toContain('HoverEnter');
+    const forceHover = screen.getByRole('button', { name: 'Force Hover' });
+    fireEvent.click(forceHover);
+    expect(onForceState).toHaveBeenCalledWith(66);
+
+    const port = screen.getByRole('button', { name: 'Connect Idle' });
+    fireEvent.pointerDown(port, { pointerId: 1, button: 0, clientX: 460, clientY: 60 });
+    fireEvent.pointerMove(window, { pointerId: 1, buttons: 1, clientX: 560, clientY: 60 });
+    fireEvent.pointerUp(window, { pointerId: 1, clientX: 560, clientY: 60 });
+    expect(core.apply).not.toHaveBeenCalled();
+  });
 });

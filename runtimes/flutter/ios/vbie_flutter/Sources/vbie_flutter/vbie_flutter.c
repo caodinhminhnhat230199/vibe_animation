@@ -18,6 +18,7 @@ extern void vbie_get_number(void);
 extern void vbie_inputs(void);
 extern void vbie_events(void);
 extern void vbie_pointer(void);
+extern void vbie_key(void);
 extern void vbie_reset(void);
 extern void vbie_set_text(void);
 extern void vbie_get_text(void);
@@ -39,6 +40,7 @@ __attribute__((used)) static void *const vbie_keep[] = {
     (void *)vbie_inputs,
     (void *)vbie_events,
     (void *)vbie_pointer,
+    (void *)vbie_key,
     (void *)vbie_reset,
     (void *)vbie_set_text,
     (void *)vbie_get_text,

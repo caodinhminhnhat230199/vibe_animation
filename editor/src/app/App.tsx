@@ -181,7 +181,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   const edit = useMemo<Edit>(() => (run, own) => { cancelDraft(); prepareEdit(run, own); }, [cancelDraft, prepareEdit]);
   // Errors outside `edit` (a clipboard or drop handler) go to the status line: nothing throws out of an event handler.
   const report = useMemo(() => (e: unknown) => ui.set({ status: e instanceof Error ? e.message : String(e) }), [ui]);
-  const { preview, exitPreview, togglePreview, liveInputs, activeStates, onPreviewPointer } = usePreviewController(
+  const { preview, exitPreview, togglePreview, liveInputs, activeStates, layerDebugStates, onForceState, onPreviewPointer } = usePreviewController(
     core, ui, prepareEdit, report, revision,
   );
   useEffect(() => {
@@ -743,6 +743,8 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
           draftLocked={agent.draft.phase === 'running'}
           liveInputs={liveInputs}
           activeStates={activeStates}
+          layerDebugStates={layerDebugStates}
+          onForceState={onForceState}
         />
       )}
     </div>

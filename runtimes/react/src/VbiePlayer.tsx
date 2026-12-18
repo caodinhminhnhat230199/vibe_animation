@@ -13,6 +13,7 @@ export interface VbieHandle {
   inputs(): VbieInput[];
   setText(name: string, value: string): void;
   getText(name: string): string | undefined;
+  key(keyCode: string, down: boolean): void;
 }
 
 export interface VbiePlayerProps extends Omit<CanvasHTMLAttributes<HTMLCanvasElement>, 'src'> {
@@ -64,6 +65,7 @@ export const VbiePlayer = forwardRef<VbieHandle, VbiePlayerProps>(function VbieP
       inputs: () => player.current?.inputs() ?? [],
       setText: (name, value) => run((p) => p.setText(name, value), `text ${name}`),
       getText: (name) => player.current?.getText(name),
+      key: (keyCode, down) => run((p) => p.key(keyCode, down)),
     };
   }, []);
 

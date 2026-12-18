@@ -48,6 +48,9 @@ class VbieController extends ChangeNotifier {
 
   void fireTrigger(String name) => _run((i) => _known(name, i.fireTrigger(name)));
 
+  /// Delivers a keyboard event ([keyCode], [down]) to the state machine.
+  void key(String keyCode, bool down) => _run((i) => i.key(keyCode, down));
+
   bool? getBool(String name) => _instance?.getBool(name);
 
   double? getNumber(String name) => _instance?.getNumber(name);

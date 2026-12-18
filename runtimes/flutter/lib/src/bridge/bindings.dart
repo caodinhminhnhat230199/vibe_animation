@@ -133,6 +133,12 @@ final vbiePointer = _lib
       bool Function(Pointer<VbieInstance>, int, double, double)
     >('vbie_pointer', isLeaf: true);
 
+final vbieKey = _lib
+    .lookupFunction<
+      Bool Function(Pointer<VbieInstance>, Pointer<Utf8>, Bool),
+      bool Function(Pointer<VbieInstance>, Pointer<Utf8>, bool)
+    >('vbie_key', isLeaf: true);
+
 final vbieReset = _lib
     .lookupFunction<Void Function(Pointer<VbieInstance>), void Function(Pointer<VbieInstance>)>(
       'vbie_reset',

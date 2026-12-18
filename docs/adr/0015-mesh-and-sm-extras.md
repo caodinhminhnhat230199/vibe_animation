@@ -26,4 +26,15 @@
 - Hard hostile-input caps enforced during encoding, decoding, and rasterization across Rust, Web, and Flutter.
 
 ## §2 State Machine Extras (v1.7b)
-*(Appended in T-26: `BlendState2D`, additive `LayerBlendMode`, `KeyboardListener` with `KeyEventKind`, extending `interaction` `400..499` skippable block without bumping `minRuntime`.)*
+
+### Registry (`interaction` `400..499`, `since: "1.7"`)
+- Added object types (`423..425`):
+  - `423 BlendState2D` (parent `StateMachineLayer`, children `BlendAnimation2D`, `StateTransition`, `StateEvent`): owns `xInputId` (`NumberInput`), `yInputId` (`NumberInput`).
+  - `424 BlendAnimation2D` (parent `BlendState2D`): owns `animationId`, `posX`, `posY`.
+  - `425 KeyboardListener` (parent `StateMachine`, children `ListenerBoolChange` / `ListenerNumberChange` / `ListenerTriggerChange` / `ListenerFireEvent`): owns `keyCode` (`string`) and `keyEvent` (`KeyEventKind`: `down` / `up`). Existing `ListenerEvent` enum values (`down`, `up`, `enter`, `exit`, `move`) stay at `since: "1.1"` so pre-1.7 state machine files keep `minRuntime = 1.0`.
+- Added enum `LayerBlendMode` (`replace = 0`, `additive = 1`, property `412 layerBlend` on `StateMachineLayer`).
+
+### Evaluation Semantics
+- **BlendState2D:** Computes inverse-distance-squared weights `1 / d^2` in `f64` from `(xInput, yInput)` to each `BlendAnimation2D`'s `(posX, posY)`, snapping to weight `1` if `d <= 1e-5` (tie-broken by child order), normalized to sum `1` over `[0..1]` animated properties.
+- **Additive Layer Blending:** When `layerBlend == LayerBlendMode::Additive`, sampled float properties from the layer accumulate as relative deltas (`slot += sampled - rest_float`) on top of underlying layers rather than replacing them (`Override`/`Replace`).
+- **Keyboard Input & Live Inspector:** `Instance::key(key_code, down)` evaluates `KeyboardListener` actions deterministically into inputs/triggers/queued events. `Instance::layer_debug_states()` exposes active state id/name and transition progress per layer; `Instance::force_state(layer_index, state_id)` allows preview debugging to force/solo a state.

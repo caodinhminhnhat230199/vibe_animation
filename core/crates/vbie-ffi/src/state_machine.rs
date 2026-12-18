@@ -220,6 +220,21 @@ pub unsafe extern "C" fn vbie_pointer(inst: *mut VbieInstance, kind: u32, x: f32
     catch_unwind(AssertUnwindSafe(|| inst.inner.pointer(kind, x, y))).unwrap_or(false)
 }
 
+/// Delivers a keyboard event (`key_code`, `down`) to active `KeyboardListener`s.
+///
+/// # Safety
+/// `inst` must be null or live, with no concurrent use; `key_code` null or NUL-terminated.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vbie_key(
+    inst: *mut VbieInstance,
+    key_code: *const c_char,
+    down: bool,
+) -> bool {
+    // SAFETY: forwarded from this function's contract.
+    unsafe { with_name(inst, key_code, |i, k| i.key(k, down)) }
+}
+
 /// Back to the state after `vbie_instance_new`. Null is a no-op.
 ///
 /// # Safety

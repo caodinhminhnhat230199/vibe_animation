@@ -53,6 +53,15 @@ pub struct InputInfo {
     pub value: InputValue,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct LayerDebugState {
+    pub layer_index: usize,
+    pub active_state_id: Option<u32>,
+    pub active_state_name: String,
+    pub mix_from_state_id: Option<u32>,
+    pub mix_progress: Option<f32>,
+}
+
 /// Refuses a machine over the state or listener budget (Call 5).
 pub(crate) fn check_budgets(sm: &StateMachineDef) -> Result<(), RuntimeError> {
     if sm.layers.iter().map(|l| l.states.len()).sum::<usize>() > MAX_STATES {
@@ -219,6 +228,28 @@ impl StateMachineRun {
         (self.layers.iter().zip(&sm.layers))
             .map(|(run, layer)| run.state_id(layer))
             .collect()
+    }
+
+    pub fn layer_debug_states(&self, sm: &StateMachineDef) -> Vec<LayerDebugState> {
+        self.layers
+            .iter()
+            .zip(&sm.layers)
+            .enumerate()
+            .map(|(i, (run, layer))| run.debug_state(layer, i))
+            .collect()
+    }
+
+    pub fn force_state(
+        &mut self,
+        sm: &StateMachineDef,
+        board: &ArtboardDef,
+        layer_index: usize,
+        state_id: u32,
+    ) -> bool {
+        match (self.layers.get_mut(layer_index), sm.layers.get(layer_index)) {
+            (Some(run), Some(layer)) => run.force_state(layer, board, state_id),
+            _ => false,
+        }
     }
 
     pub fn inputs(&self, sm: &StateMachineDef) -> Vec<InputInfo> {

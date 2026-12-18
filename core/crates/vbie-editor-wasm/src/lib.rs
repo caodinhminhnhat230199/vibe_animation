@@ -130,6 +130,11 @@ impl WasmEditor {
         Ok(serde_json::to_string(&states).unwrap_or_else(|_| "[]".into()))
     }
 
+    fn play_layer_debug_states_json(&self) -> Result<String, EditError> {
+        let v = self.0.play_layer_debug_states()?;
+        Ok(serde_json::to_string(&v).unwrap_or_else(|_| "[]".into()))
+    }
+
     fn play_draw_json(&mut self) -> Result<usize, EditError> {
         self.0.play_draw()
     }
@@ -343,6 +348,18 @@ impl WasmEditor {
 
     pub fn play_current_states(&self) -> Result<String, JsError> {
         self.play_current_states_json().map_err(js)
+    }
+
+    pub fn play_key(&mut self, key_code: &str, down: bool) -> Result<bool, JsError> {
+        self.0.play_key(key_code, down).map_err(js)
+    }
+
+    pub fn play_layer_debug_states(&self) -> Result<String, JsError> {
+        self.play_layer_debug_states_json().map_err(js)
+    }
+
+    pub fn play_force_state(&mut self, layer_index: usize, state_id: u32) -> Result<bool, JsError> {
+        self.0.play_force_state(layer_index, state_id).map_err(js)
     }
 
     pub fn play_draw(&mut self) -> Result<usize, JsError> {

@@ -57,6 +57,9 @@ pub mod types {
     pub const EVENT: u16 = 420;
     pub const EVENT_KEY: u16 = 421;
     pub const STATE_EVENT: u16 = 422;
+    pub const BLEND_STATE2D: u16 = 423;
+    pub const BLEND_ANIMATION2D: u16 = 424;
+    pub const KEYBOARD_LISTENER: u16 = 425;
     pub const FONT_ASSET: u16 = 500;
     pub const TEXT: u16 = 501;
     pub const TEXT_RUN: u16 = 502;
@@ -160,6 +163,13 @@ pub mod props {
     pub const PAYLOAD: u16 = 409;
     pub const BOOL_VALUE: u16 = 410;
     pub const BOOL_CHANGE: u16 = 411;
+    pub const LAYER_BLEND: u16 = 412;
+    pub const X_INPUT_ID: u16 = 413;
+    pub const Y_INPUT_ID: u16 = 414;
+    pub const POS_X: u16 = 415;
+    pub const POS_Y: u16 = 416;
+    pub const KEY_CODE: u16 = 417;
+    pub const KEY_EVENT: u16 = 418;
     pub const ALIGN: u16 = 500;
     pub const WRAP: u16 = 501;
     pub const OVERFLOW: u16 = 502;
@@ -563,6 +573,38 @@ impl DistanceMode {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LayerBlendMode {
+    Replace = 0,
+    Additive = 1,
+}
+
+impl LayerBlendMode {
+    pub const fn from_u32(v: u32) -> Option<Self> {
+        match v {
+            0 => Some(Self::Replace),
+            1 => Some(Self::Additive),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyEventKind {
+    Down = 0,
+    Up = 1,
+}
+
+impl KeyEventKind {
+    pub const fn from_u32(v: u32) -> Option<Self> {
+        match v {
+            0 => Some(Self::Down),
+            1 => Some(Self::Up),
+            _ => None,
+        }
+    }
+}
+
 pub static TYPES: &[TypeDef] = &[
     TypeDef {
         key: 1,
@@ -887,8 +929,8 @@ pub static TYPES: &[TypeDef] = &[
     TypeDef {
         key: 411,
         name: "StateTransition",
-        parents: &[405, 406, 408, 409],
-        parents_text: "EntryState or AnyState or AnimationState or BlendState1D",
+        parents: &[405, 406, 408, 409, 423],
+        parents_text: "EntryState or AnyState or AnimationState or BlendState1D or BlendState2D",
         since: (1, 1),
         skippable: true,
     },
@@ -927,32 +969,32 @@ pub static TYPES: &[TypeDef] = &[
     TypeDef {
         key: 416,
         name: "ListenerBoolChange",
-        parents: &[415],
-        parents_text: "Listener",
+        parents: &[415, 425],
+        parents_text: "Listener or KeyboardListener",
         since: (1, 1),
         skippable: true,
     },
     TypeDef {
         key: 417,
         name: "ListenerNumberChange",
-        parents: &[415],
-        parents_text: "Listener",
+        parents: &[415, 425],
+        parents_text: "Listener or KeyboardListener",
         since: (1, 1),
         skippable: true,
     },
     TypeDef {
         key: 418,
         name: "ListenerTriggerChange",
-        parents: &[415],
-        parents_text: "Listener",
+        parents: &[415, 425],
+        parents_text: "Listener or KeyboardListener",
         since: (1, 1),
         skippable: true,
     },
     TypeDef {
         key: 419,
         name: "ListenerFireEvent",
-        parents: &[415],
-        parents_text: "Listener",
+        parents: &[415, 425],
+        parents_text: "Listener or KeyboardListener",
         since: (1, 1),
         skippable: true,
     },
@@ -975,10 +1017,34 @@ pub static TYPES: &[TypeDef] = &[
     TypeDef {
         key: 422,
         name: "StateEvent",
-        parents: &[408, 409],
-        parents_text: "AnimationState or BlendState1D",
+        parents: &[408, 409, 423],
+        parents_text: "AnimationState or BlendState1D or BlendState2D",
         since: (1, 1),
         skippable: true,
+    },
+    TypeDef {
+        key: 423,
+        name: "BlendState2D",
+        parents: &[401],
+        parents_text: "StateMachineLayer",
+        since: (1, 7),
+        skippable: false,
+    },
+    TypeDef {
+        key: 424,
+        name: "BlendAnimation2D",
+        parents: &[423],
+        parents_text: "BlendState2D",
+        since: (1, 7),
+        skippable: false,
+    },
+    TypeDef {
+        key: 425,
+        name: "KeyboardListener",
+        parents: &[400],
+        parents_text: "StateMachine",
+        since: (1, 7),
+        skippable: false,
     },
     TypeDef {
         key: 500,
@@ -1158,9 +1224,9 @@ pub static PROPS: &[PropDef] = &[
         owners: &[
             1, 100, 101, 200, 201, 300, 301, 302, 303, 2, 3, 4, 102, 103, 104, 105, 106, 107, 108,
             109, 110, 202, 203, 204, 205, 304, 305, 306, 307, 400, 401, 402, 403, 404, 405, 406,
-            407, 408, 409, 410, 411, 412, 413, 414, 415, 416, 417, 418, 419, 420, 421, 422, 500,
-            501, 502, 600, 601, 602, 603, 604, 605, 606, 607, 608, 609, 610, 611, 612, 900, 901,
-            902, 903, 904,
+            407, 408, 409, 410, 411, 412, 413, 414, 415, 416, 417, 418, 419, 420, 421, 422, 423,
+            424, 425, 500, 501, 502, 600, 601, 602, 603, 604, 605, 606, 607, 608, 609, 610, 611,
+            612, 900, 901, 902, 903, 904,
         ],
         required: true,
         default: DefaultValue::None,
@@ -1178,8 +1244,8 @@ pub static PROPS: &[PropDef] = &[
         owners: &[
             100, 101, 200, 201, 301, 302, 2, 4, 102, 103, 104, 105, 106, 107, 108, 109, 110, 202,
             203, 204, 205, 304, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 413,
-            414, 415, 416, 417, 418, 419, 421, 422, 501, 502, 600, 601, 602, 603, 604, 605, 606,
-            607, 608, 609, 610, 611, 612, 900, 901, 902, 903, 904,
+            414, 415, 416, 417, 418, 419, 421, 422, 423, 424, 425, 501, 502, 600, 601, 602, 603,
+            604, 605, 606, 607, 608, 609, 610, 611, 612, 900, 901, 902, 903, 904,
         ],
         required: true,
         default: DefaultValue::None,
@@ -2298,8 +2364,8 @@ pub static PROPS: &[PropDef] = &[
         required: true,
         default: DefaultValue::None,
         enum_values: &[],
-        targets: &[408, 409, 407, 100, 2, 4, 501],
-        targets_text: "AnimationState or BlendState1D or ExitState or Shape or Group or Image or Text",
+        targets: &[408, 409, 423, 407, 100, 2, 4, 501],
+        targets_text: "AnimationState or BlendState1D or BlendState2D or ExitState or Shape or Group or Image or Text",
         json_property_name: false,
         since: (1, 1),
         skippable: true,
@@ -2322,7 +2388,7 @@ pub static PROPS: &[PropDef] = &[
         key: 402,
         name: "animationId",
         kind: Kind::Id,
-        owners: &[408, 410],
+        owners: &[408, 410, 424],
         required: true,
         default: DefaultValue::None,
         enum_values: &[],
@@ -2541,6 +2607,126 @@ pub static PROPS: &[PropDef] = &[
         json_property_name: false,
         since: (1, 1),
         skippable: true,
+    },
+    PropDef {
+        key: 412,
+        name: "layerBlend",
+        kind: Kind::Enum,
+        owners: &[401],
+        required: false,
+        default: DefaultValue::Enum(0),
+        enum_values: &[
+            EnumValue {
+                name: "replace",
+                value: 0,
+                since: (1, 7),
+            },
+            EnumValue {
+                name: "additive",
+                value: 1,
+                since: (1, 7),
+            },
+        ],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 7),
+        skippable: false,
+    },
+    PropDef {
+        key: 413,
+        name: "xInputId",
+        kind: Kind::Id,
+        owners: &[423],
+        required: true,
+        default: DefaultValue::None,
+        enum_values: &[],
+        targets: &[403],
+        targets_text: "NumberInput",
+        json_property_name: false,
+        since: (1, 7),
+        skippable: false,
+    },
+    PropDef {
+        key: 414,
+        name: "yInputId",
+        kind: Kind::Id,
+        owners: &[423],
+        required: true,
+        default: DefaultValue::None,
+        enum_values: &[],
+        targets: &[403],
+        targets_text: "NumberInput",
+        json_property_name: false,
+        since: (1, 7),
+        skippable: false,
+    },
+    PropDef {
+        key: 415,
+        name: "posX",
+        kind: Kind::Float,
+        owners: &[424],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 7),
+        skippable: false,
+    },
+    PropDef {
+        key: 416,
+        name: "posY",
+        kind: Kind::Float,
+        owners: &[424],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 7),
+        skippable: false,
+    },
+    PropDef {
+        key: 417,
+        name: "keyCode",
+        kind: Kind::String,
+        owners: &[425],
+        required: false,
+        default: DefaultValue::String(""),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 7),
+        skippable: false,
+    },
+    PropDef {
+        key: 418,
+        name: "keyEvent",
+        kind: Kind::Enum,
+        owners: &[425],
+        required: false,
+        default: DefaultValue::Enum(0),
+        enum_values: &[
+            EnumValue {
+                name: "down",
+                value: 0,
+                since: (1, 7),
+            },
+            EnumValue {
+                name: "up",
+                value: 1,
+                since: (1, 7),
+            },
+        ],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 7),
+        skippable: false,
     },
     PropDef {
         key: 500,

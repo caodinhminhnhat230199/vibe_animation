@@ -23,6 +23,6 @@ pub use file::File;
 pub use fit::{Fit, Viewport, fit_matrix};
 pub use instance::{Instance, NodeView};
 pub use state_machine::{
-    Event, InputInfo, InputValue, MAX_EVENT_NAME, MAX_EVENT_PAYLOAD, MAX_EVENTS, MAX_LISTENERS,
-    MAX_POINTER_EVENTS, MAX_STATES, PointerKind, events_json, inputs_json,
+    Event, InputInfo, InputValue, LayerDebugState, MAX_EVENT_NAME, MAX_EVENT_PAYLOAD, MAX_EVENTS,
+    MAX_LISTENERS, MAX_POINTER_EVENTS, MAX_STATES, PointerKind, events_json, inputs_json,
 };

@@ -87,6 +87,32 @@ impl StateMachineRun {
         }
         fired.queue(events, file_events);
     }
+
+    pub(crate) fn apply_key(
+        &mut self,
+        sm: &StateMachineDef,
+        key_code: &str,
+        down: bool,
+        events: &mut Vec<Event>,
+        file_events: &[EventDef],
+    ) -> bool {
+        if key_code.is_empty() {
+            return false;
+        }
+        let mut fired = Fired::default();
+        fired.start(events.len());
+        let mut matched = false;
+        for l in &sm.key_listeners {
+            if l.down == down && !l.key_code.is_empty() && l.key_code == key_code {
+                matched = true;
+                for &a in &l.actions {
+                    act(a, &mut self.values, &mut self.triggers, &mut fired);
+                }
+            }
+        }
+        fired.queue(events, file_events);
+        matched
+    }
 }
 
 /// Runs one listener action; build checked the input kinds (Call 5).

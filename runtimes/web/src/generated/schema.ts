@@ -55,6 +55,9 @@ export const TypeKey = {
   Event: 420,
   EventKey: 421,
   StateEvent: 422,
+  BlendState2D: 423,
+  BlendAnimation2D: 424,
+  KeyboardListener: 425,
   FontAsset: 500,
   Text: 501,
   TextRun: 502,
@@ -131,6 +134,9 @@ export const TypeKeySince = {
   Event: "1.1",
   EventKey: "1.1",
   StateEvent: "1.1",
+  BlendState2D: "1.7",
+  BlendAnimation2D: "1.7",
+  KeyboardListener: "1.7",
   FontAsset: "1.2",
   Text: "1.2",
   TextRun: "1.2",
@@ -234,6 +240,13 @@ export const PropertyKey = {
   payload: 409,
   boolValue: 410,
   boolChange: 411,
+  layerBlend: 412,
+  xInputId: 413,
+  yInputId: 414,
+  posX: 415,
+  posY: 416,
+  keyCode: 417,
+  keyEvent: 418,
   align: 500,
   wrap: 501,
   overflow: 502,
@@ -361,6 +374,13 @@ export const PropertyKeySince = {
   payload: "1.1",
   boolValue: "1.1",
   boolChange: "1.1",
+  layerBlend: "1.7",
+  xInputId: "1.7",
+  yInputId: "1.7",
+  posX: "1.7",
+  posY: "1.7",
+  keyCode: "1.7",
+  keyEvent: "1.7",
   align: "1.2",
   wrap: "1.2",
   overflow: "1.2",
@@ -648,4 +668,24 @@ export const DistanceModeSince = {
   limit: "1.4",
   min: "1.4",
   max: "1.4",
+} as const;
+
+export const LayerBlendMode = {
+  replace: 0,
+  additive: 1,
+} as const;
+
+export const LayerBlendModeSince = {
+  replace: "1.7",
+  additive: "1.7",
+} as const;
+
+export const KeyEventKind = {
+  down: 0,
+  up: 1,
+} as const;
+
+export const KeyEventKindSince = {
+  down: "1.7",
+  up: "1.7",
 } as const;

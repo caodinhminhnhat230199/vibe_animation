@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use vbie_schema::{BoolChange, ConditionOp, ListenerEvent, StateEventWhen};
+use vbie_schema::{BoolChange, ConditionOp, LayerBlendMode, ListenerEvent, StateEventWhen};
 
 use crate::animation::Interpolator;
 use crate::state_machine::InputValue;
@@ -14,6 +14,13 @@ pub(crate) struct StateMachineDef {
     pub inputs: Vec<InputDef>,
     pub layers: Vec<LayerDef>,
     pub listeners: Vec<ListenerDef>,
+    pub key_listeners: Vec<KeyListenerDef>,
+}
+
+pub(crate) struct KeyListenerDef {
+    pub key_code: String,
+    pub down: bool,
+    pub actions: Vec<ActionDef>,
 }
 
 /// File order of the machine's input children.
@@ -27,12 +34,14 @@ pub(crate) struct LayerDef {
     pub entry: Option<usize>,
     /// The first AnyState.
     pub any: Option<usize>,
+    pub blend: LayerBlendMode,
     pub states: Vec<StateDef>,
 }
 
 pub(crate) struct StateDef {
     /// The state's object id.
     pub id: u32,
+    pub name: String,
     pub kind: StateKind,
     pub transitions: Vec<TransitionDef>,
     pub events: Vec<(StateEventWhen, usize)>,
@@ -52,6 +61,11 @@ pub(crate) enum StateKind {
     Blend1D {
         input: Option<usize>,
         animations: Vec<(f32, usize)>,
+    },
+    Blend2D {
+        x_input: Option<usize>,
+        y_input: Option<usize>,
+        animations: Vec<([f32; 2], usize)>,
     },
 }
 

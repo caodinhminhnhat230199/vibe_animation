@@ -159,6 +159,12 @@ struct VbieBuffer vbie_events(struct VbieInstance *inst);
 // `inst` must be null or live, with no concurrent use.
 bool vbie_pointer(struct VbieInstance *inst, uint32_t kind, float x, float y);
 
+// Delivers a keyboard event (`key_code`, `down`) to active `KeyboardListener`s.
+//
+// # Safety
+// `inst` must be null or live, with no concurrent use; `key_code` null or NUL-terminated.
+bool vbie_key(struct VbieInstance *inst, const char *key_code, bool down);
+
 // Back to the state after `vbie_instance_new`. Null is a no-op.
 //
 // # Safety

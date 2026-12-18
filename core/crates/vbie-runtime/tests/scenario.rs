@@ -44,6 +44,8 @@ fn act(inst: &mut Instance, a: &Value) -> bool {
         inst.set_number(name, a["value"].as_f64().unwrap() as f32)
     } else if let Some(name) = a.get("fireTrigger").and_then(Value::as_str) {
         inst.fire_trigger(name)
+    } else if let Some(code) = a.get("key").and_then(Value::as_str) {
+        inst.key(code, a.get("down").and_then(Value::as_bool).unwrap_or(true))
     } else {
         panic!("unknown action {a}")
     }

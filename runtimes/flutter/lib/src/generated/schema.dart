@@ -58,6 +58,9 @@ abstract final class TypeKey {
   static const event = 420;
   static const eventKey = 421;
   static const stateEvent = 422;
+  static const blendState2D = 423;
+  static const blendAnimation2D = 424;
+  static const keyboardListener = 425;
   static const fontAsset = 500;
   static const text = 501;
   static const textRun = 502;
@@ -134,6 +137,9 @@ abstract final class TypeKeySince {
   static const event = '1.1';
   static const eventKey = '1.1';
   static const stateEvent = '1.1';
+  static const blendState2D = '1.7';
+  static const blendAnimation2D = '1.7';
+  static const keyboardListener = '1.7';
   static const fontAsset = '1.2';
   static const text = '1.2';
   static const textRun = '1.2';
@@ -237,6 +243,13 @@ abstract final class PropertyKey {
   static const payload = 409;
   static const boolValue = 410;
   static const boolChange = 411;
+  static const layerBlend = 412;
+  static const xInputId = 413;
+  static const yInputId = 414;
+  static const posX = 415;
+  static const posY = 416;
+  static const keyCode = 417;
+  static const keyEvent = 418;
   static const align = 500;
   static const wrap = 501;
   static const overflow = 502;
@@ -364,6 +377,13 @@ abstract final class PropertyKeySince {
   static const payload = '1.1';
   static const boolValue = '1.1';
   static const boolChange = '1.1';
+  static const layerBlend = '1.7';
+  static const xInputId = '1.7';
+  static const yInputId = '1.7';
+  static const posX = '1.7';
+  static const posY = '1.7';
+  static const keyCode = '1.7';
+  static const keyEvent = '1.7';
   static const align = '1.2';
   static const wrap = '1.2';
   static const overflow = '1.2';
@@ -651,4 +671,24 @@ abstract final class DistanceModeSince {
   static const limit = '1.4';
   static const min = '1.4';
   static const max = '1.4';
+}
+
+abstract final class LayerBlendMode {
+  static const replace = 0;
+  static const additive = 1;
+}
+
+abstract final class LayerBlendModeSince {
+  static const replace = '1.7';
+  static const additive = '1.7';
+}
+
+abstract final class KeyEventKind {
+  static const down = 0;
+  static const up = 1;
+}
+
+abstract final class KeyEventKindSince {
+  static const down = '1.7';
+  static const up = '1.7';
 }

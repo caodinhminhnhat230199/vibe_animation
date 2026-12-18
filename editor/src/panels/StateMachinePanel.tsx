@@ -9,13 +9,13 @@ import { EventsPanel } from './EventsPanel';
 import { InputsPanel, type LiveInputs } from './InputsPanel';
 import { ListenersPanel } from './ListenersPanel';
 import { Select } from './PaintSection';
-import { StateGraph } from './StateGraph';
+import { StateGraph, type LayerDebugState } from './StateGraph';
 import { Tabs } from './Timeline';
 import { graphEdges, graphNodes } from './sm-graph';
 
 const NO_EVENTS: EventInfo[] = [];
 
-export function StateMachinePanel({ core, ui, edit, anims, machines, events = NO_EVENTS, tree = null, preview = false, liveInputs, activeStates }: {
+export function StateMachinePanel({ core, ui, edit, anims, machines, events = NO_EVENTS, tree = null, preview = false, liveInputs, activeStates, layerDebugStates, onForceState }: {
   core: Pick<EditorCore, 'apply' | 'begin' | 'commit' | 'rollback'>;
   ui: Store<UiState>;
   edit: Edit;
@@ -26,6 +26,8 @@ export function StateMachinePanel({ core, ui, edit, anims, machines, events = NO
   preview?: boolean;
   liveInputs?: LiveInputs;
   activeStates?: ReadonlySet<number>;
+  layerDebugStates?: LayerDebugState[];
+  onForceState?: (layerIndex: number, stateId: number) => void;
 }) {
   const machineId = useStore(ui, (s) => s.machine);
   const layerId = useStore(ui, (s) => s.layer);
@@ -139,15 +141,15 @@ export function StateMachinePanel({ core, ui, edit, anims, machines, events = NO
           <EventsPanel events={events} edit={edit} core={core} />
         </div>
       </div>
-      <div className="sm-main" inert={preview || undefined}>
+      <div className="sm-main">
         {!machine ? (
-          <div className="sm-empty">
+          <div className="sm-empty" inert={preview || undefined}>
             <span>No state machines yet.</span>
             <button onClick={addMachine}>+ Add state machine</button>
           </div>
         ) : (
           <>
-            <div className="sm-layers">
+            <div className="sm-layers" inert={preview || undefined}>
               <div className="sm-layers-head">
                 <span>Layers</span>
                 <button aria-label="Add layer" onClick={addLayer}>+</button>
@@ -162,20 +164,27 @@ export function StateMachinePanel({ core, ui, edit, anims, machines, events = NO
                 onDelete={(id) => edit(() => core.apply([{ op: 'delete', id }]))}
               />
             </div>
-            {layer && (
-              <StateGraph
-                layer={layer}
-                nodes={nodes}
-                edges={edges}
-                anims={anims}
-                inputs={machine.inputs}
-                ui={ui}
-                edit={edit}
-                core={core}
-                live={live}
-                activeStates={activeStates}
-              />
-            )}
+            {layer && (() => {
+              const layerIndex = machine.layers.findIndex((l) => l.id === layer.id);
+              return (
+                <StateGraph
+                  layer={layer}
+                  nodes={nodes}
+                  edges={edges}
+                  anims={anims}
+                  inputs={machine.inputs}
+                  ui={ui}
+                  edit={edit}
+                  core={core}
+                  live={live}
+                  preview={preview}
+                  activeStates={activeStates}
+                  debugState={layerDebugStates?.[layerIndex]}
+                  lastFiredEvent={liveInputs?.log[0]?.name}
+                  onForceState={onForceState ? (sid) => onForceState(layerIndex, sid) : undefined}
+                />
+              );
+            })()}
           </>
         )}
       </div>

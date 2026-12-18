@@ -1,0 +1,12 @@
+{
+  "fixture": "scenarios/assets/sm-blend2d.vbie.json",
+  "artboard": "Board",
+  "stateMachine": "Pad",
+  "view": { "width": 100, "height": 100, "fit": "contain" },
+  "initialEvents": [],
+  "steps": [
+    { "actions": [{ "setNumber": "lx", "value": 0.5 }, { "setNumber": "ly", "value": 0.5 }], "advance": 0.0, "events": [] },
+    { "actions": [{ "setNumber": "lx", "value": 1.0 }, { "setNumber": "ly", "value": 1.0 }, { "key": "Space", "down": true }], "advance": 0.1, "events": [{ "name": "boost", "payload": "" }] },
+    { "advance": 0.1, "events": [] }
+  ]
+}

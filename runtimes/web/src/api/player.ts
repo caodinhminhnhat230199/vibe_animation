@@ -189,6 +189,11 @@ export class VbiePlayer {
     if (!this.destroyed && Object.hasOwn(POINTER_KIND, kind)) this.instance.pointer(POINTER_KIND[kind], x, y);
   }
 
+  /** Delivers a keyboard event (`keyCode`, `down`) to active `KeyboardListener`s. */
+  key(keyCode: string, down: boolean): void {
+    if (!this.destroyed) this.instance.key(keyCode, down);
+  }
+
   /** Subscribes to state machine events, delivered once per frame after the draw. Returns unsubscribe. */
   on(type: 'event', listener: (e: VbieEvent) => void): () => void {
     if (type !== 'event' || this.destroyed) return () => {};

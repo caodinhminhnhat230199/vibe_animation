@@ -3,10 +3,10 @@
 
 use std::sync::Arc;
 
-use vbie_schema::{ConditionOp, StateEventWhen};
+use vbie_schema::{ConditionOp, LayerBlendMode, StateEventWhen};
 
-use super::pose::{apply, restore, sample_state};
-use super::{Fired, InputValue};
+use super::pose::{apply, apply_additive, blend_poses, restore, sample_state};
+use super::{Fired, InputValue, LayerDebugState};
 use crate::animation::{AnimationPlayer, Interpolator};
 use crate::model::artboard::ArtboardDef;
 use crate::model::state_machine::{ConditionDef, LayerDef, StateDef, StateKind, TransitionDef};
@@ -36,6 +36,9 @@ impl StateRun {
             }) => vec![player(a)],
             // One player per entry, so `players[k]` plays `animations[k]`.
             Some(StateKind::Blend1D { animations, .. }) => {
+                animations.iter().map(|&(_, a)| player(a)).collect()
+            }
+            Some(StateKind::Blend2D { animations, .. }) => {
                 animations.iter().map(|&(_, a)| player(a)).collect()
             }
             _ => Vec::new(),
@@ -142,6 +145,38 @@ impl LayerRun {
     /// The current state's object id (ExitState included); `None` when inert.
     pub fn state_id(&self, layer: &LayerDef) -> Option<u32> {
         Some(layer.states.get(self.state?)?.id)
+    }
+
+    pub fn debug_state(&self, layer: &LayerDef, layer_index: usize) -> LayerDebugState {
+        let cur = self.state.and_then(|s| layer.states.get(s));
+        let (mix_from_state_id, mix_progress) = match &self.mix {
+            Some(m) if m.duration > 0.0 => {
+                let from_id = match &m.source {
+                    Source::State(si, _) => layer.states.get(*si).map(|s| s.id),
+                    Source::Pose => None,
+                };
+                (from_id, Some((m.t / m.duration).clamp(0.0, 1.0)))
+            }
+            _ => (None, None),
+        };
+        LayerDebugState {
+            layer_index,
+            active_state_id: cur.map(|s| s.id),
+            active_state_name: cur.map(|s| s.name.clone()).unwrap_or_default(),
+            mix_from_state_id,
+            mix_progress,
+        }
+    }
+
+    pub fn force_state(&mut self, layer: &LayerDef, board: &ArtboardDef, state_id: u32) -> bool {
+        let Some(idx) = layer.states.iter().position(|s| s.id == state_id) else {
+            return false;
+        };
+        self.state = Some(idx);
+        self.run = StateRun::new(layer.states.get(idx), board);
+        self.mix = None;
+        self.pending_triggers.fill(false);
+        true
     }
 
     /// The current state, unless the layer is inert or at Exit.
@@ -257,16 +292,40 @@ impl LayerRun {
             return;
         };
         self.run.advance(cur, board, dt, Some(&mut self.fired));
+        let additive = layer.blend == LayerBlendMode::Additive;
         let Some(m) = self.mix.as_mut().filter(|m| m.t + dt < m.duration) else {
             self.mix = None;
             let pose = sample_state(cur, &self.run, board, values);
-            return apply(&pose, 1.0, floats, colors);
+            if additive {
+                apply_additive(&pose, 1.0, board, floats, colors);
+            } else {
+                apply(&pose, 1.0, floats, colors);
+            }
+            return;
         };
         m.t += dt;
+        let p = m.t / m.duration;
+        let weight = m.interp.as_ref().map_or(p, |i| i.transform(p));
+        let pose = sample_state(cur, &self.run, board, values);
+        if additive {
+            let blended = match &mut m.source {
+                Source::State(s, run) => {
+                    if let Some(src) = layer.states.get(*s) {
+                        run.advance(src, board, dt, None);
+                        let src_pose = sample_state(src, run, board, values);
+                        blend_poses(&src_pose, &pose, weight, board)
+                    } else {
+                        blend_poses(&[], &pose, weight, board)
+                    }
+                }
+                Source::Pose => blend_poses(&[], &pose, weight, board),
+            };
+            apply_additive(&blended, 1.0, board, floats, colors);
+            return;
+        }
         let (snap_f, snap_c) = m
             .from
             .get_or_insert_with(|| (floats.to_vec(), colors.to_vec()));
-        let pose = sample_state(cur, &self.run, board, values);
         restore(&pose, snap_f, snap_c, floats, colors);
         if let Source::State(s, run) = &mut m.source
             && let Some(src) = layer.states.get(*s)
@@ -275,8 +334,6 @@ impl LayerRun {
             let source = sample_state(src, run, board, values);
             apply(&source, 1.0, floats, colors);
         }
-        let p = m.t / m.duration;
-        let weight = m.interp.as_ref().map_or(p, |i| i.transform(p));
         apply(&pose, weight, floats, colors);
     }
 }

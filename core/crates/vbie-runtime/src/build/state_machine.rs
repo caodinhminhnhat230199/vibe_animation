@@ -4,13 +4,16 @@
 use std::collections::HashMap;
 
 use vbie_format::{Object, Value};
-use vbie_schema::{BoolChange, ConditionOp, ListenerEvent, StateEventWhen, props, types};
+use vbie_schema::{
+    BoolChange, ConditionOp, KeyEventKind, LayerBlendMode, ListenerEvent, StateEventWhen, props,
+    types,
+};
 
 use super::anim::Interp;
 use crate::model::artboard::ArtboardDef;
 use crate::model::state_machine::{
-    ActionDef, ConditionDef, InputDef, LayerDef, ListenerDef, StateDef, StateKind, StateMachineDef,
-    TransitionDef,
+    ActionDef, ConditionDef, InputDef, KeyListenerDef, LayerDef, ListenerDef, StateDef, StateKind,
+    StateMachineDef, TransitionDef,
 };
 use crate::state_machine::{InputValue, MAX_LISTENERS};
 
@@ -20,17 +23,18 @@ use crate::state_machine::{InputValue, MAX_LISTENERS};
 /// ponytail: a flat cap; store subtrees as node ranges if real files hit it.
 const MAX_LISTENER_NODES: usize = 1 << 20;
 
-const STATE_KINDS: [u16; 5] = [
+const STATE_KINDS: [u16; 6] = [
     types::ENTRY_STATE,
     types::ANY_STATE,
     types::EXIT_STATE,
     types::ANIMATION_STATE,
     types::BLEND_STATE1D,
+    types::BLEND_STATE2D,
 ];
 
-/// Resolves an `inputId` to the index of an input of the given type of the
-/// machine being built.
-type Input<'i> = dyn Fn(&Object, u16) -> Option<usize> + 'i;
+/// Resolves an input reference stored in property `prop_key` to the index of an
+/// input of `kind` owned by the machine being built.
+type Input<'i> = dyn Fn(&Object, u16, u16) -> Option<usize> + 'i;
 
 struct Ctx<'a> {
     children: HashMap<u32, Vec<&'a Object>>,
@@ -131,7 +135,7 @@ impl<'a> Ctx<'a> {
             .iter()
             .flat_map(|s| match s.type_key {
                 types::ANIMATION_STATE => vec![*s],
-                _ => self.kids(s, &[types::BLEND_ANIMATION]),
+                _ => self.kids(s, &[types::BLEND_ANIMATION, types::BLEND_ANIMATION2D]),
             })
             .find_map(board)
             .unwrap_or(0)
@@ -152,8 +156,8 @@ impl<'a> Ctx<'a> {
             .enumerate()
             .map(|(i, o)| (o.id(), (i, o.type_key)))
             .collect();
-        let input = |o: &Object, kind: u16| {
-            let &(i, k) = ids.get(&o.reference(props::INPUT_ID)?)?;
+        let input = |o: &Object, prop_key: u16, kind: u16| {
+            let &(i, k) = ids.get(&o.reference(prop_key)?)?;
             (k == kind).then_some(i)
         };
         let inputs = input_objs
@@ -179,11 +183,17 @@ impl<'a> Ctx<'a> {
             .take(MAX_LISTENERS + 1)
             .map(|l| self.listener(l, b, boards, &input))
             .collect();
+        let key_listeners = self
+            .kids(sm, &[types::KEYBOARD_LISTENER])
+            .iter()
+            .map(|k| self.key_listener(k, &input))
+            .collect();
         StateMachineDef {
             name: sm.string(props::NAME).to_owned(),
             inputs,
             layers,
             listeners,
+            key_listeners,
         }
     }
 
@@ -196,6 +206,7 @@ impl<'a> Ctx<'a> {
                 let targets = [
                     types::ANIMATION_STATE,
                     types::BLEND_STATE1D,
+                    types::BLEND_STATE2D,
                     types::EXIT_STATE,
                 ];
                 targets.contains(&o.type_key)
@@ -203,10 +214,13 @@ impl<'a> Ctx<'a> {
             .map(|(i, o)| (o.id(), i))
             .collect();
         let first = |kind| objs.iter().position(|o| o.type_key == kind);
+        let blend = LayerBlendMode::from_u32(layer.uint(props::LAYER_BLEND))
+            .unwrap_or(LayerBlendMode::Replace);
         let states = objs
             .iter()
             .map(|s| StateDef {
                 id: s.id(),
+                name: s.string(props::NAME).to_owned(),
                 kind: match s.type_key {
                     types::ENTRY_STATE => StateKind::Entry,
                     types::ANY_STATE => StateKind::Any,
@@ -215,8 +229,13 @@ impl<'a> Ctx<'a> {
                         animation: self.animation(s, b),
                         speed: s.float(props::SPEED),
                     },
+                    types::BLEND_STATE2D => StateKind::Blend2D {
+                        x_input: input(s, props::X_INPUT_ID, types::NUMBER_INPUT),
+                        y_input: input(s, props::Y_INPUT_ID, types::NUMBER_INPUT),
+                        animations: self.blend2d(s, b),
+                    },
                     _ => StateKind::Blend1D {
-                        input: input(s, types::NUMBER_INPUT),
+                        input: input(s, props::INPUT_ID, types::NUMBER_INPUT),
                         animations: self.blend(s, b),
                     },
                 },
@@ -238,8 +257,21 @@ impl<'a> Ctx<'a> {
         LayerDef {
             entry: first(types::ENTRY_STATE),
             any: first(types::ANY_STATE),
+            blend,
             states,
         }
+    }
+
+    fn blend2d(&self, s: &Object, b: usize) -> Vec<([f32; 2], usize)> {
+        self.kids(s, &[types::BLEND_ANIMATION2D])
+            .iter()
+            .filter_map(|a| {
+                Some((
+                    [finite(a.float(props::POS_X)), finite(a.float(props::POS_Y))],
+                    self.animation(a, b)?,
+                ))
+            })
+            .collect()
     }
 
     /// Resolved blend animations sorted by value, ties in file order.
@@ -308,50 +340,63 @@ impl<'a> Ctx<'a> {
             }
             self.node_budget -= nodes.len();
         }
-        let kinds = [
-            types::LISTENER_BOOL_CHANGE,
-            types::LISTENER_NUMBER_CHANGE,
-            types::LISTENER_TRIGGER_CHANGE,
-            types::LISTENER_FIRE_EVENT,
-        ];
-        let actions = self
-            .kids(l, &kinds)
-            .iter()
-            .filter_map(|a| {
-                Some(match a.type_key {
-                    types::LISTENER_BOOL_CHANGE => ActionDef::Bool {
-                        input: input(a, types::BOOL_INPUT)?,
-                        change: BoolChange::from_u32(a.uint(props::BOOL_CHANGE))?,
-                    },
-                    types::LISTENER_NUMBER_CHANGE => ActionDef::Number {
-                        input: input(a, types::NUMBER_INPUT)?,
-                        value: Some(a.float(props::VALUE)).filter(|v| v.is_finite())?,
-                    },
-                    types::LISTENER_TRIGGER_CHANGE => ActionDef::Trigger {
-                        input: input(a, types::TRIGGER_INPUT)?,
-                    },
-                    _ => ActionDef::Fire {
-                        event: *self.events.get(&a.reference(props::EVENT_ID)?)?,
-                    },
-                })
-            })
-            .collect();
+        let actions = self.listener_actions(l, input);
         ListenerDef {
             nodes,
             event: event.unwrap_or(ListenerEvent::Down),
             actions,
         }
     }
+
+    fn key_listener(&self, k: &Object, input: &Input) -> KeyListenerDef {
+        let down = KeyEventKind::from_u32(k.uint(props::KEY_EVENT)).unwrap_or(KeyEventKind::Down)
+            == KeyEventKind::Down;
+        KeyListenerDef {
+            key_code: k.string(props::KEY_CODE).to_owned(),
+            down,
+            actions: self.listener_actions(k, input),
+        }
+    }
+
+    fn listener_actions(&self, obj: &Object, input: &Input) -> Vec<ActionDef> {
+        let kinds = [
+            types::LISTENER_BOOL_CHANGE,
+            types::LISTENER_NUMBER_CHANGE,
+            types::LISTENER_TRIGGER_CHANGE,
+            types::LISTENER_FIRE_EVENT,
+        ];
+        self.kids(obj, &kinds)
+            .iter()
+            .filter_map(|a| {
+                Some(match a.type_key {
+                    types::LISTENER_BOOL_CHANGE => ActionDef::Bool {
+                        input: input(a, props::INPUT_ID, types::BOOL_INPUT)?,
+                        change: BoolChange::from_u32(a.uint(props::BOOL_CHANGE))?,
+                    },
+                    types::LISTENER_NUMBER_CHANGE => ActionDef::Number {
+                        input: input(a, props::INPUT_ID, types::NUMBER_INPUT)?,
+                        value: Some(a.float(props::VALUE)).filter(|v| v.is_finite())?,
+                    },
+                    types::LISTENER_TRIGGER_CHANGE => ActionDef::Trigger {
+                        input: input(a, props::INPUT_ID, types::TRIGGER_INPUT)?,
+                    },
+                    _ => ActionDef::Fire {
+                        event: *self.events.get(&a.reference(props::EVENT_ID)?)?,
+                    },
+                })
+            })
+            .collect()
+    }
 }
 
 fn condition(c: &Object, input: &Input) -> ConditionDef {
     let op = ConditionOp::from_u32(c.uint(props::OP));
     match c.type_key {
-        types::BOOL_CONDITION => input(c, types::BOOL_INPUT)
+        types::BOOL_CONDITION => input(c, props::INPUT_ID, types::BOOL_INPUT)
             .zip(op)
             .map(|(input, op)| ConditionDef::Bool { input, op }),
         types::NUMBER_CONDITION => {
-            input(c, types::NUMBER_INPUT)
+            input(c, props::INPUT_ID, types::NUMBER_INPUT)
                 .zip(op)
                 .map(|(input, op)| ConditionDef::Number {
                     input,
@@ -359,7 +404,8 @@ fn condition(c: &Object, input: &Input) -> ConditionDef {
                     value: c.float(props::VALUE),
                 })
         }
-        _ => input(c, types::TRIGGER_INPUT).map(|input| ConditionDef::Trigger { input }),
+        _ => input(c, props::INPUT_ID, types::TRIGGER_INPUT)
+            .map(|input| ConditionDef::Trigger { input }),
     }
     .unwrap_or(ConditionDef::Never)
 }

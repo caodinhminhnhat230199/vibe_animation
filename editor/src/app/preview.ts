@@ -157,6 +157,22 @@ export function usePreviewController(
     }
   }, [preview, core, revision]);
 
+  const layerDebugStates = useMemo(() => {
+    void revision;
+    if (!preview || !core.playing) return undefined;
+    try {
+      return core.playLayerDebugStates();
+    } catch {
+      return undefined;
+    }
+  }, [preview, core, revision]);
+
+  const onForceState = useCallback((layerIndex: number, stateId: number) => {
+    runPlay(() => {
+      core.playForceState(layerIndex, stateId);
+    });
+  }, [core, runPlay]);
+
   const onPreviewPointer = useCallback((kind: PointerKind, p: Pt2) => {
     runPlay(() => {
       core.playPointer(kind, p[0], p[1]);
@@ -164,5 +180,5 @@ export function usePreviewController(
     });
   }, [core, ui, runPlay]);
 
-  return { preview, exitPreview, togglePreview, liveInputs, activeStates, onPreviewPointer };
+  return { preview, exitPreview, togglePreview, liveInputs, activeStates, layerDebugStates, onForceState, onPreviewPointer };
 }

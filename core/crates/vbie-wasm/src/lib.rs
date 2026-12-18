@@ -106,6 +106,11 @@ impl WasmInstance {
         PointerKind::from_u32(kind).is_some_and(|k| self.inner.pointer(k, x, y))
     }
 
+    /// Delivers a keyboard event (`key_code`, `down`) to active `KeyboardListener`s.
+    pub fn key(&mut self, key_code: &str, down: bool) -> bool {
+        self.inner.key(key_code, down)
+    }
+
     pub fn reset(&mut self) {
         self.inner.reset();
     }

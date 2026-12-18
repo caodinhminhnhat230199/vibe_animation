@@ -4,13 +4,14 @@ import type { AnimationInfo, EventInfo, StateMachineInfo, TreeNode } from '../co
 import { useStore, type Store } from '../store/store';
 import type { BottomTab, UiState } from '../store/ui';
 import type { LiveInputs } from './InputsPanel';
+import type { LayerDebugState } from './StateGraph';
 import { StateMachinePanel } from './StateMachinePanel';
 import { Timeline } from './Timeline';
 
 const TABS: [BottomTab, string][] = [['timeline', 'Timeline'], ['stateMachine', 'State Machine']];
 const NO_EVENTS: EventInfo[] = [];
 
-export function BottomPanel({ core, ui, edit, anims, machines, nodes, events = NO_EVENTS, tree = null, preview = false, liveInputs, activeStates, draftLocked }: {
+export function BottomPanel({ core, ui, edit, anims, machines, nodes, events = NO_EVENTS, tree = null, preview = false, liveInputs, activeStates, layerDebugStates, onForceState, draftLocked }: {
   core: Pick<EditorCore, 'apply' | 'begin' | 'commit' | 'rollback'>;
   ui: Store<UiState>;
   edit: Edit;
@@ -23,6 +24,8 @@ export function BottomPanel({ core, ui, edit, anims, machines, nodes, events = N
   draftLocked?: boolean;
   liveInputs?: LiveInputs;
   activeStates?: ReadonlySet<number>;
+  layerDebugStates?: LayerDebugState[];
+  onForceState?: (layerIndex: number, stateId: number) => void;
 }) {
   const tab = useStore(ui, (s) => s.tab);
   return (
@@ -56,6 +59,8 @@ export function BottomPanel({ core, ui, edit, anims, machines, nodes, events = N
             preview={preview}
             liveInputs={liveInputs}
             activeStates={activeStates}
+            layerDebugStates={layerDebugStates}
+            onForceState={onForceState}
           />
         )}
     </div>

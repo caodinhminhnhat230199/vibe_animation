@@ -352,7 +352,7 @@ fn interaction_objects_validate() {
         err(&format!("{base},{}", to(4))),
         FormatError::WrongParentType {
             id: 14,
-            expected: "AnimationState or BlendState1D or ExitState or Shape or Group or Image or Text"
+            expected: "AnimationState or BlendState1D or BlendState2D or ExitState or Shape or Group or Image or Text"
         }
     );
 }

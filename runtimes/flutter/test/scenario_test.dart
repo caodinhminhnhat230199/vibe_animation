@@ -35,6 +35,7 @@ bool act(NativeInstance inst, Map<String, Object?> a) {
     {'setBool': final String name} => inst.setBool(name, a['value']! as bool),
     {'setNumber': final String name} => inst.setNumber(name, (a['value']! as num).toDouble()),
     {'fireTrigger': final String name} => inst.fireTrigger(name),
+    {'key': final String code} => inst.key(code, a['down'] as bool? ?? true),
     _ => throw FormatException('unknown action $a'),
   };
 }

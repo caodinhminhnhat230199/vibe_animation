@@ -41,6 +41,7 @@ function act(inst: InstanceType<Wasm['WasmInstance']>, a: Json): boolean {
   }
   if (typeof a.setNumber === 'string') return inst.set_number(a.setNumber, num(a.value, `setNumber ${a.setNumber}`));
   if (typeof a.fireTrigger === 'string') return inst.fire_trigger(a.fireTrigger);
+  if (typeof a.key === 'string') return inst.key(a.key, typeof a.down === 'boolean' ? a.down : true);
   throw new Error(`unknown action ${JSON.stringify(a)}`);
 }
 
