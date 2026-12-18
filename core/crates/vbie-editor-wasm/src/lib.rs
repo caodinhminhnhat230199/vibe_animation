@@ -182,6 +182,14 @@ impl WasmEditor {
         self.0.revision()
     }
 
+    pub fn dirty_mask(&self) -> u32 {
+        self.0.dirty_mask()
+    }
+
+    pub fn clear_dirty_mask(&mut self) {
+        self.0.clear_dirty_mask();
+    }
+
     pub fn query(&mut self, query: &str) -> Result<String, JsError> {
         self.query_json(query).map_err(js)
     }
@@ -498,5 +506,19 @@ mod tests {
         let err = e.play_start_json(2).unwrap_err();
         let j: serde_json::Value = serde_json::from_str(&error_json(&err)).unwrap();
         assert_eq!(j["code"], "notStateMachine");
+    }
+
+    #[test]
+    fn dirty_mask_tracks_incremental_edits() {
+        let mut e = WasmEditor::new();
+        assert_ne!(e.dirty_mask(), 0);
+        e.clear_dirty_mask();
+        assert_eq!(e.dirty_mask(), 0);
+        e.apply_json(r#"[{"op":"set","id":1,"key":"name","value":"Main"}]"#)
+            .unwrap();
+        assert_eq!(
+            e.dirty_mask(),
+            vbie_editor_core::DIRTY_TREE | vbie_editor_core::DIRTY_PROPS
+        );
     }
 }

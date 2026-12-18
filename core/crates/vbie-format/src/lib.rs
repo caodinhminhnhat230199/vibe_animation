@@ -10,7 +10,7 @@ mod model;
 mod varuint;
 
 pub use binary::{read_binary, write_binary};
-pub use check::validate;
+pub use check::{validate, validate_ref};
 pub use color::parse_color;
 pub use error::FormatError;
 pub use json::{read_json, value_from_json, value_to_json, write_json};

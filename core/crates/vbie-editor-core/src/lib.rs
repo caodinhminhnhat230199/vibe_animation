@@ -55,6 +55,7 @@ pub use doc::EditDocument;
 pub use editor::Editor;
 pub use error::EditError;
 pub use keyframe::Interpolation;
+pub use preview::{DIRTY_ASSETS, DIRTY_DRAW, DIRTY_PROPS, DIRTY_TREE};
 pub use query::{Query, parse_query};
 pub use raster_artwork::{RasterImport, RasterLayer, RasterRegion};
 pub use schema::command_schema;

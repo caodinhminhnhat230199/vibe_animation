@@ -5,15 +5,27 @@ use crate::edit::{Undo, apply, revert_step};
 use crate::history::{History, Transaction};
 use crate::io::read_block;
 use crate::keyed::{self, KeyAt};
-use crate::preview::{Pose, Preview};
+use crate::preview::{
+    DIRTY_ASSETS, DIRTY_DRAW, DIRTY_PROPS, DIRTY_TREE, Pose, Preview, is_slot_patchable_prop,
+};
 use crate::query::{Query, first_artboard, run};
 use crate::resolve::resolve;
 use crate::svg::{ImportReport, svg_commands};
 use crate::{Command, EditDocument, EditError, compound, transform};
 use vbie_draw::Encoder;
-use vbie_format::{Document, MAX_BYTES, Object, Property, Value, Version, from_bytes, validate};
+use vbie_format::{
+    Document, MAX_BYTES, Object, Property, Value, Version, from_bytes, validate_ref,
+};
 use vbie_runtime::Instance;
 use vbie_schema::{props, types};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum EditImpact {
+    Metadata,
+    SlotPatch(Vec<(u32, u16)>),
+    Structure,
+    Assets,
+}
 
 #[derive(Debug)]
 pub struct Editor {
@@ -21,6 +33,7 @@ pub struct Editor {
     history: History,
     tx: Option<Transaction>,
     revision: u32,
+    dirty_mask: u32,
     pub(crate) preview: Preview,
     pub(crate) out: Encoder,
     pub(crate) play: Option<crate::play::Play>,
@@ -69,6 +82,7 @@ impl Editor {
             history: History::default(),
             tx: None,
             revision: 0,
+            dirty_mask: DIRTY_TREE | DIRTY_PROPS | DIRTY_DRAW | DIRTY_ASSETS,
             preview: Preview::new(),
             out: Encoder::new(),
             play: None,
@@ -84,6 +98,15 @@ impl Editor {
     /// +1 (wrapping) on every document change.
     pub fn revision(&self) -> u32 {
         self.revision
+    }
+
+    /// Bitmask of subsystems dirtied since the last [`Editor::clear_dirty_mask`].
+    pub fn dirty_mask(&self) -> u32 {
+        self.dirty_mask
+    }
+
+    pub fn clear_dirty_mask(&mut self) {
+        self.dirty_mask = 0;
     }
 
     /// Applies a batch atomically: a failing command reverts the whole batch. Outside a
@@ -137,6 +160,7 @@ impl Editor {
         if records.is_empty() {
             return Ok(created);
         }
+        let impact = classify_impact(&self.doc, &records);
         match &mut self.tx {
             Some(tx) => records.into_iter().for_each(|u| tx.push(u)),
             None => {
@@ -149,7 +173,7 @@ impl Editor {
                 self.history.push(tx.into_records());
             }
         }
-        self.bump();
+        self.bump_impact(impact);
         Ok(created)
     }
 
@@ -176,7 +200,7 @@ impl Editor {
                 return Err(keyed::nested());
             }
             if !records.is_empty() {
-                self.preview.mark_dirty(); // earlier commands may have added the animation
+                self.preview.mark_structure(); // earlier commands may have added the animation
             }
             let at = keyed::key_at(&self.doc, &mut self.preview, *animation_id, *time)?;
             for c in commands {
@@ -200,7 +224,7 @@ impl Editor {
                 | Command::BooleanOp { .. }
         ) {
             if !records.is_empty() {
-                self.preview.mark_dirty(); // earlier commands of this batch moved things
+                self.preview.mark_structure(); // earlier commands of this batch moved things
             }
             let pose = match key {
                 Some(at) => self.preview.pose(&self.doc, Some(at.animation), at.time)?,
@@ -314,20 +338,22 @@ impl Editor {
 
     pub fn undo(&mut self) -> Result<bool, EditError> {
         self.closed()?;
-        let done = self.history.undo(&mut self.doc);
-        if done {
-            self.bump();
-        }
-        Ok(done)
+        let Some(reverted) = self.history.undo_records(&mut self.doc) else {
+            return Ok(false);
+        };
+        let impact = classify_impact(&self.doc, reverted);
+        self.bump_impact(impact);
+        Ok(true)
     }
 
     pub fn redo(&mut self) -> Result<bool, EditError> {
         self.closed()?;
-        let done = self.history.redo(&mut self.doc);
-        if done {
-            self.bump();
-        }
-        Ok(done)
+        let Some(reapplied) = self.history.redo_records(&mut self.doc) else {
+            return Ok(false);
+        };
+        let impact = classify_impact(&self.doc, reapplied);
+        self.bump_impact(impact);
+        Ok(true)
     }
 
     pub fn can_undo(&self) -> bool {
@@ -426,6 +452,7 @@ impl Editor {
     /// (e.g. for a fresh replayer); the preview is rebuilt.
     pub fn invalidate_draw(&mut self) {
         self.preview.mark_dirty();
+        self.dirty_mask |= DIRTY_DRAW;
     }
 
     fn closed(&self) -> Result<(), EditError> {
@@ -435,11 +462,8 @@ impl Editor {
         }
     }
 
-    // ponytail: validates a clone (O(n) per commit) so `validate` can never desync history
     fn check(&self) -> Result<(), EditError> {
-        validate(&mut self.doc.document().clone())
-            .map(drop)
-            .map_err(EditError::Invalid)
+        validate_ref(self.doc.document()).map_err(EditError::Invalid)
     }
 
     /// Reverts a failed batch, which never became a document change; the preview may have
@@ -458,9 +482,81 @@ impl Editor {
         }
     }
 
-    fn bump(&mut self) {
+    fn bump_impact(&mut self, impact: EditImpact) {
         self.revision = self.revision.wrapping_add(1);
         self.play = None;
-        self.preview.mark_dirty();
+        match impact {
+            EditImpact::Metadata => {
+                self.dirty_mask |= DIRTY_TREE | DIRTY_PROPS;
+            }
+            EditImpact::SlotPatch(keys) => {
+                if keys.iter().any(|&(_, k)| k == props::OPACITY) {
+                    self.dirty_mask |= DIRTY_TREE;
+                }
+                self.preview.mark_slot_patch(keys);
+                self.dirty_mask |= DIRTY_PROPS | DIRTY_DRAW;
+            }
+            EditImpact::Structure => {
+                self.preview.mark_structure();
+                self.dirty_mask |= DIRTY_TREE | DIRTY_PROPS | DIRTY_DRAW;
+            }
+            EditImpact::Assets => {
+                self.preview.mark_dirty();
+                self.dirty_mask |= DIRTY_TREE | DIRTY_PROPS | DIRTY_DRAW | DIRTY_ASSETS;
+            }
+        }
+    }
+
+    fn bump(&mut self) {
+        self.bump_impact(EditImpact::Assets);
+    }
+}
+
+fn classify_impact(doc: &EditDocument, records: &[Undo]) -> EditImpact {
+    let is_asset_type = |t: u16| t == types::IMAGE_ASSET || t == types::FONT_ASSET;
+    let mut keys = Vec::new();
+    let mut metadata_only = true;
+    let mut patch_only = true;
+    for u in records {
+        match u {
+            Undo::Insert { object, .. } if is_asset_type(object.type_key) => {
+                return EditImpact::Assets;
+            }
+            Undo::InsertMany { objects }
+                if objects.iter().any(|(_, o)| is_asset_type(o.type_key)) =>
+            {
+                return EditImpact::Assets;
+            }
+            Undo::Insert { .. }
+            | Undo::Remove { .. }
+            | Undo::InsertMany { .. }
+            | Undo::RemoveMany { .. } => {
+                metadata_only = false;
+                patch_only = false;
+            }
+            Undo::Prop { id, key, .. } => {
+                let Some(obj) = doc.get(*id) else {
+                    return EditImpact::Assets;
+                };
+                if is_asset_type(obj.type_key) {
+                    return EditImpact::Assets;
+                }
+                if *key != props::NAME {
+                    metadata_only = false;
+                }
+                if is_slot_patchable_prop(obj.type_key, *key) {
+                    keys.push((*id, *key));
+                } else if *key != props::NAME {
+                    patch_only = false;
+                }
+            }
+        }
+    }
+    if metadata_only {
+        EditImpact::Metadata
+    } else if patch_only {
+        EditImpact::SlotPatch(keys)
+    } else {
+        EditImpact::Structure
     }
 }

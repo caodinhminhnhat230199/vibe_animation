@@ -47,21 +47,17 @@ impl History {
         self.keep(step);
     }
 
-    pub(crate) fn undo(&mut self, doc: &mut EditDocument) -> bool {
-        let Some(step) = self.undo.pop_back() else {
-            return false;
-        };
+    pub(crate) fn undo_records(&mut self, doc: &mut EditDocument) -> Option<&[Undo]> {
+        let step = self.undo.pop_back()?;
         self.redo.push(revert_step(doc, step));
-        true
+        self.redo.last().map(Vec::as_slice)
     }
 
-    pub(crate) fn redo(&mut self, doc: &mut EditDocument) -> bool {
-        let Some(step) = self.redo.pop() else {
-            return false;
-        };
+    pub(crate) fn redo_records(&mut self, doc: &mut EditDocument) -> Option<&[Undo]> {
+        let step = self.redo.pop()?;
         let step = revert_step(doc, step);
         self.keep(step);
-        true
+        self.undo.back().map(Vec::as_slice)
     }
 
     pub(crate) fn can_undo(&self) -> bool {

@@ -22,6 +22,19 @@ fn is_required(key: u16) -> bool {
 /// Validates a document built in memory (editors never pass through a reader):
 /// object count, float finiteness, then the structural checks of the readers.
 pub fn validate(doc: &mut Document) -> Result<LoadReport, FormatError> {
+    validate_header(doc)?;
+    let mut report = LoadReport::default();
+    check(doc, &mut report, &[])?;
+    Ok(report)
+}
+
+/// Validates a document without cloning or mutating it (editors never pass skipped objects).
+pub fn validate_ref(doc: &Document) -> Result<(), FormatError> {
+    validate_header(doc)?;
+    check_structure(doc)
+}
+
+fn validate_header(doc: &Document) -> Result<(), FormatError> {
     if doc.objects.len() > MAX_OBJECTS {
         return Err(FormatError::TooManyObjects(doc.objects.len()));
     }
@@ -35,9 +48,7 @@ pub fn validate(doc: &mut Document) -> Result<LoadReport, FormatError> {
             }
         }
     }
-    let mut report = LoadReport::default();
-    check(doc, &mut report, &[])?;
-    Ok(report)
+    Ok(())
 }
 
 /// Order: duplicate ids, drop orphans, missing parents/references, cycles, required
@@ -54,7 +65,20 @@ pub(crate) fn check(
         }
     }
     drop_orphans(doc, report, skipped_ids);
+    check_structure_inner(doc, !skipped_ids.is_empty())
+}
 
+fn check_structure(doc: &Document) -> Result<(), FormatError> {
+    let mut seen = HashSet::with_capacity(doc.objects.len());
+    for o in &doc.objects {
+        if !seen.insert(o.id()) {
+            return Err(FormatError::DuplicateId(o.id()));
+        }
+    }
+    check_structure_inner(doc, false)
+}
+
+fn check_structure_inner(doc: &Document, _orphans_dropped: bool) -> Result<(), FormatError> {
     let index: HashMap<u32, usize> = doc
         .objects
         .iter()

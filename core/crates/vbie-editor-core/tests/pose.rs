@@ -116,7 +116,13 @@ fn draws_are_deltas_after_the_first() {
     let rename = r#"[{"op":"set","id":2,"key":"name","value":"N"}]"#;
     e.apply(&parse_commands(rename).unwrap()).unwrap();
     let c = draw(&mut e, 0.25);
-    assert!(has(&c, image) && has(&c, define));
+    assert!(!has(&c, image) && !has(&c, define));
+
+    // Structural edits rebuild geometry without resending unchanged images.
+    let add = r#"[{"op":"addShape","parentId":1,"kind":"rect","rect":[10,10,20,20]}]"#;
+    e.apply(&parse_commands(add).unwrap()).unwrap();
+    let c = draw(&mut e, 0.25);
+    assert!(!has(&c, image) && has(&c, define));
 }
 
 #[test]

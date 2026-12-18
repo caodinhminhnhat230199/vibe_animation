@@ -95,6 +95,17 @@ fn draw_follows_edits_and_undo() {
     assert_eq!(tx, Some(120.0));
     e.undo().unwrap();
     e.draw(None, 0.0).unwrap();
+    let tx_undone = decode(e.draw_list())
+        .unwrap()
+        .into_iter()
+        .filter_map(|c| match c {
+            Command::Transform(m) => Some(m.0[4]),
+            _ => None,
+        })
+        .nth(1);
+    assert_eq!(tx_undone, Some(100.0));
+    e.invalidate_draw();
+    e.draw(None, 0.0).unwrap();
     assert_eq!(e.draw_list(), golden("bounce"));
 }
 

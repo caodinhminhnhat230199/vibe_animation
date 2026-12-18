@@ -234,6 +234,57 @@ impl Instance {
         self.images_sent = false;
     }
 
+    /// Whether this instance has already emitted `DEFINE_IMAGE` for its artboard assets.
+    pub fn images_sent(&self) -> bool {
+        self.images_sent
+    }
+
+    /// Marks image definitions as already sent (used by editor incremental rebuilds when assets did not change).
+    pub fn set_images_sent(&mut self, sent: bool) {
+        self.images_sent = sent;
+    }
+
+    /// Global image asset ids referenced by the active artboard, sorted & deduplicated.
+    pub fn artboard_images(&self) -> &[u32] {
+        &self.file.artboards[self.artboard].images
+    }
+
+    /// Whether the active artboard uses constraints or skins.
+    pub fn has_constraints_or_skins(&self) -> bool {
+        let b = &self.file.artboards[self.artboard];
+        b.has_constraints || b.has_skins
+    }
+
+    /// Updates a live float slot (`Target::Float`) in place when present; returns `false`
+    /// if the object/property is not bound to a runtime float slot.
+    pub fn patch_float_slot(&mut self, id: u32, key: u16, value: f32) -> bool {
+        if !value.is_finite() {
+            return false;
+        }
+        let slots = &self.file.artboards[self.artboard].slots;
+        let Some(Target::Float(i)) = slots.target(id, u32::from(key)) else {
+            return false;
+        };
+        if let Some(slot) = self.floats.get_mut(i) {
+            *slot = value;
+            return true;
+        }
+        false
+    }
+
+    /// Updates a live color slot (`Target::Color`) in place when present.
+    pub fn patch_color_slot(&mut self, id: u32, key: u16, value: u32) -> bool {
+        let slots = &self.file.artboards[self.artboard].slots;
+        let Some(Target::Color(i)) = slots.target(id, u32::from(key)) else {
+            return false;
+        };
+        if let Some(slot) = self.colors.get_mut(i) {
+            *slot = value;
+            return true;
+        }
+        false
+    }
+
     /// Poses the artboard at `time` (clamped to the animation, NaN = 0) of
     /// `animation`, or at the base values for `None`. `false`, with nothing
     /// changed, when the index is out of range or on a state-machine instance

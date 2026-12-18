@@ -1,12 +1,14 @@
 //! Parsed, immutable animation file shared between instances.
 
 use vbie_draw::ImageMime;
+use vbie_format::{Object, Value};
+use vbie_schema::{props, types};
 
 use crate::RuntimeError;
 use crate::build;
 use crate::model::artboard::ArtboardDef;
 use crate::model::state_machine::EventDef;
-use crate::text::FontData;
+use crate::text::{FontData, MAX_FONTS};
 
 pub struct File {
     pub(crate) artboards: Vec<ArtboardDef>,
@@ -19,6 +21,43 @@ pub struct File {
     rejected_images: usize,
     rejected_fonts: usize,
     rejected_events: usize,
+    image_sig: u64,
+    font_sig: u64,
+}
+
+fn fnv_bytes(h: &mut u64, bytes: &[u8]) {
+    *h ^= bytes.len() as u64;
+    *h = h.wrapping_mul(0x1000_0000_01b3);
+    for &b in bytes {
+        *h ^= u64::from(b);
+        *h = h.wrapping_mul(0x1000_0000_01b3);
+    }
+}
+
+fn image_assets_sig(objs: &[Object]) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for o in objs.iter().filter(|o| o.type_key == types::IMAGE_ASSET) {
+        h ^= u64::from(o.id());
+        h = h.wrapping_mul(0x1000_0000_01b3);
+        h ^= u64::from(o.uint(props::MIME));
+        h = h.wrapping_mul(0x1000_0000_01b3);
+        if let Some(Value::Bytes(b)) = o.get(props::BYTES) {
+            fnv_bytes(&mut h, b);
+        }
+    }
+    h
+}
+
+fn font_assets_sig(objs: &[Object]) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for o in objs.iter().filter(|o| o.type_key == types::FONT_ASSET) {
+        h ^= u64::from(o.id());
+        h = h.wrapping_mul(0x1000_0000_01b3);
+        if let Some(Value::Bytes(b)) = o.get(props::BYTES) {
+            fnv_bytes(&mut h, b);
+        }
+    }
+    h
 }
 
 impl File {
@@ -35,6 +74,8 @@ impl File {
     /// Builds from a valid in-memory document; objects that miss their parent or
     /// reference are skipped, as in `from_bytes`.
     pub fn from_document(doc: &vbie_format::Document) -> File {
+        let image_sig = image_assets_sig(&doc.objects);
+        let font_sig = font_assets_sig(&doc.objects);
         let (assets, rejected_images) = build::assets(&doc.objects);
         let (fonts, font_index, rejected_fonts) = build::fonts(&doc.objects);
         let (events, event_index, rejected_events) = build::events(&doc.objects);
@@ -46,6 +87,45 @@ impl File {
             rejected_images,
             rejected_fonts,
             rejected_events,
+            image_sig,
+            font_sig,
+        }
+    }
+
+    /// Rebuilds from `doc`, reusing decoded image assets and parsed fonts from `prev`
+    /// when their raw asset bytes are unchanged.
+    pub fn from_document_reusing_assets(doc: &vbie_format::Document, prev: &File) -> File {
+        let image_sig = image_assets_sig(&doc.objects);
+        let font_sig = font_assets_sig(&doc.objects);
+        let (assets, rejected_images) = if image_sig == prev.image_sig {
+            (prev.assets.clone(), prev.rejected_images)
+        } else {
+            build::assets(&doc.objects)
+        };
+        let (fonts, font_index, rejected_fonts) = if font_sig == prev.font_sig {
+            let idx = doc
+                .objects
+                .iter()
+                .filter(|o| o.type_key == types::FONT_ASSET)
+                .take(MAX_FONTS)
+                .enumerate()
+                .map(|(pos, o)| (o.id(), pos))
+                .collect();
+            (prev.fonts.clone(), idx, prev.rejected_fonts)
+        } else {
+            build::fonts(&doc.objects)
+        };
+        let (events, event_index, rejected_events) = build::events(&doc.objects);
+        File {
+            artboards: build::artboards(&doc.objects, &event_index, &font_index),
+            assets,
+            fonts,
+            events,
+            rejected_images,
+            rejected_fonts,
+            rejected_events,
+            image_sig,
+            font_sig,
         }
     }
 

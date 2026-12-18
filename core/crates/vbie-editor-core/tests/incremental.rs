@@ -1,0 +1,160 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use vbie_draw::{Command, decode};
+use vbie_editor_core::{
+    DIRTY_ASSETS, DIRTY_DRAW, DIRTY_PROPS, DIRTY_TREE, Editor, Query, parse_commands,
+};
+
+#[test]
+fn metadata_and_slot_patch_avoid_full_rebuilds_and_resends() {
+    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../fixtures/kitchen-sink.vbie.json");
+    let bytes = std::fs::read(path).unwrap();
+    let mut e = Editor::open(&bytes).unwrap();
+    e.draw(None, 0.0).unwrap();
+    let first = decode(e.draw_list()).unwrap();
+    assert!(
+        first
+            .iter()
+            .any(|c| matches!(c, Command::DefineImage { .. }))
+    );
+    assert!(
+        first
+            .iter()
+            .any(|c| matches!(c, Command::DefinePath { .. }))
+    );
+    e.clear_dirty_mask();
+
+    // Pure metadata edit dirties tree + props only; zero draw/asset dirtying and zero resends.
+    e.apply(&parse_commands(r#"[{"op":"set","id":2,"key":"name","value":"Renamed"}]"#).unwrap())
+        .unwrap();
+    assert_eq!(e.dirty_mask(), DIRTY_TREE | DIRTY_PROPS);
+    e.draw(None, 0.0).unwrap();
+    let meta_cmds = decode(e.draw_list()).unwrap();
+    assert!(
+        !meta_cmds
+            .iter()
+            .any(|c| matches!(c, Command::DefineImage { .. }))
+    );
+    assert!(
+        !meta_cmds
+            .iter()
+            .any(|c| matches!(c, Command::DefinePath { .. }))
+    );
+    e.clear_dirty_mask();
+
+    // In-place transform patch updates transform matrix without rebuilding File or resending assets/paths.
+    e.apply(&parse_commands(r#"[{"op":"set","id":2,"key":"x","value":155.0}]"#).unwrap())
+        .unwrap();
+    assert_eq!(e.dirty_mask(), DIRTY_PROPS | DIRTY_DRAW);
+    e.draw(None, 0.0).unwrap();
+    let patch_cmds = decode(e.draw_list()).unwrap();
+    assert!(
+        !patch_cmds
+            .iter()
+            .any(|c| matches!(c, Command::DefineImage { .. }))
+    );
+    assert!(
+        !patch_cmds
+            .iter()
+            .any(|c| matches!(c, Command::DefinePath { .. }))
+    );
+
+    // Render frame & bounds query after in-place slot patch MUST see the updated coordinate (no stale File).
+    let bounds = e
+        .query(&Query::Bounds {
+            ids: vec![2],
+            animation: None,
+            time: 0.0,
+        })
+        .unwrap();
+    assert!((bounds["aabb"][0].as_f64().unwrap() - (-41.0)).abs() < 1.0);
+    let png_before_color = e.render_frame(None, 0.0, 64, 64).unwrap();
+    assert!(png_before_color.starts_with(b"\x89PNG"));
+
+    // Color slot patch works in-place too (`id: 15` is a SolidColor under Shape 12, opacity 0.9).
+    e.apply(
+        &parse_commands(r##"[{"op":"set","id":15,"key":"color","value":"#FF112233"}]"##).unwrap(),
+    )
+    .unwrap();
+    e.draw(None, 0.0).unwrap();
+    let color_cmds = decode(e.draw_list()).unwrap();
+    assert!(color_cmds.iter().any(|c| matches!(
+        c,
+        Command::FillSolid { argb, .. } if (*argb & 0x00FF_FFFF) == 0x0011_2233
+    )));
+    let png_after_color = e.render_frame(None, 0.0, 64, 64).unwrap();
+    assert_ne!(png_before_color, png_after_color);
+    assert!(
+        !color_cmds
+            .iter()
+            .any(|c| matches!(c, Command::DefineImage { .. }))
+    );
+
+    // invalidate_draw sets DIRTY_DRAW and forces full resend on next draw.
+    e.clear_dirty_mask();
+    e.invalidate_draw();
+    assert_ne!(e.dirty_mask() & DIRTY_DRAW, 0);
+    e.draw(None, 0.0).unwrap();
+    let full_cmds = decode(e.draw_list()).unwrap();
+    assert!(
+        full_cmds
+            .iter()
+            .any(|c| matches!(c, Command::DefineImage { .. }))
+    );
+    assert!(
+        full_cmds
+            .iter()
+            .any(|c| matches!(c, Command::DefinePath { .. }))
+    );
+    assert_ne!(DIRTY_ASSETS, 0);
+}
+
+#[test]
+fn large_300_node_drag_stays_incremental() {
+    let mut e = Editor::new();
+    let mut batch = Vec::new();
+    for i in 0..300 {
+        let x = (i % 20) as f32 * 18.0;
+        let y = (i / 20) as f32 * 18.0;
+        batch.push(serde_json::json!({
+            "op": "addShape",
+            "parentId": 1,
+            "kind": "rect",
+            "rect": [x, y, 12.0, 12.0]
+        }));
+    }
+    let created = e
+        .apply(&parse_commands(&serde_json::Value::Array(batch).to_string()).unwrap())
+        .unwrap();
+    assert_eq!(created.len(), 300);
+    e.draw(None, 0.0).unwrap();
+    assert!(
+        decode(e.draw_list())
+            .unwrap()
+            .iter()
+            .any(|c| matches!(c, Command::DefinePath { .. }))
+    );
+
+    e.begin().unwrap();
+    for step in 1..=20 {
+        e.apply(
+            &parse_commands(&format!(
+                r#"[{{"op":"set","id":{},"key":"x","value":{}}}]"#,
+                created[0],
+                step as f32 * 5.0
+            ))
+            .unwrap(),
+        )
+        .unwrap();
+        e.draw(None, 0.0).unwrap();
+        let frame = decode(e.draw_list()).unwrap();
+        assert!(
+            !frame
+                .iter()
+                .any(|c| matches!(c, Command::DefinePath { .. })),
+            "drag step {step} unexpectedly redefined paths"
+        );
+    }
+    e.commit().unwrap();
+}

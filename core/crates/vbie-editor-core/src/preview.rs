@@ -1,14 +1,30 @@
-//! The runtime instance the editor draws and queries, rebuilt after document changes.
+//! The runtime instance the editor draws and queries, rebuilt incrementally on document changes.
+
+use std::sync::Arc;
+use vbie_draw::Encoder;
+use vbie_format::{Document, Object, Value};
+use vbie_runtime::{File, Fit, Instance, Viewport};
+use vbie_schema::{Kind, prop_def, props, types};
 
 use crate::resolve::existing;
 use crate::{EditDocument, EditError};
-use std::sync::Arc;
-use vbie_draw::Encoder;
-use vbie_format::Document;
-use vbie_runtime::{File, Fit, Instance, Viewport};
+
+/// Dirty-query bitflags exposed to the editor shell so untouched panels skip re-querying.
+pub const DIRTY_TREE: u32 = 1 << 0;
+pub const DIRTY_PROPS: u32 = 1 << 1;
+pub const DIRTY_DRAW: u32 = 1 << 2;
+pub const DIRTY_ASSETS: u32 = 1 << 3;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum DirtyKind {
+    Clean,
+    SlotPatch(Vec<(u32, u16)>),
+    Structure,
+    Assets,
+}
 
 /// What the instance shows: the base values (`animation` `None`, `time` 0) or
-/// `animation` (the runtime's index on the first artboard) at `time`.
+/// `animation` (the runtime's index on the active artboard) at `time`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Pose {
     pub animation: Option<usize>,
@@ -28,7 +44,8 @@ impl Pose {
 }
 
 pub(crate) struct Preview {
-    dirty: bool,
+    dirty: DirtyKind,
+    file_stale: bool,
     artboard_id: Option<u32>,
     artboard_index: usize,
     file: Option<Arc<File>>,
@@ -51,7 +68,8 @@ impl std::fmt::Debug for Preview {
 impl Preview {
     pub(crate) fn new() -> Preview {
         Preview {
-            dirty: true,
+            dirty: DirtyKind::Assets,
+            file_stale: true,
             artboard_id: None,
             artboard_index: 0,
             file: None,
@@ -72,12 +90,39 @@ impl Preview {
     pub(crate) fn set_artboard(&mut self, id: Option<u32>) {
         if self.artboard_id != id {
             self.artboard_id = id;
-            self.dirty = true;
+            self.dirty = DirtyKind::Assets;
+            self.file_stale = true;
         }
     }
 
+    /// Forces a full asset + instance rebuild and fresh `DEFINE_PATH`/`DEFINE_IMAGE`.
     pub(crate) fn mark_dirty(&mut self) {
-        self.dirty = true;
+        self.dirty = DirtyKind::Assets;
+        self.file_stale = true;
+    }
+
+    /// Marks structure dirty while allowing unchanged assets and `images_sent` to be reused.
+    pub(crate) fn mark_structure(&mut self) {
+        if self.dirty != DirtyKind::Assets {
+            self.dirty = DirtyKind::Structure;
+        }
+        self.file_stale = true;
+    }
+
+    /// Marks specific `(id, key)` slots for in-place patching when a live base instance exists.
+    pub(crate) fn mark_slot_patch(&mut self, keys: Vec<(u32, u16)>) {
+        self.file_stale = true;
+        match &mut self.dirty {
+            DirtyKind::Clean => self.dirty = DirtyKind::SlotPatch(keys),
+            DirtyKind::SlotPatch(existing_keys) => {
+                for k in keys {
+                    if !existing_keys.contains(&k) {
+                        existing_keys.push(k);
+                    }
+                }
+            }
+            DirtyKind::Structure | DirtyKind::Assets => {}
+        }
     }
 
     /// Resolves the Animation object `animation` to a pose at `time`; the base pose
@@ -104,21 +149,28 @@ impl Preview {
         })
     }
 
-    /// The file the preview builds its instance from, rebuilt when dirty.
+    /// The file the preview builds its instance from, rebuilt when dirty or stale.
     pub(crate) fn file(&mut self, doc: &Document) -> Option<Arc<File>> {
         self.refresh(doc);
+        if self.file_stale || self.file.is_none() {
+            let file = match &self.file {
+                Some(prev) => File::from_document_reusing_assets(doc, prev),
+                None => File::from_document(doc),
+            };
+            self.file = Some(Arc::new(file));
+            self.file_stale = false;
+        }
         self.file.clone()
     }
 
-    /// The first artboard's viewport (`Fit::Contain`), refreshed when dirty.
+    /// The active artboard's viewport (`Fit::Contain`), refreshed when dirty.
     pub(crate) fn view(&mut self, doc: &Document) -> Viewport {
         self.refresh(doc);
         self.view
     }
 
-    /// The first artboard at `pose`; `None` without an artboard. Seeks only after a
+    /// The active artboard at `pose`; `None` without an artboard. Seeks only after a
     /// rebuild or when the pose changes.
-    // ponytail: full rebuild per change; incremental rebuild per artboard if drags on large files lag.
     pub(crate) fn instance(&mut self, doc: &Document, pose: Pose) -> Option<&mut Instance> {
         self.refresh(doc);
         let inst = self.instance.as_mut()?;
@@ -129,44 +181,114 @@ impl Preview {
         Some(inst)
     }
 
-    fn refresh(&mut self, doc: &Document) {
-        if self.dirty {
-            let file = Arc::new(File::from_document(doc));
-            let boards: Vec<&vbie_format::Object> = doc
-                .objects
-                .iter()
-                .filter(|o| o.type_key == vbie_schema::types::ARTBOARD)
-                .collect();
-            let idx = self
-                .artboard_id
-                .and_then(|id| boards.iter().position(|b| b.id() == id))
-                .unwrap_or(0);
-            self.artboard_index = idx;
-            let name = boards
-                .get(idx)
-                .and_then(|b| match b.get(vbie_schema::props::NAME) {
-                    Some(vbie_format::Value::String(s)) => Some(s.as_str()),
-                    _ => None,
-                });
-            let (width, height) = file.artboard_size(idx).unwrap_or_default();
-            self.view = Viewport {
-                width,
-                height,
-                fit: Fit::Contain,
-            };
-            self.instance =
-                Instance::new(file.clone(), if idx == 0 { None } else { name }, None).ok();
-            self.file = Some(file);
-            self.posed = None;
-            self.dirty = false;
+    fn try_patch(&mut self, doc: &Document, keys: &[(u32, u16)]) -> bool {
+        if self.posed != Some(Pose::BASE.key()) {
+            return false;
         }
+        let Some(inst) = self.instance.as_mut() else {
+            return false;
+        };
+        if inst.has_constraints_or_skins() {
+            return false;
+        }
+        for &(id, key) in keys {
+            let Some(obj) = doc.objects.iter().find(|o| o.id() == id) else {
+                return false;
+            };
+            if !is_slot_patchable_prop(obj.type_key, key) {
+                return false;
+            }
+            let Some(def) = prop_def(key) else {
+                return false;
+            };
+            let ok = match def.kind {
+                Kind::Float => inst.patch_float_slot(id, key, obj.float(key)),
+                Kind::Color => {
+                    let c = match obj.get(key) {
+                        Some(Value::Color(c)) => *c,
+                        _ => match &def.default {
+                            vbie_schema::DefaultValue::Color(c) => *c,
+                            _ => return false,
+                        },
+                    };
+                    inst.patch_color_slot(id, key, c)
+                }
+                _ => false,
+            };
+            if !ok {
+                return false;
+            }
+        }
+        true
+    }
+
+    fn refresh(&mut self, doc: &Document) {
+        let dirty = std::mem::replace(&mut self.dirty, DirtyKind::Clean);
+        match dirty {
+            DirtyKind::Clean => {}
+            DirtyKind::SlotPatch(keys) => {
+                if self.try_patch(doc, &keys) {
+                    return;
+                }
+                // Fall back cleanly to a structure rebuild (still reusing assets).
+                self.rebuild(doc, false);
+            }
+            DirtyKind::Structure => self.rebuild(doc, false),
+            DirtyKind::Assets => self.rebuild(doc, true),
+        }
+    }
+
+    fn rebuild(&mut self, doc: &Document, force_assets: bool) {
+        let prev_images_sent = self.instance.as_ref().is_some_and(Instance::images_sent);
+        let prev_images = self
+            .instance
+            .as_ref()
+            .map(|i| i.artboard_images().to_vec())
+            .unwrap_or_default();
+
+        let file = match (!force_assets).then_some(self.file.as_ref()).flatten() {
+            Some(prev) => File::from_document_reusing_assets(doc, prev),
+            None => File::from_document(doc),
+        };
+        let file = Arc::new(file);
+
+        let boards: Vec<&Object> = doc
+            .objects
+            .iter()
+            .filter(|o| o.type_key == types::ARTBOARD)
+            .collect();
+        let idx = self
+            .artboard_id
+            .and_then(|id| boards.iter().position(|b| b.id() == id))
+            .unwrap_or(0);
+        self.artboard_index = idx;
+        let name = boards.get(idx).and_then(|b| match b.get(props::NAME) {
+            Some(Value::String(s)) => Some(s.as_str()),
+            _ => None,
+        });
+        let (width, height) = file.artboard_size(idx).unwrap_or_default();
+        self.view = Viewport {
+            width,
+            height,
+            fit: Fit::Contain,
+        };
+        let mut inst = Instance::new(file.clone(), if idx == 0 { None } else { name }, None).ok();
+        if !force_assets
+            && prev_images_sent
+            && let Some(new_inst) = inst.as_mut()
+            && new_inst.artboard_images() == prev_images.as_slice()
+        {
+            new_inst.set_images_sent(true);
+        }
+        self.instance = inst;
+        self.file = Some(file);
+        self.file_stale = false;
+        self.posed = None;
     }
 
     /// Replaces `out` with the draw list at `pose`; empty without a drawable artboard.
     /// The first draw after a rebuild defines every path and image; later ones send
     /// only what changed (Call 2).
-    // ponytail: images are resent only after a rebuild (every document change); upgrade
-    // path = keep `images_sent` across rebuilds when the asset list is unchanged.
     pub(crate) fn draw(&mut self, doc: &Document, pose: Pose, out: &mut Encoder) {
         out.clear();
         self.refresh(doc);
@@ -174,5 +296,46 @@ impl Preview {
         if let Some(inst) = self.instance(doc, pose) {
             inst.draw(view, out);
         }
+    }
+}
+
+pub(crate) fn is_slot_patchable_prop(type_key: u16, prop_key: u16) -> bool {
+    match type_key {
+        types::GROUP | types::SHAPE | types::IMAGE | types::TEXT => matches!(
+            prop_key,
+            props::X
+                | props::Y
+                | props::ROTATION
+                | props::SCALE_X
+                | props::SCALE_Y
+                | props::ORIGIN_X
+                | props::ORIGIN_Y
+                | props::OPACITY
+                | props::EFFECT_RADIUS
+                | props::EFFECT_COLOR
+        ),
+        types::SOLID_COLOR | types::TEXT_RUN => prop_key == props::COLOR,
+        types::LINEAR_GRADIENT => matches!(
+            prop_key,
+            props::START_X | props::START_Y | props::END_X | props::END_Y
+        ),
+        types::RADIAL_GRADIENT => {
+            matches!(prop_key, props::CENTER_X | props::CENTER_Y | props::RADIUS)
+        }
+        types::GRADIENT_STOP => matches!(prop_key, props::COLOR | props::POSITION),
+        types::STROKE => matches!(prop_key, props::THICKNESS | props::MITER_LIMIT),
+        types::DROP_SHADOW
+        | types::INNER_SHADOW
+        | types::LAYER_BLUR
+        | types::OUTER_GLOW
+        | types::BACKGROUND_BLUR => matches!(
+            prop_key,
+            props::BLUR_RADIUS
+                | props::OFFSET_X
+                | props::OFFSET_Y
+                | props::SPREAD
+                | props::EFFECT_TINT
+        ),
+        _ => false,
     }
 }
