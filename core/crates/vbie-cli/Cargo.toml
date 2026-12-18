@@ -10,6 +10,7 @@ name = "vbie"
 path = "src/main.rs"
 
 [dependencies]
+vbie-schema = { path = "../vbie-schema" }
 vbie-format = { path = "../vbie-format" }
 vbie-runtime = { path = "../vbie-runtime" }
 vbie-draw = { path = "../vbie-draw" }

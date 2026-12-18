@@ -438,7 +438,8 @@ describe('AI draft in the editor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
     expect(core.playing).toBe(true);
     expect(rollback).not.toHaveBeenCalled();
-    expect(screen.getByRole('tab', { name: /AI Agent/, hidden: true }).closest('.design')?.hasAttribute('inert')).toBe(true);
+    expect((screen.getByRole('tab', { name: /AI Agent/, hidden: true }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('tab', { name: /AI Agent/, hidden: true }).closest('.design')?.querySelector('.agent-tabpanel')?.hasAttribute('inert')).toBe(true);
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(core.playing).toBe(false);
     expect(rollback).not.toHaveBeenCalled();

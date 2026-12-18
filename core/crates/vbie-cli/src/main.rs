@@ -10,9 +10,10 @@ use vbie_format::{FormatError, LoadReport, MAX_BYTES, from_bytes, write_binary, 
 use vbie_raster::{MAX_SIDE, render};
 use vbie_runtime::{File, Fit, Instance, Viewport};
 
+mod codegen_types;
 mod mcp;
 
-const USAGE: &str = "usage: vbie validate <file> | convert <in> <out> | dump <file> --time <s> [--size WxH] | render-png <file> --time <s> --size WxH --out <png> | import-svg <in.svg> <out.vbie.json> | mcp [--file <input>] [--save <output>]";
+const USAGE: &str = "usage: vbie validate <file> | convert <in> <out> | dump <file> --time <s> [--size WxH] | render-png <file> --time <s> --size WxH --out <png> | import-svg <in.svg> <out.vbie.json> | codegen-types <file> --lang ts|dart [--out <path>] | mcp [--file <input>] [--save <output>]";
 
 enum Failure {
     Usage,
@@ -102,6 +103,28 @@ fn run(args: &[String]) -> Result<String, Failure> {
             out,
         ] => render_png(path, time, size, out),
         ["import-svg", input, output] => import_svg(input, output),
+        ["codegen-types", input, "--lang", lang] => {
+            let (doc, report) = from_bytes(&read(input)?)?;
+            warn(&report);
+            let stem = std::path::Path::new(input).file_stem().map_or_else(
+                || "VbieDocument".to_owned(),
+                |s| s.to_string_lossy().into_owned(),
+            );
+            let stem = stem.strip_suffix(".vbie").unwrap_or(&stem);
+            codegen_types::generate(&doc, stem, lang).map_err(|_| Failure::Usage)
+        }
+        ["codegen-types", input, "--lang", lang, "--out", out] => {
+            let (doc, report) = from_bytes(&read(input)?)?;
+            warn(&report);
+            let stem = std::path::Path::new(input).file_stem().map_or_else(
+                || "VbieDocument".to_owned(),
+                |s| s.to_string_lossy().into_owned(),
+            );
+            let stem = stem.strip_suffix(".vbie").unwrap_or(&stem);
+            let code = codegen_types::generate(&doc, stem, lang).map_err(|_| Failure::Usage)?;
+            std::fs::write(out, code)?;
+            Ok(String::new())
+        }
         ["mcp", options @ ..] => {
             mcp::run(options)?;
             Ok(String::new())

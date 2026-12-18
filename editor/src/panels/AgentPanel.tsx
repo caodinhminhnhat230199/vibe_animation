@@ -45,6 +45,7 @@ const TABS = ['Design', 'AI Agent'] as const;
 
 interface InspectorTabsProps {
   inspector: ReactNode;
+  handoff?: ReactNode;
   agent: Agent;
   preview: boolean;
   tab?: number;
@@ -65,25 +66,28 @@ interface InspectorTabsProps {
 }
 
 export function InspectorTabs({
-  inspector, agent, preview, tab: controlledTab, onTabChange, onResizeStart, onResizeReset,
+  inspector, handoff, agent, preview, tab: controlledTab, onTabChange, onResizeStart, onResizeReset,
   settings, settingsOpen = false, onOpenSettings, onModelChange, onApiKeyDraft, onApiKeyCommit, onAutoApplyChange,
   selectedNodes = [], referenceOverlay = null, onReferenceOverlayChange, onUndoSteps,
 }: InspectorTabsProps) {
   const [internalTab, setInternalTab] = useState(0);
   const [split, setSplit] = useState(false);
-  const tab = controlledTab ?? internalTab;
+  const tabs = handoff ? [...TABS, 'Code'] : [...TABS];
+  const rawTab = controlledTab ?? internalTab;
+  const tab = rawTab < tabs.length ? rawTab : 0;
   const setTab = onTabChange ?? setInternalTab;
   const id = useId();
   const select = (index: number) => {
-    if (preview) return;
+    if (preview && index === 1) return;
     setTab(index);
   };
-  const showAgent = split || tab === 1;
-  const showDesign = split || tab === 0;
-  const rootClass = split
+  const showHandoff = Boolean(handoff) && tab === 2;
+  const showAgent = !showHandoff && (split || tab === 1);
+  const showDesign = !showHandoff && (split || tab === 0);
+  const rootClass = split && !showHandoff
     ? 'design agent-open agent-split'
     : tab === 1 ? 'design agent-open' : 'design';
-  return <div className={rootClass} inert={preview || undefined}>
+  return <div className={rootClass}>
     {showAgent && <div
       className="agent-resize"
       role="separator"
@@ -94,14 +98,18 @@ export function InspectorTabs({
       onDoubleClick={onResizeReset}
     />}
     <div className="bottom-tabs inspector-tabs" role="tablist" aria-label="Inspector">
-      {TABS.map((label, index) => <button
-        type="button" key={label} id={`${id}-tab-${index}`} role="tab" aria-selected={split ? true : tab === index}
-        aria-controls={`${id}-panel-${index}`} tabIndex={tab === index ? 0 : -1} onClick={() => select(index)}
+      {tabs.map((label, index) => <button
+        type="button" key={label} id={`${id}-tab-${index}`} role="tab" aria-selected={split && index < 2 && !showHandoff ? true : tab === index}
+        aria-controls={`${id}-panel-${index}`} tabIndex={tab === index ? 0 : -1} disabled={preview && index === 1} onClick={() => select(index)}
         onKeyDown={(event) => {
           if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
           event.preventDefault();
           event.stopPropagation();
-          const next = event.key === 'Home' ? 0 : event.key === 'End' ? 1 : 1 - index;
+          let next = index;
+          if (event.key === 'Home') next = 0;
+          else if (event.key === 'End') next = tabs.length - 1;
+          else next = (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+          if (preview && next === 1) next = event.key === 'ArrowRight' ? (next + 1) % tabs.length : 0;
           select(next);
           document.getElementById(`${id}-tab-${next}`)?.focus();
         }}
@@ -113,11 +121,12 @@ export function InspectorTabs({
         type="button"
         className="inspector-split-toggle"
         aria-pressed={split}
+        disabled={preview || showHandoff}
         title="Toggle side-by-side Design and AI Agent panes"
         onClick={() => setSplit((current) => !current)}
       >{split ? 'Single' : 'Split'}</button>
     </div>
-    <div className={split ? 'inspector-panes split' : 'inspector-panes'}>
+    <div className={split && !showHandoff ? 'inspector-panes split' : 'inspector-panes'}>
       <div id={`${id}-panel-0`} role="tabpanel" hidden={!showDesign}
         className="design-tabpanel"
         aria-labelledby={`${id}-tab-0`} tabIndex={showDesign ? 0 : undefined}
@@ -126,7 +135,8 @@ export function InspectorTabs({
       </div>
       <div id={`${id}-panel-1`} role="tabpanel" hidden={!showAgent}
         className="agent-tabpanel"
-        aria-labelledby={`${id}-tab-1`}>
+        aria-labelledby={`${id}-tab-1`}
+        inert={preview || undefined}>
         {(showAgent || agent.active) && <AgentPanel
           agent={agent}
           settings={settings}
@@ -142,6 +152,13 @@ export function InspectorTabs({
           onUndoSteps={onUndoSteps}
         />}
       </div>
+      {handoff && (
+        <div id={`${id}-panel-2`} role="tabpanel" hidden={!showHandoff}
+          className="handoff-tabpanel"
+          aria-labelledby={`${id}-tab-2`} tabIndex={showHandoff ? 0 : undefined}>
+          {showHandoff && handoff}
+        </div>
+      )}
     </div>
   </div>;
 }

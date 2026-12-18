@@ -26,6 +26,7 @@ import { InspectorTabs } from '../panels/AgentPanel';
 import { AgentSettingsDialog } from '../panels/AgentSettingsDialog';
 import { DesignPanel } from '../panels/DesignPanel';
 import { ComponentsPanel } from '../panels/ComponentsPanel';
+import { CodeHandoffPanel } from '../panels/CodeHandoffPanel';
 import { LayersPanel } from '../panels/LayersPanel';
 import { SmInspector } from '../panels/SmInspector';
 import { ViewModelPanel } from '../panels/ViewModelPanel';
@@ -137,6 +138,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   const anims = useMemo(() => core.animations(), [core, docRevision]);
   const machines = useMemo(() => core.stateMachines(), [core, docRevision]);
   const events = useMemo(() => core.events(), [core, docRevision]);
+  const fileName = useStore(ui, (s) => s.fileName);
   // The design panel's ◆ toggles read the selected animation at the playhead while paused in Animate mode.
   const keys = useMemo(() => {
     const a = mode === 'animate' && !playing ? anims.find((x) => x.id === animation) : undefined;
@@ -517,6 +519,29 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   };
   const [leftTab, setLeftTab] = useState<'layers' | 'assets'>('layers');
   const [inspectorTab, setInspectorTab] = useState(0);
+  const codeTabOpen = inspectorTab === 2;
+  const handoffSpec = useMemo(() => {
+    if (!codeTabOpen) return null;
+    const textRunSet = new Set<string>();
+    try {
+      for (const node of core.queryNodes({ typeName: 'Text' })) {
+        try {
+          for (const run of core.text(node.id).runs) {
+            if (run.name) textRunSet.add(run.name);
+          }
+        } catch { /* ignore unreadable text node */ }
+      }
+    } catch { /* ignore query errors */ }
+    const vms = typeof core.viewModels === 'function' ? core.viewModels() : { viewModels: [], bindings: [] };
+    return {
+      fileName,
+      artboardName: tree?.name ?? '',
+      machines,
+      events,
+      textRuns: [...textRunSet].sort(),
+      viewModels: vms,
+    };
+  }, [codeTabOpen, core, docRevision, fileName, tree?.name, machines, events]);
   const [agentWidth, setAgentWidth] = useState(loadAgentWidth);
   const [agentSettings, setAgentSettings] = useState<AgentSettings>(loadAgentSettings);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -798,14 +823,17 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         onReferenceOverlayChange={(next) => ui.set({ referenceOverlay: next })}
         onUndoSteps={onUndoSteps}
         inspector={smCtx
-          ? <SmInspector core={core} machine={smCtx.machine} layer={smCtx.layer} sel={smCtx.sel} anims={anims} events={events} edit={edit} />
+          ? <div inert={preview || undefined}><SmInspector core={core} machine={smCtx.machine} layer={smCtx.layer} sel={smCtx.sel} anims={anims} events={events} edit={edit} /></div>
           : (
             <>
-              <DesignPanel core={core} selection={live} revision={playing ? docRevision : revision} edit={edit} keys={keys} onError={report} onSelect={(next) => ui.set({ selection: next })} />
+              <div inert={preview || undefined}>
+                <DesignPanel core={core} selection={live} revision={playing ? docRevision : revision} edit={edit} keys={keys} onError={report} onSelect={(next) => ui.set({ selection: next })} />
+              </div>
               {!preview && <ComponentsPanel core={core} artboardId={tree?.id ?? null} selection={live} revision={revision} edit={edit} onSelect={(next) => ui.set({ selection: next })} />}
               <ViewModelPanel core={core} artboardId={tree?.id ?? null} selection={live} revision={playing ? docRevision : revision} edit={edit} preview={preview} />
             </>
           )}
+        handoff={handoffSpec ? <CodeHandoffPanel spec={handoffSpec} /> : <CodeHandoffPanel spec={{ fileName, artboardName: tree?.name ?? '', machines, events, textRuns: [], viewModels: { viewModels: [], bindings: [] } }} />}
       />
       <AgentSettingsDialog
         open={settingsOpen}

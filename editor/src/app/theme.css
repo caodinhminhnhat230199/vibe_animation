@@ -318,3 +318,18 @@ button.chevron.closed::before { content: '▸'; }
 .palette-key { flex: none; padding: 1px 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.08); border: 1px solid var(--border); font: 10px ui-monospace, SFMono-Regular, monospace; color: var(--text-dim); }
 .palette-item.active .palette-key { background: rgba(255, 255, 255, 0.16); border-color: rgba(255, 255, 255, 0.35); color: var(--text); }
 .palette-empty { padding: 18px 12px; text-align: center; color: var(--text-dim); }
+
+.handoff-tabpanel { flex: 1; min-height: 0; overflow: auto; }
+.handoff-panel { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
+.handoff-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.handoff-tabs { display: flex; gap: 2px; background: var(--bg-canvas); border-radius: 4px; padding: 2px; }
+.handoff-tabs button { background: none; border: 0; border-radius: 3px; color: var(--text-dim); font: inherit; padding: 3px 8px; cursor: pointer; }
+.handoff-tabs button[aria-selected='true'] { background: var(--accent); color: var(--text); }
+.handoff-copy { background: var(--bg-hover); border: 1px solid var(--border); border-radius: 4px; color: var(--text); font: inherit; padding: 3px 8px; cursor: pointer; }
+.handoff-copy:hover { border-color: var(--accent); }
+.handoff-chips { display: flex; flex-wrap: wrap; gap: 4px; font-size: 10px; color: var(--text-dim); }
+.handoff-chips span { padding: 1px 6px; border-radius: 999px; background: var(--bg-canvas); border: 1px solid var(--border); }
+.handoff-code { margin: 0; padding: 10px; border-radius: 6px; background: var(--bg-canvas); border: 1px solid var(--border); color: #d4d4d4; font: 10.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; overflow: auto; max-height: 360px; white-space: pre; }
+.handoff-cli { display: flex; flex-direction: column; gap: 4px; padding-top: 4px; border-top: 1px solid var(--border); }
+.handoff-cli-label { font-size: 10px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.04em; }
+.handoff-cli code { display: block; padding: 6px 8px; border-radius: 4px; background: var(--bg-canvas); border: 1px solid var(--border); font: 10px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text-dim); word-break: break-all; }
