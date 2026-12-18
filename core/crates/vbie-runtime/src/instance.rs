@@ -1,21 +1,25 @@
 //! A playable copy of one artboard: animated values plus draw-list emission.
 
 use std::borrow::Cow;
+use std::collections::HashSet;
 use std::sync::Arc;
 
-use vbie_draw::{Encoder, FillRule, Mat2D, Path};
+use vbie_draw::{Encoder, FillRule, Mat2D, Path, Verb};
 
 use crate::animation::{AnimationPlayer, KeyValue, Target, apply};
-use crate::emit::{SceneInput, TextCache, draw_scene};
+use crate::component::{ChildComponent, init_vm_store};
+use crate::emit::{TextCache, draw_scene};
 use crate::fit::{Viewport, fit_matrix};
 use crate::model::artboard::ArtboardDef;
 use crate::model::paint::PaintKind;
 use crate::model::scene::{NodeKind, world_transforms};
+use crate::model::viewmodel::OverrideDef;
 use crate::path_cache::PathCache;
 use crate::state_machine::{
     Event, Fired, InputInfo, InputValue, LayerDebugState, PointerKind, StateMachineRun,
     check_budgets,
 };
+use crate::viewmodel::ViewModelStore;
 use crate::{File, RuntimeError};
 
 /// One Group, Bone, Shape, Image or Text node of the artboard, as the editor sees it.
@@ -32,22 +36,26 @@ pub struct NodeView<'a> {
 }
 
 pub struct Instance {
-    file: Arc<File>,
-    artboard: usize,
+    pub(crate) file: Arc<File>,
+    pub(crate) artboard: usize,
     animation: Option<usize>,
     player: Option<AnimationPlayer>,
     /// Animated copies of the artboard's float and color slots.
-    floats: Vec<f32>,
-    colors: Vec<u32>,
-    paths: PathCache,
-    text_state: TextCache,
+    pub(crate) floats: Vec<f32>,
+    pub(crate) colors: Vec<u32>,
+    pub(crate) paths: PathCache,
+    pub(crate) text_state: TextCache,
+    pub(crate) path_id_offset: u32,
+    pub(crate) vm: ViewModelStore,
+    overrides: Vec<OverrideDef>,
+    pub(crate) children: Vec<ChildComponent>,
     /// Solved node locals and worlds when `board.has_constraints` is true.
-    locals: Vec<Mat2D>,
-    worlds: Vec<Mat2D>,
-    images_sent: bool,
-    sm: Option<StateMachineRun>,
+    pub(crate) locals: Vec<Mat2D>,
+    pub(crate) worlds: Vec<Mat2D>,
+    pub(crate) images_sent: bool,
+    pub(crate) sm: Option<StateMachineRun>,
     /// Waiting for `drain_events`, at most `MAX_EVENTS`.
-    events: Vec<Event>,
+    pub(crate) events: Vec<Event>,
     /// Without a state machine: no step taken since `new` or a `seek` (to
     /// any time), so the next step also passes its start (Call 7).
     fresh: bool,
@@ -75,7 +83,37 @@ impl Instance {
                 .position(|a| a.name == n)
                 .ok_or_else(|| RuntimeError::ArtboardNotFound(n.to_owned()))?,
         };
-        let board = &boards[idx];
+        let mut next_path_offset = 0_u32;
+        let mut count_budget = 0_usize;
+        let mut stack = Vec::new();
+        Self::new_component(
+            file,
+            idx,
+            state_machine,
+            None,
+            Vec::new(),
+            0,
+            0,
+            &mut next_path_offset,
+            &mut count_budget,
+            &mut stack,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn new_component(
+        file: Arc<File>,
+        idx: usize,
+        state_machine: Option<&str>,
+        vm_override_id: Option<u32>,
+        overrides: Vec<OverrideDef>,
+        path_id_offset: u32,
+        depth: usize,
+        next_path_offset: &mut u32,
+        count_budget: &mut usize,
+        stack: &mut Vec<usize>,
+    ) -> Result<Instance, RuntimeError> {
+        let board = &file.artboards[idx];
         let sm = match state_machine {
             None => None,
             Some(n) => {
@@ -111,6 +149,9 @@ impl Instance {
             &floats,
             posed.iter().flat_map(|a| &a.props),
         );
+        let vm = init_vm_store(&file, board, vm_override_id, &overrides);
+        let local_paths = (board.paths.len() + board.text_paths) as u32;
+        *next_path_offset = path_id_offset.saturating_add(local_paths);
         let mut inst = Instance {
             file: file.clone(),
             artboard: idx,
@@ -120,6 +161,10 @@ impl Instance {
             floats,
             paths,
             text_state,
+            path_id_offset,
+            vm,
+            overrides,
+            children: Vec::new(),
             locals: Vec::new(),
             worlds: Vec::new(),
             images_sent: false,
@@ -129,6 +174,11 @@ impl Instance {
             fired: Fired::default(),
             view_inv: None,
         };
+        stack.push(idx);
+        let child_res = inst.init_children(depth, next_path_offset, count_budget, stack);
+        stack.pop();
+        child_res?;
+        inst.sync_vm_to_targets(false);
         if inst.animation.is_some() {
             inst.apply_animation();
         } else if board.has_constraints {
@@ -144,8 +194,9 @@ impl Instance {
     /// Advances the animation clock, or steps the state machine; returns true
     /// if the pose changed. A non-positive speed means no playback.
     pub fn advance(&mut self, dt: f32) -> bool {
+        self.sync_vm_to_targets(true);
         let file = &self.file;
-        if let Some(sm) = &mut self.sm {
+        let own_changed = if let Some(sm) = &mut self.sm {
             let board = &file.artboards[self.artboard];
             let changed = {
                 let scene = sm.has_pointers().then(|| {
@@ -171,26 +222,33 @@ impl Instance {
             if changed {
                 self.sync_dynamic(false);
             }
-            return changed;
-        }
-        // The first animation fires its EventKeys too (Call 7).
-        let anim = (self.animation).and_then(|a| file.artboards[self.artboard].animations.get(a));
-        let dt = dt * anim.map_or(1.0, |a| a.speed);
-        self.fired.start(self.events.len());
-        let changed = match (self.player.as_mut(), anim) {
-            // A player exists iff an animation does.
-            (Some(p), Some(a)) => a.advance(p, dt, self.fresh, &mut self.fired),
-            _ => false,
+            changed
+        } else {
+            // The first animation fires its EventKeys too (Call 7).
+            let anim =
+                (self.animation).and_then(|a| file.artboards[self.artboard].animations.get(a));
+            let dt = dt * anim.map_or(1.0, |a| a.speed);
+            self.fired.start(self.events.len());
+            let changed = match (self.player.as_mut(), anim) {
+                // A player exists iff an animation does.
+                (Some(p), Some(a)) => a.advance(p, dt, self.fresh, &mut self.fired),
+                _ => false,
+            };
+            self.fired.queue(&mut self.events, &file.events);
+            // A step the player takes ends `fresh`, even one landing on the start.
+            if dt.is_finite() && dt > 0.0 && self.player.is_some() {
+                self.fresh = false;
+            }
+            if changed {
+                self.apply_animation();
+            }
+            changed
         };
-        self.fired.queue(&mut self.events, &file.events);
-        // A step the player takes ends `fresh`, even one landing on the start.
-        if dt.is_finite() && dt > 0.0 && self.player.is_some() {
-            self.fresh = false;
+        if own_changed || self.sm.is_some() {
+            self.pull_vm_from_targets();
         }
-        if changed {
-            self.apply_animation();
-        }
-        changed
+        let children_changed = self.advance_children(dt);
+        own_changed || children_changed
     }
 
     /// Returns and clears the queued events, oldest first (Call 7).
@@ -208,30 +266,11 @@ impl Instance {
             return;
         };
         self.view_inv = fit.invert().or(self.view_inv);
-        self.paths.emit(&board.paths, out);
-        self.text_state.emit(out);
-        if !self.images_sent {
-            for &id in &board.images {
-                if let Some((mime, bytes)) = self.file.assets.get(id as usize - 1) {
-                    out.define_image(id, *mime, bytes);
-                }
-            }
-            self.images_sent = true;
-        }
-        draw_scene(
-            board,
-            fit,
-            SceneInput {
-                floats: &self.floats,
-                colors: &self.colors,
-                paths: self.paths.paths(),
-                text_paths: self.text_state.paths(),
-                solved: board
-                    .has_constraints
-                    .then_some((&self.locals[..], &self.worlds[..])),
-            },
-            out,
-        );
+        let mut sent_images = HashSet::new();
+        self.emit_resources(out, &mut sent_images);
+        let board = &self.file.artboards[self.artboard];
+        let input = self.scene_input();
+        draw_scene(board, fit, input, out);
     }
 
     /// Forces the next `draw` to resend every `DEFINE_PATH` (current geometry)
@@ -240,6 +279,7 @@ impl Instance {
         self.paths.invalidate();
         self.text_state.invalidate();
         self.images_sent = false;
+        self.invalidate_children();
     }
 
     /// Whether this instance has already emitted `DEFINE_IMAGE` for its artboard assets.
@@ -444,6 +484,26 @@ impl Instance {
                         fill = Some(FillRule::NonZero);
                     }
                 }
+                NodeKind::Component(c) => {
+                    if let Some([w, h]) = c.target_size
+                        && w.is_finite()
+                        && h.is_finite()
+                        && w > 0.0
+                        && h > 0.0
+                    {
+                        geometry = Some(Cow::Owned(Path {
+                            verbs: vec![
+                                Verb::Move,
+                                Verb::Line,
+                                Verb::Line,
+                                Verb::Line,
+                                Verb::Close,
+                            ],
+                            points: vec![[0.0, 0.0], [w, 0.0], [w, h], [0.0, h]],
+                        }));
+                        fill = Some(FillRule::NonZero);
+                    }
+                }
             }
             out.push(NodeView {
                 id: n.id,
@@ -460,11 +520,17 @@ impl Instance {
     /// `draw` for the next advance (Call 9). `false`, dropped, before any
     /// draw, without a state machine, for a non-finite point or a full queue.
     pub fn pointer(&mut self, kind: PointerKind, x: f32, y: f32) -> bool {
-        let (Some(sm), Some(inv)) = (self.sm.as_mut(), self.view_inv) else {
+        let Some(inv) = self.view_inv else {
             return false;
         };
+        if self.sm.is_none() && self.children.is_empty() {
+            return false;
+        }
         let p = crate::hit::map(inv, [x, y]);
-        p.iter().all(|v| v.is_finite()) && sm.queue_pointer(kind, p)
+        if !p.iter().all(|v| v.is_finite()) {
+            return false;
+        }
+        self.pointer_artboard(kind, p)
     }
 
     /// Back to the state after `new` (Call 9): with a state machine, base
@@ -473,6 +539,7 @@ impl Instance {
     /// The view of the last draw is kept.
     pub fn reset(&mut self) {
         self.events.clear();
+        self.vm.reset(&self.file.view_models, &self.overrides);
         let has_anim = {
             let board = &self.file.artboards[self.artboard];
             self.text_state.reset(board);
@@ -480,6 +547,8 @@ impl Instance {
         };
         if self.sm.is_none() {
             self.seek(has_anim.then_some(0), 0.0);
+            self.sync_vm_to_targets(false);
+            self.reset_children();
             return;
         }
         let board = &self.file.artboards[self.artboard];
@@ -488,7 +557,9 @@ impl Instance {
         }
         self.floats.clone_from(&board.slots.floats);
         self.colors.clone_from(&board.slots.colors);
+        self.sync_vm_to_targets(false);
         self.sync_dynamic(true);
+        self.reset_children();
         self.advance(0.0);
     }
 
@@ -535,12 +606,21 @@ impl Instance {
 
     /// Delivers a keyboard event (`key_code`, `down`) to active `KeyboardListener`s.
     pub fn key(&mut self, key_code: &str, down: bool) -> bool {
-        let board = &self.file.artboards[self.artboard];
-        let Some(run) = &mut self.sm else {
-            return false;
+        let own = {
+            let board = &self.file.artboards[self.artboard];
+            if let Some(run) = &mut self.sm {
+                let def = &board.state_machines[run.def];
+                let ok = run.apply_key(def, key_code, down, &mut self.events, &self.file.events);
+                if ok {
+                    self.pull_vm_from_targets();
+                }
+                ok
+            } else {
+                false
+            }
         };
-        let def = &board.state_machines[run.def];
-        run.apply_key(def, key_code, down, &mut self.events, &self.file.events)
+        let kids = self.key_children(key_code, down);
+        own || kids
     }
 
     /// Live layer inspection states (active state id/name and transition progress).
@@ -608,7 +688,7 @@ impl Instance {
         self.sync_dynamic(false);
     }
 
-    fn sync_dynamic(&mut self, force_text: bool) {
+    pub(crate) fn sync_dynamic(&mut self, force_text: bool) {
         let board = &self.file.artboards[self.artboard];
         if board.has_constraints {
             self.paths

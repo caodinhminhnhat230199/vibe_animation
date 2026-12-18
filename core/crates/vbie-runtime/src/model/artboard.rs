@@ -4,6 +4,7 @@ use super::constraints::ConstraintDef;
 use super::path::PathDef;
 use super::scene::{ClipDef, NodeDef};
 use super::state_machine::StateMachineDef;
+use super::viewmodel::BindingDef;
 use crate::animation::{AnimationPlayer, KeyedProperty};
 use crate::build::slots::Slots;
 use crate::state_machine::Fired;
@@ -43,9 +44,16 @@ impl AnimationDef {
 }
 
 pub(crate) struct ArtboardDef {
+    pub id: u32,
     pub name: String,
     pub width: f32,
     pub height: f32,
+    /// Optional default ViewModel referenced by this artboard (format 1.8).
+    pub view_model_id: Option<u32>,
+    /// PropertyBindings resolved within this artboard.
+    pub bindings: Vec<BindingDef>,
+    /// Number of child ComponentInstance nodes directly in this artboard.
+    pub component_count: usize,
     /// Artboard children, file order.
     pub roots: Vec<usize>,
     /// ClipPath children of the artboard, file order.

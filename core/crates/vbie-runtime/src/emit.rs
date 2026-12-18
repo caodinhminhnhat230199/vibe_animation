@@ -21,16 +21,18 @@ use crate::model::paint::{PaintKind, PaintSource, StopDef};
 use crate::model::scene::{MeshDef, NodeDef, NodeKind, ShapeDef, local_matrix, world_transforms};
 
 /// Current animated values and generated paths of one instance.
-struct Frame<'a> {
-    board: &'a ArtboardDef,
+pub(super) struct Frame<'a> {
+    pub(super) board: &'a ArtboardDef,
     floats: &'a [f32],
     colors: &'a [u32],
     paths: &'a [Path],
     text_paths: &'a [Path],
+    pub(super) path_id_offset: u32,
     /// Solved node locals when constraints are active; otherwise evaluated on the fly.
     locals: Option<&'a [Mat2D]>,
     /// Artboard-space transform per node; empty when neither constraints nor clips need it.
     worlds: Cow<'a, [Mat2D]>,
+    components: Vec<Option<Frame<'a>>>,
 }
 
 pub(crate) struct SceneInput<'a> {
@@ -38,7 +40,52 @@ pub(crate) struct SceneInput<'a> {
     pub colors: &'a [u32],
     pub paths: &'a [Path],
     pub text_paths: &'a [Path],
+    pub path_id_offset: u32,
     pub solved: Option<(&'a [Mat2D], &'a [Mat2D])>,
+    pub components: Vec<Option<(&'a ArtboardDef, SceneInput<'a>)>>,
+}
+
+impl<'a> Frame<'a> {
+    fn from_input(board: &'a ArtboardDef, input: SceneInput<'a>) -> Self {
+        let has_clips = !board.clips.is_empty() || board.nodes.iter().any(|n| !n.clips.is_empty());
+        let (locals, worlds) = match input.solved {
+            Some((l, w)) => (Some(l), Cow::Borrowed(w)),
+            None => (
+                None,
+                Cow::Owned(if has_clips || board.has_skins {
+                    world_transforms(board, input.floats)
+                } else {
+                    Vec::new()
+                }),
+            ),
+        };
+        let components = input
+            .components
+            .into_iter()
+            .map(|c| c.map(|(cb, ci)| Frame::from_input(cb, ci)))
+            .collect();
+        Frame {
+            board,
+            floats: input.floats,
+            colors: input.colors,
+            paths: input.paths,
+            text_paths: input.text_paths,
+            path_id_offset: input.path_id_offset,
+            locals,
+            worlds,
+            components,
+        }
+    }
+
+    fn emit_embedded(&self, factor: f32, ctm: Mat2D, out: &mut Encoder) {
+        let Some(clips) = self.clip_ops(&self.board.clips, Mat2D::IDENTITY, ctm) else {
+            return;
+        };
+        for (id, rule, m) in clips {
+            out.clip_path(id, rule, m);
+        }
+        self.emit_children(&self.board.roots, factor, ctm, out);
+    }
 }
 
 pub(crate) fn draw_scene(
@@ -47,27 +94,7 @@ pub(crate) fn draw_scene(
     input: SceneInput<'_>,
     out: &mut Encoder,
 ) {
-    let has_clips = !board.clips.is_empty() || board.nodes.iter().any(|n| !n.clips.is_empty());
-    let (locals, worlds) = match input.solved {
-        Some((l, w)) => (Some(l), Cow::Borrowed(w)),
-        None => (
-            None,
-            Cow::Owned(if has_clips || board.has_skins {
-                world_transforms(board, input.floats)
-            } else {
-                Vec::new()
-            }),
-        ),
-    };
-    let f = Frame {
-        board,
-        floats: input.floats,
-        colors: input.colors,
-        paths: input.paths,
-        text_paths: input.text_paths,
-        locals,
-        worlds,
-    };
+    let f = Frame::from_input(board, input);
     // A clip that cannot be expressed skips everything it clips (Call 12).
     let Some(clips) = f.clip_ops(&board.clips, Mat2D::IDENTITY, fit) else {
         return;
@@ -352,7 +379,7 @@ impl Frame<'_> {
             out.clip_path(id, rule, m);
         }
         if let Some(id) = text_clip {
-            out.clip_path(id, FillRule::NonZero, Mat2D::IDENTITY);
+            out.clip_path(id + self.path_id_offset, FillRule::NonZero, Mat2D::IDENTITY);
         }
         let factor = if layer {
             if !stack.is_empty() {
@@ -398,6 +425,11 @@ impl Frame<'_> {
                 }
             }
             NodeKind::Text(t) => self.emit_text_node(t, factor, out),
+            NodeKind::Component(c) => {
+                if let Some(Some(child)) = self.components.get(c.child_idx) {
+                    child.emit_embedded(factor, ctm, out);
+                }
+            }
         }
         if layer {
             out.layer_end();
@@ -418,7 +450,7 @@ impl Frame<'_> {
             let Some(paint) = resolve_paint(&p.source, self.floats, self.colors, factor) else {
                 continue;
             };
-            let id = self.board.paths[pi].id;
+            let id = self.board.paths[pi].id + self.path_id_offset;
             match p.kind {
                 PaintKind::Fill(rule) => ops.push(ShapeOp::Fill { id, rule, paint }),
                 PaintKind::Stroke {

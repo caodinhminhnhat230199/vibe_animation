@@ -362,6 +362,30 @@ impl WasmEditor {
         self.0.play_force_state(layer_index, state_id).map_err(js)
     }
 
+    pub fn play_vm_properties(&self) -> Result<String, JsError> {
+        self.0.play_vm_properties().map_err(js)
+    }
+
+    pub fn play_vm_set_number(&mut self, name: &str, value: f32) -> Result<bool, JsError> {
+        self.0.play_vm_set_number(name, value).map_err(js)
+    }
+
+    pub fn play_vm_set_bool(&mut self, name: &str, value: bool) -> Result<bool, JsError> {
+        self.0.play_vm_set_bool(name, value).map_err(js)
+    }
+
+    pub fn play_vm_set_string(&mut self, name: &str, value: &str) -> Result<bool, JsError> {
+        self.0.play_vm_set_string(name, value).map_err(js)
+    }
+
+    pub fn play_vm_set_color(&mut self, name: &str, value: u32) -> Result<bool, JsError> {
+        self.0.play_vm_set_color(name, value).map_err(js)
+    }
+
+    pub fn play_vm_fire_trigger(&mut self, name: &str) -> Result<bool, JsError> {
+        self.0.play_vm_fire_trigger(name).map_err(js)
+    }
+
     pub fn play_draw(&mut self) -> Result<usize, JsError> {
         self.play_draw_json().map_err(js)
     }

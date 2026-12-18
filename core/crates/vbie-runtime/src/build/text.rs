@@ -79,6 +79,7 @@ impl SceneBuilder<'_> {
             self.text_runs += 1;
             let raw_text = c.string(props::TEXT);
             let initial_text = truncate_utf8(raw_text, MAX_TEXT_BYTES).to_owned();
+            self.text_run_slots.insert(c.id(), slot);
             runs.push(TextRunDef {
                 font,
                 name: c.string(props::NAME).to_owned(),

@@ -2,7 +2,7 @@
 use crate::{DefaultValue, EnumValue, Kind, PropDef, TypeDef};
 
 pub const FORMAT_MAJOR: u16 = 1;
-pub const FORMAT_MINOR: u16 = 7;
+pub const FORMAT_MINOR: u16 = 8;
 
 pub mod types {
     pub const ARTBOARD: u16 = 1;
@@ -76,6 +76,11 @@ pub mod types {
     pub const MESH: u16 = 610;
     pub const MESH_VERTEX: u16 = 611;
     pub const MESH_TRIANGLE: u16 = 612;
+    pub const COMPONENT_INSTANCE: u16 = 800;
+    pub const VIEW_MODEL: u16 = 801;
+    pub const VIEW_MODEL_PROPERTY: u16 = 802;
+    pub const PROPERTY_BINDING: u16 = 803;
+    pub const VIEW_MODEL_OVERRIDE: u16 = 804;
     pub const DROP_SHADOW: u16 = 900;
     pub const INNER_SHADOW: u16 = 901;
     pub const LAYER_BLUR: u16 = 902;
@@ -206,6 +211,18 @@ pub mod props {
     pub const I0: u16 = 625;
     pub const I1: u16 = 626;
     pub const I2: u16 = 627;
+    pub const ARTBOARD_ID: u16 = 800;
+    pub const STATE_MACHINE_NAME: u16 = 801;
+    pub const VIEW_MODEL_ID: u16 = 802;
+    pub const VM_KIND: u16 = 803;
+    pub const NUMBER_VALUE: u16 = 804;
+    pub const BOOL_DEFAULT: u16 = 805;
+    pub const STRING_VALUE: u16 = 806;
+    pub const COLOR_DEFAULT: u16 = 807;
+    pub const ENUM_VALUES: u16 = 808;
+    pub const VM_PROPERTY_ID: u16 = 809;
+    pub const TARGET_PROPERTY: u16 = 810;
+    pub const BINDING_DIR: u16 = 811;
     pub const EFFECT_MODE: u16 = 900;
     pub const EFFECT_RADIUS: u16 = 901;
     pub const EFFECT_COLOR: u16 = 902;
@@ -600,6 +617,48 @@ impl KeyEventKind {
         match v {
             0 => Some(Self::Down),
             1 => Some(Self::Up),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ViewModelKind {
+    Number = 0,
+    Boolean = 1,
+    String = 2,
+    Color = 3,
+    Trigger = 4,
+    EnumKind = 5,
+}
+
+impl ViewModelKind {
+    pub const fn from_u32(v: u32) -> Option<Self> {
+        match v {
+            0 => Some(Self::Number),
+            1 => Some(Self::Boolean),
+            2 => Some(Self::String),
+            3 => Some(Self::Color),
+            4 => Some(Self::Trigger),
+            5 => Some(Self::EnumKind),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BindingDir {
+    VmToTarget = 0,
+    TargetToVm = 1,
+    TwoWay = 2,
+}
+
+impl BindingDir {
+    pub const fn from_u32(v: u32) -> Option<Self> {
+        match v {
+            0 => Some(Self::VmToTarget),
+            1 => Some(Self::TargetToVm),
+            2 => Some(Self::TwoWay),
             _ => None,
         }
     }
@@ -1175,6 +1234,46 @@ pub static TYPES: &[TypeDef] = &[
         skippable: false,
     },
     TypeDef {
+        key: 800,
+        name: "ComponentInstance",
+        parents: &[1, 2, 600],
+        parents_text: "Artboard or Group or Bone",
+        since: (1, 8),
+        skippable: false,
+    },
+    TypeDef {
+        key: 801,
+        name: "ViewModel",
+        parents: &[],
+        parents_text: "",
+        since: (1, 8),
+        skippable: false,
+    },
+    TypeDef {
+        key: 802,
+        name: "ViewModelProperty",
+        parents: &[801],
+        parents_text: "ViewModel",
+        since: (1, 8),
+        skippable: false,
+    },
+    TypeDef {
+        key: 803,
+        name: "PropertyBinding",
+        parents: &[1, 2, 600, 100, 4, 501, 502, 201, 101, 102, 800],
+        parents_text: "Artboard or Group or Bone or Shape or Image or Text or TextRun or SolidColor or Rect or Ellipse or ComponentInstance",
+        since: (1, 8),
+        skippable: false,
+    },
+    TypeDef {
+        key: 804,
+        name: "ViewModelOverride",
+        parents: &[800],
+        parents_text: "ComponentInstance",
+        since: (1, 8),
+        skippable: false,
+    },
+    TypeDef {
         key: 900,
         name: "DropShadow",
         parents: &[2, 600, 100, 4, 501],
@@ -1226,7 +1325,7 @@ pub static PROPS: &[PropDef] = &[
             109, 110, 202, 203, 204, 205, 304, 305, 306, 307, 400, 401, 402, 403, 404, 405, 406,
             407, 408, 409, 410, 411, 412, 413, 414, 415, 416, 417, 418, 419, 420, 421, 422, 423,
             424, 425, 500, 501, 502, 600, 601, 602, 603, 604, 605, 606, 607, 608, 609, 610, 611,
-            612, 900, 901, 902, 903, 904,
+            612, 800, 801, 802, 803, 804, 900, 901, 902, 903, 904,
         ],
         required: true,
         default: DefaultValue::None,
@@ -1245,7 +1344,8 @@ pub static PROPS: &[PropDef] = &[
             100, 101, 200, 201, 301, 302, 2, 4, 102, 103, 104, 105, 106, 107, 108, 109, 110, 202,
             203, 204, 205, 304, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 413,
             414, 415, 416, 417, 418, 419, 421, 422, 423, 424, 425, 501, 502, 600, 601, 602, 603,
-            604, 605, 606, 607, 608, 609, 610, 611, 612, 900, 901, 902, 903, 904,
+            604, 605, 606, 607, 608, 609, 610, 611, 612, 800, 802, 803, 804, 900, 901, 902, 903,
+            904,
         ],
         required: true,
         default: DefaultValue::None,
@@ -1261,7 +1361,7 @@ pub static PROPS: &[PropDef] = &[
         name: "name",
         kind: Kind::String,
         owners: &[
-            1, 2, 4, 100, 300, 400, 401, 402, 403, 404, 420, 500, 501, 502, 600,
+            1, 2, 4, 100, 300, 400, 401, 402, 403, 404, 420, 500, 501, 502, 600, 800, 801, 802,
         ],
         required: false,
         default: DefaultValue::String(""),
@@ -1276,7 +1376,7 @@ pub static PROPS: &[PropDef] = &[
         key: 4,
         name: "x",
         kind: Kind::Float,
-        owners: &[2, 4, 100, 106, 405, 406, 407, 408, 409, 501, 600, 611],
+        owners: &[2, 4, 100, 106, 405, 406, 407, 408, 409, 501, 600, 611, 800],
         required: false,
         default: DefaultValue::Float(0.0),
         enum_values: &[],
@@ -1290,7 +1390,7 @@ pub static PROPS: &[PropDef] = &[
         key: 5,
         name: "y",
         kind: Kind::Float,
-        owners: &[2, 4, 100, 106, 405, 406, 407, 408, 409, 501, 600, 611],
+        owners: &[2, 4, 100, 106, 405, 406, 407, 408, 409, 501, 600, 611, 800],
         required: false,
         default: DefaultValue::Float(0.0),
         enum_values: &[],
@@ -1304,7 +1404,7 @@ pub static PROPS: &[PropDef] = &[
         key: 6,
         name: "rotation",
         kind: Kind::Float,
-        owners: &[2, 4, 100, 501, 600],
+        owners: &[2, 4, 100, 501, 600, 800],
         required: false,
         default: DefaultValue::Float(0.0),
         enum_values: &[],
@@ -1318,7 +1418,7 @@ pub static PROPS: &[PropDef] = &[
         key: 7,
         name: "scaleX",
         kind: Kind::Float,
-        owners: &[2, 4, 100, 501, 600],
+        owners: &[2, 4, 100, 501, 600, 800],
         required: false,
         default: DefaultValue::Float(1.0),
         enum_values: &[],
@@ -1332,7 +1432,7 @@ pub static PROPS: &[PropDef] = &[
         key: 8,
         name: "scaleY",
         kind: Kind::Float,
-        owners: &[2, 4, 100, 501, 600],
+        owners: &[2, 4, 100, 501, 600, 800],
         required: false,
         default: DefaultValue::Float(1.0),
         enum_values: &[],
@@ -1374,7 +1474,7 @@ pub static PROPS: &[PropDef] = &[
         key: 11,
         name: "opacity",
         kind: Kind::Float,
-        owners: &[2, 4, 100, 501, 600],
+        owners: &[2, 4, 100, 501, 600, 800],
         required: false,
         default: DefaultValue::Float(1.0),
         enum_values: &[],
@@ -1388,7 +1488,7 @@ pub static PROPS: &[PropDef] = &[
         key: 12,
         name: "originX",
         kind: Kind::Float,
-        owners: &[2, 4, 100, 501, 600],
+        owners: &[2, 4, 100, 501, 600, 800],
         required: false,
         default: DefaultValue::Float(0.0),
         enum_values: &[],
@@ -1402,7 +1502,7 @@ pub static PROPS: &[PropDef] = &[
         key: 13,
         name: "originY",
         kind: Kind::Float,
-        owners: &[2, 4, 100, 501, 600],
+        owners: &[2, 4, 100, 501, 600, 800],
         required: false,
         default: DefaultValue::Float(0.0),
         enum_values: &[],
@@ -2108,10 +2208,10 @@ pub static PROPS: &[PropDef] = &[
         default: DefaultValue::None,
         enum_values: &[],
         targets: &[
-            2, 600, 100, 4, 501, 502, 101, 102, 103, 104, 106, 610, 611, 603, 604, 605, 606, 607,
-            608, 609, 202, 201, 203, 204, 205, 108, 109, 110, 900, 901, 902, 903, 904,
+            2, 600, 100, 4, 501, 502, 800, 101, 102, 103, 104, 106, 610, 611, 603, 604, 605, 606,
+            607, 608, 609, 202, 201, 203, 204, 205, 108, 109, 110, 900, 901, 902, 903, 904,
         ],
-        targets_text: "Group or Bone or Shape or Image or Text or TextRun or Rect or Ellipse or Polygon or Star or Vertex or Mesh or MeshVertex or VertexWeight or IKConstraint or TransformConstraint or RotationConstraint or ScaleConstraint or DistanceConstraint or FollowPathConstraint or Stroke or SolidColor or LinearGradient or RadialGradient or GradientStop or TrimPath or Dash or DashSegment or DropShadow or InnerShadow or LayerBlur or OuterGlow or BackgroundBlur",
+        targets_text: "Group or Bone or Shape or Image or Text or TextRun or ComponentInstance or Rect or Ellipse or Polygon or Star or Vertex or Mesh or MeshVertex or VertexWeight or IKConstraint or TransformConstraint or RotationConstraint or ScaleConstraint or DistanceConstraint or FollowPathConstraint or Stroke or SolidColor or LinearGradient or RadialGradient or GradientStop or TrimPath or Dash or DashSegment or DropShadow or InnerShadow or LayerBlur or OuterGlow or BackgroundBlur",
         json_property_name: false,
         since: (1, 0),
         skippable: false,
@@ -3287,6 +3387,221 @@ pub static PROPS: &[PropDef] = &[
         skippable: false,
     },
     PropDef {
+        key: 800,
+        name: "artboardId",
+        kind: Kind::Id,
+        owners: &[800],
+        required: true,
+        default: DefaultValue::None,
+        enum_values: &[],
+        targets: &[1],
+        targets_text: "Artboard",
+        json_property_name: false,
+        since: (1, 8),
+        skippable: false,
+    },
+    PropDef {
+        key: 801,
+        name: "stateMachineName",
+        kind: Kind::String,
+        owners: &[800],
+        required: false,
+        default: DefaultValue::String(""),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 8),
+        skippable: false,
+    },
+    PropDef {
+        key: 802,
+        name: "viewModelId",
+        kind: Kind::Id,
+        owners: &[1, 800],
+        required: false,
+        default: DefaultValue::None,
+        enum_values: &[],
+        targets: &[801],
+        targets_text: "ViewModel",
+        json_property_name: false,
+        since: (1, 8),
+        skippable: false,
+    },
+    PropDef {
+        key: 803,
+        name: "vmKind",
+        kind: Kind::Enum,
+        owners: &[802],
+        required: false,
+        default: DefaultValue::Enum(0),
+        enum_values: &[
+            EnumValue {
+                name: "number",
+                value: 0,
+                since: (1, 8),
+            },
+            EnumValue {
+                name: "boolean",
+                value: 1,
+                since: (1, 8),
+            },
+            EnumValue {
+                name: "string",
+                value: 2,
+                since: (1, 8),
+            },
+            EnumValue {
+                name: "color",
+                value: 3,
+                since: (1, 8),
+            },
+            EnumValue {
+                name: "trigger",
+                value: 4,
+                since: (1, 8),
+            },
+            EnumValue {
+                name: "enumKind",
+                value: 5,
+                since: (1, 8),
+            },
+        ],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 8),
+        skippable: false,
+    },
+    PropDef {
+        key: 804,
+        name: "numberValue",
+        kind: Kind::Float,
+        owners: &[802, 804],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 8),
+        skippable: false,
+    },
+    PropDef {
+        key: 805,
+        name: "boolDefault",
+        kind: Kind::Bool,
+        owners: &[802, 804],
+        required: false,
+        default: DefaultValue::Bool(false),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 8),
+        skippable: false,
+    },
+    PropDef {
+        key: 806,
+        name: "stringValue",
+        kind: Kind::String,
+        owners: &[802, 804],
+        required: false,
+        default: DefaultValue::String(""),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 8),
+        skippable: false,
+    },
+    PropDef {
+        key: 807,
+        name: "colorDefault",
+        kind: Kind::Color,
+        owners: &[802, 804],
+        required: false,
+        default: DefaultValue::Color(0xFF000000),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 8),
+        skippable: false,
+    },
+    PropDef {
+        key: 808,
+        name: "enumValues",
+        kind: Kind::String,
+        owners: &[802],
+        required: false,
+        default: DefaultValue::String(""),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 8),
+        skippable: false,
+    },
+    PropDef {
+        key: 809,
+        name: "vmPropertyId",
+        kind: Kind::Id,
+        owners: &[803, 804],
+        required: true,
+        default: DefaultValue::None,
+        enum_values: &[],
+        targets: &[802],
+        targets_text: "ViewModelProperty",
+        json_property_name: false,
+        since: (1, 8),
+        skippable: false,
+    },
+    PropDef {
+        key: 810,
+        name: "targetProperty",
+        kind: Kind::String,
+        owners: &[803],
+        required: false,
+        default: DefaultValue::String(""),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 8),
+        skippable: false,
+    },
+    PropDef {
+        key: 811,
+        name: "bindingDir",
+        kind: Kind::Enum,
+        owners: &[803],
+        required: false,
+        default: DefaultValue::Enum(0),
+        enum_values: &[
+            EnumValue {
+                name: "vmToTarget",
+                value: 0,
+                since: (1, 8),
+            },
+            EnumValue {
+                name: "targetToVm",
+                value: 1,
+                since: (1, 8),
+            },
+            EnumValue {
+                name: "twoWay",
+                value: 2,
+                since: (1, 8),
+            },
+        ],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 8),
+        skippable: false,
+    },
+    PropDef {
         key: 900,
         name: "effectMode",
         kind: Kind::Enum,
@@ -3430,4 +3745,4 @@ pub static PROPS: &[PropDef] = &[
     },
 ];
 
-pub static RESERVED: &[(u16, u16, &str)] = &[(700, 799, "layout"), (800, 899, "data")];
+pub static RESERVED: &[(u16, u16, &str)] = &[(700, 799, "layout")];

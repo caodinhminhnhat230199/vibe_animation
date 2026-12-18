@@ -26,7 +26,7 @@ impl Frame<'_> {
                 if !finite(ctm * m) {
                     return None;
                 }
-                Some((self.board.paths[c.path].id, c.rule, m))
+                Some((self.board.paths[c.path].id + self.path_id_offset, c.rule, m))
             })
             .collect()
     }

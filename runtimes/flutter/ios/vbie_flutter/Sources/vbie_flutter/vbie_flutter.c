@@ -22,6 +22,16 @@ extern void vbie_key(void);
 extern void vbie_reset(void);
 extern void vbie_set_text(void);
 extern void vbie_get_text(void);
+extern void vbie_vm_properties(void);
+extern void vbie_vm_set_number(void);
+extern void vbie_vm_get_number(void);
+extern void vbie_vm_set_bool(void);
+extern void vbie_vm_get_bool(void);
+extern void vbie_vm_set_string(void);
+extern void vbie_vm_get_string(void);
+extern void vbie_vm_set_color(void);
+extern void vbie_vm_get_color(void);
+extern void vbie_vm_fire_trigger(void);
 
 __attribute__((used)) static void *const vbie_keep[] = {
     (void *)vbie_file_load,
@@ -44,4 +54,14 @@ __attribute__((used)) static void *const vbie_keep[] = {
     (void *)vbie_reset,
     (void *)vbie_set_text,
     (void *)vbie_get_text,
+    (void *)vbie_vm_properties,
+    (void *)vbie_vm_set_number,
+    (void *)vbie_vm_get_number,
+    (void *)vbie_vm_set_bool,
+    (void *)vbie_vm_get_bool,
+    (void *)vbie_vm_set_string,
+    (void *)vbie_vm_get_string,
+    (void *)vbie_vm_set_color,
+    (void *)vbie_vm_get_color,
+    (void *)vbie_vm_fire_trigger,
 };

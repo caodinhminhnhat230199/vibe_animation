@@ -28,7 +28,7 @@ pub(crate) unsafe fn name_arg<'a>(p: *const c_char) -> Option<&'a str> {
 /// # Safety
 /// `inst` must be null or live, with no concurrent use; `name` as for `name_arg`.
 #[allow(unsafe_code)]
-unsafe fn with_name<T: Default>(
+pub(crate) unsafe fn with_name<T: Default>(
     inst: *mut VbieInstance,
     name: *const c_char,
     f: impl FnOnce(&mut Instance, &str) -> T,
@@ -52,7 +52,7 @@ unsafe fn with_name<T: Default>(
 /// `inst` must be null or live, with no concurrent mutating call on it;
 /// `name` as for `name_arg`; `out` null or valid for writes (any alignment).
 #[allow(unsafe_code)]
-unsafe fn read_input<T>(
+pub(crate) unsafe fn read_input<T>(
     inst: *const VbieInstance,
     name: *const c_char,
     out: *mut T,

@@ -325,19 +325,21 @@ impl Preview {
 
 pub(crate) fn is_slot_patchable_prop(type_key: u16, prop_key: u16) -> bool {
     match type_key {
-        types::GROUP | types::SHAPE | types::IMAGE | types::TEXT => matches!(
-            prop_key,
-            props::X
-                | props::Y
-                | props::ROTATION
-                | props::SCALE_X
-                | props::SCALE_Y
-                | props::ORIGIN_X
-                | props::ORIGIN_Y
-                | props::OPACITY
-                | props::EFFECT_RADIUS
-                | props::EFFECT_COLOR
-        ),
+        types::GROUP | types::SHAPE | types::IMAGE | types::TEXT | types::COMPONENT_INSTANCE => {
+            matches!(
+                prop_key,
+                props::X
+                    | props::Y
+                    | props::ROTATION
+                    | props::SCALE_X
+                    | props::SCALE_Y
+                    | props::ORIGIN_X
+                    | props::ORIGIN_Y
+                    | props::OPACITY
+                    | props::EFFECT_RADIUS
+                    | props::EFFECT_COLOR
+            )
+        }
         types::SOLID_COLOR | types::TEXT_RUN => prop_key == props::COLOR,
         types::LINEAR_GRADIENT => matches!(
             prop_key,

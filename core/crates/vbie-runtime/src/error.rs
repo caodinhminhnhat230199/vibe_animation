@@ -12,4 +12,8 @@ pub enum RuntimeError {
     NoArtboard,
     #[error("{0} is not supported")]
     NotSupported(&'static str),
+    #[error("cyclic component reference")]
+    ComponentCycle,
+    #[error("component budget exceeded")]
+    ComponentBudget,
 }

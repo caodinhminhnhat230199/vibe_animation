@@ -400,3 +400,76 @@ fn unknown_state_machine_sets_not_found() {
         vbie_file_free(file);
     }
 }
+
+#[test]
+fn vm_abi_round_trip_and_null_guards() {
+    let bytes = br##"{
+      "format": "vbie",
+      "version": { "major": 1, "minor": 8 },
+      "minRuntime": { "major": 1, "minor": 8 },
+      "objects": [
+        { "type": "ViewModel", "id": 10, "name": "VM" },
+        { "type": "ViewModelProperty", "id": 11, "parentId": 10, "name": "count", "vmKind": "number", "numberValue": 3 },
+        { "type": "ViewModelProperty", "id": 12, "parentId": 10, "name": "on", "vmKind": "boolean", "boolDefault": true },
+        { "type": "ViewModelProperty", "id": 13, "parentId": 10, "name": "title", "vmKind": "string", "stringValue": "Hi" },
+        { "type": "ViewModelProperty", "id": 14, "parentId": 10, "name": "accent", "vmKind": "color", "colorDefault": "#FF112233" },
+        { "type": "ViewModelProperty", "id": 15, "parentId": 10, "name": "go", "vmKind": "trigger" },
+        { "type": "Artboard", "id": 1, "name": "Main", "width": 100, "height": 100, "viewModelId": 10 }
+      ]
+    }"##;
+    let mut err = -1;
+    // SAFETY: `bytes` and `err` are live; C literals are NUL-terminated.
+    unsafe {
+        let file = vbie_file_load(bytes.as_ptr(), bytes.len(), &mut err);
+        assert!(!file.is_null());
+        let inst = vbie_instance_new(file, ptr::null(), ptr::null(), &mut err);
+        assert!(!inst.is_null());
+
+        let props_buf = vbie_vm_properties(inst);
+        let props_json =
+            std::str::from_utf8(std::slice::from_raw_parts(props_buf.ptr, props_buf.len)).unwrap();
+        assert!(props_json.contains("\"title\""));
+        assert_eq!(vbie_vm_properties(ptr::null_mut()).len, 0);
+
+        let mut num = 0.0_f32;
+        assert!(vbie_vm_get_number(inst, c"count".as_ptr(), &mut num));
+        assert_eq!(num, 3.0);
+        assert!(vbie_vm_set_number(inst, c"count".as_ptr(), 7.5));
+        assert!(vbie_vm_get_number(inst, c"count".as_ptr(), &mut num));
+        assert_eq!(num, 7.5);
+        assert!(!vbie_vm_get_number(inst, c"nope".as_ptr(), &mut num));
+
+        let mut b = false;
+        assert!(vbie_vm_get_bool(inst, c"on".as_ptr(), &mut b));
+        assert!(b);
+        assert!(vbie_vm_set_bool(inst, c"on".as_ptr(), false));
+        assert!(vbie_vm_get_bool(inst, c"on".as_ptr(), &mut b));
+        assert!(!b);
+
+        let mut sbuf = VbieBuffer {
+            ptr: ptr::null(),
+            len: 0,
+        };
+        assert!(vbie_vm_set_string(
+            inst,
+            c"title".as_ptr(),
+            c"Updated".as_ptr()
+        ));
+        assert!(vbie_vm_get_string(inst, c"title".as_ptr(), &mut sbuf));
+        assert_eq!(std::slice::from_raw_parts(sbuf.ptr, sbuf.len), b"Updated");
+        assert!(!vbie_vm_set_string(inst, ptr::null(), c"x".as_ptr()));
+
+        let mut col = 0_u32;
+        assert!(vbie_vm_get_color(inst, c"accent".as_ptr(), &mut col));
+        assert_eq!(col, 0xFF11_2233);
+        assert!(vbie_vm_set_color(inst, c"accent".as_ptr(), 0xFFFF_0000));
+        assert!(vbie_vm_get_color(inst, c"accent".as_ptr(), &mut col));
+        assert_eq!(col, 0xFFFF_0000);
+
+        assert!(vbie_vm_fire_trigger(inst, c"go".as_ptr()));
+        assert!(!vbie_vm_fire_trigger(inst, c"count".as_ptr()));
+
+        vbie_instance_free(inst);
+        vbie_file_free(file);
+    }
+}

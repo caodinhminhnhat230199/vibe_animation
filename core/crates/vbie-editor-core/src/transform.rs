@@ -62,7 +62,12 @@ pub(crate) fn roots(doc: &EditDocument, ids: &[u32]) -> Result<Vec<u32>, EditErr
     for &id in ids {
         if !matches!(
             existing(doc, id)?.type_key,
-            types::GROUP | types::BONE | types::SHAPE | types::IMAGE | types::TEXT
+            types::GROUP
+                | types::BONE
+                | types::SHAPE
+                | types::IMAGE
+                | types::TEXT
+                | types::COMPONENT_INSTANCE
         ) {
             return Err(EditError::NotTransformable(id));
         }

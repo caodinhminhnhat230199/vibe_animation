@@ -1,5 +1,6 @@
 //! Parsed, immutable animation file shared between instances.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use vbie_draw::ImageMime;
@@ -10,10 +11,13 @@ use crate::RuntimeError;
 use crate::build;
 use crate::model::artboard::ArtboardDef;
 use crate::model::state_machine::EventDef;
+use crate::model::viewmodel::ViewModelDef;
 use crate::text::{FontData, MAX_FONTS};
 
 pub struct File {
     pub(crate) artboards: Vec<ArtboardDef>,
+    pub(crate) view_models: Vec<ViewModelDef>,
+    pub(crate) vm_by_id: HashMap<u32, usize>,
     /// Image assets in file order; index + 1 is the image id.
     pub(crate) assets: Arc<[(ImageMime, Vec<u8>)]>,
     /// Font assets in file order (at most `MAX_FONTS`).
@@ -81,8 +85,17 @@ impl File {
         let (assets, rejected_images) = build::assets(&doc.objects);
         let (fonts, font_index, rejected_fonts) = build::fonts(&doc.objects);
         let (events, event_index, rejected_events) = build::events(&doc.objects);
+        let mut children: HashMap<u32, Vec<usize>> = HashMap::new();
+        for (i, o) in doc.objects.iter().enumerate() {
+            if let Some(p) = o.parent_id() {
+                children.entry(p).or_default().push(i);
+            }
+        }
+        let (view_models, vm_by_id) = build::viewmodel::view_models(&doc.objects, &children);
         File {
             artboards: build::artboards(&doc.objects, &event_index, &font_index),
+            view_models,
+            vm_by_id,
             assets: assets.into(),
             fonts,
             events,
@@ -119,8 +132,17 @@ impl File {
             build::fonts(&doc.objects)
         };
         let (events, event_index, rejected_events) = build::events(&doc.objects);
+        let mut children: HashMap<u32, Vec<usize>> = HashMap::new();
+        for (i, o) in doc.objects.iter().enumerate() {
+            if let Some(p) = o.parent_id() {
+                children.entry(p).or_default().push(i);
+            }
+        }
+        let (view_models, vm_by_id) = build::viewmodel::view_models(&doc.objects, &children);
         File {
             artboards: build::artboards(&doc.objects, &event_index, &font_index),
+            view_models,
+            vm_by_id,
             assets,
             fonts,
             events,

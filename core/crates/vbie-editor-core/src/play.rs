@@ -4,7 +4,9 @@
 use crate::resolve::existing;
 use crate::{EditError, Editor};
 use vbie_format::{Object, Value};
-use vbie_runtime::{Instance, PointerKind, RuntimeError, Viewport, events_json, inputs_json};
+use vbie_runtime::{
+    Instance, PointerKind, RuntimeError, Viewport, events_json, inputs_json, vm_properties_json,
+};
 use vbie_schema::{props, types};
 
 pub(crate) struct Play {
@@ -52,6 +54,9 @@ impl Editor {
             RuntimeError::NotSupported(m) => EditError::BadCommand(m.to_owned()),
             RuntimeError::NoArtboard | RuntimeError::ArtboardNotFound(_) => EditError::NoArtboard,
             RuntimeError::Format(f) => EditError::Invalid(f),
+            RuntimeError::ComponentCycle | RuntimeError::ComponentBudget => {
+                EditError::BadCommand(e.to_string())
+            }
         })?;
         self.play = Some(Play { instance, view });
         Ok(())
@@ -147,6 +152,32 @@ impl Editor {
         state_id: u32,
     ) -> Result<bool, EditError> {
         Ok(self.play_mut()?.instance.force_state(layer_index, state_id))
+    }
+
+    pub fn play_vm_properties(&self) -> Result<String, EditError> {
+        Ok(vm_properties_json(
+            &self.play_ref()?.instance.vm_properties(),
+        ))
+    }
+
+    pub fn play_vm_set_number(&mut self, name: &str, value: f32) -> Result<bool, EditError> {
+        Ok(self.play_mut()?.instance.vm_set_number(name, value))
+    }
+
+    pub fn play_vm_set_bool(&mut self, name: &str, value: bool) -> Result<bool, EditError> {
+        Ok(self.play_mut()?.instance.vm_set_bool(name, value))
+    }
+
+    pub fn play_vm_set_string(&mut self, name: &str, value: &str) -> Result<bool, EditError> {
+        Ok(self.play_mut()?.instance.vm_set_string(name, value))
+    }
+
+    pub fn play_vm_set_color(&mut self, name: &str, value: u32) -> Result<bool, EditError> {
+        Ok(self.play_mut()?.instance.vm_set_color(name, value))
+    }
+
+    pub fn play_vm_fire_trigger(&mut self, name: &str) -> Result<bool, EditError> {
+        Ok(self.play_mut()?.instance.vm_fire_trigger(name))
     }
 
     pub fn play_draw(&mut self) -> Result<usize, EditError> {

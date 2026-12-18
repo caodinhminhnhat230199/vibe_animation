@@ -280,8 +280,8 @@ fn rejects_bad_header() {
             FormatError::UnsupportedVersion(v(2, 0)),
         ),
         (
-            header(1, 0, 1, 8, 0),
-            FormatError::UnsupportedVersion(v(1, 8)),
+            header(1, 0, 1, 9, 0),
+            FormatError::UnsupportedVersion(v(1, 9)),
         ),
         (header(1, 0, 1, 0, 1), FormatError::UnsupportedFlags(1)),
     ];
@@ -300,11 +300,11 @@ fn accepts_min_runtime_1_1() {
 
 #[test]
 fn accepts_minor_above_supported() {
-    let mut b = header(1, 7, 1, 0, 0);
+    let mut b = header(1, 9, 1, 0, 0);
     b.push(0);
     let (d, r) = read_binary(&b).unwrap();
     assert!(d.objects.is_empty());
-    assert_eq!(r.source_version, v(1, 7));
+    assert_eq!(r.source_version, v(1, 9));
 }
 
 fn artboard_with(extra: (u32, &[u8])) -> Vec<u8> {
@@ -789,11 +789,11 @@ fn mask_props_binary_round_trip_and_min_runtime() {
         assert_eq!(back.min_runtime, v(1, 1));
         assert_eq!(back.objects, d.objects);
 
-        // minRuntime 1.8 is rejected, minRuntime 1.1 is accepted.
-        bin[10] = 8;
+        // minRuntime 1.9 is rejected, minRuntime 1.1 is accepted.
+        bin[10] = 9;
         assert_eq!(
             read_binary(&bin).unwrap_err(),
-            FormatError::UnsupportedVersion(v(1, 8))
+            FormatError::UnsupportedVersion(v(1, 9))
         );
         bin[10] = 1;
         assert_eq!(read_binary(&bin).unwrap().0.min_runtime, v(1, 1));
@@ -851,10 +851,10 @@ fn text_binary_round_trip_and_min_runtime_1_2() {
     assert_eq!(back.min_runtime, v(1, 2));
     assert_eq!(back.objects, d.objects);
 
-    bin[10] = 8;
+    bin[10] = 9;
     assert_eq!(
         read_binary(&bin).unwrap_err(),
-        FormatError::UnsupportedVersion(v(1, 8))
+        FormatError::UnsupportedVersion(v(1, 9))
     );
 }
 
@@ -925,10 +925,10 @@ fn rig_binary_round_trip_and_min_runtime_1_3() {
     assert_eq!(back.min_runtime, v(1, 3));
     assert_eq!(back.objects, d.objects);
 
-    bin[10] = 8;
+    bin[10] = 9;
     assert_eq!(
         read_binary(&bin).unwrap_err(),
-        FormatError::UnsupportedVersion(v(1, 8))
+        FormatError::UnsupportedVersion(v(1, 9))
     );
 }
 
@@ -1028,9 +1028,9 @@ fn constraints_binary_round_trip_and_min_runtime_1_4() {
     assert_eq!(back.min_runtime, v(1, 4));
     assert_eq!(back.objects, d.objects);
 
-    bin[10] = 8;
+    bin[10] = 9;
     assert_eq!(
         read_binary(&bin).unwrap_err(),
-        FormatError::UnsupportedVersion(v(1, 8))
+        FormatError::UnsupportedVersion(v(1, 9))
     );
 }

@@ -620,7 +620,7 @@ mod tests {
     #[test]
     fn real_registry_is_valid() {
         let r = load(REAL).unwrap();
-        assert_eq!((r.types.len(), r.props.len(), r.enums.len()), (76, 131, 21));
+        assert_eq!((r.types.len(), r.props.len(), r.enums.len()), (81, 143, 23));
     }
 
     #[test]
@@ -719,6 +719,8 @@ mod tests {
                 (1, 2)
             } else if k >= 900 {
                 (1, 6)
+            } else if (800..900).contains(&k) {
+                (1, 8)
             } else if k >= 610 {
                 (1, 7)
             } else if k >= 604 {
@@ -732,6 +734,8 @@ mod tests {
                 (1, 6)
             } else if k >= 900 {
                 (1, 5)
+            } else if (800..900).contains(&k) {
+                (1, 8)
             } else if (622..900).contains(&k) || (412..500).contains(&k) {
                 (1, 7)
             } else if k >= 609 {
@@ -757,7 +761,9 @@ mod tests {
         ];
         let v1_2_enums = ["TextAlign", "TextWrap", "TextOverflow"];
         for e in &r.enums {
-            let since = if e.name == "LayerBlendMode" || e.name == "KeyEventKind" {
+            let since = if e.name == "ViewModelKind" || e.name == "BindingDir" {
+                (1, 8)
+            } else if e.name == "LayerBlendMode" || e.name == "KeyEventKind" {
                 (1, 7)
             } else if e.name == "EffectMode" {
                 (1, 5)
@@ -780,8 +786,8 @@ mod tests {
             (&["enums", "0", "values", "1"], "enum LoopMode value loop"),
         ] {
             for (bad, msg) in [
-                ("1.8", "must be between 1.0 and the format version 1.7"),
-                ("0.9", "must be between 1.0 and the format version 1.7"),
+                ("1.9", "must be between 1.0 and the format version 1.8"),
+                ("0.9", "must be between 1.0 and the format version 1.8"),
                 ("1", "must be \"major.minor\""),
                 ("1.+0", "must be \"major.minor\""),
             ] {

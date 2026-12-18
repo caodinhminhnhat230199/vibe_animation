@@ -13,8 +13,10 @@ use vbie_runtime::{File, Fit, Instance, RuntimeError, Viewport};
 
 mod state_machine;
 mod text;
+mod viewmodel;
 pub use state_machine::*;
 pub use text::*;
+pub use viewmodel::*;
 
 pub const VBIE_OK: i32 = 0;
 pub const VBIE_ERR_PARSE: i32 = 1;
@@ -59,6 +61,7 @@ fn code_of(e: &RuntimeError) -> i32 {
         | RuntimeError::StateMachineNotFound(_)
         | RuntimeError::NoArtboard => VBIE_ERR_NOT_FOUND,
         RuntimeError::NotSupported(_) => VBIE_ERR_NOT_SUPPORTED,
+        RuntimeError::ComponentCycle | RuntimeError::ComponentBudget => VBIE_ERR_PARSE,
     }
 }
 

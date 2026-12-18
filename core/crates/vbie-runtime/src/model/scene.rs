@@ -4,6 +4,7 @@ use vbie_schema::{MaskMode, TextAlign, TextWrap};
 use super::artboard::ArtboardDef;
 use super::paint::PaintDef;
 use super::path::SkinDef;
+use super::viewmodel::ComponentInstanceDef;
 
 /// Float slots of a node's transform and opacity.
 pub(crate) struct TransformSlots {
@@ -73,6 +74,7 @@ pub(crate) enum NodeKind {
         mesh: Option<MeshDef>,
     },
     Text(TextDef),
+    Component(ComponentInstanceDef),
 }
 
 pub(crate) struct TextRunDef {

@@ -190,6 +190,66 @@ bool vbie_set_text(struct VbieInstance *inst, const char *name, const char *valu
 // NUL-terminated; `out_buf` null or valid for writing a `VbieBuffer`.
 bool vbie_get_text(struct VbieInstance *inst, const char *name, struct VbieBuffer *out_buf);
 
+// ViewModel properties metadata + current values as JSON (owned by `inst`).
+//
+// # Safety
+// `inst` must be null or live, with no concurrent use.
+struct VbieBuffer vbie_vm_properties(struct VbieInstance *inst);
+
+// Sets ViewModel number or enum-index property `name`.
+//
+// # Safety
+// `inst` must be null or live, with no concurrent use; `name` null or NUL-terminated.
+bool vbie_vm_set_number(struct VbieInstance *inst, const char *name, float value);
+
+// Reads ViewModel number or enum-index property `name` into `*out`.
+//
+// # Safety
+// `inst` null/live; `name` null/NUL-terminated; `out` null or valid for writes.
+bool vbie_vm_get_number(const struct VbieInstance *inst, const char *name, float *out);
+
+// Sets ViewModel bool property `name`.
+//
+// # Safety
+// `inst` null/live, no concurrent use; `name` null/NUL-terminated.
+bool vbie_vm_set_bool(struct VbieInstance *inst, const char *name, bool value);
+
+// Reads ViewModel bool property `name` into `*out`.
+//
+// # Safety
+// `inst` null/live; `name` null/NUL-terminated; `out` null or valid for writes.
+bool vbie_vm_get_bool(const struct VbieInstance *inst, const char *name, bool *out);
+
+// Sets ViewModel string or enum-label property `name`.
+//
+// # Safety
+// `inst` null/live, no concurrent use; `name` and `value` null or NUL-terminated.
+bool vbie_vm_set_string(struct VbieInstance *inst, const char *name, const char *value);
+
+// Reads ViewModel string or enum-label property `name` into `*out_buf` (owned by `inst`).
+//
+// # Safety
+// `inst` null/live, no concurrent use; `name` null/NUL-terminated; `out_buf` null or writable.
+bool vbie_vm_get_string(struct VbieInstance *inst, const char *name, struct VbieBuffer *out_buf);
+
+// Sets ViewModel ARGB color property `name`.
+//
+// # Safety
+// `inst` null/live, no concurrent use; `name` null/NUL-terminated.
+bool vbie_vm_set_color(struct VbieInstance *inst, const char *name, uint32_t value);
+
+// Reads ViewModel ARGB color property `name` into `*out`.
+//
+// # Safety
+// `inst` null/live; `name` null/NUL-terminated; `out` null or valid for writes.
+bool vbie_vm_get_color(const struct VbieInstance *inst, const char *name, uint32_t *out);
+
+// Fires ViewModel trigger property `name`.
+//
+// # Safety
+// `inst` null/live, no concurrent use; `name` null/NUL-terminated.
+bool vbie_vm_fire_trigger(struct VbieInstance *inst, const char *name);
+
 #ifdef __cplusplus
 }  // extern "C"
 #endif  // __cplusplus

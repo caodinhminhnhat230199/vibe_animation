@@ -37,6 +37,9 @@ pub(crate) struct SceneBuilder<'a> {
     pub text_nodes: usize,
     pub text_runs: usize,
     pub text_paths: usize,
+    /// `TextRun` object id → `TextCache` slot index.
+    pub text_run_slots: HashMap<u32, usize>,
+    pub component_count: usize,
     /// Object id → node index.
     pub node_ids: HashMap<u32, usize>,
     /// `(owner node or None for the artboard, source object id, rule)`, file order.
@@ -70,7 +73,12 @@ impl<'a> SceneBuilder<'a> {
     fn node(&mut self, o: &Object, depth: usize) -> Option<usize> {
         if !matches!(
             o.type_key,
-            types::GROUP | types::BONE | types::SHAPE | types::IMAGE | types::TEXT
+            types::GROUP
+                | types::BONE
+                | types::SHAPE
+                | types::IMAGE
+                | types::TEXT
+                | types::COMPONENT_INSTANCE
         ) {
             return None;
         }
@@ -137,6 +145,10 @@ impl<'a> SceneBuilder<'a> {
                 NodeKind::Group
             };
             (kind, children, drawables)
+        } else if o.type_key == types::COMPONENT_INSTANCE {
+            let comp = self.build_component(o)?;
+            // Treat a component instance as potentially having multiple drawables so node opacity isolates cleanly.
+            (NodeKind::Component(comp), Vec::new(), 2)
         } else {
             let (shape, drawables) = self.shape(o, node_idx);
             (NodeKind::Shape(shape), Vec::new(), drawables)

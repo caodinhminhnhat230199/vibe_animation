@@ -3,7 +3,9 @@
 use std::sync::Arc;
 
 use vbie_draw::Encoder;
-use vbie_runtime::{File, Fit, Instance, PointerKind, Viewport, events_json, inputs_json};
+use vbie_runtime::{
+    File, Fit, Instance, PointerKind, Viewport, events_json, inputs_json, vm_properties_json,
+};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -121,6 +123,46 @@ impl WasmInstance {
 
     pub fn get_text(&self, name: &str) -> Option<String> {
         self.inner.get_text(name).map(str::to_owned)
+    }
+
+    pub fn vm_properties(&self) -> String {
+        vm_properties_json(&self.inner.vm_properties())
+    }
+
+    pub fn vm_set_number(&mut self, name: &str, value: f32) -> bool {
+        self.inner.vm_set_number(name, value)
+    }
+
+    pub fn vm_get_number(&self, name: &str) -> Option<f32> {
+        self.inner.vm_get_number(name)
+    }
+
+    pub fn vm_set_bool(&mut self, name: &str, value: bool) -> bool {
+        self.inner.vm_set_bool(name, value)
+    }
+
+    pub fn vm_get_bool(&self, name: &str) -> Option<bool> {
+        self.inner.vm_get_bool(name)
+    }
+
+    pub fn vm_set_string(&mut self, name: &str, value: &str) -> bool {
+        self.inner.vm_set_string(name, value)
+    }
+
+    pub fn vm_get_string(&self, name: &str) -> Option<String> {
+        self.inner.vm_get_string(name).map(str::to_owned)
+    }
+
+    pub fn vm_set_color(&mut self, name: &str, value: u32) -> bool {
+        self.inner.vm_set_color(name, value)
+    }
+
+    pub fn vm_get_color(&self, name: &str) -> Option<u32> {
+        self.inner.vm_get_color(name)
+    }
+
+    pub fn vm_fire_trigger(&mut self, name: &str) -> bool {
+        self.inner.vm_fire_trigger(name)
     }
 }
 

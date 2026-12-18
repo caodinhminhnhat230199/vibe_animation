@@ -138,6 +138,24 @@ impl TextCache {
         self.slot_texts.get(*slot).and_then(Option::as_deref)
     }
 
+    pub fn set_run_by_slot(&mut self, cache_slot: usize, value: &str) -> bool {
+        let bounded = truncate_utf8(value, MAX_TEXT_BYTES);
+        let Some(entry) = self.slot_texts.get_mut(cache_slot) else {
+            return false;
+        };
+        *entry = Some(bounded.to_owned());
+        if let Some((_, _, text_idx)) = self.runs.iter().find(|(_, s, _)| *s == cache_slot)
+            && let Some(flag) = self.needs_layout.get_mut(*text_idx)
+        {
+            *flag = true;
+        }
+        true
+    }
+
+    pub fn run_text(&self, cache_slot: usize) -> Option<&str> {
+        self.slot_texts.get(cache_slot).and_then(Option::as_deref)
+    }
+
     pub fn text_runs(&self) -> Vec<(&str, &str)> {
         self.runs
             .iter()
@@ -235,8 +253,9 @@ impl TextCache {
         }
     }
 
-    pub fn emit(&mut self, out: &mut Encoder) {
-        for (i, &id) in self.ids.iter().enumerate() {
+    pub fn emit_offset(&mut self, offset: u32, out: &mut Encoder) {
+        for (i, &base_id) in self.ids.iter().enumerate() {
+            let id = base_id + offset;
             let (path, defined) = (&self.paths[i], &mut self.defined[i]);
             match (path.verbs.is_empty(), *defined) {
                 (true, true) => {
@@ -266,7 +285,7 @@ impl Frame<'_> {
                 continue;
             }
             let argb = fold_alpha(self.colors[r.color], factor);
-            out.fill_solid(r.path_id, argb, FillRule::NonZero);
+            out.fill_solid(r.path_id + self.path_id_offset, argb, FillRule::NonZero);
         }
     }
 }

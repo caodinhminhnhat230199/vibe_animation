@@ -123,6 +123,7 @@ fn type_def_by_name(name: &str) -> Option<u16> {
         "Shape" => Some(types::SHAPE),
         "Image" => Some(types::IMAGE),
         "Text" => Some(types::TEXT),
+        "ComponentInstance" => Some(types::COMPONENT_INSTANCE),
         _ => None,
     }
 }

@@ -7,3 +7,4 @@ pub(crate) mod paint;
 pub(crate) mod path;
 pub(crate) mod scene;
 pub(crate) mod state_machine;
+pub(crate) mod viewmodel;

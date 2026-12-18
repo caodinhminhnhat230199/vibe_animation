@@ -9,6 +9,7 @@ mod skin;
 pub(crate) mod slots;
 mod state_machine;
 mod text;
+pub(crate) mod viewmodel;
 
 pub(crate) use text::fonts;
 
@@ -122,6 +123,8 @@ pub(crate) fn artboards(
                 text_nodes: 0,
                 text_runs: 0,
                 text_paths: 0,
+                text_run_slots: HashMap::new(),
+                component_count: 0,
                 node_ids: HashMap::new(),
                 raw_clips: Vec::new(),
                 raw_skins: Vec::new(),
@@ -144,10 +147,16 @@ pub(crate) fn artboards(
                 .collect();
             images.sort_unstable();
             images.dedup();
+            let bindings =
+                viewmodel::collect_bindings(objs, &children, o.id(), &b.slots, &b.text_run_slots);
             ArtboardDef {
+                id: o.id(),
                 name: o.string(props::NAME).to_owned(),
                 width: o.float(props::WIDTH),
                 height: o.float(props::HEIGHT),
+                view_model_id: o.reference(props::VIEW_MODEL_ID),
+                bindings,
+                component_count: b.component_count,
                 roots,
                 clips,
                 images,
@@ -168,6 +177,21 @@ pub(crate) fn artboards(
     let interps = anim::interpolators(objs);
     anim::add_animations(objs, &mut boards, events, &interps);
     state_machine::add_state_machines(objs, &mut boards, events, &interps);
+    let board_info: HashMap<u32, (usize, [f32; 2])> = boards
+        .iter()
+        .enumerate()
+        .map(|(i, b)| (b.id, (i, [b.width, b.height])))
+        .collect();
+    for b in &mut boards {
+        for n in &mut b.nodes {
+            if let NodeKind::Component(c) = &mut n.kind
+                && let Some(&(idx, size)) = board_info.get(&c.artboard_id)
+            {
+                c.target_artboard = Some(idx);
+                c.target_size = Some(size);
+            }
+        }
+    }
     boards
 }
 

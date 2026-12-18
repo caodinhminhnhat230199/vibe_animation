@@ -105,6 +105,10 @@ pub enum Query {
     },
     /// Every StateMachine with its inputs, layers and listeners; see `sm_query.rs`.
     StateMachines,
+    /// Components and ComponentInstances across the document.
+    Components,
+    /// ViewModels, typed properties, and property bindings across the document.
+    ViewModels,
     /// Every root Event in file order; see `sm_query.rs`.
     Events,
     /// Every FontAsset in file order (`{id, name, byteLength}`).
@@ -301,6 +305,8 @@ pub(crate) fn run(
         }
         Query::Animations => crate::animations::animations(doc),
         Query::StateMachines => crate::sm_query::state_machines(doc),
+        Query::Components => crate::viewmodel::components(doc, preview.artboard_id()),
+        Query::ViewModels => crate::viewmodel::view_models(doc),
         Query::Events => crate::sm_query::events(doc),
         Query::Fonts => crate::text::fonts(doc),
         Query::Text { id, .. } => {
@@ -373,7 +379,12 @@ pub(crate) fn board_box(b: &Object) -> Box4 {
 pub(crate) fn is_node(o: &Object) -> bool {
     matches!(
         o.type_key,
-        types::GROUP | types::BONE | types::SHAPE | types::IMAGE | types::TEXT
+        types::GROUP
+            | types::BONE
+            | types::SHAPE
+            | types::IMAGE
+            | types::TEXT
+            | types::COMPONENT_INSTANCE
     )
 }
 

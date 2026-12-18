@@ -146,19 +146,20 @@ impl PathCache {
 
     /// The path section: per path in id order, FREE an emptied one, DEFINE a new
     /// one, UPDATE a changed one.
-    pub fn emit(&mut self, defs: &[PathDef], out: &mut Encoder) {
+    pub fn emit_offset(&mut self, defs: &[PathDef], offset: u32, out: &mut Encoder) {
         for (i, def) in defs.iter().enumerate() {
+            let id = def.id + offset;
             let (path, defined) = (&self.paths[i], &mut self.defined[i]);
             match (path.verbs.is_empty(), *defined) {
                 (true, true) => {
-                    out.free_path(def.id);
+                    out.free_path(id);
                     *defined = false;
                 }
                 (false, false) => {
-                    out.define_path(def.id, path);
+                    out.define_path(id, path);
                     *defined = true;
                 }
-                (false, true) if self.dirty[i] => out.update_path(def.id, path),
+                (false, true) if self.dirty[i] => out.update_path(id, path),
                 _ => {}
             }
             self.dirty[i] = false;

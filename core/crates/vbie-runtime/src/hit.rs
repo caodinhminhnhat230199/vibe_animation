@@ -470,6 +470,33 @@ fn walk_hit<'a>(
                 });
             }
         }
+        NodeKind::Component(c) => {
+            if let Some([w, h]) = c.target_size
+                && w.is_finite()
+                && h.is_finite()
+                && w > 0.0
+                && h > 0.0
+            {
+                let geom = Path {
+                    verbs: vec![
+                        vbie_draw::Verb::Move,
+                        vbie_draw::Verb::Line,
+                        vbie_draw::Verb::Line,
+                        vbie_draw::Verb::Line,
+                        vbie_draw::Verb::Close,
+                    ],
+                    points: vec![[0.0, 0.0], [w, 0.0], [w, h], [0.0, h]],
+                };
+                out.push(HitEntry {
+                    id: n.id,
+                    world,
+                    geom: Cow::Owned(geom),
+                    fill: Some(FillRule::NonZero),
+                    stroke: 0.0,
+                    clips: clips.clone(),
+                });
+            }
+        }
     }
     for &c in &n.children {
         walk_hit(

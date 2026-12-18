@@ -2,7 +2,7 @@
 
 abstract final class FormatVersion {
   static const major = 1;
-  static const minor = 7;
+  static const minor = 8;
 }
 
 abstract final class TypeKey {
@@ -77,6 +77,11 @@ abstract final class TypeKey {
   static const mesh = 610;
   static const meshVertex = 611;
   static const meshTriangle = 612;
+  static const componentInstance = 800;
+  static const viewModel = 801;
+  static const viewModelProperty = 802;
+  static const propertyBinding = 803;
+  static const viewModelOverride = 804;
   static const dropShadow = 900;
   static const innerShadow = 901;
   static const layerBlur = 902;
@@ -156,6 +161,11 @@ abstract final class TypeKeySince {
   static const mesh = '1.7';
   static const meshVertex = '1.7';
   static const meshTriangle = '1.7';
+  static const componentInstance = '1.8';
+  static const viewModel = '1.8';
+  static const viewModelProperty = '1.8';
+  static const propertyBinding = '1.8';
+  static const viewModelOverride = '1.8';
   static const dropShadow = '1.6';
   static const innerShadow = '1.6';
   static const layerBlur = '1.6';
@@ -286,6 +296,18 @@ abstract final class PropertyKey {
   static const i0 = 625;
   static const i1 = 626;
   static const i2 = 627;
+  static const artboardId = 800;
+  static const stateMachineName = 801;
+  static const viewModelId = 802;
+  static const vmKind = 803;
+  static const numberValue = 804;
+  static const boolDefault = 805;
+  static const stringValue = 806;
+  static const colorDefault = 807;
+  static const enumValues = 808;
+  static const vmPropertyId = 809;
+  static const targetProperty = 810;
+  static const bindingDir = 811;
   static const effectMode = 900;
   static const effectRadius = 901;
   static const effectColor = 902;
@@ -420,6 +442,18 @@ abstract final class PropertyKeySince {
   static const i0 = '1.7';
   static const i1 = '1.7';
   static const i2 = '1.7';
+  static const artboardId = '1.8';
+  static const stateMachineName = '1.8';
+  static const viewModelId = '1.8';
+  static const vmKind = '1.8';
+  static const numberValue = '1.8';
+  static const boolDefault = '1.8';
+  static const stringValue = '1.8';
+  static const colorDefault = '1.8';
+  static const enumValues = '1.8';
+  static const vmPropertyId = '1.8';
+  static const targetProperty = '1.8';
+  static const bindingDir = '1.8';
   static const effectMode = '1.5';
   static const effectRadius = '1.5';
   static const effectColor = '1.5';
@@ -691,4 +725,34 @@ abstract final class KeyEventKind {
 abstract final class KeyEventKindSince {
   static const down = '1.7';
   static const up = '1.7';
+}
+
+abstract final class ViewModelKind {
+  static const number = 0;
+  static const boolean = 1;
+  static const string = 2;
+  static const color = 3;
+  static const trigger = 4;
+  static const enumKind = 5;
+}
+
+abstract final class ViewModelKindSince {
+  static const number = '1.8';
+  static const boolean = '1.8';
+  static const string = '1.8';
+  static const color = '1.8';
+  static const trigger = '1.8';
+  static const enumKind = '1.8';
+}
+
+abstract final class BindingDir {
+  static const vmToTarget = 0;
+  static const targetToVm = 1;
+  static const twoWay = 2;
+}
+
+abstract final class BindingDirSince {
+  static const vmToTarget = '1.8';
+  static const targetToVm = '1.8';
+  static const twoWay = '1.8';
 }

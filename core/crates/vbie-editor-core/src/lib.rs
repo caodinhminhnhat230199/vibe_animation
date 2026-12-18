@@ -46,6 +46,7 @@ mod text;
 pub mod tools;
 mod transform;
 mod value;
+mod viewmodel;
 
 pub use command::{
     BooleanKind, Command, ConstraintKind, DistanceMode, InputKind, Key, ListenerAction, NewObject,
