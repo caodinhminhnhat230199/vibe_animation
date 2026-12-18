@@ -1,0 +1,33 @@
+{
+  "format": "vbie",
+  "version": { "major": 1, "minor": 1 },
+  "minRuntime": { "major": 1, "minor": 0 },
+  "objects": [
+    { "type": "Artboard", "id": 1, "name": "Button", "width": 100, "height": 100 },
+    { "type": "Shape", "id": 2, "parentId": 1, "x": 50, "y": 50 },
+    { "type": "Rect", "id": 3, "parentId": 2, "width": 80, "height": 50 },
+    { "type": "Fill", "id": 4, "parentId": 2 },
+    { "type": "SolidColor", "id": 5, "parentId": 4, "color": "#FF3B5BDB" },
+    { "type": "Animation", "id": 30, "name": "Base", "duration": 0.2 },
+    { "type": "Animation", "id": 31, "name": "Mixing", "duration": 0.2 },
+    { "type": "Animation", "id": 32, "name": "Triggered", "duration": 0.2 },
+    { "type": "Event", "id": 6, "name": "queued" },
+    { "type": "StateMachine", "id": 7, "name": "Button" },
+    { "type": "TriggerInput", "id": 8, "parentId": 7, "name": "mix" },
+    { "type": "TriggerInput", "id": 9, "parentId": 7, "name": "go" },
+    { "type": "StateMachineLayer", "id": 10, "parentId": 7 },
+    { "type": "EntryState", "id": 11, "parentId": 10 },
+    { "type": "AnimationState", "id": 12, "parentId": 10, "animationId": 30 },
+    { "type": "AnimationState", "id": 13, "parentId": 10, "animationId": 31 },
+    { "type": "AnimationState", "id": 14, "parentId": 10, "animationId": 32 },
+    { "type": "StateEvent", "id": 15, "parentId": 14, "eventId": 6, "when": "enter" },
+    { "type": "StateTransition", "id": 16, "parentId": 11, "duration": 0, "targetId": 12 },
+    { "type": "StateTransition", "id": 17, "parentId": 12, "duration": 0.5, "targetId": 13 },
+    { "type": "TriggerCondition", "id": 18, "parentId": 17, "inputId": 8 },
+    { "type": "StateTransition", "id": 19, "parentId": 13, "duration": 0, "targetId": 14 },
+    { "type": "TriggerCondition", "id": 20, "parentId": 19, "inputId": 9 },
+    { "type": "StateTransition", "id": 21, "parentId": 14, "duration": 0, "targetId": 12 },
+    { "type": "Listener", "id": 22, "parentId": 7, "targetId": 2, "pointerEvent": "down" },
+    { "type": "ListenerTriggerChange", "id": 23, "parentId": 22, "inputId": 9 }
+  ]
+}

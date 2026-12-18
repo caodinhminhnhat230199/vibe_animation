@@ -106,6 +106,10 @@ impl TextCache {
         self.box_sizes.get(text_idx).copied().unwrap_or([0.0, 0.0])
     }
 
+    pub fn slot_path(&self, slot: usize) -> &Path {
+        &self.paths[slot]
+    }
+
     pub fn set_text(&mut self, run_name: &str, value: &str) -> bool {
         if run_name.is_empty() {
             return false;

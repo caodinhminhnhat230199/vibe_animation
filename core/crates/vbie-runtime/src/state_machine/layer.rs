@@ -120,6 +120,8 @@ pub(crate) struct LayerRun {
     state: Option<usize>,
     run: StateRun,
     mix: Option<Mix>,
+    /// 1-slot per trigger input buffered while a non-interruptible mix blocks transitions.
+    pending_triggers: Vec<bool>,
     /// Fired this advance, in order: the transition's StateEvents, then the
     /// EventKeys; the caller starts and queues it.
     pub(super) fired: Fired,
@@ -127,11 +129,12 @@ pub(crate) struct LayerRun {
 
 impl LayerRun {
     /// A fresh layer is at its EntryState.
-    pub fn new(layer: &LayerDef, board: &ArtboardDef) -> LayerRun {
+    pub fn new(layer: &LayerDef, board: &ArtboardDef, input_count: usize) -> LayerRun {
         LayerRun {
             state: layer.entry,
             run: StateRun::new(layer.entry.and_then(|e| layer.states.get(e)), board),
             mix: None,
+            pending_triggers: vec![false; input_count],
             fired: Fired::default(),
         }
     }
@@ -159,16 +162,22 @@ impl LayerRun {
         triggers: &[bool],
     ) {
         if self.mix.as_ref().is_some_and(|m| !m.interruptible) {
+            for (slot, &t) in self.pending_triggers.iter_mut().zip(triggers) {
+                *slot |= t;
+            }
             return;
         }
         let (Some(cur), Some(from_state)) = (self.current(layer), self.state) else {
+            self.pending_triggers.fill(false);
             return;
         };
+        let pending = &self.pending_triggers;
         let any = layer.any.and_then(|a| layer.states.get(a));
         let next = (any.map_or(&[][..], |s| &s.transitions).iter())
             .filter(|t| t.target != self.state)
             .chain(&cur.transitions)
-            .find(|t| t.target.is_some() && self.passes(t, cur, board, values, triggers));
+            .find(|t| t.target.is_some() && self.passes(t, cur, board, values, triggers, pending));
+        self.pending_triggers.fill(false);
         let Some((t, target)) = next.and_then(|t| Some((t, t.target?))) else {
             return;
         };
@@ -206,6 +215,7 @@ impl LayerRun {
         board: &ArtboardDef,
         values: &[InputValue],
         triggers: &[bool],
+        pending_triggers: &[bool],
     ) -> bool {
         // Exit time (NaN or ≤ 0 = none) waits for `elapsed ≥ exitTime ×
         // duration` only while an AnimationState plays a resolved animation
@@ -222,7 +232,10 @@ impl LayerRun {
         } else {
             true
         };
-        gate && t.conditions.iter().all(|c| holds(c, values, triggers))
+        gate && t
+            .conditions
+            .iter()
+            .all(|c| holds(c, values, triggers, pending_triggers))
     }
 
     /// Steps 3–4: advances the current state (its EventKeys go to `fired`;
@@ -269,7 +282,12 @@ impl LayerRun {
 }
 
 /// Whether a condition holds; a bool reads as 1 or 0 against 1 (Call 2).
-fn holds(c: &ConditionDef, values: &[InputValue], triggers: &[bool]) -> bool {
+fn holds(
+    c: &ConditionDef,
+    values: &[InputValue],
+    triggers: &[bool],
+    pending_triggers: &[bool],
+) -> bool {
     match *c {
         ConditionDef::Bool { input, op } => match values.get(input) {
             Some(&InputValue::Bool(v)) => compare(if v { 1.0 } else { 0.0 }, op, 1.0),
@@ -279,7 +297,9 @@ fn holds(c: &ConditionDef, values: &[InputValue], triggers: &[bool]) -> bool {
             Some(&InputValue::Number(v)) => compare(v, op, value),
             _ => false,
         },
-        ConditionDef::Trigger { input } => triggers.get(input) == Some(&true),
+        ConditionDef::Trigger { input } => {
+            triggers.get(input) == Some(&true) || pending_triggers.get(input) == Some(&true)
+        }
         ConditionDef::Never => false,
     }
 }

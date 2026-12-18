@@ -146,20 +146,27 @@ impl Instance {
         let file = &self.file;
         if let Some(sm) = &mut self.sm {
             let board = &file.artboards[self.artboard];
-            if sm.has_pointers() {
-                // Step 1 (Call 3): against the pose of the last advance.
-                let views = Instance::nodes_of(
+            let changed = {
+                let scene = sm.has_pointers().then(|| {
+                    crate::hit::HitScene::build(
+                        board,
+                        &self.floats,
+                        &self.colors,
+                        self.paths.paths(),
+                        &self.text_state,
+                        board.has_constraints.then_some(&self.worlds[..]),
+                    )
+                });
+                sm.advance(
                     board,
-                    &self.floats,
-                    &self.paths,
-                    &self.text_state,
-                    board.has_constraints.then_some(&self.worlds[..]),
-                );
-                let def = &board.state_machines[sm.def];
-                sm.apply_pointers(def, &views, &mut self.events, &file.events);
-            }
-            let (floats, colors) = (&mut self.floats, &mut self.colors);
-            let changed = sm.advance(board, dt, floats, colors, &mut self.events, &file.events);
+                    dt,
+                    &mut self.floats,
+                    &mut self.colors,
+                    &mut self.events,
+                    &file.events,
+                    scene.as_ref(),
+                )
+            };
             if changed {
                 self.sync_dynamic(false);
             }

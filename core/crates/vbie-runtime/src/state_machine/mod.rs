@@ -10,9 +10,11 @@ pub use events::{events_json, inputs_json};
 use layer::LayerRun;
 pub use listener::PointerKind;
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use crate::RuntimeError;
+use crate::hit::HitScene;
 use crate::model::artboard::ArtboardDef;
 use crate::model::state_machine::{EventDef, StateMachineDef};
 
@@ -83,26 +85,39 @@ pub(crate) struct StateMachineRun {
     pointers: Vec<(PointerKind, [f32; 2])>,
     /// Per listener: the pointer was over its target at the last event.
     hovered: Vec<bool>,
+    /// Union of node IDs referenced by any listener on this state machine.
+    interactive: HashSet<u32>,
 }
 
 impl StateMachineRun {
     pub fn new(def: usize, sm: &StateMachineDef, board: &ArtboardDef) -> StateMachineRun {
+        let interactive = sm
+            .listeners
+            .iter()
+            .flat_map(|l| l.nodes.iter().copied())
+            .collect();
+        let input_count = sm.inputs.len();
         StateMachineRun {
             def,
             values: sm.inputs.iter().map(|i| i.default).collect(),
-            triggers: vec![false; sm.inputs.len()],
-            layers: sm.layers.iter().map(|l| LayerRun::new(l, board)).collect(),
+            triggers: vec![false; input_count],
+            layers: sm
+                .layers
+                .iter()
+                .map(|l| LayerRun::new(l, board, input_count))
+                .collect(),
             old_floats: Vec::new(),
             old_colors: Vec::new(),
             pointers: Vec::new(),
             hovered: vec![false; sm.listeners.len()],
+            interactive,
         }
     }
 
-    /// One engine step (Call 3) after `apply_pointers` (step 1); `dt` that
-    /// is not finite or is negative counts as 0. Queues its events (Call 7)
-    /// into `events`, capped at `MAX_EVENTS`. Returns true iff a float or
-    /// color slot changed value.
+    /// Runs ordered pointer sub-steps (if any queued), layer transitions, playback (`dt`),
+    /// and pose updates. `dt` that is not finite or is negative counts as 0. Queues events
+    /// into `events`, capped at `MAX_EVENTS`. Returns true iff a float or color slot changed.
+    #[allow(clippy::too_many_arguments)]
     pub fn advance(
         &mut self,
         board: &ArtboardDef,
@@ -111,6 +126,7 @@ impl StateMachineRun {
         colors: &mut [u32],
         events: &mut Vec<Event>,
         file_events: &[EventDef],
+        hit: Option<&HitScene<'_>>,
     ) -> bool {
         let dt = if dt.is_finite() && dt > 0.0 { dt } else { 0.0 };
         self.old_floats.clear();
@@ -118,14 +134,36 @@ impl StateMachineRun {
         self.old_colors.clear();
         self.old_colors.extend_from_slice(colors);
         let def = &board.state_machines[self.def];
-        for (run, layer) in self.layers.iter_mut().zip(&def.layers) {
-            // Per layer: its transition's StateEvents, then its EventKeys.
-            run.fired.start(events.len());
-            run.transition(layer, board, &self.values, &self.triggers);
-            run.play(layer, board, &self.values, dt, floats, colors);
-            run.fired.queue(events, file_events);
+        if !self.pointers.is_empty()
+            && let Some(scene) = hit
+        {
+            let mut ptrs = std::mem::take(&mut self.pointers);
+            for (kind, p) in ptrs.drain(..) {
+                self.apply_one_pointer(def, scene, kind, p, events, file_events);
+                for (run, layer) in self.layers.iter_mut().zip(&def.layers) {
+                    run.fired.start(events.len());
+                    run.transition(layer, board, &self.values, &self.triggers);
+                    run.fired.queue(events, file_events);
+                }
+                self.triggers.fill(false);
+            }
+            self.pointers = ptrs;
+            for (run, layer) in self.layers.iter_mut().zip(&def.layers) {
+                run.fired.start(events.len());
+                run.play(layer, board, &self.values, dt, floats, colors);
+                run.fired.queue(events, file_events);
+            }
+        } else {
+            self.pointers.clear();
+            for (run, layer) in self.layers.iter_mut().zip(&def.layers) {
+                // Per layer: its transition's StateEvents, then its EventKeys.
+                run.fired.start(events.len());
+                run.transition(layer, board, &self.values, &self.triggers);
+                run.play(layer, board, &self.values, dt, floats, colors);
+                run.fired.queue(events, file_events);
+            }
+            self.triggers.fill(false);
         }
-        self.triggers.fill(false);
         // Bits, so a NaN base slot does not count as a change.
         self.old_colors != colors
             || (self.old_floats)

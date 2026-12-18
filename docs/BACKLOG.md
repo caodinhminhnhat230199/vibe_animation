@@ -14,11 +14,8 @@ Everything that is known, open and not part of a current plan. It is compiled fr
 - Add new deferred items here at the end of each part.
 
 ## 1. Engine / runtime (Rust core)
-- P1 — **An instant click skips Pressed.** Pointer events between two frames are applied together at the next advance, so the `press` state and event are skipped. Decide whether the engine should apply them in order with an intermediate step. (ADR-0007)
-- P1 — **A trigger fired during a non-interruptible mix is dropped.** For example, the button's Any→Success transition is blocked for 0.15 s. Either document a bool pattern or queue the trigger. (ADR-0007)
 - P2 — **Seam where a dash crosses a closed contour's start.** It shows with round or square caps. Compare against Skia `SkDashPath`. (ADR-0004, ledger P1b T5)
 - P2 — **Composed matrices can overflow.** Finite local matrices can overflow when composed on the platform; the non-finite guard is per node only. (ledger P1b T7)
-- P2 — **`hitTest` and `inRect` ignore the artboard clip.** (ledger P2a T5)
 - Later — **Dotted lines draw nothing.** A dash of length 0 with round caps is dropped. (ADR-0004)
 - Later — **Seam cap on sequential multi-contour trim** when it wraps. (ADR-0004)
 - Later — **`sample()` can produce a NaN pose** when key times are near ±3.4e38 (f32 ratio). (ledger P0)
@@ -28,7 +25,6 @@ Everything that is known, open and not part of a current plan. It is compiled fr
   - An unknown mime type is treated as png.
   - Image ids are derived in two places.
   (ledger P1b)
-- Later — **Hit testing has no occlusion or opacity/clip awareness**, so overlapping listener targets all hit. (ADR-0007)
 - Later — **The listener node budget is a flat cap.** Store subtrees as node ranges if real files hit it. (ADR-0007)
 - Later — **Hostile listener files are slow but bounded:** 256 listeners × a 4097-node group × 32 events costs 267 ms per advance. (ADR-0007)
 - Later — **A singular world matrix gives an AABB with rotation 0.** Hit-test flattening uses a fixed 16 segments. (ADR-0006)

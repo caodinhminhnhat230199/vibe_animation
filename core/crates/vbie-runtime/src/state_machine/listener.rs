@@ -1,13 +1,10 @@
 //! Pointer input and listeners (plan Calls 8–9): queued pointer events are
-//! hit-tested against the last pose at step 1 of the next advance.
-
-use std::collections::HashMap;
+//! hit-tested in order against the pre-advance pose with occlusion/clip/opacity awareness.
 
 use vbie_schema::{BoolChange, ListenerEvent};
 
 use super::{Event, Fired, InputValue, MAX_POINTER_EVENTS, StateMachineRun};
-use crate::NodeView;
-use crate::hit::{P, node_hit};
+use crate::hit::{HitScene, P};
 use crate::model::state_machine::{ActionDef, EventDef, StateMachineDef};
 
 /// What the pointer did. `Leave`: it left the view or a touch ended; a miss
@@ -55,48 +52,36 @@ impl StateMachineRun {
         !self.pointers.is_empty()
     }
 
-    /// Step 1 of an advance: applies the queued events in order against
-    /// `views` (the last pose), changing inputs and queueing events.
-    pub fn apply_pointers(
+    /// Applies one pointer event against `scene` (`winner` = top-most interactive target under `p`).
+    pub(super) fn apply_one_pointer(
         &mut self,
         sm: &StateMachineDef,
-        views: &[NodeView],
+        scene: &HitScene<'_>,
+        kind: PointerKind,
+        p: P,
         events: &mut Vec<Event>,
         file_events: &[EventDef],
     ) {
-        let at: HashMap<u32, usize> = views.iter().enumerate().map(|(i, n)| (n.id, i)).collect();
-        // Per event: each node is hit-tested at most once, on first use, and each
-        // target's subtree is scanned once (`nodes` starts with the target id).
-        let mut memo: Vec<Option<bool>> = vec![None; views.len()];
-        let mut by_target: HashMap<u32, bool> = HashMap::new();
+        let winner = if kind == PointerKind::Leave {
+            None
+        } else {
+            scene.hit_top(p, |id| self.interactive.contains(&id))
+        };
         let mut fired = Fired::default();
         fired.start(events.len());
-        for (kind, p) in self.pointers.drain(..) {
-            memo.fill(None);
-            by_target.clear();
-            for (l, hovered) in sm.listeners.iter().zip(&mut self.hovered) {
-                let hit = kind != PointerKind::Leave
-                    && l.nodes.first().is_some_and(|target| {
-                        *by_target.entry(*target).or_insert_with(|| {
-                            l.nodes.iter().any(|id| {
-                                at.get(id).is_some_and(|&i| {
-                                    *memo[i].get_or_insert_with(|| node_hit(&views[i], p, 0.0))
-                                })
-                            })
-                        })
-                    });
-                let fires = match l.event {
-                    ListenerEvent::Enter => hit && !*hovered,
-                    ListenerEvent::Exit => !hit && *hovered,
-                    ListenerEvent::Down => hit && kind == PointerKind::Down,
-                    ListenerEvent::Up => hit && kind == PointerKind::Up,
-                    ListenerEvent::Move => hit && kind == PointerKind::Move,
-                };
-                *hovered = hit;
-                if fires {
-                    for a in &l.actions {
-                        act(*a, &mut self.values, &mut self.triggers, &mut fired);
-                    }
+        for (l, hovered) in sm.listeners.iter().zip(&mut self.hovered) {
+            let hit = winner.is_some_and(|w| l.nodes.contains(&w));
+            let fires = match l.event {
+                ListenerEvent::Enter => hit && !*hovered,
+                ListenerEvent::Exit => !hit && *hovered,
+                ListenerEvent::Down => hit && kind == PointerKind::Down,
+                ListenerEvent::Up => hit && kind == PointerKind::Up,
+                ListenerEvent::Move => hit && kind == PointerKind::Move,
+            };
+            *hovered = hit;
+            if fires {
+                for a in &l.actions {
+                    act(*a, &mut self.values, &mut self.triggers, &mut fired);
                 }
             }
         }
