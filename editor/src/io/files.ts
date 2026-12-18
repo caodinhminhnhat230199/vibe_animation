@@ -46,6 +46,7 @@ export class FileTooLarge extends Error {}
 const OPEN = {
   vbie: { accept: '.vbie,.json', types: [{ description: 'vbie file', accept: { 'application/json': ['.json'], 'application/octet-stream': ['.vbie'] } }] },
   svg: { accept: '.svg', types: [{ description: 'SVG', accept: { 'image/svg+xml': ['.svg'] } }] },
+  figma: { accept: '.json', types: [{ description: 'Figma JSON', accept: { 'application/json': ['.json'] } }] },
   raster: { accept: '.png,.jpg,.jpeg', types: [{ description: 'Artwork', accept: { 'image/png': ['.png'], 'image/jpeg': ['.jpg', '.jpeg'] } }] },
 };
 

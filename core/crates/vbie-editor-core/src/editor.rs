@@ -2,6 +2,7 @@
 //! validated at commit, an undo history, and the preview it draws and queries.
 
 use crate::edit::{Undo, apply, revert_step};
+use crate::figma_import::{FigmaImportReport, MAX_FIGMA_BYTES, figma_commands};
 use crate::history::{History, Transaction};
 use crate::io::read_block;
 use crate::keyed::{self, KeyAt};
@@ -377,6 +378,47 @@ impl Editor {
         self.apply(&cmds).map_err(|e| match e {
             EditError::NonFinite { .. } | EditError::WrongKind { .. } => {
                 EditError::BadSvg(e.to_string())
+            }
+            e => e,
+        })?;
+        Ok((id, report))
+    }
+
+    /// Imports Figma REST/Plugin JSON as one Group named `name` on top of the active/first
+    /// artboard, at `at`, as one undo step. Returns the Group id. Not inside a transaction.
+    pub fn import_figma(
+        &mut self,
+        json: &str,
+        name: &str,
+        at: [f32; 2],
+    ) -> Result<(u32, FigmaImportReport), EditError> {
+        self.closed()?;
+        self.apply_figma(json, name, at)
+    }
+
+    /// Apply the Figma import through the caller's existing undo scope, if any.
+    pub(crate) fn apply_figma(
+        &mut self,
+        json: &str,
+        name: &str,
+        at: [f32; 2],
+    ) -> Result<(u32, FigmaImportReport), EditError> {
+        if json.len() > MAX_FIGMA_BYTES {
+            return Err(EditError::BadFigma("Figma JSON exceeds 8 MiB".into()));
+        }
+        let board = first_artboard(&self.doc).ok_or(EditError::NoArtboard)?.id();
+        let default_font = self
+            .doc
+            .document()
+            .objects
+            .iter()
+            .find(|o| o.type_key == types::FONT_ASSET)
+            .map(Object::id);
+        let id = self.doc.next_id();
+        let (cmds, report) = figma_commands(json, name, id, board, at, default_font)?;
+        self.apply(&cmds).map_err(|e| match e {
+            EditError::NonFinite { .. } | EditError::WrongKind { .. } => {
+                EditError::BadFigma(e.to_string())
             }
             e => e,
         })?;

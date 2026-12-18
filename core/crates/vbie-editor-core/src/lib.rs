@@ -12,6 +12,7 @@ mod doc;
 mod edit;
 mod editor;
 mod error;
+mod figma_import;
 mod history;
 mod inspect;
 mod inspect_ai;
@@ -56,6 +57,9 @@ pub use command::{
 pub use doc::EditDocument;
 pub use editor::Editor;
 pub use error::EditError;
+pub use figma_import::{
+    FigmaImportReport, MAX_FIGMA_BYTES, MAX_FIGMA_DEPTH, MAX_FIGMA_NODES, figma_commands,
+};
 pub use keyframe::Interpolation;
 pub use preview::{DIRTY_ASSETS, DIRTY_DRAW, DIRTY_PROPS, DIRTY_TREE};
 pub use query::{Query, parse_query};

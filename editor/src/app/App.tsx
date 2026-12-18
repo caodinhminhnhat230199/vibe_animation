@@ -19,6 +19,7 @@ import { commitOpen } from '../core/live';
 import { EditorError, treeIds, type AnimationInfo, type Pt2, type TreeNode } from '../core/types';
 import { clipText, importMessage, MAX_SVG_BYTES, readClip, TOO_BIG } from '../io/clipboard';
 import { exportName, FileTooLarge, isAbort, openFile, saveFile, saveName, SOURCE_TYPES } from '../io/files';
+import { FIGMA_TOO_BIG, figmaImportMessage, MAX_FIGMA_BYTES } from '../io/figma';
 import { restoreView } from '../io/view';
 import { ArtboardBar, AssetsPanel } from '../panels/AssetsPanel';
 import { BottomPanel } from '../panels/BottomPanel';
@@ -235,6 +236,19 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
       }
     });
   }, [core, ui, edit, toast]);
+  const importFigmaText = useMemo(() => {
+    return (json: string, name: string, at?: Pt2) => edit(() => {
+      if (json.length > MAX_FIGMA_BYTES) return toast(FIGMA_TOO_BIG);
+      try {
+        const { id, report } = core.importFigma(json, name, at);
+        ui.set({ selection: [id] });
+        toast(figmaImportMessage(report));
+      } catch (e) {
+        if (!(e instanceof EditorError)) throw e;
+        toast(e.message);
+      }
+    });
+  }, [core, ui, edit, toast]);
   const files = useMemo<FileActions>(() => {
     // A cancelled picker is silent; any other failure goes to the status line.
     const guard = (f: () => Promise<void>) => () => edit(() => {
@@ -307,6 +321,16 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         }
         if (f) importText(new TextDecoder().decode(f.bytes), f.name.replace(/\.svg$/i, ''));
       }),
+      importFigma: guard(async () => {
+        let f;
+        try {
+          f = await openFile(undefined, 'figma', MAX_FIGMA_BYTES);
+        } catch (e) {
+          if (e instanceof FileTooLarge) return toast(FIGMA_TOO_BIG);
+          throw e;
+        }
+        if (f) importFigmaText(new TextDecoder().decode(f.bytes), f.name.replace(/\.json$/i, ''));
+      }),
       importArtwork: (kind) => guard(async () => {
         const generation = core.generation;
         const file = await openFile(undefined, 'raster', 4 * 1024 * 1024);
@@ -329,7 +353,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         ui.set({ status: `Exported ${h?.name ?? name}` });
       }),
     };
-  }, [core, ui, edit, importText, toast, cancelDraft, savedDocRevision]);
+  }, [core, ui, edit, importText, importFigmaText, toast, cancelDraft, savedDocRevision]);
   const actions = useMemo<Actions>(() => {
     // An open LiveEdit (a key drag, a field scrub) is committed first: undo inside its transaction would fail.
     const history = (step: () => boolean) => () => {
@@ -641,6 +665,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
       onSave: () => files.save(),
       onExport: () => files.export(),
       onImportSvg: () => files.importSvg(),
+      onImportFigma: () => files.importFigma?.(),
       onGroup: () => onLayerGroup(live),
       onUngroup: () => onLayerUngroup(live),
       onDuplicate: () => onLayerDuplicate(live),

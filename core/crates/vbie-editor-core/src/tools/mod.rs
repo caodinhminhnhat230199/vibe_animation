@@ -132,6 +132,21 @@ struct SvgArgs {
     at: [f32; 2],
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FigmaArgs {
+    json: String,
+    name: String,
+    #[serde(default)]
+    at: [f32; 2],
+}
+
+fn import_figma(editor: &mut Editor, value: &Json) -> Result<ToolResult, EditError> {
+    let input: FigmaArgs = args(value)?;
+    let (id, report) = editor.apply_figma(&input.json, &input.name, input.at)?;
+    Ok(ToolResult::Json(json!({"id": id, "report": report})))
+}
+
 fn import_svg(editor: &mut Editor, value: &Json) -> Result<ToolResult, EditError> {
     let input: SvgArgs = args(value)?;
     if input.svg.len() > MAX_TOOL_SVG_BYTES {
@@ -222,6 +237,7 @@ pub fn call_tool(
                 .map(ToolResult::Png)
         }
         "import_svg" => import_svg(editor, value),
+        "import_figma" => import_figma(editor, value),
         "clone_subtree" => clone::call(editor, value),
         "measure_text" => layout::measure_text(editor, value),
         "get_visual_bounds" => layout::get_visual_bounds(editor, value),

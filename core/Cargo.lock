@@ -542,6 +542,7 @@ dependencies = [
  "vbie-format",
  "vbie-raster",
  "vbie-runtime",
+ "vbie-schema",
 ]
 
 [[package]]

@@ -41,6 +41,17 @@ impl WasmEditor {
         Ok(self.0.query(&parse_query(query)?)?.to_string())
     }
 
+    fn import_figma_json(
+        &mut self,
+        json: &str,
+        name: &str,
+        x: f32,
+        y: f32,
+    ) -> Result<String, EditError> {
+        let (id, report) = self.0.import_figma(json, name, [x, y])?;
+        Ok(serde_json::json!({ "id": id, "report": report }).to_string())
+    }
+
     fn import_svg_json(
         &mut self,
         svg: &str,
@@ -272,6 +283,17 @@ impl WasmEditor {
     pub fn set_editor_block(&mut self, json: &str) -> Result<(), JsError> {
         self.set_editor_block_json(json).map_err(js)
     }
+    /// `{"id":2,"report":{"width":…,"height":…,"nodes":…,"effects":…,"layouts":…,"skipped":{…}}}`; one undo step.
+    pub fn import_figma(
+        &mut self,
+        json: &str,
+        name: &str,
+        x: f32,
+        y: f32,
+    ) -> Result<String, JsError> {
+        self.import_figma_json(json, name, x, y).map_err(js)
+    }
+
     /// `{"id":2,"report":{"width":…,"height":…,"paths":…,"skipped":{…}}}`; one undo step.
     pub fn import_svg(&mut self, svg: &str, name: &str, x: f32, y: f32) -> Result<String, JsError> {
         self.import_svg_json(svg, name, x, y).map_err(js)
@@ -472,7 +494,7 @@ mod tests {
     fn agent_tool_bridge_returns_json_and_png_with_bounded_input() {
         let mut e = WasmEditor::new();
         let defs: serde_json::Value = serde_json::from_str(&tool_definitions()).unwrap();
-        assert_eq!(defs.as_array().unwrap().len(), 26);
+        assert_eq!(defs.as_array().unwrap().len(), 27);
         let created: serde_json::Value = serde_json::from_str(
             &e.tool_json(
                 "create_shape",
@@ -503,6 +525,22 @@ mod tests {
         let text = command_schema();
         assert!(serde_json::from_str::<serde_json::Value>(&text).is_ok());
         assert!(text.contains("\"keyed\""));
+    }
+
+    #[test]
+    fn import_figma_reports() {
+        let figma = r#"{"type":"RECTANGLE","name":"Card","x":10,"y":20,"width":100,"height":40,"cornerRadius":8,"fills":[{"type":"SOLID","color":{"r":0.2,"g":0.5,"b":1.0,"a":1.0}}]}"#;
+        let mut e = WasmEditor::new();
+        let out: serde_json::Value =
+            serde_json::from_str(&e.import_figma_json(figma, "Card", 0.0, 0.0).unwrap()).unwrap();
+        assert_eq!(out["id"], 2);
+        assert_eq!(out["report"]["nodes"], 1);
+        assert_eq!(
+            e.import_figma_json("{bad", "Card", 0.0, 0.0)
+                .unwrap_err()
+                .code(),
+            "badFigma"
+        );
     }
 
     #[test]

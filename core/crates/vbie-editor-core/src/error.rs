@@ -59,6 +59,8 @@ pub enum EditError {
     NotPlaying,
     #[error("cannot read SVG: {0}")]
     BadSvg(String),
+    #[error("cannot read Figma JSON: {0}")]
+    BadFigma(String),
     #[error("cannot render: {0}")]
     Render(String),
     #[error("the document has no artboard")]
@@ -107,6 +109,7 @@ impl EditError {
             Self::NotStateMachine(_) => "notStateMachine",
             Self::NotPlaying => "notPlaying",
             Self::BadSvg(_) => "badSvg",
+            Self::BadFigma(_) => "badFigma",
             Self::Render(_) => "render",
             Self::NoArtboard => "noArtboard",
             Self::TransactionOpen => "transactionOpen",

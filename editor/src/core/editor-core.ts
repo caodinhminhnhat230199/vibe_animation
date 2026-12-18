@@ -2,7 +2,7 @@ import init, { command_schema, tool_definitions, WasmEditor, type InitInput, typ
 import {
   EditorError, type ErrorCode,
   type AgentNode, type AgentToolDefinition, type AgentToolResult, type AnimationInfo, type ArtboardInfo, type AssetsInfo, type Bounds, type Clip, type Command, type ComponentsInfo, type EditorBlock, type EventInfo,
-  type FontInfo, type ImportReport, type KeyframeClip, type LayoutInfo, type LiveInput, type LiveVmProperty, type MotionPathInfo, type NodeEffectInfo, type PathInfo, type PlayEvent, type PointerKind, type Pose, type PropInfo,
+  type FontInfo, type FigmaImportReport, type ImportReport, type KeyframeClip, type LayoutInfo, type LiveInput, type LiveVmProperty, type MotionPathInfo, type NodeEffectInfo, type PathInfo, type PlayEvent, type PointerKind, type Pose, type PropInfo,
   type PerfReport, type Pt2, type Rect, type RigInfo, type ShapeInfo, type StateMachineInfo, type TextInfo, type TreeNode, type ValidationReport, type ViewModelsInfo,
 } from './types';
 
@@ -140,6 +140,10 @@ export class EditorCore {
   /** Imports SVG text as one Group on top of the first artboard (one undo step). */
   importSvg(svg: string, name: string, at: Pt2 = [0, 0]): { id: number; report: ImportReport } {
     return JSON.parse(this.run(() => this.wasm.import_svg(svg, name, at[0], at[1])));
+  }
+  /** Imports Figma REST/Plugin JSON as one Group on top of the first artboard (one undo step). */
+  importFigma(json: string, name: string, at: Pt2 = [0, 0]): { id: number; report: FigmaImportReport } {
+    return JSON.parse(this.run(() => this.wasm.import_figma(json, name, at[0], at[1])));
   }
   referenceTool(name: string, args: Record<string, unknown>, source: Uint8Array): AgentToolResult {
     const value: unknown = JSON.parse(this.run(() => this.wasm.reference_tool(name, JSON.stringify(args), source)));

@@ -288,5 +288,15 @@ pub fn tool_definitions() -> Json {
             }),
             &["animationId", "targets", "preset", "duration"],
         ),
+        def(
+            "import_figma",
+            "Import Figma REST or Plugin JSON as one Group preserving frames with Auto Layout, native shapes, vector paths, text, gradients, and v1.6 effects in one undo step.",
+            json!({
+                "json": {"type": "string", "minLength": 2, "maxLength": 1048576},
+                "name": {"type": "string", "minLength": 1},
+                "at": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}
+            }),
+            &["json", "name"],
+        ),
     ])
 }

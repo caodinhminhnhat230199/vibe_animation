@@ -31,6 +31,7 @@ function ToolButton({ ui, tool, b }: { ui: Store<UiState>; tool: ToolName; b: Bu
 
 export interface FileActions {
   open(): void; save(): void; export(): void; importSvg(): void;
+  importFigma?(): void;
   importArtwork?(kind: 'trace' | 'parts'): void;
 }
 
@@ -217,6 +218,7 @@ export function Toolbar({
         <button type="button" title="Save (⌘S)" onClick={files.save}>Save</button>
         <button type="button" title="Export .vbie (⇧⌘E)" onClick={files.export}>Export</button>
         <button type="button" title="Import SVG (⇧⌘K)" onClick={files.importSvg}>Import SVG</button>
+        {files.importFigma && <button type="button" title="Import Figma JSON" onClick={files.importFigma}>Import Figma</button>}
         {files.importArtwork && <select aria-label="Import artwork" value="" onChange={(event) => {
           const kind = event.currentTarget.value;
           event.currentTarget.blur();
