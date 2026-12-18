@@ -622,7 +622,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         onUndoSteps={onUndoSteps}
         inspector={smCtx
           ? <SmInspector core={core} machine={smCtx.machine} layer={smCtx.layer} sel={smCtx.sel} anims={anims} events={events} edit={edit} />
-          : <DesignPanel core={core} selection={live} revision={playing ? docRevision : revision} edit={edit} keys={keys} onError={report} />}
+          : <DesignPanel core={core} selection={live} revision={playing ? docRevision : revision} edit={edit} keys={keys} onError={report} onSelect={(next) => ui.set({ selection: next })} />}
       />
       <AgentSettingsDialog
         open={settingsOpen}

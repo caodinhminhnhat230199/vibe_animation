@@ -102,6 +102,7 @@ pub(crate) fn expand(
         Command::Group { ids } => structure::group(doc, ids)?,
         Command::Ungroup { ids } => structure::ungroup(doc, ids)?,
         Command::Duplicate { ids } => structure::duplicate(doc, ids)?,
+        Command::BooleanOp { ids, kind } => crate::boolean_ops::boolean_op(doc, nodes, ids, *kind)?,
         Command::Paste {
             parent_id,
             objects,

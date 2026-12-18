@@ -197,6 +197,7 @@ impl Editor {
                 | Command::Place { .. }
                 | Command::SetSize { .. }
                 | Command::BindSkin { .. }
+                | Command::BooleanOp { .. }
         ) {
             if !records.is_empty() {
                 self.preview.mark_dirty(); // earlier commands of this batch moved things

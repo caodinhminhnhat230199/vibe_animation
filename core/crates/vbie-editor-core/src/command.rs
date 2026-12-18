@@ -301,6 +301,11 @@ pub enum Command {
         event_id: u32,
         time: f32,
     },
+    /// Combines two or more Shapes with a 2D boolean operation into one PointsPath Shape.
+    BooleanOp {
+        ids: Vec<u32>,
+        kind: BooleanKind,
+    },
     /// Applies `commands` at `time` seconds of the animation: a `set` of an animatable
     /// property, and the values `transform` and `setSize` write, become keyframes; every
     /// other command applies as usual. `commands` cannot nest another `keyed`.
@@ -311,6 +316,15 @@ pub enum Command {
         time: f32,
         commands: Vec<Command>,
     },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum BooleanKind {
+    Union,
+    Subtract,
+    Intersect,
+    Exclude,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

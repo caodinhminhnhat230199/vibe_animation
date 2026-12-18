@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react';
 import type { Edit } from '../app/edit';
 import type { EditorCore } from '../core/editor-core';
-import type { Bounds, Command, JsonValue, Matrix, PropInfo, ShapeInfo } from '../core/types';
+import type { BooleanKind, Bounds, Command, JsonValue, Matrix, PropInfo, ShapeInfo } from '../core/types';
 import { AlignBar } from './AlignBar';
 import { alignCommands, type AlignOp } from './align';
 import { designFields, positionMatrix, rotationMatrix } from './design';
@@ -39,8 +39,8 @@ const num = (p: PropInfo | undefined) => (typeof p?.value === 'number' ? p.value
  * read the document at call time: a scrub rebuilds from the start state after each rollback. In Animate mode (`keys`)
  * animatable fields get a ◆ toggle (Call 12); W/H do not, as they map to geometry size or scale.
  */
-export function DesignPanel({ core, selection, revision, edit, keys = null, onError }: {
-  core: DesignCore; selection: number[]; revision: number; edit: Edit; keys?: KeyContext | null; onError?: (e: unknown) => void;
+export function DesignPanel({ core, selection, revision, edit, keys = null, onError, onSelect }: {
+  core: DesignCore; selection: number[]; revision: number; edit: Edit; keys?: KeyContext | null; onError?: (e: unknown) => void; onSelect?: (ids: number[]) => void;
 }) {
   const live = useMemo(() => new LiveEdit(core), [core]);
   // A live edit keeps its targets: finishing a pen session on the first preview selects the new path.
@@ -106,9 +106,31 @@ export function DesignPanel({ core, selection, revision, edit, keys = null, onEr
     });
   };
 
+  const onBoolean = (kind: BooleanKind) => {
+    edit(() => {
+      const created = core.apply([{ op: 'booleanOp', ids, kind }]);
+      if (created.length > 0) onSelect?.(created);
+    });
+  };
+  const canBoolean = ids.length >= 2 && 'blendMode' in props && !('align' in props) && !('boneLength' in props);
+
   return (
     <div className="design-fields">
       {fields && <AlignBar count={ids.length} onAlign={onAlign} />}
+      {canBoolean && (
+        <div className="boolean-bar" role="toolbar" aria-label="Path boolean operations">
+          {([
+            ['union', 'Union'],
+            ['subtract', 'Subtract'],
+            ['intersect', 'Intersect'],
+            ['exclude', 'Exclude'],
+          ] as const).map(([kind, label]) => (
+            <button key={kind} type="button" onClick={() => onBoolean(kind)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       {fields && <>
         <Keyed toggle={diamond(k, ids, 'x')}>
           <NumberField label="X" value={fields.x} onCancel={cancel} onChange={change(transform((b, v) => positionMatrix(b, 'x', v)))} />

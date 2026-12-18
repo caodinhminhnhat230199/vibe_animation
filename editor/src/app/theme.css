@@ -73,6 +73,9 @@ button.chevron.closed::before { content: '▸'; }
 .align-bar button { display: inline-flex; align-items: center; justify-content: center; height: 24px; padding: 0; border: 0; border-radius: 3px; background: none; color: var(--text-dim); cursor: pointer; }
 .align-bar button:hover:not(:disabled) { background: var(--bg-hover); color: var(--text); }
 .align-bar button:disabled { opacity: 0.35; cursor: default; }
+.boolean-bar { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+.boolean-bar button { padding: 3px 4px; border: 1px solid var(--border); border-radius: 3px; background: var(--bg-canvas); color: var(--text-dim); font: inherit; font-size: 10px; cursor: pointer; }
+.boolean-bar button:hover { background: var(--bg-hover); color: var(--text); }
 .field { display: flex; align-items: center; gap: 6px; color: var(--text-dim); }
 .field input, .field select { min-width: 0; width: 100%; background: var(--bg-hover); border: 1px solid transparent; border-radius: 2px; color: var(--text); font: inherit; padding: 4px 6px; }
 .field input:focus, .field select:focus { border-color: var(--accent); outline: none; }

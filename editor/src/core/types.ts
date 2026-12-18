@@ -3,6 +3,7 @@ export type Rect = [number, number, number, number]; // x, y, w, h
 export type Pt2 = [number, number];
 export type JsonValue = number | string | boolean;
 export type ShapeKind = 'rect' | 'ellipse' | 'polygon' | 'star';
+export type BooleanKind = 'union' | 'subtract' | 'intersect' | 'exclude';
 export interface NewObject { type: string | number; id?: number; parentId?: number; props?: Record<string, JsonValue>; children?: NewObject[] }
 /** In the parent's space; handles are relative to the anchor (default 0). */
 export interface VertexIn { x: number; y: number; inX?: number; inY?: number; outX?: number; outY?: number }
@@ -68,6 +69,7 @@ export type Command =
   | { op: 'group'; ids: number[] }
   | { op: 'ungroup'; ids: number[] }
   | { op: 'duplicate'; ids: number[] }
+  | { op: 'booleanOp'; ids: number[]; kind: BooleanKind }
   /** `source`: the clip's; outside references bind only when it is the core's clip source. */
   | { op: 'paste'; parentId: number; objects: NewObject[]; index?: number; source?: string }
   | { op: 'setSize'; ids: number[]; width?: number; height?: number }

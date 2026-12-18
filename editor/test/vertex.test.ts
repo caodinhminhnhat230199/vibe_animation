@@ -138,4 +138,30 @@ describe('VertexTool', () => {
     t.tool.cursor(p(5, 5, {}, false));
     expect(t.core.paths).toBe(2);
   });
+
+  it('vertex_converts_straight_to_cubic_and_back', () => {
+    const t = setup();
+    // Vertex 4 is straight at screen (100, 100); double-clicking converts it to cubic with mirrored handles.
+    t.tool.dblclick(p(100, 100));
+    expect(t.calls).toHaveLength(1);
+    const [, cmds] = t.calls[0] as [string, { op: string; id: number; key: string; value: unknown }[]];
+    expect(cmds.find((c) => c.key === 'vertexKind')).toEqual({ op: 'set', id: 4, key: 'vertexKind', value: 'cubic' });
+    const outX = cmds.find((c) => c.key === 'outX')!.value as number;
+    const inX = cmds.find((c) => c.key === 'inX')!.value as number;
+    expect(inX).toBeCloseTo(-outX, 6);
+
+    // Vertex 5 is cubic at screen (120, 100); double-clicking converts it back to straight with zeroed handles.
+    t.calls.length = 0;
+    t.tool.dblclick(p(120, 100));
+    expect(t.calls).toEqual([[
+      'apply',
+      [
+        { op: 'set', id: 5, key: 'vertexKind', value: 'straight' },
+        { op: 'set', id: 5, key: 'inX', value: 0 },
+        { op: 'set', id: 5, key: 'inY', value: 0 },
+        { op: 'set', id: 5, key: 'outX', value: 0 },
+        { op: 'set', id: 5, key: 'outY', value: 0 },
+      ],
+    ]]);
+  });
 });

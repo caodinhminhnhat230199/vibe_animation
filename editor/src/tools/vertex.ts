@@ -166,6 +166,58 @@ export class VertexTool implements Tool {
     }
   }
 
+  /** Converts the selected vertex (or `vertexId`) between straight and smooth mirrored cubic handles. */
+  toggleVertexMode(vertexId?: number): boolean {
+    const targetId = vertexId ?? this.#vertex();
+    if (targetId === null) return false;
+    const info = this.#info();
+    const path = info?.paths.find((p) => p.vertices.some((v) => v.id === targetId));
+    if (!path) return false;
+    const idx = path.vertices.findIndex((v) => v.id === targetId);
+    const v = path.vertices[idx];
+    let cmds: Command[];
+    if (v.cubic) {
+      cmds = [
+        { op: 'set', id: v.id, key: 'vertexKind', value: 'straight' },
+        { op: 'set', id: v.id, key: 'inX', value: 0 },
+        { op: 'set', id: v.id, key: 'inY', value: 0 },
+        { op: 'set', id: v.id, key: 'outX', value: 0 },
+        { op: 'set', id: v.id, key: 'outY', value: 0 },
+      ];
+    } else {
+      const n = path.vertices.length;
+      const prev = path.vertices[(idx - 1 + n) % n];
+      const next = path.vertices[(idx + 1) % n];
+      let tx = (next.x - prev.x) * 0.2;
+      let ty = (next.y - prev.y) * 0.2;
+      if (Math.hypot(tx, ty) < 4) [tx, ty] = [20, 0];
+      cmds = [
+        { op: 'set', id: v.id, key: 'vertexKind', value: 'cubic' },
+        { op: 'set', id: v.id, key: 'inX', value: -tx },
+        { op: 'set', id: v.id, key: 'inY', value: -ty },
+        { op: 'set', id: v.id, key: 'outX', value: tx },
+        { op: 'set', id: v.id, key: 'outY', value: ty },
+      ];
+    }
+    try {
+      this.#core.apply(cmds);
+      return true;
+    } catch (e) {
+      if (!(e instanceof EditorError)) throw e;
+      this.#ui.set({ status: e.message });
+      return false;
+    }
+  }
+
+  dblclick(p: PointerIn): void {
+    const point = this.#pick([p.x, p.y], this.#info());
+    if (point?.part === 'anchor') {
+      const shape = this.#ui.get().editing;
+      if (shape !== null) this.#selected = { shape, vertex: point.vertex.id };
+      this.toggleVertexMode(point.vertex.id);
+    }
+  }
+
   key(k: KeyIn): boolean {
     if (this.#d) {
       if (k.key !== 'Escape') return false;
@@ -177,6 +229,9 @@ export class VertexTool implements Tool {
       return true;
     }
     const lower = k.key.toLowerCase();
+    if (lower === 'c' && !k.mod && !k.alt && !k.shift && this.#vertex() !== null) {
+      return this.toggleVertexMode();
+    }
     if ((lower !== 'backspace' && lower !== 'delete') || k.mod || k.alt || k.shift) return false;
     this.#delete();
     return true; // also with no anchor selected: ⌫ never deletes the Shape being edited

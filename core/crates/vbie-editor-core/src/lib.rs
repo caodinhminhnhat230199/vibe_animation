@@ -2,6 +2,7 @@
 //! preview draw list and queries.
 
 mod animations;
+mod boolean_ops;
 mod clip;
 mod command;
 mod compound;
@@ -46,8 +47,8 @@ mod transform;
 mod value;
 
 pub use command::{
-    Command, ConstraintKind, DistanceMode, InputKind, Key, ListenerAction, NewObject, ShapeKind,
-    StateKind, VertexIn, WeightIn, parse_commands,
+    BooleanKind, Command, ConstraintKind, DistanceMode, InputKind, Key, ListenerAction, NewObject,
+    ShapeKind, StateKind, VertexIn, WeightIn, parse_commands,
 };
 pub use doc::EditDocument;
 pub use editor::Editor;

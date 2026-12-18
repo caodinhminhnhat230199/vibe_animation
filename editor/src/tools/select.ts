@@ -5,15 +5,25 @@ import type { Store } from '../store/store';
 import type { Camera, UiState } from '../store/ui';
 import { toArtboard, toScreen } from '../viewport/camera';
 import { drawGuides, drawMarquee, drawSelection, drawSpacingGuides } from '../viewport/overlay';
+import {
+  buildDirectGizmos,
+  directDragCommands,
+  drawDirectGizmos,
+  pickDirectHandle,
+  type DirectDrag,
+  type DirectGizmos,
+} from './direct-handles';
 import { handlePoints, insideBox, pickHandle, resizeMatrix, rotateMatrix, translate, type Box, type Handle } from './handles';
 import { computeSmartSpacing, SNAP_EPS, snapBox, snapPoint, type Guide, type SpacingLine } from './snap';
 import { DRAG, tolerance, type KeyIn, type PointerIn, type Tool } from './tool';
 
-type Core = Pick<EditorCore, 'hitTest' | 'inRect' | 'bounds' | 'path' | 'snapTargets' | 'apply' | 'begin' | 'commit' | 'rollback'>;
+type Core = Pick<EditorCore, 'hitTest' | 'inRect' | 'bounds' | 'path' | 'snapTargets' | 'apply' | 'begin' | 'commit' | 'rollback'> &
+  Partial<Pick<EditorCore, 'shape' | 'props'>>;
 
 type Drag =
   | { kind: 'move'; ids: number[] }
   | { kind: 'resize' | 'rotate'; ids: number[]; box: Box; handle: Handle }
+  | { kind: 'direct'; drag: DirectDrag }
   | { kind: 'marquee'; base: number[]; before: number[] }; // before: the selection at pointer-down, restored by cancel
 
 interface Gesture {
@@ -30,7 +40,7 @@ const NUDGE = new Map<string, Pt2>([['ArrowLeft', [-1, 0]], ['ArrowRight', [1, 0
 const RESIZE_CURSOR: Record<Handle, string> = {
   nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize',
 };
-const cursorOf = (d: Drag) => (d.kind === 'move' ? 'move' : d.kind === 'resize' ? RESIZE_CURSOR[d.handle] : d.kind === 'rotate' ? 'grab' : 'default');
+const cursorOf = (d: Drag) => (d.kind === 'move' ? 'move' : d.kind === 'resize' ? RESIZE_CURSOR[d.handle] : d.kind === 'rotate' ? 'grab' : d.kind === 'direct' ? 'pointer' : 'default');
 
 /** Figma's Move tool: select, marquee, and move/resize/rotate drags as one transaction (Call 13). */
 export class SelectTool implements Tool {
@@ -62,13 +72,51 @@ export class SelectTool implements Tool {
     return new Set(this.#ui.get().locked ?? []);
   }
 
+  #directGizmos(): DirectGizmos | null {
+    const sel = this.#ui.get().selection;
+    if (sel.length !== 1 || !this.#core.shape || !this.#core.props) return null;
+    const id = sel[0];
+    if (this.#lockedSet().has(id)) return null;
+    try {
+      const p = this.#core.props([id]);
+      const numVal = (k: string, def: number) => (typeof p[k]?.value === 'number' ? (p[k].value as number) : def);
+      const isShape = 'blendMode' in p && !('align' in p) && !('boneLength' in p);
+      const shape = isShape ? this.#core.shape(id) : null;
+      const world = isShape ? this.#core.path(id).world : null;
+      let cornerRadius: number | null = null;
+      if (shape && shape.geometry.length === 1 && shape.geometry[0].type === 'Rect') {
+        const gp = this.#core.props([shape.geometry[0].id]);
+        cornerRadius = typeof gp.cornerRadius?.value === 'number' ? (gp.cornerRadius.value as number) : 0;
+      }
+      const nodeProps = 'x' in p && 'y' in p
+        ? {
+            x: numVal('x', 0),
+            y: numVal('y', 0),
+            originX: numVal('originX', 0),
+            originY: numVal('originY', 0),
+            rotation: numVal('rotation', 0),
+            scaleX: numVal('scaleX', 1),
+            scaleY: numVal('scaleY', 1),
+          }
+        : null;
+      return buildDirectGizmos({ id, world, shape, cornerRadius, nodeProps });
+    } catch {
+      return null;
+    }
+  }
+
   /** What a press at artboard point `a` grabs on the selection box. */
-  #grab(a: Pt2, zoom: number): Drag | null {
+  #grab(a: Pt2, zoom: number, alt = false): Drag | null {
     const box = this.#box();
     if (!box) return null;
     const ids = this.#ui.get().selection;
     const locked = this.#lockedSet();
     if (ids.some((id) => locked.has(id))) return null;
+    const gizmos = this.#directGizmos();
+    if (gizmos) {
+      const direct = pickDirectHandle(gizmos, a, zoom, alt);
+      if (direct) return { kind: 'direct', drag: direct };
+    }
     const h = pickHandle(box, a, zoom);
     if (h) return { kind: h.kind, ids, box, handle: h.handle };
     return insideBox(box, a) ? { kind: 'move', ids } : null;
@@ -86,7 +134,7 @@ export class SelectTool implements Tool {
     if (this.#g) this.cancel(); // a gesture that never saw its pointer-up
     const { camera, selection } = this.#ui.get();
     const a = toArtboard(camera, [p.x, p.y]);
-    let drag = this.#grab(a, camera.zoom);
+    let drag = this.#grab(a, camera.zoom, p.alt);
     let toggle: number | undefined;
     const narrow = drag?.kind === 'move' && !p.shift && !p.mod && selection.length > 1;
     // Shift/mod inside the box still reach the object under the pointer (toggle, deep select).
@@ -121,6 +169,11 @@ export class SelectTool implements Tool {
     const { camera } = this.#ui.get();
     let to = toArtboard(camera, [p.x, p.y]);
     if (d.kind === 'marquee') return this.#marqueeTo(g.from, to, p, camera, d.base);
+    if (d.kind === 'direct') {
+      const cmds = directDragCommands(d.drag, to);
+      if (cmds.length > 0) this.#live.drag(cmds);
+      return;
+    }
     let [dx, dy] = [to[0] - g.from[0], to[1] - g.from[1]];
     const lock = !p.shift ? null : Math.abs(dx) < Math.abs(dy) ? 'x' : 'y'; // the axis ⇧ holds still
     if (lock) [dx, dy] = lock === 'x' ? [0, dy] : [dx, 0];
@@ -279,13 +332,15 @@ export class SelectTool implements Tool {
   cursor(p: PointerIn): string {
     if (this.#g) return cursorOf(this.#g.drag);
     const { camera } = this.#ui.get();
-    const d = this.#grab(toArtboard(camera, [p.x, p.y]), camera.zoom);
+    const d = this.#grab(toArtboard(camera, [p.x, p.y]), camera.zoom, p.alt);
     return d ? cursorOf(d) : 'default';
   }
 
   overlay(ctx: CanvasRenderingContext2D, camera: Camera): void {
     const box = this.#box();
     if (box) drawSelection(ctx, box.map((c) => toScreen(camera, c)) as Box);
+    const gizmos = this.#directGizmos();
+    if (gizmos) drawDirectGizmos(ctx, gizmos, camera);
     if (this.#marquee) drawMarquee(ctx, this.#marquee);
     drawGuides(ctx, this.#guides, camera);
     drawSpacingGuides(ctx, this.#spacing, camera);
