@@ -2,6 +2,8 @@ import { useMemo, useRef } from 'react';
 import type { Edit } from '../app/edit';
 import type { EditorCore } from '../core/editor-core';
 import type { Bounds, Command, JsonValue, Matrix, PropInfo, ShapeInfo } from '../core/types';
+import { AlignBar } from './AlignBar';
+import { alignCommands, type AlignOp } from './align';
 import { designFields, positionMatrix, rotationMatrix } from './design';
 import { LiveEdit, type Phase } from '../core/live';
 import { NumberField, type Relative } from './NumberField';
@@ -14,7 +16,7 @@ import { TextSection } from './TextSection';
 import type { KeyContext } from './keys';
 import { diamond, Keyed, type Keying } from './KeyToggle';
 
-export type DesignCore = Pick<EditorCore, 'bounds' | 'props' | 'shape' | 'fonts' | 'text' | 'rig' | 'tree' | 'apply' | 'begin' | 'commit' | 'rollback'>;
+export type DesignCore = Pick<EditorCore, 'bounds' | 'props' | 'shape' | 'fonts' | 'text' | 'rig' | 'tree' | 'apply' | 'begin' | 'commit' | 'rollback'> & Partial<Pick<EditorCore, 'artboard'>>;
 
 const BLEND_MODES = [
   'normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten',
@@ -89,9 +91,24 @@ export function DesignPanel({ core, selection, revision, edit, keys = null, onEr
   });
   const cancel = () => live.cancel();
   const k: Keying | null = keys && { keys, core, edit };
+  const onAlign = (op: AlignOp) => {
+    edit(() => {
+      const boxes = ids
+        .map((id) => {
+          const b = core.bounds([id]);
+          return b ? { id, aabb: b.aabb } : null;
+        })
+        .filter((x): x is { id: number; aabb: [number, number, number, number] } => x !== null);
+      const ab = core.artboard?.();
+      const ref: [number, number, number, number] | null = ab ? [0, 0, ab.width, ab.height] : null;
+      const cmds = alignCommands(boxes, ref, op);
+      if (cmds.length > 0) core.apply(cmds);
+    });
+  };
 
   return (
     <div className="design-fields">
+      {fields && <AlignBar count={ids.length} onAlign={onAlign} />}
       {fields && <>
         <Keyed toggle={diamond(k, ids, 'x')}>
           <NumberField label="X" value={fields.x} onCancel={cancel} onChange={change(transform((b, v) => positionMatrix(b, 'x', v)))} />

@@ -4,9 +4,9 @@ import { EditorError, type Pt2, type Rect } from '../core/types';
 import type { Store } from '../store/store';
 import type { Camera, UiState } from '../store/ui';
 import { toArtboard, toScreen } from '../viewport/camera';
-import { drawGuides, drawMarquee, drawSelection } from '../viewport/overlay';
+import { drawGuides, drawMarquee, drawSelection, drawSpacingGuides } from '../viewport/overlay';
 import { handlePoints, insideBox, pickHandle, resizeMatrix, rotateMatrix, translate, type Box, type Handle } from './handles';
-import { snapBox, snapPoint, type Guide } from './snap';
+import { computeSmartSpacing, SNAP_EPS, snapBox, snapPoint, type Guide, type SpacingLine } from './snap';
 import { DRAG, tolerance, type KeyIn, type PointerIn, type Tool } from './tool';
 
 type Core = Pick<EditorCore, 'hitTest' | 'inRect' | 'bounds' | 'path' | 'snapTargets' | 'apply' | 'begin' | 'commit' | 'rollback'>;
@@ -40,6 +40,7 @@ export class SelectTool implements Tool {
   #g: Gesture | null = null;
   #marquee: Rect | null = null;
   #guides: Guide[] = [];
+  #spacing: SpacingLine[] = [];
 
   constructor(core: Core, ui: Store<UiState>) {
     this.#core = core;
@@ -106,7 +107,11 @@ export class SelectTool implements Tool {
 
   move(p: PointerIn): void {
     const g = this.#g;
-    if (!g) return;
+    if (!g) {
+      this.#updateSpacing(p);
+      return;
+    }
+    this.#spacing = [];
     if (!g.started && Math.hypot(p.x - g.screen[0], p.y - g.screen[1]) < DRAG) return;
     const d = g.drag;
     if (!g.started && (d.kind === 'move' || d.kind === 'resize')) {
@@ -123,34 +128,69 @@ export class SelectTool implements Tool {
     const snap = p.mod ? undefined : g.snap;
     const t = tolerance(camera.zoom);
     let from = g.from;
+    let matrix: [number, number, number, number, number, number];
     if (d.kind === 'move' && snap?.start) {
       const [x, y, w, h] = snap.start;
       const s = snapBox([x + dx, y + dy, w, h], snap.targets, t, lock);
       dx += s.dx;
       dy += s.dy;
       this.#guides = s.guides;
+      matrix = translate(dx, dy);
+    } else if (d.kind === 'move') {
+      matrix = translate(dx, dy);
     } else if (d.kind === 'resize') {
       // The grabbed handle moves by the pointer's delta, so the box edge (not the pointer) is what snaps.
       from = handlePoints(d.box)[d.handle];
       to = [from[0] + to[0] - g.from[0], from[1] + to[1] - g.from[1]];
-      if (snap && d.box[0][1] === d.box[1][1] && d.box[0][0] === d.box[3][0]) {
-        const s = snapPoint(to, snap.targets, t);
+      const edgeOnly: Guide['axis'] | null = d.handle === 'e' || d.handle === 'w' ? 'x' : d.handle === 'n' || d.handle === 's' ? 'y' : null;
+      const axisAligned =
+        Math.abs(d.box[0][1] - d.box[1][1]) < SNAP_EPS &&
+        Math.abs(d.box[0][0] - d.box[3][0]) < SNAP_EPS;
+      let candidateGuides: Guide[] = [];
+      if (snap && axisAligned) {
+        const snapLock: Guide['axis'] | null = edgeOnly === 'x' ? 'y' : edgeOnly === 'y' ? 'x' : null;
+        const s = snapPoint(to, snap.targets, t, snapLock);
         to = s.p;
-        // An edge handle, or the dominant axis of a ⇧ corner resize: the other axis does not follow the pointer.
-        let only = d.handle === 'e' || d.handle === 'w' ? 'x' : d.handle === 'n' || d.handle === 's' ? 'y' : null;
-        if (!only && p.shift) {
-          const raw = resizeMatrix(d.box, d.handle, from, to, { fromCenter: p.alt }); // axis-aligned: [sx, 0, 0, sy]
-          only = Math.abs(raw[0]) >= Math.abs(raw[3]) ? 'x' : 'y';
-        }
-        this.#guides = s.guides.filter((gd) => !only || gd.axis === only);
+        candidateGuides = s.guides;
       }
+      matrix = resizeMatrix(d.box, d.handle, from, to, { proportional: p.shift, fromCenter: p.alt });
+      if (candidateGuides.length > 0 && matrix.every(Number.isFinite)) {
+        // Only keep guides where the final transformed handle actually landed on the target line.
+        const landedX = matrix[0] * from[0] + matrix[2] * from[1] + matrix[4];
+        const landedY = matrix[1] * from[0] + matrix[3] * from[1] + matrix[5];
+        this.#guides = candidateGuides.filter((gd) => {
+          if (edgeOnly && gd.axis !== edgeOnly) return false;
+          const actual = gd.axis === 'x' ? landedX : landedY;
+          return Math.abs(actual - gd.at) <= SNAP_EPS * 10;
+        });
+      }
+    } else {
+      matrix = rotateMatrix(d.box, g.from, to, p.shift);
     }
-    const matrix =
-      d.kind === 'move' ? translate(dx, dy)
-      : d.kind === 'resize' ? resizeMatrix(d.box, d.handle, from, to, { proportional: p.shift, fromCenter: p.alt })
-      : rotateMatrix(d.box, g.from, to, p.shift);
     if (!matrix.every(Number.isFinite)) return; // keep the last valid pose
     this.#live.drag([{ op: 'transform', ids: d.ids, matrix }]);
+  }
+
+  #updateSpacing(p: PointerIn): void {
+    const { camera, selection } = this.#ui.get();
+    if (!p.alt || selection.length === 0) {
+      this.#spacing = [];
+      return;
+    }
+    const selBounds = this.#core.bounds(selection)?.aabb;
+    if (!selBounds) {
+      this.#spacing = [];
+      return;
+    }
+    const a = toArtboard(camera, [p.x, p.y]);
+    const hit = this.#core.hitTest(a[0], a[1], tolerance(camera.zoom));
+    const hovered = hit?.find((id) => !selection.includes(id));
+    let targetRect: Rect | null = hovered !== undefined ? (this.#core.bounds([hovered])?.aabb ?? null) : null;
+    if (!targetRect) {
+      const targets = this.#core.snapTargets(selection);
+      targetRect = targets[0] ?? null; // artboard fallback
+    }
+    this.#spacing = targetRect ? computeSmartSpacing(selBounds, targetRect) : [];
   }
 
   #marqueeTo(from: Pt2, to: Pt2, p: PointerIn, camera: Camera, base: number[]): void {
@@ -169,6 +209,7 @@ export class SelectTool implements Tool {
     this.#g = null;
     this.#marquee = null;
     this.#guides = [];
+    this.#spacing = [];
     return g;
   }
 
@@ -247,5 +288,6 @@ export class SelectTool implements Tool {
     if (box) drawSelection(ctx, box.map((c) => toScreen(camera, c)) as Box);
     if (this.#marquee) drawMarquee(ctx, this.#marquee);
     drawGuides(ctx, this.#guides, camera);
+    drawSpacingGuides(ctx, this.#spacing, camera);
   }
 }

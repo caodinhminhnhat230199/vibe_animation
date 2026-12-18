@@ -1,7 +1,7 @@
 import type { BoneInfo, ConstraintInfo, Pt2, Rect } from '../core/types';
 import type { Camera } from '../store/ui';
 import { handlePoints, type Box } from '../tools/handles';
-import type { Guide } from '../tools/snap';
+import type { Guide, SpacingLine } from '../tools/snap';
 import { toScreen } from './camera';
 
 const ACCENT = '#0d99ff';
@@ -269,5 +269,45 @@ export function drawPixelGrid(
     ctx.lineTo(width, sy);
   }
   ctx.stroke();
+  ctx.restore();
+}
+
+/** Smart spacing distance measurements (Alt-hover), screen space. */
+export function drawSpacingGuides(ctx: CanvasRenderingContext2D, lines: readonly SpacingLine[], camera: Camera): void {
+  if (lines.length === 0) return;
+  ctx.save();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = '#f24822';
+  ctx.fillStyle = '#f24822';
+  ctx.font = '10px Inter, system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const s of lines) {
+    const a = toScreen(camera, s.axis === 'x' ? [s.from, s.at] : [s.at, s.from]);
+    const b = toScreen(camera, s.axis === 'x' ? [s.to, s.at] : [s.at, s.to]);
+    ctx.beginPath();
+    ctx.moveTo(a[0], a[1]);
+    ctx.lineTo(b[0], b[1]);
+    if (s.axis === 'x') {
+      ctx.moveTo(a[0], a[1] - 3);
+      ctx.lineTo(a[0], a[1] + 3);
+      ctx.moveTo(b[0], b[1] - 3);
+      ctx.lineTo(b[0], b[1] + 3);
+    } else {
+      ctx.moveTo(a[0] - 3, a[1]);
+      ctx.lineTo(a[0] + 3, a[1]);
+      ctx.moveTo(b[0] - 3, b[1]);
+      ctx.lineTo(b[0] + 3, b[1]);
+    }
+    ctx.stroke();
+    const label = String(Math.round(s.distance));
+    const mx = (a[0] + b[0]) / 2;
+    const my = (a[1] + b[1]) / 2;
+    const tw = Math.max(18, label.length * 6 + 6);
+    ctx.fillStyle = '#f24822';
+    ctx.fillRect(mx - tw / 2, my - 7, tw, 14);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(label, mx, my);
+  }
   ctx.restore();
 }

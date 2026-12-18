@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { snapBox, snapPoint } from '../src/tools/snap';
+import { computeSmartSpacing, snapBox, snapPoint } from '../src/tools/snap';
 
 describe('snap', () => {
   it('snaps_edges_to_object_edges', () => {
@@ -43,5 +43,36 @@ describe('snap', () => {
     expect(s.p[0]).toBeCloseTo(99, 9);
     expect(s.p[1]).toBeCloseTo(200, 9);
     expect(s.guides).toEqual([{ axis: 'y', at: 200, from: 0, to: 400 }]);
+  });
+
+  it('snap_uses_epsilon_for_ties_and_threshold', () => {
+    // 1.00001 vs 1.00000: within SNAP_EPS -> earlier target wins deterministically.
+    const s = snapBox([10, 0, 2, 2], [[0, 0, 9.00001, 100], [0, 0, 13, 100]], 4);
+    expect(s.dx).toBeCloseTo(-0.99999, 5);
+    // Just beyond threshold by 0.5e-4 still snaps thanks to epsilon.
+    const edge = snapBox([104.00005, 20, 10, 10], [[0, 0, 100, 100]], 4);
+    expect(edge.guides).toHaveLength(1);
+    expect(edge.guides[0].at).toBe(100);
+  });
+
+  it('snap_point_respects_locked_axis_for_edge_resize', () => {
+    const s = snapPoint([98.5, 42.3], [[0, 0, 100, 100]], 4, 'y');
+    expect(s.p[0]).toBeCloseTo(100, 9);
+    expect(s.p[1]).toBeCloseTo(42.3, 9); // locked axis untouched, not rounded
+    expect(s.guides).toEqual([{ axis: 'x', at: 100, from: 0, to: 100 }]);
+  });
+
+  it('smart_spacing_computes_gaps_and_insets', () => {
+    // Disjoint sibling to the right: gap = 200 - 150 = 50.
+    const gap = computeSmartSpacing([100, 50, 50, 40], [200, 60, 80, 40]);
+    expect(gap).toEqual([{ axis: 'x', from: 150, to: 200, at: 75, distance: 50 }]);
+    // Selected inside artboard: 4 inset lines.
+    const inset = computeSmartSpacing([40, 20, 100, 60], [0, 0, 400, 300]);
+    expect(inset.map((l) => [l.axis, l.distance])).toEqual([
+      ['x', 40],
+      ['x', 260],
+      ['y', 20],
+      ['y', 220],
+    ]);
   });
 });
