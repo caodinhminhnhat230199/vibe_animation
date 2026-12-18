@@ -15,6 +15,7 @@ pub(crate) struct TextCache {
     dirty: Vec<bool>,
     ids: Vec<u32>,
     box_sizes: Vec<[f32; 2]>,
+    content_sizes: Vec<[f32; 2]>,
     /// True for `Text` nodes whose layout floats are keyed by the active animation(s).
     dynamic: Vec<bool>,
     /// Marked dirty by `set_text` / `reset` / animation switches so the next `sync` updates them.
@@ -78,6 +79,7 @@ impl TextCache {
             dirty: vec![false; n],
             ids: (0..n).map(|i| base + i as u32).collect(),
             box_sizes: vec![[0.0; 2]; board.text_nodes],
+            content_sizes: vec![[0.0; 2]; board.text_nodes],
             dynamic: compute_dynamic(board, floats.len(), props),
             needs_layout: vec![false; board.text_nodes],
             slot_texts,
@@ -104,6 +106,13 @@ impl TextCache {
 
     pub fn box_size(&self, text_idx: usize) -> [f32; 2] {
         self.box_sizes.get(text_idx).copied().unwrap_or([0.0, 0.0])
+    }
+
+    pub fn content_size(&self, text_idx: usize) -> [f32; 2] {
+        self.content_sizes
+            .get(text_idx)
+            .copied()
+            .unwrap_or([0.0, 0.0])
     }
 
     pub fn slot_path(&self, slot: usize) -> &Path {
@@ -232,6 +241,9 @@ impl TextCache {
             };
             if let Some(b) = self.box_sizes.get_mut(t.text_idx) {
                 *b = [bw, bh];
+            }
+            if let Some(c) = self.content_sizes.get_mut(t.text_idx) {
+                *c = [out.content_width, out.content_height];
             }
             if let Some((slot, _)) = t.clip_path {
                 let clip = if bw.is_finite() && bh.is_finite() && bw > 0.0 && bh > 0.0 {

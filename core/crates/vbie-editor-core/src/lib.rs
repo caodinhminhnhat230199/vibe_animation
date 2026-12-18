@@ -19,6 +19,7 @@ mod io;
 mod keyed;
 mod keyframe;
 mod keyframe_edit;
+mod layout;
 mod measure;
 mod place;
 mod play;

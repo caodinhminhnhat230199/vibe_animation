@@ -13,6 +13,7 @@ use vbie_raster::{Pixmap, render};
 /// Golden dir and the artboard size its `.bin` files were drawn at.
 const SIZES: &[(&str, u32, u32)] = &[
     ("animation", 400, 400),
+    ("auto-layout", 320, 160),
     ("bounce", 200, 200),
     ("button", 200, 200),
     ("clip", 320, 240),

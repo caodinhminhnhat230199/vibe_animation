@@ -14,10 +14,11 @@ import { ConstraintsSection } from './ConstraintsSection';
 import { liveChange, PaintSection } from './PaintSection';
 import { RigSection } from './RigSection';
 import { TextSection } from './TextSection';
+import { LayoutSection } from './LayoutSection';
 import type { KeyContext } from './keys';
 import { diamond, Keyed, type Keying } from './KeyToggle';
 
-export type DesignCore = Pick<EditorCore, 'bounds' | 'props' | 'shape' | 'fonts' | 'text' | 'rig' | 'tree' | 'apply' | 'begin' | 'commit' | 'rollback'> & Partial<Pick<EditorCore, 'artboard' | 'effects'>>;
+export type DesignCore = Pick<EditorCore, 'bounds' | 'props' | 'shape' | 'fonts' | 'text' | 'rig' | 'tree' | 'apply' | 'begin' | 'commit' | 'rollback'> & Partial<Pick<EditorCore, 'artboard' | 'effects' | 'layout'>>;
 
 const BLEND_MODES = [
   'normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten',
@@ -63,11 +64,12 @@ export function DesignPanel({ core, selection, revision, edit, keys = null, onEr
     const radius = radiusTarget(shape);
     const radiusValue = radius === null ? null : num(core.props([radius]).cornerRadius);
     const effectStack = isSingleNode && core.effects ? core.effects(ids[0]) : [];
-    return { fields: designFields(core.bounds(ids)), props, radius, radiusValue, shape, text, rig, bone, isBone, isSingleNode, pointsPaths, effectStack };
+    const layoutInfo = isSingleNode && core.layout ? core.layout(ids[0]) : null;
+    return { fields: designFields(core.bounds(ids)), props, radius, radiusValue, shape, text, rig, bone, isBone, isSingleNode, pointsPaths, effectStack, layoutInfo };
   }, [core, ids, revision]); // revision: re-query on every document change
   if (!view) return null;
 
-  const { fields, props, radius, radiusValue, shape, text, rig, bone, isBone, isSingleNode, pointsPaths, effectStack } = view;
+  const { fields, props, radius, radiusValue, shape, text, rig, bone, isBone, isSingleNode, pointsPaths, effectStack, layoutInfo } = view;
   const opacity = num(props.opacity);
   const set = (targets: number[], key: string, value: JsonValue): Command[] => targets.map((id) => ({ op: 'set', id, key, value }));
   const panelChange = liveChange(edit, live);
@@ -238,6 +240,7 @@ export function DesignPanel({ core, selection, revision, edit, keys = null, onEr
         <ConstraintsSection live={live} edit={edit} core={core} nodeId={ids[0]} isBone={isBone} rig={rig} keying={k} onError={onError} />
       )}
       {text && <TextSection live={live} edit={edit} core={core} info={text} keying={k} onError={onError} />}
+      {isSingleNode && layoutInfo && <LayoutSection core={core} nodeId={ids[0]} info={layoutInfo} edit={edit} />}
     </div>
   );
 }

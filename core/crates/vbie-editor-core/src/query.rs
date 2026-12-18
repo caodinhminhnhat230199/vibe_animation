@@ -109,6 +109,10 @@ pub enum Query {
     Components,
     /// ViewModels, typed properties, and property bindings across the document.
     ViewModels,
+    /// Auto Layout container and sizing configuration for one node or artboard.
+    Layout {
+        id: u32,
+    },
     /// Every root Event in file order; see `sm_query.rs`.
     Events,
     /// Every FontAsset in file order (`{id, name, byteLength}`).
@@ -307,6 +311,7 @@ pub(crate) fn run(
         Query::StateMachines => crate::sm_query::state_machines(doc),
         Query::Components => crate::viewmodel::components(doc, preview.artboard_id()),
         Query::ViewModels => crate::viewmodel::view_models(doc),
+        Query::Layout { id } => crate::layout::layout_info(doc, *id)?,
         Query::Events => crate::sm_query::events(doc),
         Query::Fonts => crate::text::fonts(doc),
         Query::Text { id, .. } => {

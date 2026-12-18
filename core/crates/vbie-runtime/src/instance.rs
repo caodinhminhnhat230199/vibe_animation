@@ -181,7 +181,7 @@ impl Instance {
         inst.sync_vm_to_targets(false);
         if inst.animation.is_some() {
             inst.apply_animation();
-        } else if board.has_constraints {
+        } else if board.has_constraints || board.has_layout {
             inst.sync_dynamic(false);
         }
         if inst.sm.is_some() {
@@ -391,7 +391,7 @@ impl Instance {
         self.apply_animation();
         if self.animation.is_none() {
             let board = &self.file.artboards[self.artboard];
-            if board.has_constraints || board.has_skins {
+            if board.has_constraints || board.has_skins || board.has_layout {
                 self.sync_dynamic(true);
             } else {
                 self.text_state
@@ -569,9 +569,13 @@ impl Instance {
         if !self.text_state.set_text(run_name, value) {
             return false;
         }
-        let board = &self.file.artboards[self.artboard];
-        self.text_state
-            .sync(board, &self.file.fonts, &self.floats, false);
+        if self.file.artboards[self.artboard].has_layout {
+            self.sync_dynamic(false);
+        } else {
+            let board = &self.file.artboards[self.artboard];
+            self.text_state
+                .sync(board, &self.file.fonts, &self.floats, false);
+        }
         true
     }
 
@@ -690,6 +694,15 @@ impl Instance {
 
     pub(crate) fn sync_dynamic(&mut self, force_text: bool) {
         let board = &self.file.artboards[self.artboard];
+        if board.has_layout {
+            self.text_state
+                .sync(board, &self.file.fonts, &self.floats, force_text);
+            let text_resized = crate::layout::solve(board, &mut self.floats, &self.text_state);
+            if text_resized {
+                self.text_state
+                    .sync(board, &self.file.fonts, &self.floats, true);
+            }
+        }
         if board.has_constraints {
             self.paths
                 .regenerate_matching(&board.paths, &self.floats, None, false);
@@ -708,6 +721,12 @@ impl Instance {
                     true,
                 );
             }
+        } else if board.has_layout {
+            let worlds = board
+                .has_skins
+                .then(|| world_transforms(board, &self.floats));
+            self.paths
+                .regenerate_all(&board.paths, &self.floats, worlds.as_deref());
         } else {
             let worlds = board
                 .has_skins
@@ -715,8 +734,10 @@ impl Instance {
             self.paths
                 .regenerate(&board.paths, &self.floats, worlds.as_deref());
         }
-        self.text_state
-            .sync(board, &self.file.fonts, &self.floats, force_text);
+        if !board.has_layout {
+            self.text_state
+                .sync(board, &self.file.fonts, &self.floats, force_text);
+        }
     }
 }
 

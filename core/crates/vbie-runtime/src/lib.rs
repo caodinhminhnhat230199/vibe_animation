@@ -10,6 +10,7 @@ mod fit;
 mod geom;
 pub mod hit;
 mod instance;
+mod layout;
 mod model;
 mod path_cache;
 mod state_machine;

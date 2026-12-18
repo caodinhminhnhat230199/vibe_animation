@@ -74,6 +74,8 @@ export const TypeKey = {
   Mesh: 610,
   MeshVertex: 611,
   MeshTriangle: 612,
+  LayoutContainer: 700,
+  LayoutSizing: 701,
   ComponentInstance: 800,
   ViewModel: 801,
   ViewModelProperty: 802,
@@ -158,6 +160,8 @@ export const TypeKeySince = {
   Mesh: "1.7",
   MeshVertex: "1.7",
   MeshTriangle: "1.7",
+  LayoutContainer: "1.8",
+  LayoutSizing: "1.8",
   ComponentInstance: "1.8",
   ViewModel: "1.8",
   ViewModelProperty: "1.8",
@@ -293,6 +297,23 @@ export const PropertyKey = {
   i0: 625,
   i1: 626,
   i2: 627,
+  direction: 700,
+  gap: 701,
+  padTop: 702,
+  padRight: 703,
+  padBottom: 704,
+  padLeft: 705,
+  alignItems: 706,
+  justifyContent: 707,
+  layoutWrap: 708,
+  widthMode: 709,
+  heightMode: 710,
+  minWidth: 711,
+  maxWidth: 712,
+  minHeight: 713,
+  maxHeight: 714,
+  flexGrow: 715,
+  alignSelf: 716,
   artboardId: 800,
   stateMachineName: 801,
   viewModelId: 802,
@@ -439,6 +460,23 @@ export const PropertyKeySince = {
   i0: "1.7",
   i1: "1.7",
   i2: "1.7",
+  direction: "1.8",
+  gap: "1.8",
+  padTop: "1.8",
+  padRight: "1.8",
+  padBottom: "1.8",
+  padLeft: "1.8",
+  alignItems: "1.8",
+  justifyContent: "1.8",
+  layoutWrap: "1.8",
+  widthMode: "1.8",
+  heightMode: "1.8",
+  minWidth: "1.8",
+  maxWidth: "1.8",
+  minHeight: "1.8",
+  maxHeight: "1.8",
+  flexGrow: "1.8",
+  alignSelf: "1.8",
   artboardId: "1.8",
   stateMachineName: "1.8",
   viewModelId: "1.8",
@@ -752,4 +790,74 @@ export const BindingDirSince = {
   vmToTarget: "1.8",
   targetToVm: "1.8",
   twoWay: "1.8",
+} as const;
+
+export const LayoutDirection = {
+  row: 0,
+  column: 1,
+} as const;
+
+export const LayoutDirectionSince = {
+  row: "1.8",
+  column: "1.8",
+} as const;
+
+export const LayoutAlign = {
+  start: 0,
+  center: 1,
+  end: 2,
+  stretch: 3,
+} as const;
+
+export const LayoutAlignSince = {
+  start: "1.8",
+  center: "1.8",
+  end: "1.8",
+  stretch: "1.8",
+} as const;
+
+export const LayoutAlignSelf = {
+  auto: 0,
+  start: 1,
+  center: 2,
+  end: 3,
+  stretch: 4,
+} as const;
+
+export const LayoutAlignSelfSince = {
+  auto: "1.8",
+  start: "1.8",
+  center: "1.8",
+  end: "1.8",
+  stretch: "1.8",
+} as const;
+
+export const LayoutJustify = {
+  start: 0,
+  center: 1,
+  end: 2,
+  spaceBetween: 3,
+  spaceAround: 4,
+  spaceEvenly: 5,
+} as const;
+
+export const LayoutJustifySince = {
+  start: "1.8",
+  center: "1.8",
+  end: "1.8",
+  spaceBetween: "1.8",
+  spaceAround: "1.8",
+  spaceEvenly: "1.8",
+} as const;
+
+export const LayoutSizingMode = {
+  fixed: 0,
+  hug: 1,
+  fill: 2,
+} as const;
+
+export const LayoutSizingModeSince = {
+  fixed: "1.8",
+  hug: "1.8",
+  fill: "1.8",
 } as const;

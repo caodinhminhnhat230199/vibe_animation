@@ -2,7 +2,7 @@ import init, { command_schema, tool_definitions, WasmEditor, type InitInput, typ
 import {
   EditorError, type ErrorCode,
   type AgentNode, type AgentToolDefinition, type AgentToolResult, type AnimationInfo, type ArtboardInfo, type AssetsInfo, type Bounds, type Clip, type Command, type ComponentsInfo, type EditorBlock, type EventInfo,
-  type FontInfo, type ImportReport, type KeyframeClip, type LiveInput, type LiveVmProperty, type MotionPathInfo, type NodeEffectInfo, type PathInfo, type PlayEvent, type PointerKind, type Pose, type PropInfo,
+  type FontInfo, type ImportReport, type KeyframeClip, type LayoutInfo, type LiveInput, type LiveVmProperty, type MotionPathInfo, type NodeEffectInfo, type PathInfo, type PlayEvent, type PointerKind, type Pose, type PropInfo,
   type PerfReport, type Pt2, type Rect, type RigInfo, type ShapeInfo, type StateMachineInfo, type TextInfo, type TreeNode, type ValidationReport, type ViewModelsInfo,
 } from './types';
 
@@ -181,6 +181,7 @@ export class EditorCore {
   stateMachines(): StateMachineInfo[] { return this.query({ query: 'stateMachines' }); }
   components(): ComponentsInfo { return this.query({ query: 'components' }); }
   viewModels(): ViewModelsInfo { return this.query({ query: 'viewModels' }); }
+  layout(id: number): LayoutInfo { return this.query({ query: 'layout', id }); }
   events(): EventInfo[] { return this.query({ query: 'events' }); }
   fonts(): FontInfo[] { return this.query({ query: 'fonts' }); }
   text(id: number, pose?: Pose): TextInfo { return this.query({ query: 'text', id, ...(pose ?? this.#pose) }); }

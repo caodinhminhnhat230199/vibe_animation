@@ -9,6 +9,7 @@ Both galleries (`examples/web-gallery`, `examples/flutter-gallery`) list every `
 | file | artboard(s) | size |
 |---|---|---|
 | `animation.vbie.json` | `Animation` | 400 × 400 |
+| `auto-layout.vbie.json` | `LayoutCard` | 320 × 160 |
 | `bounce.vbie.json`, `bounce.vbie` | `Main` | 200 × 200 |
 | `button.vbie.json`, `button.vbie` | `Button` (state machine `Button`) | 200 × 200 |
 | `clip.vbie.json` | `Clip` | 320 × 240 |

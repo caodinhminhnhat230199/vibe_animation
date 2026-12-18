@@ -350,6 +350,18 @@ pub(crate) fn is_slot_patchable_prop(type_key: u16, prop_key: u16) -> bool {
         }
         types::GRADIENT_STOP => matches!(prop_key, props::COLOR | props::POSITION),
         types::STROKE => matches!(prop_key, props::THICKNESS | props::MITER_LIMIT),
+        types::LAYOUT_CONTAINER => matches!(
+            prop_key,
+            props::GAP | props::PAD_TOP | props::PAD_RIGHT | props::PAD_BOTTOM | props::PAD_LEFT
+        ),
+        types::LAYOUT_SIZING => matches!(
+            prop_key,
+            props::MIN_WIDTH
+                | props::MAX_WIDTH
+                | props::MIN_HEIGHT
+                | props::MAX_HEIGHT
+                | props::FLEX_GROW
+        ),
         types::DROP_SHADOW
         | types::INNER_SHADOW
         | types::LAYER_BLUR

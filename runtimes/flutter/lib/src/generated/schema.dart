@@ -77,6 +77,8 @@ abstract final class TypeKey {
   static const mesh = 610;
   static const meshVertex = 611;
   static const meshTriangle = 612;
+  static const layoutContainer = 700;
+  static const layoutSizing = 701;
   static const componentInstance = 800;
   static const viewModel = 801;
   static const viewModelProperty = 802;
@@ -161,6 +163,8 @@ abstract final class TypeKeySince {
   static const mesh = '1.7';
   static const meshVertex = '1.7';
   static const meshTriangle = '1.7';
+  static const layoutContainer = '1.8';
+  static const layoutSizing = '1.8';
   static const componentInstance = '1.8';
   static const viewModel = '1.8';
   static const viewModelProperty = '1.8';
@@ -296,6 +300,23 @@ abstract final class PropertyKey {
   static const i0 = 625;
   static const i1 = 626;
   static const i2 = 627;
+  static const direction = 700;
+  static const gap = 701;
+  static const padTop = 702;
+  static const padRight = 703;
+  static const padBottom = 704;
+  static const padLeft = 705;
+  static const alignItems = 706;
+  static const justifyContent = 707;
+  static const layoutWrap = 708;
+  static const widthMode = 709;
+  static const heightMode = 710;
+  static const minWidth = 711;
+  static const maxWidth = 712;
+  static const minHeight = 713;
+  static const maxHeight = 714;
+  static const flexGrow = 715;
+  static const alignSelf = 716;
   static const artboardId = 800;
   static const stateMachineName = 801;
   static const viewModelId = 802;
@@ -442,6 +463,23 @@ abstract final class PropertyKeySince {
   static const i0 = '1.7';
   static const i1 = '1.7';
   static const i2 = '1.7';
+  static const direction = '1.8';
+  static const gap = '1.8';
+  static const padTop = '1.8';
+  static const padRight = '1.8';
+  static const padBottom = '1.8';
+  static const padLeft = '1.8';
+  static const alignItems = '1.8';
+  static const justifyContent = '1.8';
+  static const layoutWrap = '1.8';
+  static const widthMode = '1.8';
+  static const heightMode = '1.8';
+  static const minWidth = '1.8';
+  static const maxWidth = '1.8';
+  static const minHeight = '1.8';
+  static const maxHeight = '1.8';
+  static const flexGrow = '1.8';
+  static const alignSelf = '1.8';
   static const artboardId = '1.8';
   static const stateMachineName = '1.8';
   static const viewModelId = '1.8';
@@ -755,4 +793,74 @@ abstract final class BindingDirSince {
   static const vmToTarget = '1.8';
   static const targetToVm = '1.8';
   static const twoWay = '1.8';
+}
+
+abstract final class LayoutDirection {
+  static const row = 0;
+  static const column = 1;
+}
+
+abstract final class LayoutDirectionSince {
+  static const row = '1.8';
+  static const column = '1.8';
+}
+
+abstract final class LayoutAlign {
+  static const start = 0;
+  static const center = 1;
+  static const end = 2;
+  static const stretch = 3;
+}
+
+abstract final class LayoutAlignSince {
+  static const start = '1.8';
+  static const center = '1.8';
+  static const end = '1.8';
+  static const stretch = '1.8';
+}
+
+abstract final class LayoutAlignSelf {
+  static const auto = 0;
+  static const start = 1;
+  static const center = 2;
+  static const end = 3;
+  static const stretch = 4;
+}
+
+abstract final class LayoutAlignSelfSince {
+  static const auto = '1.8';
+  static const start = '1.8';
+  static const center = '1.8';
+  static const end = '1.8';
+  static const stretch = '1.8';
+}
+
+abstract final class LayoutJustify {
+  static const start = 0;
+  static const center = 1;
+  static const end = 2;
+  static const spaceBetween = 3;
+  static const spaceAround = 4;
+  static const spaceEvenly = 5;
+}
+
+abstract final class LayoutJustifySince {
+  static const start = '1.8';
+  static const center = '1.8';
+  static const end = '1.8';
+  static const spaceBetween = '1.8';
+  static const spaceAround = '1.8';
+  static const spaceEvenly = '1.8';
+}
+
+abstract final class LayoutSizingMode {
+  static const fixed = 0;
+  static const hug = 1;
+  static const fill = 2;
+}
+
+abstract final class LayoutSizingModeSince {
+  static const fixed = '1.8';
+  static const hug = '1.8';
+  static const fill = '1.8';
 }

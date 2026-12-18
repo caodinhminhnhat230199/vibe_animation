@@ -242,6 +242,38 @@ export interface LiveVmProperty {
   value: number | boolean | string | null;
   enumValues?: string[];
 }
+export type LayoutDirection = 'row' | 'column';
+export type LayoutAlign = 'start' | 'center' | 'end' | 'stretch';
+export type LayoutAlignSelf = 'auto' | LayoutAlign;
+export type LayoutJustify = 'start' | 'center' | 'end' | 'spaceBetween' | 'spaceAround' | 'spaceEvenly';
+export type LayoutSizingMode = 'fixed' | 'hug' | 'fill';
+export interface LayoutContainerInfo {
+  id: number;
+  direction: LayoutDirection;
+  gap: number;
+  padTop: number;
+  padRight: number;
+  padBottom: number;
+  padLeft: number;
+  alignItems: LayoutAlign;
+  justifyContent: LayoutJustify;
+  layoutWrap: boolean;
+}
+export interface LayoutSizingInfo {
+  id: number;
+  widthMode: LayoutSizingMode;
+  heightMode: LayoutSizingMode;
+  minWidth: number;
+  maxWidth: number;
+  minHeight: number;
+  maxHeight: number;
+  flexGrow: number;
+  alignSelf: LayoutAlignSelf;
+}
+export interface LayoutInfo {
+  container: LayoutContainerInfo | null;
+  sizing: LayoutSizingInfo | null;
+}
 export type NodeEffectType = 'DropShadow' | 'InnerShadow' | 'LayerBlur' | 'OuterGlow' | 'BackgroundBlur';
 export interface NodeEffectInfo {
   id: number;

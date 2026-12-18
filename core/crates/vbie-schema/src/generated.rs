@@ -76,6 +76,8 @@ pub mod types {
     pub const MESH: u16 = 610;
     pub const MESH_VERTEX: u16 = 611;
     pub const MESH_TRIANGLE: u16 = 612;
+    pub const LAYOUT_CONTAINER: u16 = 700;
+    pub const LAYOUT_SIZING: u16 = 701;
     pub const COMPONENT_INSTANCE: u16 = 800;
     pub const VIEW_MODEL: u16 = 801;
     pub const VIEW_MODEL_PROPERTY: u16 = 802;
@@ -211,6 +213,23 @@ pub mod props {
     pub const I0: u16 = 625;
     pub const I1: u16 = 626;
     pub const I2: u16 = 627;
+    pub const DIRECTION: u16 = 700;
+    pub const GAP: u16 = 701;
+    pub const PAD_TOP: u16 = 702;
+    pub const PAD_RIGHT: u16 = 703;
+    pub const PAD_BOTTOM: u16 = 704;
+    pub const PAD_LEFT: u16 = 705;
+    pub const ALIGN_ITEMS: u16 = 706;
+    pub const JUSTIFY_CONTENT: u16 = 707;
+    pub const LAYOUT_WRAP: u16 = 708;
+    pub const WIDTH_MODE: u16 = 709;
+    pub const HEIGHT_MODE: u16 = 710;
+    pub const MIN_WIDTH: u16 = 711;
+    pub const MAX_WIDTH: u16 = 712;
+    pub const MIN_HEIGHT: u16 = 713;
+    pub const MAX_HEIGHT: u16 = 714;
+    pub const FLEX_GROW: u16 = 715;
+    pub const ALIGN_SELF: u16 = 716;
     pub const ARTBOARD_ID: u16 = 800;
     pub const STATE_MACHINE_NAME: u16 = 801;
     pub const VIEW_MODEL_ID: u16 = 802;
@@ -659,6 +678,106 @@ impl BindingDir {
             0 => Some(Self::VmToTarget),
             1 => Some(Self::TargetToVm),
             2 => Some(Self::TwoWay),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LayoutDirection {
+    Row = 0,
+    Column = 1,
+}
+
+impl LayoutDirection {
+    pub const fn from_u32(v: u32) -> Option<Self> {
+        match v {
+            0 => Some(Self::Row),
+            1 => Some(Self::Column),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LayoutAlign {
+    Start = 0,
+    Center = 1,
+    End = 2,
+    Stretch = 3,
+}
+
+impl LayoutAlign {
+    pub const fn from_u32(v: u32) -> Option<Self> {
+        match v {
+            0 => Some(Self::Start),
+            1 => Some(Self::Center),
+            2 => Some(Self::End),
+            3 => Some(Self::Stretch),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LayoutAlignSelf {
+    Auto = 0,
+    Start = 1,
+    Center = 2,
+    End = 3,
+    Stretch = 4,
+}
+
+impl LayoutAlignSelf {
+    pub const fn from_u32(v: u32) -> Option<Self> {
+        match v {
+            0 => Some(Self::Auto),
+            1 => Some(Self::Start),
+            2 => Some(Self::Center),
+            3 => Some(Self::End),
+            4 => Some(Self::Stretch),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LayoutJustify {
+    Start = 0,
+    Center = 1,
+    End = 2,
+    SpaceBetween = 3,
+    SpaceAround = 4,
+    SpaceEvenly = 5,
+}
+
+impl LayoutJustify {
+    pub const fn from_u32(v: u32) -> Option<Self> {
+        match v {
+            0 => Some(Self::Start),
+            1 => Some(Self::Center),
+            2 => Some(Self::End),
+            3 => Some(Self::SpaceBetween),
+            4 => Some(Self::SpaceAround),
+            5 => Some(Self::SpaceEvenly),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LayoutSizingMode {
+    Fixed = 0,
+    Hug = 1,
+    Fill = 2,
+}
+
+impl LayoutSizingMode {
+    pub const fn from_u32(v: u32) -> Option<Self> {
+        match v {
+            0 => Some(Self::Fixed),
+            1 => Some(Self::Hug),
+            2 => Some(Self::Fill),
             _ => None,
         }
     }
@@ -1234,6 +1353,22 @@ pub static TYPES: &[TypeDef] = &[
         skippable: false,
     },
     TypeDef {
+        key: 700,
+        name: "LayoutContainer",
+        parents: &[1, 2, 100],
+        parents_text: "Artboard or Group or Shape",
+        since: (1, 8),
+        skippable: false,
+    },
+    TypeDef {
+        key: 701,
+        name: "LayoutSizing",
+        parents: &[2, 100, 4, 501, 800],
+        parents_text: "Group or Shape or Image or Text or ComponentInstance",
+        since: (1, 8),
+        skippable: false,
+    },
+    TypeDef {
         key: 800,
         name: "ComponentInstance",
         parents: &[1, 2, 600],
@@ -1325,7 +1460,7 @@ pub static PROPS: &[PropDef] = &[
             109, 110, 202, 203, 204, 205, 304, 305, 306, 307, 400, 401, 402, 403, 404, 405, 406,
             407, 408, 409, 410, 411, 412, 413, 414, 415, 416, 417, 418, 419, 420, 421, 422, 423,
             424, 425, 500, 501, 502, 600, 601, 602, 603, 604, 605, 606, 607, 608, 609, 610, 611,
-            612, 800, 801, 802, 803, 804, 900, 901, 902, 903, 904,
+            612, 700, 701, 800, 801, 802, 803, 804, 900, 901, 902, 903, 904,
         ],
         required: true,
         default: DefaultValue::None,
@@ -1344,8 +1479,8 @@ pub static PROPS: &[PropDef] = &[
             100, 101, 200, 201, 301, 302, 2, 4, 102, 103, 104, 105, 106, 107, 108, 109, 110, 202,
             203, 204, 205, 304, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 413,
             414, 415, 416, 417, 418, 419, 421, 422, 423, 424, 425, 501, 502, 600, 601, 602, 603,
-            604, 605, 606, 607, 608, 609, 610, 611, 612, 800, 802, 803, 804, 900, 901, 902, 903,
-            904,
+            604, 605, 606, 607, 608, 609, 610, 611, 612, 700, 701, 800, 802, 803, 804, 900, 901,
+            902, 903, 904,
         ],
         required: true,
         default: DefaultValue::None,
@@ -2208,10 +2343,11 @@ pub static PROPS: &[PropDef] = &[
         default: DefaultValue::None,
         enum_values: &[],
         targets: &[
-            2, 600, 100, 4, 501, 502, 800, 101, 102, 103, 104, 106, 610, 611, 603, 604, 605, 606,
-            607, 608, 609, 202, 201, 203, 204, 205, 108, 109, 110, 900, 901, 902, 903, 904,
+            2, 600, 100, 4, 501, 502, 800, 700, 701, 101, 102, 103, 104, 106, 610, 611, 603, 604,
+            605, 606, 607, 608, 609, 202, 201, 203, 204, 205, 108, 109, 110, 900, 901, 902, 903,
+            904,
         ],
-        targets_text: "Group or Bone or Shape or Image or Text or TextRun or ComponentInstance or Rect or Ellipse or Polygon or Star or Vertex or Mesh or MeshVertex or VertexWeight or IKConstraint or TransformConstraint or RotationConstraint or ScaleConstraint or DistanceConstraint or FollowPathConstraint or Stroke or SolidColor or LinearGradient or RadialGradient or GradientStop or TrimPath or Dash or DashSegment or DropShadow or InnerShadow or LayerBlur or OuterGlow or BackgroundBlur",
+        targets_text: "Group or Bone or Shape or Image or Text or TextRun or ComponentInstance or LayoutContainer or LayoutSizing or Rect or Ellipse or Polygon or Star or Vertex or Mesh or MeshVertex or VertexWeight or IKConstraint or TransformConstraint or RotationConstraint or ScaleConstraint or DistanceConstraint or FollowPathConstraint or Stroke or SolidColor or LinearGradient or RadialGradient or GradientStop or TrimPath or Dash or DashSegment or DropShadow or InnerShadow or LayerBlur or OuterGlow or BackgroundBlur",
         json_property_name: false,
         since: (1, 0),
         skippable: false,
@@ -3387,6 +3523,365 @@ pub static PROPS: &[PropDef] = &[
         skippable: false,
     },
     PropDef {
+        key: 700,
+        name: "direction",
+        kind: Kind::Enum,
+        owners: &[700],
+        required: false,
+        default: DefaultValue::Enum(0),
+        enum_values: &[
+            EnumValue {
+                name: "row",
+                value: 0,
+                since: (1, 8),
+            },
+            EnumValue {
+                name: "column",
+                value: 1,
+                since: (1, 8),
+            },
+        ],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 8),
+        skippable: false,
+    },
+    PropDef {
+        key: 701,
+        name: "gap",
+        kind: Kind::Float,
+        owners: &[700],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 8),
+        skippable: false,
+    },
+    PropDef {
+        key: 702,
+        name: "padTop",
+        kind: Kind::Float,
+        owners: &[700],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 8),
+        skippable: false,
+    },
+    PropDef {
+        key: 703,
+        name: "padRight",
+        kind: Kind::Float,
+        owners: &[700],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 8),
+        skippable: false,
+    },
+    PropDef {
+        key: 704,
+        name: "padBottom",
+        kind: Kind::Float,
+        owners: &[700],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 8),
+        skippable: false,
+    },
+    PropDef {
+        key: 705,
+        name: "padLeft",
+        kind: Kind::Float,
+        owners: &[700],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 8),
+        skippable: false,
+    },
+    PropDef {
+        key: 706,
+        name: "alignItems",
+        kind: Kind::Enum,
+        owners: &[700],
+        required: false,
+        default: DefaultValue::Enum(0),
+        enum_values: &[
+            EnumValue {
+                name: "start",
+                value: 0,
+                since: (1, 8),
+            },
+            EnumValue {
+                name: "center",
+                value: 1,
+                since: (1, 8),
+            },
+            EnumValue {
+                name: "end",
+                value: 2,
+                since: (1, 8),
+            },
+            EnumValue {
+                name: "stretch",
+                value: 3,
+                since: (1, 8),
+            },
+        ],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 8),
+        skippable: false,
+    },
+    PropDef {
+        key: 707,
+        name: "justifyContent",
+        kind: Kind::Enum,
+        owners: &[700],
+        required: false,
+        default: DefaultValue::Enum(0),
+        enum_values: &[
+            EnumValue {
+                name: "start",
+                value: 0,
+                since: (1, 8),
+            },
+            EnumValue {
+                name: "center",
+                value: 1,
+                since: (1, 8),
+            },
+            EnumValue {
+                name: "end",
+                value: 2,
+                since: (1, 8),
+            },
+            EnumValue {
+                name: "spaceBetween",
+                value: 3,
+                since: (1, 8),
+            },
+            EnumValue {
+                name: "spaceAround",
+                value: 4,
+                since: (1, 8),
+            },
+            EnumValue {
+                name: "spaceEvenly",
+                value: 5,
+                since: (1, 8),
+            },
+        ],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 8),
+        skippable: false,
+    },
+    PropDef {
+        key: 708,
+        name: "layoutWrap",
+        kind: Kind::Bool,
+        owners: &[700],
+        required: false,
+        default: DefaultValue::Bool(false),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 8),
+        skippable: false,
+    },
+    PropDef {
+        key: 709,
+        name: "widthMode",
+        kind: Kind::Enum,
+        owners: &[701],
+        required: false,
+        default: DefaultValue::Enum(0),
+        enum_values: &[
+            EnumValue {
+                name: "fixed",
+                value: 0,
+                since: (1, 8),
+            },
+            EnumValue {
+                name: "hug",
+                value: 1,
+                since: (1, 8),
+            },
+            EnumValue {
+                name: "fill",
+                value: 2,
+                since: (1, 8),
+            },
+        ],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 8),
+        skippable: false,
+    },
+    PropDef {
+        key: 710,
+        name: "heightMode",
+        kind: Kind::Enum,
+        owners: &[701],
+        required: false,
+        default: DefaultValue::Enum(0),
+        enum_values: &[
+            EnumValue {
+                name: "fixed",
+                value: 0,
+                since: (1, 8),
+            },
+            EnumValue {
+                name: "hug",
+                value: 1,
+                since: (1, 8),
+            },
+            EnumValue {
+                name: "fill",
+                value: 2,
+                since: (1, 8),
+            },
+        ],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 8),
+        skippable: false,
+    },
+    PropDef {
+        key: 711,
+        name: "minWidth",
+        kind: Kind::Float,
+        owners: &[701],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 8),
+        skippable: false,
+    },
+    PropDef {
+        key: 712,
+        name: "maxWidth",
+        kind: Kind::Float,
+        owners: &[701],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 8),
+        skippable: false,
+    },
+    PropDef {
+        key: 713,
+        name: "minHeight",
+        kind: Kind::Float,
+        owners: &[701],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 8),
+        skippable: false,
+    },
+    PropDef {
+        key: 714,
+        name: "maxHeight",
+        kind: Kind::Float,
+        owners: &[701],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 8),
+        skippable: false,
+    },
+    PropDef {
+        key: 715,
+        name: "flexGrow",
+        kind: Kind::Float,
+        owners: &[701],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 8),
+        skippable: false,
+    },
+    PropDef {
+        key: 716,
+        name: "alignSelf",
+        kind: Kind::Enum,
+        owners: &[701],
+        required: false,
+        default: DefaultValue::Enum(0),
+        enum_values: &[
+            EnumValue {
+                name: "auto",
+                value: 0,
+                since: (1, 8),
+            },
+            EnumValue {
+                name: "start",
+                value: 1,
+                since: (1, 8),
+            },
+            EnumValue {
+                name: "center",
+                value: 2,
+                since: (1, 8),
+            },
+            EnumValue {
+                name: "end",
+                value: 3,
+                since: (1, 8),
+            },
+            EnumValue {
+                name: "stretch",
+                value: 4,
+                since: (1, 8),
+            },
+        ],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 8),
+        skippable: false,
+    },
+    PropDef {
         key: 800,
         name: "artboardId",
         kind: Kind::Id,
@@ -3745,4 +4240,4 @@ pub static PROPS: &[PropDef] = &[
     },
 ];
 
-pub static RESERVED: &[(u16, u16, &str)] = &[(700, 799, "layout")];
+pub static RESERVED: &[(u16, u16, &str)] = &[(1100, 1199, "future")];

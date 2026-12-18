@@ -1,6 +1,7 @@
 use vbie_schema::LoopMode;
 
 use super::constraints::ConstraintDef;
+use super::layout::LayoutContainerDef;
 use super::path::PathDef;
 use super::scene::{ClipDef, NodeDef};
 use super::state_machine::StateMachineDef;
@@ -65,10 +66,14 @@ pub(crate) struct ArtboardDef {
     pub paths: Vec<PathDef>,
     /// True when at least one `PointsPath` in this artboard binds a `Skin`.
     pub has_skins: bool,
-    /// Resolved constraints in deterministic evaluation order.
+    /// Constraints in deterministic evaluation order.
     pub constraints: Vec<ConstraintDef>,
     /// True when at least one valid constraint exists in this artboard.
     pub has_constraints: bool,
+    /// Optional Auto Layout container on the root artboard itself (format 1.8).
+    pub layout_container: Option<LayoutContainerDef>,
+    /// True when the artboard or any node inside it has `LayoutContainer` or `LayoutSizing`.
+    pub has_layout: bool,
     /// Count of `Text` nodes, `TextRun` entries, and text-owned path slots.
     pub text_nodes: usize,
     pub text_runs: usize,

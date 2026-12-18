@@ -85,7 +85,11 @@ impl PathCache {
     /// Regenerates the dynamic paths in id order, so effects see their updated base,
     /// and re-applies the point budget to every path.
     pub fn regenerate(&mut self, defs: &[PathDef], floats: &[f32], worlds: Option<&[Mat2D]>) {
-        self.regenerate_inner(defs, floats, worlds, None);
+        self.regenerate_inner(defs, floats, worlds, None, false);
+    }
+
+    pub fn regenerate_all(&mut self, defs: &[PathDef], floats: &[f32], worlds: Option<&[Mat2D]>) {
+        self.regenerate_inner(defs, floats, worlds, None, true);
     }
 
     /// Regenerates only paths matching `uses_skin`, allowing unskinned constraint paths
@@ -97,7 +101,7 @@ impl PathCache {
         worlds: Option<&[Mat2D]>,
         uses_skin: bool,
     ) {
-        self.regenerate_inner(defs, floats, worlds, Some(uses_skin));
+        self.regenerate_inner(defs, floats, worlds, Some(uses_skin), false);
     }
 
     fn regenerate_inner(
@@ -106,9 +110,11 @@ impl PathCache {
         floats: &[f32],
         worlds: Option<&[Mat2D]>,
         uses_skin_filter: Option<bool>,
+        force_all: bool,
     ) {
         // A path the budget emptied may fit again once a dynamic one shrinks.
-        let all = std::mem::take(&mut self.over_budget) && self.dynamic.contains(&true);
+        let all =
+            (std::mem::take(&mut self.over_budget) && self.dynamic.contains(&true)) || force_all;
         let mut used = 0;
         for (i, def) in defs.iter().enumerate() {
             let matches_filter = uses_skin_filter.is_none_or(|f| def.uses_skin == f);

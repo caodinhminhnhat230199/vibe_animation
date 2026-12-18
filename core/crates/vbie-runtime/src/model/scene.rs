@@ -2,6 +2,7 @@ use vbie_draw::{BlendMode, DrawEffect, DrawEffectKind, FillRule, Mat2D};
 use vbie_schema::{MaskMode, TextAlign, TextWrap};
 
 use super::artboard::ArtboardDef;
+use super::layout::{LayoutContainerDef, LayoutSizingDef};
 use super::paint::PaintDef;
 use super::path::SkinDef;
 use super::viewmodel::ComponentInstanceDef;
@@ -48,6 +49,8 @@ pub(crate) struct NodeDef {
     pub kind: NodeKind,
     /// ClipPath children, file order.
     pub clips: Vec<ClipDef>,
+    pub layout_container: Option<LayoutContainerDef>,
+    pub layout_sizing: Option<LayoutSizingDef>,
 }
 
 /// A ClipPath whose source Shape is in the same artboard (Call 12).
@@ -121,6 +124,8 @@ pub(crate) struct MeshDef {
 pub(crate) struct ShapeDef {
     /// Index into `ArtboardDef::paths`.
     pub path: usize,
+    /// Primary parametric `(width, height)` float slots (`Rect`, `Ellipse`, `Polygon`, `Star`).
+    pub size_slots: Option<(usize, usize)>,
     pub blend: BlendMode,
     /// `Some((mode, invert))` when `MaskMode != None` (masks following sibling nodes).
     pub mask: Option<(MaskMode, bool)>,

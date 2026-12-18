@@ -40,6 +40,7 @@ pub(crate) struct SceneBuilder<'a> {
     /// `TextRun` object id → `TextCache` slot index.
     pub text_run_slots: HashMap<u32, usize>,
     pub component_count: usize,
+    pub has_layout: bool,
     /// Object id → node index.
     pub node_ids: HashMap<u32, usize>,
     /// `(owner node or None for the artboard, source object id, rule)`, file order.
@@ -154,6 +155,7 @@ impl<'a> SceneBuilder<'a> {
             (NodeKind::Shape(shape), Vec::new(), drawables)
         };
         let effect_stack = self.build_effect_stack(o);
+        let (layout_container, layout_sizing) = self.build_node_layout(o);
         self.nodes.push(NodeDef {
             id: o.id(),
             parent: None,
@@ -164,6 +166,8 @@ impl<'a> SceneBuilder<'a> {
             drawables,
             kind,
             clips: Vec::new(),
+            layout_container,
+            layout_sizing,
         });
         let idx = self.nodes.len() - 1;
         for &c in &self.nodes[idx].children.clone() {
@@ -286,6 +290,13 @@ impl<'a> SceneBuilder<'a> {
                 }
             }
         }
+        let size_slots = match geoms.first() {
+            Some(GeomDef::Rect { w, h, .. })
+            | Some(GeomDef::Ellipse { w, h })
+            | Some(GeomDef::Polygon { w, h, .. })
+            | Some(GeomDef::Star { w, h, .. }) => Some((*w, *h)),
+            _ => None,
+        };
         let has_geometry = !geoms.is_empty();
         let inputs = geoms.iter().flat_map(GeomDef::inputs).collect();
         let path = self.push_path(PathSource::Geometry(geoms), inputs);
@@ -355,6 +366,7 @@ impl<'a> SceneBuilder<'a> {
         let mask = (mask_mode != MaskMode::None).then_some((mask_mode, invert));
         let shape = ShapeDef {
             path,
+            size_slots,
             blend,
             mask,
             paints,

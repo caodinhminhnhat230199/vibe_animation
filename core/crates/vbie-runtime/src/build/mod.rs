@@ -4,6 +4,7 @@
 mod anim;
 mod constraints;
 mod jpeg;
+mod layout;
 mod scene;
 mod skin;
 pub(crate) mod slots;
@@ -125,6 +126,7 @@ pub(crate) fn artboards(
                 text_paths: 0,
                 text_run_slots: HashMap::new(),
                 component_count: 0,
+                has_layout: false,
                 node_ids: HashMap::new(),
                 raw_clips: Vec::new(),
                 raw_skins: Vec::new(),
@@ -147,6 +149,15 @@ pub(crate) fn artboards(
                 .collect();
             images.sort_unstable();
             images.dedup();
+            let board_children: Vec<&Object> = children
+                .get(&o.id())
+                .into_iter()
+                .flatten()
+                .map(|&ci| &objs[ci])
+                .collect();
+            let layout_container =
+                layout::container_under(o, board_children.iter().copied(), &mut b.slots);
+            let has_layout = b.has_layout || layout_container.is_some();
             let bindings =
                 viewmodel::collect_bindings(objs, &children, o.id(), &b.slots, &b.text_run_slots);
             ArtboardDef {
@@ -165,6 +176,8 @@ pub(crate) fn artboards(
                 has_skins,
                 constraints,
                 has_constraints,
+                layout_container,
+                has_layout,
                 text_nodes: b.text_nodes,
                 text_runs: b.text_runs,
                 text_paths: b.text_paths,

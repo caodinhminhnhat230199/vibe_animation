@@ -620,7 +620,7 @@ mod tests {
     #[test]
     fn real_registry_is_valid() {
         let r = load(REAL).unwrap();
-        assert_eq!((r.types.len(), r.props.len(), r.enums.len()), (81, 143, 23));
+        assert_eq!((r.types.len(), r.props.len(), r.enums.len()), (83, 160, 28));
     }
 
     #[test]
@@ -644,8 +644,8 @@ mod tests {
 
     #[test]
     fn rejects_reserved_key() {
-        let e = mutated(|v| v["types"][2]["key"] = 700.into()).unwrap_err();
-        assert!(e.contains("key 700 is reserved for layout"), "{e}");
+        let e = mutated(|v| v["types"][2]["key"] = 1100.into()).unwrap_err();
+        assert!(e.contains("key 1100 is reserved for future"), "{e}");
     }
 
     #[test]
@@ -719,7 +719,7 @@ mod tests {
                 (1, 2)
             } else if k >= 900 {
                 (1, 6)
-            } else if (800..900).contains(&k) {
+            } else if (700..900).contains(&k) {
                 (1, 8)
             } else if k >= 610 {
                 (1, 7)
@@ -734,7 +734,7 @@ mod tests {
                 (1, 6)
             } else if k >= 900 {
                 (1, 5)
-            } else if (800..900).contains(&k) {
+            } else if (700..900).contains(&k) {
                 (1, 8)
             } else if (622..900).contains(&k) || (412..500).contains(&k) {
                 (1, 7)
@@ -761,7 +761,16 @@ mod tests {
         ];
         let v1_2_enums = ["TextAlign", "TextWrap", "TextOverflow"];
         for e in &r.enums {
-            let since = if e.name == "ViewModelKind" || e.name == "BindingDir" {
+            let since = if matches!(
+                e.name.as_str(),
+                "ViewModelKind"
+                    | "BindingDir"
+                    | "LayoutDirection"
+                    | "LayoutAlign"
+                    | "LayoutAlignSelf"
+                    | "LayoutJustify"
+                    | "LayoutSizingMode"
+            ) {
                 (1, 8)
             } else if e.name == "LayerBlendMode" || e.name == "KeyEventKind" {
                 (1, 7)
