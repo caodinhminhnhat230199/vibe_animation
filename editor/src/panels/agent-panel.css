@@ -242,3 +242,63 @@
   font: 11px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   color: var(--muted);
 }
+
+.agent-tab-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 5px;
+  border-radius: 50%;
+  background: var(--agent-accent);
+  vertical-align: middle;
+}
+
+.inspector-split-toggle {
+  margin-left: auto;
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 4px;
+}
+
+.inspector-panes {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.inspector-panes.split {
+  flex-direction: row;
+}
+
+.inspector-panes.split > .design-tabpanel {
+  width: 240px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--line);
+  overflow-y: auto;
+}
+
+.inspector-panes > .design-tabpanel,
+.inspector-panes > .agent-tabpanel {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.design.agent-split {
+  width: min(680px, 52vw);
+}
+
+.agent-preview-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.agent-compare-toggle {
+  align-self: flex-end;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 4px;
+}

@@ -164,7 +164,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   // Errors outside `edit` (a clipboard or drop handler) go to the status line: nothing throws out of an event handler.
   const report = useMemo(() => (e: unknown) => ui.set({ status: e instanceof Error ? e.message : String(e) }), [ui]);
   const { preview, exitPreview, togglePreview, liveInputs, activeStates, onPreviewPointer } = usePreviewController(
-    core, ui, edit, report, revision,
+    core, ui, prepareEdit, report, revision,
   );
   useEffect(() => {
     const sync = () => { if (!ui.get().preview) core.setPose(poseOf(ui.get())); };
@@ -376,7 +376,10 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   }, [mode, tab, machines, machineId, layerId, graphSel]);
 
   const showBottom = mode === 'animate' || preview;
-  const onPreview = () => { cancelDraft(); togglePreview(); };
+  const onPreview = () => {
+    if (agent.draft.phase === 'running') cancelDraft();
+    togglePreview();
+  };
   const [inspectorTab, setInspectorTab] = useState(0);
   const [agentWidth, setAgentWidth] = useState(loadAgentWidth);
   const [agentSettings, setAgentSettings] = useState<AgentSettings>(loadAgentSettings);
@@ -524,7 +527,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
           events={events}
           tree={tree}
           preview={preview}
-          draftLocked={agent.active}
+          draftLocked={agent.draft.phase === 'running'}
           liveInputs={liveInputs}
           activeStates={activeStates}
         />

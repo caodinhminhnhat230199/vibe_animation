@@ -14,6 +14,7 @@ export interface ChatTurn {
   edits: string[];
   log: DraftLogEntry[];
   preview?: string;
+  beforePreview?: string;
   streamText?: string;
   usage?: DraftUsage;
   createdAt: number;

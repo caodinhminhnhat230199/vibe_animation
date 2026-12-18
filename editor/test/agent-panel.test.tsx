@@ -409,15 +409,40 @@ describe('AI draft in the editor', () => {
     expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
   });
 
-  it('discards the draft before entering Preview and makes the inspector inert', async () => {
-    const { core } = await begin(undefined, button);
+  it('preserves a ready draft during Preview, timeline Play, Design tab switches, and supports Compare + Split view', async () => {
+    const { core, ui } = await begin(undefined, button);
     await screen.findByRole('button', { name: 'Accept' });
     const rollback = vi.spyOn(core, 'rollback');
-    const play = vi.spyOn(core, 'playStart');
+
+    // Compare Before / After toggle works without rolling back.
+    const compare = screen.getByRole('button', { name: 'Compare Before' });
+    fireEvent.click(compare);
+    expect(screen.getByRole('img', { name: 'Before draft preview' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Showing Before' }));
+    expect(screen.getByRole('img', { name: 'Draft preview' })).toBeDefined();
+
+    // Switching to Design tab and toggling Split view preserves the ready draft.
+    fireEvent.click(screen.getByRole('tab', { name: 'Design' }));
+    expect(rollback).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Split' }));
+    expect(screen.getByRole('button', { name: 'Accept' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Single' }));
+    fireEvent.click(screen.getByRole('tab', { name: /AI Agent/ }));
+
+    // Playing timeline animation does not cancel the ready draft.
+    act(() => ui.set({ mode: 'animate', playing: true, time: 0.25 }));
+    expect(rollback).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Accept' })).toBeDefined();
+
+    // Entering Preview plays the live draft State Machine and exiting Preview returns to Accept/Reject!
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
     expect(core.playing).toBe(true);
-    expect(rollback.mock.invocationCallOrder[0]).toBeLessThan(play.mock.invocationCallOrder[0]!);
-    expect(screen.getByRole('tab', { name: 'AI Agent', hidden: true }).closest('.design')?.hasAttribute('inert')).toBe(true);
+    expect(rollback).not.toHaveBeenCalled();
+    expect(screen.getByRole('tab', { name: /AI Agent/, hidden: true }).closest('.design')?.hasAttribute('inert')).toBe(true);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(core.playing).toBe(false);
+    expect(rollback).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Accept' })).toBeDefined();
   });
 
   it('cancels a draft on Escape while the prompt still has focus', async () => {

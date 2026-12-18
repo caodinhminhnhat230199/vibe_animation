@@ -64,16 +64,21 @@ export function InspectorTabs({
   settings, settingsOpen = false, onOpenSettings, onModelChange, onApiKeyDraft, onApiKeyCommit, onAutoApplyChange,
 }: InspectorTabsProps) {
   const [internalTab, setInternalTab] = useState(0);
+  const [split, setSplit] = useState(false);
   const tab = controlledTab ?? internalTab;
   const setTab = onTabChange ?? setInternalTab;
   const id = useId();
   const select = (index: number) => {
     if (preview) return;
-    if (index === 0) agent.cancel();
     setTab(index);
   };
-  return <div className={tab === 1 ? 'design agent-open' : 'design'} inert={preview || undefined}>
-    {tab === 1 && <div
+  const showAgent = split || tab === 1;
+  const showDesign = split || tab === 0;
+  const rootClass = split
+    ? 'design agent-open agent-split'
+    : tab === 1 ? 'design agent-open' : 'design';
+  return <div className={rootClass} inert={preview || undefined}>
+    {showAgent && <div
       className="agent-resize"
       role="separator"
       aria-orientation="vertical"
@@ -84,7 +89,7 @@ export function InspectorTabs({
     />}
     <div className="bottom-tabs inspector-tabs" role="tablist" aria-label="Inspector">
       {TABS.map((label, index) => <button
-        type="button" key={label} id={`${id}-tab-${index}`} role="tab" aria-selected={tab === index}
+        type="button" key={label} id={`${id}-tab-${index}`} role="tab" aria-selected={split ? true : tab === index}
         aria-controls={`${id}-panel-${index}`} tabIndex={tab === index ? 0 : -1} onClick={() => select(index)}
         onKeyDown={(event) => {
           if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
@@ -94,22 +99,40 @@ export function InspectorTabs({
           select(next);
           document.getElementById(`${id}-tab-${next}`)?.focus();
         }}
-      >{label}</button>)}
+      >
+        {label}
+        {index === 1 && agent.active && <span className="agent-tab-dot" aria-label="Active draft" />}
+      </button>)}
+      <button
+        type="button"
+        className="inspector-split-toggle"
+        aria-pressed={split}
+        title="Toggle side-by-side Design and AI Agent panes"
+        onClick={() => setSplit((current) => !current)}
+      >{split ? 'Single' : 'Split'}</button>
     </div>
-    {TABS.map((label, index) => <div key={label} id={`${id}-panel-${index}`} role="tabpanel" hidden={index !== tab}
-      className={index === 1 ? 'agent-tabpanel' : undefined}
-      aria-labelledby={`${id}-tab-${index}`} tabIndex={index === 0 && index === tab ? 0 : undefined}>
-      {index === tab && (index === 0 ? inspector : <AgentPanel
-        agent={agent}
-        settings={settings}
-        settingsOpen={settingsOpen}
-        onOpenSettings={onOpenSettings}
-        onModelChange={onModelChange}
-        onApiKeyDraft={onApiKeyDraft}
-        onApiKeyCommit={onApiKeyCommit}
-        onAutoApplyChange={onAutoApplyChange}
-      />)}
-    </div>)}
+    <div className={split ? 'inspector-panes split' : 'inspector-panes'}>
+      <div id={`${id}-panel-0`} role="tabpanel" hidden={!showDesign}
+        className="design-tabpanel"
+        aria-labelledby={`${id}-tab-0`} tabIndex={showDesign ? 0 : undefined}
+        inert={agent.active || undefined}>
+        {showDesign && inspector}
+      </div>
+      <div id={`${id}-panel-1`} role="tabpanel" hidden={!showAgent}
+        className="agent-tabpanel"
+        aria-labelledby={`${id}-tab-1`}>
+        {(showAgent || agent.active) && <AgentPanel
+          agent={agent}
+          settings={settings}
+          settingsOpen={settingsOpen}
+          onOpenSettings={onOpenSettings}
+          onModelChange={onModelChange}
+          onApiKeyDraft={onApiKeyDraft}
+          onApiKeyCommit={onApiKeyCommit}
+          onAutoApplyChange={onAutoApplyChange}
+        />}
+      </div>
+    </div>
   </div>;
 }
 
@@ -159,6 +182,7 @@ function AgentPanel({
     }
     if (!turnId) return;
     const preview = draft.image ? `data:image/png;base64,${pngBase64(draft.image)}` : undefined;
+    const beforePreview = draft.beforeImage ? `data:image/png;base64,${pngBase64(draft.beforeImage)}` : undefined;
     setTurns((current) => {
       const idx = current.findIndex((item) => item.id === turnId);
       if (idx < 0) return current;
@@ -170,6 +194,7 @@ function AgentPanel({
         edits: [...draft.edits],
         log: [...draft.log],
         preview: preview ?? (draft.edits.length > 0 && draft.phase === 'running' ? undefined : old.preview),
+        beforePreview: beforePreview ?? old.beforePreview,
         streamText: draft.streamText ?? old.streamText,
         usage: draft.usage ?? old.usage,
       };

@@ -32,7 +32,7 @@ export interface DraftUsage {
 export interface Draft {
   runId: number; phase: 'idle' | 'running' | 'ready' | 'error'; outcome: DraftOutcome;
   message: string; edits: string[]; log: DraftLogEntry[]; image?: Uint8Array;
-  streamText?: string; usage?: DraftUsage;
+  beforeImage?: Uint8Array; streamText?: string; usage?: DraftUsage;
 }
 const MAX_LOG_ENTRIES = 512;
 const IDLE: Draft = { runId: 0, phase: 'idle', outcome: 'idle', message: '', edits: [], log: [] };
@@ -164,6 +164,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
       const active = session.current;
       if (!active) return;
       const state = ui.get();
+      if (active.ready) return;
       if (state.preview || state.playing) {
         cancel();
         return;
@@ -177,7 +178,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
       }
     });
     const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || !locked()) return;
+      if (event.key !== 'Escape' || !locked() || ui.get().preview) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       cancel();
@@ -209,6 +210,8 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
     if (locked() || ui.get().preview || !prompt.trim()) return;
     edit(() => {
       const runId = nextRunId.current++;
+      let beforeImage: Uint8Array | undefined;
+      try { beforeImage = core.renderFrame(128, 128); } catch { beforeImage = undefined; }
       try { core.begin(); } catch (error) {
         setDraft({ ...IDLE, runId, phase: 'error', outcome: 'error', message: message(error) });
         return;
@@ -376,7 +379,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
             setDraft({ runId: active.runId, phase: 'ready', outcome: 'ready', message: rejected
               ? `Draft ready with a warning: ${rejected.reason}. Review and Accept or Reject.`
               : 'Reached the step limit. Review the draft on canvas and Accept or Reject.',
-              edits: [...edits], log: [...active.log], image: preview });
+              edits: [...edits], log: [...active.log], image: preview, beforeImage, usage });
             return;
           }
           if (autoApply) {
@@ -387,7 +390,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
             });
             commit(active, {
               runId: active.runId, phase: 'idle', outcome: 'applied', message: 'Animation applied. Undo to revert.',
-              edits: [...edits], log: [...active.log], image: preview,
+              edits: [...edits], log: [...active.log], image: preview, beforeImage, usage,
             });
             return;
           }
@@ -399,7 +402,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
           active.ready = true;
           setDraft({
             runId: active.runId, phase: 'ready', outcome: 'ready', message: 'Draft ready to review.',
-            edits: [...edits], log: [...active.log], image: preview,
+            edits: [...edits], log: [...active.log], image: preview, beforeImage, usage,
           });
         } catch (error) {
           if (session.current !== active) return;

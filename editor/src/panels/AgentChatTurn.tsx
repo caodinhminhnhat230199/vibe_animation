@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { DraftLogEntry } from '../app/agent-draft';
 import type { ChatTurn } from '../core/agent-history';
 import { formatUsageTelemetry, MODEL_LABELS } from '../core/agent-settings';
@@ -44,6 +44,7 @@ export function ChatTurnCard({
   onCancel: () => void;
 }) {
   const logList = useRef<HTMLOListElement>(null);
+  const [showBefore, setShowBefore] = useState(false);
   useEffect(() => {
     if (isLatest && turn.status === 'running' && logList.current) {
       logList.current.scrollTop = logList.current.scrollHeight;
@@ -83,7 +84,25 @@ export function ChatTurnCard({
         {isLatest && turn.status === 'running' && turn.streamText && (
           <pre className="agent-stream" aria-label="Live reasoning stream">{turn.streamText}</pre>
         )}
-        {turn.preview && <img className="agent-preview" src={turn.preview} alt="Draft preview" />}
+        {turn.preview && (
+          <div className="agent-preview-wrap">
+            <img
+              className="agent-preview"
+              src={showBefore && turn.beforePreview ? turn.beforePreview : turn.preview}
+              alt={showBefore && turn.beforePreview ? 'Before draft preview' : 'Draft preview'}
+            />
+            {turn.beforePreview && (
+              <button
+                type="button"
+                className="agent-compare-toggle"
+                aria-pressed={showBefore}
+                onClick={() => setShowBefore((v) => !v)}
+              >
+                {showBefore ? 'Showing Before' : 'Compare Before'}
+              </button>
+            )}
+          </div>
+        )}
         {turn.log.length > 0 && (isLatest ? (
           <div className="agent-log-box">
             <div className="agent-log-header">
