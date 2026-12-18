@@ -12,6 +12,24 @@ enum VbieFit { contain, cover, fill }
 /// Pointer event kind; [index] matches `PointerKind` in the Rust core.
 enum VbiePointer { down, up, move, leave }
 
+/// ViewModel property kind (format 1.8).
+enum VbieVmKind { number, boolean, string, color, trigger, enumKind }
+
+/// Metadata + current value of one bound ViewModel property.
+class VbieVmProperty {
+  const VbieVmProperty({
+    required this.name,
+    required this.kind,
+    this.value,
+    this.enumValues = const [],
+  });
+
+  final String name;
+  final VbieVmKind kind;
+  final Object? value;
+  final List<String> enumValues;
+}
+
 /// An event a state machine fired: an Event object's name and payload.
 class VbieEvent {
   const VbieEvent(this.name, this.payload);
@@ -189,6 +207,64 @@ class NativeInstance implements Finalizable {
     if (buf.len == 0) return '';
     return utf8.decode(buf.ptr.asTypedList(buf.len));
   });
+
+  /// Lists ViewModel properties and current values across root and child components.
+  List<VbieVmProperty> vmProperties() => [
+    for (final m in _json(vbieVmProperties(_ptr)))
+      VbieVmProperty(
+        name: m['name'] as String,
+        kind: switch (m['kind']) {
+          'boolean' => VbieVmKind.boolean,
+          'string' => VbieVmKind.string,
+          'color' => VbieVmKind.color,
+          'trigger' => VbieVmKind.trigger,
+          'enumKind' => VbieVmKind.enumKind,
+          _ => VbieVmKind.number,
+        },
+        value: m['value'],
+        enumValues: switch (m['enumValues']) {
+          final List<Object?> xs => xs.cast<String>(),
+          _ => const [],
+        },
+      ),
+  ];
+
+  bool vmSetNumber(String name, double value) =>
+      using((a) => vbieVmSetNumber(_ptr, _str(name, a), value));
+
+  double? vmGetNumber(String name) => using((a) {
+    final out = a<Float>();
+    return vbieVmGetNumber(_ptr, _str(name, a), out) ? out.value : null;
+  });
+
+  bool vmSetBool(String name, bool value) =>
+      using((a) => vbieVmSetBool(_ptr, _str(name, a), value));
+
+  bool? vmGetBool(String name) => using((a) {
+    final out = a<Bool>();
+    return vbieVmGetBool(_ptr, _str(name, a), out) ? out.value : null;
+  });
+
+  bool vmSetString(String name, String value) =>
+      using((a) => vbieVmSetString(_ptr, _str(name, a), _str(value, a)));
+
+  String? vmGetString(String name) => using((a) {
+    final out = a<VbieBuffer>();
+    if (!vbieVmGetString(_ptr, _str(name, a), out)) return null;
+    final buf = out.ref;
+    if (buf.len == 0) return '';
+    return utf8.decode(buf.ptr.asTypedList(buf.len));
+  });
+
+  bool vmSetColor(String name, int argb) =>
+      using((a) => vbieVmSetColor(_ptr, _str(name, a), argb));
+
+  int? vmGetColor(String name) => using((a) {
+    final out = a<Uint32>();
+    return vbieVmGetColor(_ptr, _str(name, a), out) ? out.value : null;
+  });
+
+  bool vmFireTrigger(String name) => using((a) => vbieVmFireTrigger(_ptr, _str(name, a)));
 
   static Pointer<Utf8> _str(String s, Arena a) => s.toNativeUtf8(allocator: a);
 

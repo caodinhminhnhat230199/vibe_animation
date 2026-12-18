@@ -12,6 +12,7 @@ Both galleries (`examples/web-gallery`, `examples/flutter-gallery`) list every `
 | `bounce.vbie.json`, `bounce.vbie` | `Main` | 200 × 200 |
 | `button.vbie.json`, `button.vbie` | `Button` (state machine `Button`) | 200 × 200 |
 | `clip.vbie.json` | `Clip` | 320 × 240 |
+| `components-vm.vbie.json` | `Main` | 320 × 160 |
 | `effects.vbie.json` | `Effects` | 400 × 400 |
 | `groups.vbie.json` | `Groups` | 400 × 400 |
 | `images.vbie.json` | `Images` | 320 × 160 |

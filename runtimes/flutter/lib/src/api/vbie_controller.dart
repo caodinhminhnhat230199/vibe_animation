@@ -69,6 +69,9 @@ class VbieController extends ChangeNotifier {
   /// Current text of run [name], or null before load or when no matching run exists.
   String? getText(String name) => _instance?.getText(name);
 
+  /// Handle to ViewModel properties bound on this instance or child components.
+  VbieViewModel get viewModel => VbieViewModel._(this);
+
   void _set(bool playing) {
     if (_playing == playing) return;
     _playing = playing;
@@ -107,4 +110,69 @@ class VbieController extends ChangeNotifier {
     _onReset = null;
     _onRepaint = null;
   }
+}
+
+/// ViewModel handle returned by [VbieController.viewModel].
+class VbieViewModel {
+  VbieViewModel._(this._c);
+
+  final VbieController _c;
+
+  List<VbieVmProperty> properties() => _c._instance?.vmProperties() ?? const [];
+
+  void setNumber(String name, double value) {
+    if (!value.isFinite) {
+      return _c._warn(
+        '\u0000vm_nonfinite $name',
+        'vbie: viewModel.setNumber("$name") ignores a non-finite value ($value)',
+      );
+    }
+    _c._run((i) {
+      if (i.vmSetNumber(name, value)) {
+        _c._onRepaint?.call();
+      } else {
+        _c._warn('\u0000vm_num $name', 'vbie: unknown ViewModel number property "$name"');
+      }
+    }, ('vmNum', name));
+  }
+
+  double? getNumber(String name) => _c._instance?.vmGetNumber(name);
+
+  void setBool(String name, bool value) => _c._run((i) {
+    if (i.vmSetBool(name, value)) {
+      _c._onRepaint?.call();
+    } else {
+      _c._warn('\u0000vm_bool $name', 'vbie: unknown ViewModel bool property "$name"');
+    }
+  }, ('vmBool', name));
+
+  bool? getBool(String name) => _c._instance?.vmGetBool(name);
+
+  void setString(String name, String value) => _c._run((i) {
+    if (i.vmSetString(name, value)) {
+      _c._onRepaint?.call();
+    } else {
+      _c._warn('\u0000vm_str $name', 'vbie: unknown ViewModel string property "$name"');
+    }
+  }, ('vmStr', name));
+
+  String? getString(String name) => _c._instance?.vmGetString(name);
+
+  void setColor(String name, int argb) => _c._run((i) {
+    if (i.vmSetColor(name, argb)) {
+      _c._onRepaint?.call();
+    } else {
+      _c._warn('\u0000vm_col $name', 'vbie: unknown ViewModel color property "$name"');
+    }
+  }, ('vmCol', name));
+
+  int? getColor(String name) => _c._instance?.vmGetColor(name);
+
+  void fireTrigger(String name) => _c._run((i) {
+    if (i.vmFireTrigger(name)) {
+      _c._onRepaint?.call();
+    } else {
+      _c._warn('\u0000vm_trig $name', 'vbie: unknown ViewModel trigger property "$name"');
+    }
+  });
 }

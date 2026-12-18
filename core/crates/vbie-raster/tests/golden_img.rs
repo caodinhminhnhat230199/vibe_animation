@@ -16,6 +16,7 @@ const SIZES: &[(&str, u32, u32)] = &[
     ("bounce", 200, 200),
     ("button", 200, 200),
     ("clip", 320, 240),
+    ("components-vm", 320, 160),
     ("effects", 400, 400),
     ("groups", 400, 400),
     ("images", 320, 160),

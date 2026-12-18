@@ -191,7 +191,57 @@ export interface PerfReport {
   vertices: number; warnings: string[];
 }
 export interface TreeNode { id: number; type: string; name: string; mask?: 'alpha' | 'luminance'; hidden?: boolean; children: TreeNode[] }
-export interface ArtboardInfo { id: number; name: string; width: number; height: number; active?: boolean }
+export interface ArtboardInfo { id: number; name: string; width: number; height: number; active?: boolean; viewModelId?: number | null }
+export interface ComponentOverrideInfo {
+  id: number;
+  vmPropertyId: number | null;
+  numberValue?: number | null;
+  boolDefault?: boolean | null;
+  stringValue?: string | null;
+  colorDefault?: string | null;
+}
+export interface ComponentInstanceInfo {
+  id: number;
+  parentId: number | null;
+  name: string;
+  artboardId: number | null;
+  stateMachineName: string;
+  viewModelId: number | null;
+  x: number;
+  y: number;
+  overrides: ComponentOverrideInfo[];
+}
+export interface ComponentsInfo {
+  artboards: ArtboardInfo[];
+  instances: ComponentInstanceInfo[];
+}
+export type ViewModelPropKind = 'number' | 'boolean' | 'string' | 'color' | 'trigger' | 'enumKind';
+export interface ViewModelPropertyInfo {
+  id: number;
+  name: string;
+  vmKind: ViewModelPropKind;
+  numberValue: number;
+  boolDefault: boolean;
+  stringValue: string;
+  colorDefault: string;
+  enumValues: string;
+}
+export interface ViewModelInfo { id: number; name: string; properties: ViewModelPropertyInfo[] }
+export interface PropertyBindingInfo {
+  id: number;
+  parentId: number | null;
+  parentType: string;
+  vmPropertyId: number | null;
+  targetProperty: string;
+  bindingDir: 'vmToTarget' | 'targetToVm' | 'twoWay';
+}
+export interface ViewModelsInfo { viewModels: ViewModelInfo[]; bindings: PropertyBindingInfo[] }
+export interface LiveVmProperty {
+  name: string;
+  kind: ViewModelPropKind;
+  value: number | boolean | string | null;
+  enumValues?: string[];
+}
 export type NodeEffectType = 'DropShadow' | 'InnerShadow' | 'LayerBlur' | 'OuterGlow' | 'BackgroundBlur';
 export interface NodeEffectInfo {
   id: number;

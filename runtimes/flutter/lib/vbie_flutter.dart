@@ -2,6 +2,14 @@
 library;
 
 export 'src/api/vbie_source.dart' show VbieSource;
-export 'src/api/vbie_view.dart' show VbieController, VbieView;
+export 'src/api/vbie_view.dart' show VbieController, VbieView, VbieViewModel;
 export 'src/bridge/native_instance.dart'
-    show VbieBoolInput, VbieEvent, VbieFit, VbieInput, VbieNumberInput, VbieTriggerInput;
+    show
+        VbieBoolInput,
+        VbieEvent,
+        VbieFit,
+        VbieInput,
+        VbieNumberInput,
+        VbieTriggerInput,
+        VbieVmKind,
+        VbieVmProperty;

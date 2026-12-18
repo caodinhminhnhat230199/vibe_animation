@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useInsertionEffect, useRef, type CanvasHTMLAttributes } from 'react';
-import { VbiePlayer as WebPlayer, type VbieEvent, type VbieFit, type VbieInput } from '@vbie/web';
+import { VbiePlayer as WebPlayer, type VbieEvent, type VbieFit, type VbieInput, type VbieViewModel } from '@vbie/web';
 
 export interface VbieHandle {
   play(): void;
@@ -14,6 +14,7 @@ export interface VbieHandle {
   setText(name: string, value: string): void;
   getText(name: string): string | undefined;
   key(keyCode: string, down: boolean): void;
+  viewModel(): VbieViewModel | undefined;
 }
 
 export interface VbiePlayerProps extends Omit<CanvasHTMLAttributes<HTMLCanvasElement>, 'src'> {
@@ -66,6 +67,7 @@ export const VbiePlayer = forwardRef<VbieHandle, VbiePlayerProps>(function VbieP
       setText: (name, value) => run((p) => p.setText(name, value), `text ${name}`),
       getText: (name) => player.current?.getText(name),
       key: (keyCode, down) => run((p) => p.key(keyCode, down)),
+      viewModel: () => player.current?.viewModel(),
     };
   }, []);
 

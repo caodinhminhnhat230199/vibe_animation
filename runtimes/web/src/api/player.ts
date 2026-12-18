@@ -4,6 +4,7 @@ import { decode, DecodeError, type Command } from '../render/decode';
 import { browserHost } from '../render/host';
 import { Replayer } from '../render/replay';
 import { POINTER_KIND, pointerKinds, type VbiePointerKind } from './pointer';
+import { VbieViewModel } from './viewmodel';
 
 export type VbieFit = 'contain' | 'cover' | 'fill';
 
@@ -192,6 +193,19 @@ export class VbiePlayer {
   /** Delivers a keyboard event (`keyCode`, `down`) to active `KeyboardListener`s. */
   key(keyCode: string, down: boolean): void {
     if (!this.destroyed) this.instance.key(keyCode, down);
+  }
+
+  /** ViewModel handle for bound properties (`number`, `boolean`, `string`, `color`, `trigger`, `enumKind`). */
+  viewModel(): VbieViewModel {
+    return new VbieViewModel(
+      this.instance,
+      () => this.destroyed,
+      () => {
+        this.dirty = true;
+        if (!this.playing) this.render();
+      },
+      (k, msg) => this.warnOnce(k, msg),
+    );
   }
 
   /** Subscribes to state machine events, delivered once per frame after the draw. Returns unsubscribe. */

@@ -1,9 +1,9 @@
 import init, { command_schema, tool_definitions, WasmEditor, type InitInput, type InitOutput } from '../wasm/vbie_editor_wasm.js';
 import {
   EditorError, type ErrorCode,
-  type AgentNode, type AgentToolDefinition, type AgentToolResult, type AnimationInfo, type ArtboardInfo, type AssetsInfo, type Bounds, type Clip, type Command, type EditorBlock, type EventInfo,
-  type FontInfo, type ImportReport, type KeyframeClip, type LiveInput, type MotionPathInfo, type NodeEffectInfo, type PathInfo, type PlayEvent, type PointerKind, type Pose, type PropInfo,
-  type PerfReport, type Pt2, type Rect, type RigInfo, type ShapeInfo, type StateMachineInfo, type TextInfo, type TreeNode, type ValidationReport,
+  type AgentNode, type AgentToolDefinition, type AgentToolResult, type AnimationInfo, type ArtboardInfo, type AssetsInfo, type Bounds, type Clip, type Command, type ComponentsInfo, type EditorBlock, type EventInfo,
+  type FontInfo, type ImportReport, type KeyframeClip, type LiveInput, type LiveVmProperty, type MotionPathInfo, type NodeEffectInfo, type PathInfo, type PlayEvent, type PointerKind, type Pose, type PropInfo,
+  type PerfReport, type Pt2, type Rect, type RigInfo, type ShapeInfo, type StateMachineInfo, type TextInfo, type TreeNode, type ValidationReport, type ViewModelsInfo,
 } from './types';
 
 let ready: Promise<InitOutput> | undefined;
@@ -179,6 +179,8 @@ export class EditorCore {
   }
   animations(): AnimationInfo[] { return this.query({ query: 'animations' }); }
   stateMachines(): StateMachineInfo[] { return this.query({ query: 'stateMachines' }); }
+  components(): ComponentsInfo { return this.query({ query: 'components' }); }
+  viewModels(): ViewModelsInfo { return this.query({ query: 'viewModels' }); }
   events(): EventInfo[] { return this.query({ query: 'events' }); }
   fonts(): FontInfo[] { return this.query({ query: 'fonts' }); }
   text(id: number, pose?: Pose): TextInfo { return this.query({ query: 'text', id, ...(pose ?? this.#pose) }); }
@@ -301,6 +303,40 @@ export class EditorCore {
 
   playForceState(layerIndex: number, stateId: number): boolean {
     const ok = this.runPlay(() => this.wasm.play_force_state(layerIndex, stateId));
+    if (ok) this.bump();
+    return ok;
+  }
+
+  playVmProperties(): LiveVmProperty[] {
+    return JSON.parse(this.runPlay(() => this.wasm.play_vm_properties())) as LiveVmProperty[];
+  }
+
+  playVmSetNumber(name: string, value: number): boolean {
+    const ok = this.runPlay(() => this.wasm.play_vm_set_number(name, value));
+    if (ok) this.bump();
+    return ok;
+  }
+
+  playVmSetBool(name: string, value: boolean): boolean {
+    const ok = this.runPlay(() => this.wasm.play_vm_set_bool(name, value));
+    if (ok) this.bump();
+    return ok;
+  }
+
+  playVmSetString(name: string, value: string): boolean {
+    const ok = this.runPlay(() => this.wasm.play_vm_set_string(name, value));
+    if (ok) this.bump();
+    return ok;
+  }
+
+  playVmSetColor(name: string, argb: number): boolean {
+    const ok = this.runPlay(() => this.wasm.play_vm_set_color(name, argb >>> 0));
+    if (ok) this.bump();
+    return ok;
+  }
+
+  playVmFireTrigger(name: string): boolean {
+    const ok = this.runPlay(() => this.wasm.play_vm_fire_trigger(name));
     if (ok) this.bump();
     return ok;
   }

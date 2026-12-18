@@ -156,3 +156,63 @@ final vbieGetText = _lib
       Bool Function(Pointer<VbieInstance>, Pointer<Utf8>, Pointer<VbieBuffer>),
       bool Function(Pointer<VbieInstance>, Pointer<Utf8>, Pointer<VbieBuffer>)
     >('vbie_get_text', isLeaf: true);
+
+final vbieVmProperties = _lib
+    .lookupFunction<
+      VbieBuffer Function(Pointer<VbieInstance>),
+      VbieBuffer Function(Pointer<VbieInstance>)
+    >('vbie_vm_properties', isLeaf: true);
+
+final vbieVmSetNumber = _lib
+    .lookupFunction<
+      Bool Function(Pointer<VbieInstance>, Pointer<Utf8>, Float),
+      bool Function(Pointer<VbieInstance>, Pointer<Utf8>, double)
+    >('vbie_vm_set_number', isLeaf: true);
+
+final vbieVmGetNumber = _lib
+    .lookupFunction<
+      Bool Function(Pointer<VbieInstance>, Pointer<Utf8>, Pointer<Float>),
+      bool Function(Pointer<VbieInstance>, Pointer<Utf8>, Pointer<Float>)
+    >('vbie_vm_get_number', isLeaf: true);
+
+final vbieVmSetBool = _lib
+    .lookupFunction<
+      Bool Function(Pointer<VbieInstance>, Pointer<Utf8>, Bool),
+      bool Function(Pointer<VbieInstance>, Pointer<Utf8>, bool)
+    >('vbie_vm_set_bool', isLeaf: true);
+
+final vbieVmGetBool = _lib
+    .lookupFunction<
+      Bool Function(Pointer<VbieInstance>, Pointer<Utf8>, Pointer<Bool>),
+      bool Function(Pointer<VbieInstance>, Pointer<Utf8>, Pointer<Bool>)
+    >('vbie_vm_get_bool', isLeaf: true);
+
+final vbieVmSetString = _lib
+    .lookupFunction<
+      Bool Function(Pointer<VbieInstance>, Pointer<Utf8>, Pointer<Utf8>),
+      bool Function(Pointer<VbieInstance>, Pointer<Utf8>, Pointer<Utf8>)
+    >('vbie_vm_set_string', isLeaf: true);
+
+final vbieVmGetString = _lib
+    .lookupFunction<
+      Bool Function(Pointer<VbieInstance>, Pointer<Utf8>, Pointer<VbieBuffer>),
+      bool Function(Pointer<VbieInstance>, Pointer<Utf8>, Pointer<VbieBuffer>)
+    >('vbie_vm_get_string', isLeaf: true);
+
+final vbieVmSetColor = _lib
+    .lookupFunction<
+      Bool Function(Pointer<VbieInstance>, Pointer<Utf8>, Uint32),
+      bool Function(Pointer<VbieInstance>, Pointer<Utf8>, int)
+    >('vbie_vm_set_color', isLeaf: true);
+
+final vbieVmGetColor = _lib
+    .lookupFunction<
+      Bool Function(Pointer<VbieInstance>, Pointer<Utf8>, Pointer<Uint32>),
+      bool Function(Pointer<VbieInstance>, Pointer<Utf8>, Pointer<Uint32>)
+    >('vbie_vm_get_color', isLeaf: true);
+
+final vbieVmFireTrigger = _lib
+    .lookupFunction<
+      Bool Function(Pointer<VbieInstance>, Pointer<Utf8>),
+      bool Function(Pointer<VbieInstance>, Pointer<Utf8>)
+    >('vbie_vm_fire_trigger', isLeaf: true);

@@ -25,8 +25,10 @@ import { BottomPanel } from '../panels/BottomPanel';
 import { InspectorTabs } from '../panels/AgentPanel';
 import { AgentSettingsDialog } from '../panels/AgentSettingsDialog';
 import { DesignPanel } from '../panels/DesignPanel';
+import { ComponentsPanel } from '../panels/ComponentsPanel';
 import { LayersPanel } from '../panels/LayersPanel';
 import { SmInspector } from '../panels/SmInspector';
+import { ViewModelPanel } from '../panels/ViewModelPanel';
 import { useStore, type Store } from '../store/store';
 import type { Mode, ToolName, UiState } from '../store/ui';
 import { SelectTool } from '../tools/select';
@@ -712,7 +714,13 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         onUndoSteps={onUndoSteps}
         inspector={smCtx
           ? <SmInspector core={core} machine={smCtx.machine} layer={smCtx.layer} sel={smCtx.sel} anims={anims} events={events} edit={edit} />
-          : <DesignPanel core={core} selection={live} revision={playing ? docRevision : revision} edit={edit} keys={keys} onError={report} onSelect={(next) => ui.set({ selection: next })} />}
+          : (
+            <>
+              <DesignPanel core={core} selection={live} revision={playing ? docRevision : revision} edit={edit} keys={keys} onError={report} onSelect={(next) => ui.set({ selection: next })} />
+              {!preview && <ComponentsPanel core={core} artboardId={tree?.id ?? null} selection={live} revision={revision} edit={edit} onSelect={(next) => ui.set({ selection: next })} />}
+              <ViewModelPanel core={core} artboardId={tree?.id ?? null} selection={live} revision={playing ? docRevision : revision} edit={edit} preview={preview} />
+            </>
+          )}
       />
       <AgentSettingsDialog
         open={settingsOpen}
