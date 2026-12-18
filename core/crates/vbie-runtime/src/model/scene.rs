@@ -3,6 +3,7 @@ use vbie_schema::{MaskMode, TextAlign, TextWrap};
 
 use super::artboard::ArtboardDef;
 use super::paint::PaintDef;
+use super::path::SkinDef;
 
 /// Float slots of a node's transform and opacity.
 pub(crate) struct TransformSlots {
@@ -69,6 +70,7 @@ pub(crate) enum NodeKind {
         image_id: u32,
         width: usize,
         height: usize,
+        mesh: Option<MeshDef>,
     },
     Text(TextDef),
 }
@@ -100,6 +102,20 @@ pub(crate) struct TextDef {
     pub runs: Vec<TextRunDef>,
 }
 
+pub(crate) struct MeshVertDef {
+    pub x: usize,
+    pub y: usize,
+    pub u: usize,
+    pub v: usize,
+    pub weights: Vec<(usize, usize)>,
+}
+
+pub(crate) struct MeshDef {
+    pub vertices: Vec<MeshVertDef>,
+    pub indices: Vec<u16>,
+    pub skin: Option<SkinDef>,
+}
+
 pub(crate) struct ShapeDef {
     /// Index into `ArtboardDef::paths`.
     pub path: usize,
@@ -108,6 +124,8 @@ pub(crate) struct ShapeDef {
     pub mask: Option<(MaskMode, bool)>,
     /// Fills in file order.
     pub paints: Vec<PaintDef>,
+    /// Optional triangle mesh surface overriding path fills/strokes (format 1.7).
+    pub mesh: Option<MeshDef>,
 }
 
 /// `T(x,y)·R(rotation)·S(scaleX,scaleY)·T(−originX,−originY)` (Call 11).

@@ -171,7 +171,7 @@ export interface SkinWeightInfo { boneId: number; weight: number }
 export interface SkinVertexInfo { id: number; weights: SkinWeightInfo[] }
 export interface SkinInfo { id: number; pathId: number; shapeId: number; boneIds: number[]; vertices: SkinVertexInfo[] }
 export type ConstraintInfo =
-  | { id: number; parentId: number; type: 'ik'; targetId: number; strength: number; parentPos: Pt2; targetPos: Pt2; chainCount: number; invertDirection: boolean }
+  | { id: number; parentId: number; type: 'ik'; targetId: number; strength: number; parentPos: Pt2; targetPos: Pt2; chainCount: number; invertDirection: boolean; poleTargetId?: number | null; polePos?: Pt2 | null }
   | { id: number; parentId: number; type: 'transform'; targetId: number; strength: number; parentPos: Pt2; targetPos: Pt2; copyX: boolean; copyY: boolean; copyRotation: boolean; copyScale: boolean }
   | { id: number; parentId: number; type: 'rotation'; targetId: number; strength: number; parentPos: Pt2; targetPos: Pt2; offsetAngle: number }
   | { id: number; parentId: number; type: 'scale'; targetId: number; strength: number; parentPos: Pt2; targetPos: Pt2; copyX: boolean; copyY: boolean }

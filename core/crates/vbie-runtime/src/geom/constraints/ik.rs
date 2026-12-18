@@ -59,11 +59,43 @@ fn aim_bone(bone: usize, world_angle: f64, strength: f64, ctx: &mut SolverCtx<'_
     true
 }
 
+fn pole_sign(
+    p0: [f64; 2],
+    target: [f64; 2],
+    l1: f64,
+    alpha: f64,
+    angle_a: f64,
+    invert: bool,
+    pole: Option<[f64; 2]>,
+) -> f64 {
+    if let Some(p) = pole
+        && p[0].is_finite()
+        && p[1].is_finite()
+    {
+        let mid = [(p0[0] + target[0]) * 0.5, (p0[1] + target[1]) * 0.5];
+        let pv = [p[0] - mid[0], p[1] - mid[1]];
+        if pv[0].hypot(pv[1]) > 1e-6 {
+            let dot_for = |sign: f64| {
+                let (sin, cos) = (alpha - sign * angle_a).sin_cos();
+                let j = [p0[0] + l1 * cos, p0[1] + l1 * sin];
+                (j[0] - mid[0]) * pv[0] + (j[1] - mid[1]) * pv[1]
+            };
+            let dp = dot_for(1.0);
+            let dn = dot_for(-1.0);
+            if (dp - dn).abs() > 1e-6 {
+                return if dp >= dn { 1.0 } else { -1.0 };
+            }
+        }
+    }
+    if invert { -1.0 } else { 1.0 }
+}
+
 fn solve_2bone(
     bones: [usize; 2],
     lens: [f64; 2],
     target: [f64; 2],
     invert: bool,
+    pole: Option<[f64; 2]>,
     strength: f64,
     ctx: &mut SolverCtx<'_>,
 ) -> bool {
@@ -86,7 +118,7 @@ fn solve_2bone(
         let d = d_raw.max(min_d).min(reach);
         let cos_a = ((l1 * l1 + d * d - l2 * l2) / (2.0 * l1 * d)).clamp(-1.0, 1.0);
         let angle_a = cos_a.acos();
-        let sign = if invert { -1.0 } else { 1.0 };
+        let sign = pole_sign(p0, target, l1, alpha, angle_a, invert, pole);
         alpha - sign * angle_a
     };
     if !aim_bone(b0, theta0, strength, ctx) {
@@ -237,6 +269,7 @@ pub(super) fn solve_ik(
     bones: &[usize],
     target_node: usize,
     invert: bool,
+    pole_node: Option<usize>,
     strength: f64,
     ctx: &mut SolverCtx<'_>,
 ) {
@@ -245,6 +278,10 @@ pub(super) fn solve_ik(
         return;
     }
     let target = [tw[4], tw[5]];
+    let pole = pole_node.map(|n| {
+        let pw = mat2d_to_f64(ctx.worlds[n]);
+        [pw[4], pw[5]]
+    });
     let mut lens = Vec::with_capacity(bones.len());
     for &b in bones {
         let Some(len) = bone_world_len(b, ctx.board, ctx.floats, ctx.worlds) else {
@@ -268,6 +305,7 @@ pub(super) fn solve_ik(
                 [lens[0], lens[1]],
                 target,
                 invert,
+                pole,
                 strength,
                 ctx,
             ) {

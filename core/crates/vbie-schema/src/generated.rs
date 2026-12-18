@@ -2,7 +2,7 @@
 use crate::{DefaultValue, EnumValue, Kind, PropDef, TypeDef};
 
 pub const FORMAT_MAJOR: u16 = 1;
-pub const FORMAT_MINOR: u16 = 6;
+pub const FORMAT_MINOR: u16 = 7;
 
 pub mod types {
     pub const ARTBOARD: u16 = 1;
@@ -70,6 +70,9 @@ pub mod types {
     pub const SCALE_CONSTRAINT: u16 = 607;
     pub const DISTANCE_CONSTRAINT: u16 = 608;
     pub const FOLLOW_PATH_CONSTRAINT: u16 = 609;
+    pub const MESH: u16 = 610;
+    pub const MESH_VERTEX: u16 = 611;
+    pub const MESH_TRIANGLE: u16 = 612;
     pub const DROP_SHADOW: u16 = 900;
     pub const INNER_SHADOW: u16 = 901;
     pub const LAYER_BLUR: u16 = 902;
@@ -187,6 +190,12 @@ pub mod props {
     pub const DISTANCE_MODE: u16 = 619;
     pub const PATH_OFFSET: u16 = 620;
     pub const ORIENT: u16 = 621;
+    pub const POLE_TARGET_ID: u16 = 622;
+    pub const U: u16 = 623;
+    pub const V: u16 = 624;
+    pub const I0: u16 = 625;
+    pub const I1: u16 = 626;
+    pub const I2: u16 = 627;
     pub const EFFECT_MODE: u16 = 900;
     pub const EFFECT_RADIUS: u16 = 901;
     pub const EFFECT_COLOR: u16 = 902;
@@ -1006,8 +1015,8 @@ pub static TYPES: &[TypeDef] = &[
     TypeDef {
         key: 601,
         name: "Skin",
-        parents: &[105],
-        parents_text: "PointsPath",
+        parents: &[105, 610],
+        parents_text: "PointsPath or Mesh",
         since: (1, 3),
         skippable: false,
     },
@@ -1022,8 +1031,8 @@ pub static TYPES: &[TypeDef] = &[
     TypeDef {
         key: 603,
         name: "VertexWeight",
-        parents: &[106],
-        parents_text: "Vertex",
+        parents: &[106, 611],
+        parents_text: "Vertex or MeshVertex",
         since: (1, 3),
         skippable: false,
     },
@@ -1073,6 +1082,30 @@ pub static TYPES: &[TypeDef] = &[
         parents: &[2, 600, 100, 4, 501],
         parents_text: "Group or Bone or Shape or Image or Text",
         since: (1, 4),
+        skippable: false,
+    },
+    TypeDef {
+        key: 610,
+        name: "Mesh",
+        parents: &[100, 4],
+        parents_text: "Shape or Image",
+        since: (1, 7),
+        skippable: false,
+    },
+    TypeDef {
+        key: 611,
+        name: "MeshVertex",
+        parents: &[610],
+        parents_text: "Mesh",
+        since: (1, 7),
+        skippable: false,
+    },
+    TypeDef {
+        key: 612,
+        name: "MeshTriangle",
+        parents: &[610],
+        parents_text: "Mesh",
+        since: (1, 7),
         skippable: false,
     },
     TypeDef {
@@ -1126,7 +1159,8 @@ pub static PROPS: &[PropDef] = &[
             1, 100, 101, 200, 201, 300, 301, 302, 303, 2, 3, 4, 102, 103, 104, 105, 106, 107, 108,
             109, 110, 202, 203, 204, 205, 304, 305, 306, 307, 400, 401, 402, 403, 404, 405, 406,
             407, 408, 409, 410, 411, 412, 413, 414, 415, 416, 417, 418, 419, 420, 421, 422, 500,
-            501, 502, 600, 601, 602, 603, 604, 605, 606, 607, 608, 609, 900, 901, 902, 903, 904,
+            501, 502, 600, 601, 602, 603, 604, 605, 606, 607, 608, 609, 610, 611, 612, 900, 901,
+            902, 903, 904,
         ],
         required: true,
         default: DefaultValue::None,
@@ -1145,7 +1179,7 @@ pub static PROPS: &[PropDef] = &[
             100, 101, 200, 201, 301, 302, 2, 4, 102, 103, 104, 105, 106, 107, 108, 109, 110, 202,
             203, 204, 205, 304, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 413,
             414, 415, 416, 417, 418, 419, 421, 422, 501, 502, 600, 601, 602, 603, 604, 605, 606,
-            607, 608, 609, 900, 901, 902, 903, 904,
+            607, 608, 609, 610, 611, 612, 900, 901, 902, 903, 904,
         ],
         required: true,
         default: DefaultValue::None,
@@ -1176,7 +1210,7 @@ pub static PROPS: &[PropDef] = &[
         key: 4,
         name: "x",
         kind: Kind::Float,
-        owners: &[2, 4, 100, 106, 405, 406, 407, 408, 409, 501, 600],
+        owners: &[2, 4, 100, 106, 405, 406, 407, 408, 409, 501, 600, 611],
         required: false,
         default: DefaultValue::Float(0.0),
         enum_values: &[],
@@ -1190,7 +1224,7 @@ pub static PROPS: &[PropDef] = &[
         key: 5,
         name: "y",
         kind: Kind::Float,
-        owners: &[2, 4, 100, 106, 405, 406, 407, 408, 409, 501, 600],
+        owners: &[2, 4, 100, 106, 405, 406, 407, 408, 409, 501, 600, 611],
         required: false,
         default: DefaultValue::Float(0.0),
         enum_values: &[],
@@ -2008,10 +2042,10 @@ pub static PROPS: &[PropDef] = &[
         default: DefaultValue::None,
         enum_values: &[],
         targets: &[
-            2, 600, 100, 4, 501, 502, 101, 102, 103, 104, 106, 603, 604, 605, 606, 607, 608, 609,
-            202, 201, 203, 204, 205, 108, 109, 110, 900, 901, 902, 903, 904,
+            2, 600, 100, 4, 501, 502, 101, 102, 103, 104, 106, 610, 611, 603, 604, 605, 606, 607,
+            608, 609, 202, 201, 203, 204, 205, 108, 109, 110, 900, 901, 902, 903, 904,
         ],
-        targets_text: "Group or Bone or Shape or Image or Text or TextRun or Rect or Ellipse or Polygon or Star or Vertex or VertexWeight or IKConstraint or TransformConstraint or RotationConstraint or ScaleConstraint or DistanceConstraint or FollowPathConstraint or Stroke or SolidColor or LinearGradient or RadialGradient or GradientStop or TrimPath or Dash or DashSegment or DropShadow or InnerShadow or LayerBlur or OuterGlow or BackgroundBlur",
+        targets_text: "Group or Bone or Shape or Image or Text or TextRun or Rect or Ellipse or Polygon or Star or Vertex or Mesh or MeshVertex or VertexWeight or IKConstraint or TransformConstraint or RotationConstraint or ScaleConstraint or DistanceConstraint or FollowPathConstraint or Stroke or SolidColor or LinearGradient or RadialGradient or GradientStop or TrimPath or Dash or DashSegment or DropShadow or InnerShadow or LayerBlur or OuterGlow or BackgroundBlur",
         json_property_name: false,
         since: (1, 0),
         skippable: false,
@@ -2980,6 +3014,90 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 4),
+        skippable: false,
+    },
+    PropDef {
+        key: 622,
+        name: "poleTargetId",
+        kind: Kind::Id,
+        owners: &[604],
+        required: false,
+        default: DefaultValue::None,
+        enum_values: &[],
+        targets: &[2, 600, 100, 4, 501],
+        targets_text: "Group or Bone or Shape or Image or Text",
+        json_property_name: false,
+        since: (1, 7),
+        skippable: false,
+    },
+    PropDef {
+        key: 623,
+        name: "u",
+        kind: Kind::Float,
+        owners: &[611],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 7),
+        skippable: false,
+    },
+    PropDef {
+        key: 624,
+        name: "v",
+        kind: Kind::Float,
+        owners: &[611],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 7),
+        skippable: false,
+    },
+    PropDef {
+        key: 625,
+        name: "i0",
+        kind: Kind::Uint,
+        owners: &[612],
+        required: true,
+        default: DefaultValue::None,
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 7),
+        skippable: false,
+    },
+    PropDef {
+        key: 626,
+        name: "i1",
+        kind: Kind::Uint,
+        owners: &[612],
+        required: true,
+        default: DefaultValue::None,
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 7),
+        skippable: false,
+    },
+    PropDef {
+        key: 627,
+        name: "i2",
+        kind: Kind::Uint,
+        owners: &[612],
+        required: true,
+        default: DefaultValue::None,
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 7),
         skippable: false,
     },
     PropDef {

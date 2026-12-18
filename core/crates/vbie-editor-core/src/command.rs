@@ -108,7 +108,7 @@ pub enum Command {
         #[serde(rename = "boneIds")]
         bone_ids: Vec<u32>,
     },
-    /// Replaces the bone weights on a `Vertex` (at most four entries).
+    /// Replaces the bone weights on a `Vertex` or `MeshVertex` (at most four entries).
     SetVertexWeights {
         #[serde(rename = "vertexId")]
         vertex_id: u32,
@@ -421,6 +421,8 @@ pub enum ConstraintKind {
         chain_count: Option<u32>,
         #[serde(rename = "invertDirection", default)]
         invert_direction: Option<bool>,
+        #[serde(rename = "poleTargetId", default)]
+        pole_target_id: Option<u32>,
     },
     Transform {
         #[serde(rename = "copyX", default)]

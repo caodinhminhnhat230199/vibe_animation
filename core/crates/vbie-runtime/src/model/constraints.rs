@@ -11,6 +11,7 @@ pub(crate) enum ConstraintKind {
         /// Bone chain in root..=tip order (`1..=MAX_IK_CHAIN`), ending at owner Bone.
         bones: Vec<usize>,
         invert: bool,
+        pole_node: Option<usize>,
     },
     Transform {
         owner_node: usize,

@@ -146,6 +146,7 @@ pub(crate) fn add_constraint(
         ConstraintKind::Ik {
             chain_count,
             invert_direction,
+            pole_target_id,
         } => {
             if parent.type_key != types::BONE {
                 return Err(EditError::WrongParent {
@@ -165,6 +166,17 @@ pub(crate) fn add_constraint(
             }
             if let Some(inv) = invert_direction {
                 m.insert("invertDirection".into(), json!(inv));
+            }
+            if let Some(pole_id) = pole_target_id {
+                check_target(
+                    doc,
+                    board_id,
+                    parent_id,
+                    pole_id,
+                    types::IKCONSTRAINT,
+                    count,
+                )?;
+                m.insert("poleTargetId".into(), json!(pole_id));
             }
             ("IKConstraint", types::IKCONSTRAINT, count, m)
         }
@@ -327,7 +339,8 @@ pub(crate) fn validate_set(
         }
         (props::OFFSET_ANGLE, Value::Float(a)) => check_finite(*a, "offsetAngle"),
         (props::PATH_OFFSET, Value::Float(p)) => check_finite(*p, "pathOffset"),
-        (props::CONSTRAINT_TARGET_ID, Value::Id(target_id)) => {
+        (props::CONSTRAINT_TARGET_ID, Value::Id(target_id))
+        | (props::POLE_TARGET_ID, Value::Id(target_id)) => {
             validate_existing_target(doc, id, td.key, Some(*target_id), None)
         }
         _ => Ok(()),

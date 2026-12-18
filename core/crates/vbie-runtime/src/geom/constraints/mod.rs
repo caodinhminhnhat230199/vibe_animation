@@ -181,8 +181,19 @@ pub(crate) fn solve_constraints(
         }
         let strength = f64::from(raw_s.clamp(0.0, 1.0));
         match &c.kind {
-            ConstraintKind::Ik { bones, invert } => {
-                ik::solve_ik(bones, c.target_node, *invert, strength, &mut ctx);
+            ConstraintKind::Ik {
+                bones,
+                invert,
+                pole_node,
+            } => {
+                ik::solve_ik(
+                    bones,
+                    c.target_node,
+                    *invert,
+                    *pole_node,
+                    strength,
+                    &mut ctx,
+                );
             }
             kind => {
                 spatial::solve_spatial(kind, c.target_node, strength, &mut ctx);

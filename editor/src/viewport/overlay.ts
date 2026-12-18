@@ -197,6 +197,36 @@ export function drawConstraints(
     ctx.moveTo(tx, ty - 6);
     ctx.lineTo(tx, ty + 6);
     ctx.stroke();
+
+    if (c.type === 'ik' && c.polePos) {
+      const [kx, ky] = toScreen(camera, c.polePos);
+      ctx.save();
+      ctx.strokeStyle = '#fbbf24';
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo((px + tx) * 0.5, (py + ty) * 0.5);
+      ctx.lineTo(kx, ky);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(kx, ky - 5);
+      ctx.lineTo(kx + 5, ky);
+      ctx.lineTo(kx, ky + 5);
+      ctx.lineTo(kx - 5, ky);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (c.type === 'distance' && c.distance > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(13, 153, 255, 0.45)';
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.arc(tx, ty, c.distance * camera.zoom, 0, 2 * Math.PI);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
   ctx.restore();
 }

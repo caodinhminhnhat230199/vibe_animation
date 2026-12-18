@@ -6,10 +6,12 @@ import type { Camera, UiState } from '../store/ui';
 import { toArtboard, toScreen } from '../viewport/camera';
 import { drawGuides, drawMarquee, drawSelection, drawSpacingGuides } from '../viewport/overlay';
 import {
+  boneParentInv,
   buildDirectGizmos,
   directDragCommands,
   drawDirectGizmos,
   pickDirectHandle,
+  type BoneTipGizmo,
   type DirectDrag,
   type DirectGizmos,
 } from './direct-handles';
@@ -18,7 +20,7 @@ import { computeSmartSpacing, SNAP_EPS, snapBox, snapPoint, type Guide, type Spa
 import { DRAG, tolerance, type KeyIn, type PointerIn, type Tool } from './tool';
 
 type Core = Pick<EditorCore, 'hitTest' | 'inRect' | 'bounds' | 'path' | 'snapTargets' | 'apply' | 'begin' | 'commit' | 'rollback'> &
-  Partial<Pick<EditorCore, 'shape' | 'props'>>;
+  Partial<Pick<EditorCore, 'shape' | 'props' | 'rig'>>;
 
 type Drag =
   | { kind: 'move'; ids: number[] }
@@ -100,7 +102,24 @@ export class SelectTool implements Tool {
             scaleY: numVal('scaleY', 1),
           }
         : null;
-      return buildDirectGizmos({ id, world, shape, cornerRadius, nodeProps });
+      const isBone = 'boneLength' in p;
+      let boneTip: BoneTipGizmo | null = null;
+      if (isBone && nodeProps && this.#core.rig) {
+        const rig = this.#core.rig();
+        const b = rig.bones.find((bn) => bn.id === id);
+        if (b) {
+          const parentInv = boneParentInv(b.world, nodeProps);
+          if (parentInv) boneTip = { boneId: id, start: b.start, tip: b.tip, parentInv };
+        }
+      }
+      return buildDirectGizmos({
+        id,
+        world: world ?? (isBone && boneTip ? boneTip.parentInv : null),
+        shape,
+        cornerRadius,
+        nodeProps,
+        boneTip,
+      });
     } catch {
       return null;
     }

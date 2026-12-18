@@ -53,6 +53,10 @@ impl Image {
         };
         target.draw_pixmap(0, 0, img.as_ref(), &paint, ts, clip);
     }
+
+    pub(crate) fn pixmap(&self) -> Option<&Pixmap> {
+        self.pixmap.as_ref()
+    }
 }
 
 /// Decodes a PNG or JPEG after checking its dimensions and pixel budget.

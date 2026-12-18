@@ -2,7 +2,7 @@
 
 abstract final class FormatVersion {
   static const major = 1;
-  static const minor = 6;
+  static const minor = 7;
 }
 
 abstract final class TypeKey {
@@ -71,6 +71,9 @@ abstract final class TypeKey {
   static const scaleConstraint = 607;
   static const distanceConstraint = 608;
   static const followPathConstraint = 609;
+  static const mesh = 610;
+  static const meshVertex = 611;
+  static const meshTriangle = 612;
   static const dropShadow = 900;
   static const innerShadow = 901;
   static const layerBlur = 902;
@@ -144,6 +147,9 @@ abstract final class TypeKeySince {
   static const scaleConstraint = '1.4';
   static const distanceConstraint = '1.4';
   static const followPathConstraint = '1.4';
+  static const mesh = '1.7';
+  static const meshVertex = '1.7';
+  static const meshTriangle = '1.7';
   static const dropShadow = '1.6';
   static const innerShadow = '1.6';
   static const layerBlur = '1.6';
@@ -261,6 +267,12 @@ abstract final class PropertyKey {
   static const distanceMode = 619;
   static const pathOffset = 620;
   static const orient = 621;
+  static const poleTargetId = 622;
+  static const u = 623;
+  static const v = 624;
+  static const i0 = 625;
+  static const i1 = 626;
+  static const i2 = 627;
   static const effectMode = 900;
   static const effectRadius = 901;
   static const effectColor = 902;
@@ -382,6 +394,12 @@ abstract final class PropertyKeySince {
   static const distanceMode = '1.4';
   static const pathOffset = '1.4';
   static const orient = '1.4';
+  static const poleTargetId = '1.7';
+  static const u = '1.7';
+  static const v = '1.7';
+  static const i0 = '1.7';
+  static const i1 = '1.7';
+  static const i2 = '1.7';
   static const effectMode = '1.5';
   static const effectRadius = '1.5';
   static const effectColor = '1.5';

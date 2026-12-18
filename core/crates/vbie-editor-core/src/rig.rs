@@ -189,19 +189,23 @@ pub(crate) fn bind_skin(
 ) -> Result<Expansion, EditError> {
     let board_id = first_board_id(doc)?;
     let path_obj = existing(doc, path_id)?;
-    if path_obj.type_key != types::POINTS_PATH {
+    let is_mesh = path_obj.type_key == types::MESH;
+    if path_obj.type_key != types::POINTS_PATH && !is_mesh {
         return Err(EditError::BadCommand(format!(
-            "object {path_id} is not a PointsPath"
+            "object {path_id} is not a PointsPath or Mesh"
         )));
     }
-    let Some(shape_obj) = doc.ancestors(path_id).find(|o| o.type_key == types::SHAPE) else {
+    let Some(shape_obj) = doc
+        .ancestors(path_id)
+        .find(|o| matches!(o.type_key, types::SHAPE | types::IMAGE))
+    else {
         return Err(EditError::BadCommand(format!(
-            "PointsPath {path_id} has no ancestor Shape"
+            "target {path_id} has no ancestor Shape or Image"
         )));
     };
     if !in_first_artboard(doc, shape_obj.id(), board_id) {
         return Err(EditError::BadCommand(format!(
-            "PointsPath {path_id} is not in the first artboard"
+            "target {path_id} is not in the first artboard"
         )));
     }
 
@@ -234,7 +238,12 @@ pub(crate) fn bind_skin(
     }
 
     let mut cmds = Vec::new();
-    let vertices = kids(doc, path_id, &[types::VERTEX]);
+    let vert_type = if is_mesh {
+        types::MESH_VERTEX
+    } else {
+        types::VERTEX
+    };
+    let vertices = kids(doc, path_id, &[vert_type]);
     let vertex_set: HashSet<u32> = vertices.iter().map(|v| v.id()).collect();
     let old_skins: Vec<u32> = doc
         .document()
@@ -308,9 +317,9 @@ pub(crate) fn set_vertex_weights(
 ) -> Result<Expansion, EditError> {
     let board_id = first_board_id(doc)?;
     let v = existing(doc, vertex_id)?;
-    if v.type_key != types::VERTEX {
+    if v.type_key != types::VERTEX && v.type_key != types::MESH_VERTEX {
         return Err(EditError::BadCommand(format!(
-            "object {vertex_id} is not a Vertex"
+            "object {vertex_id} is not a Vertex or MeshVertex"
         )));
     }
     if !in_first_artboard(doc, vertex_id, board_id) {

@@ -90,6 +90,9 @@ abstract interface class DrawListSink {
   void maskBegin(int mode);
   void maskContent();
   void maskEnd();
+
+  /// Triangle mesh vertices (`0x14`, draw list v1.7): [xyuv] length = nv * 4, indices = triCount * 3.
+  void vertices(int imageId, Float32List xyuv, Uint16List indices, PaintView paint);
 }
 
 /// Calls [sink] once per command of a draw list v1 (little-endian, no padding).
@@ -112,6 +115,7 @@ void walkDrawList(Uint8List bytes, DrawListSink sink) {
   }
 
   int u8() => bytes[take(1)];
+  int u16() => view.getUint16(take(2), Endian.little);
   int u32() => view.getUint32(take(4), Endian.little);
   double f32() => view.getFloat32(take(4), Endian.little);
   int enumU8(String field, int count) {
@@ -164,6 +168,19 @@ void walkDrawList(Uint8List bytes, DrawListSink sink) {
       .._stopsAt = take(n * 8);
   }
 
+  void readPaint() {
+    final at = p;
+    final kind = u8();
+    switch (kind) {
+      case 0:
+        solid();
+      case 1 || 2:
+        gradient(kind);
+      default:
+        throw err('unknown paint $kind at offset $at');
+    }
+  }
+
   while (p < bytes.length) {
     final start = p;
     final opcode = u8();
@@ -205,16 +222,7 @@ void walkDrawList(Uint8List bytes, DrawListSink sink) {
         final cap = enumU8('cap', 3);
         final join = enumU8('join', 3);
         final miterLimit = f32();
-        final at = p;
-        final kind = u8();
-        switch (kind) {
-          case 0:
-            solid();
-          case 1 || 2:
-            gradient(kind);
-          default:
-            throw err('unknown paint $kind at offset $at');
-        }
+        readPaint();
         sink.stroke(pathId, thickness, cap, join, miterLimit, paint);
       case 0x0c:
         final opacity = f32();
@@ -244,6 +252,30 @@ void walkDrawList(Uint8List bytes, DrawListSink sink) {
         final effect = u8();
         if (effect != 1 && effect != 2) throw err('unknown effect $effect at offset $at');
         sink.effectBegin(opacity, blend, effect, f32(), u32());
+      case 0x14:
+        final imageId = u32();
+        final nvAt = p;
+        final nv = u16();
+        if (nv > 4096) throw err('unknown mesh_vertex_count 0 at offset $nvAt');
+        final vAt = take(nv * 16);
+        final xyuv = Float32List(nv * 4);
+        for (var i = 0; i < xyuv.length; i++) {
+          xyuv[i] = view.getFloat32(vAt + i * 4, Endian.little);
+        }
+        final niAt = p;
+        final ni = u32();
+        if (ni % 3 != 0 || ni > 8192 * 3) {
+          throw err('unknown mesh_index_count ${ni & 0xff} at offset $niAt');
+        }
+        final iAt = take(ni * 2);
+        final indices = Uint16List(ni);
+        for (var k = 0; k < ni; k++) {
+          final idx = view.getUint16(iAt + k * 2, Endian.little);
+          if (idx >= nv) throw err('unknown mesh_index ${idx & 0xff} at offset ${iAt + k * 2}');
+          indices[k] = idx;
+        }
+        readPaint();
+        sink.vertices(imageId, xyuv, indices, paint);
       case 0x15:
         final opacity = f32();
         final blend = enumU8('blend', 12);

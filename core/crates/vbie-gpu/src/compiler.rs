@@ -341,6 +341,31 @@ pub fn compile(draw_list: &[u8]) -> Result<GpuPlan, GpuError> {
                     stack.pop();
                 }
             }
+            Command::Vertices {
+                image_id,
+                vertices,
+                paint,
+                ..
+            } => {
+                if let Some(pass) = passes.get_mut(cur.pass_idx) {
+                    let shader = if image_id != 0 {
+                        GpuShaderKind::TexturedQuad
+                    } else {
+                        shader_for_paint(&paint)
+                    };
+                    pass.batches.push(GpuBatch {
+                        shader,
+                        path_id: image_id,
+                        vertex_count: vertices.len(),
+                        blend: BlendMode::Normal,
+                        opacity: 1.0,
+                        fill_rule: FillRule::NonZero,
+                        is_stroke: false,
+                        has_clip: cur.has_clip,
+                    });
+                    total_batches += 1;
+                }
+            }
         }
     }
 

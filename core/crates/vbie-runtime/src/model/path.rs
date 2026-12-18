@@ -257,24 +257,7 @@ fn geometry_into(
                 vertices,
                 skin,
             } => {
-                let bone_xforms: Vec<Option<[f64; 6]>> = match (skin, worlds) {
-                    (Some(sk), Some(ws)) => {
-                        let shape_inv = ws
-                            .get(sk.shape_node)
-                            .and_then(|&m| geom::invert_mat2d_f64(geom::mat2d_to_f64(m)));
-                        sk.bones
-                            .iter()
-                            .map(|sb| {
-                                let si = shape_inv?;
-                                let ibs = sb.inv_bind_shape?;
-                                let bw = geom::mat2d_to_f64(*ws.get(sb.bone_node)?);
-                                let m = geom::mul_mat2d_f64(geom::mul_mat2d_f64(si, bw), ibs);
-                                m.iter().all(|c| c.is_finite()).then_some(m)
-                            })
-                            .collect()
-                    }
-                    _ => Vec::new(),
-                };
+                let bone_xforms = geom::compute_skin_xforms(skin.as_ref(), worlds);
                 let vs: Vec<_> = vertices
                     .iter()
                     .map(|v| {

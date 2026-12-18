@@ -11,6 +11,11 @@ use crate::model::scene::{NodeDef, NodeKind};
 
 use super::scene::SceneBuilder;
 
+pub(crate) enum SkinTarget {
+    PointsPath { path_idx: usize, geom_idx: usize },
+    NodeMesh { node_idx: usize },
+}
+
 pub(crate) struct PendingSkin<'a> {
     pub geom_idx: usize,
     pub skin_obj: &'a Object,
@@ -18,9 +23,8 @@ pub(crate) struct PendingSkin<'a> {
 }
 
 pub(crate) struct RawSkin<'a> {
-    pub path_idx: usize,
-    pub geom_idx: usize,
-    pub shape_obj_id: u32,
+    pub target: SkinTarget,
+    pub owner_obj_id: u32,
     pub skin_obj: &'a Object,
     pub vertex_weights: Vec<Vec<(u32, usize)>>,
 }
@@ -109,7 +113,7 @@ impl<'a> SceneBuilder<'a> {
 
         let mut has_skins = false;
         for raw in raw_skins {
-            let Some(&shape_node) = self.node_ids.get(&raw.shape_obj_id) else {
+            let Some(&shape_node) = self.node_ids.get(&raw.owner_obj_id) else {
                 continue;
             };
             let s_bind = read_bind_mat(raw.skin_obj);
@@ -166,25 +170,47 @@ impl<'a> SceneBuilder<'a> {
                 );
             }
 
-            if let PathSource::Geometry(geoms) = &mut self.paths[raw.path_idx].source
-                && let Some(GeomDef::Points { vertices, skin, .. }) = geoms.get_mut(raw.geom_idx)
-            {
-                for (v, raw_vw) in vertices.iter_mut().zip(raw.vertex_weights) {
-                    for (bone_id, slot) in raw_vw {
-                        if let Some(&bone_idx) = bone_map.get(&bone_id) {
-                            v.weights.push((bone_idx, slot));
-                            extra_inputs.push(slot);
+            let skin_def = SkinDef { shape_node, bones };
+            match raw.target {
+                SkinTarget::PointsPath { path_idx, geom_idx } => {
+                    if let PathSource::Geometry(geoms) = &mut self.paths[path_idx].source
+                        && let Some(GeomDef::Points { vertices, skin, .. }) =
+                            geoms.get_mut(geom_idx)
+                    {
+                        for (v, raw_vw) in vertices.iter_mut().zip(raw.vertex_weights) {
+                            for (bone_id, slot) in raw_vw {
+                                if let Some(&bone_idx) = bone_map.get(&bone_id) {
+                                    v.weights.push((bone_idx, slot));
+                                    extra_inputs.push(slot);
+                                }
+                            }
                         }
+                        *skin = Some(skin_def);
+                    }
+                    self.paths[path_idx].uses_skin = true;
+                    let inputs = &mut self.paths[path_idx].inputs;
+                    inputs.extend(extra_inputs);
+                    inputs.sort_unstable();
+                    inputs.dedup();
+                }
+                SkinTarget::NodeMesh { node_idx } => {
+                    let mesh = match &mut self.nodes[node_idx].kind {
+                        NodeKind::Image { mesh, .. } => mesh.as_mut(),
+                        NodeKind::Shape(s) => s.mesh.as_mut(),
+                        _ => None,
+                    };
+                    if let Some(m) = mesh {
+                        for (v, raw_vw) in m.vertices.iter_mut().zip(raw.vertex_weights) {
+                            for (bone_id, slot) in raw_vw {
+                                if let Some(&bone_idx) = bone_map.get(&bone_id) {
+                                    v.weights.push((bone_idx, slot));
+                                }
+                            }
+                        }
+                        m.skin = Some(skin_def);
                     }
                 }
-                *skin = Some(SkinDef { shape_node, bones });
             }
-
-            self.paths[raw.path_idx].uses_skin = true;
-            let inputs = &mut self.paths[raw.path_idx].inputs;
-            inputs.extend(extra_inputs);
-            inputs.sort_unstable();
-            inputs.dedup();
         }
 
         if has_skins {

@@ -42,7 +42,17 @@ export type Command =
   | { op: 'image'; id: number; x: number; y: number; width: number; height: number; opacity: number }
   | { op: 'maskBegin'; mode: MaskMode }
   | { op: 'maskContent' }
-  | { op: 'maskEnd' };
+  | { op: 'maskEnd' }
+  | {
+      op: 'vertices';
+      imageId: number;
+      vertices: Float32Array;
+      indices: Uint16Array;
+      paint: Paint;
+    };
+
+export const MAX_MESH_VERTICES = 4096;
+export const MAX_MESH_TRIANGLES = 8192;
 
 export type MaskMode = 0 | 1 | 2 | 3; // 0 alpha, 1 luminance, 2 alpha-inverted, 3 luminance-inverted
 
@@ -86,6 +96,7 @@ export function decode(bytes: Uint8Array): Command[] {
     return at;
   };
   const u8 = () => bytes[take(1)];
+  const u16 = () => view.getUint16(take(2), true);
   const u32 = () => view.getUint32(take(4), true);
   const f32 = () => view.getFloat32(take(4), true);
   const enumU8 = (field: string, count: number) => {
@@ -108,6 +119,20 @@ export function decode(bytes: Uint8Array): Command[] {
       position: view.getFloat32(at + i * 8, true),
       argb: view.getUint32(at + i * 8 + 4, true),
     }));
+  };
+  const readPaint = (): Paint => {
+    const at = p;
+    const kind = u8();
+    if (kind === 0) return { kind: 'solid', argb: u32() };
+    if (kind === 1) {
+      const [x0, y0, x1, y1] = [f32(), f32(), f32(), f32()];
+      return { kind: 'linear', x0, y0, x1, y1, stops: stops() };
+    }
+    if (kind === 2) {
+      const [cx, cy, radius] = [f32(), f32(), f32()];
+      return { kind: 'radial', cx, cy, radius, stops: stops() };
+    }
+    throw fail(`unknown paint ${kind} at offset ${at}`);
   };
   const pathBody = (op: 'definePath' | 'updatePath'): Command => {
     const id = u32();
@@ -177,18 +202,7 @@ export function decode(bytes: Uint8Array): Command[] {
         const cap = enumU8('cap', 3) as 0 | 1 | 2;
         const join = enumU8('join', 3) as 0 | 1 | 2;
         const miterLimit = f32();
-        const at = p;
-        const kind = u8();
-        let paint: Paint;
-        if (kind === 0) paint = { kind: 'solid', argb: u32() };
-        else if (kind === 1) {
-          const [x0, y0, x1, y1] = [f32(), f32(), f32(), f32()];
-          paint = { kind: 'linear', x0, y0, x1, y1, stops: stops() };
-        } else if (kind === 2) {
-          const [cx, cy, radius] = [f32(), f32(), f32()];
-          paint = { kind: 'radial', cx, cy, radius, stops: stops() };
-        } else throw fail(`unknown paint ${kind} at offset ${at}`);
-        cmds.push({ op: 'stroke', pathId, thickness, cap, join, miterLimit, paint });
+        cmds.push({ op: 'stroke', pathId, thickness, cap, join, miterLimit, paint: readPaint() });
         break;
       }
       case 0x0c: {
@@ -229,6 +243,29 @@ export function decode(bytes: Uint8Array): Command[] {
         const effect = u8();
         if (effect !== 1 && effect !== 2) throw fail(`unknown effect ${effect} at offset ${at}`);
         cmds.push({ op: 'effectBegin', opacity, blend, effect, sigma: f32(), tint: u32() });
+        break;
+      }
+      case 0x14: {
+        const imageId = u32();
+        const nvAt = p;
+        const nv = u16();
+        if (nv > MAX_MESH_VERTICES) throw fail(`unknown mesh_vertex_count 0 at offset ${nvAt}`);
+        const vAt = take(nv * 16);
+        const vertices = new Float32Array(nv * 4);
+        for (let i = 0; i < vertices.length; i++) vertices[i] = view.getFloat32(vAt + i * 4, true);
+        const niAt = p;
+        const ni = u32();
+        if (ni % 3 !== 0 || ni > MAX_MESH_TRIANGLES * 3) {
+          throw fail(`unknown mesh_index_count ${ni & 0xff} at offset ${niAt}`);
+        }
+        const iAt = take(ni * 2);
+        const indices = new Uint16Array(ni);
+        for (let k = 0; k < ni; k++) {
+          const idx = view.getUint16(iAt + k * 2, true);
+          if (idx >= nv) throw fail(`unknown mesh_index ${idx & 0xff} at offset ${iAt + k * 2}`);
+          indices[k] = idx;
+        }
+        cmds.push({ op: 'vertices', imageId, vertices, indices, paint: readPaint() });
         break;
       }
       case 0x15: {
@@ -370,6 +407,15 @@ export function debugDump(cmds: Command[]): string {
       case 'maskEnd':
         out += 'MASK_END';
         break;
+      case 'vertices': {
+        const nv = c.vertices.length / 4;
+        out += `VERTICES ${c.imageId} ${nv}`;
+        for (let k = 0; k < c.vertices.length; k++) out += ` ${formatNum(c.vertices[k])}`;
+        out += ` ${c.indices.length}`;
+        for (let k = 0; k < c.indices.length; k++) out += ` ${c.indices[k]}`;
+        out += ` ${paintText(c.paint)}`;
+        break;
+      }
     }
     out += '\n';
   }

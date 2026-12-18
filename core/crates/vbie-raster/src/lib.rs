@@ -5,6 +5,7 @@
 mod image;
 mod layer;
 mod mask;
+mod mesh;
 mod paint;
 mod replay;
 

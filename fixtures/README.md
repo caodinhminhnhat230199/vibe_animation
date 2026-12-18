@@ -18,6 +18,7 @@ Both galleries (`examples/web-gallery`, `examples/flutter-gallery`) list every `
 | `kitchen-sink.vbie.json`, `kitchen-sink.vbie` | `Main`, `B` | 400 × 400, 200 × 200 |
 | `loading-success.vbie.json`, `loading-success.vbie` | `LoadingSuccess` | 200 × 200 |
 | `masks.vbie.json` | `Masks` | 320 × 240 |
+| `mesh-rig.vbie.json` | `Main` | 320 × 240 |
 | `paint.vbie.json` | `Paint` | 320 × 320 |
 | `rig-ik.vbie.json` | `Main` | 360 × 240 |
 | `layer-effects.vbie.json` | `Layer effects` | 320 × 200 |

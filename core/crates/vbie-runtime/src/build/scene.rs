@@ -3,17 +3,19 @@
 use std::collections::HashMap;
 
 use vbie_draw::{
-    BlendMode, DrawEffect, DrawEffectKind, FillRule, MAX_EFFECTS_PER_NODE, StrokeCap, StrokeJoin,
+    BlendMode, DrawEffect, DrawEffectKind, FillRule, MAX_EFFECTS_PER_NODE, MAX_MESH_TRIANGLES,
+    MAX_MESH_VERTICES, StrokeCap, StrokeJoin,
 };
 use vbie_format::{Object, Value};
 use vbie_schema::{EffectMode, MaskMode, TrimMode, props, types};
 
-use super::skin::{PendingSkin, RawSkin};
+use super::skin::{PendingSkin, RawSkin, SkinTarget};
 use super::slots::Slots;
 use crate::model::paint::{PaintDef, PaintKind, PaintSource, StopDef};
 use crate::model::path::{DashDef, GeomDef, PathDef, PathSource, TrimDef, VertexDef};
 use crate::model::scene::{
-    ClipDef, EffectSlots, NodeDef, NodeKind, ShapeDef, StackEffectSlots, TransformSlots,
+    ClipDef, EffectSlots, MeshDef, MeshVertDef, NodeDef, NodeKind, ShapeDef, StackEffectSlots,
+    TransformSlots,
 };
 
 /// Nodes nested deeper are dropped, so building and drawing never recurse
@@ -97,11 +99,22 @@ impl<'a> SceneBuilder<'a> {
             radius: s.float(o, props::EFFECT_RADIUS),
             tint: s.color(o, props::EFFECT_COLOR),
         });
+        let node_idx = self.nodes.len();
         let (kind, children, drawables) = if let Some(image_id) = image_id {
+            let (mesh, mesh_skin) = self.build_mesh(o);
+            if let Some(p) = mesh_skin {
+                self.raw_skins.push(RawSkin {
+                    target: SkinTarget::NodeMesh { node_idx },
+                    owner_obj_id: o.id(),
+                    skin_obj: p.skin_obj,
+                    vertex_weights: p.vertex_weights,
+                });
+            }
             let kind = NodeKind::Image {
                 image_id,
-                width: s.float(o, props::WIDTH),
-                height: s.float(o, props::HEIGHT),
+                width: self.slots.float(o, props::WIDTH),
+                height: self.slots.float(o, props::HEIGHT),
+                mesh,
             };
             (kind, Vec::new(), 1)
         } else if o.type_key == types::TEXT {
@@ -125,7 +138,7 @@ impl<'a> SceneBuilder<'a> {
             };
             (kind, children, drawables)
         } else {
-            let (shape, drawables) = self.shape(o);
+            let (shape, drawables) = self.shape(o, node_idx);
             (NodeKind::Shape(shape), Vec::new(), drawables)
         };
         let effect_stack = self.build_effect_stack(o);
@@ -250,7 +263,7 @@ impl<'a> SceneBuilder<'a> {
 
     /// The Shape and its drawable count. Its path takes the next id (Call 8)
     /// before any child does, so later effect paths come after it.
-    fn shape(&mut self, o: &Object) -> (ShapeDef, u32) {
+    fn shape(&mut self, o: &Object, node_idx: usize) -> (ShapeDef, u32) {
         let mut geoms = Vec::new();
         let mut pending_skins = Vec::new();
         for c in self.children_of(o) {
@@ -266,9 +279,20 @@ impl<'a> SceneBuilder<'a> {
         let path = self.push_path(PathSource::Geometry(geoms), inputs);
         for p in pending_skins {
             self.raw_skins.push(RawSkin {
-                path_idx: path,
-                geom_idx: p.geom_idx,
-                shape_obj_id: o.id(),
+                target: SkinTarget::PointsPath {
+                    path_idx: path,
+                    geom_idx: p.geom_idx,
+                },
+                owner_obj_id: o.id(),
+                skin_obj: p.skin_obj,
+                vertex_weights: p.vertex_weights,
+            });
+        }
+        let (mesh, mesh_skin) = self.build_mesh(o);
+        if let Some(p) = mesh_skin {
+            self.raw_skins.push(RawSkin {
+                target: SkinTarget::NodeMesh { node_idx },
+                owner_obj_id: o.id(),
                 skin_obj: p.skin_obj,
                 vertex_weights: p.vertex_weights,
             });
@@ -300,7 +324,16 @@ impl<'a> SceneBuilder<'a> {
             let source = self.paint_source(c);
             paints.push(PaintDef { kind, source });
         }
-        let drawables = if has_geometry { paints.len() } else { 0 };
+        let drawables = if mesh.is_some() {
+            paints
+                .iter()
+                .filter(|p| matches!(p.kind, PaintKind::Fill(_)))
+                .count()
+        } else if has_geometry {
+            paints.len()
+        } else {
+            0
+        };
         let blend = u8::try_from(o.uint(props::BLEND_MODE))
             .ok()
             .and_then(BlendMode::from_u8)
@@ -313,8 +346,53 @@ impl<'a> SceneBuilder<'a> {
             blend,
             mask,
             paints,
+            mesh,
         };
         (shape, drawables as u32)
+    }
+
+    fn build_mesh(&mut self, owner: &Object) -> (Option<MeshDef>, Option<PendingSkin<'a>>) {
+        let Some(mesh_obj) = self.children_of(owner).find(|k| k.type_key == types::MESH) else {
+            return (None, None);
+        };
+        let kids: Vec<&'a Object> = self.children_of(mesh_obj).collect();
+        let mut vert_objs = Vec::new();
+        let mut vertices = Vec::new();
+        let mut indices = Vec::new();
+        for k in &kids {
+            if k.type_key == types::MESH_VERTEX && vertices.len() < MAX_MESH_VERTICES {
+                vert_objs.push(*k);
+                vertices.push(MeshVertDef {
+                    x: self.slots.float(k, props::X),
+                    y: self.slots.float(k, props::Y),
+                    u: self.slots.float(k, props::U),
+                    v: self.slots.float(k, props::V),
+                    weights: Vec::new(),
+                });
+            }
+        }
+        let nv = vertices.len();
+        for k in &kids {
+            if k.type_key == types::MESH_TRIANGLE && indices.len() / 3 < MAX_MESH_TRIANGLES {
+                let i0 = k.uint(props::I0) as usize;
+                let i1 = k.uint(props::I1) as usize;
+                let i2 = k.uint(props::I2) as usize;
+                if i0 < nv && i1 < nv && i2 < nv {
+                    indices.push(i0 as u16);
+                    indices.push(i1 as u16);
+                    indices.push(i2 as u16);
+                }
+            }
+        }
+        let pending = self.extract_skin(0, mesh_obj, &vert_objs);
+        (
+            Some(MeshDef {
+                vertices,
+                indices,
+                skin: None,
+            }),
+            pending,
+        )
     }
 
     /// Appends a path with the next id (Call 8); returns its index.

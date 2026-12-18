@@ -160,6 +160,36 @@ impl Replay {
             Command::MaskBegin(mode) => self.mask_begin(*mode),
             Command::MaskContent => self.mask_content(),
             Command::MaskEnd => self.mask_end(),
+            Command::Vertices {
+                image_id,
+                vertices,
+                indices,
+                paint,
+            } => {
+                if *image_id == 0 {
+                    let (ctm, clip) = (self.state.ctm, self.state.clip.as_deref());
+                    crate::mesh::draw_vertices(
+                        &mut self.target,
+                        vertices,
+                        indices,
+                        paint,
+                        None,
+                        ctm,
+                        clip,
+                    );
+                } else if let Some(tex) = self.images.get(image_id).and_then(Image::pixmap) {
+                    let (ctm, clip) = (self.state.ctm, self.state.clip.as_deref());
+                    crate::mesh::draw_vertices(
+                        &mut self.target,
+                        vertices,
+                        indices,
+                        paint,
+                        Some(tex),
+                        ctm,
+                        clip,
+                    );
+                }
+            }
         }
     }
 

@@ -133,6 +133,81 @@ function style(ctx: Ctx2D, paint: Paint): string | CanvasGradient | null {
   return g;
 }
 
+function drawVerticesWeb(
+  ctx: Ctx2D,
+  verts: Float32Array,
+  indices: Uint16Array,
+  paint: Paint,
+  img: CanvasImageSource | null,
+  fold: number,
+): void {
+  if (verts.length < 12 || indices.length < 3) return;
+  if (img) {
+    const src = img as { naturalWidth?: number; naturalHeight?: number; width: number; height: number };
+    const iw = Number(src.naturalWidth || src.width);
+    const ih = Number(src.naturalHeight || src.height);
+    if (!(iw > 0 && ih > 0)) return;
+    const opacity = unit(paint.kind === 'solid' ? ((paint.argb >>> 24) & 0xff) / 255 : 1) * fold;
+    if (opacity <= 0) return;
+    for (let k = 0; k + 2 < indices.length; k += 3) {
+      const i0 = indices[k] * 4;
+      const i1 = indices[k + 1] * 4;
+      const i2 = indices[k + 2] * 4;
+      const [x0, y0, u0, v0] = [verts[i0], verts[i0 + 1], verts[i0 + 2], verts[i0 + 3]];
+      const [x1, y1, u1, v1] = [verts[i1], verts[i1 + 1], verts[i1 + 2], verts[i1 + 3]];
+      const [x2, y2, u2, v2] = [verts[i2], verts[i2 + 1], verts[i2 + 2], verts[i2 + 3]];
+      if (!finite(x0, y0, u0, v0, x1, y1, u1, v1, x2, y2, u2, v2)) continue;
+      const du1 = (u1 - u0) * iw;
+      const dv1 = (v1 - v0) * ih;
+      const du2 = (u2 - u0) * iw;
+      const dv2 = (v2 - v0) * ih;
+      const det = du1 * dv2 - du2 * dv1;
+      if (!Number.isFinite(det) || Math.abs(det) <= 1e-6) continue;
+      const dx1 = x1 - x0;
+      const dy1 = y1 - y0;
+      const dx2 = x2 - x0;
+      const dy2 = y2 - y0;
+      const a = (dx1 * dv2 - dx2 * dv1) / det;
+      const b = (dy1 * dv2 - dy2 * dv1) / det;
+      const c = (dx2 * du1 - dx1 * du2) / det;
+      const d = (dy2 * du1 - dy1 * du2) / det;
+      const tx = x0 - a * u0 * iw - c * v0 * ih;
+      const ty = y0 - b * u0 * iw - d * v0 * ih;
+      ctx.save();
+      try {
+        ctx.globalAlpha *= opacity;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.closePath();
+        ctx.clip();
+        ctx.transform(a, b, c, d, tx, ty);
+        ctx.drawImage(img, 0, 0, iw, ih);
+      } finally {
+        ctx.restore();
+      }
+    }
+    return;
+  }
+  const s = style(ctx, paint);
+  if (!s) return;
+  ctx.fillStyle = s;
+  for (let k = 0; k + 2 < indices.length; k += 3) {
+    const i0 = indices[k] * 4;
+    const i1 = indices[k + 1] * 4;
+    const i2 = indices[k + 2] * 4;
+    const [x0, y0, x1, y1, x2, y2] = [verts[i0], verts[i0 + 1], verts[i1], verts[i1 + 1], verts[i2], verts[i2 + 1]];
+    if (!finite(x0, y0, x1, y1, x2, y2)) continue;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
 /** Frees an `ImageBitmap` now instead of at GC. */
 const close = (img: CanvasImageSource | null | undefined) => void (img as Partial<ImageBitmap> | null)?.close?.();
 const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -368,6 +443,17 @@ export class Replayer {
             } finally {
               target.restore();
             }
+            break;
+          }
+          case 'vertices': {
+            drawVerticesWeb(
+              target,
+              c.vertices,
+              c.indices,
+              c.paint,
+              c.imageId > 0 ? this.images.get(c.imageId)?.img ?? null : null,
+              fold,
+            );
             break;
           }
           case 'maskBegin': {

@@ -1,14 +1,24 @@
 use crate::encoder::{
-    MAX_EFFECTS_PER_NODE, OP_CLIP_PATH, OP_DEFINE_IMAGE, OP_DEFINE_PATH, OP_EFFECT_BEGIN,
-    OP_EFFECT_STACK_BEGIN, OP_FILL_LINEAR, OP_FILL_RADIAL, OP_FILL_SOLID, OP_FREE_PATH, OP_IMAGE,
-    OP_LAYER_BEGIN, OP_LAYER_END, OP_MASK_BEGIN, OP_MASK_CONTENT, OP_MASK_END, OP_RESTORE, OP_SAVE,
-    OP_STROKE, OP_TRANSFORM, OP_UPDATE_PATH,
+    MAX_EFFECTS_PER_NODE, MAX_MESH_TRIANGLES, MAX_MESH_VERTICES, OP_CLIP_PATH, OP_DEFINE_IMAGE,
+    OP_DEFINE_PATH, OP_EFFECT_BEGIN, OP_EFFECT_STACK_BEGIN, OP_FILL_LINEAR, OP_FILL_RADIAL,
+    OP_FILL_SOLID, OP_FREE_PATH, OP_IMAGE, OP_LAYER_BEGIN, OP_LAYER_END, OP_MASK_BEGIN,
+    OP_MASK_CONTENT, OP_MASK_END, OP_RESTORE, OP_SAVE, OP_STROKE, OP_TRANSFORM, OP_UPDATE_PATH,
+    OP_VERTICES,
 };
 use crate::{
     BlendMode, DrawEffect, DrawEffectItem, DrawEffectKind, DrawMaskMode, FillRule, GradientStop,
     ImageMime, Mat2D, Paint, Path, StrokeCap, StrokeJoin, StrokeStyle, Verb,
 };
 use thiserror::Error;
+
+/// One vertex of `OP_VERTICES` (`0x14`, draw list v1.7).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MeshVertex {
+    pub x: f32,
+    pub y: f32,
+    pub u: f32,
+    pub v: f32,
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
@@ -85,6 +95,12 @@ pub enum Command {
     MaskBegin(DrawMaskMode),
     MaskContent,
     MaskEnd,
+    Vertices {
+        image_id: u32,
+        vertices: Vec<MeshVertex>,
+        indices: Vec<u16>,
+        paint: Paint,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -124,6 +140,11 @@ impl<'a> Cursor<'a> {
 
     fn u8(&mut self) -> Result<u8, DecodeError> {
         Ok(self.take(1)?[0])
+    }
+
+    fn u16(&mut self) -> Result<u16, DecodeError> {
+        let b = self.take(2)?;
+        Ok(u16::from_le_bytes([b[0], b[1]]))
     }
 
     fn u32(&mut self) -> Result<u32, DecodeError> {
@@ -314,6 +335,7 @@ pub fn decode(bytes: &[u8]) -> Result<Vec<Command>, DecodeError> {
             OP_MASK_BEGIN => Command::MaskBegin(c.enum_u8("mask", DrawMaskMode::from_u8)?),
             OP_MASK_CONTENT => Command::MaskContent,
             OP_MASK_END => Command::MaskEnd,
+            OP_VERTICES => decode_vertices(&mut c)?,
             opcode => return Err(DecodeError::UnknownOpcode { offset, opcode }),
         });
     }
@@ -338,8 +360,80 @@ fn decode_stroke(c: &mut Cursor) -> Result<Command, DecodeError> {
         value: join,
     })?;
     let miter_limit = c.f32()?;
+    let paint = decode_paint(c)?;
+    Ok(Command::Stroke {
+        path_id,
+        style: StrokeStyle {
+            thickness,
+            cap,
+            join,
+            miter_limit,
+        },
+        paint,
+    })
+}
+
+fn decode_vertices(c: &mut Cursor) -> Result<Command, DecodeError> {
+    let image_id = c.u32()?;
+    let nv_at = c.pos;
+    let nv = c.u16()? as usize;
+    if nv > MAX_MESH_VERTICES {
+        return Err(DecodeError::UnknownValue {
+            offset: nv_at,
+            field: "mesh_vertex_count",
+            value: 0,
+        });
+    }
+    let vbytes = c.take(nv * 16)?;
+    let (vchunks, _) = vbytes.as_chunks::<16>();
+    let vertices: Vec<MeshVertex> = vchunks
+        .iter()
+        .map(|b| MeshVertex {
+            x: f32::from_le_bytes([b[0], b[1], b[2], b[3]]),
+            y: f32::from_le_bytes([b[4], b[5], b[6], b[7]]),
+            u: f32::from_le_bytes([b[8], b[9], b[10], b[11]]),
+            v: f32::from_le_bytes([b[12], b[13], b[14], b[15]]),
+        })
+        .collect();
+    let ni_at = c.pos;
+    let ni = c.u32()? as usize;
+    if !ni.is_multiple_of(3) || ni > MAX_MESH_TRIANGLES * 3 {
+        return Err(DecodeError::UnknownValue {
+            offset: ni_at,
+            field: "mesh_index_count",
+            value: (ni & 0xff) as u8,
+        });
+    }
+    let ibytes_len = ni
+        .checked_mul(2)
+        .ok_or(DecodeError::Truncated { offset: c.pos })?;
+    let idx_offset = c.pos;
+    let ibytes = c.take(ibytes_len)?;
+    let (ichunks, _) = ibytes.as_chunks::<2>();
+    let mut indices = Vec::with_capacity(ni);
+    for (k, ch) in ichunks.iter().enumerate() {
+        let idx = u16::from_le_bytes([ch[0], ch[1]]);
+        if idx as usize >= vertices.len() {
+            return Err(DecodeError::UnknownValue {
+                offset: idx_offset + k * 2,
+                field: "mesh_index",
+                value: (idx & 0xff) as u8,
+            });
+        }
+        indices.push(idx);
+    }
+    let paint = decode_paint(c)?;
+    Ok(Command::Vertices {
+        image_id,
+        vertices,
+        indices,
+        paint,
+    })
+}
+
+fn decode_paint(c: &mut Cursor) -> Result<Paint, DecodeError> {
     let paint_offset = c.pos;
-    let paint = match c.u8()? {
+    Ok(match c.u8()? {
         0 => Paint::Solid(c.u32()?),
         1 => {
             let (start, end) = (c.point()?, c.point()?);
@@ -365,16 +459,6 @@ fn decode_stroke(c: &mut Cursor) -> Result<Command, DecodeError> {
                 value,
             });
         }
-    };
-    Ok(Command::Stroke {
-        path_id,
-        style: StrokeStyle {
-            thickness,
-            cap,
-            join,
-            miter_limit,
-        },
-        paint,
     })
 }
 

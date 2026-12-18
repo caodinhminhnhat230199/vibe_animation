@@ -620,7 +620,7 @@ mod tests {
     #[test]
     fn real_registry_is_valid() {
         let r = load(REAL).unwrap();
-        assert_eq!((r.types.len(), r.props.len(), r.enums.len()), (70, 118, 19));
+        assert_eq!((r.types.len(), r.props.len(), r.enums.len()), (73, 124, 19));
     }
 
     #[test]
@@ -717,6 +717,8 @@ mod tests {
                 (1, 2)
             } else if k >= 900 {
                 (1, 6)
+            } else if k >= 610 {
+                (1, 7)
             } else if k >= 604 {
                 (1, 4)
             } else {
@@ -728,6 +730,8 @@ mod tests {
                 (1, 6)
             } else if k >= 900 {
                 (1, 5)
+            } else if (622..900).contains(&k) {
+                (1, 7)
             } else if k >= 609 {
                 (1, 4)
             } else if k >= 600 {
@@ -772,8 +776,8 @@ mod tests {
             (&["enums", "0", "values", "1"], "enum LoopMode value loop"),
         ] {
             for (bad, msg) in [
-                ("1.7", "must be between 1.0 and the format version 1.6"),
-                ("0.9", "must be between 1.0 and the format version 1.6"),
+                ("1.8", "must be between 1.0 and the format version 1.7"),
+                ("0.9", "must be between 1.0 and the format version 1.7"),
                 ("1", "must be \"major.minor\""),
                 ("1.+0", "must be \"major.minor\""),
             ] {
@@ -803,21 +807,20 @@ mod tests {
         assert!(!ty("Shape") && !prop("name") && !prop("value"));
         // Entries added to the group after 1.1 are not skippable.
         let r = mutated(|v| {
-            v["format"]["minor"] = 6.into();
-            v["types"][29]["since"] = "1.6".into();
+            v["types"][29]["since"] = "1.7".into();
             let listener_event = v["enums"]
                 .as_array_mut()
                 .unwrap()
                 .iter_mut()
                 .find(|entry| entry["name"] == "ListenerEvent")
                 .unwrap();
-            listener_event["values"][4]["since"] = "1.6".into();
+            listener_event["values"][4]["since"] = "1.7".into();
         })
         .unwrap();
         let sm = r.types.iter().find(|t| t.name == "StateMachine").unwrap();
-        assert_eq!((sm.since, sm.skippable), ((1, 6), false));
+        assert_eq!((sm.since, sm.skippable), ((1, 7), false));
         let pe = r.props.iter().find(|p| p.name == "pointerEvent").unwrap();
-        assert!(pe.skippable && pe.enum_values[4] == ("move".into(), 4, (1, 6)));
+        assert!(pe.skippable && pe.enum_values[4] == ("move".into(), 4, (1, 7)));
         // An entry older than its group is refused.
         let e = mutated(|v| v["types"][29]["since"] = "1.0".into()).unwrap_err();
         assert!(

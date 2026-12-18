@@ -31,6 +31,7 @@ const FIXTURES: &[&str] = &[
     "text",
     "rig-skin",
     "rig-ik",
+    "mesh-rig",
 ];
 const TIMES: [f32; 4] = [0.0, 0.25, 0.5, 1.0];
 /// `(fixture, artboard, golden dir)` drawn besides each fixture's first artboard,
@@ -155,6 +156,7 @@ fn opcode(c: &Command) -> u8 {
         Command::MaskContent => 0x11,
         Command::MaskEnd => 0x12,
         Command::EffectBegin { .. } => 0x13,
+        Command::Vertices { .. } => 0x14,
         Command::EffectStackBegin { .. } => 0x15,
     }
 }

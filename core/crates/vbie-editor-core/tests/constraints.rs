@@ -171,6 +171,7 @@ fn add_and_set_constraint_validate_all_errors() {
             kind: ConstraintKind::Ik {
                 chain_count: Some(1),
                 invert_direction: None,
+                pole_target_id: None,
             },
             strength: None,
         }]),
@@ -188,6 +189,7 @@ fn add_and_set_constraint_validate_all_errors() {
             kind: ConstraintKind::Ik {
                 chain_count: Some(2),
                 invert_direction: None,
+                pole_target_id: None,
             },
             strength: None,
         }]),
@@ -238,6 +240,7 @@ fn add_and_set_constraint_validate_all_errors() {
             kind: ConstraintKind::Ik {
                 chain_count: Some(0),
                 invert_direction: None,
+                pole_target_id: None,
             },
             strength: None,
         }]),
@@ -363,4 +366,90 @@ fn add_and_set_constraint_validate_all_errors() {
         }]),
         Err(EditError::NoArtboard)
     ));
+}
+
+#[test]
+fn ik_pole_target_and_mesh_skinning() {
+    let mut e = Editor::new();
+    let b0 = apply(
+        &mut e,
+        json!([{"op": "addBone", "parentId": 1, "x": 100, "y": 100, "boneLength": 40}]),
+    )[0];
+    let b1 = apply(
+        &mut e,
+        json!([{"op": "addBone", "parentId": b0, "x": 40, "y": 0, "boneLength": 40}]),
+    )[0];
+    let target = apply(
+        &mut e,
+        json!([{"op": "create", "object": {"type": "Group", "parentId": 1, "props": {"x": 140, "y": 100}}}]),
+    )[0];
+    let pole = apply(
+        &mut e,
+        json!([{"op": "create", "object": {"type": "Group", "parentId": 1, "props": {"x": 120, "y": 40}}}]),
+    )[0];
+    let ik = apply(
+        &mut e,
+        json!([{
+            "op": "addConstraint",
+            "parentId": b1,
+            "targetId": target,
+            "kind": { "type": "ik", "chainCount": 2, "poleTargetId": pole }
+        }]),
+    )[0];
+    let rig = e
+        .query(&Query::Rig {
+            animation: None,
+            time: 0.0,
+        })
+        .unwrap();
+    let ik_info = rig["constraints"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == ik)
+        .unwrap();
+    assert_eq!(ik_info["poleTargetId"], pole);
+    assert!(ik_info["polePos"].is_array());
+
+    // Skin + setVertexWeights on Mesh / MeshVertex
+    let shape = apply(
+        &mut e,
+        json!([{"op": "create", "object": {"type": "Shape", "parentId": 1}}]),
+    )[0];
+    let mesh = apply(
+        &mut e,
+        json!([{"op": "create", "object": {"type": "Mesh", "parentId": shape}}]),
+    )[0];
+    let v0 = apply(
+        &mut e,
+        json!([{"op": "create", "object": {"type": "MeshVertex", "parentId": mesh, "props": {"x": 0, "y": 0, "u": 0, "v": 0}}}]),
+    )[0];
+    let _v1 = apply(
+        &mut e,
+        json!([{"op": "create", "object": {"type": "MeshVertex", "parentId": mesh, "props": {"x": 40, "y": 0, "u": 1, "v": 0}}}]),
+    )[0];
+    let _v2 = apply(
+        &mut e,
+        json!([{"op": "create", "object": {"type": "MeshVertex", "parentId": mesh, "props": {"x": 20, "y": 40, "u": 0.5, "v": 1}}}]),
+    )[0];
+    apply(
+        &mut e,
+        json!([{"op": "create", "object": {"type": "MeshTriangle", "parentId": mesh, "props": {"i0": 0, "i1": 1, "i2": 2}}}]),
+    );
+    apply(
+        &mut e,
+        json!([{"op": "bindSkin", "pathId": mesh, "boneIds": [b0, b1]}]),
+    );
+    apply(
+        &mut e,
+        json!([{"op": "setVertexWeights", "vertexId": v0, "weights": [{"boneId": b0, "weight": 0.5}, {"boneId": b1, "weight": 0.5}]}]),
+    );
+    let rig2 = e
+        .query(&Query::Rig {
+            animation: None,
+            time: 0.0,
+        })
+        .unwrap();
+    assert_eq!(rig2["skins"].as_array().unwrap().len(), 1);
+    assert_eq!(rig2["skins"][0]["vertices"].as_array().unwrap().len(), 3);
 }

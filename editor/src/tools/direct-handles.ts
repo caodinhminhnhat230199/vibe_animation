@@ -1,7 +1,7 @@
 import type { Command, Matrix, PaintInfo, Pt2, ShapeInfo } from '../core/types';
 import type { Camera } from '../store/ui';
 import { toScreen } from '../viewport/camera';
-import { invert, mapPoint } from './handles';
+import { invert, mapPoint, multiply } from './handles';
 
 export interface GradientGizmo {
   kind: 'linear' | 'radial';
@@ -36,16 +36,38 @@ export interface PivotGizmo {
   scaleY: number;
 }
 
+export interface BoneTipGizmo {
+  boneId: number;
+  start: Pt2;
+  tip: Pt2;
+  parentInv: Matrix;
+}
+
+export function boneParentInv(
+  boneWorld: Matrix,
+  p: { x: number; y: number; originX: number; originY: number; rotation: number; scaleX: number; scaleY: number },
+): Matrix | null {
+  const invWorld = invert(boneWorld);
+  if (!invWorld) return null;
+  const c = Math.cos(p.rotation);
+  const s = Math.sin(p.rotation);
+  const trs: Matrix = [c * p.scaleX, s * p.scaleX, -s * p.scaleY, c * p.scaleY, p.x, p.y];
+  const local = p.originX !== 0 || p.originY !== 0 ? multiply(trs, [1, 0, 0, 1, -p.originX, -p.originY]) : trs;
+  return multiply(local, invWorld);
+}
+
 export interface DirectGizmos {
   gradient: GradientGizmo | null;
   radius: RadiusGizmo | null;
   pivot: PivotGizmo | null;
+  boneTip: BoneTipGizmo | null;
 }
 
 export type DirectDrag =
   | { kind: 'gradient'; gizmo: GradientGizmo; end: 'a' | 'b' }
   | { kind: 'radius'; gizmo: RadiusGizmo }
-  | { kind: 'pivot'; gizmo: PivotGizmo };
+  | { kind: 'pivot'; gizmo: PivotGizmo }
+  | { kind: 'boneTip'; gizmo: BoneTipGizmo };
 
 const PICK_PX = 7;
 
@@ -67,10 +89,11 @@ export function buildDirectGizmos(opts: {
   shape: ShapeInfo | null;
   cornerRadius: number | null;
   nodeProps: { x: number; y: number; originX: number; originY: number; rotation: number; scaleX: number; scaleY: number } | null;
+  boneTip?: BoneTipGizmo | null;
 }): DirectGizmos {
-  const { id, world, shape, cornerRadius, nodeProps } = opts;
+  const { id, world, shape, cornerRadius, nodeProps, boneTip = null } = opts;
   const inv = world ? invert(world) : null;
-  if (!world || !inv) return { gradient: null, radius: null, pivot: null };
+  if (!world || !inv) return { gradient: null, radius: null, pivot: null, boneTip };
 
   let gradient: GradientGizmo | null = null;
   if (shape) {
@@ -123,7 +146,7 @@ export function buildDirectGizmos(opts: {
     };
   }
 
-  return { gradient, radius, pivot };
+  return { gradient, radius, pivot, boneTip };
 }
 
 /** Picks a direct gizmo handle near artboard point `a`. Pivot is picked only when `alt` is held so moving stays primary. */
@@ -139,6 +162,9 @@ export function pickDirectHandle(gizmos: DirectGizmos, a: Pt2, zoom: number, alt
   }
   if (gizmos.radius && Math.hypot(a[0] - gizmos.radius.at[0], a[1] - gizmos.radius.at[1]) <= tol) {
     return { kind: 'radius', gizmo: gizmos.radius };
+  }
+  if (gizmos.boneTip && Math.hypot(a[0] - gizmos.boneTip.tip[0], a[1] - gizmos.boneTip.tip[1]) <= tol * 1.4) {
+    return { kind: 'boneTip', gizmo: gizmos.boneTip };
   }
   if (alt && gizmos.pivot && Math.hypot(a[0] - gizmos.pivot.at[0], a[1] - gizmos.pivot.at[1]) <= tol * 1.4) {
     return { kind: 'pivot', gizmo: gizmos.pivot };
@@ -179,6 +205,20 @@ export function directDragCommands(drag: DirectDrag, to: Pt2): Command[] {
     const raw = Math.min(local[0] - x0, local[1] - y0);
     const r = Math.max(0, Math.min(drag.gizmo.maxRadius, Math.round(raw * 10) / 10));
     return [{ op: 'set', id: drag.gizmo.geomId, key: 'cornerRadius', value: r }];
+  }
+
+  if (drag.kind === 'boneTip') {
+    const localStart = mapPoint(drag.gizmo.parentInv, drag.gizmo.start);
+    const localTo = mapPoint(drag.gizmo.parentInv, to);
+    if (!localStart.every(Number.isFinite) || !localTo.every(Number.isFinite)) return [];
+    const dx = localTo[0] - localStart[0];
+    const dy = localTo[1] - localStart[1];
+    const boneLength = Math.max(4, Math.hypot(dx, dy));
+    const rotation = Math.atan2(dy, dx);
+    return [
+      { op: 'set', id: drag.gizmo.boneId, key: 'boneLength', value: boneLength },
+      { op: 'set', id: drag.gizmo.boneId, key: 'rotation', value: rotation },
+    ];
   }
 
   // Pivot drag: move originX/originY by local delta and compensate x/y so the node stays stationary in world space.
@@ -247,6 +287,16 @@ export function drawDirectGizmos(ctx: CanvasRenderingContext2D, gizmos: DirectGi
     ctx.lineTo(px + 6, py);
     ctx.moveTo(px, py - 6);
     ctx.lineTo(px, py + 6);
+    ctx.stroke();
+  }
+  if (gizmos.boneTip) {
+    const [tx, ty] = toScreen(camera, gizmos.boneTip.tip);
+    ctx.beginPath();
+    ctx.arc(tx, ty, 5, 0, Math.PI * 2);
+    ctx.fillStyle = '#0d99ff';
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.5;
     ctx.stroke();
   }
   ctx.restore();

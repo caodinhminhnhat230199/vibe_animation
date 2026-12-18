@@ -407,6 +407,64 @@ final class _ReplaySink implements DrawListSink {
     }
     _popEntry();
   }
+
+  @override
+  void vertices(int imageId, Float32List xyuv, Uint16List indices, PaintView paint) {
+    final nv = xyuv.length ~/ 4;
+    if (nv == 0 || indices.length < 3) return;
+    final positions = Float32List(nv * 2);
+    for (var i = 0; i < nv; i++) {
+      final x = xyuv[i * 4];
+      final y = xyuv[i * 4 + 1];
+      if (!x.isFinite || !y.isFinite) return;
+      positions[i * 2] = x;
+      positions[i * 2 + 1] = y;
+    }
+    if (imageId > 0) {
+      final img = images[imageId];
+      if (img == null) return;
+      final iw = img.width.toDouble();
+      final ih = img.height.toDouble();
+      final texCoords = Float32List(nv * 2);
+      for (var i = 0; i < nv; i++) {
+        texCoords[i * 2] = xyuv[i * 4 + 2] * iw;
+        texCoords[i * 2 + 1] = xyuv[i * 4 + 3] * ih;
+      }
+      final a = paint.kind == 0 ? ((paint.argb >> 24) & 0xff) / 255.0 : 1.0;
+      _paint
+        ..shader = ui.ImageShader(
+          img,
+          TileMode.clamp,
+          TileMode.clamp,
+          Matrix4.identity().storage,
+          filterQuality: FilterQuality.low,
+        )
+        ..style = PaintingStyle.fill
+        ..blendMode = _blendMode
+        ..color = Color.fromRGBO(0, 0, 0, _unit(a) * _alpha);
+      final v = ui.Vertices.raw(
+        ui.VertexMode.triangles,
+        positions,
+        textureCoordinates: texCoords,
+        indices: indices,
+      );
+      canvas.drawVertices(v, BlendMode.modulate, _paint);
+      return;
+    }
+    if (!_source(paint)) return;
+    _paint.style = PaintingStyle.fill;
+    for (var k = 0; k + 2 < indices.length; k += 3) {
+      final i0 = indices[k] * 2;
+      final i1 = indices[k + 1] * 2;
+      final i2 = indices[k + 2] * 2;
+      final p = Path()
+        ..moveTo(positions[i0], positions[i0 + 1])
+        ..lineTo(positions[i1], positions[i1 + 1])
+        ..lineTo(positions[i2], positions[i2 + 1])
+        ..close();
+      canvas.drawPath(p, _paint);
+    }
+  }
 }
 
 /// Paints the draw list that [drawList] returns for the current size.

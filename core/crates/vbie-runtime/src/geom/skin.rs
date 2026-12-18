@@ -78,14 +78,10 @@ fn copy_vertex(v: &PathVertex) -> PathVertex {
     }
 }
 
-/// Deforms a `PathVertex` in shape-local space by blending normalized `bone_xforms` in `f64`
-/// and casting once to `f32`. Anchor points use the affine transform; relative cubic handles
-/// (`in_x/in_y`, `out_x/out_y`) transform through its 2x2 linear part.
-pub(crate) fn deform_vertex(
-    v: &PathVertex,
+fn blend_skin_matrix(
     bone_xforms: &[Option<[f64; 6]>],
     weights: &[(usize, f32)],
-) -> PathVertex {
+) -> Option<[f64; 6]> {
     let mut active = [([0.0_f64; 6], 0.0_f64); MAX_WEIGHTS_PER_VERTEX];
     let mut count = 0usize;
     let mut total = 0.0_f64;
@@ -105,7 +101,7 @@ pub(crate) fn deform_vertex(
         count += 1;
     }
     if count == 0 || !total.is_finite() || total <= 0.0 {
-        return copy_vertex(v);
+        return None;
     }
     let mut blended = [0.0_f64; 6];
     for &(m, w) in &active[..count] {
@@ -114,9 +110,59 @@ pub(crate) fn deform_vertex(
             *b += c * nw;
         }
     }
-    if !blended.iter().all(|c| c.is_finite()) {
-        return copy_vertex(v);
+    blended.iter().all(|c| c.is_finite()).then_some(blended)
+}
+
+/// Computes per-skin-bone deformation transforms `inv(W_owner) * W_bone * inv(B_bone) * B_owner`.
+pub(crate) fn compute_skin_xforms(
+    skin: Option<&crate::model::path::SkinDef>,
+    worlds: Option<&[Mat2D]>,
+) -> Vec<Option<[f64; 6]>> {
+    match (skin, worlds) {
+        (Some(sk), Some(ws)) => {
+            let shape_inv = ws
+                .get(sk.shape_node)
+                .and_then(|&m| invert_mat2d_f64(mat2d_to_f64(m)));
+            sk.bones
+                .iter()
+                .map(|sb| {
+                    let si = shape_inv?;
+                    let ibs = sb.inv_bind_shape?;
+                    let bw = mat2d_to_f64(*ws.get(sb.bone_node)?);
+                    let m = mul_mat2d_f64(mul_mat2d_f64(si, bw), ibs);
+                    m.iter().all(|c| c.is_finite()).then_some(m)
+                })
+                .collect()
+        }
+        _ => Vec::new(),
     }
+}
+
+/// Deforms a `(x, y)` rest coordinate via Linear Blend Skinning.
+pub(crate) fn deform_point(
+    x: f32,
+    y: f32,
+    bone_xforms: &[Option<[f64; 6]>],
+    weights: &[(usize, f32)],
+) -> [f32; 2] {
+    let Some(blended) = blend_skin_matrix(bone_xforms, weights) else {
+        return [x, y];
+    };
+    let (dx, dy) = map_point(blended, x, y);
+    [dx, dy]
+}
+
+/// Deforms a `PathVertex` in shape-local space by blending normalized `bone_xforms` in `f64`
+/// and casting once to `f32`. Anchor points use the affine transform; relative cubic handles
+/// (`in_x/in_y`, `out_x/out_y`) transform through its 2x2 linear part.
+pub(crate) fn deform_vertex(
+    v: &PathVertex,
+    bone_xforms: &[Option<[f64; 6]>],
+    weights: &[(usize, f32)],
+) -> PathVertex {
+    let Some(blended) = blend_skin_matrix(bone_xforms, weights) else {
+        return copy_vertex(v);
+    };
     let (x, y) = map_point(blended, v.x, v.y);
     let (in_x, in_y) = if v.cubic {
         map_delta(blended, v.in_x, v.in_y)

@@ -171,9 +171,14 @@ impl<'a> SceneBuilder<'a> {
                     if bones.contains(&target_node) {
                         continue;
                     }
+                    let pole_node = obj
+                        .reference(props::POLE_TARGET_ID)
+                        .and_then(|id| self.node_ids.get(&id).copied())
+                        .filter(|n| !bones.contains(n));
                     ConstraintKind::Ik {
                         bones,
                         invert: flag(obj, props::INVERT_DIRECTION),
+                        pole_node,
                     }
                 }
                 types::TRANSFORM_CONSTRAINT => {

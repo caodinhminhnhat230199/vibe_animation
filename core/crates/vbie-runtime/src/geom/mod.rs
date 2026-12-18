@@ -12,8 +12,8 @@ pub(crate) use dash::dash_into;
 pub(crate) use measure::{PathScratch, sample_point_and_tangent};
 pub(crate) use shapes::{PathVertex, ellipse, points_path, polygon, rect, star};
 pub(crate) use skin::{
-    MAX_BONES_PER_SKIN, MAX_WEIGHTS_PER_VERTEX, deform_vertex, invert_mat2d_f64, mat2d_to_f64,
-    mul_mat2d_f64,
+    MAX_BONES_PER_SKIN, MAX_WEIGHTS_PER_VERTEX, compute_skin_xforms, deform_point, deform_vertex,
+    invert_mat2d_f64, mul_mat2d_f64,
 };
 pub(crate) use trim::trim_into;
 

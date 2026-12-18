@@ -38,7 +38,7 @@ function ConstraintCard({
   c: ConstraintInfo;
   targets: readonly TargetOption[];
   liveSet: (id: number, key: string, value: JsonValue, phase: Phase) => void;
-  setProp: (id: number, key: string, value: JsonValue) => void;
+  setProp: (id: number, key: string, value: JsonValue | null) => void;
   onCancel: () => void;
   onDelete: (id: number) => void;
   keying: Keying | null;
@@ -102,6 +102,22 @@ function ConstraintCard({
               />
               Invert
             </label>
+          </div>
+          <div className="constraint-row">
+            <span>Pole</span>
+            <select
+              aria-label="IK pole target"
+              value={c.poleTargetId != null ? String(c.poleTargetId) : ''}
+              onChange={(e) => {
+                const raw = e.target.value;
+                if (!raw) setProp(c.id, 'poleTargetId', null);
+                else setProp(c.id, 'poleTargetId', Number(raw));
+                e.currentTarget.blur();
+              }}
+            >
+              <option value="">None</option>
+              {targets.map((t) => <option key={t.id} value={String(t.id)}>{t.label}</option>)}
+            </select>
           </div>
         </>
       )}
@@ -316,7 +332,7 @@ export function ConstraintsSection({
               c={c}
               targets={cardTargets(c)}
               liveSet={liveSet}
-              setProp={(id, key, value) => runApply([{ op: 'set', id, key, value }])}
+              setProp={(id, key, value) => runApply([value === null ? { op: 'unset', id, key } : { op: 'set', id, key, value }])}
               onCancel={cancel}
               onDelete={(id) => runApply([{ op: 'delete', id }])}
               keying={keying}

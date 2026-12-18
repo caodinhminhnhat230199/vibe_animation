@@ -100,6 +100,26 @@ fn write_radial(out: &mut String, center: [f32; 2], radius: f32, stops: &[Gradie
     write_stops(out, stops);
 }
 
+fn write_paint(out: &mut String, paint: &Paint) {
+    match paint {
+        Paint::Solid(argb) => {
+            let _ = write!(out, "solid 0x{argb:08x}");
+        }
+        Paint::Linear { start, end, stops } => {
+            out.push_str("linear ");
+            write_linear(out, *start, *end, stops);
+        }
+        Paint::Radial {
+            center,
+            radius,
+            stops,
+        } => {
+            out.push_str("radial ");
+            write_radial(out, *center, *radius, stops);
+        }
+    }
+}
+
 /// Text form of a command list; the golden-test format shared by every runtime.
 pub fn debug_dump(commands: &[Command]) -> String {
     let mut out = String::new();
@@ -168,23 +188,7 @@ pub fn debug_dump(commands: &[Command]) -> String {
                     num(style.thickness),
                     num(style.miter_limit)
                 );
-                match paint {
-                    Paint::Solid(argb) => {
-                        let _ = write!(out, "solid 0x{argb:08x}");
-                    }
-                    Paint::Linear { start, end, stops } => {
-                        out.push_str("linear ");
-                        write_linear(&mut out, *start, *end, stops);
-                    }
-                    Paint::Radial {
-                        center,
-                        radius,
-                        stops,
-                    } => {
-                        out.push_str("radial ");
-                        write_radial(&mut out, *center, *radius, stops);
-                    }
-                }
+                write_paint(&mut out, paint);
             }
             Command::LayerBegin { opacity, blend } => {
                 let _ = write!(out, "LAYER_BEGIN {} {}", num(*opacity), blend_name(*blend));
@@ -265,6 +269,23 @@ pub fn debug_dump(commands: &[Command]) -> String {
             }
             Command::MaskContent => out.push_str("MASK_CONTENT"),
             Command::MaskEnd => out.push_str("MASK_END"),
+            Command::Vertices {
+                image_id,
+                vertices,
+                indices,
+                paint,
+            } => {
+                let _ = write!(out, "VERTICES {image_id} {}", vertices.len());
+                for v in vertices {
+                    let _ = write!(out, " {} {} {} {}", num(v.x), num(v.y), num(v.u), num(v.v));
+                }
+                let _ = write!(out, " {}", indices.len());
+                for idx in indices {
+                    let _ = write!(out, " {idx}");
+                }
+                out.push(' ');
+                write_paint(&mut out, paint);
+            }
             Command::Save => out.push_str("SAVE"),
             Command::Restore => out.push_str("RESTORE"),
             Command::Transform(m) => {

@@ -186,6 +186,7 @@ fn contract_covers_everything() {
             Command::MaskContent => 0x11,
             Command::MaskEnd => 0x12,
             Command::EffectBegin { .. } => 0x13,
+            Command::Vertices { .. } => 0x14,
             Command::EffectStackBegin { .. } => 0x15,
         };
         ops.insert(op);

@@ -117,12 +117,7 @@ final class _DumpSink implements DrawListSink {
     out.writeln();
   }
 
-  @override
-  void stroke(int pathId, double thickness, int cap, int join, double miterLimit, PaintView paint) {
-    out.write(
-      'STROKE $pathId ${formatNum(thickness)} ${_capNames[cap]} ${_joinNames[join]} '
-      '${formatNum(miterLimit)} ',
-    );
+  void _writePaint(PaintView paint) {
     switch (paint.kind) {
       case 0:
         out.write('solid ${_hex8(paint.argb)}');
@@ -133,6 +128,15 @@ final class _DumpSink implements DrawListSink {
         out.write('radial ');
         _gradient(paint);
     }
+  }
+
+  @override
+  void stroke(int pathId, double thickness, int cap, int join, double miterLimit, PaintView paint) {
+    out.write(
+      'STROKE $pathId ${formatNum(thickness)} ${_capNames[cap]} ${_joinNames[join]} '
+      '${formatNum(miterLimit)} ',
+    );
+    _writePaint(paint);
     out.writeln();
   }
 
@@ -180,4 +184,20 @@ final class _DumpSink implements DrawListSink {
   void maskContent() => out.writeln('MASK_CONTENT');
   @override
   void maskEnd() => out.writeln('MASK_END');
+
+  @override
+  void vertices(int imageId, Float32List xyuv, Uint16List indices, PaintView paint) {
+    final nv = xyuv.length ~/ 4;
+    out.write('VERTICES $imageId $nv');
+    for (var k = 0; k < xyuv.length; k++) {
+      out.write(' ${formatNum(xyuv[k])}');
+    }
+    out.write(' ${indices.length}');
+    for (var k = 0; k < indices.length; k++) {
+      out.write(' ${indices[k]}');
+    }
+    out.write(' ');
+    _writePaint(paint);
+    out.writeln();
+  }
 }

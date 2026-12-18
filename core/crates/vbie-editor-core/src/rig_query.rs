@@ -45,6 +45,7 @@ fn constraint_json(
     parent_pos: [f64; 2],
     target_id: u32,
     target_pos: [f64; 2],
+    pole_pos: Option<[f64; 2]>,
     inst: Option<&Instance>,
 ) -> Option<Json> {
     let id = c.id();
@@ -58,6 +59,8 @@ fn constraint_json(
             "strength": strength, "parentPos": pp, "targetPos": tp,
             "chainCount": c.uint(props::CHAIN_COUNT).clamp(1, 16),
             "invertDirection": bool_or_default(c, props::INVERT_DIRECTION),
+            "poleTargetId": value_json(c, props::POLE_TARGET_ID),
+            "polePos": pole_pos.map(finite_pt),
         }),
         types::TRANSFORM_CONSTRAINT => json!({
             "id": id, "parentId": parent_id, "type": "transform", "targetId": target_id,
@@ -183,13 +186,17 @@ pub(crate) fn rig(doc: &EditDocument, nodes: &[NodeView], inst: Option<&Instance
             let path_id = s.parent_id()?;
             let shape_id = doc
                 .ancestors(path_id)
-                .find(|o| o.type_key == types::SHAPE)
+                .find(|o| matches!(o.type_key, types::SHAPE | types::IMAGE))
                 .map(Object::id)?;
             let bone_ids: Vec<u32> = kids_of(s.id(), types::SKIN_BONE)
                 .into_iter()
                 .filter_map(|sb| sb.reference(props::BONE_ID))
                 .collect();
-            let vertices: Vec<Json> = kids_of(path_id, types::VERTEX)
+            let mut verts = kids_of(path_id, types::VERTEX);
+            if verts.is_empty() {
+                verts = kids_of(path_id, types::MESH_VERTEX);
+            }
+            let vertices: Vec<Json> = verts
                 .into_iter()
                 .map(|v| {
                     let weights: Vec<Json> = kids_of(v.id(), types::VERTEX_WEIGHT)
@@ -232,7 +239,11 @@ pub(crate) fn rig(doc: &EditDocument, nodes: &[NodeView], inst: Option<&Instance
                 [f64::from(pw.0[4]), f64::from(pw.0[5])]
             };
             let target_pos = [f64::from(tw.0[4]), f64::from(tw.0[5])];
-            constraint_json(c, parent_pos, tid, target_pos, inst)
+            let pole_pos = c
+                .reference(props::POLE_TARGET_ID)
+                .and_then(|pid2| world_by_id.get(&pid2))
+                .map(|pw2| [f64::from(pw2.0[4]), f64::from(pw2.0[5])]);
+            constraint_json(c, parent_pos, tid, target_pos, pole_pos, inst)
         })
         .collect();
 

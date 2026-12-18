@@ -33,7 +33,7 @@ void main() {
         count++;
       }
     }
-    expect(count, 144);
+    expect(count, 152);
   });
 
   test('errors match rust', () {
@@ -95,5 +95,35 @@ void main() {
         isA<FormatException>().having((e) => e.message, 'message', 'buffer truncated at offset 1'),
       ),
     );
+  });
+
+  test('decodes_and_dumps_v1_7_vertices_and_enforces_caps', () {
+    final buf = Uint8List(1 + 4 + 2 + 48 + 4 + 6 + 5);
+    final bd = ByteData.sublistView(buf);
+    var o = 0;
+    buf[o++] = 0x14;
+    bd.setUint32(o, 0, Endian.little);
+    o += 4;
+    bd.setUint16(o, 3, Endian.little);
+    o += 2;
+    for (final v in [0.0, 0.0, 0.0, 0.0, 10.0, 0.0, 1.0, 0.0, 0.0, 10.0, 0.0, 1.0]) {
+      bd.setFloat32(o, v, Endian.little);
+      o += 4;
+    }
+    bd.setUint32(o, 3, Endian.little);
+    o += 4;
+    bd.setUint16(o, 0, Endian.little);
+    bd.setUint16(o + 2, 1, Endian.little);
+    bd.setUint16(o + 4, 2, Endian.little);
+    o += 6;
+    buf[o++] = 0;
+    bd.setUint32(o, 0xffff0000, Endian.little);
+    expect(
+      debugDump(buf),
+      'VERTICES 0 3 0.000 0.000 0.000 0.000 10.000 0.000 1.000 0.000 0.000 10.000 0.000 1.000 3 0 1 2 solid 0xffff0000\n',
+    );
+    final badIdx = Uint8List.fromList(buf);
+    ByteData.sublistView(badIdx).setUint16(1 + 4 + 2 + 48 + 4, 5, Endian.little);
+    expect(() => debugDump(badIdx), throwsA(isA<FormatException>()));
   });
 }

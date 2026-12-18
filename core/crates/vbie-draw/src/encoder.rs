@@ -19,13 +19,16 @@ pub(crate) const OP_MASK_BEGIN: u8 = 0x10;
 pub(crate) const OP_MASK_CONTENT: u8 = 0x11;
 pub(crate) const OP_MASK_END: u8 = 0x12;
 pub(crate) const OP_EFFECT_BEGIN: u8 = 0x13;
+pub(crate) const OP_VERTICES: u8 = 0x14;
 pub(crate) const OP_EFFECT_STACK_BEGIN: u8 = 0x15;
 
-/// Hostile-input caps shared across emitter, decoder, and renderers (ADR-0012).
+/// Hostile-input caps shared across emitter, decoder, and renderers (ADR-0012 / ADR-0015).
 pub const MAX_EFFECTS_PER_NODE: usize = 8;
 pub const MAX_BLUR_RADIUS: f32 = 64.0;
 pub const MAX_EFFECT_OFFSET: f32 = 512.0;
 pub const MAX_EFFECT_SPREAD: f32 = 64.0;
+pub const MAX_MESH_VERTICES: usize = 4096;
+pub const MAX_MESH_TRIANGLES: usize = 8192;
 
 /// Ordered stack effect kind byte encoded in `OP_EFFECT_STACK_BEGIN` (draw list v1.6).
 #[repr(u8)]
@@ -195,6 +198,36 @@ impl Encoder {
         self.buf.push(style.cap as u8);
         self.buf.push(style.join as u8);
         self.f32(style.miter_limit);
+        self.paint(paint);
+    }
+
+    pub fn vertices(
+        &mut self,
+        image_id: u32,
+        vertices: &[crate::MeshVertex],
+        indices: &[u16],
+        paint: &Paint,
+    ) {
+        let nv = vertices.len().min(MAX_MESH_VERTICES);
+        let max_idx = MAX_MESH_TRIANGLES * 3;
+        let tri_end = (indices.len().min(max_idx) / 3) * 3;
+        self.buf.push(OP_VERTICES);
+        self.u32(image_id);
+        self.u16(nv as u16);
+        for v in &vertices[..nv] {
+            self.f32(v.x);
+            self.f32(v.y);
+            self.f32(v.u);
+            self.f32(v.v);
+        }
+        self.u32(tri_end as u32);
+        for &idx in &indices[..tri_end] {
+            self.u16(idx);
+        }
+        self.paint(paint);
+    }
+
+    fn paint(&mut self, paint: &Paint) {
         match paint {
             Paint::Solid(argb) => {
                 self.buf.push(0);
@@ -352,6 +385,10 @@ impl Encoder {
         self.buf.push(rule as u8);
     }
 
+    fn u16(&mut self, v: u16) {
+        self.buf.extend_from_slice(&v.to_le_bytes());
+    }
+
     fn u32(&mut self, v: u32) {
         self.buf.extend_from_slice(&v.to_le_bytes());
     }
@@ -488,6 +525,43 @@ mod tests {
                 0x0F, 1, 0, 0, 0, 0, 0, 0xa0, 0xc0, 0, 0, 0xa0, 0xc0, 0, 0, 0x20, 0x41, 0, 0, 0x20,
                 0x41, 0, 0, 0x40, 0x3f
             ]
+        );
+    }
+
+    #[test]
+    fn encode_vertices_bytes_roundtrip() {
+        let mut e = Encoder::new();
+        let verts = [
+            crate::MeshVertex {
+                x: 0.0,
+                y: 0.0,
+                u: 0.0,
+                v: 0.0,
+            },
+            crate::MeshVertex {
+                x: 10.0,
+                y: 0.0,
+                u: 1.0,
+                v: 0.0,
+            },
+            crate::MeshVertex {
+                x: 0.0,
+                y: 10.0,
+                u: 0.0,
+                v: 1.0,
+            },
+        ];
+        e.vertices(0, &verts, &[0, 1, 2], &Paint::Solid(0xffff0000));
+        assert_eq!(e.as_bytes()[0], OP_VERTICES);
+        let decoded = crate::decode(e.as_bytes()).unwrap();
+        assert_eq!(
+            decoded,
+            vec![crate::Command::Vertices {
+                image_id: 0,
+                vertices: verts.to_vec(),
+                indices: vec![0, 1, 2],
+                paint: Paint::Solid(0xffff0000),
+            }]
         );
     }
 }

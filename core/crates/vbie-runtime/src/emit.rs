@@ -5,8 +5,8 @@ use std::borrow::Cow;
 
 use vbie_draw::{
     BlendMode, DrawEffect, DrawEffectItem, DrawEffectKind, Encoder, FillRule, GradientStop,
-    MAX_BLUR_RADIUS, MAX_EFFECT_OFFSET, MAX_EFFECT_SPREAD, MAX_EFFECTS_PER_NODE, Mat2D, Paint,
-    Path, StrokeCap, StrokeJoin, StrokeStyle,
+    MAX_BLUR_RADIUS, MAX_EFFECT_OFFSET, MAX_EFFECT_SPREAD, MAX_EFFECTS_PER_NODE, Mat2D, MeshVertex,
+    Paint, Path, StrokeCap, StrokeJoin, StrokeStyle,
 };
 
 mod clip;
@@ -15,9 +15,10 @@ mod text;
 
 pub(crate) use text::TextCache;
 
+use crate::geom;
 use crate::model::artboard::ArtboardDef;
 use crate::model::paint::{PaintKind, PaintSource, StopDef};
-use crate::model::scene::{NodeDef, NodeKind, ShapeDef, local_matrix, world_transforms};
+use crate::model::scene::{MeshDef, NodeDef, NodeKind, ShapeDef, local_matrix, world_transforms};
 
 /// Current animated values and generated paths of one instance.
 struct Frame<'a> {
@@ -51,7 +52,7 @@ pub(crate) fn draw_scene(
         Some((l, w)) => (Some(l), Cow::Borrowed(w)),
         None => (
             None,
-            Cow::Owned(if has_clips {
+            Cow::Owned(if has_clips || board.has_skins {
                 world_transforms(board, input.floats)
             } else {
                 Vec::new()
@@ -369,17 +370,33 @@ impl Frame<'_> {
             NodeKind::Group | NodeKind::Bone { .. } => {
                 self.emit_children(&n.children, factor, ctm, out)
             }
-            &NodeKind::Image {
+            NodeKind::Image {
                 image_id,
                 width,
                 height,
+                mesh,
             } => {
-                let (w, h) = (self.floats[width], self.floats[height]);
-                if w > 0.0 && h > 0.0 && w.is_finite() && h.is_finite() {
-                    out.image(image_id, [-w / 2.0, -h / 2.0, w, h], factor);
+                if let Some(m) = mesh {
+                    self.emit_mesh(
+                        *image_id,
+                        m,
+                        &Paint::Solid(fold_alpha(0xffff_ffff, factor)),
+                        out,
+                    );
+                } else {
+                    let (w, h) = (self.floats[*width], self.floats[*height]);
+                    if w > 0.0 && h > 0.0 && w.is_finite() && h.is_finite() {
+                        out.image(*image_id, [-w / 2.0, -h / 2.0, w, h], factor);
+                    }
                 }
             }
-            NodeKind::Shape(s) => Self::emit_shape_ops(self.shape_ops(s, factor), out),
+            NodeKind::Shape(s) => {
+                if let Some(m) = &s.mesh {
+                    self.emit_shape_mesh(s, m, factor, out);
+                } else {
+                    Self::emit_shape_ops(self.shape_ops(s, factor), out);
+                }
+            }
             NodeKind::Text(t) => self.emit_text_node(t, factor, out),
         }
         if layer {
@@ -429,6 +446,70 @@ impl Frame<'_> {
                 ShapeOp::Fill { id, rule, paint } => fill(out, id, rule, paint),
                 ShapeOp::Stroke { id, style, paint } => out.stroke(id, &style, &paint),
             }
+        }
+    }
+
+    fn build_mesh_vertices(&self, m: &MeshDef) -> Vec<MeshVertex> {
+        let bone_xforms = geom::compute_skin_xforms(m.skin.as_ref(), Some(&self.worlds));
+        m.vertices
+            .iter()
+            .map(|v| {
+                let bx = self.floats[v.x];
+                let by = self.floats[v.y];
+                let [x, y] = if bone_xforms.is_empty() || v.weights.is_empty() {
+                    [bx, by]
+                } else {
+                    let mut vw = [(0usize, 0.0_f32); geom::MAX_WEIGHTS_PER_VERTEX];
+                    let mut len = 0;
+                    for &(bone_idx, slot) in &v.weights {
+                        if len >= geom::MAX_WEIGHTS_PER_VERTEX {
+                            break;
+                        }
+                        let w = self.floats[slot];
+                        if w.is_finite()
+                            && w > 0.0
+                            && bone_xforms.get(bone_idx).is_some_and(Option::is_some)
+                        {
+                            vw[len] = (bone_idx, w);
+                            len += 1;
+                        }
+                    }
+                    geom::deform_point(bx, by, &bone_xforms, &vw[..len])
+                };
+                let bu = self.floats[v.u];
+                let bv = self.floats[v.v];
+                MeshVertex {
+                    x: if x.is_finite() { x } else { 0.0 },
+                    y: if y.is_finite() { y } else { 0.0 },
+                    u: if bu.is_finite() { bu } else { 0.0 },
+                    v: if bv.is_finite() { bv } else { 0.0 },
+                }
+            })
+            .collect()
+    }
+
+    fn emit_mesh(&self, image_id: u32, m: &MeshDef, paint: &Paint, out: &mut Encoder) {
+        if m.vertices.is_empty() || m.indices.len() < 3 {
+            return;
+        }
+        let verts = self.build_mesh_vertices(m);
+        out.vertices(image_id, &verts, &m.indices, paint);
+    }
+
+    fn emit_shape_mesh(&self, s: &ShapeDef, m: &MeshDef, factor: f32, out: &mut Encoder) {
+        if m.vertices.is_empty() || m.indices.len() < 3 {
+            return;
+        }
+        let mut verts: Option<Vec<MeshVertex>> = None;
+        for p in &s.paints {
+            if !matches!(p.kind, PaintKind::Fill(_)) {
+                continue;
+            }
+            let Some(paint) = resolve_paint(&p.source, self.floats, self.colors, factor) else {
+                continue;
+            };
+            let v = verts.get_or_insert_with(|| self.build_mesh_vertices(m));
+            out.vertices(0, v, &m.indices, &paint);
         }
     }
 }
