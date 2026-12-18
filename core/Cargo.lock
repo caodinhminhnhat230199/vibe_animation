@@ -604,6 +604,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "vbie-gpu"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+ "vbie-draw",
+ "vbie-raster",
+ "vbie-runtime",
+]
+
+[[package]]
 name = "vbie-raster"
 version = "0.1.0"
 dependencies = [

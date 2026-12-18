@@ -1,0 +1,17 @@
+[package]
+name = "vbie-gpu"
+description = "Isolated GPU draw-list compiler, WGSL shader library, and reference-parity backend"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+vbie-draw = { path = "../vbie-draw" }
+vbie-raster = { path = "../vbie-raster" }
+thiserror.workspace = true
+
+[dev-dependencies]
+vbie-runtime = { path = "../vbie-runtime" }
+
+[lints]
+workspace = true

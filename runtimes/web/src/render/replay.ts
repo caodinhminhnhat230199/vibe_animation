@@ -1,4 +1,5 @@
 import type { Command, Paint, Stop } from './decode';
+import { EffectCache, DEFAULT_EFFECT_CACHE_BYTES, scanEffectSubtree } from './effect_cache';
 import { applyEffect, applyEffectGpu, applyEffectStack } from './effects';
 import { LayerPool } from './layer_pool';
 import { applyLuminance, compositeMasked, type Entry, findMaskEntry, prepareLayer } from './mask';
@@ -135,6 +136,8 @@ function style(ctx: Ctx2D, paint: Paint): string | CanvasGradient | null {
 /** Frees an `ImageBitmap` now instead of at GC. */
 const close = (img: CanvasImageSource | null | undefined) => void (img as Partial<ImageBitmap> | null)?.close?.();
 const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);
+const sameFloats = (a: Float32Array, b: Float32Array) =>
+  a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
 
 interface HeldImage {
   bytes: Uint8Array;
@@ -145,15 +148,23 @@ interface HeldImage {
 /** Replays draw list v1 on Canvas2D (ADR-0004 replay rules); keeps paths, images and layers across frames. */
 export class Replayer {
   private paths = new Map<number, Path2D | null>();
+  private pathRaw = new Map<number, { verbs: Uint8Array; points: Float32Array }>();
+  private pathVersions = new Map<number, number>();
+  private nextVersion = 1;
   private images = new Map<number, HeldImage>();
+  private imageVersions = new Map<number, number>();
   private pending = new Set<Promise<void>>();
   /** Pooled layer contexts, shrinking unused tail depths after idle frames. */
   private pool = new LayerPool();
+  private effectCache: EffectCache;
 
   constructor(
     private host: ReplayHost,
     private onImageDecoded?: () => void,
-  ) {}
+    effectCacheMaxBytes = DEFAULT_EFFECT_CACHE_BYTES,
+  ) {
+    this.effectCache = new EffectCache(effectCacheMaxBytes);
+  }
 
   /** Closes entries still open at the end; never pops the host's own state. */
   replay(ctx: Ctx2D, cmds: Command[]): void {
@@ -190,6 +201,15 @@ export class Replayer {
           }
           target.save();
           try {
+            if (e.cacheKey) {
+              this.effectCache.set(
+                e.cacheKey,
+                e.ctx.canvas.width,
+                e.ctx.canvas.height,
+                e.ctx,
+                this.host.createLayer.bind(this.host),
+              );
+            }
             target.setTransform(1, 0, 0, 1, 0, 0);
             target.globalAlpha = e.opacity!;
             target.globalCompositeOperation = e.blend!;
@@ -214,11 +234,19 @@ export class Replayer {
         const c = cmds[i];
         switch (c.op) {
           case 'definePath':
-          case 'updatePath':
-            this.paths.set(c.id, buildPath(c.verbs, c.points));
+          case 'updatePath': {
+            const prev = this.pathRaw.get(c.id);
+            if (!prev || !sameBytes(prev.verbs, c.verbs) || !sameFloats(prev.points, c.points)) {
+              this.pathRaw.set(c.id, { verbs: c.verbs.slice(), points: c.points.slice() });
+              this.paths.set(c.id, buildPath(c.verbs, c.points));
+              this.pathVersions.set(c.id, this.nextVersion++);
+            }
             break;
+          }
           case 'freePath':
             this.paths.delete(c.id);
+            this.pathRaw.delete(c.id);
+            this.pathVersions.set(c.id, this.nextVersion++);
             break;
           case 'save':
             target.save();
@@ -274,6 +302,40 @@ export class Replayer {
               stack.push({ kind: 'save', ctx: target });
               break;
             }
+            let cacheKey: string | undefined;
+            if (c.op !== 'layerBegin' && depth < MAX_LAYER_DEPTH) {
+              const t = target.getTransform();
+              const scan = scanEffectSubtree({
+                width: ctx.canvas.width,
+                height: ctx.canvas.height,
+                gpuEffects: Boolean(this.host.gpuEffects),
+                matrix: [t.a, t.b, t.c, t.d, t.e, t.f],
+                root: c,
+                cmds,
+                startIndex: i,
+                getPathVersion: (id) => this.pathVersions.get(id) ?? 0,
+                getImageVersion: (id) => this.imageVersions.get(id) ?? 0,
+                hasDecodedImage: (id) => Boolean(this.images.get(id)?.img),
+              });
+              if (scan.cacheable && scan.key) {
+                const hit = this.effectCache.get(scan.key);
+                if (hit) {
+                  target.save();
+                  try {
+                    target.setTransform(1, 0, 0, 1, 0, 0);
+                    target.globalAlpha = unit(c.opacity);
+                    target.globalCompositeOperation = BLEND[c.blend];
+                    target.drawImage(hit.canvas, 0, 0);
+                  } finally {
+                    target.restore();
+                  }
+                  fold = 1;
+                  i = scan.endIndex;
+                  break;
+                }
+                cacheKey = scan.key;
+              }
+            }
             const layer = depth < MAX_LAYER_DEPTH ? this.layer(depth, ctx.canvas.width, ctx.canvas.height) : null;
             if (!layer) {
               target.save();
@@ -285,6 +347,7 @@ export class Replayer {
               kind: 'layer', ctx: layer, parent: target, opacity: unit(c.opacity), blend: BLEND[c.blend],
               effect: c.op === 'effectBegin' ? c : undefined,
               effectStack: c.op === 'effectStackBegin' ? c.effects : undefined,
+              cacheKey,
             });
             target = layer;
             depth++;
@@ -374,17 +437,31 @@ export class Replayer {
     while (this.pending.size > 0) await Promise.all(this.pending);
   }
 
-  /** Drops paths, images and layers; pending decodes are ignored when they finish. */
+  /** Drops paths, images, cached effect bitmaps and layers; pending decodes are ignored when they finish. */
   clear(): void {
     for (const held of this.images.values()) close(held.img);
     this.paths.clear();
+    this.pathRaw.clear();
+    this.pathVersions.clear();
     this.images.clear();
+    this.imageVersions.clear();
     this.pool.clear();
+    this.effectCache.clear();
   }
 
   /** Current pooled layer count (diagnostics/tests). */
   get pooledLayerCount(): number {
     return this.pool.layerCount;
+  }
+
+  /** Current effect bitmap cache diagnostics (hits, misses, entries, bytes). */
+  get effectCacheStats(): { hits: number; misses: number; size: number; byteSize: number } {
+    return {
+      hits: this.effectCache.hits,
+      misses: this.effectCache.misses,
+      size: this.effectCache.size,
+      byteSize: this.effectCache.byteSize,
+    };
   }
 
   private scratch(index: number, w: number, h: number): Ctx2D | null {
@@ -402,12 +479,14 @@ export class Replayer {
     close(held?.img);
     const entry: HeldImage = { bytes, img: null };
     this.images.set(id, entry);
+    this.imageVersions.set(id, this.nextVersion++);
     // The executor turns a synchronous throw of the host into a failed decode.
     const done: Promise<void> = new Promise<CanvasImageSource>((resolve) => resolve(this.host.decodeImage(bytes, MIME[mime])))
       .then(
         (img) => {
           if (this.images.get(id) !== entry) return close(img); // replaced or cleared meanwhile
           entry.img = img;
+          this.imageVersions.set(id, this.nextVersion++);
           try {
             this.onImageDecoded?.();
           } catch (e) {

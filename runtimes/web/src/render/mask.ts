@@ -13,6 +13,7 @@ export interface Entry {
   blend?: GlobalCompositeOperation;
   effect?: LayerEffect;
   effectStack?: EffectStackItem[];
+  cacheKey?: string;
   maskCtx?: Ctx2D;
   contentCtx?: Ctx2D;
   luminance?: boolean;

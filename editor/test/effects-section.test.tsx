@@ -161,4 +161,99 @@ describe('LayerEffect', () => {
     fireEvent.click(screen.getByLabelText('Remove Drop shadow'));
     expect(core.apply).toHaveBeenLastCalledWith([{ op: 'delete', id: 20 }]);
   });
+
+  it('toggles Animate keyframes and supports live rollback/undo on multi-effect properties', () => {
+    const core = {
+      apply: vi.fn((cmds: Command[]) => cmds.map((_, idx) => 500 + idx)),
+      begin: vi.fn(),
+      commit: vi.fn(),
+      rollback: vi.fn(),
+      props: vi.fn(() => ({
+        blurRadius: { value: 8, mixed: false, animated: false },
+        spread: { value: 2, mixed: false, animated: false },
+        offsetX: { value: 3, mixed: false, animated: false },
+        offsetY: { value: 4, mixed: false, animated: false },
+        effectTint: { value: '#FF00DFFF', mixed: false, animated: false },
+      })),
+    };
+    const edit = (run: () => void) => run();
+    const live = new LiveEdit(core);
+    render(
+      <LayerEffect
+        props={{ effectMode: { value: 'none', mixed: false, animated: false } }}
+        ids={[7]}
+        live={live}
+        edit={edit}
+        keying={{
+          keys: {
+            animation: {
+              id: 100,
+              name: 'Idle',
+              duration: 1,
+              loop: 'loop',
+              speed: 1,
+              properties: [],
+              events: [],
+            },
+            time: 0.5,
+          },
+          core,
+          edit,
+        }}
+        stack={[
+          {
+            id: 20,
+            type: 'DropShadow',
+            index: 2,
+            enabled: true,
+            blurRadius: 8,
+            offsetX: 3,
+            offsetY: 4,
+            spread: 2,
+            effectTint: '#FF00DFFF',
+          },
+        ]}
+      />,
+    );
+
+    const expectedValues: Record<string, number | string> = {
+      blurRadius: 8,
+      spread: 2,
+      offsetX: 3,
+      offsetY: 4,
+      effectTint: '#FF00DFFF',
+    };
+    for (const label of ['blurRadius', 'spread', 'offsetX', 'offsetY', 'effectTint']) {
+      fireEvent.click(screen.getByLabelText(`Keyframe ${label}`));
+      expect(core.apply).toHaveBeenLastCalledWith([
+        {
+          op: 'setKeyframe',
+          animationId: 100,
+          id: 20,
+          key: label,
+          time: 0.5,
+          value: expectedValues[label],
+        },
+      ]);
+    }
+
+    // Live edit preview begins a transaction, and live.cancel() rolls it back cleanly.
+    live.change(() => [{ op: 'set', id: 20, key: 'spread', value: 12 }], 'preview');
+    expect(core.begin).toHaveBeenCalledTimes(1);
+    live.cancel();
+    expect(core.rollback).toHaveBeenCalledTimes(1);
+    expect(live.open).toBe(false);
+
+    // Label scrub cancellation also triggers live rollback cleanly via Escape.
+    const blurLabel = screen.getAllByText('Blur').find((el) => el.tagName === 'SPAN')!;
+    const target = blurLabel as unknown as { setPointerCapture?: (id: number) => void; releasePointerCapture?: (id: number) => void };
+    target.setPointerCapture ??= () => {};
+    target.releasePointerCapture ??= () => {};
+    fireEvent.pointerDown(blurLabel, { pointerId: 1, button: 0, buttons: 1, clientX: 10 });
+    fireEvent.pointerMove(blurLabel, { pointerId: 1, buttons: 1, clientX: 15 });
+    expect(core.begin).toHaveBeenCalledTimes(2);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(core.rollback).toHaveBeenCalledTimes(2);
+    expect(live.open).toBe(false);
+  });
 });
