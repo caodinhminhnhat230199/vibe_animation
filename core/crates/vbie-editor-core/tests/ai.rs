@@ -313,6 +313,8 @@ fn command_schema_covers_every_command() {
         "addTransition",
         "addCondition",
         "addEventKey",
+        "addArtboard",
+        "booleanOp",
         "keyed",
     ];
     assert_eq!(ops, want.iter().map(|s| s.to_string()).collect());
