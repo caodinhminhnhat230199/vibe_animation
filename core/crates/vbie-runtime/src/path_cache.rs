@@ -3,34 +3,14 @@
 use vbie_draw::{Encoder, Mat2D, Path};
 
 use crate::animation::{KeyedProperty, Target};
-use crate::model::path::{PathDef, generate};
+use crate::geom::PathScratch;
+use crate::model::path::{PathDef, generate_into};
 
 /// Generated path points one artboard may hold per pose, base and effect paths
 /// counted in id order. A path that would take the total past it is generated
 /// empty (FREEd, its paints skipped), so a small hostile file cannot make the
 /// core allocate or emit unbounded geometry (beside `MAX_POINTS` and `MAX_DASHES`).
 pub(crate) const MAX_POINTS_PER_ARTBOARD: usize = 2_000_000;
-
-/// `generate` within the remaining budget; an empty path (setting `over`) when over it.
-fn within_budget(
-    def: &PathDef,
-    floats: &[f32],
-    done: &[Path],
-    worlds: Option<&[Mat2D]>,
-    used: &mut usize,
-    over: &mut bool,
-) -> Path {
-    match generate(def, floats, done, worlds, MAX_POINTS_PER_ARTBOARD - *used) {
-        Some(p) => {
-            *used += p.points.len();
-            p
-        }
-        None => {
-            *over = true;
-            Path::default()
-        }
-    }
-}
 
 /// One entry per path, index = path id − 1.
 pub(crate) struct PathCache {
@@ -44,6 +24,8 @@ pub(crate) struct PathCache {
     dynamic: Vec<bool>,
     /// The last pose emptied a path to stay within `MAX_POINTS_PER_ARTBOARD`.
     over_budget: bool,
+    scratch: PathScratch,
+    scratch_out: Path,
 }
 
 impl PathCache {
@@ -64,8 +46,22 @@ impl PathCache {
         }
         let mut paths = Vec::with_capacity(defs.len());
         let (mut used, mut over_budget) = (0, false);
+        let mut scratch = PathScratch::default();
         for def in defs {
-            let p = within_budget(def, floats, &paths, worlds, &mut used, &mut over_budget);
+            let mut p = Path::default();
+            if generate_into(
+                def,
+                floats,
+                &paths,
+                worlds,
+                MAX_POINTS_PER_ARTBOARD - used,
+                &mut p,
+                &mut scratch,
+            ) {
+                used += p.points.len();
+            } else {
+                over_budget = true;
+            }
             paths.push(p);
         }
         PathCache {
@@ -77,6 +73,8 @@ impl PathCache {
                 .map(|d| (has_constraints && d.uses_skin) || d.inputs.iter().any(|&i| keyed[i]))
                 .collect(),
             over_budget,
+            scratch,
+            scratch_out: Path::default(),
         }
     }
 
@@ -114,25 +112,34 @@ impl PathCache {
         let mut used = 0;
         for (i, def) in defs.iter().enumerate() {
             let matches_filter = uses_skin_filter.is_none_or(|f| def.uses_skin == f);
-            let p = if matches_filter && (all || self.dynamic[i]) {
-                within_budget(
+            if matches_filter && (all || self.dynamic[i]) {
+                let ok = generate_into(
                     def,
                     floats,
                     &self.paths[..i],
                     worlds,
-                    &mut used,
-                    &mut self.over_budget,
-                )
+                    MAX_POINTS_PER_ARTBOARD - used,
+                    &mut self.scratch_out,
+                    &mut self.scratch,
+                );
+                if ok {
+                    used += self.scratch_out.points.len();
+                } else {
+                    self.over_budget = true;
+                }
+                if self.scratch_out != self.paths[i] {
+                    std::mem::swap(&mut self.paths[i], &mut self.scratch_out);
+                    self.dirty[i] = true;
+                }
             } else if used + self.paths[i].points.len() <= MAX_POINTS_PER_ARTBOARD {
                 used += self.paths[i].points.len();
-                continue;
             } else {
                 self.over_budget = true;
-                Path::default()
-            };
-            if p != self.paths[i] {
-                self.paths[i] = p;
-                self.dirty[i] = true;
+                if !self.paths[i].verbs.is_empty() || !self.paths[i].points.is_empty() {
+                    self.paths[i].verbs.clear();
+                    self.paths[i].points.clear();
+                    self.dirty[i] = true;
+                }
             }
         }
     }

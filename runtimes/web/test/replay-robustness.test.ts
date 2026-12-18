@@ -153,4 +153,36 @@ describe('Mask robustness', () => {
     expect(layers).toHaveLength(3);
     expect(drawn(r.calls)).toEqual(['drawImage']);
   });
+
+  it('shrinks_idle_layers_and_keeps_saves_balanced_when_drawImage_throws', () => {
+    const { host, layers } = fakeHost();
+    const replayer = new Replayer(host);
+    const cmds3: Command[] = [
+      { op: 'definePath', id: 1, verbs: Uint8Array.from([0, 1, 1, 3]), points: Float32Array.from([0, 0, 10, 0, 10, 10]) },
+      { op: 'layerBegin', opacity: 0.5, blend: 0 },
+      { op: 'layerBegin', opacity: 0.5, blend: 0 },
+      fill(solid),
+      fill(solid),
+      { op: 'layerEnd' },
+      fill(solid),
+      fill(solid),
+      { op: 'layerEnd' },
+    ];
+    replayer.replay(recorder().ctx, cmds3);
+    expect(replayer.pooledLayerCount).toBe(2);
+    expect(layers[1].ctx.canvas.width).toBe(100);
+
+    // 60 frames with 0 offscreen layers shrinks pool down to 0 and zeros released canvases.
+    for (let i = 0; i < 60; i++) replayer.replay(recorder().ctx, []);
+    expect(replayer.pooledLayerCount).toBe(0);
+    expect(layers[1].ctx.canvas.width).toBe(0);
+
+    // Throwing `drawImage` inside layerEnd still calls matching `restore()` on target.
+    const failTarget = recorder(100, 100, 'drawImage');
+    expect(() => replayer.replay(failTarget.ctx, cmds3)).toThrow('drawImage failed');
+    const saves = failTarget.calls.filter((c) => c[0] === 'save').length;
+    const restores = failTarget.calls.filter((c) => c[0] === 'restore').length;
+    expect(saves).toBe(restores);
+    expect(saves).toBeGreaterThan(0);
+  });
 });

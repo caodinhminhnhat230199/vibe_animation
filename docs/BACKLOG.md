@@ -16,10 +16,8 @@ Everything that is known, open and not part of a current plan. It is compiled fr
 ## 1. Engine / runtime (Rust core)
 - P1 — **An instant click skips Pressed.** Pointer events between two frames are applied together at the next advance, so the `press` state and event are skipped. Decide whether the engine should apply them in order with an intermediate step. (ADR-0007)
 - P1 — **A trigger fired during a non-interruptible mix is dropped.** For example, the button's Any→Success transition is blocked for 0.15 s. Either document a bool pattern or queue the trigger. (ADR-0007)
-- P1 (unclear) — **Chord tables use too much transient memory.** Measuring cubics builds tables of up to 100 f32 per cubic, about 250 MB transient before the effect budget check. (ledger P1c T1)
 - P2 — **Seam where a dash crosses a closed contour's start.** It shows with round or square caps. Compare against Skia `SkDashPath`. (ADR-0004, ledger P1b T5)
 - P2 — **Composed matrices can overflow.** Finite local matrices can overflow when composed on the platform; the non-finite guard is per node only. (ledger P1b T7)
-- P2 — **Per-frame allocation in trim and dash:** one Vec per cut piece. (ledger P1b T5)
 - P2 — **`hitTest` and `inRect` ignore the artboard clip.** (ledger P2a T5)
 - Later — **Dotted lines draw nothing.** A dash of length 0 with round caps is dropped. (ADR-0004)
 - Later — **Seam cap on sequential multi-contour trim** when it wraps. (ADR-0004)
@@ -118,7 +116,6 @@ Everything that is known, open and not part of a current plan. It is compiled fr
 - P1 — **Choose a live provider and deployment policy before hosted use.** Agree on provider, authentication, cost and document-data handling. Run a separate live evaluation with the chosen model. (ADR-0009)
 - Later — **`edit/mod.rs` coverage is 84%** (debug-assert branches). The delete survivor scan and `set_parent` assume ordering. (ledger P2a)
 - Later — **`new`/`seek` setup is duplicated.** (ledger P2a T1)
-- Later — **The replayer never frees paths after a rebuild** (bounded by the max id). (ledger P2a T5)
 
 ## 8. Testing / CI / tooling
 - P1 — **ADR-0002 is still "Proposed".** Update it once device numbers exist. (ADR-0002)
@@ -143,7 +140,6 @@ Everything that is known, open and not part of a current plan. It is compiled fr
   (ADR-0002)
 - P1 — **10- and 50-player grids have not been run on devices.** Re-measure 50 players in a visible browser window. (ADR-0002)
 - P1 — **Android high refresh rate needs on-device confirmation.** (ADR-0002)
-- P2 — **The layer pool never shrinks**, and a `drawImage` throw in `pop()` leaves saves unbalanced. (ledger P1c T7)
 - Later — **Layer collapse uses a one-command lookahead only.** (ADR-0004)
 
 ## 10. Manual checks still owed (no automated test)

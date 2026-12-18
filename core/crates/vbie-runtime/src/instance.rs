@@ -249,6 +249,12 @@ impl Instance {
         &self.file.artboards[self.artboard].images
     }
 
+    /// Total path IDs allocated on the active artboard (`paths + text_paths`).
+    pub fn total_path_count(&self) -> usize {
+        let b = &self.file.artboards[self.artboard];
+        b.paths.len() + b.text_paths
+    }
+
     /// Whether the active artboard uses constraints or skins.
     pub fn has_constraints_or_skins(&self) -> bool {
         let b = &self.file.artboards[self.artboard];

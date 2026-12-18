@@ -1,5 +1,6 @@
 import type { Command, Paint, Stop } from './decode';
 import { applyEffect, applyEffectGpu, applyEffectStack } from './effects';
+import { LayerPool } from './layer_pool';
 import { applyLuminance, compositeMasked, type Entry, findMaskEntry, prepareLayer } from './mask';
 
 export type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -146,9 +147,8 @@ export class Replayer {
   private paths = new Map<number, Path2D | null>();
   private images = new Map<number, HeldImage>();
   private pending = new Set<Promise<void>>();
-  /** Pooled layer contexts, one per depth. */
-  private layers: Ctx2D[] = [];
-  private effectScratches: Ctx2D[] = [];
+  /** Pooled layer contexts, shrinking unused tail depths after idle frames. */
+  private pool = new LayerPool();
 
   constructor(
     private host: ReplayHost,
@@ -157,6 +157,7 @@ export class Replayer {
 
   /** Closes entries still open at the end; never pops the host's own state. */
   replay(ctx: Ctx2D, cmds: Command[]): void {
+    this.pool.beginFrame();
     const stack: Entry[] = [];
     let target = ctx;
     let depth = 0;
@@ -188,11 +189,14 @@ export class Replayer {
             }
           }
           target.save();
-          target.setTransform(1, 0, 0, 1, 0, 0);
-          target.globalAlpha = e.opacity!;
-          target.globalCompositeOperation = e.blend!;
-          target.drawImage(e.ctx.canvas, 0, 0);
-          target.restore();
+          try {
+            target.setTransform(1, 0, 0, 1, 0, 0);
+            target.globalAlpha = e.opacity!;
+            target.globalCompositeOperation = e.blend!;
+            target.drawImage(e.ctx.canvas, 0, 0);
+          } finally {
+            target.restore();
+          }
           return;
         case 'maskPhase':
           depth -= 2;
@@ -293,11 +297,14 @@ export class Replayer {
             const img = this.images.get(c.id)?.img;
             if (!img || !(c.width > 0 && c.height > 0) || !finite(c.x, c.y, c.width, c.height)) break;
             target.save();
-            target.globalAlpha = unit(c.opacity) * fold;
-            target.imageSmoothingEnabled = true;
-            target.imageSmoothingQuality = 'low';
-            target.drawImage(img, c.x, c.y, c.width, c.height);
-            target.restore();
+            try {
+              target.globalAlpha = unit(c.opacity) * fold;
+              target.imageSmoothingEnabled = true;
+              target.imageSmoothingQuality = 'low';
+              target.drawImage(img, c.x, c.y, c.width, c.height);
+            } finally {
+              target.restore();
+            }
             break;
           }
           case 'maskBegin': {
@@ -358,6 +365,7 @@ export class Replayer {
           // keep popping
         }
       }
+      this.pool.endFrame();
     }
   }
 
@@ -371,31 +379,21 @@ export class Replayer {
     for (const held of this.images.values()) close(held.img);
     this.paths.clear();
     this.images.clear();
-    this.layers = [];
-    this.effectScratches = [];
+    this.pool.clear();
+  }
+
+  /** Current pooled layer count (diagnostics/tests). */
+  get pooledLayerCount(): number {
+    return this.pool.layerCount;
   }
 
   private scratch(index: number, w: number, h: number): Ctx2D | null {
-    if (w === 0 || h === 0) return null;
-    const held = this.effectScratches[index];
-    if (held && held.canvas.width === w && held.canvas.height === h) return held;
-    try {
-      return (this.effectScratches[index] = this.host.createLayer(w, h));
-    } catch {
-      return null;
-    }
+    return this.pool.getScratch(index, w, h, this.host.createLayer.bind(this.host));
   }
 
   /** Pooled layer of the target's pixel size; `null` for a zero size or when the host cannot make one (acts as SAVE). */
   private layer(depth: number, w: number, h: number): Ctx2D | null {
-    if (w === 0 || h === 0) return null; // drawImage of an empty canvas throws
-    const held = this.layers[depth];
-    if (held && held.canvas.width === w && held.canvas.height === h) return held;
-    try {
-      return (this.layers[depth] = this.host.createLayer(w, h));
-    } catch {
-      return null;
-    }
+    return this.pool.getLayer(depth, w, h, this.host.createLayer.bind(this.host));
   }
 
   private defineImage(id: number, mime: 0 | 1, bytes: Uint8Array): void {

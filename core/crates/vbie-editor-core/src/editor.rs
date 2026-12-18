@@ -451,7 +451,7 @@ impl Editor {
     /// Makes the next `draw` stand alone, with every `DEFINE_PATH` and `DEFINE_IMAGE`
     /// (e.g. for a fresh replayer); the preview is rebuilt.
     pub fn invalidate_draw(&mut self) {
-        self.preview.mark_dirty();
+        self.preview.reset_draw_tracking();
         self.dirty_mask |= DIRTY_DRAW;
     }
 

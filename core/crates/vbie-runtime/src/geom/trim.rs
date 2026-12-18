@@ -2,10 +2,21 @@
 use vbie_draw::Path;
 use vbie_schema::TrimMode;
 
-use super::measure::{Contour, measure};
+use super::measure::{Contour, PathScratch, measure_into};
 
-/// Keeps `[start, end]` (fractions of the length) shifted by `offset`, wrapping past the end.
-pub(crate) fn trim(path: &Path, start: f32, end: f32, offset: f32, mode: TrimMode) -> Path {
+/// Keeps `[start, end]` (fractions of the length) shifted by `offset`, wrapping past the end,
+/// writing into `out` and reusing `scratch` buffers.
+pub(crate) fn trim_into(
+    path: &Path,
+    start: f32,
+    end: f32,
+    offset: f32,
+    mode: TrimMode,
+    out: &mut Path,
+    scratch: &mut PathScratch,
+) {
+    out.verbs.clear();
+    out.points.clear();
     // NaN falls back to the defaults; infinities clamp.
     let mut a = if start.is_nan() {
         0.0
@@ -21,10 +32,12 @@ pub(crate) fn trim(path: &Path, start: f32, end: f32, offset: f32, mode: TrimMod
         std::mem::swap(&mut a, &mut b);
     }
     if b - a >= 1.0 {
-        return path.clone();
+        out.verbs.extend_from_slice(&path.verbs);
+        out.points.extend_from_slice(&path.points);
+        return;
     }
     if a == b {
-        return Path::default();
+        return;
     }
     // Only the fractional part matters; reducing first keeps huge offsets precise.
     let offset = if offset.is_finite() {
@@ -37,37 +50,45 @@ pub(crate) fn trim(path: &Path, start: f32, end: f32, offset: f32, mode: TrimMod
     let shift = a.floor();
     a -= shift;
     b -= shift;
-    let contours = measure(path);
-    let mut out = Path::default();
+    measure_into(path, scratch);
+    let contours = &scratch.contours;
+    let chords = &scratch.chords;
     match mode {
-        TrimMode::Sequential => ranges(&contours, a, b, &mut out),
+        TrimMode::Sequential => ranges(contours, chords, a, b, out),
         TrimMode::Synchronized => {
-            for c in &contours {
-                ranges(std::slice::from_ref(c), a, b, &mut out);
+            for c in contours {
+                ranges(std::slice::from_ref(c), chords, a, b, out);
             }
         }
     }
+}
+
+#[cfg(test)]
+pub(crate) fn trim(path: &Path, start: f32, end: f32, offset: f32, mode: TrimMode) -> Path {
+    let mut out = Path::default();
+    let mut scratch = PathScratch::default();
+    trim_into(path, start, end, offset, mode, &mut out, &mut scratch);
     out
 }
 
 /// Draws `[a, min(b, 1)]`, then the wrapped `[0, b − 1]`, as fractions of the summed length.
 /// The wrapped part continues the subpath when it re-enters the same closed contour.
-fn ranges(contours: &[Contour], a: f32, b: f32, out: &mut Path) {
+fn ranges(contours: &[Contour], chords: &[f32], a: f32, b: f32, out: &mut Path) {
     let total: f32 = contours.iter().map(Contour::length).sum();
     let before = out.verbs.len();
-    span(contours, a * total, b.min(1.0) * total, out, false);
+    span(contours, chords, a * total, b.min(1.0) * total, out, false);
     if b > 1.0 {
         let cont = matches!(contours, [c] if c.closed()) && out.verbs.len() > before;
-        span(contours, 0.0, (b - 1.0) * total, out, cont);
+        span(contours, chords, 0.0, (b - 1.0) * total, out, cont);
     }
 }
 
-fn span(contours: &[Contour], from: f32, to: f32, out: &mut Path, mut cont: bool) {
+fn span(contours: &[Contour], chords: &[f32], from: f32, to: f32, out: &mut Path, mut cont: bool) {
     let mut base = 0.0;
     for c in contours {
         let len = c.length();
         if from < base + len && to > base {
-            c.extract(from - base, to - base, out, cont);
+            c.extract(from - base, to - base, chords, out, cont);
             cont = false;
         }
         base += len;

@@ -1,10 +1,22 @@
-//! Path measuring: contours, arc length, sub-path extraction.
+//! Path measuring: contours, arc length, sub-path extraction with reusable scratch buffers.
 use vbie_draw::{Path, Verb};
 
 pub(crate) const FLATTEN_TOLERANCE: f32 = 0.1;
 const MAX_CHORDS: usize = 100;
+/// Caps cumulative f32 chord-table entries per measured path to prevent hundreds of MiB
+/// transient spikes on hostile 2M-point cubic inputs while keeping normal paths exact.
+pub(crate) const MAX_TOTAL_CHORDS: usize = 256_000;
 
 type Pt = [f32; 2];
+
+#[derive(Default)]
+pub(crate) struct PathScratch {
+    pub(crate) contours: Vec<Contour>,
+    pub(crate) chords: Vec<f32>,
+    pub(crate) pattern: Vec<f64>,
+    pub(crate) lengths: Vec<f32>,
+    pub(crate) tmp_path: Path,
+}
 
 fn dist(a: Pt, b: Pt) -> f32 {
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
@@ -29,8 +41,13 @@ fn split(c: [Pt; 4], t: f32) -> ([Pt; 4], [Pt; 4]) {
 
 enum Seg {
     Line(Pt, Pt),
-    /// Control points and the cumulative chord length at `t = i / N` (`table[0] = 0`).
-    Cubic([Pt; 4], Vec<f32>),
+    /// Control points and `[offset, offset + len)` slice inside `PathScratch::chords`.
+    Cubic([Pt; 4], usize, usize),
+}
+
+enum Cut {
+    Line(Pt, Pt),
+    Cubic([Pt; 4]),
 }
 
 struct Piece {
@@ -40,7 +57,7 @@ struct Piece {
 }
 
 impl Seg {
-    fn cubic(c: [Pt; 4]) -> Seg {
+    fn cubic(c: [Pt; 4], chords: &mut Vec<f32>, per_cubic_cap: usize) -> Seg {
         // Wang's formula: chords needed to stay within the tolerance.
         let d2 = |a: Pt, b: Pt, e: Pt| {
             dist(
@@ -50,30 +67,36 @@ impl Seg {
         };
         let m = d2(c[0], c[1], c[2]).max(d2(c[1], c[2], c[3]));
         // NaN casts to 0 and +inf saturates, so the clamp also bounds hostile input.
-        let n = ((0.75 * m / FLATTEN_TOLERANCE).sqrt().ceil() as usize).clamp(1, MAX_CHORDS);
-        let mut table = Vec::with_capacity(n + 1);
+        let n = ((0.75 * m / FLATTEN_TOLERANCE).sqrt().ceil() as usize).clamp(1, per_cubic_cap);
+        let offset = chords.len();
         let (mut acc, mut prev) = (0.0, c[0]);
-        table.push(0.0);
+        chords.push(0.0);
         for i in 1..=n {
             let p = split(c, i as f32 / n as f32).0[3];
             acc += dist(prev, p);
-            table.push(acc);
+            chords.push(acc);
             prev = p;
         }
-        Seg::Cubic(c, table)
+        Seg::Cubic(c, offset, n + 1)
     }
 
-    fn len(&self) -> f32 {
-        match self {
-            Seg::Line(a, b) => dist(*a, *b),
-            Seg::Cubic(_, table) => table.last().copied().unwrap_or(0.0),
+    fn len(&self, chords: &[f32]) -> f32 {
+        match *self {
+            Seg::Line(a, b) => dist(a, b),
+            Seg::Cubic(_, offset, len) => len
+                .checked_sub(1)
+                .and_then(|last| chords.get(offset + last).copied())
+                .unwrap_or(0.0),
         }
     }
 }
 
 /// Parameter `t` at arc length `d`, linear between table entries.
 fn t_at(table: &[f32], d: f32) -> f32 {
-    let n = table.len() - 1;
+    let n = table.len().saturating_sub(1);
+    if n == 0 {
+        return 0.0;
+    }
     let i = table.partition_point(|&l| l <= d).clamp(1, n);
     let (l0, l1) = (table[i - 1], table[i]);
     let f = if l1 > l0 {
@@ -105,8 +128,8 @@ impl Contour {
         }
     }
 
-    fn push(&mut self, seg: Seg) {
-        let len = seg.len();
+    fn push(&mut self, seg: Seg, chords: &[f32]) {
+        let len = seg.len(chords);
         self.pieces.push(Piece {
             seg,
             start: self.length,
@@ -126,7 +149,14 @@ impl Contour {
     /// Appends the part between arc lengths `from` and `to`. The whole contour is copied
     /// verbatim (with `Z`); a part is open. `continue_subpath` omits the initial `M`, and a
     /// continued whole contour ends with its closing line instead of `Z`.
-    pub(crate) fn extract(&self, from: f32, to: f32, out: &mut Path, continue_subpath: bool) {
+    pub(crate) fn extract(
+        &self,
+        from: f32,
+        to: f32,
+        chords: &[f32],
+        out: &mut Path,
+        continue_subpath: bool,
+    ) {
         if from <= 0.0 && to >= self.length {
             if !continue_subpath {
                 out.verbs.push(Verb::Move);
@@ -139,7 +169,7 @@ impl Contour {
                         out.verbs.push(Verb::Line);
                         out.points.push(*b);
                     }
-                    Seg::Cubic(c, _) => {
+                    Seg::Cubic(c, _, _) => {
                         out.verbs.push(Verb::Cubic);
                         out.points.extend(&c[1..]);
                     }
@@ -161,39 +191,49 @@ impl Contour {
                 continue;
             }
             let (d0, d1) = (from - p.start, to - p.start);
-            let (first, rest): (Pt, Vec<Pt>) = match &p.seg {
+            let cut = match &p.seg {
                 Seg::Line(a, b) => {
                     let at = |d: f32| match d {
                         d if d <= 0.0 => *a,
                         d if d >= p.len => *b,
                         d => lerp(*a, *b, d / p.len),
                     };
-                    (at(d0), vec![at(d1)])
+                    Cut::Line(at(d0), at(d1))
                 }
-                Seg::Cubic(c, table) => {
+                &Seg::Cubic(c, offset, len) => {
+                    let table = &chords[offset..offset + len];
                     let t0 = if d0 <= 0.0 { 0.0 } else { t_at(table, d0) };
                     let t1 = if d1 >= p.len { 1.0 } else { t_at(table, d1) };
-                    let mut sub = *c;
+                    let mut sub = c;
                     if t1 < 1.0 {
                         sub = split(sub, t1).0;
                     }
                     if t0 > 0.0 {
                         sub = split(sub, t0 / t1).1;
                     }
-                    (sub[0], sub[1..].to_vec())
+                    Cut::Cubic(sub)
                 }
             };
-            if !started {
-                out.verbs.push(Verb::Move);
-                out.points.push(first);
-                started = true;
+            match cut {
+                Cut::Line(first, end) => {
+                    if !started {
+                        out.verbs.push(Verb::Move);
+                        out.points.push(first);
+                        started = true;
+                    }
+                    out.verbs.push(Verb::Line);
+                    out.points.push(end);
+                }
+                Cut::Cubic(sub) => {
+                    if !started {
+                        out.verbs.push(Verb::Move);
+                        out.points.push(sub[0]);
+                        started = true;
+                    }
+                    out.verbs.push(Verb::Cubic);
+                    out.points.extend_from_slice(&sub[1..]);
+                }
             }
-            out.verbs.push(if rest.len() == 1 {
-                Verb::Line
-            } else {
-                Verb::Cubic
-            });
-            out.points.extend(rest);
         }
     }
 }
@@ -240,8 +280,9 @@ fn cubic_tangent(c: [Pt; 4], t: f32) -> [f32; 2] {
 /// at normalized arc-length fraction `t` (wrapped `[0, 1)` when closed, clamped
 /// `[0, 1]` when open). Non-finite `t` defaults to `0.0`.
 pub(crate) fn sample_point_and_tangent(path: &Path, t: f32) -> Option<(Pt, [f32; 2])> {
-    let contours = measure(path);
-    let c = contours.first()?;
+    let mut scratch = PathScratch::default();
+    measure_into(path, &mut scratch);
+    let c = scratch.contours.first()?;
     if c.length <= 0.0 || !c.length.is_finite() {
         return None;
     }
@@ -275,7 +316,8 @@ pub(crate) fn sample_point_and_tangent(path: &Path, t: f32) -> Option<(Pt, [f32;
             }
             Some((pos, [(dx / h) as f32, (dy / h) as f32]))
         }
-        Seg::Cubic(pts, table) => {
+        &Seg::Cubic(pts, offset, len) => {
+            let table = &scratch.chords[offset..offset + len];
             let ct = if local_d <= 0.0 {
                 0.0
             } else if local_d >= piece.len {
@@ -283,15 +325,24 @@ pub(crate) fn sample_point_and_tangent(path: &Path, t: f32) -> Option<(Pt, [f32;
             } else {
                 t_at(table, local_d)
             };
-            let pos = split(*pts, ct).0[3];
-            Some((pos, cubic_tangent(*pts, ct)))
+            let pos = split(pts, ct).0[3];
+            Some((pos, cubic_tangent(pts, ct)))
         }
     }
 }
 
-/// Splits `path` into contours (one per `M`); zero-length and non-finite contours are dropped.
-pub(crate) fn measure(path: &Path) -> Vec<Contour> {
-    let mut out = Vec::new();
+/// Splits `path` into contours into `scratch` (one per `M`), reusing buffers;
+/// zero-length and non-finite contours are dropped.
+pub(crate) fn measure_into(path: &Path, scratch: &mut PathScratch) {
+    scratch.contours.clear();
+    scratch.chords.clear();
+    let cubics = path
+        .verbs
+        .iter()
+        .filter(|v| **v == Verb::Cubic)
+        .count()
+        .max(1);
+    let per_cubic_cap = (MAX_TOTAL_CHORDS / cubics).clamp(1, MAX_CHORDS);
     let keep = |out: &mut Vec<Contour>, c: Contour| {
         if c.length > 0.0 && c.length.is_finite() {
             out.push(c);
@@ -304,41 +355,58 @@ pub(crate) fn measure(path: &Path) -> Vec<Contour> {
         match verb {
             Verb::Move => {
                 let Some(p) = pts.next() else { break };
-                keep(&mut out, std::mem::replace(&mut cur, Contour::new(p)));
+                keep(
+                    &mut scratch.contours,
+                    std::mem::replace(&mut cur, Contour::new(p)),
+                );
                 last = p;
             }
             Verb::Line => {
                 let Some(p) = pts.next() else { break };
-                cur.push(Seg::Line(last, p));
+                cur.push(Seg::Line(last, p), &scratch.chords);
                 last = p;
             }
             Verb::Cubic => {
                 let (Some(a), Some(b), Some(p)) = (pts.next(), pts.next(), pts.next()) else {
                     break;
                 };
-                cur.push(Seg::cubic([last, a, b, p]));
+                if scratch.chords.len() < MAX_TOTAL_CHORDS {
+                    let seg = Seg::cubic([last, a, b, p], &mut scratch.chords, per_cubic_cap);
+                    cur.push(seg, &scratch.chords);
+                } else {
+                    // Fallback straight chord if path exceeds cumulative chord memory cap.
+                    cur.push(Seg::Line(last, p), &scratch.chords);
+                }
                 last = p;
             }
             Verb::Close => {
                 let start = cur.start;
                 if dist(last, start) > 0.0 {
-                    cur.push(Seg::Line(last, start));
+                    cur.push(Seg::Line(last, start), &scratch.chords);
                     cur.close_line = true;
                 }
                 cur.closed = true;
-                keep(&mut out, std::mem::replace(&mut cur, Contour::new(start)));
+                keep(
+                    &mut scratch.contours,
+                    std::mem::replace(&mut cur, Contour::new(start)),
+                );
                 last = start;
             }
         }
     }
-    keep(&mut out, cur);
-    out
+    keep(&mut scratch.contours, cur);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::geom::line;
+
+    fn measure(path: &Path) -> (Vec<Contour>, Vec<f32>) {
+        let mut s = PathScratch::default();
+        measure_into(path, &mut s);
+        (s.contours, s.chords)
+    }
 
     fn quarter_circle() -> Path {
         Path {
@@ -349,16 +417,16 @@ mod tests {
 
     #[test]
     fn huge_line_length_does_not_overflow() {
-        let len = measure(&line(0., 0., 3e19, 4e19))[0].length();
+        let len = measure(&line(0., 0., 3e19, 4e19)).0[0].length();
         assert!(((len - 5e19) / 5e19).abs() < 1e-6, "{len}");
     }
 
     #[test]
     fn line_and_rect_lengths() {
-        let c = measure(&line(0., 0., 100., 0.));
+        let (c, _) = measure(&line(0., 0., 100., 0.));
         assert_eq!(c.len(), 1);
         assert_eq!(c[0].length(), 100.);
-        let c = measure(&Path::rect(100., 50.));
+        let (c, _) = measure(&Path::rect(100., 50.));
         assert_eq!(c.len(), 1);
         assert!(c[0].closed());
         assert_eq!(c[0].length(), 300.);
@@ -366,7 +434,7 @@ mod tests {
 
     #[test]
     fn quarter_circle_length() {
-        let c = measure(&quarter_circle());
+        let (c, _) = measure(&quarter_circle());
         assert!((c[0].length() - 157.08).abs() < 0.1, "{}", c[0].length());
     }
 
@@ -377,36 +445,37 @@ mod tests {
             .extend([Verb::Move, Verb::Line, Verb::Move, Verb::Line]);
         p.points
             .extend([[0., 0.], [f32::NAN, 0.], [0., 0.], [f32::INFINITY, 0.]]);
-        assert!(measure(&p).is_empty());
+        assert!(measure(&p).0.is_empty());
         let mut c = quarter_circle();
         c.points[1] = [f32::NAN, f32::INFINITY];
-        assert!(measure(&c).is_empty());
+        assert!(measure(&c).0.is_empty());
     }
 
     #[test]
     fn full_extract_is_verbatim_and_partial_is_open() {
         let rect = Path::rect(100., 50.);
-        let c = &measure(&rect)[0];
+        let (cs, ch) = measure(&rect);
+        let c = &cs[0];
         let mut out = Path::default();
-        c.extract(-1., 1000., &mut out, false);
+        c.extract(-1., 1000., &ch, &mut out, false);
         assert_eq!(out, rect);
         let mut out = Path::default();
-        c.extract(0., 150., &mut out, false);
+        c.extract(0., 150., &ch, &mut out, false);
         assert_eq!(
             out.verbs,
             [Verb::Move, Verb::Line, Verb::Line],
             "no Z when partial"
         );
         let mut out = Path::default();
-        c.extract(10., 10., &mut out, false);
+        c.extract(10., 10., &ch, &mut out, false);
         assert!(out.verbs.is_empty());
     }
 
     #[test]
     fn verbatim_extract_honors_continue_subpath() {
-        let c = &measure(&Path::rect(100., 50.))[0];
+        let (cs, ch) = measure(&Path::rect(100., 50.));
         let mut out = Path::default();
-        c.extract(0., 300., &mut out, true);
+        cs[0].extract(0., 300., &ch, &mut out, true);
         // No M, and the closing side is an explicit L instead of a Z back to another start.
         assert_eq!(out.verbs, [Verb::Line; 4]);
         assert_eq!(out.points[3], [-50., -25.]);
@@ -419,10 +488,11 @@ mod tests {
             verbs: vec![Verb::Move, Verb::Cubic],
             points: vec![[0., 0.], [30., 40.], [60., 80.], [90., 120.]],
         };
-        let c = &measure(&p)[0];
+        let (cs, ch) = measure(&p);
+        let c = &cs[0];
         assert_eq!(c.length(), 150.);
         let mut out = Path::default();
-        c.extract(50., 100., &mut out, false);
+        c.extract(50., 100., &ch, &mut out, false);
         assert_eq!(
             crate::geom::dump(out),
             "DEFINE_PATH 1 M 30.000 40.000 C 40.000 53.333 50.000 66.667 60.000 80.000\n"
@@ -435,7 +505,7 @@ mod tests {
             verbs: vec![Verb::Move, Verb::Line, Verb::Cubic],
             points: vec![[0., 0.], [10., 0.], [1., 1.]],
         };
-        assert_eq!(measure(&p).len(), 1);
+        assert_eq!(measure(&p).0.len(), 1);
     }
 
     #[test]
@@ -443,9 +513,33 @@ mod tests {
         let mut p = Path::rect(100., 50.);
         p.verbs.push(Verb::Line);
         p.points.push([-50., 0.]);
-        let c = measure(&p);
+        let (c, _) = measure(&p);
         assert_eq!(c.len(), 2);
         assert_eq!(c[1].length(), 25.);
+    }
+
+    #[test]
+    fn huge_cubic_path_caps_chord_table_memory() {
+        let n = 10_000;
+        let mut verbs = Vec::with_capacity(n + 1);
+        let mut points = Vec::with_capacity(n * 3 + 1);
+        verbs.push(Verb::Move);
+        points.push([0.0, 0.0]);
+        for i in 0..n {
+            verbs.push(Verb::Cubic);
+            let x = i as f32;
+            points.push([x, 5000.0]);
+            points.push([x + 0.5, -5000.0]);
+            points.push([x + 1.0, 0.0]);
+        }
+        let mut scratch = PathScratch::default();
+        measure_into(&Path { verbs, points }, &mut scratch);
+        // Would be 10_000 * 101 = 1_010_000 without global cap; stays bounded below 2*MAX_TOTAL_CHORDS.
+        assert!(
+            scratch.chords.len() <= MAX_TOTAL_CHORDS + 20_000,
+            "{}",
+            scratch.chords.len()
+        );
     }
 
     #[test]

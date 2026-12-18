@@ -1,41 +1,53 @@
 //! Dash: split a path into on/off segments along its length.
 use vbie_draw::Path;
 
-use super::measure::measure;
+use super::measure::{PathScratch, measure_into};
 
 /// Beyond this many dashes the path is left undashed.
 pub(crate) const MAX_DASHES: usize = 10_000;
 
-/// Dashes `path` with alternating on/off `lengths` starting `offset` into the pattern.
+/// Dashes `path` with alternating on/off `lengths` starting `offset` into the pattern,
+/// writing into `out` and reusing `scratch` buffers.
 /// Positions run in f64 and are cast to f32 once per extracted dash.
-pub(crate) fn dash(path: &Path, lengths: &[f32], offset: f32) -> Path {
+pub(crate) fn dash_into(
+    path: &Path,
+    lengths: &[f32],
+    offset: f32,
+    out: &mut Path,
+    scratch: &mut PathScratch,
+) {
+    out.verbs.clear();
+    out.points.clear();
     // Negative and non-finite lengths count as 0.
-    let mut pattern: Vec<f64> = lengths
-        .iter()
-        .map(|&l| {
-            if l > 0.0 && l.is_finite() {
-                f64::from(l)
-            } else {
-                0.0
-            }
-        })
-        .collect();
-    if pattern.len() % 2 == 1 {
-        pattern.extend_from_within(..);
+    scratch.pattern.clear();
+    scratch.pattern.extend(lengths.iter().map(|&l| {
+        if l > 0.0 && l.is_finite() {
+            f64::from(l)
+        } else {
+            0.0
+        }
+    }));
+    if scratch.pattern.len() % 2 == 1 {
+        scratch.pattern.extend_from_within(..);
     }
-    let sum: f64 = pattern.iter().sum();
+    let sum: f64 = scratch.pattern.iter().sum();
     if sum <= 0.0 {
-        return path.clone();
+        out.verbs.extend_from_slice(&path.verbs);
+        out.points.extend_from_slice(&path.points);
+        return;
     }
-    let contours = measure(path);
+    measure_into(path, scratch);
     // A phase can split one dash over the contour start, hence the + 1 per contour.
-    let pairs = (pattern.len() / 2) as f64;
-    let count: f64 = contours
+    let pairs = (scratch.pattern.len() / 2) as f64;
+    let count: f64 = scratch
+        .contours
         .iter()
         .map(|c| ((f64::from(c.length()) / sum).ceil() + 1.0) * pairs)
         .sum();
     if count > MAX_DASHES as f64 {
-        return path.clone();
+        out.verbs.extend_from_slice(&path.verbs);
+        out.points.extend_from_slice(&path.points);
+        return;
     }
     let offset = if offset.is_finite() {
         f64::from(offset)
@@ -43,22 +55,34 @@ pub(crate) fn dash(path: &Path, lengths: &[f32], offset: f32) -> Path {
         0.0
     };
     let phase = (offset % sum + sum) % sum;
-    let mut out = Path::default();
-    for c in &contours {
+    for c in &scratch.contours {
         let len = f64::from(c.length());
         let mut pos = -phase;
         // Terminates: each cycle advances by `sum`, and the count check bounds len / sum.
-        for (i, &l) in pattern.iter().enumerate().cycle() {
+        for (i, &l) in scratch.pattern.iter().enumerate().cycle() {
             if pos >= len {
                 break;
             }
             let end = pos + l;
             if i % 2 == 0 && l > 0.0 && end > 0.0 {
-                c.extract(pos.max(0.0) as f32, end.min(len) as f32, &mut out, false);
+                c.extract(
+                    pos.max(0.0) as f32,
+                    end.min(len) as f32,
+                    &scratch.chords,
+                    out,
+                    false,
+                );
             }
             pos = end;
         }
     }
+}
+
+#[cfg(test)]
+pub(crate) fn dash(path: &Path, lengths: &[f32], offset: f32) -> Path {
+    let mut out = Path::default();
+    let mut scratch = PathScratch::default();
+    dash_into(path, lengths, offset, &mut out, &mut scratch);
     out
 }
 

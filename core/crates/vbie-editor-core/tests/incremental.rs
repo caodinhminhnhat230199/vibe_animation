@@ -158,3 +158,29 @@ fn large_300_node_drag_stays_incremental() {
     }
     e.commit().unwrap();
 }
+
+#[test]
+fn deleting_shapes_emits_free_path_on_next_draw() {
+    let mut e = Editor::new();
+    let created = e
+        .apply(
+            &parse_commands(
+                r#"[
+                    {"op":"addShape","parentId":1,"kind":"rect","rect":[10,10,20,20]},
+                    {"op":"addShape","parentId":1,"kind":"rect","rect":[40,10,20,20]}
+                ]"#,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+    e.draw(None, 0.0).unwrap();
+
+    e.apply(&parse_commands(&format!(r#"[{{"op":"delete","id":{}}}]"#, created[1])).unwrap())
+        .unwrap();
+    e.draw(None, 0.0).unwrap();
+    let cmds = decode(e.draw_list()).unwrap();
+    assert!(
+        cmds.iter()
+            .any(|c| matches!(c, Command::FreePath { id: 2 }))
+    );
+}

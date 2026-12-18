@@ -57,18 +57,24 @@ export function applyLuminance(ctx: Ctx2D): void {
 export function compositeMasked(parent: Ctx2D, content: Ctx2D, mask: Ctx2D, inverted: boolean): void {
   if (mask.canvas.width > 0 && mask.canvas.height > 0) {
     content.save();
-    content.setTransform(1, 0, 0, 1, 0, 0);
-    content.globalAlpha = 1;
-    content.globalCompositeOperation = inverted ? 'destination-out' : 'destination-in';
-    content.drawImage(mask.canvas, 0, 0);
-    content.restore();
+    try {
+      content.setTransform(1, 0, 0, 1, 0, 0);
+      content.globalAlpha = 1;
+      content.globalCompositeOperation = inverted ? 'destination-out' : 'destination-in';
+      content.drawImage(mask.canvas, 0, 0);
+    } finally {
+      content.restore();
+    }
   }
   if (content.canvas.width > 0 && content.canvas.height > 0) {
     parent.save();
-    parent.setTransform(1, 0, 0, 1, 0, 0);
-    parent.globalAlpha = 1;
-    parent.globalCompositeOperation = 'source-over';
-    parent.drawImage(content.canvas, 0, 0);
-    parent.restore();
+    try {
+      parent.setTransform(1, 0, 0, 1, 0, 0);
+      parent.globalAlpha = 1;
+      parent.globalCompositeOperation = 'source-over';
+      parent.drawImage(content.canvas, 0, 0);
+    } finally {
+      parent.restore();
+    }
   }
 }

@@ -127,6 +127,89 @@ impl GeomDef {
 /// `None` when it would hold more than `budget` points: a geometry stops before
 /// the append that would pass it (never built in memory), an effect is checked
 /// once trimmed and dashed.
+/// Writes the path of `def` for the current slot values into `out`, reusing `scratch`
+/// buffers cleanly without transient allocations. Returns `false` when it would hold more
+/// than `budget` points (leaving `out` empty).
+pub(crate) fn generate_into(
+    def: &PathDef,
+    floats: &[f32],
+    done: &[Path],
+    worlds: Option<&[Mat2D]>,
+    budget: usize,
+    out: &mut Path,
+    scratch: &mut geom::PathScratch,
+) -> bool {
+    out.verbs.clear();
+    out.points.clear();
+    match &def.source {
+        PathSource::Geometry(geoms) => {
+            if !geometry_into(geoms, floats, worlds, budget, out) {
+                out.verbs.clear();
+                out.points.clear();
+                return false;
+            }
+        }
+        PathSource::Effect { base, trim, dash } => {
+            let empty = Path::default();
+            let base_path = done.get(*base).unwrap_or(&empty);
+            match (trim, dash) {
+                (None, None) => {
+                    out.verbs.extend_from_slice(&base_path.verbs);
+                    out.points.extend_from_slice(&base_path.points);
+                }
+                (Some(t), None) => {
+                    geom::trim_into(
+                        base_path,
+                        floats[t.start],
+                        floats[t.end],
+                        floats[t.offset],
+                        t.mode,
+                        out,
+                        scratch,
+                    );
+                }
+                (None, Some(d)) => {
+                    let mut lengths = std::mem::take(&mut scratch.lengths);
+                    lengths.clear();
+                    lengths.extend(d.lengths.iter().map(|&i| floats[i]));
+                    geom::dash_into(base_path, &lengths, floats[d.offset], out, scratch);
+                    scratch.lengths = lengths;
+                }
+                (Some(t), Some(d)) => {
+                    // Take `tmp_path` & `lengths` out temporarily so `trim_into`/`dash_into` reuse capacity with zero borrow conflicts.
+                    let mut mid = std::mem::take(&mut scratch.tmp_path);
+                    geom::trim_into(
+                        base_path,
+                        floats[t.start],
+                        floats[t.end],
+                        floats[t.offset],
+                        t.mode,
+                        &mut mid,
+                        scratch,
+                    );
+                    let mut lengths = std::mem::take(&mut scratch.lengths);
+                    lengths.clear();
+                    lengths.extend(d.lengths.iter().map(|&i| floats[i]));
+                    geom::dash_into(&mid, &lengths, floats[d.offset], out, scratch);
+                    scratch.lengths = lengths;
+                    scratch.tmp_path = mid;
+                }
+            }
+            if out.points.len() > budget {
+                out.verbs.clear();
+                out.points.clear();
+                return false;
+            }
+        }
+    }
+    if !out.points.iter().flatten().all(|v| v.is_finite()) {
+        out.verbs.clear();
+        out.points.clear();
+    }
+    true
+}
+
+#[cfg(test)]
 pub(crate) fn generate(
     def: &PathDef,
     floats: &[f32],
@@ -134,38 +217,19 @@ pub(crate) fn generate(
     worlds: Option<&[Mat2D]>,
     budget: usize,
 ) -> Option<Path> {
-    let p = match &def.source {
-        PathSource::Geometry(geoms) => geometry(geoms, floats, worlds, budget)?,
-        PathSource::Effect { base, trim, dash } => {
-            let mut p = done.get(*base).cloned().unwrap_or_default();
-            if let Some(t) = trim {
-                p = geom::trim(&p, floats[t.start], floats[t.end], floats[t.offset], t.mode);
-            }
-            if let Some(d) = dash {
-                let lengths: Vec<f32> = d.lengths.iter().map(|&i| floats[i]).collect();
-                p = geom::dash(&p, &lengths, floats[d.offset]);
-            }
-            if p.points.len() > budget {
-                return None;
-            }
-            p
-        }
-    };
-    Some(if p.points.iter().flatten().all(|v| v.is_finite()) {
-        p
-    } else {
-        Path::default()
-    })
+    let mut out = Path::default();
+    let mut scratch = geom::PathScratch::default();
+    generate_into(def, floats, done, worlds, budget, &mut out, &mut scratch).then_some(out)
 }
 
-/// Geometry concatenated in order.
-fn geometry(
+/// Geometry concatenated in order into `out`.
+fn geometry_into(
     geoms: &[GeomDef],
     floats: &[f32],
     worlds: Option<&[Mat2D]>,
     budget: usize,
-) -> Option<Path> {
-    let mut out = Path::default();
+    out: &mut Path,
+) -> bool {
     for g in geoms {
         let p = match g {
             &GeomDef::Rect { w, h, r } => {
@@ -249,12 +313,12 @@ fn geometry(
             }
         };
         if out.points.len() + p.points.len() > budget {
-            return None;
+            return false;
         }
         out.verbs.extend(p.verbs);
         out.points.extend(p.points);
     }
-    Some(out)
+    true
 }
 
 #[cfg(test)]
