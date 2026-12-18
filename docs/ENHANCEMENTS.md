@@ -47,13 +47,13 @@ A task moves to `done` **only when all 5 checks pass**:
 
 | Wave | Theme | Enhancements | Tasks | Done | Status |
 |---|---|---:|---:|---:|---|
-| **W1** | AI Agent Core Speed, Accuracy & Non-Destructive Draft UX | `E-01`–`E-06`, `E-11`–`E-14` (10) | `T-01`–`T-06` (6) | 4 / 6 | `doing` |
+| **W1** | AI Agent Core Speed, Accuracy & Non-Destructive Draft UX | `E-01`–`E-06`, `E-11`–`E-14` (10) | `T-01`–`T-06` (6) | 6 / 6 | `done` |
 | **W2** | Agent Gateway Streaming, Compaction & Multi-Provider | `E-07`–`E-10` (4) | `T-07`–`T-10` (4) | 4 / 4 | `done` |
-| **W3** | Editor UX/UI Polish & Direct Canvas Manipulation | `E-15`–`E-19`, `E-35` (6) | `T-11`–`T-16` (6) | 0 / 6 | `todo` |
-| **W4** | Core Runtime Fixes, Perf, Memory & Multi-Effect Stack (v1.6) | `E-20`, `E-26`–`E-30` (6) | `T-17`–`T-22` (6) | 0 / 6 | `todo` |
+| **W3** | Editor UX/UI Polish & Direct Canvas Manipulation | `E-15`–`E-19`, `E-35` (6) | `T-11`–`T-16` (6) | 5 / 6 | `doing` |
+| **W4** | Core Runtime Fixes, Perf, Memory & Multi-Effect Stack (v1.6) | `E-20`, `E-26`–`E-30` (6) | `T-17`–`T-22` (6) | 1 / 6 | `doing` |
 | **W5** | Motion Timeline Pro, Rigging Gizmos, Mesh & SM Extras (v1.7) | `E-23`–`E-25` (3) | `T-23`–`T-26` (4) | 0 / 4 | `todo` |
 | **W6** | Rive-Class Components, ViewModels, Auto Layout & Dev Handoff (v1.8) | `E-21`–`E-22`, `E-31`–`E-34` (6) | `T-27`–`T-32` (6) | 0 / 6 | `todo` |
-| **Total** | **All 6 Waves** | **35 items (`E-01`–`E-35`)** | **32 tasks (`T-01`–`T-32`)** | **8 / 32 (25%)** | `doing` |
+| **Total** | **All 6 Waves** | **35 items (`E-01`–`E-35`)** | **32 tasks (`T-01`–`T-32`)** | **16 / 32 (50%)** | `doing` |
 
 ---
 
@@ -75,21 +75,21 @@ Status legend: `todo` · `doing` · `review` · `fix` · `done` · `blocked`
 | `E-08` | P0 | W2 | `T-08` | Transcript context compaction & provider prompt caching | Growing transcript resends huge `get_document_summary` JSON & old PNGs every turn | Superseded summaries pruned; at most 2 recent render PNGs kept; prompt caching headers/markers enabled | `done` | `be60d83` |
 | `E-09` | P1 | W2 | `T-08` | Adaptive reasoning effort & phase-aware model routing | `Reasoning: High` (32K output cap) wasted on trivial `validate` / `render_frame` calls | Gateway lowers reasoning effort on mechanical/validation turns; keeps high effort on planning & visual critique | `done` | `be60d83` |
 | `E-10` | P1 | W2 | `T-09`, `T-10` | Multi-provider BYOK UI (DeepSeek, OpenAI, Anthropic, Gemini, OpenAI-compat) + token/cost meter | UI locks users to DeepSeek even though OpenAI/Anthropic/Gemini adapters exist in gateway | Provider selector + custom base URL in `AgentSettingsDialog`; per-turn token/elapsed/cost badge in chat | `done` | `7f9b287`, `971fac0` |
-| `E-11` | P0 | W1 | `T-05` | Non-destructive AI Draft playback, scrubbing & interactive Preview | Pressing Play or Preview or switching to Design tab silently cancels the entire draft! | Users play, scrub timeline, test State Machine Preview, and toggle Before/After while draft is open | `todo` | — |
-| `E-12` | P1 | W1 | `T-05` | Decoupled AI Panel layout (side-by-side split or floating dock alongside Design Inspector) | Opening AI Agent hides Design Inspector; switching tabs cancels draft | Toggleable dual-pane or docked AI drawer keeping Design Inspector usable without losing draft | `todo` | — |
-| `E-13` | P1 | W1 | `T-06` | Selection-aware prompt scoping ("Edit selected") & per-turn checkpoint rollback | Hard to steer AI onto 1 button out of 8; no way to revert just turn #3 of a 5-turn chat | Selection context badge in composer + per-turn undo checkpoint restore | `todo` | — |
-| `E-14` | P2 | W1 | `T-06` | Canvas Reference Overlay (pin attached reference image as translucent trace layer) | Hard for designer to visually compare draft alignment against reference image | Viewport overlay toggle (opacity 0–100%, offset/scale, keyboard toggle) rendered strictly as UI chrome | `todo` | — |
+| `E-11` | P0 | W1 | `T-05` | Non-destructive AI Draft playback, scrubbing & interactive Preview | Pressing Play or Preview or switching to Design tab silently cancels the entire draft! | Users play, scrub timeline, test State Machine Preview, and toggle Before/After while draft is open | `done` | `9a682f2` |
+| `E-12` | P1 | W1 | `T-05` | Decoupled AI Panel layout (side-by-side split or floating dock alongside Design Inspector) | Opening AI Agent hides Design Inspector; switching tabs cancels draft | Toggleable dual-pane or docked AI drawer keeping Design Inspector usable without losing draft | `done` | `9a682f2` |
+| `E-13` | P1 | W1 | `T-06` | Selection-aware prompt scoping ("Edit selected") & per-turn checkpoint rollback | Hard to steer AI onto 1 button out of 8; no way to revert just turn #3 of a 5-turn chat | Selection context badge in composer + per-turn undo checkpoint restore | `done` | `3ac4b76` |
+| `E-14` | P2 | W1 | `T-06` | Canvas Reference Overlay (pin attached reference image as translucent trace layer) | Hard for designer to visually compare draft alignment against reference image | Viewport overlay toggle (opacity 0–100%, offset/scale, keyboard toggle) rendered strictly as UI chrome | `done` | `3ac4b76` |
 
 ### Pillar B — Editor UX/UI & Design System (`E-15`–`E-20`, `E-35`)
 
 | ID | Priority | Wave | Task(s) | Enhancement / Optimization | Current Pain Point | Target Acceptance Proof | Status | Commit(s) |
 |---|---|---|---|---|---|---|---|---|
-| `E-15` | P0 | W3 | `T-11` | Layers Panel Pro: node icons, 👁 Hide/Show, 🔒 Lock, search/filter, range-select, full context menu | Flat text tree with no icons/eye/lock/search; right-click only shows "Use as mask" | Core/editor visibility+lock support, SVG icons, search/filter bar, Shift range select, full context menu | `todo` | — |
-| `E-16` | P0 | W3 | `T-12` | Clean SVG Toolbar + Undo/Redo + Zoom % + View Toggles + Dirty indicator & unsaved guard | Emoji icons + verbose labels crowd toolbar; no zoom %, no undo buttons, silent unsaved data loss | Crisp SVG icon toolbar, Undo/Redo, Zoom menu, Rulers/Grid/Bones/Hitbox toggles, `•` dirty guard on Open/unload | `todo` | — |
-| `E-17` | P0 | W3 | `T-13` | Alignment, Distribution, Smart Spacing guides (`Alt` hover) & Snapping bug fixes | No Align/Distribute UI; snapping guides glitch under `Shift` lock and exact-float equality | Align/Distribute bar in `DesignPanel`, `Alt` distance overlay, epsilon snapping + full unit tests | `todo` | — |
-| `E-18` | P1 | W3 | `T-14` | Direct Canvas Manipulation: Gradient handles, Corner Radius handles, Pivot gizmo, Vertex convert, Booleans | Gradients/origins edited numerically only; vertices cannot convert straight↔cubic; no boolean ops | Draggable canvas gradient/pivot/radius handles, vertex mode toggle, Path Boolean ops (Union/Subtract/Intersect/Exclude) | `todo` | — |
-| `E-19` | P1 | W3 | `T-15` | Multi-Artboard authoring + Assets & Design Tokens (Swatches/Variables) Panel | Hardcoded to 1 editable artboard; no reusable color swatches or font/image asset browser | Create/select/edit multiple artboards with presets; Assets tab for Swatches, Fonts, Images | `todo` | — |
-| `E-20` | P1 | W4 | `T-21`, `T-22` | Format `1.6` Multi-Effect Stack (Drop Shadow, Inner Shadow, Layer Blur, Glow, Background Blur) | Single `effectMode` forces 6 stacked fake glow shapes per neon button | Ordered `Effect` stack on nodes across Rust/Web/Flutter/Editor with `minRuntime: 1.6` & image goldens | `todo` | — |
+| `E-15` | P0 | W3 | `T-11` | Layers Panel Pro: node icons, 👁 Hide/Show, 🔒 Lock, search/filter, range-select, full context menu | Flat text tree with no icons/eye/lock/search; right-click only shows "Use as mask" | Core/editor visibility+lock support, SVG icons, search/filter bar, Shift range select, full context menu | `done` | `a1df60d` |
+| `E-16` | P0 | W3 | `T-12` | Clean SVG Toolbar + Undo/Redo + Zoom % + View Toggles + Dirty indicator & unsaved guard | Emoji icons + verbose labels crowd toolbar; no zoom %, no undo buttons, silent unsaved data loss | Crisp SVG icon toolbar, Undo/Redo, Zoom menu, Rulers/Grid/Bones/Hitbox toggles, `•` dirty guard on Open/unload | `done` | `fd6b5e6` |
+| `E-17` | P0 | W3 | `T-13` | Alignment, Distribution, Smart Spacing guides (`Alt` hover) & Snapping bug fixes | No Align/Distribute UI; snapping guides glitch under `Shift` lock and exact-float equality | Align/Distribute bar in `DesignPanel`, `Alt` distance overlay, epsilon snapping + full unit tests | `done` | `3b5c267` |
+| `E-18` | P1 | W3 | `T-14` | Direct Canvas Manipulation: Gradient handles, Corner Radius handles, Pivot gizmo, Vertex convert, Booleans | Gradients/origins edited numerically only; vertices cannot convert straight↔cubic; no boolean ops | Draggable canvas gradient/pivot/radius handles, vertex mode toggle, Path Boolean ops (Union/Subtract/Intersect/Exclude) | `done` | `69621f6` |
+| `E-19` | P1 | W3 | `T-15` | Multi-Artboard authoring + Assets & Design Tokens (Swatches/Variables) Panel | Hardcoded to 1 editable artboard; no reusable color swatches or font/image asset browser | Create/select/edit multiple artboards with presets; Assets tab for Swatches, Fonts, Images | `done` | `e57570d` |
+| `E-20` | P1 | W4 | `T-21`, `T-22` | Format `1.6` Multi-Effect Stack (Drop Shadow, Inner Shadow, Layer Blur, Glow, Background Blur) | Single `effectMode` forces 6 stacked fake glow shapes per neon button | Ordered `Effect` stack on nodes across Rust/Web/Flutter/Editor with `minRuntime: 1.6` & image goldens | `done` | `7f5fe58` |
 | `E-35` | P2 | W3 | `T-16` | Command Palette (`⌘K`) & Keyboard-First Action Registry | Deep features require hunting through menus/panels | Fuzzy `⌘K` palette covering tools, alignment, effects, view toggles, export, and AI quick-actions | `todo` | — |
 
 ### Pillar C — Animation, Timeline, Rigging & State Machine (`E-21`–`E-25`)
@@ -133,23 +133,23 @@ Status legend: `todo` · `doing` · `review` · `fix` · `done` · `blocked`
 | `T-02` | W1 | A (Core) | `E-02` | `T-01` | `vbie-editor-core/src/{structure,tools/edit,tools/schema}.rs`, `agent-gateway/src/{deepseek,gateway,providers}.ts` | `done` | Antigravity | `main` | self-check | `3671046` |
 | `T-03` | W1 | A (Core) | `E-03` | `T-02` | `vbie-editor-core/src/{measure,layout_tools,tools/*}.rs`, `vbie-editor-wasm` | `done` | Antigravity | `main` | self-check | `ca9f290` |
 | `T-04` | W1 | B (Core+GW) | `E-04`, `E-05`, `E-06` | `T-03` | `vbie-editor-core/src/{render,tools/*}.rs`, `agent-gateway/src/{png,providers,motion_presets}.ts` | `done` | Antigravity | `main` | self-check | `e25ddab` |
-| `T-05` | W1 | C (Editor) | `E-11`, `E-12` | — | `editor/src/app/{agent-draft,App,preview}.ts*`, `editor/src/panels/AgentPanel.tsx` | `todo` | — | — | — | — |
-| `T-06` | W1 | C (Editor) | `E-13`, `E-14` | `T-05` | `editor/src/panels/{AgentPanel,AgentChatTurn}.tsx`, `editor/src/viewport/{Viewport,overlay}.ts*`, `editor/src/store/ui.ts` | `todo` | — | — | — | — |
+| `T-05` | W1 | C (Editor) | `E-11`, `E-12` | — | `editor/src/app/{agent-draft,App,preview}.ts*`, `editor/src/panels/AgentPanel.tsx` | `done` | Antigravity | `main` | self-check | `9a682f2` |
+| `T-06` | W1 | C (Editor) | `E-13`, `E-14` | `T-05` | `editor/src/panels/{AgentPanel,AgentChatTurn}.tsx`, `editor/src/viewport/{Viewport,overlay}.ts*`, `editor/src/store/ui.ts` | `done` | Antigravity | `main` | self-check | `3ac4b76` |
 | `T-07` | W2 | A (GW+UI) | `E-07` | `T-05` | `agent-gateway/src/{providers,gateway,stream}.ts`, `editor/src/core/agent-client.ts`, `editor/src/panels/AgentChatTurn.tsx` | `done` | Antigravity | `main` | self-check | `6abd845` |
 | `T-08` | W2 | A (GW) | `E-08`, `E-09`, `E-06` | `T-07`, `T-04` | `agent-gateway/src/{providers,compaction,routing}.ts`, `agent-gateway/eval/*` | `done` | Antigravity | `main` | self-check | `be60d83` |
 | `T-09` | W2 | B (GW) | `E-10` | `T-07` | `agent-gateway/src/{gateway,providers,provider_config}.ts` | `done` | Antigravity | `main` | self-check | `7f9b287` |
 | `T-10` | W2 | B (Editor) | `E-10` | `T-09` | `editor/src/core/agent-settings.ts`, `editor/src/panels/{AgentSettingsDialog,AgentPanel,AgentChatTurn}.tsx` | `done` | Antigravity | `main` | self-check | `971fac0` |
-| `T-11` | W3 | A (Editor) | `E-15` | — | `vbie-editor-core/src/inspect.rs`, `editor/src/panels/{LayersPanel,layers}.ts*`, `editor/src/store/ui.ts` | `todo` | — | — | — | — |
-| `T-12` | W3 | B (Editor) | `E-16` | — | `editor/src/app/{Toolbar,icons,App}.ts*`, `editor/src/io/files.ts` | `todo` | — | — | — | — |
-| `T-13` | W3 | C (Editor) | `E-17` | — | `editor/src/panels/{DesignPanel,AlignBar}.tsx`, `editor/src/tools/snap.ts`, `editor/src/viewport/overlay.ts` | `todo` | — | — | — | — |
-| `T-14` | W3 | D (Core+UI) | `E-18` | `T-13` | `vbie-editor-core/src/{boolean_ops,command}.rs`, `editor/src/tools/{select,vertex,gradient_handles}.ts` | `todo` | — | — | — | — |
-| `T-15` | W3 | A (Core+UI) | `E-19` | `T-11` | `vbie-editor-core/src/{doc,artboard,swatches}.rs`, `editor/src/panels/AssetsPanel.tsx` | `todo` | — | — | — | — |
+| `T-11` | W3 | A (Editor) | `E-15` | — | `vbie-editor-core/src/inspect.rs`, `editor/src/panels/{LayersPanel,layers}.ts*`, `editor/src/store/ui.ts` | `done` | Antigravity | `main` | self-check | `a1df60d` |
+| `T-12` | W3 | B (Editor) | `E-16` | — | `editor/src/app/{Toolbar,icons,App}.ts*`, `editor/src/io/files.ts` | `done` | Antigravity | `main` | self-check | `fd6b5e6` |
+| `T-13` | W3 | C (Editor) | `E-17` | — | `editor/src/panels/{DesignPanel,AlignBar}.tsx`, `editor/src/tools/snap.ts`, `editor/src/viewport/overlay.ts` | `done` | Antigravity | `main` | self-check | `3b5c267` |
+| `T-14` | W3 | D (Core+UI) | `E-18` | `T-13` | `vbie-editor-core/src/{boolean_ops,command}.rs`, `editor/src/tools/{select,vertex,gradient_handles}.ts` | `done` | Antigravity | `main` | self-check | `69621f6` |
+| `T-15` | W3 | A (Core+UI) | `E-19` | `T-11` | `vbie-editor-core/src/{doc,artboard,swatches}.rs`, `editor/src/panels/AssetsPanel.tsx` | `done` | Antigravity | `main` | self-check | `e57570d` |
 | `T-16` | W3 | B (Editor) | `E-35` | `T-12` | `editor/src/app/{CommandPalette,commands,shortcuts}.ts*` | `todo` | — | — | — | — |
 | `T-17` | W4 | A (Core) | `E-26` | — | `vbie-editor-core/src/{editor,preview,doc}.rs`, `vbie-editor-wasm/src/lib.rs` | `todo` | — | — | — | — |
 | `T-18` | W4 | B (Runtime) | `E-27` | — | `vbie-runtime/src/{trim,dash,cubic}.rs`, `runtimes/web/src/{replayer,layer_pool}.ts` | `todo` | — | — | — | — |
 | `T-19` | W4 | C (Runtime) | `E-28` | — | `vbie-runtime/src/state_machine/*`, `vbie-runtime/src/hit.rs`, `fixtures/scenarios/*` | `todo` | — | — | — | — |
 | `T-20` | W4 | D (CI/Sec) | `E-30` | — | `.github/workflows/ci.yml`, `scripts/*`, `core/fuzz/*`, `docs/adr/0002-p0-spike-results.md` | `todo` | — | — | — | — |
-| `T-21` | W4 | A (Format) | `E-20` | `T-17`, `T-18` | `spec/registry.json`, `vbie-draw`, `vbie-runtime/src/emit/*`, `vbie-raster`, `runtimes/{web,flutter}` | `todo` | — | — | — | — |
+| `T-21` | W4 | A (Format) | `E-20` | `T-17`, `T-18` | `spec/registry.json`, `vbie-draw`, `vbie-runtime/src/emit/*`, `vbie-raster`, `runtimes/{web,flutter}` | `done` | Antigravity | `main` | self-check | `7f5fe58` |
 | `T-22` | W4 | A (GPU+UI) | `E-20`, `E-29` | `T-21` | `core/crates/vbie-gpu/*`, `runtimes/web/src/effect_cache.ts`, `editor/src/panels/LayerEffect.tsx` | `todo` | — | — | — | — |
 | `T-23` | W5 | A (Core+UI) | `E-23` | `T-17` | `vbie-editor-core/src/{keyframe_edit,clip,place,transform}.rs`, `editor/src/panels/{Timeline,TimelineRows,timeline-model}.ts*` | `todo` | — | — | — | — |
 | `T-24` | W5 | B (Editor) | `E-23` | `T-23` | `editor/src/panels/{GraphEditor,graph}.ts*`, `editor/src/viewport/{overlay,onion_skin}.ts` | `todo` | — | — | — | — |

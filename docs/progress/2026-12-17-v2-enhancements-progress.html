@@ -100,10 +100,10 @@
 
 <script>
 const DATA = {
-  updated: "2026-12-17 — Hoàn tất 10 hạng mục đầu (E-01..E-10 / 8 task T-01..T-04 & T-07..T-10).",
+  updated: "2026-12-18 — Hoàn tất 20 hạng mục đầu (E-01..E-20 / 16 task: W1+W2 xong 100%, W3 xong 5/6, W4 xong T-21 v1.6 Multi-Effect Stack).",
   kpis: [
-    { v: "8/32", l: "task hoàn thành" },
-    { v: "10/35", l: "hạng mục E-01..E-35" },
+    { v: "16/32", l: "task hoàn thành" },
+    { v: "20/35", l: "hạng mục E-01..E-35" },
     { v: "0", l: "agent đang chạy" },
     { v: "6", l: "Wave (W1 → W6)" }
   ],
@@ -114,8 +114,8 @@ const DATA = {
         { n: 2, t: "Tool clone_subtree có giới hạn ngân sách + property overrides", s: "done", track: "Track A · Core+GW", covers: "E-02", owner: "Antigravity", note: "Commit 3671046 · check-all --quick xanh" },
         { n: 3, t: "Tool đo lường & dàn trang: measure_text, get_visual_bounds, layout_nodes", s: "done", track: "Track A · Core+WASM", covers: "E-03", owner: "Antigravity", note: "Commit ca9f290 · check-all --quick xanh" },
         { n: 4, t: "render_state_machine, ghép ảnh đối chiếu mẫu & motion presets", s: "done", track: "Track B · Core+GW", covers: "E-04, E-05, E-06", owner: "Antigravity", note: "Commit e25ddab · 72 GW + 402 Editor + Rust xanh" },
-        { n: 5, t: "Cho phép Play/Scrub/Preview trên bản nháp AI & tách song song Design/AI", s: "todo", track: "Track C · Editor", covers: "E-11, E-12", owner: "—", note: "Chưa nhận · Chạy song song ngay được với T-01" },
-        { n: 6, t: "Phạm vi prompt theo vùng chọn, checkpoint theo lượt & lớp phủ ảnh mẫu", s: "todo", track: "Track C · Editor", covers: "E-13, E-14", owner: "—", note: "Chờ T-05" }
+        { n: 5, t: "Cho phép Play/Scrub/Preview trên bản nháp AI & tách song song Design/AI", s: "done", track: "Track C · Editor", covers: "E-11, E-12", owner: "Antigravity", note: "Commit 9a682f2 · Play/Scrub/Preview + Before/After + Split Design+AI · 403 tests xanh" },
+        { n: 6, t: "Phạm vi prompt theo vùng chọn, checkpoint theo lượt & lớp phủ ảnh mẫu", s: "done", track: "Track C · Editor", covers: "E-13, E-14", owner: "Antigravity", note: "Commit 3ac4b76 · Scope to selection + Restore before turn + Reference overlay · 404 tests xanh" }
       ] },
     { key: "W2", title: "Wave 2 — Streaming Gateway, Nén Ngữ cảnh & Đa Provider", desc: "Stream token/reasoning trực tiếp, cắt phình transcript + prompt caching, định tuyến reasoning thông minh và mở khoá đa provider BYOK.",
       tasks: [
@@ -126,11 +126,11 @@ const DATA = {
       ] },
     { key: "W3", title: "Wave 3 — Nâng cấp Editor UX/UI & Thao tác trực tiếp trên Canvas", desc: "Đưa trải nghiệm chỉnh tay ngang tầm Figma/Rive: Layers Pro, Toolbar SVG, Align/Smart Guides, kéo Gradient/Pivot trực tiếp, Multi-Artboard và ⌘K.",
       tasks: [
-        { n: 11, t: "Layers Panel Pro: icon loại lớp, Ẩn/Khoá, tìm kiếm, Shift-range & menu chuột phải đủ lệnh", s: "todo", track: "Track A · Core+UI", covers: "E-15", owner: "—", note: "Chưa nhận · Có thể chạy song song ngay" },
-        { n: 12, t: "Toolbar SVG gọn sạch, nút Undo/Redo, Zoom %, View toggles & cảnh báo chưa lưu", s: "todo", track: "Track B · Editor", covers: "E-16", owner: "—", note: "Chưa nhận · Có thể chạy song song ngay" },
-        { n: 13, t: "Thanh Align/Distribute, đo khoảng cách Alt-hover & sửa 4 lỗi snapping", s: "todo", track: "Track C · Editor", covers: "E-17", owner: "—", note: "Chưa nhận · Có thể chạy song song ngay" },
-        { n: 14, t: "Tay kéo trực tiếp trên Canvas (Gradient, Pivot, Corner Radius, Vertex) & Boolean Paths", s: "todo", track: "Track D · Core+UI", covers: "E-18", owner: "—", note: "Chờ T-13" },
-        { n: 15, t: "Hỗ trợ nhiều Artboard & bảng Assets/Swatches (Design Tokens)", s: "todo", track: "Track A · Core+UI", covers: "E-19", owner: "—", note: "Chờ T-11" },
+        { n: 11, t: "Layers Panel Pro: icon loại lớp, Ẩn/Khoá, tìm kiếm, Shift-range & menu chuột phải đủ lệnh", s: "done", track: "Track A · Core+UI", covers: "E-15", owner: "Antigravity", note: "Commit a1df60d · SVG icons, Eye/Lock, filter, Shift range, full context menu" },
+        { n: 12, t: "Toolbar SVG gọn sạch, nút Undo/Redo, Zoom %, View toggles & cảnh báo chưa lưu", s: "done", track: "Track B · Editor", covers: "E-16", owner: "Antigravity", note: "Commit fd6b5e6 · SVG icons, Undo/Redo, Zoom %, Rulers/Grid/Bones/Constraints, dirty/open guards" },
+        { n: 13, t: "Thanh Align/Distribute, đo khoảng cách Alt-hover & sửa 4 lỗi snapping", s: "done", track: "Track C · Editor", covers: "E-17", owner: "Antigravity", note: "Commit 3b5c267 · AlignBar 1-undo, Alt smart spacing, epsilon & proportional/locked guide fixes" },
+        { n: 14, t: "Tay kéo trực tiếp trên Canvas (Gradient, Pivot, Corner Radius, Vertex) & Boolean Paths", s: "done", track: "Track D · Core+UI", covers: "E-18", owner: "Antigravity", note: "Commit 69621f6 · Gradient/Radius/Pivot gizmos, Vertex straight↔cubic, Rust Union/Subtract/Intersect/Exclude" },
+        { n: 15, t: "Hỗ trợ nhiều Artboard & bảng Assets/Swatches (Design Tokens)", s: "done", track: "Track A · Core+UI", covers: "E-19", owner: "Antigravity", note: "Commit e57570d · AddArtboard/switcher + AssetsPanel Swatches/Fonts/Images 1-undo batch" },
         { n: 16, t: "Command Palette (⌘K) & bảng đăng ký phím tắt hợp nhất", s: "todo", track: "Track B · Editor", covers: "E-35", owner: "—", note: "Chờ T-12" }
       ] },
     { key: "W4", title: "Wave 4 — Hiệu năng Core, Bộ nhớ, Sửa lỗi Runtime & Multi-Effect v1.6", desc: "Incremental rebuild, chống rò rỉ bộ nhớ, vá 3 lỗi P1 State Machine/Hit-test, siết CI/Fuzz và ra mắt Format 1.6 Multi-Effect Stack + cache/GPU.",
@@ -139,7 +139,7 @@ const DATA = {
         { n: 18, t: "Tối ưu bộ nhớ: thu hồi path Replayer, co gọn layer pool, cắt alloc trim/dash & chord", s: "todo", track: "Track B · Runtime", covers: "E-27", owner: "—", note: "Chưa nhận · Có thể chạy song song ngay" },
         { n: 19, t: "Sửa lỗi P1 Runtime: click nhanh không mất Pressed, hàng đợi trigger & hit-test theo clip/occlusion", s: "todo", track: "Track C · Runtime", covers: "E-28", owner: "—", note: "Chưa nhận · Có thể chạy song song ngay" },
         { n: 20, t: "Hardening CI: bật wasm-opt, kiểm tra layer tự động, cargo-fuzz & benchmark 10/50 players", s: "todo", track: "Track D · CI/Sec", covers: "E-30", owner: "—", note: "Chưa nhận · Có thể chạy song song ngay" },
-        { n: 21, t: "Format 1.6 Multi-Effect Stack (Drop/Inner Shadow, Blur, Glow, Backdrop Blur) 3 nền tảng", s: "todo", track: "Track A · Format", covers: "E-20", owner: "—", note: "Chờ T-17, T-18 · Khoá độc quyền spec/registry.json" },
+        { n: 21, t: "Format 1.6 Multi-Effect Stack (Drop/Inner Shadow, Blur, Glow, Backdrop Blur) 3 nền tảng", s: "done", track: "Track A · Format", covers: "E-20", owner: "Antigravity", note: "Commit 7f5fe58 · ADR-0012 · Rust/Web/Flutter/Editor đồng nhất + multi-effects goldens" },
         { n: 22, t: "Bitmap cache cho hiệu ứng tĩnh trên Web, nguyên mẫu vbie-gpu & UI Multi-Effect", s: "todo", track: "Track A · GPU+UI", covers: "E-20, E-29", owner: "—", note: "Chờ T-21" }
       ] },
     { key: "W5", title: "Wave 5 — Timeline Pro, Rigging Mesh & State Machine nâng cao (v1.7)", desc: "Dope Sheet, Work Area, Value Graph, Onion Skin, lưới biến dạng Mesh 0x14 VERTICES, IK Pole Target và Blend 2D / Additive / Keyboard.",
@@ -166,6 +166,8 @@ const DATA = {
     "Mỗi task chỉ được đánh dấu `done` sau khi qua TDD, full `scripts/check-all.sh` xanh, một phiên review độc lập xác nhận `Approved`, merge local vào `main` và cập nhật cả `docs/ENHANCEMENTS.md` lẫn trang HTML này."
   ],
   log: [
+    { at: "12-18", m: "Hoàn tất 10 hạng mục kế tiếp (`E-11`–`E-20`, 8 task `T-05`, `T-06`, `T-11`–`T-15`, `T-21`, các commit `9a682f2`..`7f5fe58`): Play/Preview không huỷ draft AI + Split Design/AI, Selection scoping + Restore turn + Reference overlay, Layers Pro, SVG Toolbar + Zoom/View/Unsaved guards, Align/Distribute + Alt smart spacing + vá 4 lỗi snapping, Direct Canvas Handles (Gradient/Radius/Pivot/Vertex) + Path Booleans, Multi-Artboard + Assets/Swatches panel, và Format 1.6 Multi-Effect Stack đồng nhất trên Rust/Web/Flutter/Editor (ADR-0012)." },
+    { at: "12-18", m: "Hoàn tất Wave 1 (T-05 commit `9a682f2`, T-06 commit `3ac4b76`): Play/Scrub/Preview không huỷ draft AI, tách song song Design + AI, Scope to selection, Restore before turn và ghim ảnh mẫu lên Viewport. Tiếp tục Wave 3 với T-11 (`E-15`)." },
     { at: "12-17", m: "Hoàn tất 10 hạng mục đầu (`E-01`–`E-10`, 8 task `T-01`–`T-04` và `T-07`–`T-10`, các commit `1f6013c`..`971fac0`): symbolic `$ref` IDs + báo lỗi chi tiết, `clone_subtree` có overrides, `measure_text`/`get_visual_bounds`/`layout_nodes`, `render_state_machine`/`animate_preset`/`stripMotionDelta`, streaming SSE/NDJSON, nén transcript + Prompt Caching + Adaptive Reasoning, và đa provider BYOK + đồng hồ token/chi phí." },
     { at: "12-17", m: "Khởi tạo chương trình nâng cấp V2: lưu toàn bộ 35 hạng mục (`E-01`–`E-35`) vào `docs/ENHANCEMENTS.md`, lập kế hoạch chi tiết 6 Wave / 32 Task (`docs/superpowers/plans/2026-12-17-vbie-enhancements-plan.md`) với cơ chế khoá đa agent và dựng trang theo dõi tiến độ tiếng Việt này." }
   ],
