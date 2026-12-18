@@ -216,3 +216,99 @@ pub(crate) fn effects(
         .collect();
     Ok(Json::Array(out))
 }
+
+/// Samples a node's artboard-space origin trajectory across `animation_id` plus its x/y keyframes.
+pub(crate) fn motion_path(
+    doc: &EditDocument,
+    preview: &mut crate::preview::Preview,
+    animation_id: u32,
+    node_id: u32,
+    samples: u32,
+) -> Result<Json, EditError> {
+    let anim = crate::keyframe::animation(doc, animation_id)?;
+    let target = existing(doc, node_id)?;
+    if !crate::query::is_node(target) {
+        return Err(EditError::NotTransformable(node_id));
+    }
+    preview.pose(doc, Some(animation_id), 0.0)?;
+    let duration = crate::doc::float_or_default(anim, p::DURATION).max(0.0);
+    let count = samples.clamp(2, 120);
+    let d = doc.document();
+
+    let eval_pos = |prev: &mut crate::preview::Preview, time: f32| -> Option<[f32; 2]> {
+        let pose = prev.pose(doc, Some(animation_id), time).ok()?;
+        let inst = prev.instance(d, pose)?;
+        inst.nodes()
+            .iter()
+            .find(|n| n.id == node_id)
+            .map(|n| [n.world.0[4], n.world.0[5]])
+    };
+
+    let mut sampled = Vec::with_capacity(count as usize);
+    for i in 0..count {
+        let time = if count <= 1 {
+            0.0
+        } else {
+            (f64::from(duration) * f64::from(i) / f64::from(count - 1)) as f32
+        };
+        if let Some([x, y]) = eval_pos(preview, time) {
+            sampled.push(json!({ "time": time, "x": x, "y": y }));
+        }
+    }
+
+    let mut key_entries: Vec<(f32, Option<u32>, Option<u32>)> = Vec::new();
+    for kp_id in doc.children(Some(animation_id)) {
+        let Some(kp) = doc.get(kp_id) else { continue };
+        if kp.type_key != t::KEYED_PROPERTY || kp.reference(p::OBJECT_ID) != Some(node_id) {
+            continue;
+        }
+        let Some(prop_val) = kp.get(p::PROPERTY) else {
+            continue;
+        };
+        let is_x = *prop_val == vbie_format::Value::Uint(p::X.into());
+        let is_y = *prop_val == vbie_format::Value::Uint(p::Y.into());
+        if !is_x && !is_y {
+            continue;
+        }
+        for kf_id in doc.children(Some(kp_id)) {
+            let Some(kf) = doc.get(kf_id).filter(|k| crate::keyframe::is_keyframe(k)) else {
+                continue;
+            };
+            let kt = crate::doc::float_or_default(kf, p::TIME);
+            if let Some(slot) = key_entries
+                .iter_mut()
+                .find(|(t_old, _, _)| (kt - *t_old).abs() <= crate::keyframe::KEY_EPSILON)
+            {
+                if is_x {
+                    slot.1 = Some(kf_id);
+                } else {
+                    slot.2 = Some(kf_id);
+                }
+            } else {
+                key_entries.push((kt, is_x.then_some(kf_id), is_y.then_some(kf_id)));
+            }
+        }
+    }
+    key_entries.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+    let mut keyframes = Vec::with_capacity(key_entries.len());
+    for (kt, key_x, key_y) in key_entries {
+        if let Some([x, y]) = eval_pos(preview, kt) {
+            keyframes.push(json!({
+                "time": kt,
+                "x": x,
+                "y": y,
+                "keyXId": key_x,
+                "keyYId": key_y,
+            }));
+        }
+    }
+
+    Ok(json!({
+        "animationId": animation_id,
+        "nodeId": node_id,
+        "duration": duration,
+        "samples": sampled,
+        "keyframes": keyframes,
+    }))
+}

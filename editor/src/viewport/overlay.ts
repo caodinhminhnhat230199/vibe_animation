@@ -1,4 +1,4 @@
-import type { BoneInfo, ConstraintInfo, Pt2, Rect } from '../core/types';
+import type { BoneInfo, ConstraintInfo, MotionPathInfo, Pt2, Rect } from '../core/types';
 import type { Camera } from '../store/ui';
 import { handlePoints, type Box } from '../tools/handles';
 import type { Guide, SpacingLine } from '../tools/snap';
@@ -308,6 +308,41 @@ export function drawSpacingGuides(ctx: CanvasRenderingContext2D, lines: readonly
     ctx.fillRect(mx - tw / 2, my - 7, tw, 14);
     ctx.fillStyle = '#ffffff';
     ctx.fillText(label, mx, my);
+  }
+  ctx.restore();
+}
+
+/** Draws a node's sampled artboard trajectory and spatial keyframe nodes in screen space. */
+export function drawMotionPath(ctx: CanvasRenderingContext2D, path: MotionPathInfo | null, camera: Camera): void {
+  if (!path || path.samples.length < 2) return;
+  ctx.save();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = ACCENT;
+  ctx.setLineDash([4, 3]);
+  ctx.beginPath();
+  path.samples.forEach((s, i) => {
+    const [sx, sy] = toScreen(camera, [s.x, s.y]);
+    if (i === 0) ctx.moveTo(sx, sy);
+    else ctx.lineTo(sx, sy);
+  });
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(13, 153, 255, 0.55)';
+  for (const s of path.samples) {
+    const [sx, sy] = toScreen(camera, [s.x, s.y]);
+    ctx.beginPath();
+    ctx.arc(sx, sy, 2, 0, 2 * Math.PI);
+    ctx.fill();
+  }
+  for (const k of path.keyframes) {
+    const [kx, ky] = toScreen(camera, [k.x, k.y]);
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = ACCENT;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(kx, ky, 4, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.stroke();
   }
   ctx.restore();
 }

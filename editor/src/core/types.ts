@@ -211,6 +211,15 @@ export interface AssetsInfo { swatches: SwatchAsset[]; fonts: FontAssetInfo[]; i
 export interface PropInfo { value: JsonValue | null; mixed: boolean; animated: boolean }
 export interface Bounds { aabb: Rect; obb: { corners: [Pt2, Pt2, Pt2, Pt2]; width: number; height: number; rotation: number } }
 export interface EditorBlock { version: 1; selection: number[]; view: { x: number; y: number; zoom: number }; locked?: number[] }
+export interface MotionPathSample { time: number; x: number; y: number }
+export interface MotionPathKeyframe { time: number; x: number; y: number; keyXId: number | null; keyYId: number | null }
+export interface MotionPathInfo {
+  animationId: number;
+  nodeId: number;
+  duration: number;
+  samples: MotionPathSample[];
+  keyframes: MotionPathKeyframe[];
+}
 
 /** `EditError::code()` of vbie-editor-core. */
 export type ErrorCode =

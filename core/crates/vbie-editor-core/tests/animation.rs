@@ -365,6 +365,23 @@ fn deleting_a_keyed_node_drops_its_interpolators() {
 }
 
 #[test]
+fn motion_path_samples_trajectory_and_keyframes() {
+    let mut e = open("bounce");
+    let mp = e
+        .query(
+            &parse_query(r#"{"query":"motionPath","animationId":6,"nodeId":2,"samples":5}"#)
+                .unwrap(),
+        )
+        .unwrap();
+    assert_eq!(mp["animationId"], 6);
+    assert_eq!(mp["nodeId"], 2);
+    assert_eq!(mp["samples"].as_array().unwrap().len(), 5);
+    assert!((mp["samples"][0]["y"].as_f64().unwrap() - 40.0).abs() < 1e-3);
+    assert!((mp["samples"][4]["y"].as_f64().unwrap() - 160.0).abs() < 1e-3);
+    assert_eq!(mp["keyframes"].as_array().unwrap().len(), 2);
+}
+
+#[test]
 fn ungrouping_a_keyed_group_drops_its_interpolators() {
     let mut e = open("groups");
     assert_eq!(

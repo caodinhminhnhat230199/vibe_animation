@@ -94,6 +94,15 @@ pub enum Query {
     },
     /// Every Animation with its KeyedProperties and keyframes (P2c Call 6); see `animations.rs`.
     Animations,
+    /// Sampled artboard-space trajectory of `nodeId` across `animationId`.
+    MotionPath {
+        #[serde(rename = "animationId")]
+        animation_id: u32,
+        #[serde(rename = "nodeId")]
+        node_id: u32,
+        #[serde(default = "default_motion_samples")]
+        samples: u32,
+    },
     /// Every StateMachine with its inputs, layers and listeners; see `sm_query.rs`.
     StateMachines,
     /// Every root Event in file order; see `sm_query.rs`.
@@ -194,6 +203,10 @@ impl Query {
 
 pub fn parse_query(json: &str) -> Result<Query, EditError> {
     serde_json::from_str(json).map_err(|e| EditError::BadQuery(e.to_string()))
+}
+
+fn default_motion_samples() -> u32 {
+    32
 }
 
 /// Same cap as the runtime's scene builder: deeper nodes are never drawn.
@@ -339,6 +352,11 @@ pub(crate) fn run(
             val
         }
         Query::CopyKeyframes { ids } => crate::keyframe_edit::copy_keyframes(doc, ids)?,
+        Query::MotionPath {
+            animation_id,
+            node_id,
+            samples,
+        } => crate::inspect::motion_path(doc, preview, *animation_id, *node_id, *samples)?,
     })
 }
 

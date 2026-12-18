@@ -6,8 +6,8 @@ export type Mode = 'design' | 'animate';
 export type BottomTab = 'timeline' | 'stateMachine';
 export type GraphSel = { kind: 'state' | 'transition'; id: number } | null;
 export interface ReferenceOverlay { url: string; name: string; opacity: number; visible: boolean }
-export interface ViewOptions { rulers: boolean; pixelGrid: boolean; showBones: boolean; showConstraints: boolean }
-export const defaultViewOptions: ViewOptions = { rulers: false, pixelGrid: false, showBones: true, showConstraints: true };
+export interface ViewOptions { rulers: boolean; pixelGrid: boolean; showBones: boolean; showConstraints: boolean; onionSkin?: boolean }
+export const defaultViewOptions: ViewOptions = { rulers: false, pixelGrid: false, showBones: true, showConstraints: true, onionSkin: false };
 export interface UiState { tool: ToolName; selection: number[]; camera: Camera; fileName: string; status: string;
   editing: number | null; // the Shape in path edit mode
   toast: string; // '' = none

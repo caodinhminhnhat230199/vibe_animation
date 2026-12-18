@@ -2,7 +2,7 @@ import init, { command_schema, tool_definitions, WasmEditor, type InitInput, typ
 import {
   EditorError, type ErrorCode,
   type AgentNode, type AgentToolDefinition, type AgentToolResult, type AnimationInfo, type ArtboardInfo, type AssetsInfo, type Bounds, type Clip, type Command, type EditorBlock, type EventInfo,
-  type FontInfo, type ImportReport, type KeyframeClip, type LiveInput, type NodeEffectInfo, type PathInfo, type PlayEvent, type PointerKind, type Pose, type PropInfo,
+  type FontInfo, type ImportReport, type KeyframeClip, type LiveInput, type MotionPathInfo, type NodeEffectInfo, type PathInfo, type PlayEvent, type PointerKind, type Pose, type PropInfo,
   type PerfReport, type Pt2, type Rect, type RigInfo, type ShapeInfo, type StateMachineInfo, type TextInfo, type TreeNode, type ValidationReport,
 } from './types';
 
@@ -214,6 +214,9 @@ export class EditorCore {
   artboards(): ArtboardInfo[] { return this.query({ query: 'artboards' }); }
   assets(): AssetsInfo { return this.query({ query: 'assets' }); }
   effects(id: number): NodeEffectInfo[] { return this.query({ query: 'effects', id, ...this.#pose }); }
+  motionPath(animationId: number, nodeId: number, samples = 32): MotionPathInfo {
+    return this.query({ query: 'motionPath', animationId, nodeId, samples });
+  }
   setActiveArtboard(id: number | null): void {
     this.run(() => this.wasm.set_active_artboard(id ?? undefined));
   }
@@ -284,6 +287,13 @@ export class EditorCore {
       : this.run(() => this.wasm.draw(this.#pose?.animation, this.#pose?.time ?? 0));
     const ptr = this.wasm.draw_list_ptr();
     return new Uint8Array(this.memory.buffer, ptr, len); // buffer read after draw: growth detaches the old one
+  }
+
+  /** Draws an explicit pose (used for cached Onion Skinning ghost frames). */
+  drawListAt(pose: Pose | null): Uint8Array {
+    const len = this.run(() => this.wasm.draw(pose?.animation, pose?.time ?? 0));
+    const ptr = this.wasm.draw_list_ptr();
+    return new Uint8Array(this.memory.buffer, ptr, len);
   }
 
   /** The next `drawList` defines every path and image again (for a fresh Replayer). */

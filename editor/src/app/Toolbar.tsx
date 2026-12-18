@@ -77,6 +77,7 @@ function ViewMenu({ ui }: { ui: Store<UiState> }) {
     ['pixelGrid', 'Pixel Grid'],
     ['showBones', 'Show Bones'],
     ['showConstraints', 'Show Constraints'],
+    ['onionSkin', 'Onion Skin'],
   ];
 
   return (
@@ -95,7 +96,7 @@ function ViewMenu({ ui }: { ui: Store<UiState> }) {
         <div role="menu" aria-label="View options" className="tb-popover">
           {items.map(([key, label]) => (
             <label key={key} className="tb-check">
-              <input type="checkbox" checked={opts[key]} onChange={() => toggle(key)} />
+              <input type="checkbox" checked={Boolean(opts[key])} onChange={() => toggle(key)} />
               <span>{label}</span>
             </label>
           ))}

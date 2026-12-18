@@ -176,6 +176,11 @@ button.chevron.closed::before { content: '▸'; }
 .playhead { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--animate); pointer-events: none; }
 .playhead::before { content: ''; position: absolute; top: 0; left: -5px; width: 11px; height: 12px; background: var(--animate); clip-path: polygon(0 0, 100% 0, 100% 60%, 50% 100%, 0 60%); }
 .graph { width: 200px; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; padding: 8px 12px; overflow: auto; border-left: 1px solid var(--border); }
+.graph.expanded { width: 320px; }
+.graph-toolbar { display: flex; gap: 4px; align-items: center; }
+.graph-toolbar button { font-size: 11px; padding: 2px 6px; border: 1px solid var(--border); border-radius: 2px; background: none; color: var(--text-dim); cursor: pointer; }
+.graph-toolbar button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+.graph-global { display: block; border-radius: 2px; }
 .graph .curve { display: block; overflow: visible; } /* y is unbounded: handles may sit outside the square */
 .curve .frame { fill: var(--bg-canvas); stroke: var(--border); }
 .curve .arm { stroke: var(--text-dim); }

@@ -6,14 +6,15 @@ import { pointerKinds } from '../app/preview';
 import { pruneSelection } from '../app/selection';
 import { allowedInPreview, allowedWhileDragging, keepsPlaying, shortcut, type Action } from '../app/shortcuts';
 import type { EditorCore } from '../core/editor-core';
-import type { ArtboardInfo, BoneInfo, ConstraintInfo, PointerKind, Pt2 } from '../core/types';
+import type { ArtboardInfo, BoneInfo, ConstraintInfo, MotionPathInfo, PointerKind, Pt2 } from '../core/types';
 import type { Store } from '../store/store';
 import type { UiState } from '../store/ui';
 import { HandTool } from '../tools/hand';
 import type { PointerIn, Tool } from '../tools/tool';
 import { toArtboard, wheel, zoom100, zoomToRect } from './camera';
 import { watchDpr } from './dpr';
-import { drawBones, drawConstraints, drawPixelGrid, drawRulers } from './overlay';
+import { OnionSkinRenderer } from './onion_skin';
+import { drawBones, drawConstraints, drawMotionPath, drawPixelGrid, drawRulers } from './overlay';
 import { renderFrame } from './render';
 
 /** Decodes at once (ADR-0005); a damaged list draws what decoded before the error. */
@@ -73,6 +74,8 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
     let lastDocRev = -1;
     let hasRig = true;
     let refCache: { url: string; image: HTMLImageElement } | null = null;
+    const onionSkins = new OnionSkinRenderer();
+    let motionPathCache: { key: string; path: MotionPathInfo | null } | null = null;
     let cmds: Command[] = [];
     let artboard: ArtboardInfo | null = null;
     let bones: BoneInfo[] = [];
@@ -144,8 +147,53 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
         refCache = null;
       }
       const viewOpts = uiState.viewOptions;
+      let ghosts = undefined;
+      if (
+        !previewRef.current &&
+        viewOpts?.onionSkin &&
+        uiState.mode === 'animate' &&
+        uiState.animation !== null &&
+        artboard &&
+        typeof core.drawListAt === 'function' &&
+        typeof core.animations === 'function'
+      ) {
+        const anim = core.animations().find((a) => a.id === uiState.animation);
+        if (anim) {
+          ghosts = onionSkins.collectGhosts({
+            docRevision: core.docRevision,
+            animationId: anim.id,
+            time: uiState.time,
+            duration: anim.duration,
+            artboardWidth: artboard.width,
+            artboardHeight: artboard.height,
+            invalidateDraw: () => core.invalidateDraw(),
+            drawListAt: (pose) => core.drawListAt(pose),
+          });
+        }
+      }
+      let activeMotionPath: MotionPathInfo | null = null;
+      if (
+        !previewRef.current &&
+        uiState.mode === 'animate' &&
+        uiState.animation !== null &&
+        uiState.selection.length === 1 &&
+        typeof core.motionPath === 'function'
+      ) {
+        const mpKey = `${core.docRevision}:${uiState.animation}:${uiState.selection[0]}`;
+        if (motionPathCache?.key === mpKey) {
+          activeMotionPath = motionPathCache.path;
+        } else {
+          try {
+            activeMotionPath = core.motionPath(uiState.animation, uiState.selection[0], 32);
+          } catch {
+            activeMotionPath = null;
+          }
+          motionPathCache = { key: mpKey, path: activeMotionPath };
+        }
+      }
       renderFrame(ctx, {
         width: view.w, height: view.h, dpr: view.dpr, camera, artboard, cmds, replayer,
+        onionSkins: ghosts,
         referenceImage,
         overlay: previewRef.current
           ? undefined
@@ -153,6 +201,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
               if (viewOpts?.pixelGrid) drawPixelGrid(c, view.w, view.h, camera);
               if (viewOpts?.showBones !== false) drawBones(c, bones, ui.get().selection, camera);
               if (viewOpts?.showConstraints !== false) drawConstraints(c, constraints, ui.get().selection, camera);
+              if (activeMotionPath) drawMotionPath(c, activeMotionPath, camera);
               if (!draftLocked?.()) toolRef.current?.overlay?.(c, camera);
               if (viewOpts?.rulers) drawRulers(c, view.w, view.h, camera);
             },
@@ -399,6 +448,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
       if (generation !== core.generation) {
         generation = core.generation;
         replayer.clear();
+        onionSkins.clear();
         core.invalidateDraw();
         fitPending = true;
       }
@@ -416,6 +466,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
       refreshRef.current = () => {};
       cancelActiveRef.current = () => {};
       replayer.clear();
+      onionSkins.clear();
     };
   }, [core, ui, draftLocked]);
 
