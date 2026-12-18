@@ -772,8 +772,8 @@ mod tests {
             (&["enums", "0", "values", "1"], "enum LoopMode value loop"),
         ] {
             for (bad, msg) in [
-                ("1.6", "must be between 1.0 and the format version 1.5"),
-                ("0.9", "must be between 1.0 and the format version 1.5"),
+                ("1.7", "must be between 1.0 and the format version 1.6"),
+                ("0.9", "must be between 1.0 and the format version 1.6"),
                 ("1", "must be \"major.minor\""),
                 ("1.+0", "must be \"major.minor\""),
             ] {
