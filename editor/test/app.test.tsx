@@ -48,6 +48,43 @@ describe.skipIf(!built && !process.env.CI)('App', () => {
     expect(second).not.toBe(first);
     expect(core.copy([2]).source).toBe(second);
   });
+
+  it('dirty_indicator_guards_open_and_blocks_reentrant_open_clicks', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
+    core = await EditorCore.create(readFileSync(wasmUrl));
+    const ui = createStore(initialUi);
+    render(<App core={core} ui={ui} />);
+
+    // Mutate doc -> dirty indicator appears.
+    act(() => {
+      const board = core!.artboard()!;
+      core!.apply([{ op: 'addShape', parentId: board.id, kind: 'rect', rect: [10, 10, 50, 50] }]);
+    });
+    expect(screen.getByText('Untitled •')).toBeTruthy();
+
+    // User cancels confirm -> open is aborted without opening file.
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true);
+    const openSpy = vi.spyOn(core, 'open');
+    fireEvent.click(screen.getByText('Open'));
+    expect(confirmSpy).toHaveBeenCalledOnce();
+    expect(openSpy).not.toHaveBeenCalled();
+
+    // Re-entrancy: two rapid Open clicks while picker is pending only invoke openFile once.
+    let resolvePicker!: (v: unknown) => void;
+    let pickerCalls = 0;
+    picked.next = () => {
+      pickerCalls += 1;
+      return new Promise((r) => { resolvePicker = r; });
+    };
+    fireEvent.click(screen.getByText('Open'));
+    fireEvent.click(screen.getByText('Open'));
+    expect(pickerCalls).toBe(1);
+    resolvePicker({ name: 'bounce.vbie.json', bytes: bounce, handle: undefined });
+    await waitFor(() => expect(openSpy).toHaveBeenCalledOnce());
+    expect(screen.getByText('bounce')).toBeTruthy();
+    picked.next = null;
+  });
 });
 
 /** A clipboard event with a working `clipboardData` (jsdom has no ClipboardEvent data). */

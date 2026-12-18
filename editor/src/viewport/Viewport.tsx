@@ -13,7 +13,7 @@ import { HandTool } from '../tools/hand';
 import type { PointerIn, Tool } from '../tools/tool';
 import { toArtboard, wheel, zoom100, zoomToRect } from './camera';
 import { watchDpr } from './dpr';
-import { drawBones, drawConstraints } from './overlay';
+import { drawBones, drawConstraints, drawPixelGrid, drawRulers } from './overlay';
 import { renderFrame } from './render';
 
 /** Decodes at once (ADR-0005); a damaged list draws what decoded before the error. */
@@ -143,15 +143,18 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
       } else if (!overlayRef) {
         refCache = null;
       }
+      const viewOpts = uiState.viewOptions;
       renderFrame(ctx, {
         width: view.w, height: view.h, dpr: view.dpr, camera, artboard, cmds, replayer,
         referenceImage,
         overlay: previewRef.current
           ? undefined
           : (c) => {
-              drawBones(c, bones, ui.get().selection, camera);
-              drawConstraints(c, constraints, ui.get().selection, camera);
+              if (viewOpts?.pixelGrid) drawPixelGrid(c, view.w, view.h, camera);
+              if (viewOpts?.showBones !== false) drawBones(c, bones, ui.get().selection, camera);
+              if (viewOpts?.showConstraints !== false) drawConstraints(c, constraints, ui.get().selection, camera);
               if (!draftLocked?.()) toolRef.current?.overlay?.(c, camera);
+              if (viewOpts?.rulers) drawRulers(c, view.w, view.h, camera);
             },
       });
     };
@@ -379,7 +382,12 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
     const unsubUi = ui.subscribe(() => {
       const s = ui.get();
       if (s.camera !== prev.camera) fitPending = false;
-      if (s.camera !== prev.camera || s.selection !== prev.selection) requestRender();
+      if (
+        s.camera !== prev.camera ||
+        s.selection !== prev.selection ||
+        s.viewOptions !== prev.viewOptions ||
+        s.referenceOverlay !== prev.referenceOverlay
+      ) requestRender();
       if (s.tool !== prev.tool) {
         setCursor();
         requestRender(); // the new tool's overlay

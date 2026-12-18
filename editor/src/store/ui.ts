@@ -6,6 +6,8 @@ export type Mode = 'design' | 'animate';
 export type BottomTab = 'timeline' | 'stateMachine';
 export type GraphSel = { kind: 'state' | 'transition'; id: number } | null;
 export interface ReferenceOverlay { url: string; name: string; opacity: number; visible: boolean }
+export interface ViewOptions { rulers: boolean; pixelGrid: boolean; showBones: boolean; showConstraints: boolean }
+export const defaultViewOptions: ViewOptions = { rulers: false, pixelGrid: false, showBones: true, showConstraints: true };
 export interface UiState { tool: ToolName; selection: number[]; camera: Camera; fileName: string; status: string;
   editing: number | null; // the Shape in path edit mode
   toast: string; // '' = none
@@ -21,6 +23,7 @@ export interface UiState { tool: ToolName; selection: number[]; camera: Camera; 
   preview: boolean;
   log: PlayEvent[];
   locked?: number[];
+  viewOptions?: ViewOptions;
   referenceOverlay?: ReferenceOverlay | null;
 }
 
@@ -28,5 +31,5 @@ export const initialUi: UiState = {
   tool: 'select', selection: [], camera: { x: 0, y: 0, zoom: 1 }, fileName: 'Untitled', status: '', editing: null, toast: '',
   mode: 'design', animation: null, time: 0, playing: false, keys: [],
   tab: 'timeline', machine: null, layer: null, graphSel: null,
-  preview: false, log: [], locked: [], referenceOverlay: null,
+  preview: false, log: [], locked: [], viewOptions: defaultViewOptions, referenceOverlay: null,
 };

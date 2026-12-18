@@ -110,6 +110,18 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   const subscribe = useMemo(() => (l: () => void) => core.subscribe(l), [core]);
   const revision = useSyncExternalStore(subscribe, () => core.revision);
   const docRevision = useSyncExternalStore(subscribe, () => core.docRevision);
+  const [savedDocRevision, setSavedDocRevision] = useState(() => core.docRevision);
+  const dirty = docRevision !== savedDocRevision;
+  const openingRef = useRef(false);
+  useEffect(() => {
+    if (!dirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [dirty]);
   // Document structure queries only re-run on actual document edits (not 60fps pose ticks).
   const tree = useMemo(() => core.tree(), [core, docRevision]);
   const anims = useMemo(() => core.animations(), [core, docRevision]);
@@ -217,27 +229,43 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
     });
     return {
       open: guard(async () => {
-        const f = await openFile();
-        if (!f) return;
-        cancelDraft(); // another draft may have started while the picker was open
-        try {
-          core.open(f.bytes);
-        } catch (e) {
-          if (e instanceof EditorError) return ui.set({ status: e.message }); // the document is untouched
-          throw e;
+        if (openingRef.current) return;
+        if (core.docRevision !== savedDocRevision && typeof window.confirm === 'function') {
+          let confirmed: boolean | undefined = true;
+          try {
+            confirmed = window.confirm('You have unsaved changes. Discard them and open another file?');
+          } catch {
+            confirmed = true;
+          }
+          if (confirmed === false) return;
         }
-        core.setClipSource(crypto.randomUUID());
-        handle.current = f.name.endsWith('.vbie.json') ? f.handle : undefined; // ⌘S never writes JSON into a .vbie
-        // Without a restored view the viewport zooms to fit (new core generation). The camera must be set
-        // synchronously right after core.open: setting it is what cancels the viewport's pending fit.
-        const view = restoreView(core.editorBlock(), selectable(core));
-        // Ids restart per document: an old key or animation id may name something else now.
-        ui.set({
-          fileName: f.name, status: '', selection: view?.selection ?? [], locked: view?.locked ?? [], editing: null, keys: [], animation: null,
-          machine: null, layer: null, graphSel: null, ...(view && { camera: view.camera }),
-        });
-        pruneAnimation(ui, core.animations()); // the first animation, or Design mode
-        pruneMachine(ui, core.stateMachines());
+        openingRef.current = true;
+        try {
+          const f = await openFile();
+          if (!f) return;
+          cancelDraft(); // another draft may have started while the picker was open
+          try {
+            core.open(f.bytes);
+          } catch (e) {
+            if (e instanceof EditorError) return ui.set({ status: e.message }); // the document is untouched
+            throw e;
+          }
+          setSavedDocRevision(core.docRevision);
+          core.setClipSource(crypto.randomUUID());
+          handle.current = f.name.endsWith('.vbie.json') ? f.handle : undefined; // ⌘S never writes JSON into a .vbie
+          // Without a restored view the viewport zooms to fit (new core generation). The camera must be set
+          // synchronously right after core.open: setting it is what cancels the viewport's pending fit.
+          const view = restoreView(core.editorBlock(), selectable(core));
+          // Ids restart per document: an old key or animation id may name something else now.
+          ui.set({
+            fileName: f.name, status: '', selection: view?.selection ?? [], locked: view?.locked ?? [], editing: null, keys: [], animation: null,
+            machine: null, layer: null, graphSel: null, ...(view && { camera: view.camera }),
+          });
+          pruneAnimation(ui, core.animations()); // the first animation, or Design mode
+          pruneMachine(ui, core.stateMachines());
+        } finally {
+          openingRef.current = false;
+        }
       }),
       save: guard(async () => {
         pruneSelection(ui, core);
@@ -253,6 +281,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         const h = await saveFile(json, name, handle.current, undefined, SOURCE_TYPES);
         handle.current = h?.name.endsWith('.vbie.json') ? h : undefined; // as on open: ⌘S only rewrites a source file
         const saved = h?.name ?? name;
+        setSavedDocRevision(core.docRevision);
         ui.set({ fileName: saved, status: `Saved ${saved}` });
       }),
       importSvg: guard(async () => {
@@ -287,7 +316,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         ui.set({ status: `Exported ${h?.name ?? name}` });
       }),
     };
-  }, [core, ui, edit, importText, toast, cancelDraft]);
+  }, [core, ui, edit, importText, toast, cancelDraft, savedDocRevision]);
   const actions = useMemo<Actions>(() => {
     // An open LiveEdit (a key drag, a field scrub) is committed first: undo inside its transaction would fail.
     const history = (step: () => boolean) => () => {
@@ -518,7 +547,26 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
       className={showBottom ? 'app animate' : 'app'}
       style={inspectorTab === 1 ? ({ '--inspector-w': `${agentWidth}px` } as CSSProperties) : undefined}
     >
-      <Toolbar ui={ui} files={files} onMode={onMode} hasMachines={machines.length > 0} onPreview={onPreview} onOpenSettings={() => setSettingsOpen(true)} />
+      <Toolbar
+        ui={ui}
+        files={files}
+        onMode={onMode}
+        hasMachines={machines.length > 0}
+        onPreview={onPreview}
+        onOpenSettings={() => setSettingsOpen(true)}
+        canUndo={core.canUndo}
+        canRedo={core.canRedo}
+        onUndo={actions.undo}
+        onRedo={actions.redo}
+        dirty={dirty}
+        onZoomPreset={(preset) => {
+          if (preset === 'fit') {
+            window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', code: 'Digit1', shiftKey: true, bubbles: true }));
+          } else {
+            ui.set((s) => ({ camera: { ...s.camera, zoom: preset } }));
+          }
+        }}
+      />
       <div className="layers" inert={preview || agent.active || undefined}>
         <LayersPanel
           key={core.generation} // a new document starts fully expanded

@@ -200,3 +200,74 @@ export function drawConstraints(
   }
   ctx.restore();
 }
+
+const RULER_SIZE = 18;
+
+/** Top & left artboard rulers in screen space. */
+export function drawRulers(ctx: CanvasRenderingContext2D, width: number, height: number, camera: Camera): void {
+  if (width <= RULER_SIZE || height <= RULER_SIZE) return;
+  const rawStep = 50 / Math.max(camera.zoom, 1e-3);
+  const mag = 10 ** Math.floor(Math.log10(Math.max(1, rawStep)));
+  const step = rawStep / mag <= 1 ? mag : rawStep / mag <= 2 ? 2 * mag : rawStep / mag <= 5 ? 5 * mag : 10 * mag;
+
+  ctx.save();
+  ctx.fillStyle = '#252525';
+  ctx.fillRect(0, 0, width, RULER_SIZE);
+  ctx.fillRect(0, 0, RULER_SIZE, height);
+  ctx.strokeStyle = '#444444';
+  ctx.fillStyle = '#999999';
+  ctx.font = '9px Inter, system-ui, sans-serif';
+  ctx.lineWidth = 1;
+
+  const startX = Math.floor((-camera.x / camera.zoom) / step) * step;
+  const endX = (width - camera.x) / camera.zoom;
+  ctx.beginPath();
+  for (let x = startX; x <= endX; x += step) {
+    const sx = Math.round(camera.x + x * camera.zoom) + 0.5;
+    if (sx < RULER_SIZE) continue;
+    ctx.moveTo(sx, RULER_SIZE - 6);
+    ctx.lineTo(sx, RULER_SIZE);
+    ctx.fillText(String(Math.round(x)), sx + 2, 10);
+  }
+  const startY = Math.floor((-camera.y / camera.zoom) / step) * step;
+  const endY = (height - camera.y) / camera.zoom;
+  for (let y = startY; y <= endY; y += step) {
+    const sy = Math.round(camera.y + y * camera.zoom) + 0.5;
+    if (sy < RULER_SIZE) continue;
+    ctx.moveTo(RULER_SIZE - 6, sy);
+    ctx.lineTo(RULER_SIZE, sy);
+    ctx.fillText(String(Math.round(y)), 2, sy - 2);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** 1 px artboard grid overlay shown when Pixel Grid is enabled at high zoom (>= 400%). */
+export function drawPixelGrid(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  camera: Camera,
+): void {
+  if (camera.zoom < 4) return;
+  ctx.save();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(128, 128, 128, 0.2)';
+  ctx.beginPath();
+  const x0 = Math.floor(-camera.x / camera.zoom);
+  const x1 = Math.ceil((width - camera.x) / camera.zoom);
+  for (let x = x0; x <= x1; x++) {
+    const sx = Math.round(camera.x + x * camera.zoom) + 0.5;
+    ctx.moveTo(sx, 0);
+    ctx.lineTo(sx, height);
+  }
+  const y0 = Math.floor(-camera.y / camera.zoom);
+  const y1 = Math.ceil((height - camera.y) / camera.zoom);
+  for (let y = y0; y <= y1; y++) {
+    const sy = Math.round(camera.y + y * camera.zoom) + 0.5;
+    ctx.moveTo(0, sy);
+    ctx.lineTo(width, sy);
+  }
+  ctx.stroke();
+  ctx.restore();
+}

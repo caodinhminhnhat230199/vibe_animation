@@ -77,4 +77,55 @@ describe('Toolbar', () => {
     act(() => ui.set({ preview: true }));
     expect(btn.getAttribute('aria-pressed')).toBe('true');
   });
+
+  it('undo_redo_zoom_menu_view_toggles_and_dirty_indicator', () => {
+    const ui = createStore(initialUi);
+    const onUndo = vi.fn();
+    const onRedo = vi.fn();
+    const onZoomPreset = vi.fn();
+    const view = render(
+      <Toolbar
+        ui={ui}
+        files={files}
+        onMode={() => {}}
+        canUndo={false}
+        canRedo
+        onUndo={onUndo}
+        onRedo={onRedo}
+        onZoomPreset={onZoomPreset}
+        dirty
+      />,
+    );
+    expect((screen.getByRole('button', { name: 'Undo' }) as HTMLButtonElement).disabled).toBe(true);
+    const redo = screen.getByRole('button', { name: 'Redo' }) as HTMLButtonElement;
+    expect(redo.disabled).toBe(false);
+    fireEvent.click(redo);
+    expect(onRedo).toHaveBeenCalledOnce();
+
+    // Dirty dot appears next to file name.
+    expect(screen.getByText('Untitled •')).toBeTruthy();
+
+    // Zoom preset dropdown dispatches exact scale and fit.
+    const zoom = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Zoom level' });
+    expect(zoom.selectedOptions[0].text).toBe('100%');
+    fireEvent.change(zoom, { target: { value: '2' } });
+    expect(onZoomPreset).toHaveBeenCalledWith(2);
+    fireEvent.change(zoom, { target: { value: 'fit' } });
+    expect(onZoomPreset).toHaveBeenCalledWith('fit');
+
+    // View options popover toggles Show Bones and Rulers.
+    fireEvent.click(screen.getByRole('button', { name: 'View options' }));
+    const bones = screen.getByRole<HTMLInputElement>('checkbox', { name: 'Show Bones' });
+    const rulers = screen.getByRole<HTMLInputElement>('checkbox', { name: 'Rulers' });
+    expect(bones.checked).toBe(true);
+    expect(rulers.checked).toBe(false);
+    fireEvent.click(bones);
+    fireEvent.click(rulers);
+    expect(ui.get().viewOptions?.showBones).toBe(false);
+    expect(ui.get().viewOptions?.rulers).toBe(true);
+
+    // Rerender clean clears dirty dot.
+    view.rerender(<Toolbar ui={ui} files={files} onMode={() => {}} dirty={false} />);
+    expect(screen.getByText('Untitled')).toBeTruthy();
+  });
 });

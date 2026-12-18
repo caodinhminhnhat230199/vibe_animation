@@ -14,12 +14,19 @@ body { background: var(--bg-panel); color: var(--text); font: var(--font); }
 .app { display: grid; height: 100%; grid-template: 40px 1fr / 240px 1fr var(--inspector-w, 240px); grid-template-areas: 'toolbar toolbar toolbar' 'layers canvas design'; }
 .app.animate { grid-template: 40px 1fr 264px / 240px 1fr var(--inspector-w, 240px); grid-template-areas: 'toolbar toolbar toolbar' 'layers canvas design' 'timeline timeline timeline'; }
 .toolbar { grid-area: toolbar; display: flex; align-items: center; gap: 4px; padding: 0 8px; border-bottom: 1px solid var(--border); }
-.toolbar button { background: none; border: 0; border-radius: 4px; color: var(--text); font: inherit; padding: 6px 8px; cursor: pointer; }
-.toolbar button:hover { background: var(--bg-hover); }
+.toolbar button { background: none; border: 0; border-radius: 4px; color: var(--text); font: inherit; padding: 5px 7px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+.toolbar button.tb-icon { width: 28px; height: 28px; padding: 0; }
+.toolbar button:hover:not(:disabled) { background: var(--bg-hover); }
 .toolbar button[aria-pressed='true'] { background: var(--accent); }
-.toolbar select { background: var(--bg-panel); border: 0; border-radius: 4px; color: var(--text); font: inherit; padding: 6px 4px; cursor: pointer; }
+.toolbar select { background: var(--bg-panel); border: 0; border-radius: 4px; color: var(--text); font: inherit; padding: 5px 4px; cursor: pointer; }
 .toolbar select:hover { background: var(--bg-hover); }
 .toolbar select.active { background: var(--accent); }
+.toolbar .tb-sep { display: inline-flex; align-items: center; gap: 2px; margin-left: 4px; padding-left: 6px; border-left: 1px solid var(--border); }
+.toolbar .tb-zoom { width: 64px; text-align: center; }
+.tb-popover-wrap { position: relative; display: inline-flex; }
+.tb-popover { position: absolute; right: 0; top: calc(100% + 4px); z-index: 25; min-width: 150px; padding: 6px 8px; display: flex; flex-direction: column; gap: 6px; background: var(--bg-panel); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4); }
+.tb-check { display: flex; align-items: center; gap: 6px; color: var(--text); cursor: pointer; user-select: none; }
+.tb-check input { margin: 0; }
 .toolbar .mode { display: flex; gap: 2px; margin-left: 8px; padding-left: 8px; border-left: 1px solid var(--border); }
 .toolbar-group { display: contents; }
 .toolbar button:disabled { opacity: 0.4; cursor: default; }
