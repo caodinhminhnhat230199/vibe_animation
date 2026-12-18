@@ -68,17 +68,27 @@ export type Command =
   | { op: 'place'; ids: number[]; parentId: number; index?: number }
   | { op: 'group'; ids: number[] }
   | { op: 'ungroup'; ids: number[] }
-  | { op: 'duplicate'; ids: number[] }
+  | { op: 'duplicate'; ids: number[]; preserveKeyframes?: boolean }
   | { op: 'booleanOp'; ids: number[]; kind: BooleanKind }
   | { op: 'addArtboard'; name?: string; width: number; height: number }
   /** `source`: the clip's; outside references bind only when it is the core's clip source. */
-  | { op: 'paste'; parentId: number; objects: NewObject[]; index?: number; source?: string }
+  | {
+      op: 'paste';
+      parentId: number;
+      objects: NewObject[];
+      index?: number;
+      source?: string;
+      preserveKeyframes?: boolean;
+      keyframes?: CopiedTrack[];
+    }
   | { op: 'setSize'; ids: number[]; width?: number; height?: number }
   | { op: 'addAnimation'; name?: string; duration: number; loop?: LoopMode; speed?: number }
   | { op: 'deleteAnimation'; id: number }
   | { op: 'setKeyframe'; animationId: number; id: number; key: string | number; time: number; value: number | string }
   | { op: 'deleteKeyframe'; ids: number[] }
   | { op: 'moveKeyframe'; ids: number[]; delta: number }
+  | { op: 'scaleKeyframes'; ids: number[]; anchor: number; factor: number }
+  | { op: 'pasteKeyframes'; animationId: number; time: number; keyframes: CopiedKeyframe[] }
   | { op: 'setInterpolation'; ids: number[]; interpolation: Interpolation }
   | { op: 'addStateMachine'; name?: string }
   | { op: 'addLayer'; stateMachineId: number; name?: string }
@@ -106,7 +116,22 @@ export interface KeyedInfo { id: number; objectId: number; nodeId: number | null
 export interface AnimationInfo { id: number; name: string; duration: number; loop: LoopMode; speed: number; properties: KeyedInfo[]; events: EventKeyInfo[] }
 /** An Animation object id and a time in seconds; null pose = base values. */
 export interface Pose { animation: number; time: number }
-export interface Clip { vbie: 'nodes'; version: 1; source: string; objects: NewObject[] }
+export interface CopiedKeyframe {
+  targetId: number;
+  key: string;
+  offset: number;
+  value: JsonValue;
+  interpolation?: Interpolation;
+}
+export interface CopiedTrack {
+  animationId: number;
+  animationName: string;
+  objectId: number;
+  key: string;
+  keyframes: CopiedKeyframe[];
+}
+export interface KeyframeClip { vbie: 'keyframes'; version: 1; keyframes: CopiedKeyframe[] }
+export interface Clip { vbie: 'nodes'; version: 1; source: string; objects: NewObject[]; keyframes?: CopiedTrack[] }
 export interface StopInfo { id: number; position: number; color: string }
 export type PaintInfo =
   | { id: number; type: 'SolidColor'; color: string }

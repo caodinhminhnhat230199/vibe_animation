@@ -215,3 +215,125 @@ fn empty_ids_make_no_undo_step() {
         assert_eq!(e.revision(), 0);
     }
 }
+
+#[test]
+fn scale_copy_and_paste_keyframes_preserve_offsets_and_interpolations() {
+    let mut e = open("bounce");
+    ok(
+        &mut e,
+        json!({"op": "scaleKeyframes", "ids": [9, 10], "anchor": 0.0, "factor": 0.5}),
+    );
+    assert_eq!(
+        frames(&keyed(&animations(&mut e), 6, 2, "y")),
+        [(9, 0.0), (10, 0.5)]
+    );
+
+    let negative = err(
+        &mut e,
+        json!({"op": "scaleKeyframes", "ids": [9], "anchor": 0.0, "factor": -1.0}),
+    );
+    assert_eq!(negative.code(), "badCommand");
+
+    let cubic = json!({"type": "cubic", "x1": 0.25, "y1": 0.1, "x2": 0.25, "y2": 1.0});
+    ok(
+        &mut e,
+        json!({"op": "setInterpolation", "ids": [9], "interpolation": cubic}),
+    );
+
+    let clip = e
+        .query(
+            &parse_query(&json!({"query": "copyKeyframes", "ids": [9, 10]}).to_string()).unwrap(),
+        )
+        .unwrap();
+    assert_eq!(clip["vbie"], "keyframes");
+    let pasted = ok(
+        &mut e,
+        json!({"op": "pasteKeyframes", "animationId": 6, "time": 0.4, "keyframes": clip["keyframes"]}),
+    );
+    assert_eq!(pasted.len(), 2);
+    let y = keyed(&animations(&mut e), 6, 2, "y");
+    let times: Vec<f64> = y["keyframes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|k| k["time"].as_f64().unwrap())
+        .collect();
+    assert!((times[0] - 0.0).abs() < 1e-4);
+    assert!((times[1] - 0.4).abs() < 1e-4);
+    assert!((times[2] - 0.5).abs() < 1e-4);
+    assert!((times[3] - 0.9).abs() < 1e-4);
+    assert_same(&y["keyframes"][1]["interpolation"], &cubic);
+}
+
+#[test]
+fn duplicate_and_place_preserve_and_compensate_keyframes() {
+    let ask = |e: &mut Editor, v: Value| e.query(&parse_query(&v.to_string()).unwrap()).unwrap();
+    let mut e = open("bounce");
+    // Duplicate node 2 keeping keyframes on the duplicated copy.
+    let dup_ids = ok(
+        &mut e,
+        json!({"op": "duplicate", "ids": [2], "preserveKeyframes": true}),
+    );
+    let dup = dup_ids[0];
+    let anims = animations(&mut e);
+    assert!(!keyed(&anims, 6, dup, "y").is_null());
+
+    // Place node 2 into a shifted Group while compensating keyframes at t=0 and t=1.
+    let grp = ok(
+        &mut e,
+        json!({"op": "create", "object": {"type": "Group", "parentId": 1, "props": {"x": 50.0, "y": 25.0}}}),
+    )[0];
+    let before_t0 = ask(
+        &mut e,
+        json!({"query": "bounds", "ids": [2], "animation": 6, "time": 0.0}),
+    );
+    let before_t1 = ask(
+        &mut e,
+        json!({"query": "bounds", "ids": [2], "animation": 6, "time": 1.0}),
+    );
+
+    ok(&mut e, json!({"op": "place", "ids": [2], "parentId": grp}));
+    let after_t0 = ask(
+        &mut e,
+        json!({"query": "bounds", "ids": [2], "animation": 6, "time": 0.0}),
+    );
+    let after_t1 = ask(
+        &mut e,
+        json!({"query": "bounds", "ids": [2], "animation": 6, "time": 1.0}),
+    );
+    assert_same(&after_t0["aabb"], &before_t0["aabb"]);
+    assert_same(&after_t1["aabb"], &before_t1["aabb"]);
+}
+
+#[test]
+fn paste_into_animated_parent_in_keyed_lands_at_posed_artboard_position() {
+    let ask = |e: &mut Editor, v: Value| e.query(&parse_query(&v.to_string()).unwrap()).unwrap();
+    let mut e = Editor::new();
+    let grp = ok(
+        &mut e,
+        json!({"op": "create", "object": {"type": "Group", "parentId": 1, "props": {"x": 0.0, "y": 0.0}}}),
+    )[0];
+    let anim = ok(&mut e, json!({"op": "addAnimation", "duration": 1.0}))[0];
+    ok(
+        &mut e,
+        json!({"op": "setKeyframe", "animationId": anim, "id": grp, "key": "x", "time": 0.5, "value": 100.0}),
+    );
+    let shape = ok(
+        &mut e,
+        json!({"op": "addShape", "parentId": 1, "kind": "rect", "rect": [140, 40, 20, 20]}),
+    )[0];
+    let orig_bounds = ask(&mut e, json!({"query": "bounds", "ids": [shape]}));
+    let clip = ask(&mut e, json!({"query": "copy", "ids": [shape]}));
+
+    let pasted = ok(
+        &mut e,
+        json!({"op": "keyed", "animationId": anim, "time": 0.5, "commands": [
+            {"op": "paste", "parentId": grp, "objects": clip["objects"]}
+        ]}),
+    )[0];
+    let posed_bounds = ask(
+        &mut e,
+        json!({"query": "bounds", "ids": [pasted], "animation": anim, "time": 0.5}),
+    );
+    assert_same(&posed_bounds["aabb"], &orig_bounds["aabb"]);
+}

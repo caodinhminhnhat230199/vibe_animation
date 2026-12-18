@@ -2,27 +2,140 @@
 //! `{"vbie":"nodes","version":1,"objects":[NewObject…]}`, one tree per normalized root, each
 //! object keyed by its original id, without `parentId`, keyframes or animations.
 
-use crate::command::{Command, Key, NewObject};
+use crate::command::{Command, CopiedKeyframe, CopiedTrack, Key, NewObject};
 use crate::compound::Expansion;
 use crate::doc::float_or_default;
-use crate::query::MAX_DEPTH;
+use crate::keyframe::{interpolation_of, is_keyframe};
+use crate::query::{MAX_DEPTH, value_json};
 use crate::resolve::existing;
-use crate::transform::{IDENTITY, changes, roots, world};
+use crate::transform::{IDENTITY, changes, inverse, mul, roots, world};
 use crate::{EditDocument, EditError};
 use serde_json::{Map, Value as Json, json};
 use std::collections::{HashMap, HashSet};
-use vbie_format::{Object, value_to_json};
+use vbie_format::{Object, Property, Value, value_to_json};
 use vbie_runtime::NodeView;
-use vbie_schema::{Kind, prop_by_name, prop_def, props, type_def};
+use vbie_schema::{Kind, prop_by_name, prop_def, props, type_def, types};
 
-/// One tree per root of `ids` (normalized as in `transform`), in file order. `to_artboard`: each root's
-/// transform is re-expressed in artboard space, as `place` into the first artboard sets it.
-pub(crate) fn copy(
+fn collect_tree_ids(trees: &[NewObject], out: &mut HashSet<u32>) {
+    for t in trees {
+        if let Some(id) = t.id {
+            out.insert(id);
+        }
+        collect_tree_ids(&t.children, out);
+    }
+}
+
+fn collect_tracks(doc: &EditDocument, target_ids: &HashSet<u32>) -> Vec<CopiedTrack> {
+    if target_ids.is_empty() {
+        return Vec::new();
+    }
+    let mut tracks = Vec::new();
+    for anim in &doc.document().objects {
+        if anim.type_key != types::ANIMATION {
+            continue;
+        }
+        let anim_name = value_json(anim, props::NAME)
+            .as_str()
+            .unwrap_or("")
+            .to_owned();
+        for kp_id in doc.children(Some(anim.id())) {
+            let Some(kp) = doc.get(kp_id) else { continue };
+            if kp.type_key != types::KEYED_PROPERTY {
+                continue;
+            }
+            let Some(obj_id) = kp.reference(props::OBJECT_ID) else {
+                continue;
+            };
+            if !target_ids.contains(&obj_id) {
+                continue;
+            }
+            let Some(prop_num) = kp.get(props::PROPERTY).and_then(|v| match v {
+                Value::Uint(n) => u16::try_from(*n).ok(),
+                _ => None,
+            }) else {
+                continue;
+            };
+            let key_name = prop_def(prop_num)
+                .map(|d| d.name.to_owned())
+                .unwrap_or_else(|| prop_num.to_string());
+            let mut keyframes = Vec::new();
+            for kf_id in doc.children(Some(kp_id)) {
+                let Some(kf) = doc.get(kf_id) else { continue };
+                if !is_keyframe(kf) {
+                    continue;
+                }
+                let val_key = if kf.type_key == types::KEYFRAME_COLOR {
+                    props::COLOR_VALUE
+                } else {
+                    props::VALUE
+                };
+                keyframes.push(CopiedKeyframe {
+                    target_id: obj_id,
+                    key: key_name.clone(),
+                    offset: float_or_default(kf, props::TIME),
+                    value: value_json(kf, val_key),
+                    interpolation: interpolation_of(doc, kf),
+                });
+            }
+            if !keyframes.is_empty() {
+                tracks.push(CopiedTrack {
+                    animation_id: anim.id(),
+                    animation_name: anim_name.clone(),
+                    object_id: obj_id,
+                    key: key_name,
+                    keyframes,
+                });
+            }
+        }
+    }
+    tracks
+}
+
+/// Converts a `NewObject`'s stored transform props into a temporary `Object` so `transform::changes`
+/// can re-express a copied artboard-space root into a non-artboard target parent.
+fn temp_object(o: &NewObject) -> Option<Object> {
+    let type_key = match &o.type_name {
+        Key::Number(n) => *n,
+        Key::Name(name) => type_def_by_name(name)?,
+    };
+    let mut properties = Vec::new();
+    for (name, v) in &o.props {
+        let Some(def) = prop_by_name(name) else {
+            continue;
+        };
+        if let Some(f) = v.as_f64() {
+            properties.push(Property {
+                key: def.key,
+                value: Value::Float(f as f32),
+            });
+        }
+    }
+    Some(Object {
+        type_key,
+        properties,
+    })
+}
+
+fn type_def_by_name(name: &str) -> Option<u16> {
+    match name {
+        "Group" => Some(types::GROUP),
+        "Bone" => Some(types::BONE),
+        "Shape" => Some(types::SHAPE),
+        "Image" => Some(types::IMAGE),
+        "Text" => Some(types::TEXT),
+        _ => None,
+    }
+}
+
+/// One tree per root of `ids` (normalized as in `transform`), in file order, optionally collecting
+/// animated property tracks targeting any object in the copied subtree(s).
+pub(crate) fn copy_with_keyframes(
     doc: &EditDocument,
     nodes: &[NodeView],
     ids: &[u32],
     to_artboard: bool,
-) -> Result<Vec<NewObject>, EditError> {
+    preserve_keyframes: bool,
+) -> Result<(Vec<NewObject>, Vec<CopiedTrack>), EditError> {
     let mut kids: HashMap<u32, Vec<&Object>> = HashMap::new();
     for o in &doc.document().objects {
         if let Some(p) = o.parent_id() {
@@ -44,7 +157,23 @@ pub(crate) fn copy(
         }
         out.push(tree);
     }
-    Ok(out)
+    let tracks = if preserve_keyframes {
+        let mut all_ids = HashSet::new();
+        collect_tree_ids(&out, &mut all_ids);
+        collect_tracks(doc, &all_ids)
+    } else {
+        Vec::new()
+    };
+    Ok((out, tracks))
+}
+
+pub(crate) fn copy(
+    doc: &EditDocument,
+    nodes: &[NodeView],
+    ids: &[u32],
+    to_artboard: bool,
+) -> Result<Vec<NewObject>, EditError> {
+    copy_with_keyframes(doc, nodes, ids, to_artboard, false).map(|(objects, _)| objects)
 }
 
 /// Deeper objects are dropped, as the runtime never draws them.
@@ -79,10 +208,13 @@ fn tree(o: &Object, kids: &HashMap<u32, Vec<&Object>>, depth: usize) -> NewObjec
 /// Otherwise it is dropped when optional, and its holder is skipped with its subtree when
 /// required.
 // ponytail: within one session, an outside id reused after a delete still binds (accepted).
-pub(crate) fn paste(
+pub(crate) fn paste_with_options(
     doc: &EditDocument,
+    nodes: Option<&[NodeView]>,
     objects: &[NewObject],
     outside: bool,
+    keyframes: &[CopiedTrack],
+    preserve_keyframes: bool,
     slot: impl Fn(usize, usize) -> (u32, Option<usize>),
 ) -> Result<Expansion, EditError> {
     let bound = |t: u32| outside && doc.get(t).is_some();
@@ -105,6 +237,7 @@ pub(crate) fn paste(
         })?;
     }
     let mut out = Expansion::default();
+    let mut root_parents: HashMap<u32, u32> = HashMap::new();
     for (o, id, up, k) in list {
         let mut props = Map::new();
         for (name, v) in &o.props {
@@ -122,9 +255,29 @@ pub(crate) fn paste(
             Some(up) => (up, None),
             None => {
                 out.roots.push(id);
-                slot(k, out.roots.len() - 1)
+                let s = slot(k, out.roots.len() - 1);
+                root_parents.insert(id, s.0);
+                s
             }
         };
+        if up.is_none()
+            && let Some(nodes) = nodes
+            && let Some(parent_world) = world(doc, nodes, Some(parent_id))
+            && parent_world != IDENTITY
+            && let Some(pn_inv) = inverse(parent_world)
+            && let Some(tmp) = temp_object(o)
+        {
+            for (key, v) in changes(
+                &tmp,
+                pn_inv,
+                pn_inv[..4] == IDENTITY[..4],
+                &float_or_default,
+            )? {
+                if let Some(def) = prop_def(key) {
+                    props.insert(def.name.into(), json!(v));
+                }
+            }
+        }
         let object = NewObject {
             type_name: o.type_name.clone(),
             id: Some(id),
@@ -133,6 +286,83 @@ pub(crate) fn paste(
             children: Vec::new(),
         };
         out.cmds.push(Command::Create { object, index });
+    }
+    if preserve_keyframes && !keyframes.is_empty() {
+        let mut by_anim: HashMap<u32, Vec<CopiedKeyframe>> = HashMap::new();
+        let mut earliest: HashMap<u32, f32> = HashMap::new();
+        for track in keyframes {
+            let Some(&new_id) = map.get(&track.object_id) else {
+                continue;
+            };
+            let target_anim = doc
+                .get(track.animation_id)
+                .filter(|o| o.type_key == types::ANIMATION)
+                .map(|o| o.id())
+                .or_else(|| {
+                    doc.document()
+                        .objects
+                        .iter()
+                        .find(|o| {
+                            o.type_key == types::ANIMATION
+                                && value_json(o, props::NAME).as_str()
+                                    == Some(&track.animation_name)
+                        })
+                        .map(Object::id)
+                });
+            let Some(anim_id) = target_anim else {
+                continue;
+            };
+            for k in &track.keyframes {
+                let entry_start = earliest.entry(anim_id).or_insert(k.offset);
+                if k.offset < *entry_start {
+                    *entry_start = k.offset;
+                }
+                let mut value = k.value.clone();
+                if let Some(nodes) = nodes
+                    && root_parents.contains_key(&new_id)
+                    && matches!(
+                        track.key.as_str(),
+                        "x" | "y" | "rotation" | "scaleX" | "scaleY"
+                    )
+                    && let Some(pid) = root_parents.get(&new_id).copied()
+                    && let Some(parent_world) = world(doc, nodes, Some(pid))
+                    && parent_world != IDENTITY
+                    && let Some(pn_inv) = inverse(parent_world)
+                    && let Some(f) = value.as_f64()
+                {
+                    let val_f32 = match track.key.as_str() {
+                        "x" => Some((pn_inv[0] * f + pn_inv[4]) as f32),
+                        "y" => Some((pn_inv[1] * f + pn_inv[5]) as f32),
+                        _ => None,
+                    };
+                    if let Some(adjusted) = val_f32 {
+                        value = json!(adjusted);
+                    }
+                    let _ = mul;
+                }
+                by_anim.entry(anim_id).or_default().push(CopiedKeyframe {
+                    target_id: new_id,
+                    key: track.key.clone(),
+                    offset: k.offset,
+                    value,
+                    interpolation: k.interpolation.clone(),
+                });
+            }
+        }
+        let mut anim_ids: Vec<u32> = by_anim.keys().copied().collect();
+        anim_ids.sort_unstable();
+        for anim_id in anim_ids {
+            let start = earliest.get(&anim_id).copied().unwrap_or(0.0);
+            let mut kfs = by_anim.remove(&anim_id).unwrap_or_default();
+            for k in &mut kfs {
+                k.offset = (f64::from(k.offset) - f64::from(start)) as f32 + 0.0;
+            }
+            out.cmds.push(Command::PasteKeyframes {
+                animation_id: anim_id,
+                time: start,
+                keyframes: kfs,
+            });
+        }
     }
     Ok(out)
 }

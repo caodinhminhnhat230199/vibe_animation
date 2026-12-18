@@ -12,6 +12,7 @@ import { NumberField } from './NumberField';
 import { liveChange, Select } from './PaintSection';
 import { LABEL_W, labelEvery, PAD, ticks, timeOf, xOf } from './timeline-model';
 import { TimelineRows } from './TimelineRows';
+import type { WorkArea } from '../app/playback';
 
 const LOOPS: [string, string][] = [['oneShot', 'One shot'], ['loop', 'Loop'], ['pingPong', 'Ping-pong']];
 const RULER_HEIGHT = 24;
@@ -99,9 +100,16 @@ export function Tabs<T extends TabItem>({
 /** A tab's text: an item without a stored name (P1 files) still gets a visible, clickable tab. */
 const title = (a: TabItem) => a.name || `Untitled #${a.id}`;
 
-/** The ruler: frame ticks, second labels; a press or drag sets the playhead (snapped), with pointer capture. */
-function Ruler({ duration, scale, width, onTime }: { duration: number; scale: number; width: number; onTime(t: number, start: boolean): void }) {
-  const drag = useRef<number | null>(null);
+/** The ruler: frame ticks, second labels, optional draggable Work Area bar, and playhead scrub. */
+function Ruler({
+  duration, scale, width, workArea, onWorkArea, onTime,
+}: {
+  duration: number; scale: number; width: number;
+  workArea: WorkArea | null;
+  onWorkArea(next: WorkArea): void;
+  onTime(t: number, start: boolean): void;
+}) {
+  const drag = useRef<{ pointer: number; mode: 'scrub' | 'start' | 'end' } | null>(null);
   // A release outside the window may never arrive.
   useEffect(() => {
     const blur = () => void (drag.current = null);
@@ -109,26 +117,67 @@ function Ruler({ duration, scale, width, onTime }: { duration: number; scale: nu
     return () => window.removeEventListener('blur', blur);
   }, []);
   const every = labelEvery(scale);
-  const at = (e: PointerEvent<SVGSVGElement>) => timeOf(e.clientX - e.currentTarget.getBoundingClientRect().left, scale, duration);
-  const end = (e: PointerEvent<SVGSVGElement>) => {
-    if (drag.current === e.pointerId) drag.current = null;
+  const at = (e: PointerEvent<Element>, svg: SVGSVGElement | null) => {
+    const left = (svg ?? e.currentTarget).getBoundingClientRect().left;
+    return timeOf(e.clientX - left, scale, duration);
   };
+  const svgRef = useRef<SVGSVGElement>(null);
+  const end = (e: PointerEvent<SVGSVGElement>) => {
+    if (drag.current?.pointer === e.pointerId) drag.current = null;
+  };
+  const workValid = workArea && workArea.start >= 0 && workArea.end <= duration && workArea.end > workArea.start;
+  const xStart = workValid ? xOf(workArea.start, scale) : 0;
+  const xEnd = workValid ? xOf(workArea.end, scale) : 0;
   return (
     <svg
+      ref={svgRef}
       aria-label="Ruler" className="ruler" width={width} height={RULER_HEIGHT}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.currentTarget.setPointerCapture?.(e.pointerId);
-        drag.current = e.pointerId;
-        onTime(at(e), true);
+        drag.current = { pointer: e.pointerId, mode: 'scrub' };
+        onTime(at(e, svgRef.current), true);
       }}
       onPointerMove={(e) => {
-        if (drag.current !== e.pointerId) return;
-        if ((e.buttons & 1) === 0) return void (drag.current = null); // the pointer-up was lost
-        onTime(at(e), false);
+        const d = drag.current;
+        if (!d || d.pointer !== e.pointerId) return;
+        if ((e.buttons & 1) === 0) return void (drag.current = null);
+        const t = at(e, svgRef.current);
+        if (d.mode === 'scrub') {
+          onTime(t, false);
+        } else if (workArea) {
+          const minSpan = 1 / FPS;
+          if (d.mode === 'start') onWorkArea({ start: Math.min(t, workArea.end - minSpan), end: workArea.end });
+          else onWorkArea({ start: workArea.start, end: Math.max(t, workArea.start + minSpan) });
+        }
       }}
       onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}
     >
+      {workValid && (
+        <g className="work-area">
+          <rect x={xStart} y={0} width={Math.max(2, xEnd - xStart)} height={5} />
+          <rect
+            role="slider" aria-label="Work Area Start" aria-valuemin={0} aria-valuemax={duration} aria-valuenow={workArea.start}
+            x={xStart - 4} y={0} width={8} height={10} className="work-handle"
+            onPointerDown={(e) => {
+              if (e.button !== 0) return;
+              e.stopPropagation();
+              svgRef.current?.setPointerCapture?.(e.pointerId);
+              drag.current = { pointer: e.pointerId, mode: 'start' };
+            }}
+          />
+          <rect
+            role="slider" aria-label="Work Area End" aria-valuemin={0} aria-valuemax={duration} aria-valuenow={workArea.end}
+            x={xEnd - 4} y={0} width={8} height={10} className="work-handle"
+            onPointerDown={(e) => {
+              if (e.button !== 0) return;
+              e.stopPropagation();
+              svgRef.current?.setPointerCapture?.(e.pointerId);
+              drag.current = { pointer: e.pointerId, mode: 'end' };
+            }}
+          />
+        </g>
+      )}
       {ticks(duration, scale).map(({ frame, major }) => {
         const x = Math.round(xOf(frame / FPS, scale)) + 0.5; // crisp 1 px lines
         const label = major && (frame / FPS) % every === 0;
@@ -160,10 +209,20 @@ export function Timeline({ core, ui, edit, anims, nodes = NONE, events = NO_EVEN
   const time = useStore(ui, (s) => s.time);
   const playing = useStore(ui, (s) => s.playing);
   const keys = useStore(ui, (s) => s.keys);
+  const dopeSheet = useStore(ui, (s) => Boolean(s.dopeSheet));
+  const workAreas = useStore(ui, (s) => s.workAreas ?? {});
   const live = useMemo(() => new LiveEdit(core), [core]);
   const [track, width] = useWidth();
   const anim = anims.find((a) => a.id === current);
   const scale = anim && anim.duration > 0 ? Math.max(1, width - 2 * PAD) / anim.duration : null;
+  const workArea = anim ? workAreas[anim.id] ?? null : null;
+  const setWorkArea = (next: WorkArea | null) => {
+    if (!anim) return;
+    const prev = { ...ui.get().workAreas };
+    if (next) prev[anim.id] = next;
+    else delete prev[anim.id];
+    ui.set({ workAreas: prev });
+  };
   const stop = () => pause(ui, () => anims);
 
   // The playhead stays within the chosen animation; another animation drops the key selection.
@@ -230,6 +289,18 @@ export function Timeline({ core, ui, edit, anims, nodes = NONE, events = NO_EVEN
               <span>Loop</span>
               <Select label="Loop" value={anim.loop} options={LOOPS} pick={(v) => set('loop')(v)} />
             </label>
+            <button
+              type="button"
+              aria-label="Dope sheet"
+              aria-pressed={dopeSheet}
+              onClick={() => ui.set({ dopeSheet: !dopeSheet })}
+            >Group</button>
+            <button
+              type="button"
+              aria-label="Work area"
+              aria-pressed={Boolean(workArea)}
+              onClick={() => setWorkArea(workArea ? null : { start: snap(anim.duration * 0.25), end: Math.max(1 / FPS, snap(anim.duration * 0.75)) })}
+            >Work</button>
           </div>
         )}
       </div>
@@ -237,7 +308,7 @@ export function Timeline({ core, ui, edit, anims, nodes = NONE, events = NO_EVEN
         <div className="ruler-row">
           <div className="ruler-cell" ref={track}>
             {anim && scale !== null && (
-              <Ruler duration={anim.duration} scale={scale} width={width} onTime={(t, start) => {
+              <Ruler duration={anim.duration} scale={scale} width={width} workArea={workArea} onWorkArea={setWorkArea} onTime={(t, start) => {
                 if (start) stop();
                 ui.set({ time: t });
               }} />

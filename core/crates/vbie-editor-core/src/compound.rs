@@ -94,14 +94,12 @@ pub(crate) fn expand(
             kind,
             strength,
         } => crate::constraints::add_constraint(doc, *parent_id, *target_id, *kind, *strength)?,
-        Command::Place {
-            ids,
-            parent_id,
-            index,
-        } => crate::place::expand(doc, nodes, ids, *parent_id, *index)?,
         Command::Group { ids } => structure::group(doc, ids)?,
         Command::Ungroup { ids } => structure::ungroup(doc, ids)?,
-        Command::Duplicate { ids } => structure::duplicate(doc, ids)?,
+        Command::Duplicate {
+            ids,
+            preserve_keyframes,
+        } => structure::duplicate(doc, ids, *preserve_keyframes)?,
         Command::BooleanOp { ids, kind } => crate::boolean_ops::boolean_op(doc, nodes, ids, *kind)?,
         Command::AddArtboard {
             name,
@@ -113,11 +111,19 @@ pub(crate) fn expand(
             objects,
             index,
             source,
+            preserve_keyframes,
+            keyframes,
         } => {
             let outside = !source.is_empty() && source == clip_source;
-            clip::paste(doc, objects, outside, |_, n| {
-                (*parent_id, index.map(|i| i.saturating_add(n)))
-            })?
+            clip::paste_with_options(
+                doc,
+                Some(nodes),
+                objects,
+                outside,
+                keyframes,
+                *preserve_keyframes,
+                |_, n| (*parent_id, index.map(|i| i.saturating_add(n))),
+            )?
         }
         Command::SetSize { ids, width, height } => {
             crate::size::expand(doc, nodes, ids, *width, *height, base, posed)?
@@ -144,6 +150,11 @@ pub(crate) fn expand(
         } => keyframe::set_keyframe(doc, *animation_id, *id, key, *time, value)?,
         Command::DeleteKeyframe { ids } => keyframe::delete_keyframe(doc, ids)?,
         Command::MoveKeyframe { ids, delta } => keyframe_edit::move_keyframe(doc, ids, *delta)?,
+        Command::ScaleKeyframes {
+            ids,
+            anchor,
+            factor,
+        } => keyframe_edit::scale_keyframes(doc, ids, *anchor, *factor)?,
         Command::SetInterpolation { ids, interpolation } => {
             keyframe_edit::set_interpolation(doc, ids, interpolation)?
         }

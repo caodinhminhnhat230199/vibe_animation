@@ -19,4 +19,14 @@ describe('advance', () => {
     const back = advance({ time: 0.1, dir: -1 }, 0.3, a('pingPong'));
     expect([back.time, back.dir]).toEqual([expect.closeTo(0.2, 9), 1]);
   });
+
+  it('respects_work_area_in_loop_and_pingpong', () => {
+    const work = { start: 0.25, end: 0.75 };
+    const loop = advance({ time: 0.7, dir: 1 }, 0.1, a('loop'), work);
+    expect(loop.time).toBeCloseTo(0.3, 9);
+    const ping = advance({ time: 0.7, dir: 1 }, 0.1, a('pingPong'), work);
+    expect([ping.time, ping.dir]).toEqual([expect.closeTo(0.7, 9), -1]);
+    const stop = advance({ time: 0.7, dir: 1 }, 0.2, a('oneShot'), work);
+    expect(stop).toEqual({ time: 0.75, dir: 1, done: true });
+  });
 });

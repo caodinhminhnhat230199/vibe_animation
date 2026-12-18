@@ -25,6 +25,8 @@ export interface UiState { tool: ToolName; selection: number[]; camera: Camera; 
   locked?: number[];
   viewOptions?: ViewOptions;
   referenceOverlay?: ReferenceOverlay | null;
+  workAreas?: Record<number, { start: number; end: number }>;
+  dopeSheet?: boolean;
 }
 
 export const initialUi: UiState = {
@@ -32,4 +34,5 @@ export const initialUi: UiState = {
   mode: 'design', animation: null, time: 0, playing: false, keys: [],
   tab: 'timeline', machine: null, layer: null, graphSel: null,
   preview: false, log: [], locked: [], viewOptions: defaultViewOptions, referenceOverlay: null,
+  workAreas: {}, dopeSheet: false,
 };

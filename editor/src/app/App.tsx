@@ -370,10 +370,17 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
       if (ui.get().preview || editable(e.target) || !e.clipboardData) return;
       try {
         edit(() => {
+          const s = ui.get();
+          const inTimeline = document.activeElement?.closest('.timeline') !== null;
+          if (inTimeline && s.mode === 'animate' && s.keys.length > 0) {
+            e.clipboardData?.setData('text/plain', clipText(core.copyKeyframes(s.keys)));
+            e.preventDefault();
+            return;
+          }
           pruneSelection(ui, core); // an undo may have removed some
           const ids = topmost(core.tree(), ui.get().selection);
           if (ids.length === 0) return;
-          e.clipboardData?.setData('text/plain', clipText(core.copy(ids)));
+          e.clipboardData?.setData('text/plain', clipText(core.copy(ids, s.mode === 'animate')));
           e.preventDefault();
         });
       } catch (err) {
@@ -387,9 +394,33 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
       e.preventDefault();
       try {
         if (clip.kind === 'svg') return importText(clip.svg, 'SVG');
+        if (clip.kind === 'keyframes') {
+          edit(() => {
+            const s = ui.get();
+            if (s.mode !== 'animate' || s.animation === null || clip.keyframes.length === 0) return;
+            const created = core.apply([{
+              op: 'pasteKeyframes',
+              animationId: s.animation,
+              time: s.time,
+              keyframes: clip.keyframes,
+            }]);
+            if (created.length > 0) ui.set({ keys: created });
+          });
+          return;
+        }
         edit(() => {
           const board = core.artboard();
-          if (board) ui.set({ selection: core.apply([{ op: 'paste', parentId: board.id, objects: clip.objects, source: clip.source }]) });
+          if (board) {
+            ui.set({
+              selection: core.apply([{
+                op: 'paste',
+                parentId: board.id,
+                objects: clip.objects,
+                source: clip.source,
+                ...(clip.keyframes && { preserveKeyframes: true, keyframes: clip.keyframes }),
+              }]),
+            });
+          }
         });
       } catch (err) {
         report(err);

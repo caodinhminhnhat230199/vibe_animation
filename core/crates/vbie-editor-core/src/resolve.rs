@@ -137,6 +137,8 @@ pub(crate) fn resolve(doc: &EditDocument, cmd: &Command) -> Result<Resolved, Edi
         | Command::SetKeyframe { .. }
         | Command::DeleteKeyframe { .. }
         | Command::MoveKeyframe { .. }
+        | Command::ScaleKeyframes { .. }
+        | Command::PasteKeyframes { .. }
         | Command::SetInterpolation { .. }
         | Command::AddStateMachine { .. }
         | Command::AddLayer { .. }

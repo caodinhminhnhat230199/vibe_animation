@@ -145,9 +145,10 @@ pub enum Command {
     /// Copies each node with everything under it, placing the copy right above the original.
     Duplicate {
         ids: Vec<u32>,
+        #[serde(default, rename = "preserveKeyframes")]
+        preserve_keyframes: bool,
     },
-    /// Creates the objects of a clip (the `copy` query's result) under `parentId`, with
-    /// fresh ids.
+    /// Creates the objects of a clip (the copy result) under `parentId`, with fresh ids.
     // P2b Call 9; clip.rs.
     Paste {
         #[serde(rename = "parentId")]
@@ -159,6 +160,10 @@ pub enum Command {
         /// when it is this document's clip source.
         #[serde(default, skip_serializing_if = "String::is_empty")]
         source: String,
+        #[serde(default, rename = "preserveKeyframes")]
+        preserve_keyframes: bool,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        keyframes: Vec<CopiedTrack>,
     },
     /// Resizes the nodes' displayed bounding box to `width` and/or `height`.
     // P2b Call 10; size.rs.
@@ -205,6 +210,20 @@ pub enum Command {
     MoveKeyframe {
         ids: Vec<u32>,
         delta: f32,
+    },
+    /// Scales each keyframe's time around `anchor` by `factor`, clamped to the animation;
+    /// collisions follow move semantics.
+    ScaleKeyframes {
+        ids: Vec<u32>,
+        anchor: f32,
+        factor: f32,
+    },
+    /// Pastes copied property keyframes into `animationId` starting at `time` seconds.
+    PasteKeyframes {
+        #[serde(rename = "animationId")]
+        animation_id: u32,
+        time: f32,
+        keyframes: Vec<CopiedKeyframe>,
     },
     /// Sets how the segment starting at each keyframe eases.
     SetInterpolation {
@@ -437,6 +456,37 @@ pub enum ConstraintKind {
         #[serde(rename = "offsetAngle", default)]
         offset_angle: Option<f32>,
     },
+}
+
+/// A serialized property keyframe relative to a clipboard base time.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CopiedKeyframe {
+    #[serde(rename = "targetId")]
+    pub target_id: u32,
+    pub key: String,
+    pub offset: f32,
+    pub value: serde_json::Value,
+    #[serde(default = "default_linear_interp")]
+    pub interpolation: Interpolation,
+}
+
+fn default_linear_interp() -> Interpolation {
+    Interpolation::Linear
+}
+
+/// All keyframes of one property track stored alongside a node clip.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CopiedTrack {
+    #[serde(rename = "animationId")]
+    pub animation_id: u32,
+    #[serde(rename = "animationName")]
+    pub animation_name: String,
+    #[serde(rename = "objectId")]
+    pub object_id: u32,
+    pub key: String,
+    pub keyframes: Vec<CopiedKeyframe>,
 }
 
 /// A path vertex in the parent's space; handles are relative to the anchor.

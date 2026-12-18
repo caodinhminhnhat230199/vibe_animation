@@ -7,12 +7,15 @@ import { toArtboard, toScreen } from '../viewport/camera';
 import { drawGuides } from '../viewport/overlay';
 import { dragRect } from './shape';
 import { snapPoint, type Guide } from './snap';
+import { resolveCreationTarget, type CreationTarget } from './target';
 import { DRAG, tolerance, type KeyIn, type PointerIn, type Tool } from './tool';
 
-type TextToolCore = Pick<EditorCore, 'apply' | 'begin' | 'commit' | 'rollback' | 'fonts' | 'artboard' | 'snapTargets'>;
+type TextToolCore = Pick<EditorCore, 'apply' | 'begin' | 'commit' | 'rollback' | 'fonts' | 'artboard' | 'snapTargets'> &
+  Partial<Pick<EditorCore, 'tree' | 'path'>>;
 
 interface Gesture {
   parentId: number;
+  toLocal: CreationTarget['toLocal'];
   screen: Pt2;
   from: Pt2;
   to: Pt2;
@@ -42,9 +45,10 @@ export class TextTool implements Tool {
     if (this.#defaultFont === defaultRobotoBase64) void preloadDefaultFont();
     const board = this.#core.artboard();
     if (!board) return;
+    const target = resolveCreationTarget(this.#core, this.#ui.get().selection, board.id);
     const targets = this.#core.snapTargets([]);
     const from = this.#snap(toArtboard(this.#ui.get().camera, [p.x, p.y]), targets, p);
-    this.#g = { parentId: board.id, screen: [p.x, p.y], from, to: from, targets, started: false, square: p.shift, fromCenter: p.alt };
+    this.#g = { parentId: target.parentId, toLocal: target.toLocal, screen: [p.x, p.y], from, to: from, targets, started: false, square: p.shift, fromCenter: p.alt };
   }
 
   #snap(a: Pt2, targets: Rect[], p: PointerIn): Pt2 {
@@ -75,11 +79,12 @@ export class TextTool implements Tool {
   up(p: PointerIn): void {
     const g = this.#end();
     if (!g) return;
-    const endPt = g.started ? this.#snap(toArtboard(this.#ui.get().camera, [p.x, p.y]), g.targets, p) : g.from;
-    const dragged = g.started ? dragRect(g.from, endPt, { square: p.shift, fromCenter: p.alt }) : null;
+    const fromL = g.toLocal(g.from);
+    const endPt = g.started ? g.toLocal(this.#snap(toArtboard(this.#ui.get().camera, [p.x, p.y]), g.targets, p)) : fromL;
+    const dragged = g.started ? dragRect(fromL, endPt, { square: p.shift, fromCenter: p.alt }) : null;
     const rect: Rect = dragged && (dragged[2] > 0 || dragged[3] > 0) && dragged.every(Number.isFinite)
       ? dragged
-      : [g.from[0], g.from[1], 0, 0];
+      : [fromL[0], fromL[1], 0, 0];
 
     const existingFonts = this.#core.fonts();
     let created: number | undefined;

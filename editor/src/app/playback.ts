@@ -5,29 +5,39 @@ import { pause } from './animate';
 
 /** The playhead and, for ping-pong, its direction. */
 export interface Clock { time: number; dir: 1 | -1 }
+export interface WorkArea { start: number; end: number }
 
-/** `c` after `dt` seconds of playback: loop wraps, ping-pong folds back, one-shot stops at an end (done). */
-export function advance(c: Clock, dt: number, a: Pick<AnimationInfo, 'duration' | 'loop' | 'speed'>): Clock & { done: boolean } {
-  const d = a.duration;
+/** `c` after `dt` seconds of playback within `[lo, hi]`: loop wraps, ping-pong folds back, one-shot stops at an end (done). */
+export function advance(
+  c: Clock,
+  dt: number,
+  a: Pick<AnimationInfo, 'duration' | 'loop' | 'speed'>,
+  work?: WorkArea | null,
+): Clock & { done: boolean } {
   const step = dt * a.speed;
+  const lo = work && work.start >= 0 && work.end <= a.duration && work.end > work.start ? work.start : 0;
+  const hi = work && work.start >= 0 && work.end <= a.duration && work.end > work.start ? work.end : a.duration;
+  const d = hi - lo;
   if (!(d > 0) || step === 0 || !Number.isFinite(step)) return { ...c, done: true }; // nothing would move
-  if (a.loop === 'loop') return { time: (((c.time + step) % d) + d) % d, dir: c.dir, done: false };
-  if (a.loop === 'pingPong') {
-    // Unfold onto one period of 2d: forward is [0, d], backward (d, 2d).
-    const u = c.dir === 1 ? c.time : 2 * d - c.time;
-    const m = ((((u + step) % (2 * d)) + 2 * d) % (2 * d));
-    return m <= d ? { time: m, dir: 1, done: false } : { time: 2 * d - m, dir: -1, done: false };
+  if (a.loop === 'loop') {
+    const pos = Math.max(0, Math.min(d, c.time - lo));
+    return { time: lo + ((((pos + step) % d) + d) % d), dir: c.dir, done: false };
   }
-  // One-shot: a negative speed runs toward 0 and stops there, so at 0 it is done at once.
+  if (a.loop === 'pingPong') {
+    // Unfold onto one period of 2d within [lo, hi]: forward is [0, d], backward (d, 2d).
+    const pos = Math.max(0, Math.min(d, c.time - lo));
+    const u = c.dir === 1 ? pos : 2 * d - pos;
+    const m = ((((u + step) % (2 * d)) + 2 * d) % (2 * d));
+    return m <= d ? { time: lo + m, dir: 1, done: false } : { time: lo + 2 * d - m, dir: -1, done: false };
+  }
+  // One-shot: a negative speed runs toward lo and stops there, forward toward hi.
   const t = c.time + step;
-  return t >= d ? { time: d, dir: c.dir, done: true } : t <= 0 ? { time: 0, dir: c.dir, done: true } : { time: t, dir: c.dir, done: false };
+  return t >= hi ? { time: hi, dir: c.dir, done: true } : t <= lo ? { time: lo, dir: c.dir, done: true } : { time: t, dir: c.dir, done: false };
 }
 
 /**
  * Moves `ui.time` on every animation frame while `ui.playing`, in Animate mode, and while `anim()` (the selected
- * animation) exists. Anything else, a one-shot's end and a window blur set `playing: false`. Returns stop.
- * The playhead runs free between frames; `pause` puts it back on the 60 fps grid. Ping-pong restarts forward on every
- * resume (the direction is not kept across a pause).
+ * animation) exists. Loops within the active Work Area `[start, end]` when set. Returns stop.
  */
 export function startPlayback(ui: Store<UiState>, anim: () => AnimationInfo | undefined): () => void {
   let clock: Clock = { time: ui.get().time, dir: 1 };
@@ -40,9 +50,10 @@ export function startPlayback(ui: Store<UiState>, anim: () => AnimationInfo | un
       if (s.playing) ui.set({ playing: false });
       return;
     }
+    const work = s.workAreas?.[a.id] ?? null;
     if (last !== undefined) {
       if (s.time !== clock.time) clock = { time: s.time, dir: clock.dir }; // stepped or scrubbed meanwhile
-      const next = advance(clock, (now - last) / 1000, a);
+      const next = advance(clock, (now - last) / 1000, a, work);
       clock = next;
       ui.set({ time: next.time, ...(next.done && { playing: false }) });
       if (next.done) return;

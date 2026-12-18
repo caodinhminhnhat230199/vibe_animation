@@ -35,7 +35,20 @@ export const ROW_H = 24;
 /** Times within this are one key (Call 6). */
 export const SAME_TIME = 1e-4;
 
-export interface Row { id: number; label: string; kind?: 'event'; keys: { id: number; time: number }[] }
+export interface RowKey {
+  id: number;
+  time: number;
+  ids?: number[];
+}
+
+export interface Row {
+  id: number;
+  label: string;
+  nodeId?: number | null;
+  kind?: 'event' | 'group';
+  collapsed?: boolean;
+  keys: RowKey[];
+}
 
 export function eventRow(anim: AnimationInfo, events: EventInfo[]): Row | null {
   if (events.length === 0) return null;
@@ -58,9 +71,57 @@ export function rows(anim: AnimationInfo, nodes: ReadonlySet<number>): Row[] {
   const repeats = (l: string) => shown.filter((p) => label(p) === l).length > 1;
   return shown.map((p) => ({
     id: p.id,
+    nodeId: p.nodeId,
     label: repeats(label(p)) ? `${label(p)} #${p.objectId}` : label(p),
     keys: p.keyframes.map(({ id, time }) => ({ id, time })),
   }));
+}
+
+/**
+ * Groups property rows by `nodeId` under collapsible summary header rows with aggregated timestamp diamonds.
+ */
+export function groupedRows(
+  anim: AnimationInfo,
+  nodes: ReadonlySet<number>,
+  collapsedNodes: ReadonlySet<number>,
+  nodeNames?: ReadonlyMap<number, string>,
+): Row[] {
+  const propRows = rows(anim, nodes);
+  const byNode = new Map<number, Row[]>();
+  const orphan: Row[] = [];
+  for (const r of propRows) {
+    if (r.nodeId === null || r.nodeId === undefined) {
+      orphan.push(r);
+      continue;
+    }
+    const list = byNode.get(r.nodeId) ?? [];
+    list.push(r);
+    byNode.set(r.nodeId, list);
+  }
+  const out: Row[] = [];
+  for (const [nodeId, children] of byNode) {
+    const collapsed = collapsedNodes.has(nodeId);
+    const buckets: { time: number; ids: number[] }[] = [];
+    for (const c of children) {
+      for (const k of c.keys) {
+        const hit = buckets.find((b) => Math.abs(b.time - k.time) <= SAME_TIME);
+        if (hit) hit.ids.push(k.id);
+        else buckets.push({ time: k.time, ids: [k.id] });
+      }
+    }
+    buckets.sort((a, b) => a.time - b.time);
+    out.push({
+      id: -1000 - nodeId,
+      nodeId,
+      label: nodeNames?.get(nodeId) ?? `Node #${nodeId}`,
+      kind: 'group',
+      collapsed,
+      keys: buckets.map((b) => ({ id: b.ids[0], ids: b.ids, time: b.time })),
+    });
+    if (!collapsed) out.push(...children);
+  }
+  out.push(...orphan);
+  return out;
 }
 
 /** The delta that moves a key at `grabbed` by about `raw` seconds onto a frame. */
@@ -82,9 +143,9 @@ export function keysIn(list: Row[], scale: number, duration: number, box: { x0: 
   return list.flatMap((row, i) => {
     const y = (i + 0.5) * ROW_H;
     if (y < top || y > bottom) return [];
-    return row.keys.filter((k) => {
+    return row.keys.flatMap((k) => {
       const x = xOf(Math.min(k.time, duration), scale);
-      return x >= left && x <= right;
-    }).map((k) => k.id);
+      return x >= left && x <= right ? (k.ids ?? [k.id]) : [];
+    });
   });
 }

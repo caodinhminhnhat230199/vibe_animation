@@ -2,7 +2,7 @@ import init, { command_schema, tool_definitions, WasmEditor, type InitInput, typ
 import {
   EditorError, type ErrorCode,
   type AgentNode, type AgentToolDefinition, type AgentToolResult, type AnimationInfo, type ArtboardInfo, type AssetsInfo, type Bounds, type Clip, type Command, type EditorBlock, type EventInfo,
-  type FontInfo, type ImportReport, type LiveInput, type NodeEffectInfo, type PathInfo, type PlayEvent, type PointerKind, type Pose, type PropInfo,
+  type FontInfo, type ImportReport, type KeyframeClip, type LiveInput, type NodeEffectInfo, type PathInfo, type PlayEvent, type PointerKind, type Pose, type PropInfo,
   type PerfReport, type Pt2, type Rect, type RigInfo, type ShapeInfo, type StateMachineInfo, type TextInfo, type TreeNode, type ValidationReport,
 } from './types';
 
@@ -171,7 +171,12 @@ export class EditorCore {
   path(id: number): PathInfo { return this.posed({ query: 'path', id }); }
   snapTargets(exclude: number[]): Rect[] { return this.posed({ query: 'snapTargets', exclude }); }
   /** At the base pose, like the structural commands. */
-  copy(ids: number[]): Clip { return this.query({ query: 'copy', ids }); }
+  copy(ids: number[], preserveKeyframes = false): Clip {
+    return this.query({ query: 'copy', ids, ...(preserveKeyframes && { preserveKeyframes: true }) });
+  }
+  copyKeyframes(ids: number[]): KeyframeClip {
+    return this.query({ query: 'copyKeyframes', ids });
+  }
   animations(): AnimationInfo[] { return this.query({ query: 'animations' }); }
   stateMachines(): StateMachineInfo[] { return this.query({ query: 'stateMachines' }); }
   events(): EventInfo[] { return this.query({ query: 'events' }); }

@@ -67,7 +67,11 @@ export function structuralActions(core: Pick<EditorCore, 'tree' | 'apply'>, ui: 
       core.apply([{ op: 'ungroup', ids }]);
       return next;
     }),
-    duplicate: on((ids) => core.apply([{ op: 'duplicate', ids }])),
+    duplicate: on((ids) => core.apply([{
+      op: 'duplicate',
+      ids,
+      ...(ui.get().mode === 'animate' && { preserveKeyframes: true }),
+    }])),
     delete: on((ids) => {
       core.apply(ids.map((id): Command => ({ op: 'delete', id })));
       return [];

@@ -13,7 +13,7 @@ import {
   type DirectDrag,
   type DirectGizmos,
 } from './direct-handles';
-import { handlePoints, insideBox, pickHandle, resizeMatrix, rotateMatrix, translate, type Box, type Handle } from './handles';
+import { handlePoints, insideBox, pickHandle, resizeMatrix, rotateAbout, translate, type Box, type Handle } from './handles';
 import { computeSmartSpacing, SNAP_EPS, snapBox, snapPoint, type Guide, type SpacingLine } from './snap';
 import { DRAG, tolerance, type KeyIn, type PointerIn, type Tool } from './tool';
 
@@ -22,7 +22,8 @@ type Core = Pick<EditorCore, 'hitTest' | 'inRect' | 'bounds' | 'path' | 'snapTar
 
 type Drag =
   | { kind: 'move'; ids: number[] }
-  | { kind: 'resize' | 'rotate'; ids: number[]; box: Box; handle: Handle }
+  | { kind: 'resize'; ids: number[]; box: Box; handle: Handle }
+  | { kind: 'rotate'; ids: number[]; box: Box; handle: Handle; center: Pt2; prevAngle: number; accum: number }
   | { kind: 'direct'; drag: DirectDrag }
   | { kind: 'marquee'; base: number[]; before: number[] }; // before: the selection at pointer-down, restored by cancel
 
@@ -118,7 +119,19 @@ export class SelectTool implements Tool {
       if (direct) return { kind: 'direct', drag: direct };
     }
     const h = pickHandle(box, a, zoom);
-    if (h) return { kind: h.kind, ids, box, handle: h.handle };
+    if (h?.kind === 'rotate') {
+      const center: Pt2 = [(box[0][0] + box[2][0]) / 2, (box[0][1] + box[2][1]) / 2];
+      return {
+        kind: 'rotate',
+        ids,
+        box,
+        handle: h.handle,
+        center,
+        prevAngle: Math.atan2(a[1] - center[1], a[0] - center[0]),
+        accum: 0,
+      };
+    }
+    if (h) return { kind: 'resize', ids, box, handle: h.handle };
     return insideBox(box, a) ? { kind: 'move', ids } : null;
   }
 
@@ -218,7 +231,21 @@ export class SelectTool implements Tool {
         });
       }
     } else {
-      matrix = rotateMatrix(d.box, g.from, to, p.shift);
+      const curAngle = Math.atan2(to[1] - d.center[1], to[0] - d.center[0]);
+      const stepDelta = Math.atan2(Math.sin(curAngle - d.prevAngle), Math.cos(curAngle - d.prevAngle));
+      d.prevAngle = curAngle;
+      d.accum += stepDelta;
+      let total = d.accum;
+      if (p.shift) {
+        const r0 = Math.atan2(d.box[1][1] - d.box[0][1], d.box[1][0] - d.box[0][0]);
+        const snapStep = Math.PI / 12;
+        total = Math.round((r0 + total) / snapStep) * snapStep - r0;
+      }
+      const steps = Math.max(1, Math.ceil(Math.abs(total) / (Math.PI * 0.6)));
+      const subMatrix = rotateAbout(d.center, total / steps);
+      if (!subMatrix.every(Number.isFinite)) return;
+      this.#live.drag(Array.from({ length: steps }, () => ({ op: 'transform' as const, ids: d.ids, matrix: subMatrix })));
+      return;
     }
     if (!matrix.every(Number.isFinite)) return; // keep the last valid pose
     this.#live.drag([{ op: 'transform', ids: d.ids, matrix }]);

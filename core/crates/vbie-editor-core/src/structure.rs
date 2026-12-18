@@ -83,8 +83,12 @@ pub(crate) fn ungroup(doc: &EditDocument, ids: &[u32]) -> Result<Expansion, Edit
 
 /// Each normalized root, copied without re-expression and pasted into its own parent right
 /// above it (sibling index + 1), as one clip so references between the roots are remapped.
-pub(crate) fn duplicate(doc: &EditDocument, ids: &[u32]) -> Result<Expansion, EditError> {
-    let objects = clip::copy(doc, &[], ids, false)?;
+pub(crate) fn duplicate(
+    doc: &EditDocument,
+    ids: &[u32],
+    preserve_keyframes: bool,
+) -> Result<Expansion, EditError> {
+    let (objects, keyframes) = clip::copy_with_keyframes(doc, &[], ids, false, preserve_keyframes)?;
     let mut slots: Vec<(u32, usize)> = Vec::new();
     for o in &objects {
         let parent = o.id.and_then(|id| doc.get(id)).and_then(|o| o.parent_id());
@@ -95,8 +99,16 @@ pub(crate) fn duplicate(doc: &EditDocument, ids: &[u32]) -> Result<Expansion, Ed
         let shift = slots.iter().filter(|&&(p, _)| p == parent).count();
         slots.push((parent, at + shift + 1));
     }
-    clip::paste(doc, &objects, true, |k, _| {
-        let (parent, index) = slots.get(k).copied().unwrap_or_default();
-        (parent, Some(index))
-    })
+    clip::paste_with_options(
+        doc,
+        None,
+        &objects,
+        true,
+        &keyframes,
+        preserve_keyframes,
+        |k, _| {
+            let (parent, index) = slots.get(k).copied().unwrap_or_default();
+            (parent, Some(index))
+        },
+    )
 }

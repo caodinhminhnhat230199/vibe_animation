@@ -211,25 +211,105 @@ impl Editor {
             }
             return Ok(());
         }
+        if let Command::PasteKeyframes {
+            animation_id,
+            time,
+            keyframes,
+        } = cmd
+        {
+            if !records.is_empty() {
+                self.preview.mark_structure();
+            }
+            let (duration, clamped_start) =
+                crate::keyframe_edit::paste_keyframes_check(&self.doc, *animation_id, *time)?;
+            for k in keyframes {
+                if !k.offset.is_finite() || k.offset < 0.0 {
+                    return Err(EditError::NonFinite { key: "offset" });
+                }
+                if self.doc.get(k.target_id).is_none() {
+                    continue;
+                }
+                let at = crate::keyframe::clamp_time(
+                    duration,
+                    (f64::from(clamped_start) + f64::from(k.offset)) as f32,
+                );
+                let set_cmd = Command::SetKeyframe {
+                    animation_id: *animation_id,
+                    id: k.target_id,
+                    key: crate::command::Key::Name(k.key.clone()),
+                    time: at,
+                    value: k.value.clone(),
+                };
+                let mut made = Vec::new();
+                self.apply_one(&set_cmd, None, &mut made, records)?;
+                if let Some(&kf_id) = made.first() {
+                    created.push(kf_id);
+                    if !matches!(k.interpolation, crate::Interpolation::Linear) {
+                        let interp_cmd = Command::SetInterpolation {
+                            ids: vec![kf_id],
+                            interpolation: k.interpolation.clone(),
+                        };
+                        self.apply_one(&interp_cmd, None, &mut Vec::new(), records)?;
+                    }
+                }
+            }
+            return Ok(());
+        }
+        if let Command::Place {
+            ids,
+            parent_id,
+            index,
+        } = cmd
+        {
+            if !records.is_empty() {
+                self.preview.mark_structure();
+            }
+            let x = crate::place::expand_with_preview(
+                &self.doc,
+                &mut self.preview,
+                ids,
+                *parent_id,
+                *index,
+                key,
+            )?;
+            for c in &x.cmds {
+                self.apply_one(c, None, &mut Vec::new(), records)?;
+            }
+            created.extend(x.roots);
+            return Ok(());
+        }
         if let Some(c) = key.and_then(|at| keyed::routed(&self.doc, cmd, at)) {
             return self.apply_one(&c, None, &mut Vec::new(), records);
         }
-        let key =
-            key.filter(|_| matches!(cmd, Command::Transform { .. } | Command::SetSize { .. }));
+        let pose_key = key.filter(|_| {
+            matches!(
+                cmd,
+                Command::Transform { .. } | Command::SetSize { .. } | Command::Paste { .. }
+            )
+        });
+        let child_key = key.filter(|_| {
+            matches!(
+                cmd,
+                Command::Transform { .. }
+                    | Command::SetSize { .. }
+                    | Command::Group { .. }
+                    | Command::Ungroup { .. }
+            )
+        });
         let mut nodes = Vec::new();
         let mut inst: Option<&Instance> = None;
         if matches!(
             cmd,
             Command::Transform { .. }
-                | Command::Place { .. }
                 | Command::SetSize { .. }
                 | Command::BindSkin { .. }
                 | Command::BooleanOp { .. }
+                | Command::Paste { .. }
         ) {
             if !records.is_empty() {
                 self.preview.mark_structure(); // earlier commands of this batch moved things
             }
-            let pose = match key {
+            let pose = match pose_key {
                 Some(at) => self.preview.pose(&self.doc, Some(at.animation), at.time)?,
                 None => Pose::BASE,
             };
@@ -239,11 +319,11 @@ impl Editor {
                 .map(|i| &*i);
             nodes = inst.map(Instance::nodes).unwrap_or_default();
         }
-        let posed = key.and(inst);
+        let posed = pose_key.and(inst);
         let base = |o: &_, k| keyed::posed(posed, o, k);
         if let Command::Transform { ids, matrix } = cmd {
             let puts = transform::expand(&self.doc, &nodes, ids, *matrix, &base)?;
-            let Some(at) = key else {
+            let Some(at) = pose_key else {
                 for r in puts {
                     records.extend(apply(&mut self.doc, r, created));
                 }
@@ -261,7 +341,7 @@ impl Editor {
             return Ok(());
         };
         for c in &x.cmds {
-            self.apply_one(c, key, &mut Vec::new(), records)?;
+            self.apply_one(c, child_key, &mut Vec::new(), records)?;
         }
         created.extend(x.roots);
         Ok(())

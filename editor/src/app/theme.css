@@ -157,6 +157,14 @@ button.chevron.closed::before { content: '▸'; }
 .row-track { position: relative; flex: 1; min-width: 0; }
 .segment { position: absolute; top: 8px; height: 8px; background: linear-gradient(transparent 3px, var(--text-dim) 3px 5px, transparent 5px); cursor: pointer; }
 .key { position: absolute; top: 7px; width: 10px; height: 10px; margin-left: -5px; box-sizing: border-box; transform: rotate(45deg); background: var(--text-dim); cursor: pointer; }
+.key.summary { background: var(--bg-panel); border: 1.5px solid var(--text); }
+.key.summary.partial { border-color: var(--accent); }
+.key.summary.selected { background: var(--accent); border-color: var(--accent); }
+.row-group { background: rgb(255 255 255 / 2%); }
+.row-group-label { display: flex; align-items: center; gap: 4px; font-weight: 600; color: var(--text); }
+.row-group-label button { padding: 0 2px; border: 0; background: none; color: var(--text-dim); cursor: pointer; font: inherit; }
+.work-area rect { fill: rgb(13 153 255 / 45%); }
+.work-area .work-handle { fill: var(--accent); cursor: ew-resize; }
 .key.selected { background: var(--accent); }
 .key.past { background: var(--bg-canvas); border: 1px dashed var(--text-dim); } /* past a shrunk duration: drawn at its end */
 .key.past.selected { border: 1px dashed var(--accent); }

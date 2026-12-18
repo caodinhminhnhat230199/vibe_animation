@@ -4,8 +4,9 @@ import type { EditorCore } from '../core/editor-core';
 import type { BooleanKind, Bounds, Command, JsonValue, Matrix, PropInfo, ShapeInfo } from '../core/types';
 import { AlignBar } from './AlignBar';
 import { alignCommands, type AlignOp } from './align';
-import { designFields, positionMatrix, rotationMatrix } from './design';
+import { designFields, positionMatrix } from './design';
 import { LiveEdit, type Phase } from '../core/live';
+import { rotateAbout } from '../tools/handles';
 import { NumberField, type Relative } from './NumberField';
 import { EffectsSection } from './EffectsSection';
 import { LayerEffect } from './LayerEffect';
@@ -86,7 +87,13 @@ export function DesignPanel({ core, selection, revision, edit, keys = null, onEr
   // so 180° and 360° key a real turn (a matrix cannot tell 360° from 0°). It turns about the node's origin. Several
   // nodes turn as one about the box centre.
   const rotate = withBounds((b, deg): Command[] => {
-    if (ids.length > 1) return [{ op: 'transform', ids, matrix: rotationMatrix(b, deg) }];
+    if (ids.length > 1) {
+      const delta = (-deg * Math.PI) / 180 - b.obb.rotation;
+      const steps = Math.max(1, Math.ceil(Math.abs(delta) / (Math.PI * 0.6)));
+      const [[x0, y0], , [x2, y2]] = b.obb.corners;
+      const sub = rotateAbout([(x0 + x2) / 2, (y0 + y2) / 2], delta / steps);
+      return Array.from({ length: steps }, () => ({ op: 'transform' as const, ids, matrix: sub }));
+    }
     const turn = (-deg * Math.PI) / 180 - b.obb.rotation;
     return set(ids, 'rotation', (num(core.props(ids).rotation) ?? 0) + turn);
   });

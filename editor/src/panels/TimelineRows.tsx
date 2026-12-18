@@ -5,21 +5,53 @@ import type { AnimationInfo, Command, EventInfo } from '../core/types';
 import { useStore, type Store } from '../store/store';
 import type { UiState } from '../store/ui';
 import { Select } from './PaintSection';
-import { eventRow, keysIn, LABEL_W, rows, SAME_TIME, snapDelta, xOf } from './timeline-model';
+import { eventRow, groupedRows, keysIn, LABEL_W, rows, SAME_TIME, snapDelta, xOf, type RowKey } from './timeline-model';
 
 const NO_EVENTS: EventInfo[] = [];
 
-/** `lo`/`hi`: the delta range that keeps every dragged key within [0, duration]. */
-interface Drag { pointer: number; x: number; ids: number[]; shown: number; time: number; scale: number; lo: number; hi: number; delta: number }
+type Drag =
+  | {
+      kind: 'move';
+      pointer: number;
+      x: number;
+      ids: number[];
+      shown: number;
+      time: number;
+      scale: number;
+      lo: number;
+      hi: number;
+      delta: number;
+    }
+  | {
+      kind: 'stretch';
+      pointer: number;
+      x: number;
+      ids: number[];
+      shown: number;
+      time: number;
+      scale: number;
+      anchor: number;
+      factor: number;
+    };
+
 interface Marquee { pointer: number; base: number[]; x: number; y: number }
 interface Box { x0: number; y0: number; x1: number; y1: number }
 
 const seconds = (t: number) => `${Number(t.toFixed(3))}s`;
-const move = (d: Drag): Command[] => [{ op: 'moveKeyframe', ids: d.ids, delta: d.delta }];
+const dragCommand = (d: Drag): Command[] =>
+  d.kind === 'move'
+    ? [{ op: 'moveKeyframe', ids: d.ids, delta: d.delta }]
+    : [{ op: 'scaleKeyframes', ids: d.ids, anchor: d.anchor, factor: d.factor }];
 
-/** ⇧ toggles `id` in the key selection, else it becomes the selection. */
-const pick = (keys: number[], id: number, shift: boolean) =>
-  shift ? (keys.includes(id) ? keys.filter((k) => k !== id) : [...keys, id]) : [id];
+/** ⇧ toggles `ids` in the key selection, else `ids` become the selection. */
+const pickGroup = (keys: number[], ids: number[], shift: boolean) => {
+  if (!shift) return ids;
+  const allPresent = ids.every((id) => keys.includes(id));
+  if (allPresent) return keys.filter((k) => !ids.includes(k));
+  const next = [...keys];
+  for (const id of ids) if (!next.includes(id)) next.push(id);
+  return next;
+};
 
 /** A pointer position in track coordinates (x from the track's left, y from the first row's top). */
 function at(e: ReactPointerEvent<HTMLElement>) {
@@ -28,27 +60,27 @@ function at(e: ReactPointerEvent<HTMLElement>) {
 }
 
 /**
- * Keyframe rows (Call 10): a label and a track of ◆ and segment lines per KeyedProperty of `anim` on `nodes`.
- * Click selects, ⇧-click toggles, a segment selects its start key, a click on empty track clears and a drag there
- * marquee-selects (⇧ adds). Dragging a selected ◆ moves every selected key as one LiveEdit (one undo step), stopping
- * the group at 0 and at the duration so no keys collide there. The drag listens on window (the grabbed ◆ may
- * unmount): a lost pointer-up, blur, a second pointer, pointer-cancel, lost capture, Esc or unmount rolls it back.
- * Keys past the duration are drawn at its end, marked `past`. Memoized: playback re-renders the Timeline every frame.
+ * Keyframe rows (Dope Sheet + Property rows): supports single/group summary diamonds,
+ * Alt-drag time stretch, marquee box selection, and LiveEdit atomic drag/undo.
  */
-export const TimelineRows = memo(function TimelineRows({ anim, scale, nodes, ui, live, edit, events = NO_EVENTS, onAddEventKey }: {
+export const TimelineRows = memo(function TimelineRows({
+  anim, scale, nodes, ui, live, edit, events = NO_EVENTS, onAddEventKey, nodeNames,
+}: {
   anim: AnimationInfo; scale: number; nodes: ReadonlySet<number>; ui: Store<UiState>; live: LiveEdit; edit: Edit;
-  events?: EventInfo[]; onAddEventKey?: (eventId: number) => void;
+  events?: EventInfo[]; onAddEventKey?: (eventId: number) => void; nodeNames?: ReadonlyMap<number, string>;
 }) {
   const keys = useStore(ui, (s) => s.keys);
+  const dopeSheet = useStore(ui, (s) => Boolean(s.dopeSheet));
+  const [collapsedNodes, setCollapsedNodes] = useState<Set<number>>(() => new Set());
   const drag = useRef<Drag | null>(null);
   const marquee = useRef<Marquee | null>(null);
   const handled = useRef(false); // the press (or drag) already did what its click would
   const [box, setBox] = useState<Box | null>(null);
   const list = useMemo(() => {
     const ev = eventRow(anim, events);
-    const propRows = rows(anim, nodes);
+    const propRows = dopeSheet ? groupedRows(anim, nodes, collapsedNodes, nodeNames) : rows(anim, nodes);
     return ev ? [ev, ...propRows] : propRows;
-  }, [anim, events, nodes]);
+  }, [anim, events, nodes, dopeSheet, collapsedNodes, nodeNames]);
   const eventNames = useMemo(() => {
     const names = new Map(events.map((e) => [e.id, e.name || `#${e.id}`]));
     return new Map(anim.events.map((ek) => [ek.id, names.get(ek.eventId) ?? '?']));
@@ -57,7 +89,7 @@ export const TimelineRows = memo(function TimelineRows({ anim, scale, nodes, ui,
 
   // The one place hidden keys leave the selection (a narrower node set): ⌫ deletes only what is shown.
   useEffect(() => {
-    const visible = new Set(list.flatMap((r) => r.keys.map((k) => k.id)));
+    const visible = new Set(list.flatMap((r) => r.keys.flatMap((k) => k.ids ?? [k.id])));
     const { keys: now } = ui.get();
     if (now.some((k) => !visible.has(k))) ui.set({ keys: now.filter((k) => visible.has(k)) });
   }, [list, ui]);
@@ -68,34 +100,47 @@ export const TimelineRows = memo(function TimelineRows({ anim, scale, nodes, ui,
     const on = <K extends keyof WindowEventMap>(type: K, f: (e: WindowEventMap[K]) => void, capture = false) =>
       window.addEventListener(type, f, { capture, signal: ac.signal });
     const own = (e: PointerEvent) => drag.current?.pointer === e.pointerId;
+    const isZero = (d: Drag) => (d.kind === 'move' ? d.delta === 0 : Math.abs(d.factor - 1) < 1e-6);
     const end = (commit: boolean) => {
       const d = drag.current;
       drag.current = null;
-      if (!d || d.delta === 0) return;
+      if (!d || isZero(d)) return;
       if (!commit) live.cancel();
-      else if (live.open) edit(() => live.change(() => move(d), 'commit'), live);
+      else if (live.open) edit(() => live.change(() => dragCommand(d), 'commit'), live);
     };
     on('pointermove', (e) => {
       const d = drag.current;
       if (!d || !own(e)) return;
-      if ((e.buttons & 1) === 0) return end(false); // the pointer-up was lost
-      if (d.delta !== 0 && !live.open) return void (drag.current = null); // another edit closed it
-      // The grabbed ◆ follows the pointer from where it is drawn (a key past the end too); the group stops at the edges.
-      const want = snapDelta(d.shown, (e.clientX - d.x) / d.scale) - (d.time - d.shown);
-      const delta = d.lo > d.hi ? 0 : Math.min(d.hi, Math.max(d.lo, want));
-      if (delta === d.delta) return;
-      d.delta = delta;
-      handled.current = true; // the click after a drag keeps the selection
-      if (delta === 0) live.cancel();
-      else edit(() => live.change(() => move(d), 'preview'), live);
+      if ((e.buttons & 1) === 0) return end(false);
+      if (!isZero(d) && !live.open) return void (drag.current = null);
+      if (d.kind === 'move') {
+        const want = snapDelta(d.shown, (e.clientX - d.x) / d.scale) - (d.time - d.shown);
+        const delta = d.lo > d.hi ? 0 : Math.min(d.hi, Math.max(d.lo, want));
+        if (delta === d.delta) return;
+        d.delta = delta;
+        handled.current = true;
+        if (delta === 0) live.cancel();
+        else edit(() => live.change(() => dragCommand(d), 'preview'), live);
+      } else {
+        const span = d.time - d.anchor;
+        if (Math.abs(span) <= SAME_TIME) return;
+        const delta = snapDelta(d.shown, (e.clientX - d.x) / d.scale);
+        const targetTime = Math.min(anim.duration, Math.max(0, d.time + delta));
+        const factor = Math.max(0.01, (targetTime - d.anchor) / span);
+        if (Math.abs(factor - d.factor) < 1e-6) return;
+        d.factor = factor;
+        handled.current = true;
+        if (Math.abs(factor - 1) < 1e-6) live.cancel();
+        else edit(() => live.change(() => dragCommand(d), 'preview'), live);
+      }
     });
     on('pointerup', (e) => own(e) && end(true));
     on('pointercancel', (e) => own(e) && end(false));
-    on('lostpointercapture', (e) => own(e) && end(false)); // after pointer-up nothing is dragging: a no-op
-    on('pointerdown', (e) => drag.current && !own(e) && end(false), true); // a second pointer
+    on('lostpointercapture', (e) => own(e) && end(false));
+    on('pointerdown', (e) => drag.current && !own(e) && end(false), true);
     on('keydown', (e) => {
       if (!drag.current || e.key !== 'Escape') return;
-      e.stopPropagation(); // the canvas shortcuts never see it
+      e.stopPropagation();
       end(false);
     }, true);
     on('blur', () => {
@@ -107,27 +152,58 @@ export const TimelineRows = memo(function TimelineRows({ anim, scale, nodes, ui,
       ac.abort();
       end(false);
     };
-  }, [live, edit]);
+  }, [live, edit, anim.duration]);
 
-  const press = (e: ReactPointerEvent<HTMLElement>, k: { id: number; time: number }) => {
+  const press = (e: ReactPointerEvent<HTMLElement>, k: RowKey) => {
     if (e.button !== 0) return;
     e.stopPropagation(); // not a marquee
+    const keyIds = k.ids ?? [k.id];
     const before = ui.get().keys;
-    handled.current = !before.includes(k.id);
-    if (handled.current) ui.set({ keys: pick(before, k.id, e.shiftKey) });
+    handled.current = keyIds.some((id) => !before.includes(id));
+    if (handled.current) ui.set({ keys: pickGroup(before, keyIds, e.shiftKey) });
     e.currentTarget.setPointerCapture?.(e.pointerId);
     const ids = ui.get().keys;
-    // Bounds from the keys' own times: a past key must come back inside, and no key may land beyond an edge.
-    const times = list.flatMap((r) => r.keys).filter((f) => ids.includes(f.id)).map((f) => f.time);
+    const times = list
+      .filter((r) => r.kind !== 'group')
+      .flatMap((r) => r.keys)
+      .filter((f) => ids.includes(f.id))
+      .map((f) => f.time);
+    const minT = Math.min(...times);
+    const maxT = Math.max(...times);
+    if (e.altKey && maxT - minT > SAME_TIME) {
+      const anchor = Math.abs(k.time - minT) >= Math.abs(maxT - k.time) ? minT : maxT;
+      if (Math.abs(k.time - anchor) > SAME_TIME) {
+        drag.current = {
+          kind: 'stretch',
+          pointer: e.pointerId,
+          x: e.clientX,
+          ids,
+          shown: shown(k.time),
+          time: k.time,
+          scale,
+          anchor,
+          factor: 1,
+        };
+        return;
+      }
+    }
     drag.current = {
-      pointer: e.pointerId, x: e.clientX, ids, shown: shown(k.time), time: k.time, scale,
-      lo: -Math.min(...times), hi: anim.duration - Math.max(...times), delta: 0,
+      kind: 'move',
+      pointer: e.pointerId,
+      x: e.clientX,
+      ids,
+      shown: shown(k.time),
+      time: k.time,
+      scale,
+      lo: -minT,
+      hi: anim.duration - maxT,
+      delta: 0,
     };
   };
-  const click = (id: number) => (e: MouseEvent<HTMLElement>) => {
-    e.stopPropagation(); // not an empty-track click
+  const click = (keyIds: number[]) => (e: MouseEvent<HTMLElement>) => {
+    e.stopPropagation();
     if (handled.current) return void (handled.current = false);
-    ui.set({ keys: pick(ui.get().keys, id, e.shiftKey) });
+    ui.set({ keys: pickGroup(ui.get().keys, keyIds, e.shiftKey) });
   };
 
   const marqueeStart = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -142,7 +218,7 @@ export const TimelineRows = memo(function TimelineRows({ anim, scale, nodes, ui,
     if ((e.buttons & 1) === 0) return marqueeEnd(e);
     const p = at(e);
     const b = { x0: m.x, y0: m.y, x1: p.x, y1: p.y };
-    if (!handled.current && Math.hypot(p.x - m.x, p.y - m.y) < 3) return; // still a click
+    if (!handled.current && Math.hypot(p.x - m.x, p.y - m.y) < 3) return;
     handled.current = true;
     setBox(b);
     const hits = keysIn(list, scale, anim.duration, b).filter((id) => !m.base.includes(id));
@@ -154,18 +230,27 @@ export const TimelineRows = memo(function TimelineRows({ anim, scale, nodes, ui,
     setBox(null);
   };
 
+  const toggleGroup = (nodeId: number) => {
+    setCollapsedNodes((prev) => {
+      const next = new Set(prev);
+      if (next.has(nodeId)) next.delete(nodeId);
+      else next.add(nodeId);
+      return next;
+    });
+  };
+
   return (
     <div
       aria-label="Keyframe rows" className="rows"
       onPointerDown={marqueeStart} onPointerMove={marqueeMove} onPointerUp={marqueeEnd} onPointerCancel={marqueeEnd}
       onLostPointerCapture={marqueeEnd}
       onClick={() => {
-        if (handled.current) return void (handled.current = false); // a marquee ended
+        if (handled.current) return void (handled.current = false);
         ui.set({ keys: [] });
       }}
     >
       {list.map((row) => (
-        <div key={row.id} className="row">
+        <div key={row.id} className={row.kind === 'group' ? 'row row-group' : 'row'}>
           {row.kind === 'event' ? (
             <span className="row-label row-events" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
               <span>{row.label}</span>
@@ -177,37 +262,59 @@ export const TimelineRows = memo(function TimelineRows({ anim, scale, nodes, ui,
                 pick={(v) => v && onAddEventKey?.(Number(v))}
               />
             </span>
+          ) : row.kind === 'group' && row.nodeId !== null && row.nodeId !== undefined ? (
+            <span className="row-label row-group-label" title={row.label} onPointerDown={(e) => e.stopPropagation()}>
+              <button
+                type="button"
+                aria-label={`${row.collapsed ? 'Expand' : 'Collapse'} ${row.label}`}
+                aria-expanded={!row.collapsed}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleGroup(row.nodeId!);
+                }}
+              >
+                {row.collapsed ? '▸' : '▾'}
+              </button>
+              <span>{row.label}</span>
+            </span>
           ) : (
             <span className="row-label" title={row.label}>{row.label}</span>
           )}
           <div className="row-track">
-            {row.kind !== 'event' && row.keys.slice(0, -1).map((k, i) => {
+            {row.kind !== 'event' && row.kind !== 'group' && row.keys.slice(0, -1).map((k, i) => {
               const left = xOf(shown(k.time), scale);
               return (
                 <div
                   key={k.id} aria-label={`Segment ${row.label} ${seconds(k.time)}`} className="segment"
                   style={{ left, width: xOf(shown(row.keys[i + 1].time), scale) - left }}
-                  onPointerDown={(e) => e.stopPropagation()} onClick={click(k.id)}
+                  onPointerDown={(e) => e.stopPropagation()} onClick={click([k.id])}
                 />
               );
             })}
             {row.keys.map((k) => {
+              const keyIds = k.ids ?? [k.id];
+              const isSelected = keyIds.every((id) => keys.includes(id));
+              const isPartial = !isSelected && keyIds.some((id) => keys.includes(id));
               const label = row.kind === 'event'
                 ? `Event key ${eventNames.get(k.id) ?? '?'} ${seconds(k.time)}`
-                : `Keyframe ${row.label} ${seconds(k.time)}`;
+                : row.kind === 'group'
+                  ? `Summary ${row.label} ${seconds(k.time)}`
+                  : `Keyframe ${row.label} ${seconds(k.time)}`;
               const cls = [
                 'key',
                 row.kind === 'event' ? 'event' : '',
-                keys.includes(k.id) ? 'selected' : '',
+                row.kind === 'group' ? 'summary' : '',
+                isSelected ? 'selected' : '',
+                isPartial ? 'partial' : '',
                 k.time > anim.duration + SAME_TIME ? 'past' : '',
               ].filter(Boolean).join(' ');
               return (
                 <div
-                  key={k.id} role="button" aria-label={label}
-                  aria-pressed={keys.includes(k.id)}
+                  key={`${row.id}-${k.id}`} role="button" aria-label={label}
+                  aria-pressed={isSelected}
                   className={cls}
                   style={{ left: xOf(shown(k.time), scale) }}
-                  tabIndex={-1} onPointerDown={(e) => press(e, k)} onClick={click(k.id)}
+                  tabIndex={-1} onPointerDown={(e) => press(e, k)} onClick={click(keyIds)}
                 />
               );
             })}

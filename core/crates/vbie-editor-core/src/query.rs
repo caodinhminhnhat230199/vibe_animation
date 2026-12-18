@@ -58,8 +58,14 @@ pub enum Query {
         #[serde(default)]
         time: f32,
     },
-    /// The clip of the nodes, in artboard space (Call 9); see `clip.rs`.
+    /// The clip of the nodes, in artboard space (`copy`); see `clip.rs`.
     Copy {
+        ids: Vec<u32>,
+        #[serde(default, rename = "preserveKeyframes")]
+        preserve_keyframes: bool,
+    },
+    /// Serializes selected property keyframes relative to their earliest timestamp.
+    CopyKeyframes {
         ids: Vec<u32>,
     },
     /// A Shape's geometry, paints and effects (Call 11).
@@ -313,11 +319,26 @@ pub(crate) fn run(
         }
         Query::Validate => crate::inspect_ai::validate_document(doc),
         Query::PerfReport { .. } => crate::inspect_ai::perf_report(doc, preview, animation, time)?,
-        Query::Copy { ids } => {
+        Query::Copy {
+            ids,
+            preserve_keyframes,
+        } => {
             let nodes = preview.instance(d, pose).map(|i| i.nodes());
-            let objects = crate::clip::copy(doc, &nodes.unwrap_or_default(), ids, true)?;
-            json!({"vbie": "nodes", "version": 1, "source": clip_source, "objects": objects})
+            let (objects, keyframes) = crate::clip::copy_with_keyframes(
+                doc,
+                &nodes.unwrap_or_default(),
+                ids,
+                true,
+                *preserve_keyframes,
+            )?;
+            let mut val =
+                json!({"vbie": "nodes", "version": 1, "source": clip_source, "objects": objects});
+            if *preserve_keyframes && !keyframes.is_empty() {
+                val["keyframes"] = json!(keyframes);
+            }
+            val
         }
+        Query::CopyKeyframes { ids } => crate::keyframe_edit::copy_keyframes(doc, ids)?,
     })
 }
 

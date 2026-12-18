@@ -302,6 +302,8 @@ fn command_schema_covers_every_command() {
         "setKeyframe",
         "deleteKeyframe",
         "moveKeyframe",
+        "scaleKeyframes",
+        "pasteKeyframes",
         "setInterpolation",
         "addStateMachine",
         "addLayer",
