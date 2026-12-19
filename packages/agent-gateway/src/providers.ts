@@ -1,5 +1,5 @@
 import { anthropicSystemBlocks, compactTranscript } from './compaction.js';
-import { referenceInput, type ChatHistoryItem, type DeepSeekReasoningEffort, type ReferenceFrame } from './deepseek.js';
+import { referenceInput, referenceLabel, REFERENCE_DATA_PREFIX, type ChatHistoryItem, type DeepSeekReasoningEffort, type ReferenceFrame } from './deepseek.js';
 import type { Exchange, Planner, ToolCall } from './planner.js';
 import { previewPng, stripMotionDelta } from './png.js';
 import { MOTION_RECIPES } from './recipes.js';
@@ -197,11 +197,7 @@ export class ProviderPlanner implements Planner {
           this.transcript.push({ role: item.role, content: item.text });
         }
         this.transcript.push(referenceInput(prompt, this.options.references ?? []));
-      } else {
-        this.transcript.push(this.provider === 'openai' ? { role: 'user', content: prompt }
-          : this.provider === 'anthropic' ? { role: 'user', content: prompt }
-            : { type: 'user_input', content: [{ type: 'text', text: prompt }] });
-      }
+      } else this.transcript.push(this.referenceMessage(prompt));
     }
     let call = this.queued.shift();
     while (!call) {
@@ -213,6 +209,24 @@ export class ProviderPlanner implements Planner {
     if (!call) return null;
     this.pending = { id: call.id, name: call.proposal.name, args: call.proposal.args };
     return call.proposal;
+  }
+
+  private referenceMessage(prompt: string): unknown {
+    const frames = this.options.references ?? [];
+    if (this.provider === 'openai') return frames.length ? referenceInput(prompt, frames) : { role: 'user', content: prompt };
+    const content = [
+      { type: 'text', text: prompt },
+      ...frames.flatMap((frame, index) => {
+        const data = frame.image.slice(REFERENCE_DATA_PREFIX.length);
+        const image = this.provider === 'anthropic'
+          ? { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } }
+          : { type: 'image', mime_type: 'image/jpeg', data };
+        return [{ type: 'text', text: referenceLabel(frame, index) }, image];
+      }),
+    ];
+    return this.provider === 'anthropic'
+      ? { role: 'user', content: frames.length ? content : prompt }
+      : { type: 'user_input', content };
   }
 
   private deepseekInstructions(): string {

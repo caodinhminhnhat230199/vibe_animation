@@ -18,6 +18,15 @@ describe('multi-provider BYOK config and SSRF validation', () => {
     expect(validateCustomBaseUrl('https://user:pass@openrouter.ai/v1')).toBeNull();
   });
 
+  it('applies DeepSeek model reference support on the generic BYOK endpoint', () => {
+    const input = {
+      provider: 'deepseek', apiKey: 'test-key',
+      references: [{ image: 'data:image/jpeg;base64,/9j/2Q==' }],
+    };
+    expect(parseByokOptions({ ...input, model: 'deepseek-flash' })?.references).toEqual(input.references);
+    expect(parseByokOptions({ ...input, model: 'deepseek-v4-pro' })).toBeNull();
+  });
+
   it('validates openai, anthropic, gemini, deepseek, and openai-compatible BYOK payloads', () => {
     expect(parseByokOptions({ provider: 'openai', apiKey: 'sk-test', model: 'gpt-4.1' })).toMatchObject({
       provider: 'openai', model: 'gpt-4.1',

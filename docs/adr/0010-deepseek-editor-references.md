@@ -13,7 +13,10 @@ provider requests.
 ## Decision
 
 The editor offers the offline planner, DeepSeek Flash and DeepSeek V4 Pro.
-Flash accepts inline image inputs. V4 Pro is available for text prompts.
+Flash accepts inline image inputs. V4 Pro is available for text prompts. The
+generic BYOK route sends the same bounded reference frames to vision-capable
+OpenAI (Responses), Anthropic (Messages), Gemini (Interactions), and custom
+Responses-compatible models. The selected model must accept image input.
 The browser checks JPEG, PNG and video source dimensions before decoding
 frames, then downsizes references to JPEGs no larger than 512 pixels on either
 side. Still images and videos can be selected with the file picker or pasted

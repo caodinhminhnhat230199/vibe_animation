@@ -742,7 +742,7 @@ it('reports agent status and allows BYOK DeepSeek by default while respecting VB
   };
 
   const defaultCalls: Array<Record<string, unknown>> = [];
-  const defaultUrl = await listen({}, defaultCalls);
+  const defaultUrl = await listen({ VBIE_AI_DRAFT_REVIEW_LIMIT: '3' }, defaultCalls);
   const providers = ['deepseek', 'openai', 'anthropic', 'gemini', 'openai-compatible'];
   expect(await fetch(`${defaultUrl}/v1/agent/status`).then((r) => r.json())).toEqual({
     ok: true, deepseekEnabled: true, byokEnabled: true, byokProviders: providers, serverLiveEnabled: false,
@@ -756,16 +756,25 @@ it('reports agent status and allows BYOK DeepSeek by default while respecting VB
   expect(defaultRun.status).toBe(200);
   expect(defaultCalls).toHaveLength(1);
 
-  // Unified BYOK endpoint routes OpenAI-compatible custom URL and blocks SSRF metadata IPs
+  // Unified BYOK endpoint routes references to a Responses-compatible vision model.
+  const image = 'data:image/jpeg;base64,/9j/2Q==';
   const byokRun = await fetch(`${defaultUrl}/v1/agent/byok`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', Origin: origin },
     body: JSON.stringify({
       provider: 'openai-compatible', model: 'gpt-4.1', apiKey: 'user-key',
-      baseUrl: 'https://openrouter.ai/api/v1', prompt: 'Animate',
+      baseUrl: 'https://openrouter.ai/api/v1', prompt: 'Animate', references: [{ image }], renderReview: true,
     }),
   });
   expect(byokRun.status).toBe(200);
+  await byokRun.text();
+  expect(defaultCalls[1]?.input).toEqual([{ role: 'user', content: [
+    { type: 'input_text', text: 'Animate' },
+    { type: 'input_text', text: 'Reference image (index 0)' },
+    { type: 'input_image', image_url: image },
+  ] }]);
+  expect(defaultCalls[1]?.instructions).toContain('Up to 3 render results include an image');
+
   const ssrfBlocked = await fetch(`${defaultUrl}/v1/agent/byok`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', Origin: origin },

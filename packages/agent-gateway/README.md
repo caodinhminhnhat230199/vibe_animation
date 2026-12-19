@@ -102,6 +102,11 @@ makes up to four timestamped JPEG thumbnails from the video and resizes the
 image. A visual reference is context for editable animation, and is not
 embedded in the exported file. The Offline demo does not require a key.
 
+The editor also sends attached references through BYOK for vision-capable OpenAI,
+Anthropic, Gemini and OpenAI-compatible Responses models. Choose a model that
+accepts image input. DeepSeek V4 Pro supports text prompts. For DeepSeek with
+references, choose Flash.
+
 DeepSeek Flash can compare up to six PNG previews of the current draft per run by default with
 your references and adjust the draft before validation (configurable per request
 via **Visual render review** in **AI Settings**). For an editable vector

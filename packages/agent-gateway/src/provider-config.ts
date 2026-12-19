@@ -1,4 +1,4 @@
-import type { ChatHistoryItem, DeepSeekReasoningEffort, ReferenceFrame } from './deepseek.js';
+import { deepseekOptions, validReferenceFrames, type ChatHistoryItem, type DeepSeekReasoningEffort, type ReferenceFrame } from './deepseek.js';
 
 export type ByokProvider = 'deepseek' | 'openai' | 'anthropic' | 'gemini' | 'openai-compatible';
 
@@ -68,14 +68,11 @@ export function parseByokOptions(input: Record<string, unknown>): ByokOptions | 
   } else if (baseUrl !== undefined && baseUrl !== '') {
     return null;
   }
-  if (!Array.isArray(references) || references.length > 5) return null;
-  if (!references.every((frame: unknown) => {
-    if (!frame || typeof frame !== 'object' || !('image' in frame) || typeof frame.image !== 'string'
-      || frame.image.length > 180_000 || !frame.image.startsWith('data:image/jpeg;base64,/9j/')
-      || !/^[A-Za-z0-9+/]+={0,2}$/.test(frame.image.slice('data:image/jpeg;base64,'.length))) return false;
-    return !('time' in frame) || (typeof frame.time === 'number'
-      && Number.isFinite(frame.time) && frame.time >= 0 && frame.time <= 300);
-  })) return null;
+  if (provider === 'deepseek') {
+    const settings = deepseekOptions({ ...input, model: model.trim() });
+    return settings ? { provider, ...settings } : null;
+  }
+  if (!validReferenceFrames(references)) return null;
   if (reasoningEffort !== undefined
     && (typeof reasoningEffort !== 'string' || !REASONING_EFFORTS.has(reasoningEffort as DeepSeekReasoningEffort))) {
     return null;
@@ -92,7 +89,7 @@ export function parseByokOptions(input: Record<string, unknown>): ByokOptions | 
     key: apiKey,
     model: model.trim(),
     ...(normalizedBaseUrl ? { baseUrl: normalizedBaseUrl } : {}),
-    references: references as ReferenceFrame[],
+    references,
     reasoningEffort: reasoningEffort as DeepSeekReasoningEffort | undefined,
     renderReview: renderReview as boolean | undefined,
     history: history as ChatHistoryItem[] | undefined,

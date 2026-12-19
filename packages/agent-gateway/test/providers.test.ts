@@ -177,6 +177,35 @@ it.each([
   })));
 });
 
+it.each(['openai', 'anthropic', 'gemini'] as const)('sends reference frames to %s using its native image blocks', async (provider) => {
+  const header = 'data:image/jpeg;base64,';
+  const image = '/9j/2Q==';
+  const { fetcher, requests } = responder([{ output: [], content: [], steps: [] }]);
+  const planner = new ProviderPlanner(provider, tools, {
+    key: 'test-key', model: 'vision-model', fetcher,
+    references: [{ image: header + image, time: 1.5 }],
+  });
+  await planner.next('Draw a cat', [], new AbortController().signal);
+  const contents = {
+    openai: { role: 'user', content: [
+      { type: 'input_text', text: 'Draw a cat' },
+      { type: 'input_text', text: 'Video frame at 1.50 s' },
+      { type: 'input_image', image_url: header + image },
+    ] },
+    anthropic: { role: 'user', content: [
+      { type: 'text', text: 'Draw a cat' },
+      { type: 'text', text: 'Video frame at 1.50 s' },
+      { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: image } },
+    ] },
+    gemini: { type: 'user_input', content: [
+      { type: 'text', text: 'Draw a cat' },
+      { type: 'text', text: 'Video frame at 1.50 s' },
+      { type: 'image', mime_type: 'image/jpeg', data: image },
+    ] },
+  };
+  expect(requests[0]?.body[provider === 'anthropic' ? 'messages' : 'input']).toEqual([contents[provider]]);
+});
+
 it.each(['openai', 'anthropic', 'gemini'] as const)('returns a native image result to an opt-in %s model', async (provider) => {
   const name = 'render_frame';
   const responses = {
