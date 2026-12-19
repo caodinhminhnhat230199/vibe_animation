@@ -12,6 +12,7 @@ import { EditorError, treeIds, type TreeNode } from '../src/core/types';
 import { FileTooLarge } from '../src/io/files';
 import { createStore } from '../src/store/store';
 import { initialUi, type UiState } from '../src/store/ui';
+import { chooseMenu } from './menu';
 
 // jsdom's URL rejects file: paths for fs, so paths are joined instead.
 const bounce = new Uint8Array(readFileSync(join(import.meta.dirname, '../../fixtures/bounce.vbie.json')));
@@ -42,7 +43,7 @@ describe.skipIf(!built && !process.env.CI)('App', () => {
     const tag = vi.spyOn(core, 'setClipSource');
     render(<App core={core} ui={createStore(initialUi)} />);
     expect(tag).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByText('Open'));
+    chooseMenu('File', 'Open…');
     await waitFor(() => expect(tag).toHaveBeenCalledTimes(2));
     const [[first], [second]] = tag.mock.calls;
     expect(second).not.toBe(first);
@@ -66,7 +67,7 @@ describe.skipIf(!built && !process.env.CI)('App', () => {
     // User cancels confirm -> open is aborted without opening file.
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true);
     const openSpy = vi.spyOn(core, 'open');
-    fireEvent.click(screen.getByText('Open'));
+    chooseMenu('File', 'Open…');
     expect(confirmSpy).toHaveBeenCalledOnce();
     expect(openSpy).not.toHaveBeenCalled();
 
@@ -77,8 +78,8 @@ describe.skipIf(!built && !process.env.CI)('App', () => {
       pickerCalls += 1;
       return new Promise((r) => { resolvePicker = r; });
     };
-    fireEvent.click(screen.getByText('Open'));
-    fireEvent.click(screen.getByText('Open'));
+    chooseMenu('File', 'Open…');
+    chooseMenu('File', 'Open…');
     expect(pickerCalls).toBe(1);
     resolvePicker({ name: 'bounce.vbie.json', bytes: bounce, handle: undefined });
     await waitFor(() => expect(openSpy).toHaveBeenCalledOnce());
@@ -161,13 +162,13 @@ describe.skipIf(!built && !process.env.CI)('App clipboard and SVG import', () =>
     const names = () => core!.tree()!.children.map((n: TreeNode) => n.name);
 
     picked.next = () => ({ name: 'logo.svg', bytes: new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><rect width="5" height="5"/></svg>') });
-    fireEvent.click(screen.getByText('Import SVG'));
+    chooseMenu('Insert', 'Import SVG…');
     await waitFor(() => expect(names()).toContain('logo'));
     expect(ui.get().selection).toEqual([core.tree()!.children.at(-1)!.id]);
     expect(ui.get().toast).toBe('Imported 1 path');
 
     picked.next = () => { throw new FileTooLarge('big.svg'); };
-    fireEvent.click(screen.getByText('Import SVG'));
+    chooseMenu('Insert', 'Import SVG…');
     await waitFor(() => expect(ui.get().toast).toBe('the file is over 16 MiB'));
 
     const rev = core.revision;
@@ -294,7 +295,7 @@ describe.skipIf(!built && !process.env.CI)('App modes', () => {
     const { core, ui } = await mount();
     core.open(bounce);
     ui.set({ animation: 6, keys: [9, 12] });
-    fireEvent.click(screen.getByText('Open')); // bounce again: the same ids name new objects
+    chooseMenu('File', 'Open…'); // bounce again: the same ids name new objects
     await waitFor(() => expect(ui.get().fileName).toBe('bounce.vbie.json'));
     expect(ui.get()).toMatchObject({ mode: 'animate', animation: 6, keys: [] });
   });

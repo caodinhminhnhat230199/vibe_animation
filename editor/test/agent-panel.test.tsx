@@ -9,6 +9,7 @@ import * as references from '../src/core/agent-reference';
 import { EditorCore } from '../src/core/editor-core';
 import { createStore } from '../src/store/store';
 import { initialUi, type UiState } from '../src/store/ui';
+import { chooseMenu } from './menu';
 
 const runId = 'cc6e610f-f0a0-470f-9d90-89c7f2135f41';
 const callId = '99141f71-0b7e-4c21-8cfd-9f0e8f8ce773';
@@ -412,13 +413,13 @@ describe('AI draft in the editor', () => {
     picked.openFile.mockResolvedValueOnce({ bytes: button, name: 'button.vbie.json' });
     const rollback = vi.spyOn(core, 'rollback');
     const open = vi.spyOn(core, 'open');
-    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    chooseMenu('File', 'Open…');
     await waitFor(() => expect(core.stateMachines().map(({ name }) => name)).toEqual(['Button']));
     expect(rollback.mock.invocationCallOrder[0]).toBeLessThan(open.mock.invocationCallOrder[0]!);
     expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
   });
 
-  it('preserves a ready draft during Preview, timeline Play, Design tab switches, and supports Compare + Split view', async () => {
+  it('preserves a ready draft during Preview, timeline Play, Design tab switches, and supports Compare', async () => {
     const { core, ui } = await begin(undefined, button);
     await screen.findByRole('button', { name: 'Accept' });
     const rollback = vi.spyOn(core, 'rollback');
@@ -430,13 +431,12 @@ describe('AI draft in the editor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Showing Before' }));
     expect(screen.getByRole('img', { name: 'Draft preview' })).toBeDefined();
 
-    // Switching to Design tab and toggling Split view preserves the ready draft.
+    // Switching to the Design tab and back preserves the ready draft.
     fireEvent.click(screen.getByRole('tab', { name: 'Design' }));
     expect(rollback).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Split' }));
-    expect(screen.getByRole('button', { name: 'Accept' })).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: 'Single' }));
+    expect(screen.queryByRole('button', { name: 'Split' })).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: /AI Agent/ }));
+    expect(screen.getByRole('button', { name: 'Accept' })).toBeDefined();
 
     // Playing timeline animation does not cancel the ready draft.
     act(() => ui.set({ mode: 'animate', playing: true, time: 0.25 }));
@@ -810,7 +810,7 @@ describe('AI draft in the editor', () => {
     const { fetcher } = await begin();
     fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'AI Settings' }));
+    chooseMenu('AI', 'AI Settings…');
     expect(screen.getByRole('dialog', { name: 'AI Settings' })).toBeDefined();
 
     const keyField = screen.getByLabelText('DeepSeek API key') as HTMLInputElement;

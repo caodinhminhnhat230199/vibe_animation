@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { displayName } from '../io/files';
 import type { Store } from '../store/store';
 import { useStore } from '../store/store';
 import { defaultViewOptions, type Mode, type ToolName, type UiState, type ViewOptions } from '../store/ui';
 import { RedoIcon, ToolIcon, UndoIcon, ViewIcon } from './icons';
+import { MenuBar, type Menu } from './MenuBar';
 
 type Button = { name: ToolName; label: string; key: string };
 const button = (name: ToolName, label: string, key: string): Button => ({ name, label, key });
@@ -31,6 +32,7 @@ function ToolButton({ ui, tool, b }: { ui: Store<UiState>; tool: ToolName; b: Bu
 
 export interface FileActions {
   open(): void; save(): void; export(): void; importSvg(): void;
+  saveAs?(): void;
   importFigma?(): void;
   importArtwork?(kind: 'trace' | 'parts'): void;
 }
@@ -49,6 +51,15 @@ function ModeSwitch({ ui, onMode }: { ui: Store<UiState>; onMode: (mode: Mode) =
     </div>
   );
 }
+
+const VIEW_ITEMS: [keyof ViewOptions, string][] = [
+  ['rulers', 'Rulers'],
+  ['pixelGrid', 'Pixel Grid'],
+  ['showBones', 'Show Bones'],
+  ['showConstraints', 'Show Constraints'],
+  ['onionSkin', 'Onion Skin'],
+  ['showPerfHud', 'Performance HUD'],
+];
 
 function ViewMenu({ ui }: { ui: Store<UiState> }) {
   const opts = useStore(ui, (s) => s.viewOptions ?? defaultViewOptions);
@@ -73,14 +84,7 @@ function ViewMenu({ ui }: { ui: Store<UiState> }) {
     ui.set({ viewOptions: { ...opts, [key]: !opts[key] } });
   };
 
-  const items: [keyof ViewOptions, string][] = [
-    ['rulers', 'Rulers'],
-    ['pixelGrid', 'Pixel Grid'],
-    ['showBones', 'Show Bones'],
-    ['showConstraints', 'Show Constraints'],
-    ['onionSkin', 'Onion Skin'],
-    ['showPerfHud', 'Performance HUD'],
-  ];
+  const items = VIEW_ITEMS;
 
   return (
     <div className="tb-popover-wrap" ref={ref}>
@@ -121,6 +125,11 @@ export function Toolbar({
   onRedo,
   onZoomPreset,
   dirty = false,
+  projectTabs,
+  onNewProject,
+  onCloseProject,
+  onOpenPalette,
+  onOpenAgent,
 }: {
   ui: Store<UiState>;
   files: FileActions;
@@ -134,102 +143,141 @@ export function Toolbar({
   onRedo?: () => void;
   onZoomPreset?: (preset: 'fit' | number) => void;
   dirty?: boolean;
+  /** Open projects, shown in the menu row; without it the row shows this document's name. */
+  projectTabs?: ReactNode;
+  onNewProject?: () => void;
+  onCloseProject?: () => void;
+  onOpenPalette?: () => void;
+  onOpenAgent?: () => void;
 }) {
   const tool = useStore(ui, (s) => s.tool);
   const fileName = useStore(ui, (s) => s.fileName);
   const status = useStore(ui, (s) => s.status);
   const preview = useStore(ui, (s) => s.preview);
   const zoom = useStore(ui, (s) => s.camera.zoom);
+  const opts = useStore(ui, (s) => s.viewOptions ?? defaultViewOptions);
   const shape = tool === 'polygon' || tool === 'star';
   const zoomPct = Math.round(zoom * 100);
+  const zoomTo = (preset: 'fit' | number) => {
+    if (onZoomPreset) onZoomPreset(preset);
+    else if (preset !== 'fit') ui.set((s) => ({ camera: { ...s.camera, zoom: preset } }));
+  };
+  const item = (label: string, onSelect: (() => void) | undefined, extra: { shortcut?: string; disabled?: boolean } = {}) =>
+    onSelect ? [{ label, onSelect, ...extra }] : [];
+  const menus: Menu[] = [
+    { label: 'File', items: [
+      ...item('New project', onNewProject, { disabled: preview }),
+      { label: 'Open…', shortcut: '⌘O', onSelect: files.open, disabled: preview },
+      'separator',
+      { label: 'Save', shortcut: '⌘S', onSelect: files.save, disabled: preview },
+      ...item('Save as…', files.saveAs, { disabled: preview }),
+      { label: 'Export .vbie…', shortcut: '⇧⌘E', onSelect: files.export, disabled: preview },
+      ...(onCloseProject ? ['separator' as const, { label: 'Close project', onSelect: onCloseProject }] : []),
+    ] },
+    { label: 'Edit', items: [
+      { label: 'Undo', shortcut: '⌘Z', onSelect: () => onUndo?.(), disabled: !canUndo || !onUndo },
+      { label: 'Redo', shortcut: '⇧⌘Z', onSelect: () => onRedo?.(), disabled: !canRedo || !onRedo },
+      ...(onOpenPalette ? ['separator' as const, { label: 'Command palette…', shortcut: '⌘K', onSelect: onOpenPalette }] : []),
+    ] },
+    { label: 'View', items: [
+      { label: 'Zoom to fit', shortcut: '⇧1', onSelect: () => zoomTo('fit') },
+      ...[0.5, 1, 2, 4].map((z) => ({ label: `Zoom ${z * 100}%`, onSelect: () => zoomTo(z) })),
+      'separator',
+      ...VIEW_ITEMS.map(([key, label]) => ({
+        label, checked: Boolean(opts[key]), onSelect: () => ui.set({ viewOptions: { ...opts, [key]: !opts[key] } }),
+      })),
+    ] },
+    { label: 'Insert', items: [
+      { label: 'Import SVG…', shortcut: '⇧⌘K', onSelect: files.importSvg, disabled: preview },
+      ...item('Import Figma JSON…', files.importFigma, { disabled: preview }),
+      ...(files.importArtwork ? [
+        { label: 'Trace image to vectors…', onSelect: () => files.importArtwork?.('trace'), disabled: preview },
+        { label: 'Import rigged image parts…', onSelect: () => files.importArtwork?.('parts'), disabled: preview },
+      ] : []),
+    ] },
+    ...(onOpenAgent || onOpenSettings ? [{ label: 'AI', items: [
+      ...item('Open AI Agent', onOpenAgent, { disabled: preview }),
+      ...item('AI Settings…', onOpenSettings),
+    ] }] : []),
+  ];
 
   return (
-    <div className="toolbar">
-      <div className="toolbar-group" inert={preview || undefined}>
-        {SHAPES.map((b) => <ToolButton key={b.name} ui={ui} tool={tool} b={b} />)}
-        {/* No key, as in Figma. Another tool shows Polygon through a hidden option, so picking Polygon is still a change. */}
-        <select aria-label="Polygon or star" className={shape ? 'active' : undefined}
-          value={shape ? tool : ''} onChange={(e) => {
-            ui.set({ tool: e.target.value as ToolName });
-            e.currentTarget.blur(); // keys go back to the canvas: shortcuts ignore a focused select
-          }}>
-          <option value="" hidden>⬠ Polygon</option>
-          <option value="polygon">⬠ Polygon</option>
-          <option value="star">☆ Star</option>
-        </select>
-        <ToolButton ui={ui} tool={tool} b={PEN} />
-        <ToolButton ui={ui} tool={tool} b={TEXT} />
-        <ToolButton ui={ui} tool={tool} b={BONE} />
-        <ToolButton ui={ui} tool={tool} b={HAND} />
-        {(onUndo || onRedo) && (
-          <div className="tb-sep" role="group" aria-label="History">
-            <button type="button" className="tb-icon" aria-label="Undo" title="Undo (⌘Z)" disabled={!canUndo} onClick={onUndo}>
-              <UndoIcon />
-            </button>
-            <button type="button" className="tb-icon" aria-label="Redo" title="Redo (⇧⌘Z)" disabled={!canRedo} onClick={onRedo}>
-              <RedoIcon />
-            </button>
-          </div>
+    <header className="topbar">
+      <div className="menubar-row">
+        <span className="app-mark" aria-hidden="true">vbie</span>
+        <MenuBar menus={menus} />
+        {projectTabs ?? (
+          <span className="file-name" data-dirty={dirty ? 'true' : undefined}>
+            {displayName(fileName)}{dirty ? ' •' : ''}
+          </span>
         )}
-        <ModeSwitch ui={ui} onMode={onMode} />
+        <span className="status">{status}</span>
       </div>
-      <button
-        type="button"
-        aria-pressed={preview}
-        title="Preview (⇧Space)"
-        disabled={!hasMachines && !preview}
-        onClick={(e) => {
-          e.currentTarget.blur();
-          onPreview?.();
-        }}
-      >Preview</button>
-      <span className="file-name" data-dirty={dirty ? 'true' : undefined}>
-        {displayName(fileName)}{dirty ? ' •' : ''}
-      </span>
-      <span className="status">{status}</span>
-      <select
-        aria-label="Zoom level"
-        className="tb-zoom"
-        value=""
-        onChange={(e) => {
-          const val = e.currentTarget.value;
-          e.currentTarget.blur();
-          if (val === 'fit') {
-            onZoomPreset?.('fit');
-          } else {
-            const z = Number(val);
-            if (Number.isFinite(z) && z > 0) {
-              if (onZoomPreset) onZoomPreset(z);
-              else ui.set((s) => ({ camera: { ...s.camera, zoom: z } }));
-            }
-          }
-        }}
-      >
-        <option value="" hidden>{zoomPct}%</option>
-        <option value="fit">Zoom to Fit</option>
-        <option value="0.5">50%</option>
-        <option value="1">100%</option>
-        <option value="2">200%</option>
-        <option value="4">400%</option>
-      </select>
-      <ViewMenu ui={ui} />
-      <div className="toolbar-group" inert={preview || undefined}>
-        <button type="button" title="Open (⌘O)" onClick={files.open}>Open</button>
-        <button type="button" title="Save (⌘S)" onClick={files.save}>Save</button>
-        <button type="button" title="Export .vbie (⇧⌘E)" onClick={files.export}>Export</button>
-        <button type="button" title="Import SVG (⇧⌘K)" onClick={files.importSvg}>Import SVG</button>
-        {files.importFigma && <button type="button" title="Import Figma JSON" onClick={files.importFigma}>Import Figma</button>}
-        {files.importArtwork && <select aria-label="Import artwork" value="" onChange={(event) => {
-          const kind = event.currentTarget.value;
-          event.currentTarget.blur();
-          if (kind === 'trace' || kind === 'parts') files.importArtwork?.(kind);
-        }}>
-          <option value="">Import artwork</option>
-          <option value="trace">Trace image to vectors</option>
-          <option value="parts">Import rigged image parts</option>
-        </select>}
-        {onOpenSettings && <button type="button" title="AI Settings" onClick={onOpenSettings}>AI Settings</button>}
+      <div className="toolbar">
+        <div className="toolbar-group" role="group" aria-label="Tools" inert={preview || undefined}>
+          {SHAPES.map((b) => <ToolButton key={b.name} ui={ui} tool={tool} b={b} />)}
+          {/* No key, as in Figma. Another tool shows Polygon through a hidden option, so picking Polygon is still a change. */}
+          <select aria-label="Polygon or star" className={shape ? 'active' : undefined}
+            value={shape ? tool : ''} onChange={(e) => {
+              ui.set({ tool: e.target.value as ToolName });
+              e.currentTarget.blur(); // keys go back to the canvas: shortcuts ignore a focused select
+            }}>
+            <option value="" hidden>⬠ Polygon</option>
+            <option value="polygon">⬠ Polygon</option>
+            <option value="star">☆ Star</option>
+          </select>
+          <ToolButton ui={ui} tool={tool} b={PEN} />
+          <ToolButton ui={ui} tool={tool} b={TEXT} />
+          <ToolButton ui={ui} tool={tool} b={BONE} />
+          <ToolButton ui={ui} tool={tool} b={HAND} />
+          {(onUndo || onRedo) && (
+            <div className="tb-sep" role="group" aria-label="History">
+              <button type="button" className="tb-icon" aria-label="Undo" title="Undo (⌘Z)" disabled={!canUndo} onClick={onUndo}>
+                <UndoIcon />
+              </button>
+              <button type="button" className="tb-icon" aria-label="Redo" title="Redo (⇧⌘Z)" disabled={!canRedo} onClick={onRedo}>
+                <RedoIcon />
+              </button>
+            </div>
+          )}
+        </div>
+        <div className="toolbar-center">
+          <div inert={preview || undefined}><ModeSwitch ui={ui} onMode={onMode} /></div>
+          <button
+            type="button"
+            className="tb-preview"
+            aria-pressed={preview}
+            title="Preview (⇧Space)"
+            disabled={!hasMachines && !preview}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onPreview?.();
+            }}
+          >Preview</button>
+        </div>
+        <div className="toolbar-right">
+          <select
+            aria-label="Zoom level"
+            className="tb-zoom"
+            value=""
+            onChange={(e) => {
+              const val = e.currentTarget.value;
+              e.currentTarget.blur();
+              const z = Number(val);
+              if (val === 'fit') zoomTo('fit');
+              else if (Number.isFinite(z) && z > 0) zoomTo(z);
+            }}
+          >
+            <option value="" hidden>{zoomPct}%</option>
+            <option value="fit">Zoom to Fit</option>
+            <option value="0.5">50%</option>
+            <option value="1">100%</option>
+            <option value="2">200%</option>
+            <option value="4">400%</option>
+          </select>
+          <ViewMenu ui={ui} />
+        </div>
       </div>
-    </div>
+    </header>
   );
 }

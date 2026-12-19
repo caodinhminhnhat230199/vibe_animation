@@ -71,7 +71,6 @@ export function InspectorTabs({
   selectedNodes = [], onScopedPrompt, referenceOverlay = null, onReferenceOverlayChange, onUndoSteps,
 }: InspectorTabsProps) {
   const [internalTab, setInternalTab] = useState(0);
-  const [split, setSplit] = useState(false);
   const tabs = handoff ? [...TABS, 'Code'] : [...TABS];
   const rawTab = controlledTab ?? internalTab;
   const tab = rawTab < tabs.length ? rawTab : 0;
@@ -82,11 +81,9 @@ export function InspectorTabs({
     setTab(index);
   };
   const showHandoff = Boolean(handoff) && tab === 2;
-  const showAgent = !showHandoff && (split || tab === 1);
-  const showDesign = !showHandoff && (split || tab === 0);
-  const rootClass = split && !showHandoff
-    ? 'design agent-open agent-split'
-    : tab === 1 ? 'design agent-open' : 'design';
+  const showAgent = !showHandoff && tab === 1;
+  const showDesign = !showHandoff && tab === 0;
+  const rootClass = tab === 1 ? 'design agent-open' : 'design';
   return <div className={rootClass}>
     {showAgent && <div
       className="agent-resize"
@@ -99,7 +96,7 @@ export function InspectorTabs({
     />}
     <div className="bottom-tabs inspector-tabs" role="tablist" aria-label="Inspector">
       {tabs.map((label, index) => <button
-        type="button" key={label} id={`${id}-tab-${index}`} role="tab" aria-selected={split && index < 2 && !showHandoff ? true : tab === index}
+        type="button" key={label} id={`${id}-tab-${index}`} role="tab" aria-selected={tab === index}
         aria-controls={`${id}-panel-${index}`} tabIndex={tab === index ? 0 : -1} disabled={preview && index === 1} onClick={() => select(index)}
         onKeyDown={(event) => {
           if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
@@ -117,16 +114,8 @@ export function InspectorTabs({
         {label}
         {index === 1 && agent.active && <span className="agent-tab-dot" aria-label="Active draft" />}
       </button>)}
-      <button
-        type="button"
-        className="inspector-split-toggle"
-        aria-pressed={split}
-        disabled={preview || showHandoff}
-        title="Toggle side-by-side Design and AI Agent panes"
-        onClick={() => setSplit((current) => !current)}
-      >{split ? 'Single' : 'Split'}</button>
     </div>
-    <div className={split && !showHandoff ? 'inspector-panes split' : 'inspector-panes'}>
+    <div className="inspector-panes">
       <div id={`${id}-panel-0`} role="tabpanel" hidden={!showDesign}
         className="design-tabpanel"
         aria-labelledby={`${id}-tab-0`} tabIndex={showDesign ? 0 : undefined}

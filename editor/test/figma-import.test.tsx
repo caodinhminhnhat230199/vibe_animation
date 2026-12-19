@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -9,6 +9,7 @@ import { FIGMA_TOO_BIG, figmaImportMessage } from '../src/io/figma';
 import { FileTooLarge } from '../src/io/files';
 import { createStore } from '../src/store/store';
 import { initialUi } from '../src/store/ui';
+import { chooseMenu } from './menu';
 
 const picked = vi.hoisted(() => ({ openFile: vi.fn() }));
 vi.mock('../src/io/files', async (load) => ({
@@ -85,12 +86,12 @@ describe('Figma JSON import', () => {
       fills: [{ type: 'SOLID', color: { r: 1, g: 0.5, b: 0.2, a: 1 } }],
     });
     picked.openFile.mockResolvedValueOnce({ name: 'card.json', bytes: new TextEncoder().encode(payload) });
-    fireEvent.click(screen.getByRole('button', { name: 'Import Figma' }));
+    chooseMenu('Insert', 'Import Figma JSON…');
     await waitFor(() => expect(screen.getByText(/Imported 1 node/)).toBeTruthy());
     expect(core.tree()?.children.map((c) => c.name)).toEqual(['card']);
 
     picked.openFile.mockRejectedValueOnce(new FileTooLarge('huge.json'));
-    fireEvent.click(screen.getByRole('button', { name: 'Import Figma' }));
+    chooseMenu('Insert', 'Import Figma JSON…');
     await waitFor(() => expect(screen.getByText(FIGMA_TOO_BIG)).toBeTruthy());
   });
 });

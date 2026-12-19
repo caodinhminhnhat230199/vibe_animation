@@ -331,12 +331,6 @@
   vertical-align: middle;
 }
 
-.inspector-split-toggle {
-  margin-left: auto;
-  font-size: 11px;
-  padding: 2px 7px;
-  border-radius: 4px;
-}
 
 .inspector-panes {
   display: flex;
@@ -345,16 +339,7 @@
   overflow: hidden;
 }
 
-.inspector-panes.split {
-  flex-direction: row;
-}
 
-.inspector-panes.split > .design-tabpanel {
-  width: 240px;
-  flex-shrink: 0;
-  border-right: 1px solid var(--line);
-  overflow-y: auto;
-}
 
 .inspector-panes > .design-tabpanel,
 .inspector-panes > .agent-tabpanel {
@@ -363,7 +348,4 @@
   min-height: 0;
 }
 
-.design.agent-split {
-  width: min(680px, 52vw);
-}
 

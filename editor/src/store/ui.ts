@@ -27,6 +27,10 @@ export interface UiState { tool: ToolName; selection: number[]; camera: Camera; 
   referenceOverlay?: ReferenceOverlay | null;
   workAreas?: Record<number, { start: number; end: number }>;
   dopeSheet?: boolean;
+  /** The document revision last saved or opened; unset until the App mounts. Kept here so it survives project tab switches. */
+  savedRevision?: number;
+  /** Where ⌘S writes a .vbie.json source file. */
+  fileHandle?: FileSystemFileHandle;
 }
 
 export const initialUi: UiState = {

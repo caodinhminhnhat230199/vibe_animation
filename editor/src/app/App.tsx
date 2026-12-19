@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import type { AgentModel } from '../core/agent-reference';
 import {
   loadAgentSettings,
@@ -103,7 +103,14 @@ function playbackActions(ui: Store<UiState>, selected: () => AnimationInfo | und
   };
 }
 
-export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
+/** Hooks a project tab bar into the App: shown in the menu row, with New and Close in the File menu. */
+export interface ProjectControls {
+  tabs: ReactNode;
+  onNew: () => void;
+  onClose: () => void;
+}
+
+export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState>; project?: ProjectControls }) {
   const tool = useStore(ui, (s) => s.tool);
   const selection = useStore(ui, (s) => s.selection);
   const editing = useStore(ui, (s) => s.editing);
@@ -118,7 +125,12 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   const subscribe = useMemo(() => (l: () => void) => core.subscribe(l), [core]);
   const revision = useSyncExternalStore(subscribe, () => core.revision);
   const docRevision = useSyncExternalStore(subscribe, () => core.docRevision);
-  const [savedDocRevision, setSavedDocRevision] = useState(() => core.docRevision);
+  const [openedRevision] = useState(() => core.docRevision);
+  useEffect(() => {
+    if (ui.get().savedRevision === undefined) ui.set({ savedRevision: openedRevision });
+  }, [ui, openedRevision]);
+  const savedDocRevision = useStore(ui, (s) => s.savedRevision ?? openedRevision);
+  const setSavedDocRevision = useCallback((revision: number) => ui.set({ savedRevision: revision }), [ui]);
   const dirty = docRevision !== savedDocRevision;
   const openingRef = useRef(false);
   useEffect(() => {
@@ -169,7 +181,6 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
     }, { capture: true, signal: ac.signal });
     return () => ac.abort();
   }, [core, ui]);
-  const handle = useRef<FileSystemFileHandle | undefined>(undefined);
   // The Viewport runs the hand itself (also under Space).
   const tools = useMemo<Partial<Record<ToolName, Tool>>>(() => ({
     select: new SelectTool(core, ui),
@@ -254,6 +265,24 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
     const guard = (f: () => Promise<void>) => () => edit(() => {
       void f().catch((e: unknown) => isAbort(e) || ui.set({ status: e instanceof Error ? e.message : String(e) }));
     });
+    const save = async (choose = false) => {
+      pruneSelection(ui, core);
+      const s = ui.get();
+      const name = saveName(s.fileName);
+      const locked = s.locked ?? [];
+      const json = core.saveJson({
+        version: 1,
+        selection: s.selection,
+        view: s.camera,
+        ...(locked.length > 0 ? { locked } : {}),
+      });
+      const h = await saveFile(json, name, choose ? undefined : s.fileHandle, undefined, SOURCE_TYPES);
+      // As on open: ⌘S only rewrites a source file.
+      ui.set({ fileHandle: h?.name.endsWith('.vbie.json') ? h : undefined });
+      const saved = h?.name ?? name;
+      setSavedDocRevision(core.docRevision);
+      ui.set({ fileName: saved, status: `Saved ${saved}` });
+    };
     return {
       open: guard(async () => {
         if (openingRef.current) return;
@@ -279,7 +308,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
           }
           setSavedDocRevision(core.docRevision);
           core.setClipSource(crypto.randomUUID());
-          handle.current = f.name.endsWith('.vbie.json') ? f.handle : undefined; // ⌘S never writes JSON into a .vbie
+          ui.set({ fileHandle: f.name.endsWith('.vbie.json') ? f.handle : undefined }); // ⌘S never writes JSON into a .vbie
           // Without a restored view the viewport zooms to fit (new core generation). The camera must be set
           // synchronously right after core.open: setting it is what cancels the viewport's pending fit.
           const view = restoreView(core.editorBlock(), selectable(core));
@@ -294,23 +323,8 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
           openingRef.current = false;
         }
       }),
-      save: guard(async () => {
-        pruneSelection(ui, core);
-        const s = ui.get();
-        const name = saveName(s.fileName);
-        const locked = s.locked ?? [];
-        const json = core.saveJson({
-          version: 1,
-          selection: s.selection,
-          view: s.camera,
-          ...(locked.length > 0 ? { locked } : {}),
-        });
-        const h = await saveFile(json, name, handle.current, undefined, SOURCE_TYPES);
-        handle.current = h?.name.endsWith('.vbie.json') ? h : undefined; // as on open: ⌘S only rewrites a source file
-        const saved = h?.name ?? name;
-        setSavedDocRevision(core.docRevision);
-        ui.set({ fileName: saved, status: `Saved ${saved}` });
-      }),
+      save: guard(() => save()),
+      saveAs: guard(() => save(true)),
       importSvg: guard(async () => {
         let f;
         try {
@@ -353,7 +367,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         ui.set({ status: `Exported ${h?.name ?? name}` });
       }),
     };
-  }, [core, ui, edit, importText, importFigmaText, toast, cancelDraft, savedDocRevision]);
+  }, [core, ui, edit, importText, importFigmaText, toast, cancelDraft, savedDocRevision, setSavedDocRevision]);
   const actions = useMemo<Actions>(() => {
     // An open LiveEdit (a key drag, a field scrub) is committed first: undo inside its transaction would fail.
     const history = (step: () => boolean) => () => {
@@ -748,6 +762,11 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         onUndo={actions.undo}
         onRedo={actions.redo}
         dirty={dirty}
+        projectTabs={project?.tabs}
+        onNewProject={project?.onNew}
+        onCloseProject={project?.onClose}
+        onOpenPalette={() => setPaletteOpen(true)}
+        onOpenAgent={() => setInspectorTab(1)}
         onZoomPreset={(preset) => {
           if (preset === 'fit') {
             window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', code: 'Digit1', shiftKey: true, bubbles: true }));

@@ -128,4 +128,47 @@ describe('Toolbar', () => {
     view.rerender(<Toolbar ui={ui} files={files} onMode={() => {}} dirty={false} />);
     expect(screen.getByText('Untitled')).toBeTruthy();
   });
+
+  it('groups_file_edit_view_and_insert_commands_into_application_menus', () => {
+    const ui = createStore(initialUi);
+    const open = vi.fn();
+    const saveAs = vi.fn();
+    const importSvg = vi.fn();
+    const onNewProject = vi.fn();
+    render(<Toolbar ui={ui} files={{ ...files, open, saveAs, importSvg }} onMode={() => {}} onNewProject={onNewProject}
+      canUndo={false} onUndo={() => {}} onRedo={() => {}} />);
+    expect(screen.getByRole('menubar', { name: 'Application menu' })).toBeDefined();
+    expect(screen.queryByRole('menu')).toBeNull();
+
+    fireEvent.click(screen.getByRole('menuitem', { name: 'File' }));
+    expect(screen.getByRole('menu', { name: 'File' }).textContent).toBe('New projectOpen…⌘OSave⌘SSave as…Export .vbie…⇧⌘E');
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Save as/ }));
+    expect(saveAs).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('menu')).toBeNull();
+
+    // Hovering another menu while one is open switches to it; Escape closes and returns focus.
+    fireEvent.click(screen.getByRole('menuitem', { name: 'File' }));
+    fireEvent.pointerEnter(screen.getByRole('menuitem', { name: 'Edit' }));
+    expect(screen.getByRole('menuitem', { name: /^Undo/ }).hasAttribute('disabled')).toBe(true);
+    fireEvent.keyDown(screen.getByRole('menu', { name: 'Edit' }), { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Edit' }));
+
+    fireEvent.click(screen.getByRole('menuitem', { name: 'View' }));
+    const rulers = screen.getByRole('menuitemcheckbox', { name: 'Rulers' });
+    expect(rulers.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(rulers);
+    expect(ui.get().viewOptions?.rulers).toBe(true);
+
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Insert' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Import SVG/ }));
+    expect(importSvg).toHaveBeenCalledTimes(1);
+
+    act(() => ui.set({ preview: true }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'File' }));
+    expect(screen.getByRole('menuitem', { name: /^Open/ }).hasAttribute('disabled')).toBe(true);
+    expect(open).not.toHaveBeenCalled();
+    expect(onNewProject).not.toHaveBeenCalled();
+  });
 });
+
