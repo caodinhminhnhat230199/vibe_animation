@@ -6,6 +6,7 @@ use std::fmt::Write;
 
 const MAX_PIXELS: u64 = 512 * 512;
 const MAX_SEGMENTS: usize = 40_000;
+const MAX_CURVE_WORK: usize = 2_000_000;
 pub(crate) const TRANSPARENT: u8 = u8::MAX;
 const ALPHA_CUTOFF: u8 = 128;
 pub(crate) type Color = [u8; 3];
@@ -161,11 +162,23 @@ fn boundaries(labels: &[u8], width: usize, height: usize, layer: u8) -> Vec<u8> 
     edges
 }
 
-fn contours(edges: &mut [u8], stride: usize, segments: &mut usize) -> Result<String, EditError> {
+fn contours(
+    edges: &mut [u8],
+    stride: usize,
+    segments: &mut usize,
+    mut curve_budget: Option<&mut usize>,
+) -> Result<String, EditError> {
     let mut path = String::new();
+    let point = |position| [(position % stride) as f32, (position / stride) as f32];
+    let mut ring = Vec::new();
     for start in 0..edges.len() {
         while edges[start] != 0 {
-            let _ = write!(path, "M{} {}", start % stride, start / stride);
+            if curve_budget.is_some() {
+                ring.clear();
+                ring.push(point(start));
+            } else {
+                let _ = write!(path, "M{} {}", start % stride, start / stride);
+            }
             let mut position = start;
             let mut direction = edges[start].trailing_zeros();
             loop {
@@ -177,7 +190,11 @@ fn contours(edges: &mut [u8], stride: usize, segments: &mut usize) -> Result<Str
                     _ => position - stride,
                 };
                 if position == start {
-                    path.push('Z');
+                    if let Some(budget) = curve_budget.as_deref_mut() {
+                        crate::raster_curves::append(&mut path, &ring, budget);
+                    } else {
+                        path.push('Z');
+                    }
                     break;
                 }
                 // At a corner shared by two distinct components, take the right turn.
@@ -194,7 +211,9 @@ fn contours(edges: &mut [u8], stride: usize, segments: &mut usize) -> Result<Str
                                 .into(),
                         ));
                     }
-                    if direction.is_multiple_of(2) {
+                    if curve_budget.is_some() {
+                        ring.push(point(position));
+                    } else if direction.is_multiple_of(2) {
                         let _ = write!(path, "H{}", position % stride);
                     } else {
                         let _ = write!(path, "V{}", position / stride);
@@ -239,13 +258,38 @@ pub(crate) fn trace_rgba(
     rgba: &[u8],
     colors: u8,
 ) -> Result<String, EditError> {
+    trace_paths(width, height, rgba, colors, false)
+}
+
+pub(crate) fn trace_curves(
+    width: u32,
+    height: u32,
+    rgba: &[u8],
+    colors: u8,
+) -> Result<String, EditError> {
+    trace_paths(width, height, rgba, colors, true)
+}
+
+fn trace_paths(
+    width: u32,
+    height: u32,
+    rgba: &[u8],
+    colors: u8,
+    curved: bool,
+) -> Result<String, EditError> {
     let (palette, labels) = quantize_rgba(width, height, rgba, colors)?;
     let mut segments = 0;
+    let mut curve_budget = curved.then_some(MAX_CURVE_WORK);
     let mut svg =
         format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}">"#);
     for (layer, [r, g, b]) in palette.into_iter().enumerate() {
         let mut edges = boundaries(&labels, width as usize, height as usize, layer as u8);
-        let path = contours(&mut edges, width as usize + 1, &mut segments)?;
+        let path = contours(
+            &mut edges,
+            width as usize + 1,
+            &mut segments,
+            curve_budget.as_mut(),
+        )?;
         if path.is_empty() {
             continue;
         }
@@ -254,6 +298,9 @@ pub(crate) fn trace_rgba(
             svg,
             r##"<g id="color-{color}"><path fill="#{color}" fill-rule="evenodd" d="{path}"/></g>"##
         );
+    }
+    if curved && !svg.contains("<path ") {
+        return trace_paths(width, height, rgba, colors, false);
     }
     svg.push_str("</svg>");
     Ok(svg)
@@ -341,7 +388,7 @@ mod tests {
         for mask in 0..(1 << 9) {
             let labels: Vec<_> = (0..9).map(|index| ((mask >> index) & 1) as u8).collect();
             let mut edges = boundaries(&labels, 3, 3, 1);
-            let path = contours(&mut edges, 4, &mut 0).unwrap();
+            let path = contours(&mut edges, 4, &mut 0, None).unwrap();
             assert!(edges.iter().all(|bits| *bits == 0), "{mask:b}");
             assert_eq!(
                 path.matches('M').count(),

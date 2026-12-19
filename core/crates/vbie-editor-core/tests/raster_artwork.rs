@@ -262,3 +262,91 @@ fn reference_analysis_can_measure_a_solid_color_swatch() {
     assert_eq!(report["palette"], json!([{"color":"#FF7A33","pixels":16}]));
     assert_eq!(report["regions"][0]["bounds"], json!([0, 0, 4, 4]));
 }
+
+#[test]
+fn reference_trace_draws_padlock_curves_with_five_times_fewer_vertices() {
+    use serde_json::json;
+    use vbie_editor_core::tools::call_reference_tool;
+
+    for bytes in [
+        include_bytes!("../../../../docs/agent-v3/lock-closed.png").as_slice(),
+        include_bytes!("../../../../docs/agent-v3/lock-open.png").as_slice(),
+    ] {
+        let mut legacy = Editor::new();
+        legacy.trace_raster(bytes, "Lock", [0.0, 0.0], 8).unwrap();
+        let count = |editor: &Editor| {
+            editor
+                .document()
+                .objects
+                .iter()
+                .filter(|object| object.type_key == types::VERTEX)
+                .count()
+        };
+        let before = count(&legacy);
+        let mut editor = Editor::new();
+        let original = editor.document().clone();
+        call_reference_tool(
+            &mut editor,
+            "trace_reference",
+            &json!({"name":"Lock"}),
+            bytes,
+        )
+        .unwrap();
+        let reduced = count(&editor);
+        assert!(
+            reduced * 5 <= before,
+            "expected 5x reduction: {before} to {reduced}"
+        );
+        assert!(editor.document().objects.iter().any(|object| {
+            object.type_key == types::VERTEX && [props::IN_X, props::IN_Y, props::OUT_X, props::OUT_Y]
+                .iter().any(|&key| matches!(object.get(key), Some(vbie_format::Value::Float(value)) if *value != 0.0))
+        }));
+        assert!(editor.undo().unwrap());
+        assert_eq!(editor.document(), &original);
+    }
+}
+
+#[test]
+fn curved_reference_trace_keeps_tiny_holes_and_a_covered_color_seam() {
+    use serde_json::json;
+    use vbie_editor_core::tools::call_reference_tool;
+
+    let mut image = Pixmap::new(64, 32).unwrap();
+    for y in 4..28 {
+        let seam = 30 + ((y - 12_i32).pow(2) / 32);
+        for x in 4..60 {
+            if (x, y) == (14, 16) {
+                continue;
+            }
+            let at = ((y * 64 + x) * 4) as usize;
+            let color = if x < seam {
+                [255, 0, 0, 255]
+            } else {
+                [0, 0, 255, 255]
+            };
+            image.data_mut()[at..at + 4].copy_from_slice(&color);
+        }
+    }
+    let mut editor = Editor::new();
+    call_reference_tool(
+        &mut editor,
+        "trace_reference",
+        &json!({"name":"Bands","colors":2}),
+        &image.encode_png().unwrap(),
+    )
+    .unwrap();
+    let frame = Pixmap::decode_png(&editor.render_frame(None, 0.0, 400, 400).unwrap()).unwrap();
+    let pixel = |x: usize, y: usize| frame.data().as_chunks::<4>().0[y * 400 + x];
+    assert_eq!(pixel(14, 16), [0, 0, 0, 0]);
+    assert_eq!(pixel(16, 16), [255, 0, 0, 255]);
+    assert_eq!(pixel(51, 16), [0, 0, 255, 255]);
+    for y in 6..26 {
+        for x in 25..44 {
+            assert!(
+                pixel(x, y)[3] >= 128,
+                "transparent seam at ({x}, {y}): {:?}",
+                pixel(x, y)
+            );
+        }
+    }
+}

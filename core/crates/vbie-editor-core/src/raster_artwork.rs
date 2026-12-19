@@ -102,6 +102,27 @@ impl Editor {
         at: [f32; 2],
         colors: u8,
     ) -> Result<(u32, ImportReport), EditError> {
+        self.trace_raster_with_style(bytes, name, at, colors, false)
+    }
+
+    pub(crate) fn trace_raster_curves(
+        &mut self,
+        bytes: &[u8],
+        name: &str,
+        at: [f32; 2],
+        colors: u8,
+    ) -> Result<(u32, ImportReport), EditError> {
+        self.trace_raster_with_style(bytes, name, at, colors, true)
+    }
+
+    fn trace_raster_with_style(
+        &mut self,
+        bytes: &[u8],
+        name: &str,
+        at: [f32; 2],
+        colors: u8,
+        curved: bool,
+    ) -> Result<(u32, ImportReport), EditError> {
         let decoded = decode(bytes)?;
         let image = raster_parts::foreground(decoded);
         let scale = (512.0 / image.width().max(image.height()) as f32).min(1.0);
@@ -116,7 +137,11 @@ impl Editor {
                 rgba.extend([pixel.red(), pixel.green(), pixel.blue(), pixel.alpha()]);
             }
         }
-        let svg = crate::raster_trace::trace_rgba(width, height, &rgba, colors)?;
+        let svg = if curved {
+            crate::raster_trace::trace_curves(width, height, &rgba, colors)?
+        } else {
+            crate::raster_trace::trace_rgba(width, height, &rgba, colors)?
+        };
         self.apply_svg(&svg, name, at)
     }
 

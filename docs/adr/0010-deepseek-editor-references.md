@@ -98,7 +98,11 @@ editor WASM expose local reference tools when a still image is attached:
 - `trace_reference`: removes near-uniform edge backgrounds and runs median-cut
   palette quantization plus closed contour tracing to create editable vector
   groups and paths (`2–16` colors, bounded to `512×512` trace resolution and
-  `40,000` segments).
+  `40,000` segments). The agent tool simplifies pixel stair steps and fits
+  bounded cubic handles. Closed holes stay editable. Isolated foreground
+  contours below four analysis pixels are removed as noise, with the original
+  line trace used if that would remove all artwork. The direct raster trace
+  API retains its pixel-edge geometry.
 - `import_reference_parts`: fits large stills cleanly (`768px` max side), removes
   near-uniform edge backgrounds for both automatic and polygon-outlined regions,
   slices them into transparent PNG `ImageAsset` + `Image` layers parented under

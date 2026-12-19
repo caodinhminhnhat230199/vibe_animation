@@ -60,7 +60,8 @@ pub fn call_reference_tool(
         }
         "trace_reference" => {
             let input: Trace = args(value)?;
-            let (id, report) = editor.trace_raster(source, &input.name, input.at, input.colors)?;
+            let (id, report) =
+                editor.trace_raster_curves(source, &input.name, input.at, input.colors)?;
             Ok(ToolResult::Json(json!({"id":id,"report":report})))
         }
         "import_reference_parts" => {
