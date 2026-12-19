@@ -278,3 +278,22 @@ pub(crate) fn set_interpolation(
         roots: Vec::new(),
     })
 }
+
+/// Every keyframe `object_id` has in `animation_id`, any property, for `StaggerKeyframes`.
+pub(crate) fn object_keyframes(
+    doc: &EditDocument,
+    animation_id: u32,
+    object_id: u32,
+) -> Result<Vec<u32>, EditError> {
+    crate::keyframe::animation(doc, animation_id)?;
+    existing(doc, object_id)?;
+    let keyed = doc.children(Some(animation_id)).into_iter().filter(|&kp| {
+        doc.get(kp).is_some_and(|o| {
+            o.type_key == types::KEYED_PROPERTY && o.reference(props::OBJECT_ID) == Some(object_id)
+        })
+    });
+    Ok(keyed
+        .flat_map(|kp| doc.children(Some(kp)))
+        .filter(|&k| doc.get(k).is_some_and(is_keyframe))
+        .collect())
+}

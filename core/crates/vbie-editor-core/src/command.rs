@@ -198,6 +198,9 @@ pub enum Command {
         key: Key,
         time: f32,
         value: serde_json::Value,
+        /// How the segment starting at this keyframe eases; omitted keeps the current one.
+        #[serde(default)]
+        interpolation: Option<Interpolation>,
     },
     /// Deletes the keyframes, the interpolators only they use, and properties left without
     /// keys.
@@ -217,6 +220,14 @@ pub enum Command {
         ids: Vec<u32>,
         anchor: f32,
         factor: f32,
+    },
+    /// Shifts every keyframe of the i-th object in `ids` within `animationId` by `i * delay`
+    /// seconds (clamped to the animation), so one motion plays in sequence across objects.
+    StaggerKeyframes {
+        #[serde(rename = "animationId")]
+        animation_id: u32,
+        ids: Vec<u32>,
+        delay: f32,
     },
     /// Pastes copied property keyframes into `animationId` starting at `time` seconds.
     PasteKeyframes {

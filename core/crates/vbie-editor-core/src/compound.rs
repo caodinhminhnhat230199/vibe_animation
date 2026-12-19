@@ -147,6 +147,7 @@ pub(crate) fn expand(
             key,
             time,
             value,
+            ..
         } => keyframe::set_keyframe(doc, *animation_id, *id, key, *time, value)?,
         Command::DeleteKeyframe { ids } => keyframe::delete_keyframe(doc, ids)?,
         Command::MoveKeyframe { ids, delta } => keyframe_edit::move_keyframe(doc, ids, *delta)?,

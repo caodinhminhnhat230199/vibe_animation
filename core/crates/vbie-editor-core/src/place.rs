@@ -199,6 +199,7 @@ pub(crate) fn expand_with_preview(
                         key: Key::Number(prop_key),
                         time: t,
                         value: json!(v),
+                        interpolation: None,
                     });
                 }
             }

@@ -58,6 +58,7 @@ pub(crate) fn routed(doc: &EditDocument, cmd: &Command, at: KeyAt) -> Option<Com
         key: key.clone(),
         time: at.time,
         value: value.clone(),
+        interpolation: None,
     })
 }
 
@@ -77,6 +78,7 @@ pub(crate) fn keys(at: KeyAt, puts: Vec<Resolved>) -> Vec<Command> {
         key: Key::Number(key),
         time: at.time,
         value: json!(v),
+        interpolation: None,
     };
     puts.into_iter().filter_map(float).map(key).collect()
 }

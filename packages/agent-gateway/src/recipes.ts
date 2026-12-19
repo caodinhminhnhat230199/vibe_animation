@@ -14,7 +14,8 @@ export const MOTION_RECIPES = [
   // Per-keyframe easing in one batch.
   'KEYFRAME EASING: give a setKeyframe a "ref" and ease it in the same apply_commands batch, e.g.'
   + ' {"op":"setKeyframe","animationId":"$open","id":"$shackle","key":"rotation","time":0.12,"value":0,"ref":"$k0"} then'
-  + ' {"op":"setInterpolation","ids":["$k0"],"interpolation":{...}}. The easing applies to the segment that starts at that keyframe.',
+  + ' {"op":"setInterpolation","ids":["$k0"],"interpolation":{...}}, or pass "interpolation" on the setKeyframe itself. The easing applies to the segment that starts at that keyframe.'
+  + ' To play one motion in sequence across objects (stars, dots, letters), key them all at the same times, then {"op":"staggerKeyframes","animationId":"$burst","ids":["$s1","$s2","$s3"],"delay":0.06}.',
   // Squash and stretch.
   'SQUASH/STRETCH: keep area roughly constant (scaleY 0.92 with scaleX 1.06; scaleY 1.08 with scaleX 0.95) with the origin at the contact edge, and return to 1 with a spring.',
   // Toggle machine.

@@ -238,6 +238,7 @@ it('teaches DeepSeek the part, easing, keyframe-ref, toggle and loop-layer recip
   expect(instructions).toContain('"change":"toggle"');
   expect(instructions).toContain('{"type":"cubic","x1":0.34,"y1":1.56,"x2":0.64,"y2":1}');
   expect(instructions).toContain('a bool condition takes no value');
+  expect(instructions).toContain('"op":"staggerKeyframes"');
 });
 
 it('requests a corrected DeepSeek turn instead of running queued calls after a tool error', async () => {

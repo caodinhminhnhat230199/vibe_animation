@@ -141,3 +141,61 @@ fn toggle_machine_with_interruptible_transitions_and_a_loop_layer() {
     editor.play_advance(0.3).unwrap();
     assert_eq!(editor.play_current_states().unwrap()[0], Some(locked));
 }
+
+#[test]
+fn set_keyframe_eases_inline_and_stagger_offsets_objects_in_one_undo_step() {
+    let mut editor = Editor::new();
+    let board = editor.active_artboard().unwrap();
+    let mut cmds =
+        vec![json!({"op": "addAnimation", "ref": "$burst", "name": "burst", "duration": 1})];
+    for i in 0..3 {
+        let star = format!("$star{i}");
+        cmds.push(json!({"op": "create", "ref": star, "object": {"type": "Shape", "parentId": board, "props": {"name": format!("star {i}")}}}));
+        cmds.push(json!({"op": "setKeyframe", "animationId": "$burst", "id": star, "key": "scaleX", "time": 0, "value": 0,
+            "interpolation": {"type": "cubic", "x1": 0.34, "y1": 1.56, "x2": 0.64, "y2": 1}}));
+        cmds.push(json!({"op": "setKeyframe", "animationId": "$burst", "id": star, "key": "scaleX", "time": 0.2, "value": 1}));
+    }
+    let out = apply(&mut editor, json!(cmds));
+    let anim = out["refs"]["$burst"].as_u64().unwrap();
+    let stars: Vec<u64> = (0..3)
+        .map(|i| out["refs"][format!("$star{i}")].as_u64().unwrap())
+        .collect();
+    let before = editor.save_json();
+
+    apply(
+        &mut editor,
+        json!([{"op": "staggerKeyframes", "animationId": anim, "ids": stars, "delay": 0.1}]),
+    );
+    let animation =
+        match call_tool(&mut editor, "get_animation", &json!({"id": anim}), &[]).unwrap() {
+            ToolResult::Json(value) => value,
+            ToolResult::Png(_) => panic!(),
+        };
+    let property = |star: u64| {
+        animation["properties"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["objectId"] == star)
+            .unwrap()
+            .clone()
+    };
+    let times = |star: u64| -> Vec<f64> {
+        property(star)["keyframes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|k| (k["time"].as_f64().unwrap() * 1000.0).round() / 1000.0)
+            .collect()
+    };
+    assert_eq!(times(stars[0]), [0.0, 0.2]);
+    assert_eq!(times(stars[1]), [0.1, 0.3]);
+    assert_eq!(times(stars[2]), [0.2, 0.4]);
+    assert_eq!(
+        property(stars[2])["keyframes"][0]["interpolation"],
+        json!({"type": "cubic", "x1": 0.34, "x2": 0.64, "y1": 1.56, "y2": 1.0})
+    );
+
+    assert!(editor.undo().unwrap());
+    assert_eq!(editor.save_json(), before);
+}

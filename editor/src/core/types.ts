@@ -84,10 +84,11 @@ export type Command =
   | { op: 'setSize'; ids: number[]; width?: number; height?: number }
   | { op: 'addAnimation'; name?: string; duration: number; loop?: LoopMode; speed?: number }
   | { op: 'deleteAnimation'; id: number }
-  | { op: 'setKeyframe'; animationId: number; id: number; key: string | number; time: number; value: number | string }
+  | { op: 'setKeyframe'; animationId: number; id: number; key: string | number; time: number; value: number | string; interpolation?: Interpolation }
   | { op: 'deleteKeyframe'; ids: number[] }
   | { op: 'moveKeyframe'; ids: number[]; delta: number }
   | { op: 'scaleKeyframes'; ids: number[]; anchor: number; factor: number }
+  | { op: 'staggerKeyframes'; animationId: number; ids: number[]; delay: number }
   | { op: 'pasteKeyframes'; animationId: number; time: number; keyframes: CopiedKeyframe[] }
   | { op: 'setInterpolation'; ids: number[]; interpolation: Interpolation }
   | { op: 'addStateMachine'; name?: string }

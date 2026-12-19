@@ -212,6 +212,47 @@ impl Editor {
             }
             return Ok(());
         }
+        if let Command::SetKeyframe {
+            interpolation: Some(interpolation),
+            ..
+        } = cmd
+        {
+            // The keyframe first (created or updated in place), then how its segment eases.
+            let mut plain = cmd.clone();
+            if let Command::SetKeyframe { interpolation, .. } = &mut plain {
+                *interpolation = None;
+            }
+            let mut made = Vec::new();
+            self.apply_one(&plain, key, &mut made, records)?;
+            if let Some(&keyframe) = made.first() {
+                let ease = Command::SetInterpolation {
+                    ids: vec![keyframe],
+                    interpolation: interpolation.clone(),
+                };
+                self.apply_one(&ease, None, &mut Vec::new(), records)?;
+            }
+            created.extend(made);
+            return Ok(());
+        }
+        if let Command::StaggerKeyframes {
+            animation_id,
+            ids,
+            delay,
+        } = cmd
+        {
+            crate::keyframe::finite("delay", *delay)?;
+            for (index, &object_id) in ids.iter().enumerate() {
+                let keys =
+                    crate::keyframe_edit::object_keyframes(&self.doc, *animation_id, object_id)?;
+                let delta = *delay * index as f32;
+                if keys.is_empty() || delta == 0.0 {
+                    continue;
+                }
+                let shift = Command::MoveKeyframe { ids: keys, delta };
+                self.apply_one(&shift, None, &mut Vec::new(), records)?;
+            }
+            return Ok(());
+        }
         if let Command::PasteKeyframes {
             animation_id,
             time,
@@ -240,6 +281,7 @@ impl Editor {
                     key: crate::command::Key::Name(k.key.clone()),
                     time: at,
                     value: k.value.clone(),
+                    interpolation: None,
                 };
                 let mut made = Vec::new();
                 self.apply_one(&set_cmd, None, &mut made, records)?;

@@ -142,6 +142,7 @@ pub(super) fn call(editor: &mut Editor, name: &str, value: &Json) -> Result<Tool
                     key: keyframe.key,
                     time: keyframe.time,
                     value: keyframe.value,
+                    interpolation: None,
                 })
                 .collect();
             apply(editor, &commands)
