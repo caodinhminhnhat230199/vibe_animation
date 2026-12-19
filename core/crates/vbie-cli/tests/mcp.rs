@@ -197,7 +197,7 @@ fn file_tools_only_use_the_paths_granted_at_launch() {
         .iter()
         .map(|tool| tool["name"].as_str().unwrap())
         .collect();
-    assert_eq!(names.len(), 33);
+    assert_eq!(names.len(), 35);
     assert_eq!(
         &names[17..],
         [
@@ -214,6 +214,8 @@ fn file_tools_only_use_the_paths_granted_at_launch() {
             "repeat_node",
             "particle_burst",
             "follow_through",
+            "motion_blur",
+            "sheen",
             "import_figma",
             "open_document",
             "save_document"

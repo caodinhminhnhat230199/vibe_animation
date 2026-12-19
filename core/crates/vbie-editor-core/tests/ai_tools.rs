@@ -65,6 +65,8 @@ fn read_and_check_tools_share_core_queries() {
             "repeat_node",
             "particle_burst",
             "follow_through",
+            "motion_blur",
+            "sheen",
             "import_figma"
         ]
     );

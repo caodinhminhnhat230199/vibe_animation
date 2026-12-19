@@ -50,6 +50,9 @@ export const MOTION_RECIPES = [
   // Follow-through.
   'FOLLOW-THROUGH: tails, antennae, ears, hair, straps and hanging tags trail the part they hang from with follow_through {animationId, driverId, followerId};'
   + ' key the driver first; the follower is usually its child (inherit true) and swings past and settles after the driver stops (damping 6-10 swings, 20+ settles quietly).',
+  // Surface effects.
+  'POLISH: fast slides, throws and swipes read smoother with motion_blur on the moving node (it keys a LayerBlur from speed and clears at rest);'
+  + ' a glossy unlock, success or reveal gets one sheen pass across the main shape (startTime at the settle, duration about 0.6 s). Use both sparingly.',
   // Component clocks.
   'COMPONENTS: repeated elements built from one component artboard can run out of phase or slower with timeOffset (seconds, a head start) and timeScale on each ComponentInstance (format 1.9).',
   // Shape morphs.

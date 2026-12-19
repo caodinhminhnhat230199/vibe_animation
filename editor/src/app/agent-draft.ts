@@ -50,6 +50,8 @@ const EDITS: Record<string, string> = {
   repeat_node: 'Repeat node',
   particle_burst: 'Particle burst',
   follow_through: 'Follow through',
+  motion_blur: 'Motion blur',
+  sheen: 'Sheen',
   trace_reference: 'Trace reference',
   import_reference_parts: 'Import reference parts',
 };

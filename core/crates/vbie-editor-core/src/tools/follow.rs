@@ -66,8 +66,35 @@ const fn fps() -> f32 {
     30.0
 }
 
+/// `n + 1` evenly spaced times from `start` to exactly `end`.
+pub(super) fn grid(start: f32, end: f32, n: usize) -> Vec<f32> {
+    let step = (end - start) / n as f32;
+    (0..=n)
+        .map(|i| if i == n { end } else { start + step * i as f32 })
+        .collect()
+}
+
+/// `id`'s float `key` posed in `animation` at each of `times`.
+pub(super) fn sample(
+    editor: &mut Editor,
+    animation: u32,
+    id: u32,
+    key: u16,
+    times: &[f32],
+) -> Result<Vec<f32>, EditError> {
+    times
+        .iter()
+        .map(|&t| {
+            let pose = editor.preview.pose(&editor.doc, Some(animation), t)?;
+            let inst = editor.preview.instance(editor.doc.document(), pose);
+            let o = editor.doc.get(id).ok_or(EditError::UnknownId(id))?;
+            Ok(posed(inst.as_deref(), o, key))
+        })
+        .collect()
+}
+
 /// The float property `name` when `type_key` can key it.
-fn float_key(name: &str, type_key: u16) -> Result<u16, EditError> {
+pub(super) fn float_key(name: &str, type_key: u16) -> Result<u16, EditError> {
     prop_by_name(name)
         .filter(|d| d.kind == Kind::Float && animatable(type_key, d.key))
         .map(|d| d.key)
@@ -109,21 +136,15 @@ pub(super) fn call(editor: &mut Editor, value: &Json) -> Result<ToolResult, Edit
     let follower_key = float_key(follower_name, follower.type_key)?;
     let base = float(follower, follower_key);
 
-    // The driver at each sample time.
     let step = span / n as f32;
-    let mut driven = Vec::with_capacity(n + 1);
-    for i in 0..=n {
-        let t = if i == n { end } else { start + step * i as f32 };
-        let pose = editor
-            .preview
-            .pose(&editor.doc, Some(input.animation_id), t)?;
-        let inst = editor.preview.instance(editor.doc.document(), pose);
-        let driver = editor
-            .doc
-            .get(input.driver_id)
-            .ok_or(EditError::UnknownId(input.driver_id))?;
-        driven.push(posed(inst.as_deref(), driver, driver_key));
-    }
+    let times = grid(start, end, n);
+    let driven = sample(
+        editor,
+        input.animation_id,
+        input.driver_id,
+        driver_key,
+        &times,
+    )?;
 
     // The spring starts at rest on the driver and chases it (driver linear between samples).
     let substeps = (step * SUBSTEP_RATE).ceil().max(1.0) as usize;
@@ -161,8 +182,7 @@ pub(super) fn call(editor: &mut Editor, value: &Json) -> Result<ToolResult, Edit
         .map(|id| json!({"op": "delete", "id": id}))
         .collect();
     let linear = json!({"type": "linear"});
-    for (i, s) in values.iter().enumerate() {
-        let time = if i == n { end } else { start + step * i as f32 };
+    for (i, (s, time)) in values.iter().zip(&times).enumerate() {
         let value = base + input.gain * (s - reference(i));
         commands.push(
             json!({"op": "setKeyframe", "animationId": input.animation_id, "id": input.follower_id,

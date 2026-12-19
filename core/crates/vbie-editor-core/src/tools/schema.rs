@@ -403,6 +403,28 @@ pub fn tool_definitions() -> Json {
             &["animationId", "driverId", "followerId"],
         ),
         def(
+            "motion_blur",
+            "Add a LayerBlur to a moving node and key its blurRadius from the node's own animated x/y speed (radius = strength x px/s, capped at maxRadius) between startTime and endTime (default the whole animation), in one undo step. Fast moves smear and the blur clears at rest. Call it on the node whose x/y is keyed; call it once per node.",
+            json!({
+                "animationId": id, "id": id,
+                "strength": {"type": "number", "exclusiveMinimum": 0}, "maxRadius": {"type": "number", "exclusiveMinimum": 0},
+                "startTime": {"type": "number", "minimum": 0}, "endTime": {"type": "number", "exclusiveMinimum": 0},
+                "fps": {"type": "number", "exclusiveMinimum": 0, "maximum": 120}
+            }),
+            &["animationId", "id"],
+        ),
+        def(
+            "sheen",
+            "Sweep a glossy highlight band across a Shape once, in one undo step: adds a second fill above its existing fills whose linear gradient (clear, color at opacity, clear) crosses the shape's own bounds from startTime over duration along angle (radians, 0 = left to right; default a slight diagonal). width is the band width (default 40% of the larger side). The band stays inside the shape's outline.",
+            json!({
+                "animationId": id, "id": id,
+                "startTime": {"type": "number", "minimum": 0}, "duration": {"type": "number", "exclusiveMinimum": 0},
+                "angle": {"type": "number"}, "width": {"type": "number", "exclusiveMinimum": 0},
+                "color": {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$"}, "opacity": {"type": "number", "minimum": 0, "maximum": 1}
+            }),
+            &["animationId", "id"],
+        ),
+        def(
             "import_figma",
             "Import Figma REST or Plugin JSON as one Group preserving frames with Auto Layout, native shapes, vector paths, text, gradients, and v1.6 effects in one undo step.",
             json!({

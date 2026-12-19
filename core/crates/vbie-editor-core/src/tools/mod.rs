@@ -14,6 +14,7 @@ mod refs;
 mod repeat;
 mod schema;
 mod sm_render;
+mod surface;
 mod verify_motion;
 
 use serde::Deserialize;
@@ -256,6 +257,8 @@ pub fn call_tool(
         "repeat_node" => repeat::call(editor, value),
         "particle_burst" => particles::call(editor, value),
         "follow_through" => follow::call(editor, value),
+        "motion_blur" => surface::motion_blur(editor, value),
+        "sheen" => surface::sheen(editor, value),
         "animate_preset" => motion::call(editor, value),
         "apply_commands"
         | "create_shape"
