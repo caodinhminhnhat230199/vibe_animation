@@ -17,7 +17,7 @@ purpose.
 
 | ID | Item | Acceptance | Main files | Status | Commits |
 |---|---|---|---|---|---|
-| C1 | System prompt recipes | DeepSeek instructions cover: named parts rebuilt as groups with pivots; toggle with `interruptible` transitions and a second layer for loops; named easing values (back, overshoot, spring); `ref` on setKeyframe then setInterpolation in one batch; speed is a host control. Unit test asserts each recipe is present. | `packages/agent-gateway/src/providers.ts` | doing (Claude) | |
+| C1 | System prompt recipes | DeepSeek instructions cover: named parts rebuilt as groups with pivots; toggle with `interruptible` transitions and a second layer for loops; named easing values (back, overshoot, spring); `ref` on setKeyframe then setInterpolation in one batch; speed is a host control. Unit test asserts each recipe is present. | `packages/agent-gateway/src/providers.ts` | done | `71d8248` |
 | C3 | Budgets | Reasoning effort is raised to at least `low` when references are attached or the prompt is over 2,000 chars; a prompt over 8,192 chars is refused with a visible message instead of being cut; old `apply_commands` arguments are compacted. Tests for each. | `packages/agent-gateway/src/{providers,compaction}.ts`, `editor/src/panels/AgentPanel.tsx` | doing (Claude) | |
 | B5 | Compact document summary | `get_document_summary` stays under 64 KB for traced artwork: it reports vertex counts, not vertices, and `query_nodes` finds by name. Test with a 10k-vertex document. | `core/crates/vbie-editor-core/src/inspect_ai.rs` | todo | |
 | B4 | Bulk keyframes | One command sets keyframes with easing inline, staggers a set of nodes by a delay, and scales a time range. Undo is one step. | `vbie-editor-core` commands + tool schema | todo | |
@@ -51,3 +51,4 @@ purpose.
 ## Log (append only)
 
 - 2026-12-19 · Claude · Tracker created from the capability review in this session. Phase 1 starts with C1.
+- 2026-12-19 · Claude · C1 done (`71d8248`): recipes in `packages/agent-gateway/src/recipes.ts`, checked by `core/crates/vbie-editor-core/tests/agent_recipes.rs`. Bool conditions take no value: use operator equal/notEqual.
