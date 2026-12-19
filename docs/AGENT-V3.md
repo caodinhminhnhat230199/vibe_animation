@@ -39,12 +39,12 @@ purpose.
 | A1 | Playback speed | Players expose `speed` (Web, React, Flutter); AnimationState speed can be bound to a NumberInput. | done | `3604d92`, `3f174db` |
 | A2 | Named easings and time-based spring | Back, anticipate and overshoot presets; a spring that runs in seconds and settles instead of snapping. | done | `e9d69cb` |
 | A4 | Stagger | One animation applies to several targets with a per-target delay. | done (editor, B4) | `0f9ba6e` |
-| A5 | Repeater | A shape repeats in a ring or grid with per-copy transform and delay offsets. | todo | |
+| A5 | Repeater | A shape repeats in a ring or grid with per-copy transform and delay offsets. | doing (Claude) | |
 | A3 | Procedural modifiers | Wiggle/noise and seeded random on any keyable float, with a loop offset. | done (editor) | `33ed805` |
 | A7 | Physics constraint | Spring/jiggle follow-through on a transform or bone. | todo | |
 | A6 | Particle burst | An emitter shape spawns bounded particles with lifetime, velocity, spin and fade. | todo | |
 | A8 | Path morph with point matching | Morph between paths with different vertex counts. | done (editor) | `547413c` |
-| A9 | Nested animation control | A ComponentInstance plays its own animation or state machine with time remap. | doing (Claude) | |
+| A9 | Nested animation control | A ComponentInstance plays its own animation or state machine with time remap. | done | `dd107d5` |
 | A10 | Motion blur and sheen | Optional: velocity blur and a sweeping highlight. | todo | |
 | B8 | Video timing extraction | From a reference video, extract motion timing curves for the agent. | todo | |
 
@@ -79,3 +79,4 @@ purpose.
 - 2026-12-19 · Claude · Ruling (A4): no format-level stagger. `staggerKeyframes` (B4) already gives each target the same motion with a per-target delay in one undoable command; a runtime stagger would only shrink files and adds a second way to key motion. Revisit if file size of large grids matters. Phase 2 rule from here: prefer an agent tool when it yields the same result with today's format, change the format only for what the engine cannot express; each such choice is a ruling here.
 - 2026-12-19 · Claude · A3 done as seeded wiggle/flicker presets (`33ed805`). Ruling: baked keyframes instead of a runtime noise modifier: deterministic on every runtime, seekable, and editable on the timeline; a runtime modifier would add a non-keyframe evaluation path. Revisit for very long noise loops. Next: A8.
 - 2026-12-19 · Claude · A8 done as the `morph_path` tool (`547413c`). Ruling: point matching happens when authoring, so the runtime keeps plain vertex keys; no format change. Curves are resampled to straight segments (up to 48 points), so very detailed outlines lose some smoothness. Next: A9.
+- 2026-12-19 · Claude · A9 done (`dd107d5`): timeScale/timeOffset on ComponentInstance (812/813, 1.9). Playing its own state machine existed since 1.8; keyed time remap not added (ADR-0017). Next: A5.
