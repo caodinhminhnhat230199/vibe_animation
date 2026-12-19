@@ -1,7 +1,8 @@
 //! The `summary` query (P2c Call 14): the document as compact JSON for an LLM. Each
 //! Artboard is a nested tree of its objects' stored properties, enums by name and floats
 //! rounded to 3 decimals; animations list their keys as `[time, value, "<interp>"?]`
-//! frames; image assets give their byte length, never base64. Orphans are omitted.
+//! frames; image assets give their byte length, never base64; paths count their vertices
+//! (`vertexCount`) instead of listing them. Orphans are omitted.
 
 use crate::EditDocument;
 use crate::doc::float_or_default as float;
@@ -81,8 +82,21 @@ fn node(kids: &Kids, o: &Object, depth: usize) -> Json {
     let mut m = inline(o);
     let type_name = type_def(o.type_key).map_or("", |t| t.name);
     m.insert("type".into(), json!(type_name));
-    let children: Vec<Json> = match kids.get(&o.id()) {
-        Some(list) if depth < MAX_DEPTH => list.iter().map(|c| node(kids, c, depth + 1)).collect(),
+    let list = kids.get(&o.id()).map_or(&[][..], Vec::as_slice);
+    // A path's vertices are counted, not listed: traced artwork has thousands of them.
+    let vertices = list
+        .iter()
+        .filter(|c| matches!(c.type_key, types::VERTEX | types::MESH_VERTEX))
+        .count();
+    if vertices > 0 {
+        m.insert("vertexCount".into(), json!(vertices));
+    }
+    let children: Vec<Json> = match list {
+        list if depth < MAX_DEPTH && !list.is_empty() => list
+            .iter()
+            .filter(|c| !matches!(c.type_key, types::VERTEX | types::MESH_VERTEX))
+            .map(|c| node(kids, c, depth + 1))
+            .collect(),
         _ => Vec::new(),
     };
     if !children.is_empty() {
