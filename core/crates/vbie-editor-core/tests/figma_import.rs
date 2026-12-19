@@ -5,6 +5,28 @@ use vbie_editor_core::tools::{ToolResult, call_tool};
 use vbie_editor_core::{Editor, MAX_FIGMA_BYTES, MAX_FIGMA_DEPTH, MAX_FIGMA_NODES, figma_commands};
 use vbie_format::{from_bytes, validate};
 
+#[test]
+fn imports_onto_the_active_artboard() {
+    let mut editor = Editor::new();
+    let commands = vbie_editor_core::parse_commands(
+        r#"[{"op":"addArtboard","name":"Card","width":320,"height":200}]"#,
+    )
+    .unwrap();
+    let active = editor.apply(&commands).unwrap()[0];
+    editor.set_active_artboard(Some(active)).unwrap();
+    let (group, _) = editor
+        .import_figma(&sample_rest_file(), "Imported", [0.0, 0.0])
+        .unwrap();
+    let document: serde_json::Value = serde_json::from_str(&editor.save_json()).unwrap();
+    let imported = document["objects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|object| object["id"] == group)
+        .unwrap();
+    assert_eq!(imported["parentId"], active);
+}
+
 fn sample_rest_file() -> String {
     json!({
         "document": {

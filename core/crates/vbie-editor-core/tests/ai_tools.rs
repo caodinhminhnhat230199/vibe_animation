@@ -57,7 +57,8 @@ fn read_and_check_tools_share_core_queries() {
             "get_visual_bounds",
             "layout_nodes",
             "render_state_machine",
-            "animate_preset"
+            "animate_preset",
+            "import_figma"
         ]
     );
     assert!(

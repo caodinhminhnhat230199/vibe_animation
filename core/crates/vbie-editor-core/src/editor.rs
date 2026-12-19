@@ -406,7 +406,7 @@ impl Editor {
         if json.len() > MAX_FIGMA_BYTES {
             return Err(EditError::BadFigma("Figma JSON exceeds 8 MiB".into()));
         }
-        let board = first_artboard(&self.doc).ok_or(EditError::NoArtboard)?.id();
+        let board = self.active_artboard().ok_or(EditError::NoArtboard)?;
         let default_font = self
             .doc
             .document()
