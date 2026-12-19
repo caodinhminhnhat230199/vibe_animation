@@ -9,19 +9,34 @@ export interface FpsSource {
   subscribe(listener: FrameListener): () => void;
 }
 
-interface FrameCounts { draws: number; layers: number }
+interface FrameCounts { draws: number; layers: number; warnings: string[] }
 type FrameListener = (fps: number | null, counts: FrameCounts | null) => void;
 
-function countFrame(commands: readonly Command[]): FrameCounts {
+/** Counts and warns like the core `perfReport` (`inspect_draw_list`); a test keeps the two equal. */
+export function countFrame(commands: readonly Command[]): FrameCounts {
   let draws = 0;
+  let masks = 0;
   let layers = 0;
+  let depth = 0;
+  let maxDepth = 0;
   for (const { op } of commands) {
     switch (op) {
-      case 'fill': case 'stroke': case 'image': case 'vertices': draws++; break;
-      case 'maskBegin': case 'layerBegin': case 'effectBegin': case 'effectStackBegin': layers++; break;
+      case 'fill': case 'stroke': case 'image': draws++; break;
+      case 'maskBegin': masks++; break;
+      case 'layerBegin': case 'effectBegin': case 'effectStackBegin':
+        layers++;
+        maxDepth = Math.max(maxDepth, ++depth);
+        break;
+      case 'layerEnd': depth = Math.max(0, depth - 1); break;
     }
   }
-  return { draws, layers };
+  const warnings = [
+    draws > 100 && 'drawCalls > 100',
+    layers > 4 && 'saveLayers > 4',
+    maxDepth > 8 && 'maxLayerDepth > 8',
+    masks > 4 && 'masks > 4',
+  ].filter((w): w is string => w !== false);
+  return { draws, layers: layers + masks, warnings };
 }
 
 /** Rolling 1-second frame-rate meter emitting at most once per 250ms. */
@@ -42,7 +57,8 @@ export class FpsMeter implements FpsSource {
     let countsChanged = false;
     if (commands && commands !== this.lastCommands) {
       const counts = countFrame(commands);
-      countsChanged = counts.draws !== this.counts?.draws || counts.layers !== this.counts?.layers;
+      countsChanged = counts.draws !== this.counts?.draws || counts.layers !== this.counts?.layers
+        || counts.warnings.join() !== this.counts?.warnings.join();
       if (countsChanged) this.counts = counts;
       this.lastCommands = commands;
     }
@@ -199,9 +215,7 @@ export function PerfHud({
   const draws = frameCounts?.draws ?? perf?.drawCalls;
   const layers = frameCounts?.layers ?? (perf ? perf.saveLayers + perf.masks : undefined);
   const warnings = [
-    ...(frameCounts
-      ? [frameCounts.draws > 100 && 'drawCalls > 100', frameCounts.layers > 4 && 'layers > 4'].filter(Boolean)
-      : perf?.warnings ?? []),
+    ...(frameCounts?.warnings ?? perf?.warnings ?? []),
     ...(val?.issues ?? []),
   ];
 

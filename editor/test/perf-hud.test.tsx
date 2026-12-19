@@ -8,7 +8,8 @@ import { EditorCore } from '../src/core/editor-core';
 import type { PerfReport, ValidationReport } from '../src/core/types';
 import { createStore } from '../src/store/store';
 import { initialUi } from '../src/store/ui';
-import { FpsMeter, PerfHud, budgetLevel, formatBytes } from '../src/viewport/PerfHud';
+import { decode } from '@vbie/web/render';
+import { FpsMeter, PerfHud, budgetLevel, countFrame, formatBytes } from '../src/viewport/PerfHud';
 
 const wasmBytes = readFileSync(join(import.meta.dirname, '../src/wasm/vbie_editor_wasm_bg.wasm'));
 
@@ -117,5 +118,30 @@ describe('PerfHud', () => {
     expect(screen.getByText('Layers').parentElement?.textContent).toBe('Layers2');
     expect(mocks.perfReport).toHaveBeenCalledTimes(1);
     expect(mocks.validate).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts the displayed frame exactly like the core perf report', async () => {
+    core = await EditorCore.create(wasmBytes);
+    for (const name of ['bounce', 'kitchen-sink', 'multi-effects', 'masks']) {
+      core.open(new Uint8Array(readFileSync(join(import.meta.dirname, `../../fixtures/${name}.vbie.json`))));
+      const perf = core.perfReport();
+      expect(countFrame(decode(core.drawList())), name).toEqual({
+        draws: perf.drawCalls,
+        layers: perf.saveLayers + perf.masks,
+        warnings: perf.warnings,
+      });
+    }
+  });
+
+  it('reports every core warning from the displayed frame', () => {
+    const fill = { op: 'fill', pathId: 0, paint: { kind: 'solid', argb: 0 }, rule: 'nonzero' } as const;
+    const nested = Array.from({ length: 9 }, () => ({ op: 'layerBegin', opacity: 1, blend: 'srcOver' }) as const);
+    const masks = Array.from({ length: 5 }, () => ({ op: 'maskBegin', mode: 'alpha' }) as const);
+    const frame = [...Array.from({ length: 101 }, () => fill), ...nested, ...masks, { op: 'vertices' }];
+    expect(countFrame(frame as never)).toEqual({
+      draws: 101,
+      layers: 14,
+      warnings: ['drawCalls > 100', 'saveLayers > 4', 'maxLayerDepth > 8', 'masks > 4'],
+    });
   });
 });
