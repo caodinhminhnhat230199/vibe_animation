@@ -120,6 +120,8 @@ pub(super) fn motion_blur(editor: &mut Editor, value: &Json) -> Result<ToolResul
     let numbers = [start, end, fps, input.strength, input.max_radius];
     if !numbers.iter().all(|v| v.is_finite())
         || start < 0.0
+        || end <= start
+        || fps <= 0.0
         || input.strength <= 0.0
         || input.max_radius <= 0.0
         || !(1.0..=599.0).contains(&n)

@@ -131,7 +131,8 @@ async function videoFrames(file: File, signal: AbortSignal): Promise<ReferenceFr
       checkVideoDimensions(video.videoWidth, video.videoHeight);
       frames.push({ ...snapshot(video, video.videoWidth, video.videoHeight), time });
     }
-    const timing = await videoTiming(video, signal);
+    // Timing is a bonus: a slow seek or an unreadable canvas keeps the frames without it.
+    const timing = await videoTiming(video, signal).catch(() => undefined);
     return timing ? [{ ...frames[0], timing }, ...frames.slice(1)] : frames;
   } finally {
     video.removeAttribute('src');

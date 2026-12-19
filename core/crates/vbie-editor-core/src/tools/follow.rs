@@ -16,7 +16,10 @@ use crate::{EditError, Editor};
 use super::{ToolResult, args, refs};
 
 const MAX_KEYS: usize = 600;
-/// Spring integration steps per second (semi-implicit Euler stays stable well past stiffness 2000).
+const MAX_STIFFNESS: f32 = 10_000.0;
+const MAX_DAMPING: f32 = 1_000.0;
+/// Spring integration steps per second at least; stiffer or more damped springs take more so that
+/// semi-implicit Euler stays stable (h * damping and h^2 * stiffness well under their limits of 2 and 4).
 const SUBSTEP_RATE: f32 = 480.0;
 
 #[derive(Deserialize)]
@@ -113,13 +116,13 @@ pub(super) fn call(editor: &mut Editor, value: &Json) -> Result<ToolResult, Edit
         .all(|v| v.is_finite())
         || start < 0.0
         || span <= 0.0
-        || k <= 0.0
-        || c < 0.0
+        || !(k > 0.0 && k <= MAX_STIFFNESS)
+        || !(0.0..=MAX_DAMPING).contains(&c)
         || input.fps <= 0.0
         || !(1.0..=(MAX_KEYS - 1) as f32).contains(&n)
     {
         return Err(EditError::BadQuery(format!(
-            "need 0 <= startTime < endTime, stiffness > 0, damping >= 0 and at most {MAX_KEYS} keys at fps"
+            "need 0 <= startTime < endTime, stiffness in (0, {MAX_STIFFNESS}], damping in [0, {MAX_DAMPING}] and at most {MAX_KEYS} keys at fps"
         )));
     }
     let n = n as usize;
@@ -134,10 +137,17 @@ pub(super) fn call(editor: &mut Editor, value: &Json) -> Result<ToolResult, Edit
         .ok_or(EditError::UnknownId(input.follower_id))?;
     let follower_name = input.follower_key.as_deref().unwrap_or(&input.key);
     let follower_key = float_key(follower_name, follower.type_key)?;
-    let base = float(follower, follower_key);
 
     let step = span / n as f32;
     let times = grid(start, end, n);
+    // The follower's own animated value where the range starts (its keys there are about to be replaced).
+    let base = sample(
+        editor,
+        input.animation_id,
+        input.follower_id,
+        follower_key,
+        &[start],
+    )?[0];
     let driven = sample(
         editor,
         input.animation_id,
@@ -147,7 +157,8 @@ pub(super) fn call(editor: &mut Editor, value: &Json) -> Result<ToolResult, Edit
     )?;
 
     // The spring starts at rest on the driver and chases it (driver linear between samples).
-    let substeps = (step * SUBSTEP_RATE).ceil().max(1.0) as usize;
+    let rate = SUBSTEP_RATE.max(2.0 * k.sqrt()).max(2.0 * c);
+    let substeps = (step * rate).ceil().max(1.0) as usize;
     let h = step / substeps as f32;
     let (mut s, mut v) = (driven[0], 0.0_f32);
     let mut values = vec![driven[0]];
@@ -160,6 +171,11 @@ pub(super) fn call(editor: &mut Editor, value: &Json) -> Result<ToolResult, Edit
         values.push(s);
     }
     let reference = |i: usize| if input.inherit { driven[i] } else { driven[0] };
+    if !values.iter().all(|v| v.is_finite()) || !base.is_finite() {
+        return Err(EditError::BadQuery(
+            "the spring did not settle to finite values".into(),
+        ));
+    }
 
     // Keys the follower already has on that property within the range are replaced.
     let doc = &editor.doc;

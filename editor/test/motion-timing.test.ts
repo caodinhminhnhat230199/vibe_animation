@@ -43,3 +43,11 @@ it('says when nothing moves and needs three samples', () => {
   expect(motionTiming(clip(() => 0), SIDE, SIDE)).toBe('Video timing (25 samples over 2.00 s): no clear motion.');
   expect(motionTiming(clip(() => 0).slice(0, 2), SIDE, SIDE)).toBeUndefined();
 });
+
+it('reads a clip with repeated frames as one move', () => {
+  // A 6 fps clip sampled at 12 fps: every other sample repeats the previous frame.
+  const samples = clip((u) => u).map((s, i, all) => (i % 2 === 1 ? { ...s, luma: all[i - 1].luma } : s));
+  const text = motionTiming(samples, SIDE, SIDE)!;
+  expect(text).not.toContain('bursts');
+  expect(text).toContain('closest easing linear');
+});

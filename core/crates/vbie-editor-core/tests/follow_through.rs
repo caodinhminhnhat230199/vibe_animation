@@ -25,7 +25,8 @@ fn scene() -> (Editor, Value) {
             "children": [{"type": "Rect", "props": {"width": 4, "height": 30}}]}},
         {"op": "setKeyframe", "animationId": "$a", "id": "$body", "key": "rotation", "time": 0, "value": 0, "interpolation": {"type": "linear"}},
         {"op": "setKeyframe", "animationId": "$a", "id": "$body", "key": "rotation", "time": 0.4, "value": 1},
-        // A stale key the tool replaces.
+        // The antenna's own keys: at rest at 0 s, and a stale key the tool replaces.
+        {"op": "setKeyframe", "animationId": "$a", "id": "$antenna", "key": "rotation", "time": 0, "value": 0.2},
         {"op": "setKeyframe", "animationId": "$a", "id": "$antenna", "key": "rotation", "time": 1.01, "value": 5}
     ]})).unwrap();
     (editor, out["refs"].clone())
@@ -111,7 +112,9 @@ fn bad_arguments_are_refused_without_a_change() {
     let before = editor.save_json();
     for bad in [
         json!({"stiffness": 0}),
+        json!({"stiffness": 20000}),
         json!({"damping": -1}),
+        json!({"damping": 1001}),
         json!({"fps": 0}),
         json!({"startTime": 1.5, "endTime": 1.0}),
         json!({"key": "name"}),
@@ -128,4 +131,43 @@ fn bad_arguments_are_refused_without_a_change() {
     }
     assert!(call(&mut editor, "follow_through", json!({"animationId": refs["$body"], "driverId": refs["$body"], "followerId": refs["$antenna"]})).is_err());
     assert_eq!(editor.save_json(), before);
+}
+
+#[test]
+fn a_partial_range_keeps_the_follower_motion_before_it() {
+    let (mut editor, refs) = scene();
+    // The antenna turns on its own from 0.2 to 1.5 over the first second.
+    call(&mut editor, "apply_commands", json!({"commands": [
+        {"op": "setKeyframe", "animationId": refs["$a"], "id": refs["$antenna"], "key": "rotation", "time": 1.0, "value": 1.5}
+    ]})).unwrap();
+    call(
+        &mut editor,
+        "follow_through",
+        json!({"animationId": refs["$a"], "driverId": refs["$body"],
+        "followerId": refs["$antenna"], "startTime": 1.0, "endTime": 2.0}),
+    )
+    .unwrap();
+    let keys = track(&mut editor, &refs["$a"], &refs["$antenna"], "rotation");
+    assert!((keys[0].1 - 0.2).abs() < 1e-6, "its own start is kept");
+    // The body is at rest after 0.4 s, so the follower holds its own value from 1 s on.
+    let at_one = keys.iter().find(|k| (k.0 - 1.0).abs() < 1e-4).unwrap().1;
+    assert!((at_one - 1.5).abs() < 1e-5, "{keys:?}");
+    assert!((keys.last().unwrap().1 - 1.5).abs() < 1e-5);
+}
+
+#[test]
+fn stiff_heavily_damped_springs_stay_finite_and_bounded() {
+    let (mut editor, refs) = scene();
+    for (stiffness, damping) in [(120, 1000), (10000, 0), (10000, 1000)] {
+        call(&mut editor, "follow_through", json!({"animationId": refs["$a"], "driverId": refs["$body"],
+            "followerId": refs["$antenna"], "stiffness": stiffness, "damping": damping, "endTime": 0.5})).unwrap();
+        let keys = track(&mut editor, &refs["$a"], &refs["$antenna"], "rotation");
+        // The lag can never exceed the driver's whole 1 rad turn.
+        assert!(
+            keys.iter()
+                .filter(|k| k.0 <= 0.5)
+                .all(|k| (k.1 - 0.2).abs() <= 1.0 + 1e-3),
+            "{stiffness} {damping}: {keys:?}"
+        );
+    }
 }

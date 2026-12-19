@@ -116,6 +116,11 @@ fn bad_arguments_are_refused() {
     for (tool, bad) in [
         ("motion_blur", json!({"maxRadius": 0})),
         ("motion_blur", json!({"strength": -1})),
+        (
+            "motion_blur",
+            json!({"startTime": 0.4, "endTime": 0, "fps": -30}),
+        ),
+        ("motion_blur", json!({"fps": 0})),
         ("sheen", json!({"duration": 0})),
         ("sheen", json!({"color": "white"})),
         ("sheen", json!({"opacity": 2})),

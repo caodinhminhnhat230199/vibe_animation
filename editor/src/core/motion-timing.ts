@@ -53,10 +53,13 @@ export function motionTiming(samples: LumaSample[], width: number, height: numbe
   const peak = Math.max(...energy);
   if (peak < 0.05) return `Video timing (${samples.length} samples over ${span}): no clear motion.`;
 
-  // Bursts: runs of moving intervals; interval i spans samples i..i+1.
+  // Bursts: runs of moving intervals; interval i spans samples i..i+1. A single still interval between two
+  // moving ones is a repeated frame (a clip below the sampling rate), not a pause.
+  const moving = energy.map((e) => e > ACTIVE * peak);
+  const active = moving.map((m, i) => m || (i > 0 && moving[i - 1] && moving[i + 1] === true));
   const bursts: Array<{ from: number; to: number; total: number }> = [];
   energy.forEach((e, i) => {
-    if (e <= ACTIVE * peak) return;
+    if (!active[i]) return;
     const last = bursts.at(-1);
     if (last && last.to === i) { last.to = i + 1; last.total += e; } else bursts.push({ from: i, to: i + 1, total: e });
   });

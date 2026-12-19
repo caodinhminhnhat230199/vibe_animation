@@ -391,12 +391,12 @@ pub fn tool_definitions() -> Json {
         ),
         def(
             "follow_through",
-            "Bake follow-through (secondary motion) in one undo step: a damped spring chases the driver's animated number `key` (default rotation) between startTime and endTime (default the whole animation) and the follower's `followerKey` (default the same key) gets linear keys at fps. inherit true (default) is for a follower that is a child of the driver: it keys only the lag, so a tail, antenna, ear or hair strand trails the turn, swings past and settles. inherit false keys the whole trailing motion for a free node. gain scales the motion (e.g. rotation radians to pixels). Lower damping swings more; higher stiffness follows tighter. Replaces the follower's keys on that property within the range.",
+            "Bake follow-through (secondary motion) in one undo step: a damped spring chases the driver's animated number `key` (default rotation) between startTime and endTime (default the whole animation) and the follower's `followerKey` (default the same key) gets linear keys at fps. inherit true (default) is for a follower that is a child of the driver: it keys only the lag, so a tail, antenna, ear or hair strand trails the turn, swings past and settles. inherit false keys the whole trailing motion for a free node. gain scales the motion (e.g. rotation radians to pixels). Lower damping swings more; higher stiffness follows tighter. Keys are offsets from the follower's animated value at startTime and replace its keys on that property within the range.",
             json!({
                 "animationId": id, "driverId": id, "followerId": id,
                 "key": {"type": "string"}, "followerKey": {"type": "string"},
                 "inherit": {"type": "boolean"}, "gain": {"type": "number"},
-                "stiffness": {"type": "number", "exclusiveMinimum": 0}, "damping": {"type": "number", "minimum": 0},
+                "stiffness": {"type": "number", "exclusiveMinimum": 0, "maximum": 10000}, "damping": {"type": "number", "minimum": 0, "maximum": 1000},
                 "startTime": {"type": "number", "minimum": 0}, "endTime": {"type": "number", "exclusiveMinimum": 0},
                 "fps": {"type": "number", "exclusiveMinimum": 0, "maximum": 120}
             }),
