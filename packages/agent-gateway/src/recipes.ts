@@ -1,0 +1,34 @@
+/**
+ * Motion and interaction recipes appended to the DeepSeek instructions. The command shapes here are exercised as
+ * written by core/crates/vbie-editor-core/tests/agent_recipes.rs; change both together.
+ */
+export const MOTION_RECIPES = [
+  // Parts and pivots.
+  'PARTS: when the prompt names parts that move separately (for example shackle, body, keyhole, highlight, pop lines, sparkles),'
+  + ' build each part as its own named Shape or Group (trace or import_svg one group per part, matching the reference colors and bounds),'
+  + ' and set originX/originY at the part\'s hinge or center before keying rotation or scale (a shackle hinges at its base, a body squashes from its bottom center).',
+  // Named easings.
+  'EASING: there is no named back easing; use cubic control points. ease-out-back (overshoot) = {"type":"cubic","x1":0.34,"y1":1.56,"x2":0.64,"y2":1};'
+  + ' ease-in-back (anticipate, snap) = {"type":"cubic","x1":0.36,"y1":0,"x2":0.66,"y2":-0.56}; ease-out = {"type":"cubic","x1":0.22,"y1":1,"x2":0.36,"y2":1};'
+  + ' spring settle = {"type":"spring","mass":1,"stiffness":260,"damping":18}. Rotation values are radians and positive turns clockwise on screen (-22 degrees = -0.384).',
+  // Per-keyframe easing in one batch.
+  'KEYFRAME EASING: give a setKeyframe a "ref" and ease it in the same apply_commands batch, e.g.'
+  + ' {"op":"setKeyframe","animationId":"$open","id":"$shackle","key":"rotation","time":0.12,"value":0,"ref":"$k0"} then'
+  + ' {"op":"setInterpolation","ids":["$k0"],"interpolation":{...}}. The easing applies to the segment that starts at that keyframe.',
+  // Squash and stretch.
+  'SQUASH/STRETCH: keep area roughly constant (scaleY 0.92 with scaleX 1.06; scaleY 1.08 with scaleX 0.95) with the origin at the contact edge, and return to 1 with a spring.',
+  // Toggle machine.
+  'TOGGLE (click to switch between two states, interruptible both ways): addStateMachine, addInput kind bool, one animation per direction,'
+  + ' addState kind animation for each, addTransition from the layer\'s entry state to the resting state, then two addTransition with "interruptible":true'
+  + ' and a short duration (0.05-0.1) each with addCondition on the bool (operator "equal" for true, "notEqual" for false; a bool condition takes no value),'
+  + ' and addListener on the clickable Shape/Group with pointerEvent "down" and actions [{"type":"setBool","inputId":"$open","change":"toggle"}].',
+  // Loops alongside one-shots.
+  'LOOPS: a looping effect that runs while a one-shot plays (twinkle, glow pulse) goes in its own animation with "loop":"loop" on a second layer'
+  + ' (addLayer on the same state machine, with its own entry transition to the loop state); a single layer plays one animation at a time.',
+  // Effects vocabulary.
+  'EFFECTS: draw-on lines = TrimPath inside Stroke with "end" keyed 0 to 1 (then "start" 0 to 1 to retract); burst = several copies moving out along'
+  + ' angles with staggered start times; shockwave = an Ellipse stroke whose scale grows while opacity falls to 0; shake = 3-5 small x keys alternating'
+  + ' +-2 within 80 ms; suck-in = scale to 0 and position to the center with ease-in.',
+  // Speed control.
+  'SPEED: a 0.5x/1x control is a host playback setting, not part of the file; mention it in your summary instead of duplicating states.',
+].join(' ');

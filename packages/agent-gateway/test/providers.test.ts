@@ -226,6 +226,20 @@ it('uses configured DeepSeek reasoning and preserves it across an edit tool turn
   expect(requests[1]?.body.instructions).toContain('originX/originY');
 });
 
+it('teaches DeepSeek the part, easing, keyframe-ref, toggle and loop-layer recipes', async () => {
+  const { fetcher, requests } = responder([{ output: [] }]);
+  const planner = new ProviderPlanner('deepseek', tools, { key: 'test-key', model: 'deepseek-flash', fetcher });
+  await planner.next('Lock and unlock a padlock', [], new AbortController().signal);
+  const instructions = String(requests[0]?.body.instructions);
+  for (const recipe of ['PARTS:', 'EASING:', 'KEYFRAME EASING:', 'SQUASH/STRETCH:', 'TOGGLE', 'LOOPS:', 'EFFECTS:', 'SPEED:']) {
+    expect(instructions).toContain(recipe);
+  }
+  expect(instructions).toContain('"interruptible":true');
+  expect(instructions).toContain('"change":"toggle"');
+  expect(instructions).toContain('{"type":"cubic","x1":0.34,"y1":1.56,"x2":0.64,"y2":1}');
+  expect(instructions).toContain('a bool condition takes no value');
+});
+
 it('requests a corrected DeepSeek turn instead of running queued calls after a tool error', async () => {
   const [reject, stale] = ['reject', 'stale'].map((call_id) => ({
     type: 'function_call', call_id, name: 'create_shape', arguments: '{}',

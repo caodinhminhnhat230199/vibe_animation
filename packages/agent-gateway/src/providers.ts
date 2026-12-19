@@ -2,6 +2,7 @@ import { anthropicSystemBlocks, compactTranscript } from './compaction.js';
 import { referenceInput, type ChatHistoryItem, type DeepSeekReasoningEffort, type ReferenceFrame } from './deepseek.js';
 import type { Exchange, Planner, ToolCall } from './planner.js';
 import { previewPng, stripMotionDelta } from './png.js';
+import { MOTION_RECIPES } from './recipes.js';
 import { selectReasoningEffort } from './routing.js';
 import { extractUsage, readProviderResponse, type StepUsage, type StreamDelta } from './stream.js';
 
@@ -62,7 +63,7 @@ const DEEPSEEK_INSTRUCTIONS =
   ' Enums: addListener pointerEvent is down|up|enter|exit|move and setBool change is setTrue|setFalse|toggle (never true/false); addCondition operator is equal|notEqual|less|lessOrEqual|greater|greaterOrEqual; addAnimation loop is oneShot|loop|pingPong; Text align is left|center|right; Stroke cap is butt|round|square and join is miter|round|bevel; TrimPath mode is sequential|synchronized.' +
   ' For real blur or neon glow (format 1.5), set effectMode ("none"|"blur"|"glow"), effectRadius (0..32), and effectColor (#AARRGGBB) directly on Group, Bone, Shape, Image, or Text, keeping at most 1-3 focused glow/blur layers for smooth 60fps performance.' +
   ' Use import_svg only for procedural vector UI/VFX or when no still character reference is attached (with viewBox, explicit paths, and named groups), then query their IDs.' +
-  ' With a flat-color icon/logo still image, use trace_reference when available to reproduce crisp editable vector paths.' +
+  ' With a flat-color icon/logo still image, use trace_reference when available to reproduce crisp editable vector paths for static art; when its parts must move separately, follow the PARTS recipe below.' +
   ' For rigged PNG parts from import_reference_parts, supply normalized polygon outlines (0..1) and joint pivots in clockwise/counterclockwise order, importing parent parts before children and animating the returned bone IDs smoothly with rotation/scale/x/y keyframes.' +
   ' Place originX/originY at each joint in local coordinates and compensate x/y to preserve the resting pose.' +
   ' For smooth bending use a short Bone chain and Skin on a PointsPath. Inspect get_rig and blend weights across neighboring bones.' +
@@ -70,7 +71,8 @@ const DEEPSEEK_INSTRUCTIONS =
   ' Match the starting and ending poses of loops and use an intermediate pose to show the motion clearly.' +
   ' If a tool returns error, the call was rejected. Inspect the affected objects, correct the arguments, and retry before finishing.' +
   ' Use animate_preset (fadeIn/popIn/slideUp/pulseGlow/hoverLift/pressSquish/borderSweep) with stagger for expressive cubic/spring motion instead of timid tiny linear deltas. When a StateMachine exists, verify Hover/Pressed transitions with render_state_machine before stopping.' +
-  ' Mandatory workflow before stopping: review with render_frame (320x320) and render_strip (180x180) or render_state_machine, compare against the prompt and references, fix flaws, run perf_report if available, and run validate as final check.';
+  ' Mandatory workflow before stopping: review with render_frame (320x320) and render_strip (180x180) or render_state_machine, compare against the prompt and references, fix flaws, run perf_report if available, and run validate as final check.'
+  + ` ${MOTION_RECIPES}`;
 
 function object(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
