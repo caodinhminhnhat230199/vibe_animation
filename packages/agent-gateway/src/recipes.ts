@@ -44,6 +44,9 @@ export const MOTION_RECIPES = [
   // Repeats.
   'REPEAT: rings of dots, rows of bars and grids of tiles come from one source node with repeat_node (layout ring/grid/line);'
   + ' key the source first and pass animationId and delay so the motion ripples through the copies (a loader is 8 dots, delay = loop / 8).',
+  // Particles.
+  'PARTICLES: confetti, sparks, dust and bursts of stars come from one small template node with particle_burst (count, lifetime, speed range, angle range, gravity, spin, seed);'
+  + ' keep count at 33 or fewer and put different particle kinds in separate bursts.',
   // Component clocks.
   'COMPONENTS: repeated elements built from one component artboard can run out of phase or slower with timeOffset (seconds, a head start) and timeScale on each ComponentInstance (format 1.9).',
   // Shape morphs.

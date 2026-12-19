@@ -376,6 +376,20 @@ pub fn tool_definitions() -> Json {
             &["sourceId", "count", "layout"],
         ),
         def(
+            "particle_burst",
+            "Burst particles cloned from one template node (count 2..=33 in total, the template included) in one undo step. Each particle flies from center (default: the template position) at a seeded speed in [min,max] px/s and angle in [from,to] radians (0 points right, clockwise), falls with gravity (px/s^2), spins up to spin rad/s either way, scales to shrink and fades out over lifetime seconds from startTime; before startTime it is hidden. Make the template small (a dot, a star, a confetti strip); the same seed gives the same burst.",
+            json!({
+                "sourceId": id, "count": {"type": "integer", "minimum": 2, "maximum": 33}, "animationId": id,
+                "startTime": {"type": "number", "minimum": 0}, "lifetime": {"type": "number", "exclusiveMinimum": 0},
+                "center": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+                "speed": {"type": "array", "items": {"type": "number", "minimum": 0}, "minItems": 2, "maxItems": 2},
+                "angle": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+                "spin": {"type": "number"}, "gravity": {"type": "number"}, "shrink": {"type": "number", "minimum": 0},
+                "seed": {"type": "integer", "minimum": 0}
+            }),
+            &["sourceId", "count", "animationId", "lifetime"],
+        ),
+        def(
             "import_figma",
             "Import Figma REST or Plugin JSON as one Group preserving frames with Auto Layout, native shapes, vector paths, text, gradients, and v1.6 effects in one undo step.",
             json!({

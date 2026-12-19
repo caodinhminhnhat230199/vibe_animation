@@ -7,6 +7,7 @@ mod layout;
 mod morph;
 mod motion;
 mod motion_fx;
+mod particles;
 mod reference;
 mod refs;
 mod repeat;
@@ -252,6 +253,7 @@ pub fn call_tool(
         "build_interaction" => interaction::call(editor, value),
         "morph_path" => morph::call(editor, value),
         "repeat_node" => repeat::call(editor, value),
+        "particle_burst" => particles::call(editor, value),
         "animate_preset" => motion::call(editor, value),
         "apply_commands"
         | "create_shape"

@@ -48,6 +48,7 @@ const EDITS: Record<string, string> = {
   build_interaction: 'Build interaction',
   morph_path: 'Morph path',
   repeat_node: 'Repeat node',
+  particle_burst: 'Particle burst',
   trace_reference: 'Trace reference',
   import_reference_parts: 'Import reference parts',
 };

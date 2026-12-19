@@ -36,7 +36,7 @@ pub(super) struct FxTarget {
 }
 
 /// A number in -1..=1 that depends only on `seed`, the target, the track and the key index.
-fn noise(seed: u64, id: u32, track: u64, index: u64) -> f32 {
+pub(super) fn noise(seed: u64, id: u32, track: u64, index: u64) -> f32 {
     let mut x = seed
         ^ u64::from(id).wrapping_mul(0x9e37_79b9_7f4a_7c15)
         ^ (track << 32)

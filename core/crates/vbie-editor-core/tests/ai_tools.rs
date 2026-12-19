@@ -63,6 +63,7 @@ fn read_and_check_tools_share_core_queries() {
             "build_interaction",
             "morph_path",
             "repeat_node",
+            "particle_burst",
             "import_figma"
         ]
     );
