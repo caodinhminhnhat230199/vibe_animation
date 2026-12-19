@@ -98,6 +98,22 @@ describe('CommandPalette', () => {
     expect(ui.get().viewOptions?.rulers).toBe(true);
   });
 
+  it('focuses a scoped AI prompt for the selected node', async () => {
+    stubBrowser();
+    core = await EditorCore.create(wasmBytes);
+    const [shape] = core.apply([{ op: 'addShape', parentId: 1, kind: 'rect', rect: [0, 0, 20, 20] }]);
+    const ui = createStore({ ...initialUi, selection: [shape] });
+    render(<App core={core} ui={ui} />);
+
+    fireEvent.keyDown(window, { key: 'k', code: 'KeyK', metaKey: true });
+    const search = screen.getByLabelText('Search commands');
+    fireEvent.change(search, { target: { value: 'Ask AI to edit selection' } });
+    expect(screen.getByRole('option', { name: /Ask AI to edit selection/ }).getAttribute('aria-disabled')).toBe('false');
+    fireEvent.keyDown(search, { key: 'Enter' });
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Describe an edit' }));
+    expect((screen.getByRole('checkbox', { name: /Scope to selection/ }) as HTMLInputElement).checked).toBe(true);
+  });
+
   it('palette_disabled_actions_not_run_in_preview', () => {
     const ctx = makeCtx({ preview: true });
     const actions = buildEditorActions(ctx);

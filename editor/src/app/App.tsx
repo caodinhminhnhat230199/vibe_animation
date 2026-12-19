@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import type { AgentModel } from '../core/agent-reference';
 import {
   loadAgentSettings,
@@ -572,6 +572,8 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
   const [agentSettings, setAgentSettings] = useState<AgentSettings>(loadAgentSettings);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [scopedPromptRequested, setScopedPromptRequested] = useState(false);
+  const acknowledgeScopedPrompt = useCallback(() => setScopedPromptRequested(false), []);
   const viewOptions = useStore(ui, (s) => s.viewOptions ?? defaultViewOptions);
   const fpsMeter = useMemo(() => new FpsMeter(), []);
   useEffect(() => {
@@ -708,10 +710,15 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         else dispatchKey('Digit0', '0');
       },
       onOpenAgent: () => setInspectorTab(1),
+      onAskAiToEditSelection: agent.active ? undefined : () => {
+        setScopedPromptRequested(true);
+        setInspectorTab(1);
+      },
       onOpenSettings: () => setSettingsOpen(true),
     });
   }, [
     preview,
+    agent.active,
     revision,
     core,
     live,
@@ -852,6 +859,7 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
         onApiKeyCommit={onSaveApiKey}
         onAutoApplyChange={onAutoApplyChange}
         selectedNodes={selectedLabels}
+        onScopedPrompt={scopedPromptRequested ? acknowledgeScopedPrompt : undefined}
         referenceOverlay={referenceOverlay}
         onReferenceOverlayChange={(next) => ui.set({ referenceOverlay: next })}
         onUndoSteps={onUndoSteps}

@@ -60,6 +60,7 @@ interface InspectorTabsProps {
   onApiKeyCommit: (value: string) => string;
   onAutoApplyChange: (value: boolean) => void;
   selectedNodes?: ReadonlyArray<{ id: number; name: string }>;
+  onScopedPrompt?: () => void;
   referenceOverlay?: ReferenceOverlay | null;
   onReferenceOverlayChange?: (next: ReferenceOverlay | null) => void;
   onUndoSteps?: (steps: number) => void;
@@ -68,7 +69,7 @@ interface InspectorTabsProps {
 export function InspectorTabs({
   inspector, handoff, agent, preview, tab: controlledTab, onTabChange, onResizeStart, onResizeReset,
   settings, settingsOpen = false, onOpenSettings, onModelChange, onApiKeyDraft, onApiKeyCommit, onAutoApplyChange,
-  selectedNodes = [], referenceOverlay = null, onReferenceOverlayChange, onUndoSteps,
+  selectedNodes = [], onScopedPrompt, referenceOverlay = null, onReferenceOverlayChange, onUndoSteps,
 }: InspectorTabsProps) {
   const [internalTab, setInternalTab] = useState(0);
   const [split, setSplit] = useState(false);
@@ -147,6 +148,7 @@ export function InspectorTabs({
           onApiKeyCommit={onApiKeyCommit}
           onAutoApplyChange={onAutoApplyChange}
           selectedNodes={selectedNodes}
+          onScopedPrompt={onScopedPrompt}
           referenceOverlay={referenceOverlay}
           onReferenceOverlayChange={onReferenceOverlayChange}
           onUndoSteps={onUndoSteps}
@@ -173,6 +175,7 @@ interface AgentPanelProps {
   onApiKeyCommit: (value: string) => string;
   onAutoApplyChange: (value: boolean) => void;
   selectedNodes: ReadonlyArray<{ id: number; name: string }>;
+  onScopedPrompt?: () => void;
   referenceOverlay: ReferenceOverlay | null;
   onReferenceOverlayChange?: (next: ReferenceOverlay | null) => void;
   onUndoSteps?: (steps: number) => void;
@@ -182,10 +185,17 @@ const EFFORT_LABEL = { none: 'Off', low: 'Low', high: 'High', max: 'Max' } as co
 
 function AgentPanel({
   agent, settings, settingsOpen, onOpenSettings, onModelChange, onApiKeyDraft, onApiKeyCommit, onAutoApplyChange,
-  selectedNodes, referenceOverlay, onReferenceOverlayChange, onUndoSteps,
+  selectedNodes, onScopedPrompt, referenceOverlay, onReferenceOverlayChange, onUndoSteps,
 }: AgentPanelProps) {
   const [prompt, setPrompt] = useState('');
   const [scopeSelection, setScopeSelection] = useState(false);
+  const promptInput = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (!onScopedPrompt) return;
+    setScopeSelection(true);
+    promptInput.current?.focus();
+    onScopedPrompt();
+  }, [onScopedPrompt]);
   const [appliedStack, setAppliedStack] = useState<string[]>([]);
   const [turns, setTurns] = useState<ChatTurn[]>(loadChatHistory);
   const [showKey, setShowKey] = useState(() => !settings.apiKey.trim());
@@ -531,6 +541,7 @@ function AgentPanel({
             </label>
           )}
           <textarea
+            ref={promptInput}
             id={id}
             rows={4}
             maxLength={8192}

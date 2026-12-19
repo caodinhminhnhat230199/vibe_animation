@@ -40,6 +40,7 @@ export interface CommandContext {
   onToggleView: (key: keyof ViewOptions) => void;
   onZoom: (preset: 'fit' | 1 | 'selection') => void;
   onOpenAgent: () => void;
+  onAskAiToEditSelection?: () => void;
   onOpenSettings: () => void;
 }
 
@@ -223,6 +224,11 @@ export function buildEditorActions(ctx: CommandContext): EditorAction[] {
     { id: 'mode.animate', label: 'Switch to Animate Mode', category: 'Mode', enabled: canEdit, run: () => ctx.onMode('animate') },
     { id: 'mode.preview', label: ctx.preview ? 'Exit Preview' : 'Enter Preview', category: 'Mode', shortcut: '⇧Space', enabled: ctx.hasMachines || ctx.preview, run: ctx.onPreview },
     { id: 'ai.panel', label: 'Open AI Agent Panel', category: 'AI Agent', keywords: ['agent', 'prompt'], enabled: canEdit, run: ctx.onOpenAgent },
+    ...(ctx.onAskAiToEditSelection ? [{
+      id: 'ai.editSelection', label: 'Ask AI to edit selection', category: 'AI Agent',
+      keywords: ['prompt', 'scope', 'selected layers'], enabled: canEdit && ctx.selection.length > 0,
+      run: ctx.onAskAiToEditSelection,
+    }] : []),
     { id: 'ai.settings', label: 'Open AI Settings', category: 'AI Agent', keywords: ['model', 'key', 'provider'], enabled: canEdit, run: ctx.onOpenSettings },
   ];
 
