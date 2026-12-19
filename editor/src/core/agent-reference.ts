@@ -1,6 +1,7 @@
+import { motionTiming, type LumaSample } from './motion-timing';
 import { checkImageDimensions, checkVideoDimensions } from './reference-dimensions';
 
-export interface ReferenceFrame { image: string; time?: number; source?: Uint8Array }
+export interface ReferenceFrame { image: string; time?: number; source?: Uint8Array; timing?: string }
 export interface AgentReference { name: string; frames: ReferenceFrame[] }
 export type AgentModel =
   | 'mock'
@@ -14,6 +15,9 @@ export type AgentModel =
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_IMAGE_LENGTH = 180_000;
 const FRAME_SIDE = 512;
+/** Timing samples: small grayscale frames at up to 12 per second, at most 48. */
+const TIMING_SIDE = 64;
+const TIMING_SAMPLES = 48;
 const IMAGE_TYPES = ['image/jpeg', 'image/png'];
 // The native decoder can outlive the panel that started it.
 let decodingImage = false;
@@ -70,6 +74,34 @@ function mediaEvent(media: HTMLVideoElement, name: string, signal: AbortSignal):
   });
 }
 
+/** Motion timing of the whole video from small grayscale samples; undefined when the canvas is unavailable. */
+async function videoTiming(video: HTMLVideoElement, signal: AbortSignal): Promise<string | undefined> {
+  const scale = TIMING_SIDE / Math.max(video.videoWidth, video.videoHeight);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+  canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  if (!context) return undefined;
+  const count = Math.min(TIMING_SAMPLES, Math.max(3, Math.ceil(video.duration * 12) + 1));
+  const samples: LumaSample[] = [];
+  for (let i = 0; i < count; i++) {
+    const time = (video.duration * 0.999 * i) / (count - 1);
+    if (time !== video.currentTime) {
+      const sought = mediaEvent(video, 'seeked', signal);
+      video.currentTime = time;
+      await sought;
+    }
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+    const luma = new Uint8Array(canvas.width * canvas.height);
+    for (let p = 0; p < luma.length; p++) {
+      luma[p] = Math.round(0.299 * data[4 * p] + 0.587 * data[4 * p + 1] + 0.114 * data[4 * p + 2]);
+    }
+    samples.push({ time, luma });
+  }
+  return motionTiming(samples, canvas.width, canvas.height);
+}
+
 async function videoFrames(file: File, signal: AbortSignal): Promise<ReferenceFrame[]> {
   const video = document.createElement('video');
   const url = URL.createObjectURL(file);
@@ -99,7 +131,8 @@ async function videoFrames(file: File, signal: AbortSignal): Promise<ReferenceFr
       checkVideoDimensions(video.videoWidth, video.videoHeight);
       frames.push({ ...snapshot(video, video.videoWidth, video.videoHeight), time });
     }
-    return frames;
+    const timing = await videoTiming(video, signal);
+    return timing ? [{ ...frames[0], timing }, ...frames.slice(1)] : frames;
   } finally {
     video.removeAttribute('src');
     video.load();

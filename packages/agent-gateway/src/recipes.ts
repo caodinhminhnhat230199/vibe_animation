@@ -53,6 +53,9 @@ export const MOTION_RECIPES = [
   // Surface effects.
   'POLISH: fast slides, throws and swipes read smoother with motion_blur on the moving node (it keys a LayerBlur from speed and clears at rest);'
   + ' a glossy unlock, success or reveal gets one sheen pass across the main shape (startTime at the settle, duration about 0.6 s). Use both sparingly.',
+  // Video timing.
+  'VIDEO: a reference video comes with a "Video timing" line (motion window, bursts, progress per tenth, closest easing, where the change is);'
+  + ' match the main move\'s duration and easing, turn later small bursts into overshoot or settle keys, and place the moving parts where the change happens.',
   // Component clocks.
   'COMPONENTS: repeated elements built from one component artboard can run out of phase or slower with timeOffset (seconds, a head start) and timeScale on each ComponentInstance (format 1.9).',
   // Shape morphs.

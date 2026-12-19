@@ -551,3 +551,14 @@ it('measures strip motion delta and composes side-by-side comparison PNGs', () =
   expect(stripMotionDelta(png, 2)).toBeNull();
   expect(stripMotionDelta(stitched, 1)).toBeNull();
 });
+
+it('labels a video frame with its timing line and bounds that line', async () => {
+  const { referenceLabel, validReferenceFrames } = await import('../src/deepseek.js');
+  const image = 'data:image/jpeg;base64,/9j/AA==';
+  const timing = 'Video timing (25 samples over 2.00 s): motion 0.50-1.30 s.';
+  expect(referenceLabel({ image, time: 0, timing }, 0)).toBe(`Video frame at 0.00 s. ${timing}`);
+  expect(referenceLabel({ image }, 1)).toBe('Reference image (index 1)');
+  expect(validReferenceFrames([{ image, time: 0, timing }])).toBe(true);
+  expect(validReferenceFrames([{ image, time: 0, timing: 'x'.repeat(2001) }])).toBe(false);
+  expect(validReferenceFrames([{ image, time: 0, timing: 3 }])).toBe(false);
+});
