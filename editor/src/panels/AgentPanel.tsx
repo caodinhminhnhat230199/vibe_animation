@@ -1,7 +1,7 @@
 import './agent-panel.css';
 import {
   useEffect, useId, useRef, useState,
-  type ClipboardEvent, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode,
+  type ClipboardEvent, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode,
 } from 'react';
 import type { useAgentDraft } from '../app/agent-draft';
 import { pngBase64 } from '../core/agent-client';
@@ -14,11 +14,10 @@ import {
 } from '../core/agent-settings';
 import type { ReferenceOverlay } from '../store/ui';
 import { ChatTurnCard } from './AgentChatTurn';
+import { AgentComposer, type AttachedReference } from './AgentComposer';
 
 const MAX_REFERENCE_FRAMES = 5;
 const VIDEO_FRAMES = 4;
-
-interface AttachedReference extends AgentReference { id: number }
 
 function uniqueName(name: string, existing: readonly { name: string }[]): string {
   const used = new Set(existing.map((item) => item.name));
@@ -199,7 +198,6 @@ function AgentPanel({
   const [appliedStack, setAppliedStack] = useState<string[]>([]);
   const [turns, setTurns] = useState<ChatTurn[]>(loadChatHistory);
   const [showKey, setShowKey] = useState(() => !settings.apiKey.trim());
-  const picker = useRef<HTMLInputElement>(null);
   const threadRef = useRef<HTMLDivElement>(null);
   const nextRefId = useRef(1);
   const pendingTurnId = useRef<string | null>(null);
@@ -252,11 +250,12 @@ function AgentPanel({
       setAppliedStack((stack) => (stack.includes(turnId!) ? stack : [...stack, turnId!]));
     }
   }, [draft]);
+  // Follow the latest message as it grows: new steps, preview, Accept/Reject.
   useEffect(() => {
     if (threadRef.current) {
       threadRef.current.scrollTop = threadRef.current.scrollHeight;
     }
-  }, [turns.length, draft.log.length]);
+  }, [turns]);
 
   function setAuto(value: boolean) {
     try { onAutoApplyChange(value); } catch { setNotice('Could not save the automatic-run setting.'); }
@@ -320,7 +319,6 @@ function AgentPanel({
     }
   }
 
-  const totalFrames = references.reduce((sum, ref) => sum + ref.frames.length, 0);
   const referenceMismatch = model === 'deepseek-v4-pro' && references.length > 0;
   const needsCustomBase = model === 'openai-compatible' && !settings.customBaseUrl?.trim();
   const canGenerate = !!prompt.trim() && !preparing && !referenceMismatch && !needsCustomBase && (model === 'mock' || !!apiKey.trim());
@@ -356,6 +354,9 @@ function AgentPanel({
       renderReview: model === 'deepseek-flash' || resolvedByok ? renderReview : undefined,
       history,
     }, autoApply && references.length > 0, gatewayUrl);
+    // Like a chat: the sent message and its attachments move into the thread.
+    setPrompt('');
+    setReferences([]);
   }
 
   function handleDrop(event: DragEvent<HTMLFormElement>) {
@@ -402,53 +403,33 @@ function AgentPanel({
     clearChatHistory();
     agent.clear();
   }
+  const effortSummary = model === 'mock'
+    ? 'Offline demo · no key needed'
+    : `Reasoning ${EFFORT_LABEL[reasoningEffort]}${model === 'deepseek-flash' ? ` · Review ${renderReview ? 'on' : 'off'}` : ''}`;
+  const blocker = preparing ? 'Preparing reference…'
+    : referenceMismatch ? 'Select DeepSeek Flash to use the attached references.'
+    : needsCustomBase ? 'Set a base URL for the custom provider in Settings.'
+    : notice;
   return <section className="agent-panel" aria-label="AI draft" onPaste={pasteReference}>
     <header className="agent-topbar">
-      <div className="agent-header">
-        <div className="agent-title-row">
-          <h2>Create animation</h2>
-          {hasThread && !agent.active && (
-            <button type="button" className="agent-log-clear" onClick={clearHistory}>Clear</button>
-          )}
-        </div>
-        <div className="agent-model-row">
-          <select aria-label="AI model" value={model} disabled={agent.active || preparing} onChange={(event) => {
-            selectModel(event.currentTarget.value as AgentModel);
-            event.currentTarget.blur();
-          }}>
-            <option value="mock">Offline demo</option>
-            <option value="deepseek-flash">DeepSeek Flash</option>
-            <option value="deepseek-v4-pro">DeepSeek V4 Pro</option>
-            <option value="openai">OpenAI (BYOK)</option>
-            <option value="anthropic">Anthropic Claude (BYOK)</option>
-            <option value="gemini">Google Gemini (BYOK)</option>
-            <option value="openai-compatible">Custom OpenAI-compatible</option>
-          </select>
-          <button type="button" className="agent-settings" onClick={onOpenSettings}>
-            Settings
-          </button>
-        </div>
+      <button type="button" className="agent-prefs-link" title="Change model preferences" onClick={onOpenSettings}>
+        {effortSummary}
+      </button>
+      <div className="agent-topbar-actions">
+        {hasThread && !agent.active && (
+          <button type="button" className="agent-chip" title="Start a new chat" onClick={clearHistory}>Clear</button>
+        )}
+        <button type="button" className="agent-icon-button" aria-label="Settings" title="AI Settings" onClick={onOpenSettings}>
+          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+            <path d="M8 10.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4Z M13 8.6V7.4l-1.5-.4-.4-1 .8-1.3-.9-.9-1.3.8-1-.4L8.6 3H7.4l-.4 1.5-1 .4-1.3-.8-.9.9.8 1.3-.4 1L3 7.4v1.2l1.5.4.4 1-.8 1.3.9.9 1.3-.8 1 .4.4 1.5h1.2l.4-1.5 1-.4 1.3.8.9-.9-.8-1.3.4-1Z"
+              fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+          </svg>
+        </button>
       </div>
-      {model !== 'mock' && !showKey && <div className="agent-prefs-bar">
-        <span>{apiKey.trim() ? 'Key saved' : 'No key'} · Reasoning: {EFFORT_LABEL[reasoningEffort]}{model === 'deepseek-flash' ? ` · Review: ${renderReview ? 'On' : 'Off'}` : ''}</span>
-        <button type="button" className="agent-prefs-link" onClick={onOpenSettings}>Edit</button>
-      </div>}
-      {model !== 'mock' && showKey && !settingsOpen && <div className="agent-key">
-        <label htmlFor={`${id}-key`}>DeepSeek API key</label>
-        <input id={`${id}-key`} type="password" autoComplete="off" spellCheck={false} maxLength={256}
-          placeholder="Paste your DeepSeek API key" value={apiKey} disabled={agent.active || preparing}
-          onChange={(event) => onApiKeyDraft(event.target.value)} />
-        <div className="agent-key-actions">
-          <button type="button" disabled={agent.active || preparing} onClick={saveKey}>
-            {apiKey.trim() ? 'Save key on this browser' : 'Remove saved key'}
-          </button>
-          <button type="button" disabled={agent.active || preparing} onClick={onOpenSettings}>AI Settings</button>
-        </div>
-      </div>}
     </header>
 
-    {hasThread && <div ref={threadRef} className="agent-thread">
-      {turns.map((turn, index) => {
+    <div ref={threadRef} className={hasThread ? 'agent-thread' : 'agent-thread empty'}>
+      {hasThread ? turns.map((turn, index) => {
         const stackIdx = appliedStack.indexOf(turn.id);
         const canRestore = stackIdx >= 0 && Boolean(onUndoSteps);
         return (
@@ -466,120 +447,56 @@ function AgentPanel({
             } : undefined}
           />
         );
-      })}
-    </div>}
+      }) : <div className="agent-empty">
+        <h2>What should we animate?</h2>
+        <p>Describe a motion, an edit or a style. Attach images or a short video as a reference. Each run creates a draft you can accept or reject.</p>
+      </div>}
+    </div>
 
-    <div className={hasThread ? 'agent-dock' : 'agent-dock idle'}>
-      <form
-        className="agent-prompt"
-        onSubmit={(event) => { event.preventDefault(); submitDraft(); }}
-        onDragOver={(event) => { event.preventDefault(); event.stopPropagation(); if (!agent.active) setDragging(true); }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={handleDrop}
-      >
-        <div className={dragging ? 'agent-composer dragging' : 'agent-composer'} data-active={agent.active}>
-          <div className="agent-composer-head">
-            <label htmlFor={id}>Describe an edit</label>
-            {references.length > 0 && <span className="agent-frame-count">{totalFrames}/5 frames</span>}
-          </div>
-          {references.length > 0 && <ul className="agent-references" aria-label="References">
-            {references.map((reference) => {
-              const thumb = reference.frames[Math.floor(reference.frames.length / 2)]?.image ?? '';
-              const pinned = Boolean(referenceOverlay && referenceOverlay.url === thumb);
-              return <li key={reference.id}>
-                <img src={thumb} alt="" />
-                <div><strong title={reference.name}>{reference.name}</strong>
-                  <span>{reference.frames.length === 1 ? 'Image reference' : `${reference.frames.length} video frames`}</span></div>
-                {onReferenceOverlayChange && thumb && (
-                  <button
-                    type="button"
-                    aria-pressed={pinned}
-                    title={pinned ? 'Unpin canvas reference overlay' : 'Pin as translucent canvas trace overlay'}
-                    onClick={() => onReferenceOverlayChange(
-                      pinned ? null : { url: thumb, name: reference.name, opacity: 0.35, visible: true },
-                    )}
-                  >{pinned ? 'Unpin' : 'Pin'}</button>
-                )}
-                <button type="button" aria-label={`Remove ${reference.name}`} disabled={agent.active || preparing}
-                  onClick={() => {
-                    if (pinned) onReferenceOverlayChange?.(null);
-                    setReferences(references.filter((item) => item.id !== reference.id));
-                  }}>×</button>
-              </li>;
-            })}
-          </ul>}
-          {referenceOverlay && onReferenceOverlayChange && (
-            <div className="agent-overlay-bar" aria-label="Canvas reference overlay controls">
-              <span>Overlay: {referenceOverlay.name}</span>
-              <input
-                type="range"
-                aria-label="Reference overlay opacity"
-                min={0}
-                max={100}
-                value={Math.round(referenceOverlay.opacity * 100)}
-                onChange={(e) => onReferenceOverlayChange({
-                  ...referenceOverlay, opacity: Number(e.currentTarget.value) / 100,
-                })}
-              />
-              <button
-                type="button"
-                onClick={() => onReferenceOverlayChange({ ...referenceOverlay, visible: !referenceOverlay.visible })}
-              >{referenceOverlay.visible ? 'Hide' : 'Show'}</button>
-            </div>
-          )}
-          {selectedNodes.length > 0 && !agent.active && (
-            <label className="agent-scope-pill">
-              <input
-                type="checkbox"
-                checked={scopeSelection}
-                onChange={(e) => setScopeSelection(e.currentTarget.checked)}
-              />
-              <span>
-                Scope to selection: {selectedNodes[0]!.name}
-                {selectedNodes.length > 1 ? ` (+${selectedNodes.length - 1})` : ''}
-              </span>
-            </label>
-          )}
-          <textarea
-            ref={promptInput}
-            id={id}
-            rows={4}
-            maxLength={8192}
-            placeholder="Describe the motion, timing or style… (⌘/Ctrl+Enter to run)"
-            value={prompt}
-            readOnly={agent.active}
-            onChange={(event) => setPrompt(event.target.value)}
-            onKeyDown={(event: KeyboardEvent<HTMLTextAreaElement>) => {
-              if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-                event.preventDefault();
-                submitDraft();
-              }
-            }}
-          />
-          {!agent.active && <div className="agent-compose-tools">
-            <input ref={picker} aria-label="Reference image or video" type="file" hidden multiple
-              accept="image/jpeg,image/png,video/*" onChange={(event) => {
-                const files = Array.from(event.currentTarget.files ?? []);
-                event.currentTarget.value = '';
-                if (files.length) void attach(files);
-              }} />
-            <button type="button" disabled={agent.active || preparing} onClick={() => picker.current?.click()}>
-              <span aria-hidden="true">+</span> Attach
-            </button>
-            <span>Paste or drop images/video (up to 5 frames)</span>
-          </div>}
+    <div className="agent-dock">
+      {model !== 'mock' && showKey && !settingsOpen && <div className="agent-key">
+        <label htmlFor={`${id}-key`}>DeepSeek API key</label>
+        <input id={`${id}-key`} type="password" autoComplete="off" spellCheck={false} maxLength={256}
+          placeholder="Paste your DeepSeek API key" value={apiKey} disabled={agent.active || preparing}
+          onChange={(event) => onApiKeyDraft(event.target.value)} />
+        <div className="agent-key-actions">
+          <button type="button" disabled={agent.active || preparing} onClick={saveKey}>
+            {apiKey.trim() ? 'Save key on this browser' : 'Remove saved key'}
+          </button>
+          <button type="button" disabled={agent.active || preparing} onClick={onOpenSettings}>AI Settings</button>
         </div>
-        {(preparing || notice || referenceMismatch) && <div className="agent-notice" role="status">
-          {preparing ? 'Preparing reference…' : referenceMismatch ? 'Select DeepSeek Flash to use the attached references.' : notice}
-        </div>}
-        {!agent.active && <label className="agent-auto">
-          <input type="checkbox" checked={autoApply} disabled={preparing} onChange={(event) => setAuto(event.target.checked)} />
-          Auto-apply result with references
-        </label>}
-        {!agent.active && <button type="submit" className="agent-primary" disabled={!canGenerate}>
-          {autoApply && references.length > 0 ? 'Generate & apply' : 'Generate draft'}
-        </button>}
-      </form>
+      </div>}
+      <AgentComposer
+        id={id}
+        promptRef={promptInput}
+        prompt={prompt}
+        onPromptChange={setPrompt}
+        model={model}
+        onModelChange={selectModel}
+        references={references}
+        onAttach={(files) => void attach(files)}
+        onRemoveReference={(reference, pinned) => {
+          if (pinned) onReferenceOverlayChange?.(null);
+          setReferences((current) => current.filter((item) => item.id !== reference.id));
+        }}
+        referenceOverlay={referenceOverlay}
+        onReferenceOverlayChange={onReferenceOverlayChange}
+        selectedNodes={selectedNodes}
+        scopeSelection={scopeSelection}
+        onScopeSelectionChange={setScopeSelection}
+        autoApply={autoApply}
+        onAutoApplyChange={setAuto}
+        active={agent.active}
+        awaitingReview={draft.phase === 'ready'}
+        preparing={preparing}
+        dragging={dragging}
+        onDraggingChange={setDragging}
+        onDrop={handleDrop}
+        canGenerate={canGenerate}
+        notice={blocker}
+        onSubmit={submitDraft}
+        onCancel={agent.cancel}
+      />
     </div>
   </section>;
 }

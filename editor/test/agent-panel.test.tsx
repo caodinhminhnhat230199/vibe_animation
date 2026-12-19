@@ -98,6 +98,8 @@ describe('AI draft in the editor', () => {
     await screen.findByRole('button', { name: 'Accept' });
     fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
     const prompt = screen.getByRole('textbox', { name: 'Describe an edit' }) as HTMLTextAreaElement;
+    expect(prompt.value).toBe('');
+    fireEvent.change(prompt, { target: { value: 'Draw a box' } });
     const image = new File(['image'], 'clipboard.png', { type: 'image/png' });
     let finish: (reference: references.AgentReference) => void = () => {};
     const pending = new Promise<references.AgentReference>((resolve) => { finish = resolve; });
@@ -125,7 +127,7 @@ describe('AI draft in the editor', () => {
     const before = core.shape(shape.id).box;
     fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'deepseek-flash' } });
     fireEvent.change(screen.getByLabelText('DeepSeek API key'), { target: { value: 'local-test-key' } });
-    expect(screen.getByLabelText('Auto-apply result with references')).toBeDefined();
+    expect(screen.queryByLabelText('Auto-apply result with references')).toBeNull();
     const image = new File(['image'], 'reference.png', { type: 'image/png' });
     const prepare = vi.spyOn(references, 'prepareReference').mockResolvedValue({
       name: image.name, frames: [{ image: 'data:image/jpeg;base64,/9j/AA==' }],
@@ -144,6 +146,7 @@ describe('AI draft in the editor', () => {
       prompt.select();
       fireEvent.paste(prompt, { clipboardData: { files: [image], getData: () => 'Resize and animate this button' } });
       await screen.findByRole('button', { name: 'Remove reference.png' });
+      expect(screen.getByLabelText('Auto-apply result with references')).toBeDefined();
       expect(fetcher).toHaveBeenCalledTimes(2);
       fireEvent.click(screen.getByRole('button', { name: 'Generate & apply' }));
       await screen.findByText('Animation applied. Undo to revert.');
@@ -215,6 +218,7 @@ describe('AI draft in the editor', () => {
       await screen.findByRole('button', { name: 'Remove panel.png' });
       expect(prepare).toHaveBeenCalledTimes(1);
       expect(fetcher).toHaveBeenCalledTimes(2);
+      fireEvent.change(screen.getByRole('textbox', { name: 'Describe an edit' }), { target: { value: 'Draw a box' } });
       fireEvent.click(screen.getByRole('button', { name: 'Generate & apply' }));
       await screen.findByText('Animation applied. Undo to revert.');
       expect(core.tree()?.children).toHaveLength(2);
@@ -238,6 +242,7 @@ describe('AI draft in the editor', () => {
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
       .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Describe an edit' }), { target: { value: 'Draw a box' } });
     fireEvent.click(screen.getByRole('button', { name: 'Generate draft' }));
     await screen.findByRole('button', { name: 'Accept' });
     fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
@@ -246,6 +251,7 @@ describe('AI draft in the editor', () => {
     const badEdit = { ...call, name: 'set_property', args: { id: 2, key: 'height', value: 90 } };
     fetcher.mockResolvedValueOnce(new Response(encode(plan, badEdit, result, done)))
       .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Describe an edit' }), { target: { value: 'Draw a box' } });
     fireEvent.click(screen.getByRole('button', { name: 'Generate draft' }));
     await screen.findByRole('alert');
     expect(screen.getByRole('alert').textContent).toContain('Shape has no property');
@@ -276,6 +282,7 @@ describe('AI draft in the editor', () => {
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
       .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Describe an edit' }), { target: { value: 'Draw a box' } });
     fireEvent.click(screen.getByRole('button', { name: 'Generate draft' }));
     const accept = await screen.findByRole('button', { name: 'Accept' });
     await screen.findByText(/Draft ready with a warning:.*boolChange/);
@@ -306,6 +313,7 @@ describe('AI draft in the editor', () => {
       const prompt = screen.getByRole('textbox', { name: 'Describe an edit' });
       fireEvent.paste(prompt, { clipboardData: { files: [image], getData: () => '' } });
       await screen.findByRole('button', { name: 'Remove limit.png' });
+      fireEvent.change(screen.getByRole('textbox', { name: 'Describe an edit' }), { target: { value: 'Draw a box' } });
       fireEvent.click(screen.getByRole('button', { name: 'Generate & apply' }));
       const accept = await screen.findByRole('button', { name: 'Accept' });
       await screen.findByText('Reached the step limit. Review the draft on canvas and Accept or Reject.');
@@ -329,6 +337,7 @@ describe('AI draft in the editor', () => {
     ] } };
     fetcher.mockResolvedValueOnce(new Response(encode(plan, addTextCall, result, done)))
       .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Describe an edit' }), { target: { value: 'Draw a box' } });
     fireEvent.click(screen.getByRole('button', { name: 'Generate draft' }));
     await screen.findByRole('button', { name: 'Accept' });
     fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
@@ -557,12 +566,20 @@ describe('AI draft in the editor', () => {
       await screen.findByRole('button', { name: 'Remove press.png' });
       expect(screen.getByRole('list', { name: 'References' }).querySelectorAll('li')).toHaveLength(4);
 
+      fireEvent.change(screen.getByRole('textbox', { name: 'Describe an edit' }), { target: { value: 'Draw a box' } });
       fireEvent.click(screen.getByRole('button', { name: 'Generate & apply' }));
       await screen.findByText('Animation applied. Undo to revert.');
       expect(JSON.parse(String(fetcher.mock.calls[2]?.[1]?.body)).references).toHaveLength(4);
       expect(core.tree()?.children).toHaveLength(2);
 
-      fireEvent.click(screen.getByRole('button', { name: 'Remove shot (2).png' }));
+      // Sending moves the prompt and its attachments into the thread, like a chat message.
+      expect(screen.queryByRole('list', { name: 'References' })).toBeNull();
+      expect((prompt as HTMLTextAreaElement).value).toBe('');
+      expect(screen.getAllByRole('list', { name: 'Attached references' }).at(-1)!.textContent)
+        .toBe('shot.pngshot (2).pnghover.pngpress.png');
+
+      fireEvent.paste(prompt, { clipboardData: { files: [shot1, hover, press], getData: () => '' } });
+      await screen.findByRole('button', { name: 'Remove press.png' });
       expect(screen.getByRole('list', { name: 'References' }).querySelectorAll('li')).toHaveLength(3);
 
       fireEvent.paste(prompt, { clipboardData: { files: [extra5, shot2], getData: () => '' } });
@@ -611,6 +628,7 @@ describe('AI draft in the editor', () => {
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
       .mockResolvedValueOnce(new Response(null, { status: 204 }));
 
+    fireEvent.change(screen.getByRole('textbox', { name: 'Describe an edit' }), { target: { value: 'Draw a box' } });
     fireEvent.click(screen.getByRole('button', { name: 'Generate draft' }));
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toBe('The planner took too long. Try again.');
@@ -623,7 +641,8 @@ describe('AI draft in the editor', () => {
     expect(history.textContent).toContain('#2');
     expect(history.textContent).toContain('set_property');
     expect(history.textContent).toContain('Shape has no property "height"');
-    expect(history.textContent).toContain('The planner took too long. Try again.');
+    expect(history.textContent).toContain('Run failed');
+    expect(history.textContent).not.toContain('The planner took too long. Try again.');
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     expect(screen.queryByRole('list', { name: 'Step history' })).toBeNull();
@@ -657,7 +676,7 @@ describe('AI draft in the editor', () => {
     expect(screen.queryByRole('separator', { name: 'Resize AI Agent panel' })).toBeNull();
   });
 
-  it('hides the empty starter card when idle, attaches dropped images without auto-running, and submits on Ctrl+Enter', async () => {
+  it('hides the empty starter card when idle, attaches dropped images without auto-running, keeps Shift+Enter for new lines and sends on Enter', async () => {
     const { core, fetcher } = await begin();
     fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
@@ -680,7 +699,10 @@ describe('AI draft in the editor', () => {
       expect(fetcher).toHaveBeenCalledTimes(2);
 
       fireEvent.change(screen.getByLabelText('DeepSeek API key'), { target: { value: 'local-test-key' } });
-      fireEvent.keyDown(prompt, { key: 'Enter', ctrlKey: true });
+      fireEvent.keyDown(prompt, { key: 'Enter', shiftKey: true });
+      expect(fetcher).toHaveBeenCalledTimes(2);
+      fireEvent.keyDown(prompt, { key: 'Enter' });
+      expect(prompt.value).toBe('');
       await screen.findByText('Animation applied. Undo to revert.');
       expect(fetcher).toHaveBeenCalledTimes(4);
       expect(core.tree()?.children).toHaveLength(2);
@@ -697,6 +719,7 @@ describe('AI draft in the editor', () => {
 
     fetcher.mockResolvedValueOnce(new Response(encode(plan, call, result, done)))
       .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Describe an edit' }), { target: { value: 'Draw a box' } });
     fireEvent.click(screen.getByRole('button', { name: 'Generate draft' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
     const withoutStill = JSON.parse(String(fetcher.mock.calls[2]?.[1]?.body)) as { allowedTools: string[] };
@@ -764,6 +787,7 @@ describe('AI draft in the editor', () => {
       fireEvent.paste(prompt, { clipboardData: { files: [file], getData: () => '' } });
       await screen.findByRole('button', { name: 'Remove cat.png' });
 
+      fireEvent.change(screen.getByRole('textbox', { name: 'Describe an edit' }), { target: { value: 'Draw a box' } });
       fireEvent.click(screen.getByRole('button', { name: 'Generate & apply' }));
       await screen.findByText(/Draft ready with a warning:/);
       const withStill = JSON.parse(String(fetcher.mock.calls[4]?.[1]?.body)) as { allowedTools: string[] };
@@ -874,7 +898,8 @@ describe('AI draft in the editor', () => {
     expect(restoredThread.textContent).toContain('Wag tails smoothly');
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
-    expect(remounted.container.querySelector('.agent-thread')).toBeNull();
+    expect(remounted.container.querySelector('.agent-turn')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'What should we animate?' })).toBeDefined();
     expect(localStorage.getItem('vbie.ai.chat-history')).toBeNull();
   });
 

@@ -3,15 +3,15 @@ import type { DraftLogEntry } from '../app/agent-draft';
 import type { ChatTurn } from '../core/agent-history';
 import { formatUsageTelemetry, MODEL_LABELS } from '../core/agent-settings';
 
-const STATUS_BADGE = {
-  running: 'Running',
-  ready: 'Ready',
+const STATUS_LABEL = {
+  running: 'Working',
+  ready: 'Draft ready',
   applied: 'Applied',
   discarded: 'Discarded',
   error: 'Failed',
 } as const;
 
-function StepItems({ entries }: { entries: readonly DraftLogEntry[] }) {
+function StepItems({ entries, message }: { entries: readonly DraftLogEntry[]; message?: string }) {
   return (
     <>
       {entries.map((entry) => (
@@ -22,7 +22,7 @@ function StepItems({ entries }: { entries: readonly DraftLogEntry[] }) {
               <span className="agent-log-label">{entry.label}</span>
               <span className="agent-log-time">{(entry.elapsedMs / 1000).toFixed(1)}s</span>
             </div>
-            {entry.detail && <div className="agent-log-detail">{entry.detail}</div>}
+            {entry.detail && entry.detail !== message && <div className="agent-log-detail">{entry.detail}</div>}
           </div>
         </li>
       ))}
@@ -47,33 +47,35 @@ export function ChatTurnCard({
 }) {
   const logList = useRef<HTMLOListElement>(null);
   const [showBefore, setShowBefore] = useState(false);
+  const running = turn.status === 'running';
+  const live = isLatest && running;
   useEffect(() => {
-    if (isLatest && turn.status === 'running' && logList.current) {
-      logList.current.scrollTop = logList.current.scrollHeight;
-    }
-  }, [isLatest, turn.status, turn.log.length]);
+    if (live && logList.current) logList.current.scrollTop = logList.current.scrollHeight;
+  }, [live, turn.log.length]);
 
   const phase = turn.status === 'error' ? 'error' : turn.status === 'ready' ? 'ready' : 'idle';
+  const elapsed = turn.log.at(-1)?.elapsedMs;
+  const steps = turn.log.filter((entry) => entry.step !== undefined).length;
+  const stepSummary = [
+    steps > 0 ? `${steps} ${steps === 1 ? 'step' : 'steps'}` : `${turn.log.length} events`,
+    elapsed !== undefined ? `${(elapsed / 1000).toFixed(1)}s` : '',
+  ].filter(Boolean).join(' · ');
   return (
     <article className="agent-turn">
       <div className="agent-user-bubble">
         <div>{turn.prompt}</div>
         {turn.attachments.length > 0 && (
-          <div className="agent-user-files">{turn.attachments.join(', ')}</div>
+          <ul className="agent-user-files" aria-label="Attached references">
+            {turn.attachments.map((name) => <li key={name}>{name}</li>)}
+          </ul>
         )}
       </div>
-      <section className="agent-review" aria-label={isLatest ? 'Draft review' : 'Past draft'}>
-        <div className="agent-turn-meta">
-          <span className="agent-turn-badge" data-status={turn.status}>{STATUS_BADGE[turn.status]}</span>
-          <span className="agent-turn-model">
-            {MODEL_LABELS[turn.model] ?? turn.model}
-          </span>
+      <section className="agent-reply" data-status={turn.status} aria-label={isLatest ? 'Draft review' : 'Past draft'}>
+        <div className="agent-reply-head">
+          <span className="agent-reply-dot" aria-hidden="true" />
+          <span className="agent-turn-badge">{STATUS_LABEL[turn.status]}</span>
+          <span className="agent-turn-model">{MODEL_LABELS[turn.model] ?? turn.model}</span>
         </div>
-        {turn.usage && (
-          <div className="agent-usage" aria-label="Token usage telemetry">
-            {formatUsageTelemetry(turn.model, turn.usage)}
-          </div>
-        )}
         {turn.message && (
           <p
             className="agent-status"
@@ -83,11 +85,23 @@ export function ChatTurnCard({
             {turn.message}
           </p>
         )}
-        {isLatest && turn.status === 'running' && turn.streamText && (
+        {live && turn.streamText && (
           <pre className="agent-stream" aria-label="Live reasoning stream">{turn.streamText}</pre>
         )}
+        {turn.log.length > 0 && (live || (isLatest && turn.status === 'error') ? (
+          <ol ref={logList} className="agent-log" aria-label="Step history">
+            <StepItems entries={turn.log} message={turn.message} />
+          </ol>
+        ) : (
+          <details className="agent-disclosure">
+            <summary>{stepSummary}</summary>
+            <ol className="agent-log" aria-label={isLatest ? 'Step history' : 'Past step history'}>
+              <StepItems entries={turn.log} />
+            </ol>
+          </details>
+        ))}
         {turn.preview && (
-          <div className="agent-preview-wrap">
+          <figure className="agent-preview-wrap">
             <img
               className="agent-preview"
               src={showBefore && turn.beforePreview ? turn.beforePreview : turn.preview}
@@ -96,37 +110,25 @@ export function ChatTurnCard({
             {turn.beforePreview && (
               <button
                 type="button"
-                className="agent-compare-toggle"
+                className="agent-chip agent-compare-toggle"
                 aria-pressed={showBefore}
                 onClick={() => setShowBefore((v) => !v)}
               >
                 {showBefore ? 'Showing Before' : 'Compare Before'}
               </button>
             )}
-          </div>
+          </figure>
         )}
-        {turn.log.length > 0 && (isLatest ? (
-          <div className="agent-log-box">
-            <div className="agent-log-header">
-              <span>Step history ({turn.log.length})</span>
-            </div>
-            <ol ref={logList} className="agent-log" aria-label="Step history">
-              <StepItems entries={turn.log} />
-            </ol>
-          </div>
-        ) : (
-          <details className="agent-changes">
-            <summary>Step history <span>{turn.log.length}</span></summary>
-            <ol className="agent-log" aria-label="Past step history">
-              <StepItems entries={turn.log} />
-            </ol>
-          </details>
-        ))}
         {turn.edits.length > 0 && (
-          <details className="agent-changes">
-            <summary>Changes <span>{turn.edits.length}</span></summary>
-            <ul>{turn.edits.map((edit, index) => <li key={index}>{edit}</li>)}</ul>
+          <details className="agent-disclosure">
+            <summary>{turn.edits.length} {turn.edits.length === 1 ? 'change' : 'changes'}</summary>
+            <ul className="agent-edits">{turn.edits.map((edit, index) => <li key={index}>{edit}</li>)}</ul>
           </details>
+        )}
+        {turn.usage && (
+          <div className="agent-usage" aria-label="Token usage telemetry">
+            {formatUsageTelemetry(turn.model, turn.usage)}
+          </div>
         )}
         {isLatest && active && (
           <div className="agent-actions">
@@ -140,7 +142,7 @@ export function ChatTurnCard({
         )}
         {!active && turn.status === 'applied' && onRestore && (
           <div className="agent-actions">
-            <button type="button" onClick={onRestore}>Restore before turn</button>
+            <button type="button" className="agent-chip" onClick={onRestore}>Restore before turn</button>
           </div>
         )}
       </section>

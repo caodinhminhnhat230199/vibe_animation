@@ -1,0 +1,176 @@
+import { useRef, type DragEvent, type KeyboardEvent, type RefObject } from 'react';
+import type { AgentModel, AgentReference } from '../core/agent-reference';
+import type { ReferenceOverlay } from '../store/ui';
+
+export interface AttachedReference extends AgentReference { id: number }
+
+interface AgentComposerProps {
+  id: string;
+  promptRef: RefObject<HTMLTextAreaElement | null>;
+  prompt: string;
+  onPromptChange: (value: string) => void;
+  model: AgentModel;
+  onModelChange: (model: AgentModel) => void;
+  references: readonly AttachedReference[];
+  onAttach: (files: File[]) => void;
+  onRemoveReference: (reference: AttachedReference, pinned: boolean) => void;
+  referenceOverlay: ReferenceOverlay | null;
+  onReferenceOverlayChange?: (next: ReferenceOverlay | null) => void;
+  selectedNodes: ReadonlyArray<{ id: number; name: string }>;
+  scopeSelection: boolean;
+  onScopeSelectionChange: (value: boolean) => void;
+  autoApply: boolean;
+  onAutoApplyChange: (value: boolean) => void;
+  active: boolean;
+  awaitingReview: boolean;
+  preparing: boolean;
+  dragging: boolean;
+  onDraggingChange: (value: boolean) => void;
+  onDrop: (event: DragEvent<HTMLFormElement>) => void;
+  canGenerate: boolean;
+  notice: string;
+  onSubmit: () => void;
+  onCancel: () => void;
+}
+
+/** Chat composer: attachments above an auto-growing prompt, tools and send/stop below. */
+export function AgentComposer({
+  id, promptRef, prompt, onPromptChange, model, onModelChange, references, onAttach, onRemoveReference,
+  referenceOverlay, onReferenceOverlayChange, selectedNodes, scopeSelection, onScopeSelectionChange,
+  autoApply, onAutoApplyChange, active, awaitingReview, preparing, dragging, onDraggingChange, onDrop, canGenerate, notice,
+  onSubmit, onCancel,
+}: AgentComposerProps) {
+  const picker = useRef<HTMLInputElement>(null);
+  const totalFrames = references.reduce((sum, ref) => sum + ref.frames.length, 0);
+  const applyLabel = autoApply && references.length > 0 ? 'Generate & apply' : 'Generate draft';
+  return <form
+    className="agent-prompt"
+    onSubmit={(event) => { event.preventDefault(); onSubmit(); }}
+    onDragOver={(event) => { event.preventDefault(); event.stopPropagation(); if (!active) onDraggingChange(true); }}
+    onDragLeave={() => onDraggingChange(false)}
+    onDrop={onDrop}
+  >
+    {notice && <div className="agent-notice" role="status">{notice}</div>}
+    <div className={dragging ? 'agent-composer dragging' : 'agent-composer'} data-active={active}>
+      {references.length > 0 && <div className="agent-attachments">
+        <ul className="agent-references" aria-label="References">
+          {references.map((reference) => {
+            const thumb = reference.frames[Math.floor(reference.frames.length / 2)]?.image ?? '';
+            const pinned = Boolean(referenceOverlay && referenceOverlay.url === thumb);
+            return <li key={reference.id}>
+              <img src={thumb} alt="" />
+              <span className="agent-ref-name" title={reference.name}>{reference.name}</span>
+              {reference.frames.length > 1 && <span className="agent-ref-meta">{reference.frames.length} frames</span>}
+              {onReferenceOverlayChange && thumb && (
+                <button
+                  type="button"
+                  className="agent-ref-pin"
+                  aria-pressed={pinned}
+                  title={pinned ? 'Unpin canvas reference overlay' : 'Pin as translucent canvas trace overlay'}
+                  onClick={() => onReferenceOverlayChange(
+                    pinned ? null : { url: thumb, name: reference.name, opacity: 0.35, visible: true },
+                  )}
+                >{pinned ? 'Unpin' : 'Pin'}</button>
+              )}
+              <button type="button" className="agent-ref-remove" aria-label={`Remove ${reference.name}`}
+                disabled={active || preparing} onClick={() => onRemoveReference(reference, pinned)}>×</button>
+            </li>;
+          })}
+        </ul>
+        <div className="agent-attachments-meta">
+          <span>{totalFrames}/5 frames</span>
+          {!active && <label className="agent-auto">
+            <input type="checkbox" checked={autoApply} disabled={preparing}
+              onChange={(event) => onAutoApplyChange(event.target.checked)} />
+            Auto-apply result with references
+          </label>}
+        </div>
+      </div>}
+      {referenceOverlay && onReferenceOverlayChange && (
+        <div className="agent-overlay-bar" aria-label="Canvas reference overlay controls">
+          <span title={referenceOverlay.name}>Overlay</span>
+          <input
+            type="range"
+            aria-label="Reference overlay opacity"
+            min={0}
+            max={100}
+            value={Math.round(referenceOverlay.opacity * 100)}
+            onChange={(e) => onReferenceOverlayChange({ ...referenceOverlay, opacity: Number(e.currentTarget.value) / 100 })}
+          />
+          <button
+            type="button"
+            className="agent-chip"
+            onClick={() => onReferenceOverlayChange({ ...referenceOverlay, visible: !referenceOverlay.visible })}
+          >{referenceOverlay.visible ? 'Hide' : 'Show'}</button>
+        </div>
+      )}
+      <textarea
+        ref={promptRef}
+        id={id}
+        aria-label="Describe an edit"
+        rows={2}
+        maxLength={8192}
+        placeholder={awaitingReview ? 'Accept or reject the draft to continue' : active ? 'Working on the draft…' : 'Describe an animation or edit…'}
+        value={prompt}
+        readOnly={active}
+        onChange={(event) => onPromptChange(event.target.value)}
+        onKeyDown={(event: KeyboardEvent<HTMLTextAreaElement>) => {
+          if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          onSubmit();
+        }}
+      />
+      <div className="agent-composer-bar">
+        <input ref={picker} aria-label="Reference image or video" type="file" hidden multiple
+          accept="image/jpeg,image/png,video/*" onChange={(event) => {
+            const files = Array.from(event.currentTarget.files ?? []);
+            event.currentTarget.value = '';
+            if (files.length) onAttach(files);
+          }} />
+        <button type="button" className="agent-icon-button" aria-label="Attach"
+          title="Attach images or a video (or paste / drop them)"
+          disabled={active || preparing} onClick={() => picker.current?.click()}>
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+            <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+          </svg>
+        </button>
+        <select className="agent-model-select" aria-label="AI model" value={model} disabled={active || preparing}
+          onChange={(event) => {
+            onModelChange(event.currentTarget.value as AgentModel);
+            event.currentTarget.blur();
+          }}>
+          <option value="mock">Offline demo</option>
+          <option value="deepseek-flash">DeepSeek Flash</option>
+          <option value="deepseek-v4-pro">DeepSeek V4 Pro</option>
+          <option value="openai">OpenAI (BYOK)</option>
+          <option value="anthropic">Anthropic Claude (BYOK)</option>
+          <option value="gemini">Google Gemini (BYOK)</option>
+          <option value="openai-compatible">Custom OpenAI-compatible</option>
+        </select>
+        {selectedNodes.length > 0 && !active && (
+          <label className="agent-scope-pill" title="Limit the edit to the selected layers">
+            <input type="checkbox" checked={scopeSelection}
+              onChange={(e) => onScopeSelectionChange(e.currentTarget.checked)} />
+            <span>
+              Scope to selection: {selectedNodes[0]!.name}
+              {selectedNodes.length > 1 ? ` (+${selectedNodes.length - 1})` : ''}
+            </span>
+          </label>
+        )}
+        {active
+          ? <button type="button" className="agent-send stop" aria-label="Stop" title="Stop and discard the draft"
+            onClick={onCancel}>
+            <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="2" fill="currentColor" /></svg>
+          </button>
+          : <button type="submit" className="agent-send" aria-label={applyLabel} title={`${applyLabel} (Enter)`}
+            disabled={!canGenerate}>
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+              <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.8"
+                strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>}
+      </div>
+    </div>
+    <p className="agent-hint">Enter to send · Shift+Enter for a new line · paste or drop images and video</p>
+  </form>;
+}
