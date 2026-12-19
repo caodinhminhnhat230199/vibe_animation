@@ -4,6 +4,10 @@ use crate::{GpuError, GpuPlan, compile};
 
 pub trait GpuBackend {
     fn name(&self) -> &'static str;
+    fn validate_draw_list(&self, _draw_list: &[u8]) -> Result<(), GpuError> {
+        Ok(())
+    }
+
     fn execute(
         &self,
         plan: &GpuPlan,
@@ -40,6 +44,7 @@ pub fn render_with<B: GpuBackend>(
     width: u32,
     height: u32,
 ) -> Result<Pixmap, GpuError> {
+    backend.validate_draw_list(draw_list)?;
     let plan = compile(draw_list)?;
     backend.execute(&plan, draw_list, width, height)
 }

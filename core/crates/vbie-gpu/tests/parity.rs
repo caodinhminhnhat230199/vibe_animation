@@ -71,3 +71,93 @@ fn wgsl_shaders_and_error_guards_are_valid() {
     assert!(compile(&[0xff]).is_err());
     assert!(render(&[], 0, 100).is_err());
 }
+
+#[cfg(feature = "hardware")]
+#[test]
+fn hardware_replays_solid_fixtures_with_reference_coverage() {
+    use vbie_gpu::{GpuError, WgpuBackend, render_with};
+
+    let backend = match WgpuBackend::new() {
+        Ok(backend) => backend,
+        Err(GpuError::AdapterUnavailable(error))
+            if std::env::var_os("VBIE_REQUIRE_GPU").is_none() =>
+        {
+            eprintln!("GPU adapter unavailable: {error}");
+            return;
+        }
+        Err(error) => panic!("initialize hardware backend: {error}"),
+    };
+    eprintln!("GPU adapter: {:?}", backend.adapter_info());
+    for fixture in ["bounce", "button"] {
+        let (commands, w, h) = render_fixture_draw_list(fixture, 0.5);
+        let actual = render_with(&backend, &commands, w, h).expect("hardware render");
+        let expected = vbie_raster::render(&commands, w, h).expect("reference render");
+        let outline_differences = actual
+            .data()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(expected.data().as_chunks::<4>().0.iter())
+            .filter(|(a, b)| a.iter().zip(b.iter()).any(|(&a, &b)| a.abs_diff(b) > 12))
+            .count();
+        assert!(
+            outline_differences <= (w * h / 100) as usize,
+            "{fixture}: {outline_differences} pixels outside coverage tolerance"
+        );
+        assert_eq!(actual.pixel(w / 2, h / 2), expected.pixel(w / 2, h / 2));
+    }
+
+    assert!(matches!(
+        render_with(&backend, &vec![0xff; 4 * 1024 * 1024 + 1], 1, 1),
+        Err(GpuError::Unsupported("draw list byte budget"))
+    ));
+    assert!(matches!(
+        render_with(&backend, &[], 2049, 1),
+        Err(GpuError::Unsupported(_))
+    ));
+    let (commands, w, h) = render_fixture_draw_list("multi-effects", 0.5);
+    assert!(matches!(
+        render_with(&backend, &commands, w, h),
+        Err(GpuError::Unsupported(_))
+    ));
+}
+
+#[cfg(feature = "hardware")]
+#[test]
+#[ignore = "release timing of complete frames on local graphics hardware"]
+fn hardware_replay_timings() {
+    use std::hint::black_box;
+    use std::time::Instant;
+    use vbie_gpu::{WgpuBackend, render_with};
+
+    let hardware = WgpuBackend::new().expect("hardware adapter");
+    eprintln!("GPU adapter: {:?}", hardware.adapter_info());
+    for name in ["bounce", "button"] {
+        let (commands, w, h) = render_fixture_draw_list(name, 0.5);
+        let measure = |backend: &dyn GpuBackend| {
+            let plan = compile(&commands).expect("compile fixture");
+            let mut samples = Vec::new();
+            for i in 0..110 {
+                let start = Instant::now();
+                black_box(
+                    backend
+                        .execute(&plan, &commands, w, h)
+                        .expect("render frame"),
+                );
+                if i >= 10 {
+                    samples.push(start.elapsed().as_secs_f64() * 1000.0);
+                }
+            }
+            samples.sort_by(f64::total_cmp);
+            eprintln!(
+                "{name} {}: median {:.3} ms, p90 {:.3} ms",
+                backend.name(),
+                samples[49],
+                samples[89],
+            );
+        };
+        black_box(render_with(&hardware, &commands, w, h).expect("parity fixture"));
+        measure(&ReferenceGpuBackend);
+        measure(&hardware);
+    }
+}
