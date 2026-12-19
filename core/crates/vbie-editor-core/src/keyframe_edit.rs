@@ -203,6 +203,7 @@ fn interpolator(i: &Interpolation) -> Result<Option<(&'static str, Json)>, EditE
     let mut p = Map::new();
     let type_name = match i {
         Interpolation::Linear => return Ok(None),
+        Interpolation::Preset { name } => return interpolator(&name.cubic()),
         Interpolation::Hold => "HoldInterpolator",
         Interpolation::Cubic { x1, y1, x2, y2 } => {
             for (key, v) in [("x1", x1), ("y1", y1), ("x2", x2), ("y2", y2)] {
@@ -231,10 +232,14 @@ fn interpolator(i: &Interpolation) -> Result<Option<(&'static str, Json)>, EditE
             mass,
             stiffness,
             damping,
+            settle,
         } => {
             put(&mut p, "mass", *mass)?;
             put(&mut p, "stiffness", *stiffness)?;
             put(&mut p, "damping", *damping)?;
+            if *settle == Some(true) {
+                p.insert("settle".into(), json!(true));
+            }
             "SpringInterpolator"
         }
     };

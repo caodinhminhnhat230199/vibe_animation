@@ -29,11 +29,11 @@ pub(super) fn interpolators(objs: &[Object]) -> HashMap<u32, Interp> {
                 let easing = Easing::from_u32(o.uint(props::EASING)).unwrap_or(Easing::EaseOut);
                 Arc::new(Elastic::new(f(props::AMPLITUDE), f(props::PERIOD), easing))
             }
-            types::SPRING_INTERPOLATOR => Arc::new(Spring::new(
-                f(props::MASS),
-                f(props::STIFFNESS),
-                f(props::DAMPING),
-            )),
+            types::SPRING_INTERPOLATOR => {
+                let spring = Spring::new(f(props::MASS), f(props::STIFFNESS), f(props::DAMPING));
+                let settle = matches!(o.get(props::SETTLE), Some(vbie_format::Value::Bool(true)));
+                Arc::new(if settle { spring.settling() } else { spring })
+            }
             _ => continue,
         };
         out.insert(o.id(), i);

@@ -84,7 +84,7 @@ export type Command =
   | { op: 'setSize'; ids: number[]; width?: number; height?: number }
   | { op: 'addAnimation'; name?: string; duration: number; loop?: LoopMode; speed?: number }
   | { op: 'deleteAnimation'; id: number }
-  | { op: 'setKeyframe'; animationId: number; id: number; key: string | number; time: number; value: number | string; interpolation?: Interpolation }
+  | { op: 'setKeyframe'; animationId: number; id: number; key: string | number; time: number; value: number | string; interpolation?: InterpolationInput }
   | { op: 'deleteKeyframe'; ids: number[] }
   | { op: 'moveKeyframe'; ids: number[]; delta: number }
   | { op: 'scaleKeyframes'; ids: number[]; anchor: number; factor: number }
@@ -109,7 +109,10 @@ export type Interpolation =
   | { type: 'linear' } | { type: 'hold' }
   | { type: 'cubic'; x1: number; y1: number; x2: number; y2: number }
   | { type: 'elastic'; amplitude?: number; period?: number; easing?: 'easeIn' | 'easeOut' | 'easeInOut' }
-  | { type: 'spring'; mass?: number; stiffness?: number; damping?: number };
+  | { type: 'spring'; mass?: number; stiffness?: number; damping?: number; settle?: boolean };
+/** What commands accept: an Interpolation or a named easing the core stores as its cubic. */
+export type InterpolationInput = Interpolation
+  | { type: 'preset'; name: 'easeIn' | 'easeOut' | 'easeInOut' | 'easeInBack' | 'easeOutBack' | 'easeInOutBack' | 'anticipate' | 'overshoot' };
 /** `value`: a number, or `#AARRGGBB` for color keys. */
 export interface KeyframeInfo { id: number; time: number; value: number | string; interpolation: Interpolation }
 /** `nodeId`: the nearest Group/Bone/Shape/Image/Text at or above `objectId`, null if none. */

@@ -198,6 +198,7 @@
     { "key": 316, "name": "mass", "kind": "float", "owners": ["SpringInterpolator"], "default": 1 },
     { "key": 317, "name": "stiffness", "kind": "float", "owners": ["SpringInterpolator"], "default": 100 },
     { "key": 318, "name": "damping", "kind": "float", "owners": ["SpringInterpolator"], "default": 10 },
+    { "key": 319, "name": "settle", "kind": "bool", "owners": ["SpringInterpolator"], "default": false, "since": "1.9" },
     { "key": 400, "name": "targetId", "kind": "id", "targets": ["AnimationState", "BlendState1D", "BlendState2D", "ExitState", "Shape", "Group", "Image", "Text"], "owners": ["StateTransition", "Listener"], "required": true, "since": "1.1" },
     { "key": 401, "name": "inputId", "kind": "id", "targets": ["BoolInput", "NumberInput", "TriggerInput"], "owners": ["BlendState1D", "BoolCondition", "NumberCondition", "TriggerCondition", "ListenerBoolChange", "ListenerNumberChange", "ListenerTriggerChange"], "required": true, "since": "1.1" },
     { "key": 402, "name": "animationId", "kind": "id", "targets": ["Animation"], "owners": ["AnimationState", "BlendAnimation", "BlendAnimation2D"], "required": true, "since": "1.1" },

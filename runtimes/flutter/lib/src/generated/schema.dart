@@ -245,6 +245,7 @@ abstract final class PropertyKey {
   static const mass = 316;
   static const stiffness = 317;
   static const damping = 318;
+  static const settle = 319;
   static const targetId = 400;
   static const inputId = 401;
   static const animationId = 402;
@@ -409,6 +410,7 @@ abstract final class PropertyKeySince {
   static const mass = '1.0';
   static const stiffness = '1.0';
   static const damping = '1.0';
+  static const settle = '1.9';
   static const targetId = '1.1';
   static const inputId = '1.1';
   static const animationId = '1.1';

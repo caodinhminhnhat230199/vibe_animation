@@ -52,7 +52,46 @@ pub enum Interpolation {
         stiffness: Option<f32>,
         #[serde(default)]
         damping: Option<f32>,
+        /// Format 1.9: stretch time so the spring has settled at the segment end (no jump).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        settle: Option<bool>,
     },
+    /// A named cubic easing, stored as its cubic: easeIn, easeOut, easeInOut, easeInBack
+    /// (anticipate), easeOutBack (overshoot), easeInOutBack.
+    Preset {
+        name: EasingPreset,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[expect(
+    clippy::enum_variant_names,
+    reason = "the names are the CSS easing names agents know"
+)]
+pub enum EasingPreset {
+    EaseIn,
+    EaseOut,
+    EaseInOut,
+    #[serde(alias = "anticipate")]
+    EaseInBack,
+    #[serde(alias = "overshoot")]
+    EaseOutBack,
+    EaseInOutBack,
+}
+
+impl EasingPreset {
+    pub fn cubic(self) -> Interpolation {
+        let [x1, y1, x2, y2] = match self {
+            EasingPreset::EaseIn => [0.42, 0.0, 1.0, 1.0],
+            EasingPreset::EaseOut => [0.0, 0.0, 0.58, 1.0],
+            EasingPreset::EaseInOut => [0.42, 0.0, 0.58, 1.0],
+            EasingPreset::EaseInBack => [0.36, 0.0, 0.66, -0.56],
+            EasingPreset::EaseOutBack => [0.34, 1.56, 0.64, 1.0],
+            EasingPreset::EaseInOutBack => [0.68, -0.6, 0.32, 1.6],
+        };
+        Interpolation::Cubic { x1, y1, x2, y2 }
+    }
 }
 
 /// `(type, key)` is one of the runtime's animated slots: a Float or Color property the
@@ -95,6 +134,8 @@ pub(crate) fn interpolation_of(doc: &EditDocument, keyframe: &Object) -> Interpo
             mass: Some(f(props::MASS)),
             stiffness: Some(f(props::STIFFNESS)),
             damping: Some(f(props::DAMPING)),
+            settle: matches!(i.get(props::SETTLE), Some(vbie_format::Value::Bool(true)))
+                .then_some(true),
         },
         _ => Interpolation::Linear,
     }

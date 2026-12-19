@@ -158,6 +158,7 @@ pub mod props {
     pub const MASS: u16 = 316;
     pub const STIFFNESS: u16 = 317;
     pub const DAMPING: u16 = 318;
+    pub const SETTLE: u16 = 319;
     pub const TARGET_ID: u16 = 400;
     pub const INPUT_ID: u16 = 401;
     pub const ANIMATION_ID: u16 = 402;
@@ -2591,6 +2592,20 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 0),
+        skippable: false,
+    },
+    PropDef {
+        key: 319,
+        name: "settle",
+        kind: Kind::Bool,
+        owners: &[307],
+        required: false,
+        default: DefaultValue::Bool(false),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 9),
         skippable: false,
     },
     PropDef {

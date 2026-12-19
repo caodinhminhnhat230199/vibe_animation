@@ -238,3 +238,77 @@ fn a_state_speed_bound_to_a_number_input_needs_format_1_9() {
     assert_eq!(report["valid"], true, "{report}");
     assert_eq!(report["minRuntime"], json!({"major": 1, "minor": 9}));
 }
+
+#[test]
+fn named_easings_store_cubics_and_a_settling_spring_needs_format_1_9() {
+    let mut editor = Editor::new();
+    let board = editor.active_artboard().unwrap();
+    let out = apply(
+        &mut editor,
+        json!([
+            {"op": "create", "ref": "$dot", "object": {"type": "Shape", "parentId": board}},
+            {"op": "addAnimation", "ref": "$a", "name": "a", "duration": 1},
+            {"op": "setKeyframe", "animationId": "$a", "id": "$dot", "key": "x", "time": 0, "value": 0,
+             "interpolation": {"type": "preset", "name": "overshoot"}},
+            {"op": "setKeyframe", "animationId": "$a", "id": "$dot", "key": "y", "time": 0, "value": 0,
+             "interpolation": {"type": "preset", "name": "easeInBack"}},
+            {"op": "setKeyframe", "animationId": "$a", "id": "$dot", "key": "x", "time": 1, "value": 10}
+        ]),
+    );
+    let animation = match call_tool(
+        &mut editor,
+        "get_animation",
+        &json!({"id": out["refs"]["$a"]}),
+        &[],
+    )
+    .unwrap()
+    {
+        ToolResult::Json(value) => value,
+        ToolResult::Png(_) => panic!(),
+    };
+    let first = |key: &str| {
+        animation["properties"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["key"] == key)
+            .unwrap()["keyframes"][0]["interpolation"]
+            .clone()
+    };
+    assert_eq!(
+        first("x"),
+        json!({"type": "cubic", "x1": 0.34, "y1": 1.56, "x2": 0.64, "y2": 1.0})
+    );
+    assert_eq!(
+        first("y"),
+        json!({"type": "cubic", "x1": 0.36, "y1": 0.0, "x2": 0.66, "y2": -0.56})
+    );
+    let validate =
+        |editor: &mut Editor| match call_tool(editor, "validate", &json!({}), &[]).unwrap() {
+            ToolResult::Json(value) => value,
+            ToolResult::Png(_) => panic!(),
+        };
+    assert_ne!(
+        validate(&mut editor)["minRuntime"],
+        json!({"major": 1, "minor": 9})
+    );
+
+    let keyframe = animation["properties"][0]["keyframes"][0]["id"].clone();
+    apply(
+        &mut editor,
+        json!([{"op": "setInterpolation", "ids": [keyframe],
+        "interpolation": {"type": "spring", "stiffness": 40, "damping": 2, "settle": true}}]),
+    );
+    assert_eq!(
+        validate(&mut editor)["minRuntime"],
+        json!({"major": 1, "minor": 9})
+    );
+    let summary = match call_tool(&mut editor, "get_document_summary", &json!({}), &[]).unwrap() {
+        ToolResult::Json(value) => value,
+        ToolResult::Png(_) => panic!(),
+    };
+    assert!(
+        summary.to_string().contains("spring(1,40,2,settle)"),
+        "{summary}"
+    );
+}

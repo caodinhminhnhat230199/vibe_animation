@@ -25,3 +25,19 @@ the static `speed`.
 skippable: a file that uses it reports minRuntime 1.9 and older runtimes refuse it instead of playing it at the
 wrong speed. Files that do not use it are unchanged and keep their minRuntime. No existing golden changes.
 The format version is now 1.9; the first unsupported version in tests moved from 1.9 to 1.10.
+
+## A2 — Named easings and a settling spring
+
+**Named easings (no format change).** Editor commands accept `{"type":"preset","name":…}` wherever they take an
+interpolation: `easeIn`, `easeOut`, `easeInOut`, `easeInBack` (alias `anticipate`), `easeOutBack` (alias
+`overshoot`) and `easeInOutBack`. The editor stores each as its CubicInterpolator, so files and runtimes are
+unchanged; the back curves use y control points outside 0..1, which the runtime already allows.
+
+**Settling spring (format 1.9).** `SpringInterpolator.settle` (property 319, bool, default false, since 1.9).
+A spring runs over the segment's normalized time and jumps to 1 at its end; a soft spring could still be
+moving there. With `settle`, the runtime stretches time by `D / decay`, where `decay` is the slowest decay
+rate (z·w0, or the slow root when overdamped) and `D` is ln(1000) below z = 0.9 and 9.7 near and past critical
+damping, so the motion is within about 0.1% of rest at the segment end and the bounciness (damping ratio) is
+kept. A file that sets it reports minRuntime 1.9; others are unchanged. Time-in-seconds springs were not
+added: a keyframe segment already has a duration, and stretching by it would change existing files.
+

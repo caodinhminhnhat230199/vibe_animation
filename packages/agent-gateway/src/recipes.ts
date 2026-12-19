@@ -9,7 +9,8 @@ export const MOTION_RECIPES = [
   + ' To compare attached states, analyze the second image with compareTo set to the first report and parts listing the first report\'s swatches of each named part (nearby colors match),'
   + ' and set originX/originY at the part\'s hinge or center before keying rotation or scale (a shackle hinges at its base, a body squashes from its bottom center).',
   // Named easings.
-  'EASING: there is no named back easing; use cubic control points. ease-out-back (overshoot) = {"type":"cubic","x1":0.34,"y1":1.56,"x2":0.64,"y2":1};'
+  'EASING: named easings: {"type":"preset","name":"overshoot"} (easeOutBack), "anticipate" (easeInBack), easeInOutBack, easeIn, easeOut, easeInOut;'
+  + ' a spring that must come to rest exactly at the segment end (no jump) adds "settle":true (format 1.9). Equivalent cubics: ease-out-back (overshoot) = {"type":"cubic","x1":0.34,"y1":1.56,"x2":0.64,"y2":1};'
   + ' ease-in-back (anticipate, snap) = {"type":"cubic","x1":0.36,"y1":0,"x2":0.66,"y2":-0.56}; ease-out = {"type":"cubic","x1":0.22,"y1":1,"x2":0.36,"y2":1};'
   + ' spring settle = {"type":"spring","mass":1,"stiffness":260,"damping":18}. Rotation values are radians and positive turns clockwise on screen (-22 degrees = -0.384).',
   // Per-keyframe easing in one batch.

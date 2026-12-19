@@ -43,6 +43,7 @@ const SPRING: Interpolation = Interpolation::Spring {
     mass: Some(1.0),
     stiffness: Some(260.0),
     damping: Some(18.0),
+    settle: None,
 };
 
 /// A property's keys as (fraction of the duration, value, easing of the segment that starts there).

@@ -96,6 +96,7 @@ fn snappy_spring() -> Interpolation {
         mass: Some(1.0),
         stiffness: Some(260.0),
         damping: Some(18.0),
+        settle: None,
     }
 }
 

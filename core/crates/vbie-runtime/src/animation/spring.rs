@@ -7,6 +7,9 @@ pub struct Spring {
     mass: f32,
     stiffness: f32,
     damping: f32,
+    /// Format 1.9 `settle`: time is stretched so the motion has died out (to 0.1%) at the end
+    /// of the segment, instead of jumping to 1 there.
+    settle: bool,
 }
 
 impl Spring {
@@ -15,9 +18,23 @@ impl Spring {
             mass,
             stiffness,
             damping,
+            settle: false,
+        }
+    }
+
+    /// This spring with `settle` on.
+    pub fn settling(self) -> Spring {
+        Spring {
+            settle: true,
+            ..self
         }
     }
 }
+
+/// ln(1000): an underdamped envelope falls to 0.1% over this many decay time constants.
+const SETTLE_DECAYS: f64 = 6.907_755_278_982_137;
+/// Near and past critical damping the (1 + w·t) factor slows the tail: 9.7 constants bring it under 0.1%.
+const SETTLE_DECAYS_DAMPED: f64 = 9.7;
 
 impl Interpolator for Spring {
     fn transform(&self, t: f32) -> f32 {
@@ -33,9 +50,24 @@ impl Interpolator for Spring {
         }
         let c = f64::from(self.damping).max(0.0);
         let c = if c.is_finite() { c } else { 0.0 };
-        let tau = f64::from(t);
         let w0 = (k / m).sqrt();
         let z = c / (2.0 * (k * m).sqrt());
+        // The slowest decay rate: z·w0 when (critically) underdamped, the slow root when overdamped.
+        let decay = if z <= 1.0 {
+            z * w0
+        } else {
+            w0 * (z - (z * z - 1.0).sqrt())
+        };
+        let tau = if self.settle && decay > 0.0 {
+            let decays = if z < 0.9 {
+                SETTLE_DECAYS
+            } else {
+                SETTLE_DECAYS_DAMPED
+            };
+            f64::from(t) * decays / decay
+        } else {
+            f64::from(t)
+        };
         let x = if (z - 1.0).abs() < 1e-6 {
             1.0 - (-w0 * tau).exp() * (1.0 + w0 * tau)
         } else if z < 1.0 {
@@ -68,6 +100,25 @@ mod tests {
         near(s.transform(0.25), 0.712703);
         near(s.transform(0.5), 0.959572);
         near(Spring::new(1., 100., 40.).transform(0.5), 0.717829);
+    }
+
+    #[test]
+    fn a_settling_spring_ends_at_rest_without_a_jump() {
+        // Soft and bouncy: unsettled at t=1 it would jump by about 2.5%.
+        let free = Spring::new(1., 40., 2.);
+        assert!((free.transform(0.999) - 1.0).abs() > 0.02);
+        let settle = Spring::new(1., 40., 2.).settling();
+        assert!((settle.transform(0.999) - 1.0).abs() < 2e-3);
+        let peak = (1..100)
+            .map(|i| settle.transform(i as f32 / 100.0))
+            .fold(0.0, f32::max);
+        assert!(peak > 1.2, "it still overshoots: {peak}");
+        let stiff = Spring::new(1., 260., 18.).settling();
+        assert!((stiff.transform(0.999) - 1.0).abs() < 2e-3);
+        for (m, k, c) in [(1., 100., 40.), (1., 100., 20.)] {
+            let s = Spring::new(m, k, c).settling();
+            assert!((s.transform(0.999) - 1.0).abs() < 2e-3, "{m} {k} {c}");
+        }
     }
 
     #[test]

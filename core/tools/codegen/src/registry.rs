@@ -620,7 +620,7 @@ mod tests {
     #[test]
     fn real_registry_is_valid() {
         let r = load(REAL).unwrap();
-        assert_eq!((r.types.len(), r.props.len(), r.enums.len()), (83, 161, 28));
+        assert_eq!((r.types.len(), r.props.len(), r.enums.len()), (83, 162, 28));
     }
 
     #[test]
@@ -730,7 +730,7 @@ mod tests {
             }
         };
         let prop_since = |k: u16| {
-            if k == 419 {
+            if k == 419 || k == 319 {
                 (1, 9)
             } else if k >= 903 {
                 (1, 6)

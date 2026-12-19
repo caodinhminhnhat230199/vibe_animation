@@ -147,7 +147,17 @@ fn interp(i: Interpolation) -> Option<String> {
             mass,
             stiffness,
             damping,
-        } => format!("spring({},{},{})", o(mass), o(stiffness), o(damping)),
+            settle,
+        } => {
+            let settle = if settle == Some(true) { ",settle" } else { "" };
+            format!(
+                "spring({},{},{}{settle})",
+                o(mass),
+                o(stiffness),
+                o(damping)
+            )
+        }
+        Interpolation::Preset { name } => return interp(name.cubic()),
     })
 }
 
