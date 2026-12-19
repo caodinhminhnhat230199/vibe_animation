@@ -210,7 +210,7 @@ impl Preview {
         let Some(inst) = self.instance.as_mut() else {
             return false;
         };
-        if inst.has_constraints_or_skins() {
+        if inst.has_constraints_or_skins() || inst.has_layout() {
             return false;
         }
         for &(id, key) in keys {

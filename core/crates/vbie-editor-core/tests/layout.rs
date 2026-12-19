@@ -5,6 +5,19 @@
 use vbie_editor_core::{Editor, parse_commands, parse_query};
 
 #[test]
+fn changing_layout_padding_repositions_an_already_drawn_artboard() {
+    let mut editor =
+        Editor::open(include_bytes!("../../../../fixtures/auto-layout.vbie.json")).unwrap();
+    editor.draw(None, 0.0).unwrap();
+    let bounds = parse_query(r#"{"query":"bounds","ids":[20]}"#).unwrap();
+    assert_eq!(editor.query(&bounds).unwrap()["aabb"][0], 20.0);
+
+    let commands = parse_commands(r#"[{"op":"set","id":2,"key":"padLeft","value":48}]"#).unwrap();
+    editor.apply(&commands).unwrap();
+    assert_eq!(editor.query(&bounds).unwrap()["aabb"][0], 48.0);
+}
+
+#[test]
 fn authoring_layout_container_and_sizing_queries_cleanly() {
     let mut ed = Editor::new();
     let cmds = parse_commands(

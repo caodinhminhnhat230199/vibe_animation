@@ -321,6 +321,11 @@ impl Instance {
         b.has_constraints || b.has_skins
     }
 
+    /// Whether the active artboard uses auto layout.
+    pub fn has_layout(&self) -> bool {
+        self.file.artboards[self.artboard].has_layout
+    }
+
     /// Updates a live float slot (`Target::Float`) in place when present; returns `false`
     /// if the object/property is not bound to a runtime float slot.
     pub fn patch_float_slot(&mut self, id: u32, key: u16, value: f32) -> bool {
