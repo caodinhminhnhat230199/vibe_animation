@@ -68,8 +68,8 @@ void main() {
         ),
   ]..sort((a, b) => '${a.$1}${a.$2}'.compareTo('${b.$1}${b.$2}'));
 
-  test('has 84 cases and valid override keys', () {
-    expect(cases, hasLength(84));
+  test('has 88 cases and valid override keys', () {
+    expect(cases, hasLength(88));
     final dirs = {for (final c in cases) c.$1};
     for (final k in overrides().keys) {
       expect(dirs.contains(k), isTrue, reason: k);

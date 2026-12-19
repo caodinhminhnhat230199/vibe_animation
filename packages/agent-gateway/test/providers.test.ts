@@ -262,7 +262,7 @@ it('teaches DeepSeek the part, easing, keyframe-ref, toggle and loop-layer recip
   const planner = new ProviderPlanner('deepseek', tools, { key: 'test-key', model: 'deepseek-flash', fetcher });
   await planner.next('Lock and unlock a padlock', [], new AbortController().signal);
   const instructions = String(requests[0]?.body.instructions);
-  for (const recipe of ['PARTS:', 'EASING:', 'KEYFRAME EASING:', 'SQUASH/STRETCH:', 'TOGGLE', 'LOOPS:', 'EFFECTS:', 'SPEED:']) {
+  for (const recipe of ['PARTS:', 'EASING:', 'KEYFRAME EASING:', 'SQUASH/STRETCH:', 'TOGGLE', 'INTERRUPTS:', 'LOOPS:', 'EFFECTS:', 'SPEED:']) {
     expect(instructions).toContain(recipe);
   }
   expect(instructions).toContain('"interruptible":true');

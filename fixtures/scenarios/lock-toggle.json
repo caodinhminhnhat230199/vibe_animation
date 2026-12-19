@@ -1,0 +1,78 @@
+{
+  "fixture": "lock-toggle.vbie.json",
+  "artboard": "Lock",
+  "stateMachine": "Lock",
+  "view": {
+    "width": 320,
+    "height": 320,
+    "fit": "contain"
+  },
+  "initialEvents": [],
+  "steps": [
+    {
+      "advance": 0.1,
+      "events": []
+    },
+    {
+      "actions": [
+        {
+          "pointer": "down",
+          "x": 160,
+          "y": 200
+        },
+        {
+          "pointer": "up",
+          "x": 160,
+          "y": 200
+        }
+      ],
+      "advance": 0.12,
+      "events": []
+    },
+    {
+      "advance": 0.2,
+      "events": []
+    },
+    {
+      "actions": [
+        {
+          "pointer": "down",
+          "x": 160,
+          "y": 200
+        }
+      ],
+      "advance": 0.06,
+      "events": []
+    },
+    {
+      "actions": [
+        {
+          "pointer": "down",
+          "x": 160,
+          "y": 200
+        }
+      ],
+      "advance": 0.1,
+      "events": []
+    },
+    {
+      "advance": 0.6,
+      "events": []
+    },
+    {
+      "actions": [
+        {
+          "pointer": "down",
+          "x": 160,
+          "y": 200
+        }
+      ],
+      "advance": 0.2,
+      "events": []
+    },
+    {
+      "advance": 0.5,
+      "events": []
+    }
+  ]
+}

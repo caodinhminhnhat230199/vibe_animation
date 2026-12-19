@@ -28,6 +28,11 @@ export const MOTION_RECIPES = [
   + ' and addListener on the clickable Shape/Group with pointerEvent "down" and actions [{"type":"setBool","inputId":"$open","change":"toggle"}].',
   'VERIFY: when verify_motion is available, sample chosen times or replay clicks with intermediate advances, including rapid reversals.'
   + ' Inspect adjacent-frame jumps against the planned motion; a jump metric flags a visual change, which may be intentional. Request output "strip" to see the same sequence.',
+  // Interrupted transitions.
+  'INTERRUPTS: a state keeps whatever the other animation last set on any property it does not key itself, so when'
+  + ' a transition is interrupted half-way, effects freeze visible. Each direction must key, at time 0, every property the'
+  + ' opposite direction moves (sparkle opacity, TrimPath start and end, ring opacity, highlight scale, shake x), and a'
+  + ' rest animation should key the hidden effects for the pose at load. Check with verify_motion: toggle, advance a little, toggle again.',
   // Loops alongside one-shots.
   'LOOPS: a looping effect that runs while a one-shot plays (twinkle, glow pulse) goes in its own animation with "loop":"loop" on a second layer'
   + ' (addLayer on the same state machine, with its own entry transition to the loop state); a single layer plays one animation at a time.',
