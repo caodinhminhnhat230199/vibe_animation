@@ -3,7 +3,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Workspace } from '../src/app/Workspace';
+import { restoreProjects, Workspace } from '../src/app/Workspace';
+import { parseSession, type Session } from '../src/io/session';
 import { EditorCore } from '../src/core/editor-core';
 import { chooseMenu } from './menu';
 
@@ -52,4 +53,44 @@ describe('Workspace', () => {
     await waitFor(() => expect(tabNames()).toEqual(['Untitled']));
     expect(confirm).toHaveBeenCalledTimes(2);
   });
+
+  it('snapshots the open tabs and restores their documents, names, unsaved state and active tab', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
+    let stored: Session | null = null;
+    const session = { load: async () => stored, save: vi.fn(async (next: Session) => { stored = next; }) };
+    const first = await EditorCore.create(wasm);
+    const view = render(<Workspace first={first} session={session} />);
+    const board = first.tree()!.id;
+    act(() => { first.apply([{ op: 'create', object: { type: 'Group', parentId: board, props: { name: 'Kept' } } }]); });
+    chooseMenu('File', 'New project');
+    await waitFor(() => expect(tabNames()).toEqual(['Untitled•', 'Untitled 2']));
+
+    act(() => { window.dispatchEvent(new Event('pagehide')); });
+    await waitFor(() => expect(stored?.projects.map((p) => [p.fileName, p.dirty])).toEqual([['Untitled', true], ['Untitled 2', false]]));
+    expect(stored!.active).toBe(1);
+    view.unmount();
+
+    const reopened = await EditorCore.create(wasm);
+    const initial = await restoreProjects(reopened, await session.load());
+    render(<Workspace first={reopened} initial={initial} session={session} />);
+    expect(tabNames()).toEqual(['Untitled•', 'Untitled 2']);
+    expect(screen.getByRole('tab', { name: 'Untitled 2' }).getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(screen.getByRole('tab', { name: /^Untitled•/ }));
+    expect(screen.getByText('Kept')).toBeDefined();
+    expect(reopened.tree()!.children.map((child) => child.name)).toEqual(['Kept']);
+  });
+
+  it('ignores a malformed or empty session and drops projects that no longer open', async () => {
+    expect(parseSession(null)).toBeNull();
+    expect(parseSession({ active: 0, projects: [] })).toBeNull();
+    expect(parseSession({ active: 'x', projects: [{ fileName: 'a', json: '{}', dirty: false }] })).toBeNull();
+    expect(parseSession({ active: 9, projects: [{ fileName: 'a', json: '{}', dirty: false }, { fileName: 1 }] }))
+      .toEqual({ active: 0, projects: [{ fileName: 'a', json: '{}', dirty: false }] });
+
+    const first = await EditorCore.create(wasm);
+    expect(await restoreProjects(first, { active: 0, projects: [{ fileName: 'Broken', json: 'not json', dirty: false }] })).toBeNull();
+    expect(first.tree()!.children).toEqual([]);
+  });
 });
+

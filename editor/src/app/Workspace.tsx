@@ -1,11 +1,65 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { EditorCore } from '../core/editor-core';
+import { treeIds } from '../core/types';
 import { displayName } from '../io/files';
+import type { Session, SessionStore } from '../io/session';
+import { restoreView } from '../io/view';
 import { createStore, useStore, type Store } from '../store/store';
 import { initialUi, type UiState } from '../store/ui';
 import { App } from './App';
 
-interface Project { id: number; core: EditorCore; ui: Store<UiState> }
+export interface Project { id: number; core: EditorCore; ui: Store<UiState> }
+export interface OpenProjects { projects: Project[]; active: number }
+
+const SAVE_DELAY_MS = 800;
+
+/** Reopens the tabs of a stored session; a project whose document no longer opens is dropped. */
+export async function restoreProjects(first: EditorCore, session: Session | null): Promise<OpenProjects | null> {
+  if (!session) return null;
+  const projects: Project[] = [];
+  let active = 0;
+  for (const [index, stored] of session.projects.entries()) {
+    const core = projects.length === 0 ? first : await EditorCore.create();
+    try {
+      core.open(new TextEncoder().encode(stored.json));
+    } catch {
+      if (core !== first) core.free();
+      continue;
+    }
+    const tree = core.tree();
+    const ids = treeIds(tree);
+    if (tree) ids.delete(tree.id);
+    const view = restoreView(core.editorBlock(), ids);
+    if (index === session.active) active = projects.length;
+    projects.push({ id: projects.length + 1, core, ui: createStore({
+      ...initialUi,
+      fileName: stored.fileName,
+      // Unsaved work comes back unsaved: no revision of the new document matches -1.
+      savedRevision: stored.dirty ? -1 : core.docRevision,
+      ...(view && { selection: view.selection, locked: view.locked, camera: view.camera }),
+    }) });
+  }
+  return projects.length > 0 ? { projects, active: projects[active]!.id } : null;
+}
+
+function snapshot(projects: Project[], activeId: number): Session | null {
+  try {
+    return {
+      active: Math.max(0, projects.findIndex((p) => p.id === activeId)),
+      projects: projects.map((p) => {
+        const s = p.ui.get();
+        const locked = s.locked ?? [];
+        return {
+          fileName: s.fileName,
+          json: p.core.saveJson({ version: 1, selection: s.selection, view: s.camera, ...(locked.length > 0 ? { locked } : {}) }),
+          dirty: isDirty(p),
+        };
+      }),
+    };
+  } catch {
+    return null; // a document mid-transaction is caught by the next change
+  }
+}
 
 const isDirty = ({ core, ui }: Project) => {
   const saved = ui.get().savedRevision;
@@ -38,12 +92,50 @@ function ProjectTab({ project, active, onSelect, onClose }: {
  * Open projects as tabs. Each project owns its EditorCore (document and undo history) and UI store; only the
  * active one is mounted, so switching tabs cancels a running AI draft like opening another file does.
  */
-export function Workspace({ first }: { first: EditorCore }) {
-  const nextId = useRef(2);
-  const [projects, setProjects] = useState<Project[]>(() => [{ id: 1, core: first, ui: createStore(initialUi) }]);
-  const [activeId, setActiveId] = useState(1);
+export function Workspace({ first, initial, session }: { first: EditorCore; initial?: OpenProjects | null; session?: SessionStore }) {
+  const [projects, setProjects] = useState<Project[]>(() => initial?.projects ?? [{ id: 1, core: first, ui: createStore(initialUi) }]);
+  const [activeId, setActiveId] = useState(initial?.active ?? 1);
+  const nextId = useRef(Math.max(...projects.map((p) => p.id)) + 1);
   const projectsRef = useRef(projects);
   projectsRef.current = projects;
+  const activeRef = useRef(activeId);
+  activeRef.current = activeId;
+
+  // Snapshot the tabs a moment after a document, name or saved state changes (not on every pose tick), and when
+  // the page is hidden.
+  useEffect(() => {
+    if (!session) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let lastKey = '';
+    const key = () => `${activeRef.current}|${projectsRef.current.map((p) => {
+      const s = p.ui.get();
+      return `${p.id}:${p.core.docRevision}:${s.savedRevision}:${s.fileName}`;
+    }).join(',')}`;
+    const flush = () => {
+      clearTimeout(timer);
+      timer = undefined;
+      const next = snapshot(projectsRef.current, activeRef.current);
+      if (next) void session.save(next);
+    };
+    const changed = () => {
+      const k = key();
+      if (k === lastKey) return;
+      lastKey = k;
+      clearTimeout(timer);
+      timer = setTimeout(flush, SAVE_DELAY_MS);
+    };
+    const unsubscribe = projects.flatMap((p) => [p.core.subscribe(changed), p.ui.subscribe(changed)]);
+    changed();
+    const onHide = () => { if (document.visibilityState === 'hidden' && timer !== undefined) flush(); };
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', flush);
+    return () => {
+      unsubscribe.forEach((off) => off());
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', flush);
+      if (timer !== undefined) flush();
+    };
+  }, [projects, activeId, session]);
 
   // The active App guards its own document; this covers the projects in background tabs.
   useEffect(() => {
