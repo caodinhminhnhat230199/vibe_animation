@@ -15,6 +15,28 @@
     <h1>V3 · Từ mô tả đến animation tương tác</h1>
     <p>Mục tiêu là dựng được animation tương tác từ mô tả và ảnh hoặc video tham chiếu.
       Xem <a href="../AGENT-V3.md">bảng công việc V3</a> để biết tiêu chí và commit của từng mục.</p>
+    <h2>19/12/2026 · Hoàn tất V3: chuyển động nâng cao và video (giai đoạn 2)</h2>
+    <p>Mọi mục trong bảng V3 đã xong. Định dạng lên 1.9 (ADR-0017) với ba khả năng mới:
+      tốc độ phát do app hoặc input quyết định, spring dừng hẳn theo thời gian,
+      và đồng hồ riêng cho từng component.</p>
+    <p>Các hiệu ứng còn lại được agent “nướng” thành keyframe nên không cần đổi định dạng.
+      Nhờ vậy, mọi runtime phát giống hệt nhau và người dùng vẫn sửa được trên timeline.</p>
+    <ul>
+      <li><code>morph_path</code>: biến hình giữa hai path có số đỉnh khác nhau.</li>
+      <li><code>repeat_node</code>: lặp một node theo vòng, lưới hoặc hàng, chuyển động lan dần qua các bản sao.</li>
+      <li><code>particle_burst</code>: chùm hạt (tối đa 33) có seed, trọng lực, xoay và mờ dần.</li>
+      <li><code>follow_through</code>: đuôi, ăng-ten hay dây lắc theo phần cha rồi dừng lại.</li>
+      <li><code>motion_blur</code> và <code>sheen</code>: nhòe khi di chuyển nhanh, và vệt sáng lướt qua shape.</li>
+      <li>Preset wiggle và flicker cho chuyển động ngẫu nhiên lặp lại được.</li>
+    </ul>
+    <p>Khi đính kèm video, editor đọc thời điểm chuyển động, các nhịp nảy và easing gần nhất,
+      rồi gửi kèm cho model. Kiểm tra trên trình duyệt thật bằng một clip ease-out:
+      kết quả báo đúng easeOut sau 261 ms.</p>
+    <p>Một review độc lập tìm ra ba lỗi ở các tool mới, đã sửa trong <code>23e54c8</code>:
+      spring quá cứng có thể ra giá trị khổng lồ, follow-through xóa chuyển động có sẵn,
+      và motion blur nhận khoảng thời gian ngược.
+      <code>scripts/check-all.sh</code> chạy qua. Coverage lõi đạt 93,77%.</p>
+    <p>Còn lại: chưa chạy bộ eval khó với DeepSeek thật vì cần API key của chủ dự án.</p>
     <h2>19/12/2026 · Duyệt bản nháp bằng ảnh (C5)</h2>
     <p>Gateway mặc định gửi tối đa sáu ảnh bản nháp mỗi lượt chạy. Hai ảnh gần nhất còn
       trong ngữ cảnh gửi tới model. Các kết quả cũ vẫn giữ phần mô tả và số đo chuyển động

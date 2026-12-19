@@ -19,6 +19,18 @@ Full roadmap with done criteria for every phase: `docs/ROADMAP.md`; open items: 
 `docs/AGENT-V3.md` tracks the V3 program (engine and agent capabilities for prompt-to-animation). Every model that
 picks this up starts there: it lists each item with its acceptance, status, commits and an append-only log.
 
+State on 2026-12-19: every V3 row is done. Phase 1 added agent tools, prompt recipes, the hard-brief eval and the
+hand-built padlock fixture (`fixtures/lock-toggle.vbie.json`). Phase 2 added format 1.9 (ADR-0017: host and input
+speed, settling springs, component clocks) and baked agent tools that need no format change: `morph_path`,
+`repeat_node`, `particle_burst`, `follow_through`, `motion_blur`, `sheen`, wiggle/flicker presets, and a
+"Video timing" line read from attached videos. The rulings for each choice are in the tracker log. `scripts/check-all.sh`
+passes; core line coverage is 93.77% (editor-core 92.92%, runtime 92.53%).
+
+Still open:
+- The live hard-brief eval needs the owner's DeepSeek key:
+  `DEEPSEEK_API_KEY=... pnpm --filter @vbie/agent-gateway eval:hard`. It has not been run with a real model.
+- Nothing from V3 is pushed; push only when the owner asks.
+
 ## Where the project stands
 
 | Phase | Status | Record |
