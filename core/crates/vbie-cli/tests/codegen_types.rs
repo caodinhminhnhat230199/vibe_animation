@@ -47,7 +47,13 @@ fn codegen_types_emits_ts_and_dart_for_button_and_components_vm() {
     let dart = String::from_utf8(out.stdout).unwrap();
     assert!(dart.contains("class ComponentsVmController"));
     assert!(dart.contains("VbieViewModelTarget"));
+    assert!(dart.contains("ComponentsVmController.fromBindings(VbiePlayerBindings bindings)"));
+    assert!(dart.contains("_ViewModelAdapter(bindings.viewModel)"));
+
     assert!(dart.contains("player.viewModel"));
+    assert!(dart.contains(
+        "void setVmLeftRadius(double value) => player.viewModel.setNumber('left.radius', value);"
+    ));
 }
 
 #[test]

@@ -17,3 +17,26 @@ The session starts with the input document or an empty artboard if `--file` is o
 The server uses the [MCP stdio transport](https://modelcontextprotocol.io/specification/2025-03-26/basic/transports). It supports MCP `2024-11-05` and `2025-03-26`. The input line limit is 1 MiB and batches allow up to eight messages. Document files and the sum of string and byte property sizes in a session are each capped at 16 MiB. Each render is capped at 1,048,576 pixels including strip dividers. The server closes the stream after an oversized input line. On Unix, saves are written with owner-only permissions.
 
 `apply_commands` accepts at most one `duplicate` command per tool call, including inside `keyed`. Send separate tool calls to duplicate more than once so each copy is checked against the session budget before the next starts.
+
+## Typed controllers
+
+```sh
+vbie codegen-types button.vbie.json --lang ts --out button.ts
+vbie codegen-types button.vbie.json --lang dart --out button.g.dart
+```
+
+Generated Dart controllers work with `vbie_flutter` through its typed callbacks.
+Use the same `VbieController` for the wrapper and `VbieView`:
+
+```dart
+final player = VbieController();
+final button = ButtonController.fromBindings(player.codegenBindings);
+button.setHover(true);
+```
+
+The wrapper has no package imports. Its original constructor also supports a
+custom implementation of its generated `VbiePlayerTarget` interface.
+
+Run `scripts/check-codegen-types.sh` from the repo to compile generated
+TypeScript and Dart and exercise the Flutter controller and ViewModel against
+the native runtime.

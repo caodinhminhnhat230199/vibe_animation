@@ -57,6 +57,7 @@ if [ $quick = 0 ]; then
   [ -f "$lib" ] || lib="$PWD/core/target/release/libvbie_ffi.so"
   (cd runtimes/flutter && fvm flutter pub get >/dev/null && VBIE_FFI_LIB="$lib" fvm flutter test && fvm dart analyze --fatal-infos)
   (cd examples/flutter-gallery && fvm flutter pub get >/dev/null && fvm flutter test && fvm dart analyze --fatal-infos)
+  VBIE_FFI_LIB="$lib" scripts/check-codegen-types.sh
 fi
 
 step "Goldens untouched"

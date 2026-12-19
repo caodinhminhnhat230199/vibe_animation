@@ -172,4 +172,60 @@ describe('useVbie', () => {
     ]);
     expect(api.getText('label')).toBe('Hello');
   });
+  it('queues ViewModel writes and triggers on a stable handle before load', async () => {
+    const resolve = deferCreate();
+    render(<App />);
+    const model = api.viewModel()!;
+    expect(model.properties()).toEqual([]);
+    expect(model.getNumber('count')).toBeUndefined();
+    model.setBool('ready', false);
+    model.fireTrigger('discarded');
+    api.reset();
+    model.setNumber('count', 1);
+    model.fireTrigger('go');
+    model.setNumber('count', 2);
+    model.setNumber('count', Number.NaN);
+    model.setBool('count', true);
+    model.setString('title', 'VBIE');
+    model.setColor('ink', 0xff123456);
+    model.fireTrigger('go');
+    const p = fakePlayer();
+    await resolve(p);
+    expect(api.viewModel()).toBe(model);
+    expect(model.getNumber('count')).toBe(0.5);
+    model.setNumber('count', 3);
+    expect(p.calls).toEqual([
+      ['reset'],
+      ['vm.setNumber', 'count', 2],
+      ['vm.fireTrigger', 'go'],
+      ['vm.setBool', 'count', true],
+      ['vm.setString', 'title', 'VBIE'],
+      ['vm.setColor', 'ink', 0xff123456],
+      ['vm.fireTrigger', 'go'],
+      ['vm.setNumber', 'count', 3],
+    ]);
+  });
+
+  it('detaches a held ViewModel on reload and unmount', async () => {
+    const initial = deferCreate();
+    const { rerender, unmount } = render(<App src="a.json" />);
+    const model = api.viewModel()!;
+    expect(model).toBeDefined();
+    model.setBool('stale', true);
+    const reload = deferCreate();
+    rerender(<App src="b.json" />);
+    const stale = fakePlayer();
+    await initial(stale);
+    expect(stale.calls).toEqual([]);
+    expect(stale.destroy).toHaveBeenCalledTimes(1);
+    model.setBool('fresh', true);
+    const live = fakePlayer();
+    await reload(live);
+    expect(live.calls).toEqual([['vm.setBool', 'fresh', true]]);
+    unmount();
+    expect(model.getNumber('count')).toBeUndefined();
+    model.fireTrigger('dropped');
+    expect(live.calls).toEqual([['vm.setBool', 'fresh', true]]);
+  });
+
 });

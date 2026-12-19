@@ -72,6 +72,31 @@ class VbieController extends ChangeNotifier {
   /// Handle to ViewModel properties bound on this instance or child components.
   VbieViewModel get viewModel => VbieViewModel._(this);
 
+  /// Connects this controller to a generated Dart wrapper's `fromBindings`.
+  VbieControllerCodegenBindings get codegenBindings {
+    final model = viewModel;
+    return (
+      setBool: setBool,
+      getBool: getBool,
+      setNumber: setNumber,
+      getNumber: getNumber,
+      fireTrigger: fireTrigger,
+      setText: setText,
+      getText: getText,
+      viewModel: (
+        setNumber: model.setNumber,
+        getNumber: model.getNumber,
+        setBool: model.setBool,
+        getBool: model.getBool,
+        setString: model.setString,
+        getString: model.getString,
+        setColor: model.setColor,
+        getColor: model.getColor,
+        fireTrigger: model.fireTrigger,
+      ),
+    );
+  }
+
   void _set(bool playing) {
     if (_playing == playing) return;
     _playing = playing;

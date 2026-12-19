@@ -10,7 +10,20 @@ export function fakePlayer() {
     (...args: unknown[]) => {
       calls.push([name, ...args]);
     };
+  const viewModel = {
+    properties: () => [],
+    setNumber: rec('vm.setNumber'),
+    getNumber: () => 0.5,
+    setBool: rec('vm.setBool'),
+    getBool: () => true,
+    setString: rec('vm.setString'),
+    getString: () => 'hello',
+    setColor: rec('vm.setColor'),
+    getColor: () => 0xff123456,
+    fireTrigger: rec('vm.fireTrigger'),
+  };
   return {
+    viewModel: () => viewModel,
     calls,
     emit: (e: VbieEvent) => listeners.forEach((l) => l(e)),
     destroy: vi.fn(),
