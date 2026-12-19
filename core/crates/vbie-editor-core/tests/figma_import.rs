@@ -307,3 +307,100 @@ fn rejects_oversized_deep_excess_nodes_and_malformed_inputs() {
         "badFigma"
     );
 }
+
+#[test]
+fn imports_every_vector_entry_and_preserves_contours_and_stroke_outlines() {
+    let mut editor = Editor::new();
+    let before = editor.save_json();
+    let node = json!({
+        "type": "VECTOR", "name": "Icon", "width": 120, "height": 80,
+        "fillGeometry": [
+            {"windingRule": "EVENODD", "path": "m10 10 h40 v40 h-40 z m10 10 h10 v10 h-10 z"},
+            {"windingRule": "NONZERO", "path": "m65 10 a10 10 0 0 1 20 0 l0 20 h-20 z"}
+        ],
+        "strokeGeometry": [
+            {"windingRule": "NONZERO", "path": "M95 10 H110 V20 H95 Z"}
+        ],
+        "fills": [{"type": "SOLID", "color": {"r": 1.0, "g": 0.0, "b": 0.0}}],
+        "strokes": [{"type": "SOLID", "color": {"r": 0.0, "g": 0.0, "b": 1.0}}]
+    });
+    editor
+        .import_figma(&node.to_string(), "Geometry", [0.0, 0.0])
+        .unwrap();
+    let document: serde_json::Value = serde_json::from_str(&editor.save_json()).unwrap();
+    let objects = document["objects"].as_array().unwrap();
+    assert_eq!(
+        objects.iter().filter(|o| o["type"] == "PointsPath").count(),
+        4
+    );
+    assert!(
+        objects
+            .iter()
+            .any(|o| o["type"] == "Vertex" && o["vertexKind"] == "cubic")
+    );
+    assert_eq!(objects.iter().filter(|o| o["type"] == "Stroke").count(), 0);
+    assert_eq!(
+        objects
+            .iter()
+            .filter(|o| o["fillRule"] == "evenodd")
+            .count(),
+        1
+    );
+
+    editor.draw(None, 0.0).unwrap();
+    let raster = vbie_raster::render(editor.draw_list(), 120, 80).unwrap();
+    let pixel = |x, y| raster.pixel(x, y).unwrap();
+    assert_eq!(pixel(15, 15).red(), 255);
+    assert_eq!(pixel(25, 25).alpha(), 0);
+    assert_eq!(pixel(75, 20).red(), 255);
+    assert_eq!(pixel(100, 15).blue(), 255);
+    assert!(editor.undo().unwrap());
+    assert_eq!(editor.save_json(), before);
+}
+
+#[test]
+fn rejects_vector_geometry_over_budget_malformed_or_non_finite() {
+    let vector = |geometry: serde_json::Value| {
+        let node = json!({"type": "VECTOR", "width": 10, "height": 10, "fillGeometry": geometry});
+        figma_commands(&node.to_string(), "V", 2, 1, [0.0, 0.0], None)
+            .unwrap_err()
+            .to_string()
+    };
+    let half = format!("M0 0{}", " L1 1".repeat(2048));
+    assert!(vector(json!([{"path": half}, {"path": half}])).contains("4096 segments"));
+    let entries: Vec<_> = (0..=4096).map(|_| json!({"path": "M0 0"})).collect();
+    assert!(vector(json!(entries)).contains("4096 segments"));
+    assert!(vector(json!([{"path": "M0 0 L1"}])).contains("invalid vector path"));
+    assert!(vector(json!([{"path": "M0 0 L1e39 0"}])).contains("non-finite"));
+    assert!(vector(json!([{"windingRule": "NONZERO"}])).contains("has no path"));
+}
+
+#[test]
+fn rotated_vector_geometry_is_centered_on_its_own_size_and_skips_empty_entries() {
+    let mut editor = Editor::new();
+    let node = json!({
+        "type": "VECTOR", "name": "Bar", "rotation": 0.5,
+        "size": {"x": 20, "y": 10},
+        "absoluteBoundingBox": {"x": 0, "y": 0, "width": 22.35, "height": 17.36},
+        "fillGeometry": [
+            {"windingRule": "NONZERO", "path": "M5 5 Z"},
+            {"windingRule": "NONZERO", "path": "M0 0 H20 V10 H0 Z"}
+        ],
+        "fills": [{"type": "SOLID", "color": {"r": 1.0, "g": 0.0, "b": 0.0}}]
+    });
+    editor
+        .import_figma(&node.to_string(), "Rotated", [0.0, 0.0])
+        .unwrap();
+    let document: serde_json::Value = serde_json::from_str(&editor.save_json()).unwrap();
+    let vertices: Vec<_> = document["objects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|o| o["type"] == "Vertex")
+        .map(|o| (o["x"].as_f64().unwrap(), o["y"].as_f64().unwrap()))
+        .collect();
+    assert_eq!(
+        vertices,
+        [(-10.0, -5.0), (10.0, -5.0), (10.0, 5.0), (-10.0, 5.0)]
+    );
+}

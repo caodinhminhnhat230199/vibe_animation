@@ -9,13 +9,14 @@ use vbie_format::MAX_OBJECTS;
 
 use crate::EditError;
 use crate::command::{Command, NewObject};
-use crate::svg::{num, obj};
+use crate::figma_vector::{self, Geometry};
+use crate::svg::{num, obj, round};
+use crate::svg_bake;
 
 pub const MAX_FIGMA_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_FIGMA_NODES: usize = 4096;
 pub const MAX_FIGMA_DEPTH: usize = 64;
 const MAX_FIGMA_STOPS: usize = 256;
-const MAX_FIGMA_VERTICES: usize = 4096;
 
 /// Summary of what a Figma JSON import created and skipped.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -458,34 +459,20 @@ impl Importer {
         in_flex: bool,
     ) -> Result<NewObject, EditError> {
         let props = self.common_props(n, rx + w / 2.0, ry + h / 2.0);
+        let mut segments = 0;
+        let fills = figma_vector::read_geometry(n, "fillGeometry", &mut segments)?;
+        let strokes = figma_vector::read_geometry(n, "strokeGeometry", &mut segments)?;
+        if !fills.is_empty() || !strokes.is_empty() {
+            // Geometry is in the node's unrotated space; a rotated node's bounding box is larger.
+            let size = n.get("size");
+            let (lw, lh) = (
+                fnum(size.and_then(|s| s.get("x")), w).max(0.0),
+                fnum(size.and_then(|s| s.get("y")), h).max(0.0),
+            );
+            return self.vector_geometry(n, props, &fills, &strokes, lw, lh, in_flex);
+        }
         let mut children = Vec::new();
-        let path_str = n
-            .get("fillGeometry")
-            .or_else(|| n.get("strokeGeometry"))
-            .and_then(Json::as_array)
-            .and_then(|arr| arr.first())
-            .and_then(|g| g.get("path"))
-            .and_then(Json::as_str);
-        if let Some(d) = path_str {
-            let (verts, closed) = parse_svg_path(d, w / 2.0, h / 2.0)?;
-            let mut v_objs = Vec::with_capacity(verts.len());
-            for v in verts {
-                let mut vp = Map::new();
-                vp.insert("x".into(), num(v.x));
-                vp.insert("y".into(), num(v.y));
-                if v.cubic {
-                    vp.insert("vertexKind".into(), json!("cubic"));
-                    vp.insert("inX".into(), num(v.in_x));
-                    vp.insert("inY".into(), num(v.in_y));
-                    vp.insert("outX".into(), num(v.out_x));
-                    vp.insert("outY".into(), num(v.out_y));
-                }
-                v_objs.push(obj("Vertex", self.alloc_id()?, vp, Vec::new()));
-            }
-            let mut pp = Map::new();
-            pp.insert("closed".into(), json!(closed));
-            children.push(obj("PointsPath", self.alloc_id()?, pp, v_objs));
-        } else if kind == "REGULAR_POLYGON" {
+        if kind == "REGULAR_POLYGON" {
             let mut gp = Map::new();
             gp.insert("width".into(), num(w.max(0.0)));
             gp.insert("height".into(), num(h.max(0.0)));
@@ -551,6 +538,75 @@ impl Importer {
         children.extend(self.effects(n)?);
         children.extend(self.layout_sizing(n, in_flex)?);
         Ok(obj("Shape", self.alloc_id()?, props, children))
+    }
+
+    /// One Shape per geometry entry, all centered on the node so paint coordinates match:
+    /// fill entries take the fills, stroke outlines are filled with the stroke paints.
+    #[expect(clippy::too_many_arguments)]
+    fn vector_geometry(
+        &mut self,
+        n: &Json,
+        props: Map<String, Json>,
+        fills: &[Geometry],
+        strokes: &[Geometry],
+        w: f64,
+        h: f64,
+        in_flex: bool,
+    ) -> Result<NewObject, EditError> {
+        let mut children = Vec::new();
+        for (geometry, field) in fills
+            .iter()
+            .map(|g| (g, "fills"))
+            .chain(strokes.iter().map(|g| (g, "strokes")))
+        {
+            let mut shape = Vec::new();
+            for sub in &geometry.contours {
+                shape.push(self.contour(sub, w / 2.0, h / 2.0)?);
+            }
+            let mut paints = self.paints(n, field, w, h, true)?;
+            if geometry.even_odd {
+                for fill in &mut paints {
+                    fill.props.insert("fillRule".into(), json!("evenodd"));
+                }
+            }
+            shape.extend(paints);
+            // Without stroke outlines, the strokes fall back to stroking the fill geometry.
+            if strokes.is_empty() {
+                shape.extend(self.paints(n, "strokes", w, h, false)?);
+            }
+            children.push(obj("Shape", self.alloc_id()?, Map::new(), shape));
+        }
+        children.extend(self.effects(n)?);
+        children.extend(self.layout_sizing(n, in_flex)?);
+        Ok(obj("Group", self.alloc_id()?, props, children))
+    }
+
+    fn contour(&mut self, sub: &svg_bake::Sub, cx: f64, cy: f64) -> Result<NewObject, EditError> {
+        let mut vertices = Vec::with_capacity(sub.verts.len());
+        for v in &sub.verts {
+            let mut vp = Map::new();
+            vp.insert("x".into(), num(v.at[0] - cx));
+            vp.insert("y".into(), num(v.at[1] - cy));
+            let handles = [
+                ("inX", v.inh[0] - v.at[0]),
+                ("inY", v.inh[1] - v.at[1]),
+                ("outX", v.out[0] - v.at[0]),
+                ("outY", v.out[1] - v.at[1]),
+            ]
+            .map(|(k, d)| (k, round(d)));
+            if handles.iter().any(|(_, d)| *d != 0.0) {
+                vp.insert("vertexKind".into(), json!("cubic"));
+                for (k, d) in handles {
+                    vp.insert(k.into(), json!(d));
+                }
+            }
+            vertices.push(obj("Vertex", self.alloc_id()?, vp, Vec::new()));
+        }
+        let mut pp = Map::new();
+        if sub.closed {
+            pp.insert("closed".into(), json!(true));
+        }
+        Ok(obj("PointsPath", self.alloc_id()?, pp, vertices))
     }
 
     fn text_node(
@@ -807,182 +863,4 @@ impl Importer {
         }
         Ok(Some(obj("LayoutSizing", self.alloc_id()?, sp, Vec::new())))
     }
-}
-
-struct ParsedVert {
-    x: f64,
-    y: f64,
-    cubic: bool,
-    in_x: f64,
-    in_y: f64,
-    out_x: f64,
-    out_y: f64,
-}
-
-fn tokenize_path(d: &str) -> Vec<&str> {
-    let mut tokens = Vec::new();
-    let bytes = d.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        let b = bytes[i];
-        if b.is_ascii_whitespace() || b == b',' {
-            i += 1;
-            continue;
-        }
-        if b.is_ascii_alphabetic() {
-            tokens.push(&d[i..i + 1]);
-            i += 1;
-            continue;
-        }
-        let start = i;
-        if b == b'-' || b == b'+' {
-            i += 1;
-        }
-        while i < bytes.len() && (bytes[i].is_ascii_digit() || bytes[i] == b'.') {
-            i += 1;
-        }
-        if i < bytes.len() && (bytes[i] == b'e' || bytes[i] == b'E') {
-            i += 1;
-            if i < bytes.len() && (bytes[i] == b'-' || bytes[i] == b'+') {
-                i += 1;
-            }
-            while i < bytes.len() && bytes[i].is_ascii_digit() {
-                i += 1;
-            }
-        }
-        if i > start {
-            tokens.push(&d[start..i]);
-        } else {
-            i += 1;
-        }
-    }
-    tokens
-}
-
-fn parse_svg_path(d: &str, cx: f64, cy: f64) -> Result<(Vec<ParsedVert>, bool), EditError> {
-    let toks = tokenize_path(d);
-    let mut i = 0;
-    let mut cmd = "";
-    let mut closed = false;
-    let (mut cur_x, mut cur_y) = (0.0f64, 0.0f64);
-    let mut verts: Vec<ParsedVert> = Vec::new();
-    let push_v = |verts: &mut Vec<ParsedVert>, x: f64, y: f64| -> Result<(), EditError> {
-        if verts.len() >= MAX_FIGMA_VERTICES {
-            return Err(EditError::BadFigma(
-                "vector path exceeds 4096 vertices".into(),
-            ));
-        }
-        verts.push(ParsedVert {
-            x: x - cx,
-            y: y - cy,
-            cubic: false,
-            in_x: 0.0,
-            in_y: 0.0,
-            out_x: 0.0,
-            out_y: 0.0,
-        });
-        Ok(())
-    };
-    let next_f = |toks: &[&str], idx: &mut usize| -> Option<f64> {
-        let v = toks
-            .get(*idx)?
-            .parse::<f64>()
-            .ok()?
-            .is_finite()
-            .then(|| toks[*idx].parse::<f64>().ok())
-            .flatten()?;
-        *idx += 1;
-        Some(v)
-    };
-    while i < toks.len() {
-        if toks[i].len() == 1 && toks[i].as_bytes()[0].is_ascii_alphabetic() {
-            cmd = toks[i];
-            i += 1;
-            if cmd == "Z" || cmd == "z" {
-                closed = true;
-                continue;
-            }
-        }
-        match cmd {
-            "M" | "L" => {
-                let (Some(x), Some(y)) = (next_f(&toks, &mut i), next_f(&toks, &mut i)) else {
-                    break;
-                };
-                cur_x = x;
-                cur_y = y;
-                push_v(&mut verts, x, y)?;
-                if cmd == "M" {
-                    cmd = "L";
-                }
-            }
-            "H" => {
-                let Some(x) = next_f(&toks, &mut i) else {
-                    break;
-                };
-                cur_x = x;
-                push_v(&mut verts, cur_x, cur_y)?;
-            }
-            "V" => {
-                let Some(y) = next_f(&toks, &mut i) else {
-                    break;
-                };
-                cur_y = y;
-                push_v(&mut verts, cur_x, cur_y)?;
-            }
-            "C" => {
-                let (Some(x1), Some(y1), Some(x2), Some(y2), Some(x), Some(y)) = (
-                    next_f(&toks, &mut i),
-                    next_f(&toks, &mut i),
-                    next_f(&toks, &mut i),
-                    next_f(&toks, &mut i),
-                    next_f(&toks, &mut i),
-                    next_f(&toks, &mut i),
-                ) else {
-                    break;
-                };
-                if let Some(prev) = verts.last_mut() {
-                    prev.cubic = true;
-                    prev.out_x = x1 - cx - prev.x;
-                    prev.out_y = y1 - cy - prev.y;
-                }
-                push_v(&mut verts, x, y)?;
-                if let Some(last) = verts.last_mut() {
-                    last.cubic = true;
-                    last.in_x = x2 - x;
-                    last.in_y = y2 - y;
-                }
-                cur_x = x;
-                cur_y = y;
-            }
-            "Q" => {
-                let (Some(qx), Some(qy), Some(x), Some(y)) = (
-                    next_f(&toks, &mut i),
-                    next_f(&toks, &mut i),
-                    next_f(&toks, &mut i),
-                    next_f(&toks, &mut i),
-                ) else {
-                    break;
-                };
-                let c1x = cur_x + (2.0 / 3.0) * (qx - cur_x);
-                let c1y = cur_y + (2.0 / 3.0) * (qy - cur_y);
-                let c2x = x + (2.0 / 3.0) * (qx - x);
-                let c2y = y + (2.0 / 3.0) * (qy - y);
-                if let Some(prev) = verts.last_mut() {
-                    prev.cubic = true;
-                    prev.out_x = c1x - cx - prev.x;
-                    prev.out_y = c1y - cy - prev.y;
-                }
-                push_v(&mut verts, x, y)?;
-                if let Some(last) = verts.last_mut() {
-                    last.cubic = true;
-                    last.in_x = c2x - x;
-                    last.in_y = c2y - y;
-                }
-                cur_x = x;
-                cur_y = y;
-            }
-            _ => i += 1,
-        }
-    }
-    Ok((verts, closed))
 }
