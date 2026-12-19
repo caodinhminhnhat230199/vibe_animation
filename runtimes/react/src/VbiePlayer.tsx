@@ -1,6 +1,9 @@
 import { forwardRef, useEffect, useImperativeHandle, useInsertionEffect, useRef, type CanvasHTMLAttributes } from 'react';
 import { VbiePlayer as WebPlayer, type VbieEvent, type VbieFit, type VbieInput, type VbieViewModel } from '@vbie/web';
 
+/** ViewModel operations available while the React player loads. */
+export type VbieViewModelHandle = Pick<VbieViewModel, keyof VbieViewModel>;
+
 export interface VbieHandle {
   play(): void;
   pause(): void;
@@ -14,7 +17,7 @@ export interface VbieHandle {
   setText(name: string, value: string): void;
   getText(name: string): string | undefined;
   key(keyCode: string, down: boolean): void;
-  viewModel(): VbieViewModel | undefined;
+  viewModel(): VbieViewModelHandle | undefined;
 }
 
 export interface VbiePlayerProps extends Omit<CanvasHTMLAttributes<HTMLCanvasElement>, 'src'> {
@@ -36,6 +39,7 @@ export const VbiePlayer = forwardRef<VbieHandle, VbiePlayerProps>(function VbieP
 ) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const player = useRef<WebPlayer>();
+  const viewModel = useRef<VbieViewModel>();
   // Calls made before the player exists, replayed in insertion order. Like Flutter, sets keep only
   // the last value per (kind, name) at the place of the first, play/pause the last one, and a reset
   // drops the inputs queued before it. undefined while no effect is live (unmounted, between a
@@ -50,6 +54,23 @@ export const VbiePlayer = forwardRef<VbieHandle, VbiePlayerProps>(function VbieP
     // A fresh object key never collapses (triggers, reset).
     const run = (call: Call, key: unknown = {}) =>
       player.current ? call(player.current) : void queue.current?.set(key, call);
+    const model: VbieViewModelHandle = {
+      properties: () => viewModel.current?.properties() ?? [],
+      setNumber: (name, value) => {
+        // A non-finite number should not replace a valid pending value.
+        if (viewModel.current || Number.isFinite(value)) {
+          run(() => viewModel.current?.setNumber(name, value), `vmNumber ${name}`);
+        }
+      },
+      getNumber: (name) => viewModel.current?.getNumber(name),
+      setBool: (name, value) => run(() => viewModel.current?.setBool(name, value), `vmBool ${name}`),
+      getBool: (name) => viewModel.current?.getBool(name),
+      setString: (name, value) => run(() => viewModel.current?.setString(name, value), `vmString ${name}`),
+      getString: (name) => viewModel.current?.getString(name),
+      setColor: (name, value) => run(() => viewModel.current?.setColor(name, value), `vmColor ${name}`),
+      getColor: (name) => viewModel.current?.getColor(name),
+      fireTrigger: (name) => run(() => viewModel.current?.fireTrigger(name)),
+    };
     return {
       play: () => run((p) => p.play(), PLAYING),
       pause: () => run((p) => p.pause(), PLAYING),
@@ -67,7 +88,7 @@ export const VbiePlayer = forwardRef<VbieHandle, VbiePlayerProps>(function VbieP
       setText: (name, value) => run((p) => p.setText(name, value), `text ${name}`),
       getText: (name) => player.current?.getText(name),
       key: (keyCode, down) => run((p) => p.key(keyCode, down)),
-      viewModel: () => player.current?.viewModel(),
+      viewModel: () => model,
     };
   }, []);
 
@@ -80,6 +101,7 @@ export const VbiePlayer = forwardRef<VbieHandle, VbiePlayerProps>(function VbieP
       (p) => {
         if (cancelled) return p.destroy();
         player.current = p;
+        viewModel.current = p.viewModel();
         p.on('event', (e) => onEventRef.current?.(e));
         const calls = [...(queue.current?.values() ?? [])];
         queue.current = undefined;
@@ -96,6 +118,7 @@ export const VbiePlayer = forwardRef<VbieHandle, VbiePlayerProps>(function VbieP
       queue.current = undefined;
       player.current?.destroy();
       player.current = undefined;
+      viewModel.current = undefined;
     };
   }, [src, artboard, stateMachine, fit]);
 
