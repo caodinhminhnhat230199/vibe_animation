@@ -228,6 +228,7 @@ function AgentPanel({
         beforePreview: beforePreview ?? old.beforePreview,
         streamText: draft.streamText ?? old.streamText,
         usage: draft.usage ?? old.usage,
+        checklist: draft.checklist ?? old.checklist,
       };
       const updated = [...current.slice(0, idx), nextTurn, ...current.slice(idx + 1)];
       if (draft.outcome === 'applied' || draft.outcome === 'discarded' || draft.outcome === 'error') {

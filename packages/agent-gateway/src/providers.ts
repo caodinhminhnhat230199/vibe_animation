@@ -1,5 +1,6 @@
 import { anthropicSystemBlocks, compactTranscript } from './compaction.js';
 import { referenceInput, referenceLabel, REFERENCE_DATA_PREFIX, type ChatHistoryItem, type DeepSeekReasoningEffort, type ReferenceFrame } from './deepseek.js';
+import { DraftPlanning, type DraftChecklist } from './draft-checklist.js';
 import type { Exchange, Planner, ToolCall } from './planner.js';
 import { previewPng, stripMotionDelta } from './png.js';
 import { MOTION_RECIPES } from './recipes.js';
@@ -24,6 +25,7 @@ interface ProviderOptions {
   stream?: boolean;
   onDelta?: (delta: StreamDelta) => void;
   onUsage?: (usage: StepUsage) => void;
+  onChecklist?: (checklist: DraftChecklist) => void;
 }
 interface PendingCall { id: string; name: string; args?: Record<string, unknown> }
 interface Proposal { id: string; proposal: ToolCall }
@@ -39,7 +41,7 @@ export const MAX_DRAFT_REVIEWS = 12;
 const EDIT_TOOL_NAMES = new Set([
   'create_shape', 'set_property', 'add_keyframes', 'set_interpolation',
   'create_state_machine', 'add_transition', 'apply_commands', 'import_svg',
-  'clone_subtree', 'layout_nodes', 'animate_preset', 'build_interaction', 'trace_reference', 'import_reference_parts',
+  'clone_subtree', 'layout_nodes', 'animate_preset', 'build_interaction', 'trace_reference', 'import_reference_parts', 'import_figma',
 ]);
 
 function deepseekMaxOutputTokens(effort?: DeepSeekReasoningEffort, retry = 0): number {
@@ -163,11 +165,17 @@ export class ProviderPlanner implements Planner {
   private reviewedAny = false;
   private validatedSinceEdit = false;
   private selfCheckNudges = 0;
+  private planning?: DraftPlanning;
+  private checklistRetries = 0;
 
   constructor(private readonly provider: AdapterName, private readonly tools: ToolDefinition[],
-    private readonly options: ProviderOptions) {}
+    private readonly options: ProviderOptions) {
+    if (options.onChecklist) this.planning = new DraftPlanning(options.onChecklist);
+  }
 
   describe(): string { return `Plan with ${this.provider}`; }
+
+  checklistPending(): boolean { return this.planning !== undefined && !this.planning.complete(); }
 
   async next(prompt: string, history: readonly Exchange[], signal: AbortSignal): Promise<ToolCall | null> {
     if (history.length !== this.processed && history.length !== this.processed + 1) {
@@ -199,16 +207,29 @@ export class ProviderPlanner implements Planner {
         this.transcript.push(referenceInput(prompt, this.options.references ?? []));
       } else this.transcript.push(this.referenceMessage(prompt));
     }
-    let call = this.queued.shift();
-    while (!call) {
-      const outcome = this.readCall(await this.request(signal));
+    for (;;) {
+      signal.throwIfAborted();
+      const outcome = this.queued.shift() ?? this.readCall(await this.request(signal));
       if (outcome === 'retry') continue;
-      call = outcome ?? undefined;
-      break;
+      if (!outcome) {
+        if (this.checklistPending() && this.checklistRetries++ < 4) continue;
+        if (this.planning && !this.planning.hasPlan()) throw new Error('draftChecklistIncomplete');
+        return null;
+      }
+      const { id, proposal } = outcome;
+      const planned = this.planning?.process(proposal, this.validatedSinceEdit);
+      if (planned !== undefined) {
+        if (planned !== true && this.checklistRetries++ >= 4) {
+          if (this.validatedSinceEdit && this.planning?.hasPlan()) return null;
+          throw new Error('draftChecklistIncomplete');
+        }
+        this.appendResult({ id, name: proposal.name }, { kind: 'json', value: planned === true
+          ? { recorded: true } : { error: { code: 'draftChecklist', message: planned } } });
+        continue;
+      }
+      this.pending = { id, name: proposal.name, args: proposal.args };
+      return proposal;
     }
-    if (!call) return null;
-    this.pending = { id: call.id, name: call.proposal.name, args: call.proposal.args };
-    return call.proposal;
   }
 
   private referenceMessage(prompt: string): unknown {
@@ -230,10 +251,14 @@ export class ProviderPlanner implements Planner {
   }
 
   private deepseekInstructions(): string {
-    const instructions = DEEPSEEK_INSTRUCTIONS + this.reviewInstructions()
+    const instructions = DEEPSEEK_INSTRUCTIONS + this.reviewInstructions() + (this.planning?.instruction() ?? '')
       + (this.retryInstruction ? ` ${this.retryInstruction}` : '');
     if (this.options.stepLimit === undefined) return instructions;
     const remaining = this.options.stepLimit - this.processed;
+    if (this.planning && remaining <= 16) {
+      return `${instructions} ${Math.max(0, remaining)} document calls remain. Reserve one for validate if validation is still needed. `
+        + 'The checklist calls are separate from the document budget.';
+    }
     if (remaining <= 2) {
       return `${instructions} Final steps remaining: run validate now if needed, then stop calling tools.`;
     }
@@ -254,7 +279,8 @@ export class ProviderPlanner implements Planner {
       } else if (pending.name === 'render_frame' || pending.name === 'render_strip' || pending.name === 'render_state_machine') {
         this.reviewedAny = true;
       } else if (pending.name === 'validate') {
-        this.validatedSinceEdit = true;
+        this.validatedSinceEdit = !this.planning
+          || (object(result) && object(result.value) && result.value.valid === true);
       }
     }
     const image = this.draftImage(pending.name, result);
@@ -323,13 +349,14 @@ export class ProviderPlanner implements Planner {
 
   private async request(signal: AbortSignal): Promise<Record<string, unknown>> {
     const { key, model, fetcher = fetch } = this.options;
-    const instructions = INSTRUCTIONS + this.reviewInstructions();
+    const instructions = INSTRUCTIONS + this.reviewInstructions() + (this.planning?.instruction() ?? '');
     const compacted = compactTranscript(this.transcript, this.callNames);
-    const functions = this.tools.map(({ name, description, inputSchema }) => ({
+    const tools = this.planning ? [...this.tools, ...this.planning.tools()] : this.tools;
+    const functions = tools.map(({ name, description, inputSchema }) => ({
       name, description, parameters: inputSchema,
     }));
     if (this.provider === 'deepseek') {
-      const deepseekTools = this.tools.map((tool) => ({
+      const deepseekTools = tools.map((tool) => ({
         type: 'function',
         name: tool.name,
         description: tool.description,
@@ -363,7 +390,7 @@ export class ProviderPlanner implements Planner {
         'x-api-key': key, 'anthropic-version': '2023-06-01',
       }, { model, max_tokens: 2048, system: anthropicSystemBlocks(instructions), messages: compacted,
         tool_choice: { type: 'auto', disable_parallel_tool_use: true },
-        tools: this.tools.map(({ name, description, inputSchema }) => ({
+        tools: tools.map(({ name, description, inputSchema }) => ({
           name, description, input_schema: inputSchema,
         })),
         ...(this.options.stream ? { stream: true } : {}),

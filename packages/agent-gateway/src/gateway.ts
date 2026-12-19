@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { BuiltInPlanner, type Exchange, type Planner } from './planner.js';
 import { ProviderPlanner, type ProviderName, type ToolDefinition } from './providers.js';
+import type { DraftChecklist } from './draft-checklist.js';
 import { CORE_TOOL_DEFINITIONS } from './core-tools.generated.js';
 import { minimumEffort } from './routing.js';
 
@@ -220,11 +221,19 @@ async function execute(run: Run, planner: Planner, runs: Map<string, Run>, plann
       run.history.push({ ...proposal, result });
       event(run, { type: 'tool_result', runId: run.id, callId, result: resultEvent(result) });
     }
-    if (run.provider === 'deepseek' && run.dispatchedSteps > 0) {
+    const hasChecklist = planner instanceof ProviderPlanner && planner.checklistPending();
+    if ((run.provider === 'deepseek' || hasChecklist) && run.dispatchedSteps > 0) {
       const last = run.history.at(-1);
       const validated = last?.name === 'validate' && object(last.result) && last.result.kind === 'json'
         && object(last.result.value) && last.result.value.valid === true;
-      event(run, { type: 'done', runId: run.id, steps: run.dispatchedSteps, ...(validated ? {} : { stepLimitReached: true }) });
+      if (validated && hasChecklist) {
+        // Give the model a chance to review without dispatching another browser edit.
+        try { await nextWithDeadline(run, planner, plannerTimeoutMs); }
+        catch { /* Leave the validated draft open if the review cannot finish. */ }
+        if (run.cancelled) return;
+      }
+      const complete = validated && (!hasChecklist || !planner.checklistPending());
+      event(run, { type: 'done', runId: run.id, steps: run.dispatchedSteps, ...(complete ? {} : { stepLimitReached: true }) });
       return;
     }
     event(run, { type: 'error', runId: run.id, code: 'stepLimit' });
@@ -329,6 +338,9 @@ export function createGateway(
           if (run.cancelled || !run.planSent) return;
           event(run, { type: 'usage', runId: run.id, step: run.dispatchedSteps, ...usage });
         };
+        const onChecklist = input.draftChecklist === true ? (checklist: DraftChecklist) => {
+          if (!run.cancelled) event(run, { type: 'checklist', runId: run.id, checklist });
+        } : undefined;
         let runPlanner = planner;
         if (byokSettings) {
           const adapter = byokSettings.provider === 'openai-compatible' ? 'openai' : byokSettings.provider;
@@ -346,6 +358,7 @@ export function createGateway(
             stream: options.providerFetch === undefined,
             onDelta: emitDelta,
             onUsage: emitUsage,
+            onChecklist,
           });
         } else if (deepseek) {
           const settings = deepseekOptions(input);
@@ -357,7 +370,7 @@ export function createGateway(
           runPlanner = new ProviderPlanner('deepseek', [...allowed].flatMap((name) => CORE_TOOLS.get(name) ?? []),
             { ...settings, reviewLimit,
               stepLimit: deepseekStepLimit, reasoningEffort, fetcher: options.providerFetch,
-              stream: options.providerFetch === undefined, onDelta: emitDelta, onUsage: emitUsage });
+              stream: options.providerFetch === undefined, onDelta: emitDelta, onUsage: emitUsage, onChecklist });
         } else if (liveProvider(input.provider)) {
           if (env.VBIE_AI_LIVE_ENABLED !== '1') throw new HttpError(403, 'liveDisabled');
           if (!definitions(input.toolDefinitions, allowed)) throw new HttpError(400, 'badToolDefinitions');
@@ -372,7 +385,7 @@ export function createGateway(
             [...allowed].flatMap((name) => CORE_TOOLS.get(name) ?? []),
             { key, model, renderReview: env.VBIE_AI_RENDER_REVIEW === '1',
               reviewLimit, fetcher: options.providerFetch,
-              stream: options.providerFetch === undefined, onDelta: emitDelta, onUsage: emitUsage });
+              stream: options.providerFetch === undefined, onDelta: emitDelta, onUsage: emitUsage, onChecklist });
         }
         created = run;
         runs.set(run.id, run);

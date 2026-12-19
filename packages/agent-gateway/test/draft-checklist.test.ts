@@ -1,0 +1,51 @@
+import { expect, it } from 'vitest';
+import { ProviderPlanner } from '../src/providers.js';
+
+it('records a plan before editing and reports prompt checks after validation', async () => {
+  const plan = { parts: 'Body and shackle', timeline: 'Open in 200 ms', states: 'Closed and open', checks: ['Click toggles'] };
+  const proposed = (call_id: string, name: string, args: unknown) => ({
+    output: [{ type: 'function_call', call_id, name, arguments: JSON.stringify(args) }],
+  });
+  const replies = [
+    proposed('early-edit', 'create_shape', {}),
+    proposed('plan', 'plan_draft', plan),
+    proposed('edit', 'create_shape', {}),
+    proposed('validate', 'validate', {}),
+    { output: [] },
+    proposed('bad-review', 'review_draft', { results: [] }),
+    proposed('review', 'review_draft', { results: ['met'] }),
+    { output: [] },
+  ];
+  const requests: Array<Record<string, unknown>> = [];
+  const checklists: unknown[] = [];
+  const planner = new ProviderPlanner('openai', ['create_shape', 'validate'].map((name) => ({
+    name, description: name, inputSchema: {},
+  })), {
+    key: 'fake-key', model: 'fake-model',
+    fetcher: async (_url, request) => {
+      requests.push(JSON.parse(String(request?.body)) as Record<string, unknown>);
+      return Response.json(replies.shift());
+    },
+    onChecklist: (checklist: unknown) => checklists.push(checklist),
+  });
+  const signal = new AbortController().signal;
+  const edit = await planner.next('Make a lock that opens on click', [], signal);
+  expect(edit?.name).toBe('create_shape');
+  expect(checklists).toEqual([{ ...plan, checks: [{ label: 'Click toggles', status: 'pending' }] }]);
+  expect(requests[1]?.input).toContainEqual(expect.objectContaining({
+    type: 'function_call_output', call_id: 'early-edit',
+  }));
+  const editResult = { ...edit!, result: { kind: 'json', value: { created: [2] } } };
+  const validate = await planner.next('Make a lock that opens on click', [editResult], signal);
+  expect(validate?.name).toBe('validate');
+  expect(await planner.next('Make a lock that opens on click', [
+    editResult, { ...validate!, result: { kind: 'json', value: { valid: true } } },
+  ], signal)).toBeNull();
+  expect(requests[0]?.tools).toContainEqual(expect.objectContaining({ name: 'plan_draft' }));
+  expect(requests[4]?.tools).toContainEqual(expect.objectContaining({ name: 'review_draft' }));
+  expect(requests.at(-1)?.input).toContainEqual(expect.objectContaining({
+    call_id: 'bad-review', output: expect.stringContaining('Supply one review status per check'),
+  }));
+  expect(checklists[1]).toEqual({ ...plan, checks: [{ label: 'Click toggles', status: 'met' }] });
+  expect(replies).toEqual([]);
+});

@@ -3,6 +3,7 @@ import { runAgent, type DeepSeekRequest } from '../core/agent-client';
 import { base64Bytes } from '../core/agent-reference';
 import { defaultRobotoBase64, preloadDefaultFont } from '../core/default-font';
 import { DEFAULT_GATEWAY_URL } from '../core/agent-settings';
+import type { DraftChecklist } from '../core/draft-checklist';
 import type { EditorCore } from '../core/editor-core';
 import { EditorError, type AgentToolResult } from '../core/types';
 import type { Store } from '../store/store';
@@ -33,6 +34,7 @@ export interface Draft {
   runId: number; phase: 'idle' | 'running' | 'ready' | 'error'; outcome: DraftOutcome;
   message: string; edits: string[]; log: DraftLogEntry[]; image?: Uint8Array;
   beforeImage?: Uint8Array; streamText?: string; usage?: DraftUsage;
+  checklist?: DraftChecklist;
 }
 const MAX_LOG_ENTRIES = 512;
 const IDLE: Draft = { runId: 0, phase: 'idle', outcome: 'idle', message: '', edits: [], log: [] };
@@ -247,6 +249,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
       let rejected: { name: string; reason: string } | undefined;
       let stepCount = 0;
       let referenceEdits = 0;
+      let checklist: DraftChecklist | undefined;
       const fontReady = deepseek ? preloadDefaultFont() : null;
       const run = async () => {
         try {
@@ -260,6 +263,11 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
               if (session.current !== active) return;
               pushLog(active, { status: 'info', label: text });
               setDraft((old) => ({ ...old, message: text, log: [...active.log] }));
+            },
+            onChecklist: (value) => {
+              if (session.current !== active) return;
+              checklist = value;
+              setDraft((old) => ({ ...old, checklist }));
             },
             onDelta: (_channel, text) => {
               if (session.current !== active) return;
@@ -370,7 +378,8 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
           }
           const preview = motion ? core.renderStrip({ animation: motion.id, from: 0, to: motion.duration,
             count: 3, width: 128, height: 128 }) : image ?? core.renderFrame(128, 128);
-          if (rejected || outcome.stepLimitReached) {
+          const unchecked = checklist?.checks.some(({ status }) => status !== 'met');
+          if (rejected || outcome.stepLimitReached || unchecked) {
             pushLog(active, {
               status: 'warn',
               label: 'Draft ready with warnings',
@@ -379,8 +388,9 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
             active.ready = true;
             setDraft({ runId: active.runId, phase: 'ready', outcome: 'ready', message: rejected
               ? `Draft ready with a warning: ${rejected.reason}. Review and Accept or Reject.`
-              : 'Reached the step limit. Review the draft on canvas and Accept or Reject.',
-              edits: [...edits], log: [...active.log], image: preview, beforeImage, usage });
+              : outcome.stepLimitReached ? 'Reached the step limit. Review the draft on canvas and Accept or Reject.'
+                : 'Some draft checks still need review. Inspect the checklist and Accept or Reject.',
+              edits: [...edits], log: [...active.log], image: preview, beforeImage, usage, checklist });
             return;
           }
           if (autoApply) {
@@ -391,7 +401,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
             });
             commit(active, {
               runId: active.runId, phase: 'idle', outcome: 'applied', message: 'Animation applied. Undo to revert.',
-              edits: [...edits], log: [...active.log], image: preview, beforeImage, usage,
+              edits: [...edits], log: [...active.log], image: preview, beforeImage, usage, checklist,
             });
             return;
           }
@@ -403,7 +413,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
           active.ready = true;
           setDraft({
             runId: active.runId, phase: 'ready', outcome: 'ready', message: 'Draft ready to review.',
-            edits: [...edits], log: [...active.log], image: preview, beforeImage, usage,
+            edits: [...edits], log: [...active.log], image: preview, beforeImage, usage, checklist,
           });
         } catch (error) {
           if (session.current !== active) return;
@@ -412,7 +422,8 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
           const preservedEdits = [...edits];
           const preservedLog = [...active.log];
           discard();
-          setDraft({ runId: active.runId, phase: 'error', outcome: 'error', message: err, edits: preservedEdits, log: preservedLog });
+          setDraft({ runId: active.runId, phase: 'error', outcome: 'error', message: err,
+            edits: preservedEdits, log: preservedLog, checklist });
         }
       };
       void run();

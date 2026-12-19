@@ -24,6 +24,17 @@ The AI Agent panel opens a single Rust transaction through the editor's edit pat
 
 The browser receives tool proposals over HTTP with NDJSON events. It executes the tools against its own WASM document and posts bounded result envelopes to the matching run and call. The gateway has no document editor or arbitrary filesystem tool.
 
+### Plan and review live drafts
+
+The editor opts in to a draft checklist for live providers. The gateway handles
+`plan_draft` and `review_draft` as run metadata, outside the document commands
+and their step budget. The plan lists parts, timeline, states, and up to 12
+prompt-derived checks. The provider must record it before the gateway dispatches
+an edit. After validation the provider reports each check as met, unmet, or
+unverified. The editor displays the checklist in the chat turn. If the plan
+still has pending, unmet, or unverified items, the editor leaves the draft open
+for manual review.
+
 ### Keep provider configuration server-side
 
 `@vbie/agent-gateway` binds to loopback by default. The editor uses the deterministic `mock` planner. OpenAI, Anthropic and Gemini adapters are opt-in and require a provider-specific key and model on the server. Live adapters receive the prompt and bounded result summaries. On a vision-capable deployment, `VBIE_AI_RENDER_REVIEW=1` enables draft previews in these adapters. See [ADR-0010](0010-deepseek-editor-references.md) for the preview limits. The gateway logs run metadata.

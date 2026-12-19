@@ -35,9 +35,26 @@ describe('editor gateway client', () => {
     });
   });
 
+  it('requests and delivers a bounded checklist without executing it as an edit', async () => {
+    const checklist = { parts: 'Body', timeline: '200 ms', states: 'Closed / open',
+      checks: [{ label: 'Click toggles', status: 'met' }] };
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(stream([plan, { type: 'checklist', runId, checklist }, call, result, done]))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const onChecklist = vi.fn();
+    const execute = vi.fn(() => ({ kind: 'json' as const, value: {} }));
+    await runAgent({ url: 'http://localhost:8787', prompt: 'Build a lock', tools: ['create_shape'],
+      deepseek: { model: 'deepseek-flash', apiKey: 'fake-key', references: [] },
+      signal: new AbortController().signal, fetcher, execute, onChecklist });
+    expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toMatchObject({ draftChecklist: true });
+    expect(onChecklist).toHaveBeenCalledExactlyOnceWith(checklist);
+    expect(execute).toHaveBeenCalledExactlyOnceWith('create_shape', { kind: 'rect' });
+  });
+
   it.each([
     ['a disallowed tool', [plan, { ...call, name: 'other' }]],
     ['a mismatched run', [plan, { ...call, runId: callId }]],
+    ['a malformed checklist', [plan, { type: 'checklist', runId, checklist: {} }]],
     ['completion without any calls', [plan, { ...done, steps: 0 }]],
   ])('rejects %s before executing edits', async (_label, events) => {
     const execute = vi.fn();

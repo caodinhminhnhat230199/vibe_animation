@@ -1,6 +1,7 @@
 import type { DraftLogEntry, DraftUsage } from '../app/agent-draft';
 import type { ChatHistoryItem } from './agent-client';
 import type { AgentModel } from './agent-reference';
+import { isDraftChecklist, type DraftChecklist } from './draft-checklist';
 
 export type ChatTurnStatus = 'running' | 'ready' | 'applied' | 'discarded' | 'error';
 
@@ -17,6 +18,7 @@ export interface ChatTurn {
   beforePreview?: string;
   streamText?: string;
   usage?: DraftUsage;
+  checklist?: DraftChecklist;
   createdAt: number;
 }
 
@@ -77,6 +79,7 @@ export function loadChatHistory(): ChatTurn[] {
         edits: Array.isArray(turn.edits) ? turn.edits.filter((e): e is string => typeof e === 'string') : [],
         log: Array.isArray(turn.log) ? turn.log.filter(isLogEntry).slice(-MAX_STORED_LOG) : [],
         ...(turn.usage && typeof turn.usage.inputTokens === 'number' ? { usage: turn.usage } : {}),
+        ...(isDraftChecklist(turn.checklist) ? { checklist: turn.checklist } : {}),
         createdAt: typeof turn.createdAt === 'number' ? turn.createdAt : 0,
       });
     }
@@ -98,6 +101,7 @@ export function saveChatHistory(turns: readonly ChatTurn[]): void {
     edits: turn.edits.slice(0, 64),
     log: turn.log.slice(-MAX_STORED_LOG),
     ...(turn.usage ? { usage: turn.usage } : {}),
+    ...(turn.checklist ? { checklist: turn.checklist } : {}),
     createdAt: turn.createdAt,
   }));
   try {

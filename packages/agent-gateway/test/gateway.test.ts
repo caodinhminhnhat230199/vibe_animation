@@ -547,7 +547,7 @@ it('recovers a DeepSeek run through real WASM after Shape height rejection and s
 });
 
 it('finishes DeepSeek cleanly when validate succeeds on the final step and flags stepLimitReached otherwise', async () => {
-  const runCase = async (calls: Array<{ call_id: string; name: string; arguments: string }>, results: unknown[]) => {
+  const runCase = async (calls: Array<{ call_id: string; name: string; arguments: string }>, results: unknown[], draftChecklist = false) => {
     let turn = 0;
     const server = createGateway(undefined, {
       providerEnv: { VBIE_AI_LIVE_ENABLED: '1' },
@@ -565,7 +565,7 @@ it('finishes DeepSeek cleanly when validate succeeds on the final step and flags
     const response = await fetch(`${url}/v1/agent/deepseek`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', Origin: process.env.VBIE_AI_ORIGIN ?? 'http://localhost:5173' },
-      body: JSON.stringify({ provider: 'deepseek', model: 'deepseek-flash', apiKey: 'test-key', prompt: 'Build' }),
+      body: JSON.stringify({ provider: 'deepseek', model: 'deepseek-flash', apiKey: 'test-key', prompt: 'Build', draftChecklist }),
     });
     const out: Record<string, unknown>[] = [];
     let index = 0;
@@ -576,16 +576,17 @@ it('finishes DeepSeek cleanly when validate succeeds on the final step and flags
       });
       expect(reply.status).toBe(204);
     }
-    return out.at(-1);
+    return out;
   };
 
-  const validatedLast = await runCase(
+  const validated = await runCase(
     [
       { call_id: 'a1', name: 'create_shape', arguments: '{"parentId":1,"kind":"rect","rect":[0,0,50,50]}' },
       { call_id: 'a2', name: 'validate', arguments: '{}' },
     ],
     [{ kind: 'json', value: { created: [2] } }, { kind: 'json', value: { valid: true, issues: [] } }],
   );
+  const validatedLast = validated.at(-1);
   expect(validatedLast).toMatchObject({ type: 'done', steps: 2 });
   expect(validatedLast).not.toHaveProperty('stepLimitReached');
 
@@ -596,7 +597,21 @@ it('finishes DeepSeek cleanly when validate succeeds on the final step and flags
     ],
     [{ kind: 'json', value: { created: [2] } }, { kind: 'json', value: { created: [3] } }],
   );
-  expect(hitLimit).toMatchObject({ type: 'done', steps: 2, stepLimitReached: true });
+  expect(hitLimit.at(-1)).toMatchObject({ type: 'done', steps: 2, stepLimitReached: true });
+
+  const checklistRun = await runCase([
+    { call_id: 'p1', name: 'plan_draft', arguments: '{"parts":"Body","timeline":"Static","states":"None","checks":["Has a body"]}' },
+    { call_id: 'p2', name: 'create_shape', arguments: '{"parentId":1,"kind":"rect","rect":[0,0,50,50]}' },
+    { call_id: 'p3', name: 'validate', arguments: '{}' },
+    { call_id: 'p4', name: 'review_draft', arguments: '{"results":["met"]}' },
+  ], [{ kind: 'json', value: { created: [2] } }, { kind: 'json', value: { valid: true } }], true);
+  expect(checklistRun.filter(({ type }) => type === 'checklist').map(({ checklist }) => checklist)).toEqual([
+    { parts: 'Body', timeline: 'Static', states: 'None', checks: [{ label: 'Has a body', status: 'pending' }] },
+    { parts: 'Body', timeline: 'Static', states: 'None', checks: [{ label: 'Has a body', status: 'met' }] },
+  ]);
+  expect(checklistRun.at(-1)).toMatchObject({ type: 'done', steps: 2 });
+  expect(checklistRun.at(-1)).not.toHaveProperty('stepLimitReached');
+
 });
 
 it('recovers DeepSeek runs from disallowed duplicate, unknown tool, and imageBudget without dispatching them to the browser', async () => {

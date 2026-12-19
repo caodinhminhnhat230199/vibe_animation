@@ -65,6 +65,21 @@ describe('AI draft in the editor', () => {
     expect(screen.getByRole('button', { name: 'Generate draft' }).hasAttribute('disabled')).toBe(false);
   });
 
+  it('shows prompt checks and leaves an unverified draft open for manual review', async () => {
+    const checklist = { parts: 'Rectangle body', timeline: 'Static', states: 'None',
+      checks: [{ label: 'Matches the reference', status: 'unverified' }] };
+    const payload = encode(plan, call, result, { type: 'checklist', runId, checklist }, done);
+    const { core } = await begin(new ReadableStream({ start(controller) {
+      controller.enqueue(payload);
+      controller.close();
+    } }));
+    await screen.findByRole('button', { name: 'Accept' });
+    expect(screen.getByText('Draft checklist')).toBeDefined();
+    expect(screen.getByRole('list', { name: 'Prompt checks' }).textContent).toBe('Matches the reference · Unverified');
+    expect(screen.getByText('Some draft checks still need review. Inspect the checklist and Accept or Reject.')).toBeDefined();
+    expect(core.canUndo).toBe(false);
+  });
+
   it('accepts the visible draft as one Undo and Redo step', async () => {
     const { core } = await begin();
     const accept = await screen.findByRole('button', { name: 'Accept' });

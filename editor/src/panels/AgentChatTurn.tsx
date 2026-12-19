@@ -10,6 +10,7 @@ const STATUS_LABEL = {
   discarded: 'Discarded',
   error: 'Failed',
 } as const;
+const CHECK_LABEL = { pending: 'Pending', met: 'Met', unmet: 'Unmet', unverified: 'Unverified' } as const;
 
 function StepItems({ entries, message }: { entries: readonly DraftLogEntry[]; message?: string }) {
   return (
@@ -87,6 +88,21 @@ export function ChatTurnCard({
         )}
         {live && turn.streamText && (
           <pre className="agent-stream" aria-label="Live reasoning stream">{turn.streamText}</pre>
+        )}
+        {turn.checklist && (
+          <details className="agent-disclosure" open={isLatest}>
+            <summary>Draft checklist</summary>
+            <dl>
+              <dt>Parts</dt><dd>{turn.checklist.parts}</dd>
+              <dt>Timeline</dt><dd>{turn.checklist.timeline}</dd>
+              <dt>States</dt><dd>{turn.checklist.states}</dd>
+            </dl>
+            <ul className="agent-edits" aria-label="Prompt checks">
+              {turn.checklist.checks.map(({ label, status }, index) => (
+                <li key={index}>{label} · {CHECK_LABEL[status]}</li>
+              ))}
+            </ul>
+          </details>
         )}
         {turn.log.length > 0 && (live || (isLatest && turn.status === 'error') ? (
           <ol ref={logList} className="agent-log" aria-label="Step history">

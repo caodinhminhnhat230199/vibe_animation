@@ -1,4 +1,5 @@
 import type { ReferenceFrame } from './agent-reference';
+import { isDraftChecklist, type DraftChecklist } from './draft-checklist';
 import { originMismatchHint, type ReasoningEffort } from './agent-settings';
 import type { AgentToolResult } from './types';
 
@@ -39,6 +40,7 @@ export interface AgentRequest {
   signal: AbortSignal;
   execute(name: string, args: Record<string, unknown>): AgentToolResult;
   onPlan?(text: string): void;
+  onChecklist?(checklist: DraftChecklist): void;
   onDelta?(channel: 'reasoning' | 'assistant', text: string): void;
   onUsage?(usage: AgentUsageEvent): void;
   fetcher?: typeof fetch;
@@ -129,9 +131,10 @@ const ERROR_TEXT: Record<string, string> = {
   providerContextTooLarge: 'The draft context grew too large for DeepSeek. Try a simpler prompt.',
   stepLimit: 'The agent reached its edit limit. Try narrowing the requested animation.',
   plannerTimeout: 'The planner took too long. Try again.',
+  draftChecklistIncomplete: 'The agent could not complete the draft checklist.',
 };
 
-export async function runAgent({ url, prompt, tools, signal: cancel, execute, onPlan, onDelta, onUsage, deepseek, fetcher = fetch }: AgentRequest) {
+export async function runAgent({ url, prompt, tools, signal: cancel, execute, onPlan, onChecklist, onDelta, onUsage, deepseek, fetcher = fetch }: AgentRequest) {
   const gateway = new URL(url);
   if (deepseek && (gateway.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(gateway.hostname)
     || gateway.username || gateway.password)) throw new Error('DeepSeek requires a local AI gateway.');
@@ -146,6 +149,7 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
   try {
     response = await post(endpoint, JSON.stringify({
       provider, prompt, allowedTools: tools,
+      ...(deepseek && onChecklist && { draftChecklist: true }),
       ...(deepseek && {
         model: deepseek.model, apiKey: deepseek.apiKey,
         ...(deepseek.baseUrl ? { baseUrl: deepseek.baseUrl } : {}),
@@ -192,6 +196,11 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
     if (event.type === 'delta') {
       if ((event.channel !== 'reasoning' && event.channel !== 'assistant') || typeof event.text !== 'string') invalid();
       onDelta?.(event.channel, event.text);
+      continue;
+    }
+    if (event.type === 'checklist') {
+      if (!isDraftChecklist(event.checklist)) invalid();
+      onChecklist?.(event.checklist);
       continue;
     }
     if (event.type === 'usage') {
