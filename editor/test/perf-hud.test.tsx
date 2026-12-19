@@ -143,5 +143,7 @@ describe('PerfHud', () => {
       layers: 14,
       warnings: ['drawCalls > 100', 'saveLayers > 4', 'maxLayerDepth > 8', 'masks > 4'],
     });
+    const sequential = Array.from({ length: 9 }, () => [{ op: 'layerBegin', opacity: 1, blend: 'srcOver' }, { op: 'layerEnd' }]).flat();
+    expect(countFrame(sequential as never).warnings).toEqual(['saveLayers > 4']);
   });
 });
