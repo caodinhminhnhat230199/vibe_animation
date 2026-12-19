@@ -276,15 +276,17 @@ pub fn tool_definitions() -> Json {
         ),
         def(
             "animate_preset",
-            "Apply an expressive, eased (cubic/spring) motion preset (fadeIn, popIn, slideUp, pulseGlow, hoverLift, pressSquish, borderSweep) to 1..=32 target nodes with optional stagger delay in one atomic undo step.",
+            "Apply an expressive, eased (cubic/spring) motion preset to 1..=32 target nodes with optional stagger delay in one atomic undo step. Entrances: fadeIn, popIn, slideUp, overshoot (drops in with overshoot). Emphasis: pulseGlow, hoverLift, pressSquish, squashStretch, anticipation (wind-up then release), shake (small horizontal jitter), twinkle (scale/opacity sparkle; put it in a looping animation). Effects: radialBurst (targets fly out from center to their current positions, spinning 90 degrees), suckIn (targets shrink into center), shockwave (target grows while fading out), drawOn (TrimPath end 0..1 then start 0..1), borderSweep (TrimPath offset 0..1). Set originX/originY first for squash, stretch and anticipation.",
             json!({
                 "animationId": id,
                 "targets": {"type": "array", "items": id, "minItems": 1, "maxItems": 32},
-                "preset": {"enum": ["fadeIn", "popIn", "slideUp", "pulseGlow", "hoverLift", "pressSquish", "borderSweep"]},
+                "preset": {"enum": ["fadeIn", "popIn", "slideUp", "pulseGlow", "hoverLift", "pressSquish", "borderSweep",
+                    "squashStretch", "anticipation", "overshoot", "shake", "radialBurst", "twinkle", "suckIn", "shockwave", "drawOn"]},
                 "startTime": {"type": "number", "minimum": 0},
                 "duration": {"type": "number", "minimum": 0.01, "maximum": 60},
                 "stagger": {"type": "number", "minimum": 0, "maximum": 5},
-                "intensity": {"type": "number", "minimum": 0.1, "maximum": 3.0}
+                "intensity": {"type": "number", "minimum": 0.1, "maximum": 3.0},
+                "center": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}
             }),
             &["animationId", "targets", "preset", "duration"],
         ),

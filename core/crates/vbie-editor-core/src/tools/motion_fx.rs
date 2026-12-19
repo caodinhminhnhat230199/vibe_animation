@@ -1,0 +1,262 @@
+//! Expressive `animate_preset` recipes (squash and stretch, anticipation, overshoot, shake, radial
+//! burst, twinkle, suck-in, shockwave, draw-on): each target gets keyframes with their easing inline.
+
+use serde::Deserialize;
+use serde_json::json;
+use vbie_schema::{props, types};
+
+use crate::doc::float_or_default;
+use crate::{Command, EditDocument, EditError, Interpolation, Key};
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) enum FxPreset {
+    SquashStretch,
+    Anticipation,
+    Overshoot,
+    Shake,
+    RadialBurst,
+    Twinkle,
+    SuckIn,
+    Shockwave,
+    DrawOn,
+}
+
+pub(super) struct FxTarget {
+    pub id: u32,
+    pub t0: f32,
+    pub duration: f32,
+    pub intensity: f32,
+    /// Where burst and suck-in start or end, in the targets' parent space.
+    pub center: [f32; 2],
+}
+
+const fn cubic(x1: f32, y1: f32, x2: f32, y2: f32) -> Interpolation {
+    Interpolation::Cubic { x1, y1, x2, y2 }
+}
+const EASE_OUT: Interpolation = cubic(0.22, 1.0, 0.36, 1.0);
+const EASE_IN: Interpolation = cubic(0.55, 0.0, 1.0, 0.45);
+const EASE_IN_OUT: Interpolation = cubic(0.45, 0.0, 0.55, 1.0);
+const OUT_BACK: Interpolation = cubic(0.34, 1.56, 0.64, 1.0);
+const IN_BACK: Interpolation = cubic(0.36, 0.0, 0.66, -0.56);
+const SPRING: Interpolation = Interpolation::Spring {
+    mass: Some(1.0),
+    stiffness: Some(260.0),
+    damping: Some(18.0),
+};
+
+/// A property's keys as (fraction of the duration, value, easing of the segment that starts there).
+type Track = (&'static str, Vec<(f32, f32, Interpolation)>);
+
+pub(super) fn keys(
+    doc: &EditDocument,
+    animation_id: u32,
+    preset: FxPreset,
+    target: &FxTarget,
+) -> Result<Vec<Command>, EditError> {
+    let obj = doc.get(target.id).ok_or(EditError::UnknownId(target.id))?;
+    let f = |key| float_or_default(obj, key);
+    let (x, y, sx, sy, op, rot) = (
+        f(props::X),
+        f(props::Y),
+        f(props::SCALE_X),
+        f(props::SCALE_Y),
+        f(props::OPACITY),
+        f(props::ROTATION),
+    );
+    let i = target.intensity;
+    let [cx, cy] = target.center;
+    let tracks: Vec<Track> = match preset {
+        FxPreset::SquashStretch => vec![
+            (
+                "scaleY",
+                vec![
+                    (0.0, sy, EASE_OUT),
+                    (0.25, sy * (1.0 - 0.08 * i), EASE_IN_OUT),
+                    (0.6, sy * (1.0 + 0.08 * i), SPRING),
+                    (1.0, sy, SPRING),
+                ],
+            ),
+            (
+                "scaleX",
+                vec![
+                    (0.0, sx, EASE_OUT),
+                    (0.25, sx * (1.0 + 0.06 * i), EASE_IN_OUT),
+                    (0.6, sx * (1.0 - 0.05 * i), SPRING),
+                    (1.0, sx, SPRING),
+                ],
+            ),
+        ],
+        FxPreset::Anticipation => vec![
+            (
+                "y",
+                vec![
+                    (0.0, y, EASE_IN_OUT),
+                    (0.35, y + 8.0 * i, OUT_BACK),
+                    (1.0, y, EASE_OUT),
+                ],
+            ),
+            (
+                "scaleY",
+                vec![
+                    (0.0, sy, EASE_IN_OUT),
+                    (0.35, sy * (1.0 - 0.06 * i), OUT_BACK),
+                    (1.0, sy, EASE_OUT),
+                ],
+            ),
+        ],
+        FxPreset::Overshoot => vec![
+            ("y", vec![(0.0, y - 24.0 * i, OUT_BACK), (1.0, y, EASE_OUT)]),
+            ("opacity", vec![(0.0, 0.0, EASE_OUT), (0.4, op, EASE_OUT)]),
+        ],
+        FxPreset::Shake => {
+            let a = 2.0 * i;
+            vec![(
+                "x",
+                [0.0, a, -a, a * 0.6, -a * 0.4, 0.0]
+                    .iter()
+                    .enumerate()
+                    .map(|(n, d)| (n as f32 / 5.0, x + d, EASE_IN_OUT))
+                    .collect(),
+            )]
+        }
+        FxPreset::RadialBurst => vec![
+            ("x", vec![(0.0, cx, OUT_BACK), (1.0, x, EASE_OUT)]),
+            ("y", vec![(0.0, cy, OUT_BACK), (1.0, y, EASE_OUT)]),
+            ("scaleX", vec![(0.0, 0.0, OUT_BACK), (1.0, sx, EASE_OUT)]),
+            ("scaleY", vec![(0.0, 0.0, OUT_BACK), (1.0, sy, EASE_OUT)]),
+            (
+                "rotation",
+                vec![
+                    (0.0, rot - std::f32::consts::FRAC_PI_2, EASE_OUT),
+                    (1.0, rot, EASE_OUT),
+                ],
+            ),
+        ],
+        FxPreset::Twinkle => vec![
+            (
+                "scaleX",
+                vec![
+                    (0.0, sx, EASE_IN_OUT),
+                    (0.5, sx * (1.0 + 0.25 * i), EASE_IN_OUT),
+                    (1.0, sx, EASE_IN_OUT),
+                ],
+            ),
+            (
+                "scaleY",
+                vec![
+                    (0.0, sy, EASE_IN_OUT),
+                    (0.5, sy * (1.0 + 0.25 * i), EASE_IN_OUT),
+                    (1.0, sy, EASE_IN_OUT),
+                ],
+            ),
+            (
+                "opacity",
+                vec![
+                    (0.0, op, EASE_IN_OUT),
+                    (0.5, (op * (1.0 - 0.4 * i)).max(0.1), EASE_IN_OUT),
+                    (1.0, op, EASE_IN_OUT),
+                ],
+            ),
+        ],
+        FxPreset::SuckIn => vec![
+            ("x", vec![(0.0, x, IN_BACK), (1.0, cx, EASE_IN)]),
+            ("y", vec![(0.0, y, IN_BACK), (1.0, cy, EASE_IN)]),
+            ("scaleX", vec![(0.0, sx, EASE_IN), (1.0, 0.0, EASE_IN)]),
+            ("scaleY", vec![(0.0, sy, EASE_IN), (1.0, 0.0, EASE_IN)]),
+        ],
+        FxPreset::Shockwave => vec![
+            (
+                "scaleX",
+                vec![
+                    (0.0, 0.2 * sx, EASE_OUT),
+                    (1.0, (1.0 + 0.6 * i) * sx, EASE_OUT),
+                ],
+            ),
+            (
+                "scaleY",
+                vec![
+                    (0.0, 0.2 * sy, EASE_OUT),
+                    (1.0, (1.0 + 0.6 * i) * sy, EASE_OUT),
+                ],
+            ),
+            (
+                "opacity",
+                vec![(0.0, 0.8 * op.max(0.01), EASE_OUT), (1.0, 0.0, EASE_OUT)],
+            ),
+        ],
+        FxPreset::DrawOn => return draw_on(doc, animation_id, target),
+    };
+    Ok(commands(animation_id, target.id, target, tracks))
+}
+
+/// Draws each TrimPath under the target on (`end` 0 to 1), then retracts it (`start` 0 to 1).
+fn draw_on(
+    doc: &EditDocument,
+    animation_id: u32,
+    target: &FxTarget,
+) -> Result<Vec<Command>, EditError> {
+    let mut trims = Vec::new();
+    super::motion::find_trim_paths(doc, target.id, &mut trims);
+    if trims.is_empty() {
+        return Err(EditError::BadCommand(format!(
+            "drawOn target {} has no TrimPath child",
+            target.id
+        )));
+    }
+    Ok(trims
+        .into_iter()
+        .flat_map(|trim| {
+            let tracks: Vec<Track> = vec![
+                ("end", vec![(0.0, 0.0, EASE_OUT), (0.55, 1.0, EASE_OUT)]),
+                (
+                    "start",
+                    vec![
+                        (0.0, 0.0, EASE_IN),
+                        (0.45, 0.0, EASE_IN),
+                        (1.0, 1.0, EASE_IN),
+                    ],
+                ),
+            ];
+            commands(animation_id, trim, target, tracks)
+        })
+        .collect())
+}
+
+fn commands(animation_id: u32, id: u32, target: &FxTarget, tracks: Vec<Track>) -> Vec<Command> {
+    tracks
+        .into_iter()
+        .flat_map(|(key, frames)| {
+            frames
+                .into_iter()
+                .map(move |(at, value, interpolation)| Command::SetKeyframe {
+                    animation_id,
+                    id,
+                    key: Key::Name(key.to_owned()),
+                    time: target.t0 + at * target.duration,
+                    value: json!(value),
+                    interpolation: Some(interpolation),
+                })
+        })
+        .collect()
+}
+
+/// The mean position of the targets: burst and suck-in default to it.
+pub(super) fn centroid(doc: &EditDocument, targets: &[u32]) -> [f32; 2] {
+    let found: Vec<_> = targets
+        .iter()
+        .filter_map(|id| doc.get(*id))
+        .filter(|o| o.type_key != types::TRIM_PATH)
+        .collect();
+    if found.is_empty() {
+        return [0.0, 0.0];
+    }
+    let n = found.len() as f32;
+    let sum = found.iter().fold([0.0, 0.0], |[a, b], o| {
+        [
+            a + float_or_default(o, props::X),
+            b + float_or_default(o, props::Y),
+        ]
+    });
+    [sum[0] / n, sum[1] / n]
+}

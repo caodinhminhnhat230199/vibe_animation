@@ -70,7 +70,7 @@ const DEEPSEEK_INSTRUCTIONS =
   ' Ease moves with cubic interpolation, use spring for settling, and delay secondary motion along a chain for follow-through.' +
   ' Match the starting and ending poses of loops and use an intermediate pose to show the motion clearly.' +
   ' If a tool returns error, the call was rejected. Inspect the affected objects, correct the arguments, and retry before finishing.' +
-  ' Use animate_preset (fadeIn/popIn/slideUp/pulseGlow/hoverLift/pressSquish/borderSweep) with stagger for expressive cubic/spring motion instead of timid tiny linear deltas. When a StateMachine exists, verify Hover/Pressed transitions with render_state_machine before stopping.' +
+  ' Use animate_preset (fadeIn/popIn/slideUp/overshoot/pulseGlow/hoverLift/pressSquish/squashStretch/anticipation/shake/twinkle/radialBurst/suckIn/shockwave/drawOn/borderSweep) with stagger for expressive cubic/spring motion instead of timid tiny linear deltas; place burst targets at their final positions and pass center. When a StateMachine exists, verify Hover/Pressed transitions with render_state_machine before stopping.' +
   ' Mandatory workflow before stopping: review with render_frame (320x320) and render_strip (180x180) or render_state_machine, compare against the prompt and references, fix flaws, run perf_report if available, and run validate as final check.'
   + ` ${MOTION_RECIPES}`;
 

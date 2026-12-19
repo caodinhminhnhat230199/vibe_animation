@@ -4,6 +4,7 @@ mod clone;
 mod edit;
 mod layout;
 mod motion;
+mod motion_fx;
 mod reference;
 mod refs;
 mod schema;

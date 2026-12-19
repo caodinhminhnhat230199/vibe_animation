@@ -8,6 +8,7 @@ use vbie_schema::{props, types};
 use crate::doc::float_or_default;
 use crate::{Command, EditDocument, EditError, Editor, Interpolation, Key};
 
+use super::motion_fx::{self, FxPreset, FxTarget};
 use super::{ToolResult, args};
 
 const MAX_TARGETS: usize = 32;
@@ -22,6 +23,8 @@ enum MotionPreset {
     HoverLift,
     PressSquish,
     BorderSweep,
+    #[serde(untagged)]
+    Fx(FxPreset),
 }
 
 #[derive(Deserialize)]
@@ -36,9 +39,11 @@ struct AnimatePresetArg {
     #[serde(default)]
     stagger: f32,
     intensity: Option<f32>,
+    /// Burst start and suck-in end in the targets' parent space; defaults to their mean position.
+    center: Option<[f32; 2]>,
 }
 
-fn find_trim_paths(doc: &EditDocument, root: u32, out: &mut Vec<u32>) {
+pub(super) fn find_trim_paths(doc: &EditDocument, root: u32, out: &mut Vec<u32>) {
     let Some(obj) = doc.get(root) else {
         return;
     };
@@ -144,6 +149,26 @@ pub(super) fn call(
         let base_op = float_or_default(obj, props::OPACITY);
 
         match input.preset {
+            MotionPreset::Fx(preset) => {
+                let center = match input.center {
+                    Some(c) if c.iter().all(|v| v.is_finite()) => c,
+                    Some(_) => return Err(EditError::BadQuery("center must be finite".into())),
+                    None => motion_fx::centroid(&editor.doc, &input.targets),
+                };
+                let fx = FxTarget {
+                    id: target,
+                    t0,
+                    duration: input.duration,
+                    intensity,
+                    center,
+                };
+                key_cmds.extend(motion_fx::keys(
+                    &editor.doc,
+                    input.animation_id,
+                    preset,
+                    &fx,
+                )?);
+            }
             MotionPreset::FadeIn => {
                 push_key(
                     &mut key_cmds,
