@@ -37,8 +37,8 @@ purpose.
 | ID | Item | Acceptance | Status | Commits |
 |---|---|---|---|---|
 | A1 | Playback speed | Players expose `speed` (Web, React, Flutter); AnimationState speed can be bound to a NumberInput. | done | `3604d92`, `3f174db` |
-| A2 | Named easings and time-based spring | Back, anticipate and overshoot presets; a spring that runs in seconds and settles instead of snapping. | doing (Claude) | |
-| A4 | Stagger | One animation applies to several targets with a per-target delay. | todo | |
+| A2 | Named easings and time-based spring | Back, anticipate and overshoot presets; a spring that runs in seconds and settles instead of snapping. | done | `e9d69cb` |
+| A4 | Stagger | One animation applies to several targets with a per-target delay. | doing (Claude) | |
 | A5 | Repeater | A shape repeats in a ring or grid with per-copy transform and delay offsets. | todo | |
 | A3 | Procedural modifiers | Wiggle/noise and seeded random on any keyable float, with a loop offset. | todo | |
 | A7 | Physics constraint | Spring/jiggle follow-through on a transform or bone. | todo | |
@@ -75,3 +75,4 @@ purpose.
 - 2026-12-19 · Claude · A1 part 1 (`3604d92`): player speed on Web, React and Flutter. Part 2 next: AnimationState speed bound to a NumberInput (format 1.9).
 - 2026-12-19 · Claude · Phase 1 full gate: check-all failed only on the Flutter gallery fixture count (24 to 25 after lock-toggle), fixed in `a248e8c`; Rust coverage 93.87% / 93.05% / 92.52%, 96 gateway, 424 Web, 17 React, 471 editor, 224 Flutter tests.
 - 2026-12-19 · Claude · A1 done (`3f174db`): format 1.9, property 419 `speedInputId`, ADR-0017 started (later phase 2 items append to it). Next: A2.
+- 2026-12-19 · Claude · A2 done (`e9d69cb`): easing presets at command level (no format change) and SpringInterpolator.settle (property 319, 1.9). A seconds-based spring was not added (ADR-0017 says why). Next: A4.
