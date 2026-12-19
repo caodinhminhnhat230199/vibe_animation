@@ -62,7 +62,15 @@ export function CommandPalette({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="palette" role="dialog" aria-modal="true" aria-label="Command Palette">
+      <div
+        className="palette"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Command Palette"
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) onClose();
+        }}
+      >
         <input
           ref={inputRef}
           className="palette-input"
@@ -94,6 +102,7 @@ export function CommandPalette({
                   aria-selected={active}
                   aria-disabled={!action.enabled}
                   className={cls}
+                  onMouseDown={(e) => e.preventDefault()}
                   onMouseEnter={() => setActiveIndex(index)}
                   onClick={() => execute(action)}
                 >

@@ -123,6 +123,14 @@ describe('CommandPalette', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('closes_when_focus_moves_outside_the_palette', () => {
+    const onClose = vi.fn();
+    render(<><button>Outside</button><CommandPalette open actions={[]} onClose={onClose} /></>);
+    const input = screen.getByLabelText('Search commands');
+    fireEvent.blur(input, { relatedTarget: screen.getByRole('button', { name: 'Outside' }) });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('ignores_editable_targets_and_closes_on_escape_or_mod_k', async () => {
     stubBrowser();
     core = await EditorCore.create(wasmBytes);
