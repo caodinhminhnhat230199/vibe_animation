@@ -2,6 +2,7 @@
 
 mod clone;
 mod edit;
+mod follow;
 mod interaction;
 mod layout;
 mod morph;
@@ -254,6 +255,7 @@ pub fn call_tool(
         "morph_path" => morph::call(editor, value),
         "repeat_node" => repeat::call(editor, value),
         "particle_burst" => particles::call(editor, value),
+        "follow_through" => follow::call(editor, value),
         "animate_preset" => motion::call(editor, value),
         "apply_commands"
         | "create_shape"

@@ -1,0 +1,194 @@
+//! `follow_through`: bakes secondary motion. A damped spring chases the driver's posed value (rotation,
+//! x, y ...) sampled over the animation; the follower gets the spring's lag behind the driver (a child
+//! that already inherits the driver's motion) or the whole trailing motion (a free node), times a
+//! gain, as linear keys at a fixed rate. One undo step.
+
+use serde::Deserialize;
+use serde_json::{Value as Json, json};
+use vbie_format::Value;
+use vbie_schema::{Kind, prop_by_name, props, types};
+
+use crate::doc::float_or_default as float;
+use crate::keyed::posed;
+use crate::keyframe::{animatable, animation};
+use crate::{EditError, Editor};
+
+use super::{ToolResult, args, refs};
+
+const MAX_KEYS: usize = 600;
+/// Spring integration steps per second (semi-implicit Euler stays stable well past stiffness 2000).
+const SUBSTEP_RATE: f32 = 480.0;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct FollowArgs {
+    animation_id: u32,
+    driver_id: u32,
+    follower_id: u32,
+    /// The driver's property the spring chases.
+    #[serde(default = "rotation")]
+    key: String,
+    /// The follower's property that gets keys; defaults to `key`.
+    follower_key: Option<String>,
+    /// The follower is a child of the driver (inherits its motion): key only the lag.
+    #[serde(default = "yes")]
+    inherit: bool,
+    #[serde(default = "one")]
+    gain: f32,
+    #[serde(default = "stiffness")]
+    stiffness: f32,
+    #[serde(default = "damping")]
+    damping: f32,
+    #[serde(default)]
+    start_time: f32,
+    /// Defaults to the animation's duration.
+    end_time: Option<f32>,
+    #[serde(default = "fps")]
+    fps: f32,
+}
+
+fn rotation() -> String {
+    "rotation".into()
+}
+const fn yes() -> bool {
+    true
+}
+const fn one() -> f32 {
+    1.0
+}
+const fn stiffness() -> f32 {
+    120.0
+}
+const fn damping() -> f32 {
+    10.0
+}
+const fn fps() -> f32 {
+    30.0
+}
+
+/// The float property `name` when `type_key` can key it.
+fn float_key(name: &str, type_key: u16) -> Result<u16, EditError> {
+    prop_by_name(name)
+        .filter(|d| d.kind == Kind::Float && animatable(type_key, d.key))
+        .map(|d| d.key)
+        .ok_or_else(|| EditError::BadQuery(format!("{name} is not an animatable number here")))
+}
+
+pub(super) fn call(editor: &mut Editor, value: &Json) -> Result<ToolResult, EditError> {
+    let input: FollowArgs = args(value)?;
+    let anim = animation(&editor.doc, input.animation_id)?;
+    let end = input.end_time.unwrap_or(float(anim, props::DURATION));
+    let (start, k, c) = (input.start_time, input.stiffness, input.damping);
+    let span = end - start;
+    let n = (span * input.fps).round();
+    if ![start, end, k, c, input.gain, input.fps]
+        .iter()
+        .all(|v| v.is_finite())
+        || start < 0.0
+        || span <= 0.0
+        || k <= 0.0
+        || c < 0.0
+        || input.fps <= 0.0
+        || !(1.0..=(MAX_KEYS - 1) as f32).contains(&n)
+    {
+        return Err(EditError::BadQuery(format!(
+            "need 0 <= startTime < endTime, stiffness > 0, damping >= 0 and at most {MAX_KEYS} keys at fps"
+        )));
+    }
+    let n = n as usize;
+    let driver = editor
+        .doc
+        .get(input.driver_id)
+        .ok_or(EditError::UnknownId(input.driver_id))?;
+    let driver_key = float_key(&input.key, driver.type_key)?;
+    let follower = editor
+        .doc
+        .get(input.follower_id)
+        .ok_or(EditError::UnknownId(input.follower_id))?;
+    let follower_name = input.follower_key.as_deref().unwrap_or(&input.key);
+    let follower_key = float_key(follower_name, follower.type_key)?;
+    let base = float(follower, follower_key);
+
+    // The driver at each sample time.
+    let step = span / n as f32;
+    let mut driven = Vec::with_capacity(n + 1);
+    for i in 0..=n {
+        let t = if i == n { end } else { start + step * i as f32 };
+        let pose = editor
+            .preview
+            .pose(&editor.doc, Some(input.animation_id), t)?;
+        let inst = editor.preview.instance(editor.doc.document(), pose);
+        let driver = editor
+            .doc
+            .get(input.driver_id)
+            .ok_or(EditError::UnknownId(input.driver_id))?;
+        driven.push(posed(inst.as_deref(), driver, driver_key));
+    }
+
+    // The spring starts at rest on the driver and chases it (driver linear between samples).
+    let substeps = (step * SUBSTEP_RATE).ceil().max(1.0) as usize;
+    let h = step / substeps as f32;
+    let (mut s, mut v) = (driven[0], 0.0_f32);
+    let mut values = vec![driven[0]];
+    for w in driven.windows(2) {
+        for j in 1..=substeps {
+            let target = w[0] + (w[1] - w[0]) * j as f32 / substeps as f32;
+            v += (k * (target - s) - c * v) * h;
+            s += v * h;
+        }
+        values.push(s);
+    }
+    let reference = |i: usize| if input.inherit { driven[i] } else { driven[0] };
+
+    // Keys the follower already has on that property within the range are replaced.
+    let doc = &editor.doc;
+    let stale: Vec<u32> =
+        crate::keyframe_edit::object_keyframes(doc, input.animation_id, input.follower_id)?
+            .into_iter()
+            .filter(|&id| {
+                doc.get(id).is_some_and(|key| {
+                    let time = float(key, props::TIME);
+                    let on_prop = key.parent_id().and_then(|p| doc.get(p)).is_some_and(|p| {
+                        p.type_key == types::KEYED_PROPERTY
+                            && matches!(p.get(props::PROPERTY), Some(Value::Uint(u)) if *u == u32::from(follower_key))
+                    });
+                    on_prop && time >= start - 1e-4 && time <= end + 1e-4
+                })
+            })
+            .collect();
+    let mut commands: Vec<Json> = stale
+        .iter()
+        .map(|id| json!({"op": "delete", "id": id}))
+        .collect();
+    let linear = json!({"type": "linear"});
+    for (i, s) in values.iter().enumerate() {
+        let time = if i == n { end } else { start + step * i as f32 };
+        let value = base + input.gain * (s - reference(i));
+        commands.push(
+            json!({"op": "setKeyframe", "animationId": input.animation_id, "id": input.follower_id,
+            "key": follower_name, "time": time, "value": value, "interpolation": linear}),
+        );
+    }
+
+    let needs_tx = !editor.in_transaction();
+    if needs_tx {
+        editor.begin()?;
+    }
+    let result = (|| {
+        for chunk in commands.chunks(250) {
+            refs::apply_commands_with_refs(editor, &json!({ "commands": chunk }))?;
+        }
+        Ok(())
+    })();
+    match (needs_tx, result) {
+        (true, Ok(())) => editor.commit()?,
+        (true, Err(e)) => {
+            let _ = editor.rollback();
+            return Err(e);
+        }
+        (false, r) => r?,
+    }
+    Ok(ToolResult::Json(
+        json!({"keys": n + 1, "followerKey": follower_name, "replaced": stale.len()}),
+    ))
+}

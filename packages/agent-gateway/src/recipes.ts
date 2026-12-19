@@ -47,6 +47,9 @@ export const MOTION_RECIPES = [
   // Particles.
   'PARTICLES: confetti, sparks, dust and bursts of stars come from one small template node with particle_burst (count, lifetime, speed range, angle range, gravity, spin, seed);'
   + ' keep count at 33 or fewer and put different particle kinds in separate bursts.',
+  // Follow-through.
+  'FOLLOW-THROUGH: tails, antennae, ears, hair, straps and hanging tags trail the part they hang from with follow_through {animationId, driverId, followerId};'
+  + ' key the driver first; the follower is usually its child (inherit true) and swings past and settles after the driver stops (damping 6-10 swings, 20+ settles quietly).',
   // Component clocks.
   'COMPONENTS: repeated elements built from one component artboard can run out of phase or slower with timeOffset (seconds, a head start) and timeScale on each ComponentInstance (format 1.9).',
   // Shape morphs.
