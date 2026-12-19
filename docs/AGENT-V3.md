@@ -67,3 +67,4 @@ purpose.
 - 2026-12-19 · Codex · B7 implementation and review fixes are in `a1b01a4`. Claimed B6 so the padlock fixture and evaluation can reuse scripted motion checks.
 - 2026-12-19 · Codex · B6 is implemented and independently reviewed (`789b1ea`). Claimed B1. Scratch comparison used 1,778 closed and 1,624 open vertices as the baseline for contour fitting.
 - 2026-12-19 · Codex · B6 and B7 passed `scripts/check-all.sh` together. Rust line coverage 93.90% aggregate, 93.08% editor core, 92.51% runtime. Web, React, editor, gateway, Flutter, and unchanged goldens passed.
+- 2026-12-19 · Claude · Resumed after Codex hit its limit. B1 finished: noise bound test added, gate green, committed `3c962fa` (Codex's contour fitting is `5ea0f81`). Independent review running; B1 stays doing until it passes. Next: D2.
