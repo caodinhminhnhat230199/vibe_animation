@@ -29,7 +29,7 @@ purpose.
 | C2 | Plan first | The agent writes a plan (parts, timeline, states, checklist from the prompt) before edits and checks it at the end; the editor shows the checklist. | `packages/agent-gateway/src/providers.ts`, `editor/src/panels/AgentChatTurn.tsx` | done | `d7f8b72` |
 | C4 | References for other models | BYOK vision models (OpenAI, Anthropic, Gemini) and DeepSeek V4 Pro accept references when the provider supports images. | `packages/agent-gateway/src/{providers,deepseek}.ts`, `editor/src/panels/AgentPanel.tsx` | done | `78fc819` |
 | C5 | More render reviews | Review limit is configurable (default 6) and older review images are summarized. | `packages/agent-gateway/src/{providers,compaction}.ts` | done | `da72abe` |
-| D2 | Hand-built padlock sample | `fixtures/lock-toggle.vbie.json` implements the padlock brief with the engine as it is; goldens and a scenario golden. | `fixtures/` | doing (Claude) | |
+| D2 | Hand-built padlock sample | `fixtures/lock-toggle.vbie.json` implements the padlock brief with the engine as it is; goldens and a scenario golden. | `fixtures/` | done | `bb274ba` |
 | D1 | Hard-case eval | The eval suite gets reference images, long prompts and interaction checks (padlock, neon button, loader), runs with DeepSeek when a key is set, and scores against a checklist. | `packages/agent-gateway/eval/*` | todo | |
 
 ## Phase 2: format and runtime (each needs an ADR and all three runtimes)
@@ -69,3 +69,4 @@ purpose.
 - 2026-12-19 · Codex · B6 and B7 passed `scripts/check-all.sh` together. Rust line coverage 93.90% aggregate, 93.08% editor core, 92.51% runtime. Web, React, editor, gateway, Flutter, and unchanged goldens passed.
 - 2026-12-19 · Claude · Resumed after Codex hit its limit. B1 finished: noise bound test added, gate green, committed `3c962fa` (Codex's contour fitting is `5ea0f81`). Independent review running; B1 stays doing until it passes. Next: D2.
 - 2026-12-19 · Claude · Ruling (D2): new goldens only for the new fixture `lock-toggle` (draw lists, images, scenario), written by `VBIE_UPDATE_GOLDEN=1` with their tests; no existing golden changed (git status showed only new paths). Web image tolerance for `lock-toggle` raised to maxBeyondPermille 8 (worst 6.0 permille, AA edges).
+- 2026-12-19 · Claude · D2 done (`bb274ba`). Next: fix B1 review (pinholes/seams in curved trace; tolerant swatch matching in compare), then D1.
