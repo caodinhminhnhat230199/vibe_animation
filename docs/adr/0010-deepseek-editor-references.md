@@ -117,10 +117,12 @@ self-cancelling the open draft. The AI Agent panel streams a live scrollable
 and edit summary across errors and cancellations until the user clears them or
 starts a new draft.
 
-DeepSeek Flash receives up to four draft previews as inline PNG tool results
+DeepSeek Flash receives up to six draft previews per run by default as inline PNG tool results
 matched to the original call IDs when **Visual render review** is enabled (the
 default for Flash, or disabled per-request via `renderReview: false` in **AI
-Settings**). The gateway checks PNGs from `render_frame` and `render_strip`
+Settings**). The gateway operator can set `VBIE_AI_DRAFT_REVIEW_LIMIT` (1–12).
+Only the latest two preview images remain in model context. Older results keep
+their text, including any measured motion delta. The gateway checks PNGs from `render_frame` and `render_strip`
 and fits them within `640` pixels per side and `131,072` pixels total (stepping
 down to `512`/`65,536` only if encoded base64 exceeds `180,000` bytes). After
 editing, the gateway automatically nudges DeepSeek (up to twice) if it attempts

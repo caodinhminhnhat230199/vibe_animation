@@ -17,6 +17,8 @@ interface ProviderOptions {
   key: string; model: string; stepLimit?: number; fetcher?: typeof fetch; references?: ReferenceFrame[];
   reasoningEffort?: DeepSeekReasoningEffort;
   renderReview?: boolean;
+  /** Render results that include an image, 1..=MAX_DRAFT_REVIEWS; default DEFAULT_DRAFT_REVIEWS. */
+  reviewLimit?: number;
   history?: ChatHistoryItem[];
   baseUrl?: string;
   stream?: boolean;
@@ -30,7 +32,9 @@ const MAX_PROVIDER_RESPONSE = 2 * 1024 * 1024;
 const MAX_MALFORMED_RETRIES = 2;
 const MAX_INCOMPLETE_RETRIES = 2;
 const MAX_SELF_CHECK_NUDGES = 2;
-const MAX_DRAFT_REVIEWS = 4;
+/** Render results sent back as images per run; only the latest two stay in context (compaction.ts). */
+export const DEFAULT_DRAFT_REVIEWS = 6;
+export const MAX_DRAFT_REVIEWS = 12;
 
 const EDIT_TOOL_NAMES = new Set([
   'create_shape', 'set_property', 'add_keyframes', 'set_interpolation',
@@ -46,7 +50,7 @@ const DRAFT_REVIEW_INSTRUCTIONS =
   ' Before final validation, review the draft in a separate tool turn with an available render tool (render_frame or render_strip).' +
   ' Use render_frame at 320x320 for composition/detail checks and render_strip (3-4 frames at 180x180) to verify visible motion.' +
   ' Compare silhouette, facial details, proportions, colors, clean transparency, alignment, and smooth motion directly against the prompt and attached references.' +
-  ' Fix visible differences and render again before validating. Also check perf_report when available. Up to four render results include an image.';
+  ' Fix visible differences and render again before validating. Also check perf_report when available.';
 const INSTRUCTIONS = 'You edit a vbie animation through the available tools. Inspect before editing when useful. ' +
   'Use at most one tool per turn. Finish after validating the document. Never invent tool results.';
 const DEEPSEEK_INSTRUCTIONS =
@@ -282,14 +286,19 @@ export class ProviderPlanner implements Planner {
       : this.options.renderReview === true;
   }
 
+  private reviewLimit(): number {
+    const limit = this.options.reviewLimit;
+    return limit !== undefined && Number.isInteger(limit) ? Math.min(MAX_DRAFT_REVIEWS, Math.max(1, limit)) : DEFAULT_DRAFT_REVIEWS;
+  }
+
   private reviewInstructions(): string {
     return this.reviewsRenders()
       && this.tools.some(({ name }) => name === 'render_frame' || name === 'render_strip' || name === 'render_state_machine')
-      ? DRAFT_REVIEW_INSTRUCTIONS : '';
+      ? `${DRAFT_REVIEW_INSTRUCTIONS} Up to ${this.reviewLimit()} render results include an image; spend them on the moments that matter.` : '';
   }
 
   private draftImage(name: string, result: unknown): string | null {
-    if (!this.reviewsRenders() || this.draftReviews >= MAX_DRAFT_REVIEWS
+    if (!this.reviewsRenders() || this.draftReviews >= this.reviewLimit()
       || (name !== 'render_frame' && name !== 'render_strip' && name !== 'render_state_machine') || !object(result)
       || result.kind !== 'png' || typeof result.base64 !== 'string') return null;
     const image = previewPng(result.base64);

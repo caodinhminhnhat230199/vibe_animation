@@ -28,6 +28,22 @@ describe('transcript compaction and adaptive reasoning routing', () => {
     expect(anthropicSystemBlocks('sys')[0]?.cache_control).toEqual({ type: 'ephemeral' });
   });
 
+  it('summarizes older Gemini render results while preserving reference images', () => {
+    const reference = { role: 'user', content: [{ type: 'image', data: 'reference' }] };
+    const previews = ['first', 'second', 'third'].map((data) => ({
+      type: 'function_result', name: 'render_frame', call_id: data,
+      result: [{ type: 'text', text: data }, { type: 'image', data }],
+    }));
+    expect(compactTranscript([reference, ...previews], new Map())).toEqual([
+      reference,
+      { ...previews[0], result: [
+        { type: 'text', text: 'first' },
+        { type: 'text', text: '[Earlier draft preview image compacted]' },
+      ] },
+      ...previews.slice(1),
+    ]);
+  });
+
   it('keeps high effort on planning and visual critique, but steps down on validate/final turns', () => {
     expect(selectReasoningEffort({ baseEffort: 'high', processedSteps: 0, validatedSinceEdit: false })).toBe('high');
     expect(selectReasoningEffort({ baseEffort: 'max', processedSteps: 5, lastTool: 'render_strip', validatedSinceEdit: false })).toBe('max');

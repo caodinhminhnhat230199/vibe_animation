@@ -134,13 +134,18 @@ it('sends DeepSeek reference images and returns both parallel tool results in or
   })));
 });
 
-it.each(['deepseek-flash', 'deepseek-v4-pro'])('returns at most four visual draft reviews to %s', async (model) => {
-  const renders = ['render_frame', 'render_strip', 'render_frame', 'render_strip', 'render_frame'];
+it.each([
+  { model: 'deepseek-flash', reviewLimit: undefined, expectedReviews: 6 },
+  { model: 'deepseek-flash', reviewLimit: 3, expectedReviews: 3 },
+  { model: 'deepseek-flash', reviewLimit: 100, expectedReviews: 12 },
+  { model: 'deepseek-v4-pro', reviewLimit: undefined, expectedReviews: 0 },
+])('sends $expectedReviews visual draft reviews to $model with limit $reviewLimit', async ({ model, reviewLimit, expectedReviews }) => {
+  const renders = Array.from({ length: expectedReviews + 1 }, (_, i) => i % 2 ? 'render_strip' : 'render_frame');
   const { fetcher, requests } = responder([
     ...renders.map((name, i) => ({ output: [{ type: 'function_call', call_id: `render_${i}`, name, arguments: '{}' }] })),
     { output: [] },
   ]);
-  const planner = new ProviderPlanner('deepseek', renderTools, { key: 'test-key', model, fetcher });
+  const planner = new ProviderPlanner('deepseek', renderTools, { key: 'test-key', model, reviewLimit, fetcher });
   const signal = new AbortController().signal;
   const history = [];
   for (const name of renders) {
@@ -149,7 +154,7 @@ it.each(['deepseek-flash', 'deepseek-v4-pro'])('returns at most four visual draf
     history.push({ ...call!, result: { kind: 'png', base64: png } });
   }
   expect(await planner.next('Animate a cat', history, signal)).toBeNull();
-  const results = (requests[5]?.body.input as Array<{ type?: string }>)
+  const results = (requests[renders.length]?.body.input as Array<{ type?: string }>)
     .filter(({ type }) => type === 'function_call_output');
   const visual = [
     { type: 'input_text', text: expect.stringContaining('draft') },
@@ -159,18 +164,15 @@ it.each(['deepseek-flash', 'deepseek-v4-pro'])('returns at most four visual draf
     { type: 'input_text', text: expect.stringContaining('draft') },
     { type: 'input_text', text: '[Earlier draft preview image compacted]' },
   ];
-  if (model === 'deepseek-flash') {
-    // Each of the first 4 renders was delivered visually on its immediate turn.
-    for (let i = 0; i < 4; i++) {
-      const turnOutputs = (requests[i + 1]?.body.input as Array<{ type?: string; call_id?: string; output?: unknown }>)
-        .filter(({ type }) => type === 'function_call_output');
-      expect(turnOutputs.at(-1)).toEqual({ type: 'function_call_output', call_id: `render_${i}`, output: visual });
-    }
+  for (let i = 0; i < expectedReviews; i++) {
+    const turnOutputs = (requests[i + 1]?.body.input as Array<{ type?: string; call_id?: string; output?: unknown }>)
+      .filter(({ type }) => type === 'function_call_output');
+    expect(turnOutputs.at(-1)).toEqual({ type: 'function_call_output', call_id: `render_${i}`, output: visual });
   }
   expect(results).toEqual(renders.map((_, i) => ({
     type: 'function_call_output', call_id: `render_${i}`,
-    output: model === 'deepseek-flash' && i < 4
-      ? (i < 2 ? compactedVisual : visual)
+    output: i < expectedReviews
+      ? (i < expectedReviews - 2 ? compactedVisual : visual)
       : JSON.stringify({ kind: 'png', base64Length: png.length }),
   })));
 });

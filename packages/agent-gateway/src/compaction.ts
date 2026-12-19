@@ -53,10 +53,10 @@ function hasImageBlock(output: unknown): boolean {
     && (part.type === 'input_image' || part.type === 'image'));
 }
 
-function stripImages(output: unknown): unknown {
+function stripImages(output: unknown, textType: 'input_text' | 'text'): unknown {
   if (!Array.isArray(output)) return output;
   const kept = output.filter((part) => !isObj(part) || (part.type !== 'input_image' && part.type !== 'image'));
-  return [...kept, { type: 'input_text', text: '[Earlier draft preview image compacted]' }];
+  return [...kept, { type: textType, text: '[Earlier draft preview image compacted]' }];
 }
 
 /**
@@ -80,6 +80,8 @@ export function compactTranscript(
       const tool = callNames.get(entry.call_id);
       if (tool && SUPERSEDABLE_TOOLS.has(tool)) latestByTool.set(tool, i);
       if (hasImageBlock(entry.output)) imageIndices.push(i);
+    } else if (entry.type === 'function_result') {
+      if (hasImageBlock(entry.result)) imageIndices.push(i);
     } else if (entry.role === 'user' && Array.isArray(entry.content)) {
       const first = entry.content[0];
       if (isObj(first) && first.type === 'tool_result' && typeof first.tool_use_id === 'string') {
@@ -105,8 +107,10 @@ export function compactTranscript(
         };
       }
       if (hasImageBlock(entry.output) && !keepImages.has(idx)) {
-        return { ...entry, output: stripImages(entry.output) };
+        return { ...entry, output: stripImages(entry.output, 'input_text') };
       }
+    } else if (entry.type === 'function_result' && hasImageBlock(entry.result) && !keepImages.has(idx)) {
+      return { ...entry, result: stripImages(entry.result, 'text') };
     } else if (entry.role === 'user' && Array.isArray(entry.content)) {
       const first = entry.content[0];
       if (isObj(first) && first.type === 'tool_result' && typeof first.tool_use_id === 'string') {
@@ -121,15 +125,9 @@ export function compactTranscript(
           };
         }
         if (hasImageBlock(first.content) && !keepImages.has(idx)) {
-          const textOnly = Array.isArray(first.content)
-            ? first.content.filter((p) => !isObj(p) || p.type !== 'image')
-            : [];
           return {
             ...entry,
-            content: [{
-              ...first,
-              content: [...textOnly, { type: 'text', text: '[Earlier draft preview image compacted]' }],
-            }],
+            content: [{ ...first, content: stripImages(first.content, 'text') }],
           };
         }
       }

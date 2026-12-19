@@ -289,6 +289,7 @@ export function createGateway(
       const byok = request.url === '/v1/agent/byok';
       if (request.method === 'POST' && (request.url === '/v1/agent/run' || deepseek || byok)) {
         const env = options.providerEnv ?? process.env;
+        const reviewLimit = env.VBIE_AI_DRAFT_REVIEW_LIMIT ? Number(env.VBIE_AI_DRAFT_REVIEW_LIMIT) : undefined;
         if ((deepseek || byok) && (origin !== allowedOrigin || !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))) {
           throw new HttpError(403, 'originDenied');
         }
@@ -338,6 +339,7 @@ export function createGateway(
             references: byokSettings.references,
             reasoningEffort: minimumEffort(byokSettings.reasoningEffort, { prompt: input.prompt, references: byokSettings.references.length }),
             renderReview: byokSettings.renderReview,
+            reviewLimit,
             history: byokSettings.history,
             stepLimit: deepseekStepLimit,
             fetcher: options.providerFetch,
@@ -353,7 +355,8 @@ export function createGateway(
           const reasoningEffort = minimumEffort(settings.reasoningEffort ?? fallbackEffort,
             { prompt: input.prompt, references: settings.references.length });
           runPlanner = new ProviderPlanner('deepseek', [...allowed].flatMap((name) => CORE_TOOLS.get(name) ?? []),
-            { ...settings, stepLimit: deepseekStepLimit, reasoningEffort, fetcher: options.providerFetch,
+            { ...settings, reviewLimit,
+              stepLimit: deepseekStepLimit, reasoningEffort, fetcher: options.providerFetch,
               stream: options.providerFetch === undefined, onDelta: emitDelta, onUsage: emitUsage });
         } else if (liveProvider(input.provider)) {
           if (env.VBIE_AI_LIVE_ENABLED !== '1') throw new HttpError(403, 'liveDisabled');
@@ -367,7 +370,8 @@ export function createGateway(
           if (!key || !model) throw new HttpError(503, 'providerNotConfigured');
           runPlanner = new ProviderPlanner(input.provider,
             [...allowed].flatMap((name) => CORE_TOOLS.get(name) ?? []),
-            { key, model, renderReview: env.VBIE_AI_RENDER_REVIEW === '1', fetcher: options.providerFetch,
+            { key, model, renderReview: env.VBIE_AI_RENDER_REVIEW === '1',
+              reviewLimit, fetcher: options.providerFetch,
               stream: options.providerFetch === undefined, onDelta: emitDelta, onUsage: emitUsage });
         }
         created = run;
