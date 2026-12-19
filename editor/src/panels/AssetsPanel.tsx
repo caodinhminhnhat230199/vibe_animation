@@ -48,22 +48,27 @@ export function ArtboardBar({
           </option>
         ))}
       </select>
-      <select
-        aria-label="Add artboard"
-        className="artboard-add"
-        value=""
-        onChange={(e) => {
-          const idx = Number(e.currentTarget.value);
-          e.currentTarget.blur();
-          const preset = ARTBOARD_PRESETS[idx];
-          if (preset) onAddArtboard(preset.width, preset.height);
-        }}
-      >
-        <option value="" hidden>+</option>
-        {ARTBOARD_PRESETS.map((p, i) => (
-          <option key={p.label} value={String(i)}>{p.label}</option>
-        ))}
-      </select>
+      {/* A "+" button over a transparent native select, so the preset list stays a real menu. */}
+      <span className="artboard-add" title="Add artboard">
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+          <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+        </svg>
+        <select
+          aria-label="Add artboard"
+          value=""
+          onChange={(e) => {
+            const idx = Number(e.currentTarget.value);
+            e.currentTarget.blur();
+            const preset = ARTBOARD_PRESETS[idx];
+            if (preset) onAddArtboard(preset.width, preset.height);
+          }}
+        >
+          <option value="" hidden>Add artboard</option>
+          {ARTBOARD_PRESETS.map((p, i) => (
+            <option key={p.label} value={String(i)}>{p.label}</option>
+          ))}
+        </select>
+      </span>
     </div>
   );
 }

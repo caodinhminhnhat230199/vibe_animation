@@ -84,8 +84,12 @@ body { background: var(--bg-panel); color: var(--text); font: var(--font); }
 .sidebar-tabs button { flex: 1; background: none; border: 0; border-radius: 3px; color: var(--text-dim); font: inherit; padding: 3px 6px; cursor: pointer; }
 .sidebar-tabs button[aria-selected='true'] { background: var(--accent); color: var(--text); }
 .artboard-bar { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--border); flex: none; }
-.artboard-bar select { min-width: 0; flex: 1; background: var(--bg-canvas); border: 1px solid var(--border); border-radius: 4px; color: var(--text); font: inherit; padding: 3px 5px; }
-.artboard-bar .artboard-add { flex: none; width: 26px; text-align: center; cursor: pointer; }
+.artboard-bar > select { appearance: none; -webkit-appearance: none; min-width: 0; flex: 1; height: 28px; background: var(--bg-canvas) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='none' stroke='%23b3b3b3' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E") no-repeat right 8px center / 11px 11px; border: 1px solid var(--border); border-radius: 6px; color: var(--text); font: inherit; padding: 0 26px 0 8px; cursor: pointer; text-overflow: ellipsis; }
+.artboard-bar > select:hover, .artboard-add:hover { border-color: var(--text-dim); }
+.artboard-bar > select:focus-visible, .artboard-add:focus-within { outline: 1px solid var(--accent); outline-offset: 1px; }
+.artboard-add { position: relative; flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; background: var(--bg-canvas); border: 1px solid var(--border); border-radius: 6px; color: var(--text-dim); }
+.artboard-add:hover { color: var(--text); }
+.artboard-add select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font: inherit; }
 .assets-panel { flex: 1; min-height: 0; overflow: auto; padding: 8px; display: flex; flex-direction: column; gap: 12px; }
 .assets-sec { display: flex; flex-direction: column; gap: 6px; }
 .assets-sec header { font-weight: 600; color: var(--text-dim); font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; }
