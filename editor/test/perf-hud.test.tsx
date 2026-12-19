@@ -95,4 +95,27 @@ describe('PerfHud', () => {
     fireEvent.click(checkbox);
     expect(screen.queryByRole('region', { name: 'Performance HUD' })).toBeNull();
   });
+
+  it('updates draw and layer counts from the displayed frame without a document revision', () => {
+    const mocks = makeCoreMocks(
+      { drawListBytes: 0, drawCalls: 0, pathsDefined: 0, pathsUpdated: 0, masks: 0, saveLayers: 0, maxLayerDepth: 0, clipCalls: 0, vertices: 0, warnings: [] },
+      { valid: true, minRuntime: { major: 1, minor: 0 }, objectCount: 2, artboardCount: 1, issues: [] },
+    );
+    const meter = new FpsMeter();
+    render(<PerfHud core={mocks} docRevision={1} visible frameSource={meter} />);
+    act(() => meter.record(0, []));
+    act(() => meter.record(16, [
+      { op: 'maskBegin', mode: 0 },
+      { op: 'fill', pathId: 1, rule: 0, paint: { kind: 'solid', argb: 0xff000000 } },
+      { op: 'maskContent' },
+      { op: 'effectBegin', opacity: 1, blend: 0, effect: 1, sigma: 2, tint: 0xff000000 },
+      { op: 'fill', pathId: 2, rule: 0, paint: { kind: 'solid', argb: 0xff000000 } },
+      { op: 'layerEnd' },
+      { op: 'maskEnd' },
+    ]));
+    expect(screen.getByText('Draws').parentElement?.textContent).toBe('Draws2');
+    expect(screen.getByText('Layers').parentElement?.textContent).toBe('Layers2');
+    expect(mocks.perfReport).toHaveBeenCalledTimes(1);
+    expect(mocks.validate).toHaveBeenCalledTimes(1);
+  });
 });

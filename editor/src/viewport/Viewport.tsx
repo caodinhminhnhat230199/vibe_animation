@@ -41,7 +41,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
   onDropFiles?: (files: File[], at: Pt2) => void; // the dropped SVG files; `at`: the drop point in artboard units
   preview?: (kind: PointerKind, p: Pt2) => void;
   draftLocked?: () => boolean;
-  onFrame?: (nowMs: number) => void;
+  onFrame?: (nowMs: number, commands: readonly Command[]) => void;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const toolRef = useRef(tool);
@@ -51,7 +51,10 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
   const onFrameRef = useRef(onFrame);
   const refreshRef = useRef<() => void>(() => {});
   const cancelActiveRef = useRef<() => void>(() => {});
-  useEffect(() => { onFrameRef.current = onFrame; }, [onFrame]);
+  useEffect(() => {
+    onFrameRef.current = onFrame;
+    if (onFrame) refreshRef.current();
+  }, [onFrame]);
   useEffect(() => {
     toolRef.current = tool;
     return () => tool?.finish?.(); // on a tool change (the previous tool) and on unmount: no open session is left
@@ -209,7 +212,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
               if (viewOpts?.rulers) drawRulers(c, view.w, view.h, camera);
             },
       });
-      onFrameRef.current?.(performance.now());
+      onFrameRef.current?.(performance.now(), cmds);
     };
 
     const actions: Actions = {

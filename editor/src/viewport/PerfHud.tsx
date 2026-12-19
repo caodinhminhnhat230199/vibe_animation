@@ -1,3 +1,4 @@
+import type { Command } from '@vbie/web/render';
 import { useEffect, useMemo, useState } from 'react';
 import type { EditorCore } from '../core/editor-core';
 import type { PerfReport, ValidationReport } from '../core/types';
@@ -5,28 +6,55 @@ import type { PerfReport, ValidationReport } from '../core/types';
 export type BudgetLevel = 'ok' | 'warn' | 'danger';
 
 export interface FpsSource {
-  subscribe(listener: (fps: number | null) => void): () => void;
+  subscribe(listener: FrameListener): () => void;
+}
+
+interface FrameCounts { draws: number; layers: number }
+type FrameListener = (fps: number | null, counts: FrameCounts | null) => void;
+
+function countFrame(commands: readonly Command[]): FrameCounts {
+  let draws = 0;
+  let layers = 0;
+  for (const { op } of commands) {
+    switch (op) {
+      case 'fill': case 'stroke': case 'image': case 'vertices': draws++; break;
+      case 'maskBegin': case 'layerBegin': case 'effectBegin': case 'effectStackBegin': layers++; break;
+    }
+  }
+  return { draws, layers };
 }
 
 /** Rolling 1-second frame-rate meter emitting at most once per 250ms. */
 export class FpsMeter implements FpsSource {
   private samples: number[] = [];
-  private listeners = new Set<(fps: number | null) => void>();
+  private listeners = new Set<FrameListener>();
   private lastEmit = -Infinity;
   private current: number | null = null;
+  private lastCommands: readonly Command[] | null = null;
+  private counts: FrameCounts | null = null;
 
   get fps(): number | null {
     return this.current;
   }
 
-  record(nowMs: number): void {
+  record(nowMs: number, commands?: readonly Command[]): void {
     if (!Number.isFinite(nowMs)) return;
+    let countsChanged = false;
+    if (commands && commands !== this.lastCommands) {
+      const counts = countFrame(commands);
+      countsChanged = counts.draws !== this.counts?.draws || counts.layers !== this.counts?.layers;
+      if (countsChanged) this.counts = counts;
+      this.lastCommands = commands;
+    }
     this.samples.push(nowMs);
     const cutoff = nowMs - 1000;
     while (this.samples.length > 0 && this.samples[0] < cutoff) {
       this.samples.shift();
     }
-    if (nowMs - this.lastEmit < 250 && this.samples.length > 2) return;
+    if (nowMs - this.lastEmit < 250 && this.samples.length > 2) {
+      if (countsChanged) this.emit();
+      return;
+    }
     this.lastEmit = nowMs;
     const count = this.samples.length;
     if (count < 2) {
@@ -35,19 +63,25 @@ export class FpsMeter implements FpsSource {
       const span = nowMs - this.samples[0];
       this.current = span > 0 ? Math.round(((count - 1) * 1000) / span) : null;
     }
-    for (const fn of this.listeners) fn(this.current);
+    this.emit();
+  }
+
+  private emit(): void {
+    for (const fn of this.listeners) fn(this.current, this.counts);
   }
 
   reset(): void {
     this.samples = [];
     this.lastEmit = -Infinity;
     this.current = null;
-    for (const fn of this.listeners) fn(null);
+    this.lastCommands = null;
+    this.counts = null;
+    this.emit();
   }
 
-  subscribe(listener: (fps: number | null) => void): () => void {
+  subscribe(listener: FrameListener): () => void {
     this.listeners.add(listener);
-    listener(this.current);
+    listener(this.current, this.counts);
     return () => {
       this.listeners.delete(listener);
     };
@@ -106,14 +140,19 @@ export function PerfHud({
   frameSource?: FpsSource;
 }) {
   const [fps, setFps] = useState<number | null>(null);
+  const [frameCounts, setFrameCounts] = useState<FrameCounts | null>(null);
   const [sizeInfo, setSizeInfo] = useState<{ bytes: number; gzipped: boolean } | null>(null);
 
   useEffect(() => {
     if (!visible || !frameSource) {
       setFps(null);
+      setFrameCounts(null);
       return;
     }
-    return frameSource.subscribe(setFps);
+    return frameSource.subscribe((nextFps, counts) => {
+      setFps(nextFps);
+      setFrameCounts(counts);
+    });
   }, [visible, frameSource]);
 
   const metrics = useMemo<{ perf: PerfReport | null; val: ValidationReport | null }>(() => {
@@ -157,9 +196,12 @@ export function PerfHud({
   if (!visible) return null;
 
   const { perf, val } = metrics;
-  const layers = perf ? perf.saveLayers + perf.masks : 0;
+  const draws = frameCounts?.draws ?? perf?.drawCalls;
+  const layers = frameCounts?.layers ?? (perf ? perf.saveLayers + perf.masks : undefined);
   const warnings = [
-    ...(perf?.warnings ?? []),
+    ...(frameCounts
+      ? [frameCounts.draws > 100 && 'drawCalls > 100', frameCounts.layers > 4 && 'layers > 4'].filter(Boolean)
+      : perf?.warnings ?? []),
     ...(val?.issues ?? []),
   ];
 
@@ -170,13 +212,13 @@ export function PerfHud({
           <span className="perf-hud-label">FPS</span>
           <span className="perf-hud-value">{fps === null ? '—' : fps}</span>
         </div>
-        <div className="perf-hud-cell" data-level={perf ? budgetLevel(perf.drawCalls, 60, 100) : 'ok'}>
+        <div className="perf-hud-cell" data-level={budgetLevel(draws ?? 0, 60, 100)}>
           <span className="perf-hud-label">Draws</span>
-          <span className="perf-hud-value">{perf ? perf.drawCalls : '—'}</span>
+          <span className="perf-hud-value">{draws ?? '—'}</span>
         </div>
-        <div className="perf-hud-cell" data-level={perf ? budgetLevel(layers, 2, 4) : 'ok'}>
+        <div className="perf-hud-cell" data-level={budgetLevel(layers ?? 0, 2, 4)}>
           <span className="perf-hud-label">Layers</span>
-          <span className="perf-hud-value">{perf ? layers : '—'}</span>
+          <span className="perf-hud-value">{layers ?? '—'}</span>
         </div>
         <div className="perf-hud-cell" data-level={sizeInfo ? budgetLevel(sizeInfo.bytes, 100 * 1024, 500 * 1024) : 'ok'}>
           <span className="perf-hud-label">{sizeInfo ? (sizeInfo.gzipped ? 'Size (gz)' : 'Size (bin)') : 'Size'}</span>
