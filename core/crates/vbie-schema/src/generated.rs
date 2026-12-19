@@ -244,6 +244,8 @@ pub mod props {
     pub const VM_PROPERTY_ID: u16 = 809;
     pub const TARGET_PROPERTY: u16 = 810;
     pub const BINDING_DIR: u16 = 811;
+    pub const TIME_SCALE: u16 = 812;
+    pub const TIME_OFFSET: u16 = 813;
     pub const EFFECT_MODE: u16 = 900;
     pub const EFFECT_RADIUS: u16 = 901;
     pub const EFFECT_COLOR: u16 = 902;
@@ -4124,6 +4126,34 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 8),
+        skippable: false,
+    },
+    PropDef {
+        key: 812,
+        name: "timeScale",
+        kind: Kind::Float,
+        owners: &[800],
+        required: false,
+        default: DefaultValue::Float(1.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 9),
+        skippable: false,
+    },
+    PropDef {
+        key: 813,
+        name: "timeOffset",
+        kind: Kind::Float,
+        owners: &[800],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 9),
         skippable: false,
     },
     PropDef {

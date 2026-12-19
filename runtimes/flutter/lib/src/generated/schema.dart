@@ -331,6 +331,8 @@ abstract final class PropertyKey {
   static const vmPropertyId = 809;
   static const targetProperty = 810;
   static const bindingDir = 811;
+  static const timeScale = 812;
+  static const timeOffset = 813;
   static const effectMode = 900;
   static const effectRadius = 901;
   static const effectColor = 902;
@@ -496,6 +498,8 @@ abstract final class PropertyKeySince {
   static const vmPropertyId = '1.8';
   static const targetProperty = '1.8';
   static const bindingDir = '1.8';
+  static const timeScale = '1.9';
+  static const timeOffset = '1.9';
   static const effectMode = '1.5';
   static const effectRadius = '1.5';
   static const effectColor = '1.5';

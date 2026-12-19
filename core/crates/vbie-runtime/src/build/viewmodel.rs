@@ -184,6 +184,8 @@ impl SceneBuilder<'_> {
             target_artboard: None,
             target_size: None,
             state_machine: o.string(props::STATE_MACHINE_NAME).to_owned(),
+            time_scale: o.float(props::TIME_SCALE),
+            time_offset: o.float(props::TIME_OFFSET),
             view_model_id: o.reference(props::VIEW_MODEL_ID),
             overrides,
             child_idx,

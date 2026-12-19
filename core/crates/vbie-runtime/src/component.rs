@@ -22,7 +22,22 @@ pub(crate) struct ChildComponent {
     pub node_idx: usize,
     pub name: String,
     pub inst: Instance,
+    /// Multiplies the parent's `dt`; a non-positive or non-finite scale holds the component.
+    pub time_scale: f32,
+    /// The head start applied at creation and again after every reset.
+    pub time_offset: f32,
 }
+
+/// Starts `inst` `offset` seconds in, without replaying the events it skipped.
+fn head_start(inst: &mut Instance, offset: f32) {
+    if offset > 0.0 {
+        inst.advance(offset);
+        inst.events.clear();
+    }
+}
+
+/// Longest head start `timeOffset` gives a component, in seconds.
+const MAX_TIME_OFFSET: f32 = 60.0;
 
 impl Instance {
     pub(crate) fn init_children(
@@ -69,10 +84,23 @@ impl Instance {
                 count_budget,
                 stack,
             )?;
+            let mut child_inst = child_inst;
+            let time_offset = if c.time_offset.is_finite() {
+                c.time_offset.clamp(0.0, MAX_TIME_OFFSET)
+            } else {
+                0.0
+            };
+            head_start(&mut child_inst, time_offset);
             children.push(ChildComponent {
                 node_idx,
                 name: c.name.clone(),
                 inst: child_inst,
+                time_scale: if c.time_scale.is_finite() {
+                    c.time_scale.max(0.0)
+                } else {
+                    0.0
+                },
+                time_offset,
             });
         }
         self.children = children;
@@ -133,7 +161,7 @@ impl Instance {
     pub(crate) fn advance_children(&mut self, dt: f32) -> bool {
         let mut any_changed = false;
         for child in &mut self.children {
-            if child.inst.advance(dt) {
+            if child.inst.advance(dt * child.time_scale) {
                 any_changed = true;
             }
             let room = MAX_EVENTS.saturating_sub(self.events.len());
@@ -201,6 +229,7 @@ impl Instance {
     pub(crate) fn reset_children(&mut self) {
         for child in &mut self.children {
             child.inst.reset();
+            head_start(&mut child.inst, child.time_offset);
         }
     }
 

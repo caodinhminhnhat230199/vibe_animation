@@ -50,6 +50,9 @@ pub(crate) struct ComponentInstanceDef {
     pub target_artboard: Option<usize>,
     pub target_size: Option<[f32; 2]>,
     pub state_machine: String,
+    /// Format 1.9: the component's clock runs at `time_scale` × the parent's, starting `time_offset` s in.
+    pub time_scale: f32,
+    pub time_offset: f32,
     pub view_model_id: Option<u32>,
     pub overrides: Vec<OverrideDef>,
     pub child_idx: usize,

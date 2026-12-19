@@ -41,3 +41,13 @@ damping, so the motion is within about 0.1% of rest at the segment end and the b
 kept. A file that sets it reports minRuntime 1.9; others are unchanged. Time-in-seconds springs were not
 added: a keyframe segment already has a duration, and stretching by it would change existing files.
 
+## A9 — Component clocks
+
+A ComponentInstance already plays its own state machine (`stateMachineName`, 1.8). Format 1.9 adds its clock:
+`timeScale` (property 812, default 1) multiplies the parent's `dt` for that instance, and `timeOffset` (813,
+default 0, clamped to 0..=60 s) starts it that many seconds in. The head start does not replay the events it
+skips and is applied again after every reset. A non-positive or non-finite scale holds the component. This lets
+repeated components (five sparkles, a row of loaders) run out of phase or at their own pace from one artboard.
+Keyed time remapping was not added: a component's own state machine already covers switching what it plays.
+Files that set either property report minRuntime 1.9.
+

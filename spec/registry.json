@@ -284,6 +284,8 @@
     { "key": 809, "name": "vmPropertyId", "kind": "id", "targets": ["ViewModelProperty"], "owners": ["PropertyBinding", "ViewModelOverride"], "required": true, "since": "1.8" },
     { "key": 810, "name": "targetProperty", "kind": "string", "owners": ["PropertyBinding"], "default": "", "since": "1.8" },
     { "key": 811, "name": "bindingDir", "kind": "enum", "enum": "BindingDir", "owners": ["PropertyBinding"], "default": "vmToTarget", "since": "1.8" },
+    { "key": 812, "name": "timeScale", "kind": "float", "owners": ["ComponentInstance"], "default": 1, "since": "1.9" },
+    { "key": 813, "name": "timeOffset", "kind": "float", "owners": ["ComponentInstance"], "default": 0, "since": "1.9" },
     { "key": 900, "name": "effectMode", "kind": "enum", "enum": "EffectMode", "owners": ["Group", "Bone", "Shape", "Image", "Text"], "default": "none", "since": "1.5" },
     { "key": 901, "name": "effectRadius", "kind": "float", "owners": ["Group", "Bone", "Shape", "Image", "Text"], "default": 4, "since": "1.5" },
     { "key": 902, "name": "effectColor", "kind": "color", "owners": ["Group", "Bone", "Shape", "Image", "Text"], "default": "#FF00DFFF", "since": "1.5" },
