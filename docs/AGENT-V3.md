@@ -1,0 +1,53 @@
+# V3: engine and agent capabilities for prompt-to-animation
+
+**Goal.** A user attaches reference images or a video, writes a prompt (for example the Lock/Unlock padlock brief in
+`docs/agent-v3/lock-brief.md`), and the AI Agent builds the intended interactive animation. The engine already covers
+most effects (format v1.8, 83 object types). V3 closes the gaps found on 2026-12-19: first in the agent's tools and
+prompt (no format change), then in the format.
+
+**How to resume (any model).** Read `RULES.md`, then this file. Pick the first row whose status is `todo` in the
+current phase, set it to `doing` with your name, and commit that change before you start. When done, set `done`, put
+the commit hashes in the row, add a line to the log at the bottom, and commit. Never redo a `done` row; check
+`git log` first. Format changes (phase 2) follow RULES §3: registry + codegen, ADR, all three runtimes, goldens only on
+purpose.
+
+**Statuses.** `todo` · `doing` (claimed, maybe half done: read the log) · `done` · `blocked` (reason in the log).
+
+## Phase 1: agent tools, prompt and measurement (no format change)
+
+| ID | Item | Acceptance | Main files | Status | Commits |
+|---|---|---|---|---|---|
+| C1 | System prompt recipes | DeepSeek instructions cover: named parts rebuilt as groups with pivots; toggle with `interruptible` transitions and a second layer for loops; named easing values (back, overshoot, spring); `ref` on setKeyframe then setInterpolation in one batch; speed is a host control. Unit test asserts each recipe is present. | `packages/agent-gateway/src/providers.ts` | todo | |
+| C3 | Budgets | Reasoning effort is raised to at least `low` when references are attached or the prompt is over 2,000 chars; a prompt over 8,192 chars is refused with a visible message instead of being cut; old `apply_commands` arguments are compacted. Tests for each. | `packages/agent-gateway/src/{providers,compaction}.ts`, `editor/src/panels/AgentPanel.tsx` | todo | |
+| B5 | Compact document summary | `get_document_summary` stays under 64 KB for traced artwork: it reports vertex counts, not vertices, and `query_nodes` finds by name. Test with a 10k-vertex document. | `core/crates/vbie-editor-core/src/inspect_ai.rs` | todo | |
+| B4 | Bulk keyframes | One command sets keyframes with easing inline, staggers a set of nodes by a delay, and scales a time range. Undo is one step. | `vbie-editor-core` commands + tool schema | todo | |
+| B2 | Motion recipes | `animate_preset` gains squash-stretch, anticipation, overshoot, shake, radial burst, twinkle loop, suck-in, shockwave and draw-on (trim). Each produces exact keyframes in a test. | `vbie-editor-core/src/tools/motion.rs` | todo | |
+| B3 | Interaction builder | One tool builds a toggle, hover or press machine: bool input, pointer listener, two states, interruptible transitions both ways, optional loop layer. Scenario test toggles mid-transition. | `vbie-editor-core/src/tools` | todo | |
+| B1 | Semantic vectorize | `trace_reference` fits bezier curves (no pixel stairs), merges regions into named parts by color and adjacency, sets each part's pivot, and can compare two state images to report which parts moved. Vertex count drops at least 5x on the padlock images. | `vbie-editor-core/src/raster_trace.rs`, `raster_artwork.rs` | todo | |
+| B6 | Motion verification | A tool renders a strip at chosen times and runs an interaction script (for example toggle, advance 0.1 s, toggle) reporting frame-to-frame jumps over a threshold. | `vbie-editor-core/src/render.rs`, tools | todo | |
+| B7 | Reference palette and layout | A tool returns the main hex colors and each region's bounds from a reference image. | `vbie-editor-core/src/raster_*.rs` | todo | |
+| C2 | Plan first | The agent writes a plan (parts, timeline, states, checklist from the prompt) before edits and checks it at the end; the editor shows the checklist. | `packages/agent-gateway/src/providers.ts`, `editor/src/panels/AgentChatTurn.tsx` | todo | |
+| C4 | References for other models | BYOK vision models (OpenAI, Anthropic, Gemini) and DeepSeek V4 Pro accept references when the provider supports images. | `packages/agent-gateway/src/{providers,deepseek}.ts`, `editor/src/panels/AgentPanel.tsx` | todo | |
+| C5 | More render reviews | Review limit is configurable (default 6) and older review images are summarized. | `packages/agent-gateway/src/{providers,compaction}.ts` | todo | |
+| D2 | Hand-built padlock sample | `fixtures/lock-toggle.vbie.json` implements the padlock brief with the engine as it is; goldens and a scenario golden. | `fixtures/` | todo | |
+| D1 | Hard-case eval | The eval suite gets reference images, long prompts and interaction checks (padlock, neon button, loader), runs with DeepSeek when a key is set, and scores against a checklist. | `packages/agent-gateway/eval/*` | todo | |
+
+## Phase 2: format and runtime (each needs an ADR and all three runtimes)
+
+| ID | Item | Acceptance | Status | Commits |
+|---|---|---|---|---|
+| A1 | Playback speed | Players expose `speed` (Web, React, Flutter); AnimationState speed can be bound to a NumberInput. | todo | |
+| A2 | Named easings and time-based spring | Back, anticipate and overshoot presets; a spring that runs in seconds and settles instead of snapping. | todo | |
+| A4 | Stagger | One animation applies to several targets with a per-target delay. | todo | |
+| A5 | Repeater | A shape repeats in a ring or grid with per-copy transform and delay offsets. | todo | |
+| A3 | Procedural modifiers | Wiggle/noise and seeded random on any keyable float, with a loop offset. | todo | |
+| A7 | Physics constraint | Spring/jiggle follow-through on a transform or bone. | todo | |
+| A6 | Particle burst | An emitter shape spawns bounded particles with lifetime, velocity, spin and fade. | todo | |
+| A8 | Path morph with point matching | Morph between paths with different vertex counts. | todo | |
+| A9 | Nested animation control | A ComponentInstance plays its own animation or state machine with time remap. | todo | |
+| A10 | Motion blur and sheen | Optional: velocity blur and a sweeping highlight. | todo | |
+| B8 | Video timing extraction | From a reference video, extract motion timing curves for the agent. | todo | |
+
+## Log (append only)
+
+- 2026-12-19 · Claude · Tracker created from the capability review in this session. Phase 1 starts with C1.

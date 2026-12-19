@@ -14,6 +14,11 @@ vbie is a cross-platform interactive animation system, in the spirit of Rive.
 
 Full roadmap with done criteria for every phase: `docs/ROADMAP.md`; open items: `docs/BACKLOG.md`. Architecture and the original roadmap: `docs/superpowers/specs/2026-11-30-vbie-architecture-design.html`.
 
+## Current work: V3 agent capabilities
+
+`docs/AGENT-V3.md` tracks the V3 program (engine and agent capabilities for prompt-to-animation). Every model that
+picks this up starts there: it lists each item with its acceptance, status, commits and an append-only log.
+
 ## Where the project stands
 
 | Phase | Status | Record |
