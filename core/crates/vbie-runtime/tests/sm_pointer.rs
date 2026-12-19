@@ -176,6 +176,18 @@ fn fit_is_inverted() {
 }
 
 #[test]
+fn layout_fit_hits_items_past_the_authored_artboard_edge() {
+    let enter = listener(300, 2, "enter", &[set_go(301, 300, "setTrue")]);
+    let layout = r#"{"type":"LayoutContainer","id":40,"parentId":1,"direction":"row","justifyContent":"end"}"#;
+    let mut i = sm_entry(0, &format!("{layout},{enter}"));
+    draw(&mut i, view(200.0, 100.0, Fit::Layout));
+
+    i.pointer(Move, 180.0, 20.0);
+    i.advance(0.0);
+    assert_eq!(go(&i), Some(true));
+}
+
+#[test]
 fn group_targets_hit_through_descendants() {
     let mut i = drawn(
         &[

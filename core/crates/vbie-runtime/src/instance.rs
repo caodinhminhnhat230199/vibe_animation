@@ -9,7 +9,7 @@ use vbie_draw::{Encoder, FillRule, Mat2D, Path, Verb};
 use crate::animation::{AnimationPlayer, KeyValue, Target, apply};
 use crate::component::{ChildComponent, init_vm_store};
 use crate::emit::{TextCache, draw_scene};
-use crate::fit::{Viewport, fit_matrix};
+use crate::fit::{Fit, Viewport, fit_matrix};
 use crate::model::artboard::ArtboardDef;
 use crate::model::paint::PaintKind;
 use crate::model::scene::{NodeKind, world_transforms};
@@ -63,6 +63,7 @@ pub struct Instance {
     fired: Fired,
     /// View-to-artboard matrix of the last successful `draw` (Call 9).
     view_inv: Option<Mat2D>,
+    layout_size: Option<[f32; 2]>,
 }
 
 impl Instance {
@@ -173,6 +174,7 @@ impl Instance {
             fresh: true,
             fired: Fired::default(),
             view_inv: None,
+            layout_size: None,
         };
         stack.push(idx);
         let child_res = inst.init_children(depth, next_path_offset, count_budget, stack);
@@ -202,6 +204,7 @@ impl Instance {
                 let scene = sm.has_pointers().then(|| {
                     crate::hit::HitScene::build(
                         board,
+                        self.layout_size.unwrap_or([board.width, board.height]),
                         &self.floats,
                         &self.colors,
                         self.paths.paths(),
@@ -262,9 +265,25 @@ impl Instance {
     pub fn draw(&mut self, view: Viewport, out: &mut Encoder) {
         out.clear();
         let board = &self.file.artboards[self.artboard];
-        let Some(fit) = fit_matrix(board.width, board.height, view) else {
+        let Some(mut fit) = fit_matrix(board.width, board.height, view) else {
             return;
         };
+        let layout_size = if view.fit == Fit::Layout && board.layout_container.is_some() {
+            let width =
+                (f64::from(board.height) * f64::from(view.width) / f64::from(view.height)) as f32;
+            let Some(layout_fit) = fit_matrix(width, board.height, view) else {
+                return;
+            };
+            fit = layout_fit;
+            // Use the same authored coordinates at the original aspect ratio.
+            (width != board.width).then_some([width, board.height])
+        } else {
+            None
+        };
+        if self.layout_size != layout_size {
+            self.layout_size = layout_size;
+            self.sync_dynamic(false);
+        }
         self.view_inv = fit.invert().or(self.view_inv);
         let mut sent_images = HashSet::new();
         self.emit_resources(out, &mut sent_images);
@@ -702,15 +721,25 @@ impl Instance {
         if board.has_layout {
             self.text_state
                 .sync(board, &self.file.fonts, &self.floats, force_text);
-            let text_resized = crate::layout::solve(board, &mut self.floats, &self.text_state);
+            let text_resized = crate::layout::solve(
+                board,
+                &mut self.floats,
+                &self.text_state,
+                self.layout_size.unwrap_or([board.width, board.height]),
+            );
             if text_resized {
                 self.text_state
                     .sync(board, &self.file.fonts, &self.floats, true);
             }
         }
         if board.has_constraints {
-            self.paths
-                .regenerate_matching(&board.paths, &self.floats, None, false);
+            self.paths.regenerate_matching(
+                &board.paths,
+                &self.floats,
+                None,
+                false,
+                board.has_layout,
+            );
             crate::geom::solve_constraints(
                 board,
                 &self.floats,
@@ -724,6 +753,7 @@ impl Instance {
                     &self.floats,
                     Some(&self.worlds),
                     true,
+                    board.has_layout,
                 );
             }
         } else if board.has_layout {

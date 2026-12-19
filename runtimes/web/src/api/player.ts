@@ -6,7 +6,7 @@ import { Replayer } from '../render/replay';
 import { POINTER_KIND, pointerKinds, type VbiePointerKind } from './pointer';
 import { VbieViewModel } from './viewmodel';
 
-export type VbieFit = 'contain' | 'cover' | 'fill';
+export type VbieFit = 'contain' | 'cover' | 'fill' | 'layout';
 
 export interface VbiePlayerOptions {
   canvas: HTMLCanvasElement;
@@ -27,7 +27,7 @@ export type VbieInput =
   | { name: string; type: 'number'; value: number }
   | { name: string; type: 'trigger' };
 
-const FIT = { contain: 0, cover: 1, fill: 2 } as const;
+const FIT = { contain: 0, cover: 1, fill: 2, layout: 3 } as const;
 const POINTER_EVENTS = ['pointerdown', 'pointerup', 'pointermove', 'pointerleave', 'pointercancel'] as const;
 
 export class VbiePlayer {

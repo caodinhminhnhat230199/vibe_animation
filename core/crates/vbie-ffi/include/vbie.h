@@ -78,7 +78,8 @@ void vbie_instance_free(struct VbieInstance *inst);
 // `inst` must be null or live, with no concurrent use.
 bool vbie_advance(struct VbieInstance *inst, float dt);
 
-// Encodes the current frame. Out-of-range `fit` means Contain. Returns an empty
+// Encodes the current frame. Fit values: 0 Contain, 1 Cover, 2 Fill, and 3 Layout.
+// Out-of-range `fit` means Contain. Returns an empty
 // buffer for a null handle or a panic. The buffer is valid until the next
 // `vbie_draw_list` or `vbie_instance_free` on that instance.
 //

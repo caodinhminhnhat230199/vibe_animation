@@ -24,6 +24,24 @@ describe.skipIf(!built)('drawListView', () => {
     file.free();
   });
 
+  it('layout_fit_reflows_to_the_view_aspect_and_restores_the_authored_fit', async () => {
+    const { drawListView, ensureWasm, WasmFile, WasmInstance } = await load();
+    await ensureWasm(readFileSync(wasmUrl));
+    const file = WasmFile.load(readFileSync(new URL('auto-layout.vbie.json', fixtures)));
+    const inst = new WasmInstance(file, undefined, undefined);
+    try {
+      const draw = (fit: number) => debugDump(decode(drawListView(inst, 640, 160, fit)));
+      expect(draw(0)).toContain('SAVE\nTRANSFORM 1.000 0.000 0.000 1.000 160.000 0.000');
+      const responsive = draw(3);
+      expect(responsive).toContain('UPDATE_PATH');
+      expect(responsive).toContain('SAVE\nTRANSFORM 1.000 0.000 0.000 1.000 0.000 0.000');
+      expect(draw(0)).toContain('SAVE\nTRANSFORM 1.000 0.000 0.000 1.000 160.000 0.000');
+    } finally {
+      inst.free();
+      file.free();
+    }
+  });
+
   it('memory_growth_between_calls_never_reuses_a_stale_view', async () => {
     const { drawListView, ensureWasm, WasmFile, WasmInstance } = await load();
     await ensureWasm(readFileSync(wasmUrl));

@@ -7,7 +7,7 @@ import 'package:ffi/ffi.dart';
 import 'bindings.dart';
 
 /// How the artboard fits the view. [index] matches `Fit` in the Rust core.
-enum VbieFit { contain, cover, fill }
+enum VbieFit { contain, cover, fill, layout }
 
 /// Pointer event kind; [index] matches `PointerKind` in the Rust core.
 enum VbiePointer { down, up, move, leave }

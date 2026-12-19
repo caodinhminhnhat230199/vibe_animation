@@ -28,6 +28,18 @@ void main() {
     );
   }, skip: skip);
 
+  test('layout fit reflows to the view aspect and restores the authored fit', () {
+    final inst = NativeInstance.load(File('../../fixtures/auto-layout.vbie.json').readAsBytesSync());
+    addTearDown(inst.dispose);
+    String draw(VbieFit fit) => debugDump(inst.drawList(640, 160, fit));
+    const authored = 'SAVE\nTRANSFORM 1.000 0.000 0.000 1.000 160.000 0.000';
+    expect(draw(VbieFit.contain), contains(authored));
+    final responsive = draw(VbieFit.layout);
+    expect(responsive, contains('UPDATE_PATH'));
+    expect(responsive, contains('SAVE\nTRANSFORM 1.000 0.000 0.000 1.000 0.000 0.000'));
+    expect(draw(VbieFit.contain), contains(authored));
+  }, skip: skip);
+
   test('malformed JSON throws VbieException with the parse code', () {
     expect(
       () => NativeInstance.load(Uint8List.fromList(utf8.encode('{'))),

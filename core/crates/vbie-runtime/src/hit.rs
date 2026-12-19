@@ -247,6 +247,7 @@ pub(crate) struct HitScene<'a> {
 impl<'a> HitScene<'a> {
     pub(crate) fn build(
         board: &ArtboardDef,
+        [width, height]: [f32; 2],
         floats: &[f32],
         colors: &[u32],
         paths: &'a [Path],
@@ -261,10 +262,8 @@ impl<'a> HitScene<'a> {
                 &owned_worlds
             }
         };
-        let mut clipped_out = !board.width.is_finite()
-            || !board.height.is_finite()
-            || board.width <= 0.0
-            || board.height <= 0.0;
+        let mut clipped_out =
+            !width.is_finite() || !height.is_finite() || width <= 0.0 || height <= 0.0;
         let mut board_clips = Vec::with_capacity(board.clips.len());
         if !clipped_out && !collect_clips(&board.clips, paths, worlds, &mut board_clips) {
             clipped_out = true;
@@ -288,8 +287,8 @@ impl<'a> HitScene<'a> {
             }
         }
         Self {
-            width: board.width,
-            height: board.height,
+            width,
+            height,
             board_clips,
             clipped_out,
             entries,
