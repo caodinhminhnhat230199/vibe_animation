@@ -10,6 +10,8 @@ use std::fmt::Write;
 const MAX_PIXELS: u64 = 512 * 512;
 const MAX_SEGMENTS: usize = 40_000;
 const MAX_CURVE_WORK: usize = 2_000_000;
+/// Stroke width, in source pixels, that seals seams between curved layers.
+const SEAM_STROKE: f32 = 1.5;
 pub(crate) const TRANSPARENT: u8 = u8::MAX;
 const ALPHA_CUTOFF: u8 = 128;
 pub(crate) type Color = [u8; 3];
@@ -266,6 +268,60 @@ pub(crate) fn trace_rgba(
     render_layers([width, height], &tags, &palette, false)
 }
 
+/// Colored components smaller than this many pixels are drawn in their neighbors' color.
+const MIN_SPECK: usize = 4;
+
+/// Recolors each colored component under `MIN_SPECK` pixels with the color most of its
+/// neighbors have. Curved contours drop rings that small, and the hole left in the color around
+/// them would show through as a transparent pinhole. Transparent pixels are never changed.
+fn absorb_specks(labels: &mut [u8], width: usize) {
+    let mut seen = vec![false; labels.len()];
+    let mut component = Vec::new();
+    for start in 0..labels.len() {
+        if seen[start] || labels[start] == TRANSPARENT {
+            continue;
+        }
+        let label = labels[start];
+        component.clear();
+        component.push(start);
+        seen[start] = true;
+        let mut neighbors = [0usize; 256];
+        let mut i = 0;
+        while i < component.len() {
+            let at = component[i];
+            i += 1;
+            let (x, y) = (at % width, at / width);
+            let around = [
+                (x > 0).then(|| at - 1),
+                (x + 1 < width).then(|| at + 1),
+                (y > 0).then(|| at - width),
+                (at + width < labels.len()).then(|| at + width),
+            ];
+            for next in around.into_iter().flatten() {
+                if labels[next] == label {
+                    if !seen[next] {
+                        seen[next] = true;
+                        component.push(next);
+                    }
+                } else if labels[next] != TRANSPARENT {
+                    neighbors[usize::from(labels[next])] += 1;
+                }
+            }
+        }
+        if component.len() >= MIN_SPECK {
+            continue;
+        }
+        let best = (0..=255u8)
+            .max_by_key(|&l| neighbors[usize::from(l)])
+            .unwrap_or(label);
+        if neighbors[usize::from(best)] > 0 {
+            for &at in &component {
+                labels[at] = best;
+            }
+        }
+    }
+}
+
 fn tag_for_color(label: u8) -> u16 {
     if label == TRANSPARENT {
         u16::MAX
@@ -283,6 +339,7 @@ pub(crate) fn trace_curves(
 ) -> Result<String, EditError> {
     let by_color = parts_by_color(parts)?;
     let (palette, mut labels) = quantize_rgba(width, height, rgba, colors)?;
+    absorb_specks(&mut labels, width as usize);
     let mut tags: Vec<_> = labels.iter().copied().map(tag_for_color).collect();
     if !by_color.is_empty() {
         let mut queue = Vec::new();
@@ -344,9 +401,16 @@ fn render_layers(
         } else {
             format!("trace-part-{}-{color}", tag / 16 - 1)
         };
+        // Each layer fits its own copy of a shared edge, so neighbors can leave a hairline gap
+        // between them: a thin same-color stroke closes it.
+        let seal = if curved {
+            format!(r##" stroke="#{color}" stroke-width="{SEAM_STROKE}" stroke-linejoin="round""##)
+        } else {
+            String::new()
+        };
         let _ = write!(
             svg,
-            r##"<g id="{name}"><path fill="#{color}" fill-rule="evenodd" d="{path}"/></g>"##
+            r##"<g id="{name}"><path fill="#{color}" fill-rule="evenodd"{seal} d="{path}"/></g>"##
         );
     }
     if curved && !svg.contains("<path ") {

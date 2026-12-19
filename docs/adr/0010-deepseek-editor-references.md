@@ -167,3 +167,14 @@ Video supplies visual samples and timing context. Audio and frames between
 samples are outside this path. Model output is an editable vbie draft and
 does not add reference assets to the document or change the export format.
 The offline draft path stays usable without an account.
+
+### Curved trace coverage (V3 B1 review)
+
+Each color layer fits its own copy of a shared edge, so adjacent layers could leave hairline seams, and specks
+smaller than the contour area floor left transparent pinholes in the color around them (about 200 interior
+pixels on the padlock references). Curved traces now draw each layer with a 1.5 px same-color stroke that seals
+seams, and colored components under 4 pixels take the color most of their neighbors have before tracing. A
+consequence: transparent holes under about 2 px close. `tests/trace_coverage.rs` asserts zero interior holes
+against the pixel-exact trace on both padlock images at 8 and 16 colors. Part comparison matches each region to
+the closest listed swatch within 24 RGB units, since two images quantize to slightly different palettes.
+

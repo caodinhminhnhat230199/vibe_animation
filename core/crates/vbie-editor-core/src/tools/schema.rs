@@ -185,14 +185,14 @@ pub fn tool_definitions() -> Json {
         ),
         def(
             "trace_reference",
-            "Trace a flat-color attached still image by zero-based reference index into editable curved paths. Use analyze_reference with the same color count to assign measured swatches to named parts. Pivots are normalized positions. Use within [x,y,width,height] in normalized image coordinates to select the centers of individual connected regions when parts share a color.",
+            "Trace a flat-color attached still image by zero-based reference index into editable curved paths. Use analyze_reference with the same color count to assign measured swatches to named parts; each part becomes one group, and colors not listed stay as unnamed color-RRGGBB groups. A pivot is [x,y] in 0..1 of the reference image (as analyze_reference reports bounds) and becomes the group's origin, e.g. a shackle's hinge. Use within [x,y,width,height] in the same 0..1 coordinates to select the centers of individual connected regions when parts share a color. Specks under 4 px take their neighbors' color and transparent holes under about 2 px close.",
             json!({"referenceIndex":reference,"name":{"type":"string"},"at":at,
                 "colors":{"type":"integer","minimum":2,"maximum":16},"parts":trace_parts}),
             &["referenceIndex", "name"],
         ),
         def(
             "analyze_reference",
-            "Inspect an attached still image by zero-based reference index. Returns dominant hex colors and pixel bounds [x,y,width,height] for up to 32 connected regions. Pass an earlier analysis as compareTo with named parts to compare normalized bounds across two states.",
+            "Inspect an attached still image by zero-based reference index. Returns dominant hex colors and pixel bounds [x,y,width,height] for up to 32 connected regions. Pass an earlier analysis as compareTo with named parts to compare normalized bounds across two states; listing the first image's swatches is enough, since each region matches the closest listed swatch within 24 RGB units. Only the 32 largest regions of each analysis are compared, so a small part may report removed.",
             json!({"referenceIndex":reference,"colors":{"type":"integer","minimum":2,"maximum":16},
                 "parts":trace_parts,
                 "compareTo":{"type":"object","required":["width","height","regions"],"properties":{

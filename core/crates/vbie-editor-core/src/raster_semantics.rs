@@ -28,6 +28,27 @@ pub(crate) fn swatch(color: &str) -> Option<u32> {
 
 pub(crate) type PartsByColor = BTreeMap<u32, Vec<usize>>;
 
+/// Each image is quantized on its own, so the same paint lands on slightly different swatches
+/// in two state images: comparison matches a region to the closest listed swatch this near.
+const MATCH_DISTANCE: u32 = 24;
+
+fn nearest(by_color: &PartsByColor, color: u32) -> Option<&Vec<usize>> {
+    let channels = |c: u32| c.to_be_bytes().map(u32::from);
+    let [_, r, g, b] = channels(color);
+    by_color
+        .iter()
+        .map(|(&listed, parts)| {
+            let [_, lr, lg, lb] = channels(listed);
+            (
+                r.abs_diff(lr).pow(2) + g.abs_diff(lg).pow(2) + b.abs_diff(lb).pow(2),
+                parts,
+            )
+        })
+        .filter(|&(distance, _)| distance <= MATCH_DISTANCE.pow(2))
+        .min_by_key(|&(distance, _)| distance)
+        .map(|(_, parts)| parts)
+}
+
 pub(crate) fn parts_by_color(parts: &[TracePart]) -> Result<PartsByColor, EditError> {
     let mut colors = PartsByColor::new();
     let mut names = BTreeSet::new();
@@ -219,7 +240,9 @@ impl ReferenceSnapshot {
                 (x as f32 + w as f32 / 2.0) / self.width as f32,
                 (y as f32 + h as f32 / 2.0) / self.height as f32,
             ];
-            let candidates = by_color.get(&color).map(Vec::as_slice).unwrap_or_default();
+            let candidates = nearest(by_color, color)
+                .map(Vec::as_slice)
+                .unwrap_or_default();
             if let Some(i) = select_part(candidates, parts, center)? {
                 let [left, top, right, bottom] = bounds[i].unwrap_or([x, y, x + w, y + h]);
                 bounds[i] = Some([left.min(x), top.min(y), right.max(x + w), bottom.max(y + h)]);
