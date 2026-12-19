@@ -238,7 +238,9 @@ fn hardware_rejects_hostile_input_quickly_with_exact_reasons() {
     );
     let elapsed = start.elapsed();
     eprintln!("zigzag: {:?} in {elapsed:?}", result.as_ref().map(|_| ()));
-    assert!(elapsed < Duration::from_secs(2), "zigzag took {elapsed:?}");
+    // About 0.09 s in release and 1.1 s in debug on an Apple M2 Pro; headroom for busy machines.
+    let limit = Duration::from_secs(if cfg!(debug_assertions) { 6 } else { 1 });
+    assert!(elapsed < limit, "zigzag took {elapsed:?}");
 }
 
 #[test]
