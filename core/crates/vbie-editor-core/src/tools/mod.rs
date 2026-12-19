@@ -2,6 +2,7 @@
 
 mod clone;
 mod edit;
+mod interaction;
 mod layout;
 mod motion;
 mod motion_fx;
@@ -244,6 +245,7 @@ pub fn call_tool(
         "get_visual_bounds" => layout::get_visual_bounds(editor, value),
         "layout_nodes" => layout::layout_nodes(editor, value),
         "render_state_machine" => sm_render::call(editor, value),
+        "build_interaction" => interaction::call(editor, value),
         "animate_preset" => motion::call(editor, value),
         "apply_commands"
         | "create_shape"

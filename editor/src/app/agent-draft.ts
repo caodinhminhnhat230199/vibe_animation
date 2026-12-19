@@ -43,6 +43,7 @@ const EDITS: Record<string, string> = {
   clone_subtree: 'Clone subtree',
   layout_nodes: 'Layout nodes',
   animate_preset: 'Animate preset',
+  build_interaction: 'Build interaction',
   trace_reference: 'Trace reference',
   import_reference_parts: 'Import reference parts',
 };

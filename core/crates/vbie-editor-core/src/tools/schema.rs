@@ -291,6 +291,22 @@ pub fn tool_definitions() -> Json {
             &["animationId", "targets", "preset", "duration"],
         ),
         def(
+            "build_interaction",
+            "Build a toggle (click switches), hover (enter/exit) or press (down/up) interaction in one undo step: a StateMachine with a bool input, pointer listeners on targetId, off and on animation states joined by interruptible transitions both ways, an optional rest pose at load, and an optional loop animation on a second layer that plays while the input is true. Create the animations first. Returns the state machine, input, layer and state ids.",
+            json!({
+                "kind": {"enum": ["toggle", "hover", "press"]},
+                "targetId": id,
+                "onAnimationId": id,
+                "offAnimationId": id,
+                "restAnimationId": id,
+                "loopAnimationId": id,
+                "name": {"type": "string", "maxLength": 64},
+                "inputName": {"type": "string", "maxLength": 64},
+                "transitionDuration": {"type": "number", "minimum": 0, "maximum": 2}
+            }),
+            &["kind", "targetId", "onAnimationId", "offAnimationId"],
+        ),
+        def(
             "import_figma",
             "Import Figma REST or Plugin JSON as one Group preserving frames with Auto Layout, native shapes, vector paths, text, gradients, and v1.6 effects in one undo step.",
             json!({

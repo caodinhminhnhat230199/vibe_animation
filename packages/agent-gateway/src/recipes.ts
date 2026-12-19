@@ -19,7 +19,9 @@ export const MOTION_RECIPES = [
   // Squash and stretch.
   'SQUASH/STRETCH: keep area roughly constant (scaleY 0.92 with scaleX 1.06; scaleY 1.08 with scaleX 0.95) with the origin at the contact edge, and return to 1 with a spring.',
   // Toggle machine.
-  'TOGGLE (click to switch between two states, interruptible both ways): addStateMachine, addInput kind bool, one animation per direction,'
+  'TOGGLE (click to switch between two states, interruptible both ways): prefer one build_interaction call'
+  + ' ({"kind":"toggle","targetId":...,"onAnimationId":...,"offAnimationId":...,"restAnimationId":...,"loopAnimationId":...}; hover and press work the same way).'
+  + ' By hand it is: addStateMachine, addInput kind bool, one animation per direction,'
   + ' addState kind animation for each, addTransition from the layer\'s entry state to the resting state, then two addTransition with "interruptible":true'
   + ' and a short duration (0.05-0.1) each with addCondition on the bool (operator "equal" for true, "notEqual" for false; a bool condition takes no value),'
   + ' and addListener on the clickable Shape/Group with pointerEvent "down" and actions [{"type":"setBool","inputId":"$open","change":"toggle"}].',

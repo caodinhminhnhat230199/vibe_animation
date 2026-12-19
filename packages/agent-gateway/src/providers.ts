@@ -35,7 +35,7 @@ const MAX_DRAFT_REVIEWS = 4;
 const EDIT_TOOL_NAMES = new Set([
   'create_shape', 'set_property', 'add_keyframes', 'set_interpolation',
   'create_state_machine', 'add_transition', 'apply_commands', 'import_svg',
-  'clone_subtree', 'layout_nodes', 'animate_preset', 'trace_reference', 'import_reference_parts',
+  'clone_subtree', 'layout_nodes', 'animate_preset', 'build_interaction', 'trace_reference', 'import_reference_parts',
 ]);
 
 function deepseekMaxOutputTokens(effort?: DeepSeekReasoningEffort, retry = 0): number {

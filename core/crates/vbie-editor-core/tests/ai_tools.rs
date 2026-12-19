@@ -58,6 +58,7 @@ fn read_and_check_tools_share_core_queries() {
             "layout_nodes",
             "render_state_machine",
             "animate_preset",
+            "build_interaction",
             "import_figma"
         ]
     );
