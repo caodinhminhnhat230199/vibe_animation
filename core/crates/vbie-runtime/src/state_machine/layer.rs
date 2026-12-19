@@ -59,11 +59,17 @@ impl StateRun {
         &mut self,
         state: &StateDef,
         board: &ArtboardDef,
+        values: &[InputValue],
         dt: f32,
         mut fired: Option<&mut Fired>,
     ) {
         let speed = match state.kind {
-            StateKind::Animation { speed, .. } => speed,
+            StateKind::Animation {
+                speed, speed_input, ..
+            } => match speed_input.and_then(|i| values.get(i)) {
+                Some(&InputValue::Number(v)) => speed * v,
+                _ => speed,
+            },
             _ => 1.0,
         };
         let scaled = |a: usize| dt * board.animations[a].speed * speed;
@@ -291,7 +297,8 @@ impl LayerRun {
         let Some(cur) = self.current(layer) else {
             return;
         };
-        self.run.advance(cur, board, dt, Some(&mut self.fired));
+        self.run
+            .advance(cur, board, values, dt, Some(&mut self.fired));
         let additive = layer.blend == LayerBlendMode::Additive;
         let Some(m) = self.mix.as_mut().filter(|m| m.t + dt < m.duration) else {
             self.mix = None;
@@ -311,7 +318,7 @@ impl LayerRun {
             let blended = match &mut m.source {
                 Source::State(s, run) => {
                     if let Some(src) = layer.states.get(*s) {
-                        run.advance(src, board, dt, None);
+                        run.advance(src, board, values, dt, None);
                         let src_pose = sample_state(src, run, board, values);
                         blend_poses(&src_pose, &pose, weight, board)
                     } else {
@@ -330,7 +337,7 @@ impl LayerRun {
         if let Source::State(s, run) = &mut m.source
             && let Some(src) = layer.states.get(*s)
         {
-            run.advance(src, board, dt, None);
+            run.advance(src, board, values, dt, None);
             let source = sample_state(src, run, board, values);
             apply(&source, 1.0, floats, colors);
         }

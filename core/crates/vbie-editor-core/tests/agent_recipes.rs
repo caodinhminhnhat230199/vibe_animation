@@ -199,3 +199,42 @@ fn set_keyframe_eases_inline_and_stagger_offsets_objects_in_one_undo_step() {
     assert!(editor.undo().unwrap());
     assert_eq!(editor.save_json(), before);
 }
+
+#[test]
+fn a_state_speed_bound_to_a_number_input_needs_format_1_9() {
+    let mut editor = Editor::new();
+    let board = editor.active_artboard().unwrap();
+    let out = apply(
+        &mut editor,
+        json!([
+            {"op": "create", "ref": "$dot", "object": {"type": "Shape", "parentId": board}},
+            {"op": "addAnimation", "ref": "$spin", "name": "spin", "duration": 1, "loop": "loop"},
+            {"op": "addStateMachine", "ref": "$sm", "name": "Speed"},
+            {"op": "addInput", "ref": "$rate", "stateMachineId": "$sm", "kind": "number", "name": "rate", "value": 1}
+        ]),
+    );
+    let validate =
+        |editor: &mut Editor| match call_tool(editor, "validate", &json!({}), &[]).unwrap() {
+            ToolResult::Json(value) => value,
+            ToolResult::Png(_) => panic!(),
+        };
+    assert_eq!(
+        validate(&mut editor)["minRuntime"],
+        json!({"major": 1, "minor": 0})
+    );
+    let machines = match call_tool(&mut editor, "get_state_machines", &json!({}), &[]).unwrap() {
+        ToolResult::Json(value) => value,
+        ToolResult::Png(_) => panic!(),
+    };
+    let layer = machines[0]["layers"][0]["id"].clone();
+    apply(
+        &mut editor,
+        json!([
+            {"op": "addState", "ref": "$play", "layerId": layer, "kind": "animation", "x": 0, "y": 0, "animationId": out["refs"]["$spin"]},
+            {"op": "set", "id": "$play", "key": "speedInputId", "value": out["refs"]["$rate"]}
+        ]),
+    );
+    let report = validate(&mut editor);
+    assert_eq!(report["valid"], true, "{report}");
+    assert_eq!(report["minRuntime"], json!({"major": 1, "minor": 9}));
+}

@@ -1,5 +1,5 @@
 {
-  "format": { "major": 1, "minor": 8 },
+  "format": { "major": 1, "minor": 9 },
   "groups": [
     { "name": "core", "range": [1, 99] },
     { "name": "shapes", "range": [100, 199] },
@@ -217,6 +217,7 @@
     { "key": 416, "name": "posY", "kind": "float", "owners": ["BlendAnimation2D"], "default": 0, "since": "1.7" },
     { "key": 417, "name": "keyCode", "kind": "string", "owners": ["KeyboardListener"], "default": "", "since": "1.7" },
     { "key": 418, "name": "keyEvent", "kind": "enum", "enum": "KeyEventKind", "owners": ["KeyboardListener"], "default": "down", "since": "1.7" },
+    { "key": 419, "name": "speedInputId", "kind": "id", "targets": ["NumberInput"], "owners": ["AnimationState"], "since": "1.9" },
     { "key": 500, "name": "align", "kind": "enum", "enum": "TextAlign", "owners": ["Text"], "default": "left", "since": "1.2" },
     { "key": 501, "name": "wrap", "kind": "enum", "enum": "TextWrap", "owners": ["Text"], "default": "noWrap", "since": "1.2" },
     { "key": 502, "name": "overflow", "kind": "enum", "enum": "TextOverflow", "owners": ["Text"], "default": "visible", "since": "1.2" },

@@ -280,8 +280,8 @@ fn rejects_bad_header() {
             FormatError::UnsupportedVersion(v(2, 0)),
         ),
         (
-            header(1, 0, 1, 9, 0),
-            FormatError::UnsupportedVersion(v(1, 9)),
+            header(1, 0, 1, 10, 0),
+            FormatError::UnsupportedVersion(v(1, 10)),
         ),
         (header(1, 0, 1, 0, 1), FormatError::UnsupportedFlags(1)),
     ];
@@ -789,11 +789,11 @@ fn mask_props_binary_round_trip_and_min_runtime() {
         assert_eq!(back.min_runtime, v(1, 1));
         assert_eq!(back.objects, d.objects);
 
-        // minRuntime 1.9 is rejected, minRuntime 1.1 is accepted.
-        bin[10] = 9;
+        // minRuntime 1.10 is rejected, minRuntime 1.1 is accepted.
+        bin[10] = 10;
         assert_eq!(
             read_binary(&bin).unwrap_err(),
-            FormatError::UnsupportedVersion(v(1, 9))
+            FormatError::UnsupportedVersion(v(1, 10))
         );
         bin[10] = 1;
         assert_eq!(read_binary(&bin).unwrap().0.min_runtime, v(1, 1));
@@ -851,10 +851,10 @@ fn text_binary_round_trip_and_min_runtime_1_2() {
     assert_eq!(back.min_runtime, v(1, 2));
     assert_eq!(back.objects, d.objects);
 
-    bin[10] = 9;
+    bin[10] = 10;
     assert_eq!(
         read_binary(&bin).unwrap_err(),
-        FormatError::UnsupportedVersion(v(1, 9))
+        FormatError::UnsupportedVersion(v(1, 10))
     );
 }
 
@@ -925,10 +925,10 @@ fn rig_binary_round_trip_and_min_runtime_1_3() {
     assert_eq!(back.min_runtime, v(1, 3));
     assert_eq!(back.objects, d.objects);
 
-    bin[10] = 9;
+    bin[10] = 10;
     assert_eq!(
         read_binary(&bin).unwrap_err(),
-        FormatError::UnsupportedVersion(v(1, 9))
+        FormatError::UnsupportedVersion(v(1, 10))
     );
 }
 
@@ -1028,9 +1028,9 @@ fn constraints_binary_round_trip_and_min_runtime_1_4() {
     assert_eq!(back.min_runtime, v(1, 4));
     assert_eq!(back.objects, d.objects);
 
-    bin[10] = 9;
+    bin[10] = 10;
     assert_eq!(
         read_binary(&bin).unwrap_err(),
-        FormatError::UnsupportedVersion(v(1, 9))
+        FormatError::UnsupportedVersion(v(1, 10))
     );
 }

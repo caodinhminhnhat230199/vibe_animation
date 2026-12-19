@@ -108,10 +108,10 @@ fn version_rules() {
     assert_eq!(
         rd(
             r#"{"major":1,"minor":0}"#,
-            r#""minRuntime":{"major":1,"minor":9},"#
+            r#""minRuntime":{"major":1,"minor":10},"#
         )
         .unwrap_err(),
-        FormatError::UnsupportedVersion(v(1, 9))
+        FormatError::UnsupportedVersion(v(1, 10))
     );
     let lottie = r#"{"format":"lottie","version":{"major":1,"minor":0},"objects":[]}"#;
     assert_eq!(
@@ -376,13 +376,13 @@ fn version_gate_runs_before_objects() {
         read_json(
             wrap(
                 r#"{"major":1,"minor":8}"#,
-                r#""minRuntime":{"major":1,"minor":9},"#,
+                r#""minRuntime":{"major":1,"minor":10},"#,
                 loop_reverse
             )
             .as_bytes()
         )
         .unwrap_err(),
-        FormatError::UnsupportedVersion(v(1, 9))
+        FormatError::UnsupportedVersion(v(1, 10))
     );
     let string_id = r#"{"type":"Artboard","id":"one","width":1,"height":1}"#;
     assert_eq!(

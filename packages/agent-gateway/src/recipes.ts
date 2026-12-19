@@ -41,5 +41,6 @@ export const MOTION_RECIPES = [
   + ' angles with staggered start times; shockwave = an Ellipse stroke whose scale grows while opacity falls to 0; shake = 3-5 small x keys alternating'
   + ' +-2 within 80 ms; suck-in = scale to 0 and position to the center with ease-in.',
   // Speed control.
-  'SPEED: a 0.5x/1x control is a host playback setting, not part of the file; mention it in your summary instead of duplicating states.',
+  'SPEED: a 0.5x/1x control is the host player\'s speed setting (VbiePlayer.speed, the React speed prop, VbieController.speed); mention it in your summary.'
+  + ' To let the file itself slow down or speed up a state, add a number input and set the AnimationState\'s speedInputId to it (state speed x input value).',
 ].join(' ');

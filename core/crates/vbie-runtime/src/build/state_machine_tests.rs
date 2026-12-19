@@ -58,7 +58,7 @@ fn builds_layers_states_and_transitions() {
     assert!(matches!(l.states[2].kind, StateKind::Exit));
     assert!(matches!(
         l.states[5].kind,
-        StateKind::Animation { animation: Some(2), speed } if speed == 1.0
+        StateKind::Animation { animation: Some(2), speed, .. } if speed == 1.0
     ));
     let t = &l.states[0].transitions;
     assert_eq!(t.len(), 1);

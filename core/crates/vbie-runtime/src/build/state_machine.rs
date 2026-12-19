@@ -228,6 +228,9 @@ impl<'a> Ctx<'a> {
                     types::ANIMATION_STATE => StateKind::Animation {
                         animation: self.animation(s, b),
                         speed: s.float(props::SPEED),
+                        speed_input: s
+                            .get(props::SPEED_INPUT_ID)
+                            .and_then(|_| input(s, props::SPEED_INPUT_ID, types::NUMBER_INPUT)),
                     },
                     types::BLEND_STATE2D => StateKind::Blend2D {
                         x_input: input(s, props::X_INPUT_ID, types::NUMBER_INPUT),

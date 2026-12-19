@@ -91,6 +91,25 @@ fn state_speed_scales_playback() {
     }
 }
 
+#[test]
+fn a_number_input_scales_state_speed() {
+    // Animation 30 moves x 0 -> 100 over 1 s; the state plays at 2 x `level`.
+    let mut i = sm_entry(
+        160,
+        r#"{"type":"AnimationState","id":160,"parentId":110,"animationId":30,"speed":2,"speedInputId":102}"#,
+    );
+    assert!(near(step(&mut i, 0.25), 0.0), "level 0 holds the pose");
+    assert!(i.set_number("level", 0.5));
+    assert!(near(step(&mut i, 0.25), 25.0));
+    assert!(i.set_number("level", 1.0));
+    assert!(near(step(&mut i, 0.25), 75.0));
+    assert!(i.set_number("level", -1.0));
+    assert!(
+        near(step(&mut i, 0.25), 75.0),
+        "a negative product plays nothing"
+    );
+}
+
 /// BlendState1D 150 on input `input` with BlendAnimations 151 (Left, 0) and
 /// 152 (Right, 1); `reversed` lists 152 first.
 fn blend(input: u32, reversed: bool) -> String {

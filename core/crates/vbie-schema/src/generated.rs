@@ -2,7 +2,7 @@
 use crate::{DefaultValue, EnumValue, Kind, PropDef, TypeDef};
 
 pub const FORMAT_MAJOR: u16 = 1;
-pub const FORMAT_MINOR: u16 = 8;
+pub const FORMAT_MINOR: u16 = 9;
 
 pub mod types {
     pub const ARTBOARD: u16 = 1;
@@ -177,6 +177,7 @@ pub mod props {
     pub const POS_Y: u16 = 416;
     pub const KEY_CODE: u16 = 417;
     pub const KEY_EVENT: u16 = 418;
+    pub const SPEED_INPUT_ID: u16 = 419;
     pub const ALIGN: u16 = 500;
     pub const WRAP: u16 = 501;
     pub const OVERFLOW: u16 = 502;
@@ -2962,6 +2963,20 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 7),
+        skippable: false,
+    },
+    PropDef {
+        key: 419,
+        name: "speedInputId",
+        kind: Kind::Id,
+        owners: &[408],
+        required: false,
+        default: DefaultValue::None,
+        enum_values: &[],
+        targets: &[403],
+        targets_text: "NumberInput",
+        json_property_name: false,
+        since: (1, 9),
         skippable: false,
     },
     PropDef {

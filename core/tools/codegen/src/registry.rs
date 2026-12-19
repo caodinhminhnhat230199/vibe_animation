@@ -620,7 +620,7 @@ mod tests {
     #[test]
     fn real_registry_is_valid() {
         let r = load(REAL).unwrap();
-        assert_eq!((r.types.len(), r.props.len(), r.enums.len()), (83, 160, 28));
+        assert_eq!((r.types.len(), r.props.len(), r.enums.len()), (83, 161, 28));
     }
 
     #[test]
@@ -730,13 +730,15 @@ mod tests {
             }
         };
         let prop_since = |k: u16| {
-            if k >= 903 {
+            if k == 419 {
+                (1, 9)
+            } else if k >= 903 {
                 (1, 6)
             } else if k >= 900 {
                 (1, 5)
             } else if (700..900).contains(&k) {
                 (1, 8)
-            } else if (622..900).contains(&k) || (412..500).contains(&k) {
+            } else if (622..900).contains(&k) || (412..419).contains(&k) {
                 (1, 7)
             } else if k >= 609 {
                 (1, 4)
@@ -795,8 +797,8 @@ mod tests {
             (&["enums", "0", "values", "1"], "enum LoopMode value loop"),
         ] {
             for (bad, msg) in [
-                ("1.9", "must be between 1.0 and the format version 1.8"),
-                ("0.9", "must be between 1.0 and the format version 1.8"),
+                ("1.10", "must be between 1.0 and the format version 1.9"),
+                ("0.9", "must be between 1.0 and the format version 1.9"),
                 ("1", "must be \"major.minor\""),
                 ("1.+0", "must be \"major.minor\""),
             ] {

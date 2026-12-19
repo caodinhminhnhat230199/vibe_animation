@@ -55,6 +55,8 @@ pub(crate) enum StateKind {
     Animation {
         animation: Option<usize>,
         speed: f32,
+        /// A NumberInput of this machine whose value multiplies `speed` (format 1.9).
+        speed_input: Option<usize>,
     },
     /// `input`: a NumberInput of this machine, else `None` (reads 0).
     /// `animations`: `(value, animation)` sorted by value, ties in file order.

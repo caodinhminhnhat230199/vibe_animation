@@ -2,7 +2,7 @@
 
 abstract final class FormatVersion {
   static const major = 1;
-  static const minor = 8;
+  static const minor = 9;
 }
 
 abstract final class TypeKey {
@@ -264,6 +264,7 @@ abstract final class PropertyKey {
   static const posY = 416;
   static const keyCode = 417;
   static const keyEvent = 418;
+  static const speedInputId = 419;
   static const align = 500;
   static const wrap = 501;
   static const overflow = 502;
@@ -427,6 +428,7 @@ abstract final class PropertyKeySince {
   static const posY = '1.7';
   static const keyCode = '1.7';
   static const keyEvent = '1.7';
+  static const speedInputId = '1.9';
   static const align = '1.2';
   static const wrap = '1.2';
   static const overflow = '1.2';
