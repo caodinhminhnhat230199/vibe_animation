@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vbie V2 — Kết quả kiểm tra Batch 4</title>
+<style>
+  :root { color-scheme: light dark; font: 16px/1.55 system-ui, sans-serif; }
+  body { max-width: 68rem; margin: 0 auto; padding: 2rem 1rem 4rem; }
+  h1 { line-height: 1.15; }
+  h2 { margin-top: 2rem; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { border-bottom: 1px solid color-mix(in srgb, CanvasText 24%, Canvas); padding: .6rem; text-align: left; vertical-align: top; }
+  figure { margin: 1rem 0; }
+  img { display: block; max-width: 100%; height: auto; border: 1px solid color-mix(in srgb, CanvasText 24%, Canvas); }
+  figcaption { margin-top: .4rem; font-size: .9rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>vbie V2 — Kết quả kiểm tra Batch 4</h1>
+  <p><time datetime="2026-12-19">19/12/2026</time> · Bốn tính năng cuối đã lên <code>main</code>. Review còn ghi nhận tiêu chí mở ở 8 task. Tracker hiện có <strong>24/32 task</strong> và <strong>26/35 hạng mục</strong> hoàn thành. <a href="2026-12-17-v2-enhancements-progress.html">Bảng tiến độ</a> · <a href="../ENHANCEMENTS.md">Tracker và commit</a></p>
+
+  <h2>Bản sửa sau bàn giao</h2>
+  <table>
+    <thead><tr><th scope="col">Task</th><th scope="col">Kết quả</th><th scope="col">Commit sửa</th></tr></thead>
+    <tbody>
+      <tr><td>T-16</td><td>Command Palette đóng khi focus rời hộp thoại. Có test cho đường thoát này.</td><td><code>78fdab4</code></td></tr>
+      <tr><td>T-29</td><td>Đổi padding tính lại layout của artboard đã dựng. Test xác nhận tọa độ từ 20 lên 48.</td><td><code>e4bc608</code></td></tr>
+      <tr><td>T-30</td><td>Snippet Web gọi API bằng đối tượng tùy chọn. Snippet Flutter dùng hàm dựng widget. Tab Code lấy state machine đang chọn và gợi ý xuất controller TypeScript ra <code>.ts</code>.</td><td><code>ae1e42b</code></td></tr>
+      <tr><td>T-32</td><td>Import Figma dùng artboard đang chọn. Test MCP, editor-core và Editor/WASM xác nhận danh sách tool có <code>import_figma</code>.</td><td><code>daa0b6b</code>, <code>5460160</code></td></tr>
+    </tbody>
+  </table>
+
+  <h2>Kiểm chứng</h2>
+  <p><code>scripts/check-all.sh</code> chạy xanh tại <code>5460160</code>. Các bước kiểm tra gồm schema sinh tự động, fixture, tương thích ngược, bản dựng WASM, TypeScript, lint, bản dựng Web/Editor và Flutter. Golden giữ nguyên.</p>
+  <p>Rust workspace ghi nhận 788 test đạt và 1 benchmark release được đánh dấu chạy riêng. Coverage theo dòng đạt <strong>93,49%</strong> tổng hợp, <strong>92,27%</strong> cho editor-core và <strong>92,51%</strong> cho runtime. Cả ba đều vượt ngưỡng 90%.</p>
+  <p>951 test JavaScript và TypeScript đã qua gồm 400 Web, 14 React, 459 Editor và 78 Gateway. Flutter ghi nhận 208 test plugin và 7 test gallery. Phân tích tĩnh của cả hai gói Flutter đều xanh.</p>
+  <p>Controller sinh từ fixture <code>button</code> và <code>components-vm</code> đã được kiểm tra cú pháp và kiểu bằng TypeScript và Dart. Wrapper Dart vẫn cần kiểm tra tích hợp trực tiếp với runtime Flutter.</p>
+  <p>Chrome headless đã mở Command Palette, bật HUD, nhập một JSON Figma mẫu rồi Undo, sau đó mở tab Code trong Preview với fixture <code>button</code>. Dữ liệu tệp được cấp qua picker giả lập.</p>
+  <figure>
+    <img src="img/v2-command-palette.png" width="1440" height="900" loading="lazy" alt="Command Palette tìm lệnh Show Performance HUD">
+    <figcaption>Tìm lệnh bật HUD trong Command Palette.</figcaption>
+  </figure>
+  <figure>
+    <img src="img/v2-handoff-hud.png" width="1440" height="900" loading="lazy" alt="Editor Preview với HUD hiệu năng và snippet Web cho fixture button">
+    <figcaption>Tab Code và HUD khi Preview fixture <code>button</code>.</figcaption>
+  </figure>
+
+  <h2>Hiệu năng và kích thước</h2>
+  <p>Benchmark WASM chạy 300 frame của <code>multi-effects.vbie.json</code> trên Node 24. p90 cho 1, 10 và 50 player lần lượt là <strong>0,002 ms</strong>, <strong>0,018 ms</strong> và <strong>0,047 ms</strong> mỗi frame. Phép đo bao gồm advance và phát draw list. Kết quả FPS và raster trên thiết bị thật vẫn còn mở.</p>
+  <p>Web runtime WASM đo được <strong>1.444.094 B raw / 498.173 B gzip</strong>, dưới ngưỡng 512 KiB gzip. Editor WASM đo được <strong>5.361.108 B raw / 1.606.672 B gzip</strong>. Mốc P4 của Web runtime là 1.324.973 B raw / 448.892 B gzip. <a href="../HANDOFF.md">Số liệu mốc P4</a></p>
+  <p>Thư viện Flutter FFI release trên macOS đo được <strong>1.976.720 B</strong>. Mốc P4 là 1.827.088 B. <a href="../HANDOFF.md">Số liệu mốc P4</a></p>
+  <p>Tracker ghi nhận mốc Neon Button Grid cũ là 17 bước và 227 giây. Chưa có lượt chạy với cùng provider, prompt và cấu hình để đo lại độ trễ. <a href="../ENHANCEMENTS.md">Mốc E-02</a></p>
+
+  <h2>Tiêu chí còn mở</h2>
+  <ul>
+    <li><strong>T-16</strong> · Lệnh AI nhanh theo vùng chọn trong Command Palette.</li>
+    <li><strong>T-20, T-22</strong> · Fuzz smoke trong CI, đo trên thiết bị thật và backend dựng hình <code>wgpu</code> kèm so sánh hiệu năng.</li>
+    <li><strong>T-28</strong> · Hàng đợi ViewModel của React trước khi player tải xong.</li>
+    <li><strong>T-29</strong> · Layout lồng dưới Group thường và tính lại layout theo viewport.</li>
+    <li><strong>T-30</strong> · Kết nối wrapper Dart sinh tự động với <code>VbieController</code>.</li>
+    <li><strong>T-31</strong> · Số draw call và layer lấy từ Preview đang chạy. Hiện FPS theo frame, còn các số này lấy từ lần kiểm tra tài liệu.</li>
+    <li><strong>T-32</strong> · Giữ đủ geometry và contour của vector Figma.</li>
+  </ul>
+  <p><a href="../process/ledgers/2026-12-17-vbie-enhancements.md">Nhật ký review và kiểm chứng</a> · <a href="../HANDOFF.md">Bàn giao</a></p>
+</main>
+</body>
+</html>

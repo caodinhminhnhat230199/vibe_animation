@@ -78,3 +78,7 @@ These keep every gesture one undo step and keep panels from fighting tools. They
   - Hit testing flattens cubics with a fixed 16 segments; key and interpolator bookkeeping scans the document per edit.
   - A pasted outside reference may bind to an id reused after a delete within one session.
   - Manual checks that automated tests cannot cover: the real File System Access pickers, the system clipboard through real ⌘C/⌘V, the macOS native color panel taking focus mid-drag, and a `devicePixelRatio` change (another display) in a real browser.
+
+## V2 Figma JSON import
+
+The editor and shared `import_figma` tool place each import as an editable group on the active artboard, using the first artboard when no artboard is selected. The import uses the existing edit and undo scope. The Rust importer bounds JSON input to 8 MiB, 4,096 nodes and 64 levels and maps supported geometry, paints, text, effects and auto layout to existing format objects. Multiple vector contours and geometry entries remain open in the V2 tracker.

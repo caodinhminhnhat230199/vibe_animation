@@ -1,6 +1,8 @@
-# vbie backlog — open items (state 2026-12-17, end of P6)
+# vbie backlog — open items (state 2026-12-19)
 
 Everything that is known, open and not part of a current plan. It is compiled from the ADRs (0001–0009), the archived decision ledgers (`docs/process/ledgers/`) and `docs/HANDOFF.md`. The roadmap is in `docs/ROADMAP.md`.
+
+Open V2 acceptance findings remain in the active [enhancement tracker](ENHANCEMENTS.md). See [the close-out review](progress/2026-12-19-v2-enhancements-results.html) for the evidence and outstanding manual checks.
 
 **Priority**
 - **P1**: fix before the next release-quality milestone.

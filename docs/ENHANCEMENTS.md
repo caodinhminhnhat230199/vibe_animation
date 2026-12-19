@@ -4,6 +4,7 @@ Single source of truth for tracking all **35 product, UX, AI agent, engine, rend
 
 - **Detailed Implementation Plan:** [`docs/superpowers/plans/2026-12-17-vbie-enhancements-plan.md`](superpowers/plans/2026-12-17-vbie-enhancements-plan.md)
 - **Visual Progress Page (Vietnamese):** [`docs/progress/2026-12-17-v2-enhancements-progress.html`](progress/2026-12-17-v2-enhancements-progress.html)
+- **Close-out review:** [V2 results and open acceptance checks](progress/2026-12-19-v2-enhancements-results.html).
 - **Binding Repo Rules:** [`RULES.md`](../RULES.md) · [`AGENTS.md`](../AGENTS.md) · [`docs/process/README.md`](process/README.md)
 
 ---
@@ -50,10 +51,10 @@ A task moves to `done` **only when all 5 checks pass**:
 | **W1** | AI Agent Core Speed, Accuracy & Non-Destructive Draft UX | `E-01`–`E-06`, `E-11`–`E-14` (10) | `T-01`–`T-06` (6) | 6 / 6 | `done` |
 | **W2** | Agent Gateway Streaming, Compaction & Multi-Provider | `E-07`–`E-10` (4) | `T-07`–`T-10` (4) | 4 / 4 | `done` |
 | **W3** | Editor UX/UI Polish & Direct Canvas Manipulation | `E-15`–`E-19`, `E-35` (6) | `T-11`–`T-16` (6) | 5 / 6 | `doing` |
-| **W4** | Core Runtime Fixes, Perf, Memory & Multi-Effect Stack (v1.6) | `E-20`, `E-26`–`E-30` (6) | `T-17`–`T-22` (6) | 6 / 6 | `done` |
+| **W4** | Core Runtime Fixes, Perf, Memory & Multi-Effect Stack (v1.6) | `E-20`, `E-26`–`E-30` (6) | `T-17`–`T-22` (6) | 4 / 6 | `doing` |
 | **W5** | Motion Timeline Pro, Rigging Gizmos, Mesh & SM Extras (v1.7) | `E-23`–`E-25` (3) | `T-23`–`T-26` (4) | 4 / 4 | `done` |
-| **W6** | Rive-Class Components, ViewModels, Auto Layout & Dev Handoff (v1.8) | `E-21`–`E-22`, `E-31`–`E-34` (6) | `T-27`–`T-32` (6) | 3 / 6 | `doing` |
-| **Total** | **All 6 Waves** | **35 items (`E-01`–`E-35`; 30 done)** | **32 tasks (`T-01`–`T-32`)** | **28 / 32 (88%)** | `doing` |
+| **W6** | Rive-Class Components, ViewModels, Auto Layout & Dev Handoff (v1.8) | `E-21`–`E-22`, `E-31`–`E-34` (6) | `T-27`–`T-32` (6) | 1 / 6 | `doing` |
+| **Total** | **All 6 Waves** | **35 items (`E-01`–`E-35`; 26 done)** | **32 tasks (`T-01`–`T-32`)** | **24 / 32 (75%)** | `doing` |
 
 ---
 
@@ -90,31 +91,31 @@ Status legend: `todo` · `doing` · `review` · `fix` · `done` · `blocked`
 | `E-18` | P1 | W3 | `T-14` | Direct Canvas Manipulation: Gradient handles, Corner Radius handles, Pivot gizmo, Vertex convert, Booleans | Gradients/origins edited numerically only; vertices cannot convert straight↔cubic; no boolean ops | Draggable canvas gradient/pivot/radius handles, vertex mode toggle, Path Boolean ops (Union/Subtract/Intersect/Exclude) | `done` | `69621f6` |
 | `E-19` | P1 | W3 | `T-15` | Multi-Artboard authoring + Assets & Design Tokens (Swatches/Variables) Panel | Hardcoded to 1 editable artboard; no reusable color swatches or font/image asset browser | Create/select/edit multiple artboards with presets; Assets tab for Swatches, Fonts, Images | `done` | `e57570d` |
 | `E-20` | P1 | W4 | `T-21`, `T-22` | Format `1.6` Multi-Effect Stack (Drop Shadow, Inner Shadow, Layer Blur, Glow, Background Blur) | Single `effectMode` forces 6 stacked fake glow shapes per neon button | Ordered `Effect` stack on nodes across Rust/Web/Flutter/Editor with `minRuntime: 1.6` & image goldens | `done` | `7f5fe58` |
-| `E-35` | P2 | W3 | `T-16` | Command Palette (`⌘K`) & Keyboard-First Action Registry | Deep features require hunting through menus/panels | Fuzzy `⌘K` palette covering tools, alignment, effects, view toggles, export, and AI quick-actions | `todo` | — |
+| `E-35` | P2 | W3 | `T-16` | Command Palette (`⌘K`) & Keyboard-First Action Registry | Deep features require hunting through menus/panels | Fuzzy `⌘K` palette covering tools, alignment, effects, view toggles, export, and AI quick-actions | `fix` | `a323eab` |
 
 ### Pillar C — Animation, Timeline, Rigging & State Machine (`E-21`–`E-25`)
 
 | ID | Priority | Wave | Task(s) | Enhancement / Optimization | Current Pain Point | Target Acceptance Proof | Status | Commit(s) |
 |---|---|---|---|---|---|---|---|---|
-| `E-21` | P1 | W6 | `T-27`, `T-28` | Format `1.8` Reusable Components / Nested Artboards + ViewModel Data Binding | 8 neon buttons duplicate 112 layers; no reusable interactive component or typed data binding | Nested Artboard instances + `ViewModel` properties (`string`/`number`/`bool`/`color`/`trigger`) synced on Rust/Web/React/Flutter/Editor | `done` | `5ac4568`, `f8a916d` |
-| `E-22` | P1 | W6 | `T-29` | Format `1.8` Auto Layout / Responsive Flex Engine | Buttons cannot resize to fit text; icon+label placement breaks on localized strings | Rust-core Flexbox layout pass (`row`/`col`, `gap`, `padding`, `align`, `justify`, `hug`/`fill`) identical across all runtimes | `done` | `430094e` |
+| `E-21` | P1 | W6 | `T-27`, `T-28` | Format `1.8` Reusable Components / Nested Artboards + ViewModel Data Binding | 8 neon buttons duplicate 112 layers; no reusable interactive component or typed data binding | Nested Artboard instances + `ViewModel` properties (`string`/`number`/`bool`/`color`/`trigger`) synced on Rust/Web/React/Flutter/Editor | `fix` | `5ac4568`, `f8a916d` |
+| `E-22` | P1 | W6 | `T-29` | Format `1.8` Auto Layout / Responsive Flex Engine | Buttons cannot resize to fit text; icon+label placement breaks on localized strings | Rust-core Flexbox layout pass (`row`/`col`, `gap`, `padding`, `align`, `justify`, `hug`/`fill`) identical across all runtimes | `fix` | `430094e` |
 | `E-23` | P1 | W5 | `T-23`, `T-24` | Pro Timeline: Dope Sheet summary + time-stretch, Work Area loop, Keyframe copy/paste, Value Graph, Onion Skin & Motion Paths, Animate-mode bug fixes | No group retiming, no work area, copy loses keyframes, tiny isolated cubic box, no onion skin, Animate-mode pose bugs | Full pro timeline + graph editor + onion skin + motion path + fix `BACKLOG.md` §6 Animate/rotation/reparent bugs | `done` | `18dfb49`, `119b943` |
 | `E-24` | P2 | W5 | `T-25` | Rigging Pro: Direct Bone handles, Brush Weight Painting, Constraint Gizmos, IK Pole Targets & Format `1.7` Mesh (`0x14 VERTICES`) | Rigging is numeric-only; sliced PNG parts rotate rigidly without soft mesh bend | Canvas bone/constraint gizmos, weight brush, IK pole target, and triangle/image mesh deformation across all 3 runtimes | `done` | `9e73bf7` |
 | `E-25` | P2 | W5 | `T-26` | State Machine Extras: 2D Blend States, Additive Layers, Keyboard Listeners, Live Transition Progress & Solo State | Only 1D blend; no keyboard input; hard to debug active mixes in Preview | Format `1.7` 2D Blend + Additive + Keyboard Listener + visual transition progress & solo state in `StateGraph` | `done` | `12db07c` |
 | `E-26` | P1 | W4 | `T-17` | Incremental Rebuild & Dirty-Subtree Diffing in `vbie-editor-core` | Every edit rebuilds full preview, re-queries tree/props, resends images & validates full clone | Subtree dirty tracking + incremental query/draw invalidation; measured ≥3x speedup on 300-node drag/scrub | `done` | `d3064b0` |
 | `E-27` | P1 | W4 | `T-18` | Memory & Allocation Optimization (Replayer path GC, shrinking layer pool, zero-alloc trim/dash, bounded chord tables) | Replayer leaks path handles; Canvas2D layer pool never shrinks; per-frame `Vec` in trim/dash; 250 MB cubic chord spikes | Explicit `FREE_PATH` on rebuild, bounded shrinking pool, reusable scratch buffers, chord cap tests | `done` | `0c8ec67` |
 | `E-28` | P0 | W4 | `T-19` | Critical Runtime Interaction Fixes (Instant-click `Pressed`, Trigger Queue, Occlusion/Clip-Aware Hit Testing) | Fast click skips `Pressed`; triggers dropped mid-mix; overlapping/clipped hitboxes all fire | Sub-step pointer replay, buffered trigger consumption, top-most opaque clipped hit-test + scenario goldens | `done` | `1543c2a` |
-| `E-29` | P2 | W4 | `T-22` | Accelerated Offscreen Effect Cache & `vbie-gpu` (`wgpu`) Experimental Renderer Path | Canvas2D `ctx.filter` blurs stutter with >3 glow layers and drift across browsers | Static-layer effect bitmap cache in `@vbie/web` + `vbie-gpu` prototype matching golden tolerances + benchmark report | `done` | `f61f4ca` |
-| `E-30` | P1 | W4 | `T-20` | Production Hardening: `wasm-opt` + CI cache, `cargo-fuzz`, Layer-Dependency Gate, Real-Device Benchmark Harness | `wasm-opt` disabled; no fuzzer; manual `cargo tree` check; ADR-0002 real-device fps still pending | CI enforces `cargo-deny`/layer check + `wasm-opt` size budget + fuzz targets + reproducible 10/50-player benchmark harness | `done` | `629de82` |
+| `E-29` | P2 | W4 | `T-22` | Accelerated Offscreen Effect Cache & `vbie-gpu` (`wgpu`) Experimental Renderer Path | Canvas2D `ctx.filter` blurs stutter with >3 glow layers and drift across browsers | Static-layer effect bitmap cache in `@vbie/web` + `vbie-gpu` prototype matching golden tolerances + benchmark report | `fix` | `f61f4ca` |
+| `E-30` | P1 | W4 | `T-20` | Production Hardening: `wasm-opt` + CI cache, `cargo-fuzz`, Layer-Dependency Gate, Real-Device Benchmark Harness | `wasm-opt` disabled; no fuzzer; manual `cargo tree` check; ADR-0002 real-device fps still pending | CI enforces `cargo-deny`/layer check + `wasm-opt` size budget + fuzz targets + reproducible 10/50-player benchmark harness | `fix` | `629de82` |
 
 ### Pillar E — Developer Experience & Handoff (`E-31`–`E-34`)
 
 | ID | Priority | Wave | Task(s) | Enhancement / Optimization | Current Pain Point | Target Acceptance Proof | Status | Commit(s) |
 |---|---|---|---|---|---|---|---|---|
-| `E-31` | P1 | W6 | `T-30` | Preview "Code / Handoff" Tab (live React, Web & Flutter snippets) | Developers manually inspect `.vbie.json` to find state machine, input, event, and text-run names | Auto-generated copyable `@vbie/react`, `@vbie/web`, and `vbie_flutter` snippets bound to current file | `todo` | — |
-| `E-32` | P1 | W6 | `T-30` | Typed Controller Codegen (`vbie-cli codegen-types` → `.d.ts` / `.g.dart`) | Stringly-typed `setBool('isHover', ...)` prone to silent runtime typos | CLI emits typed TS and Dart controller wrappers verified by `tsc` and `dart analyze` | `todo` | — |
-| `E-33` | P1 | W6 | `T-31` | Live Performance & Budget HUD in Editor (FPS, Draw Calls, Effect Layers, `.vbie` Gzip Size, `minRuntime`) | Designers have no visibility when their file exceeds mobile GPU budget or bumps `minRuntime` | Compact toggleable HUD in Viewport/Preview powered by `perf_report` + `validate` | `todo` | — |
-| `E-34` | P2 | W6 | `T-32` | Direct Figma Import (Figma JSON / Clipboard / API → Native `vbie` Nodes) | SVG import flattens text, loses effects/auto-layout, and creates noisy paths | Importer recovers native Rect/Ellipse/Text/Gradient/Effects/AutoLayout with bounded hostile-input checks | `todo` | — |
+| `E-31` | P1 | W6 | `T-30` | Preview "Code / Handoff" Tab (live React, Web & Flutter snippets) | Developers manually inspect `.vbie.json` to find state machine, input, event, and text-run names | Auto-generated copyable `@vbie/react`, `@vbie/web`, and `vbie_flutter` snippets bound to current file | `fix` | `18847c3` |
+| `E-32` | P1 | W6 | `T-30` | Typed Controller Codegen (`vbie-cli codegen-types` → `.ts` / `.g.dart`) | Stringly-typed `setBool('isHover', ...)` prone to silent runtime typos | CLI emits typed TS and Dart controller wrappers verified by `tsc` and `dart analyze` | `fix` | `18847c3` |
+| `E-33` | P1 | W6 | `T-31` | Live Performance & Budget HUD in Editor (FPS, Draw Calls, Effect Layers, `.vbie` Gzip Size, `minRuntime`) | Designers have no visibility when their file exceeds mobile GPU budget or bumps `minRuntime` | Compact toggleable HUD in Viewport/Preview powered by `perf_report` + `validate` | `fix` | `2f0de46` |
+| `E-34` | P2 | W6 | `T-32` | Direct Figma Import (Figma JSON / Clipboard / API → Native `vbie` Nodes) | SVG import flattens text, loses effects/auto-layout, and creates noisy paths | Importer recovers native Rect/Ellipse/Text/Gradient/Effects/AutoLayout with bounded hostile-input checks | `fix` | `33243c5` |
 
 ---
 
@@ -139,23 +140,23 @@ Status legend: `todo` · `doing` · `review` · `fix` · `done` · `blocked`
 | `T-13` | W3 | C (Editor) | `E-17` | — | `editor/src/panels/{DesignPanel,AlignBar}.tsx`, `editor/src/tools/snap.ts`, `editor/src/viewport/overlay.ts` | `done` | Antigravity | `main` | self-check | `3b5c267` |
 | `T-14` | W3 | D (Core+UI) | `E-18` | `T-13` | `vbie-editor-core/src/{boolean_ops,command}.rs`, `editor/src/tools/{select,vertex,gradient_handles}.ts` | `done` | Antigravity | `main` | self-check | `69621f6` |
 | `T-15` | W3 | A (Core+UI) | `E-19` | `T-11` | `vbie-editor-core/src/{doc,artboard,swatches}.rs`, `editor/src/panels/AssetsPanel.tsx` | `done` | Antigravity | `main` | self-check | `e57570d` |
-| `T-16` | W3 | B (Editor) | `E-35` | `T-12` | `editor/src/app/{CommandPalette,commands,shortcuts}.ts*` | `todo` | — | — | — | — |
+| `T-16` | W3 | B (Editor) | `E-35` | `T-12` | `editor/src/app/{CommandPalette,commands,shortcuts}.ts*` | `fix` | Antigravity | `main` | Selection-scoped AI quick action | `a323eab` |
 | `T-17` | W4 | A (Core) | `E-26` | — | `vbie-editor-core/src/{editor,preview,doc}.rs`, `vbie-editor-wasm/src/lib.rs` | `done` | Codex/Antigravity | `main` | self-check | `d3064b0` |
 | `T-18` | W4 | B (Runtime) | `E-27` | — | `vbie-runtime/src/{trim,dash,cubic}.rs`, `runtimes/web/src/{replayer,layer_pool}.ts` | `done` | Antigravity | `main` | self-check | `0c8ec67` |
 | `T-19` | W4 | C (Runtime) | `E-28` | — | `vbie-runtime/src/state_machine/*`, `vbie-runtime/src/hit.rs`, `fixtures/scenarios/*` | `done` | Codex/Antigravity | `main` | self-check | `1543c2a` |
-| `T-20` | W4 | D (CI/Sec) | `E-30` | — | `.github/workflows/ci.yml`, `scripts/*`, `core/fuzz/*`, `docs/adr/0002-p0-spike-results.md` | `done` | Antigravity | `main` | self-check | `629de82` |
+| `T-20` | W4 | D (CI/Sec) | `E-30` | — | `.github/workflows/ci.yml`, `scripts/*`, `core/fuzz/*`, `docs/adr/0002-p0-spike-results.md` | `fix` | Antigravity | `main` | CI fuzz smoke and device benchmark | `629de82` |
 | `T-21` | W4 | A (Format) | `E-20` | `T-17`, `T-18` | `spec/registry.json`, `vbie-draw`, `vbie-runtime/src/emit/*`, `vbie-raster`, `runtimes/{web,flutter}` | `done` | Antigravity | `main` | self-check | `7f5fe58` |
-| `T-22` | W4 | A (GPU+UI) | `E-20`, `E-29` | `T-21` | `core/crates/vbie-gpu/*`, `runtimes/web/src/effect_cache.ts`, `editor/src/panels/LayerEffect.tsx` | `done` | Antigravity | `main` | self-check | `f61f4ca` |
+| `T-22` | W4 | A (GPU+UI) | `E-20`, `E-29` | `T-21` | `core/crates/vbie-gpu/*`, `runtimes/web/src/effect_cache.ts`, `editor/src/panels/LayerEffect.tsx` | `fix` | Antigravity | `main` | Hardware renderer and timing comparison | `f61f4ca` |
 | `T-23` | W5 | A (Core+UI) | `E-23` | `T-17` | `vbie-editor-core/src/{keyframe_edit,clip,place,transform}.rs`, `editor/src/panels/{Timeline,TimelineRows,timeline-model}.ts*` | `done` | Antigravity | `main` | self-check | `18dfb49` |
 | `T-24` | W5 | B (Editor) | `E-23` | `T-23` | `editor/src/panels/{GraphEditor,graph}.ts*`, `editor/src/viewport/{overlay,onion_skin}.ts` | `done` | Antigravity | `main` | self-check | `119b943` |
 | `T-25` | W5 | C (Format) | `E-24` | `T-21` | `spec/registry.json` (v1.7 mesh/pole), `vbie-draw`, `vbie-runtime/src/{rig,constraints}/*`, `runtimes/{web,flutter}`, `editor/src/tools/{bone,weight_brush}.ts` | `done` | Antigravity | `main` | self-check | `9e73bf7` |
 | `T-26` | W5 | D (Format) | `E-25` | `T-19`, `T-25` | `spec/registry.json` (v1.7 SM extras), `vbie-runtime/src/state_machine/*`, `runtimes/{web,react,flutter}`, `editor/src/panels/{StateGraph,SmInspector}.tsx` | `done` | Antigravity | `main` | self-check | `12db07c` |
 | `T-27` | W6 | A (Format) | `E-21` | `T-26` | `spec/registry.json` (v1.8 components/VM), `vbie-runtime/src/{component,viewmodel}/*`, `vbie-ffi`, `vbie-wasm` | `done` | Antigravity | `main` | self-check | `5ac4568` |
-| `T-28` | W6 | A (RT+UI) | `E-21` | `T-27` | `runtimes/{web,react,flutter}`, `editor/src/panels/{ComponentsPanel,ViewModelPanel}.tsx` | `done` | Antigravity | `main` | self-check | `f8a916d` |
-| `T-29` | W6 | B (Format) | `E-22` | `T-27` | `spec/registry.json` (v1.8 layout), `vbie-runtime/src/layout/*`, `editor/src/panels/LayoutSection.tsx` | `done` | Antigravity | `main` | self-check | `430094e` |
-| `T-30` | W6 | C (DevX) | `E-31`, `E-32` | `T-28` | `core/crates/vbie-cli/src/codegen_types.rs`, `editor/src/panels/CodeHandoffPanel.tsx` | `todo` | — | — | — | — |
-| `T-31` | W6 | D (Editor) | `E-33` | `T-17` | `editor/src/viewport/PerfHud.tsx`, `editor/src/app/App.tsx` | `todo` | — | — | — | — |
-| `T-32` | W6 | D (Core+UI) | `E-34` | `T-29`, `T-21` | `vbie-editor-core/src/figma_import.rs`, `editor/src/io/figma.ts` | `todo` | — | — | — | — |
+| `T-28` | W6 | A (RT+UI) | `E-21` | `T-27` | `runtimes/{web,react,flutter}`, `editor/src/panels/{ComponentsPanel,ViewModelPanel}.tsx` | `fix` | Antigravity | `main` | React ViewModel pre-load queue | `f8a916d` |
+| `T-29` | W6 | B (Format) | `E-22` | `T-27` | `spec/registry.json` (v1.8 layout), `vbie-runtime/src/layout/*`, `editor/src/panels/LayoutSection.tsx` | `fix` | Antigravity | `main` | Nested groups and viewport reflow | `430094e` |
+| `T-30` | W6 | C (DevX) | `E-31`, `E-32` | `T-28` | `core/crates/vbie-cli/src/codegen_types.rs`, `editor/src/panels/CodeHandoffPanel.tsx` | `fix` | Antigravity | `main` | Dart runtime controller integration | `18847c3` |
+| `T-31` | W6 | D (Editor) | `E-33` | `T-17` | `editor/src/viewport/PerfHud.tsx`, `editor/src/app/App.tsx` | `fix` | Antigravity | `main` | Live Preview draw and layer counters | `2f0de46` |
+| `T-32` | W6 | D (Core+UI) | `E-34` | `T-29`, `T-21` | `vbie-editor-core/src/figma_import.rs`, `editor/src/io/figma.ts` | `fix` | Antigravity | `main` | Multiple vector contours and geometry entries | `33243c5` |
 
 ---
 
@@ -164,3 +165,5 @@ Status legend: `todo` · `doing` · `review` · `fix` · `done` · `blocked`
 - `2026-12-17` — Initialized V2 Enhancement & Optimization Tracker (`E-01`–`E-35`), 6-wave / 32-task multi-agent plan (`docs/superpowers/plans/2026-12-17-vbie-enhancements-plan.md`), and Vietnamese progress dashboard (`docs/progress/2026-12-17-v2-enhancements-progress.html`). All 32 tasks ready to claim starting with Wave 1 (`T-01`, `T-05`) and parallel-safe Wave 3/4 roots (`T-11`, `T-12`, `T-13`, `T-17`, `T-18`, `T-19`, `T-20`).
 - `2026-12-17` — Completed first 10 enhancements (`E-01`–`E-10`, tasks `T-01`–`T-04` and `T-07`–`T-10`, commits `1f6013c`..`971fac0`): symbolic `$ref` IDs + batch error diagnostics, budgeted `clone_subtree`, `measure_text` / `get_visual_bounds` / `layout_nodes`, `render_state_machine` + `animate_preset` + strip motion diff, SSE/NDJSON streaming, transcript compaction + prompt caching + adaptive reasoning routing, and multi-provider BYOK (DeepSeek/OpenAI/Anthropic/Gemini/OpenAI-compatible) + token/cost telemetry badge.
 - `2026-12-18` — Completed Batch 3 (`E-21`–`E-30`, tasks `T-17`–`T-20`, `T-22`–`T-29`, commits `d3064b0`..`430094e`): incremental rebuild & memory/scratch optimizations, runtime fast-click/trigger/occlusion fixes, CI hardening + fuzzing + benchmark, Web effect cache + `vbie-gpu`, Pro Timeline + Graph/Onion/MotionPath, Format `1.7` skinned `Mesh` + IK pole targets + SM `BlendState2D`/additive/keyboard/preview debugger, and Format `1.8` reusable `ComponentInstance` + `ViewModel` + deterministic Flexbox `Auto Layout` across Rust/FFI/WASM/Web/React/Flutter/Editor (`30/35` enhancements, `28/32` tasks complete).
+
+- `2026-12-19` — Recorded the four Batch 4 implementation commits on `main` and reviewed them independently. Full `scripts/check-all.sh` passed at `5460160`. Cross-wave review reopened `T-20`, `T-22`, `T-28`, and `T-29` against the original acceptance criteria. The rows marked `fix` have implementation commits and open findings. See the [close-out review](progress/2026-12-19-v2-enhancements-results.html).

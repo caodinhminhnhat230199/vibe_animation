@@ -2,7 +2,7 @@
 
 The single place that says **what vbie will become, in what order, what is done, and what "done" means for each step**. Any agent or human picking up the project starts here, after `RULES.md`.
 
-- **Status date:** 2026-12-17. P4 and P6 are complete on local `main`. P5 workstreams start on product demand. See `docs/progress/2026-12-15-p6-results.html`.
+- **Status date:** 2026-12-19. P4 and P6 are complete on local `main`. V2 Batch 4 is on `main` with acceptance findings open. P5 workstreams start on product demand. See [V2 tracker and next tasks](ENHANCEMENTS.md) and [P6 results](progress/2026-12-15-p6-results.html).
 - **Source of truth:** the architecture spec `docs/superpowers/specs/2026-11-30-vbie-architecture-design.html` (§3 feature scope, §7 editor phases, §8 AI agent, §9–11 platforms, §18 opening up, §19 roadmap, §20 risks). Phase designs live in `docs/superpowers/specs/`, plans in `docs/superpowers/plans/`, and decisions in `docs/adr/`.
 - **Open items list:** `docs/BACKLOG.md` (deferred fixes, limitations, manual checks), with priorities.
 - **Keeping it current:** when a phase or part finishes, update its row, its "Done when" check and the "Next" pointer here, in the same change as the phase's results page.
