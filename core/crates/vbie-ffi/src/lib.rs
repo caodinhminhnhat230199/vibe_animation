@@ -194,7 +194,8 @@ pub unsafe extern "C" fn vbie_advance(inst: *mut VbieInstance, dt: f32) -> bool 
     catch_unwind(AssertUnwindSafe(|| inst.inner.advance(dt))).unwrap_or(false)
 }
 
-/// Encodes the current frame. Out-of-range `fit` means Contain. Returns an empty
+/// Encodes the current frame. Fit values: 0 Contain, 1 Cover, 2 Fill, and 3 Layout.
+/// Out-of-range `fit` means Contain. Returns an empty
 /// buffer for a null handle or a panic. The buffer is valid until the next
 /// `vbie_draw_list` or `vbie_instance_free` on that instance.
 ///
@@ -216,6 +217,7 @@ pub unsafe extern "C" fn vbie_draw_list(
     let fit = match fit {
         1 => Fit::Cover,
         2 => Fit::Fill,
+        3 => Fit::Layout,
         _ => Fit::Contain,
     };
     let view = Viewport { width, height, fit };

@@ -36,3 +36,10 @@ Format `1.8` also un-reserves property/type range `[700, 799]` (`"layout"`, `sin
 - **Reflow Triggers:** Runs automatically inside `Instance` initialization, animation / SM frame evaluation, `set_text()`, `vm_set_*()`, `seek()`, and `reset()`.
 - **Editor property updates:** The incremental preview rebuilds the instance for artboards with auto layout so edits to layout inputs recompute child boxes at the base pose. The slot-only update path applies to artboards where the derived layout pass is unnecessary.
 
+
+### Responsive viewport fit
+
+- The opt-in runtime fit mode is `Fit::Layout` in Rust, `layout` in Web and React, and `VbieFit.layout` in Flutter. FFI and WASM use fit value `3`.
+- An artboard with a root `LayoutContainer` keeps its authored logical height. The logical width follows the viewport aspect ratio. A narrow viewport can wrap flex items without stretching geometry, and proportional changes to the backing resolution keep layout coordinates stable. The artboard-to-view transform uses uniform scale and pointer hits use the reflowed artboard bounds.
+- Contain, Cover and Fill keep the authored dimensions. Layout fit falls back to Contain on artboards without an artboard-level layout container. Returning to one of the fixed fits restores the authored layout dimensions. Invalid view dimensions produce no draw commands and keep the previous layout.
+- A layout container under an ordinary scene node forms an independent layout subtree. It lays out its own children at its intrinsic size and keeps its authored transform.

@@ -228,3 +228,77 @@ fn column_align_self_clamps_and_dynamic_set_text_reflow() {
         "expected reflow: {x_before} -> {x_after}"
     );
 }
+
+#[test]
+fn layout_subtrees_arrange_inside_plain_groups() {
+    let json = r#"{
+      "format":"vbie", "version":{"major":1,"minor":8}, "objects":[
+        {"type":"Artboard","id":1,"width":100,"height":100},
+        {"type":"Group","id":2,"parentId":1,"x":15},
+        {"type":"Group","id":3,"parentId":2,"x":20},
+        {"type":"LayoutContainer","id":4,"parentId":3,"direction":"row","padLeft":4,"gap":6},
+        {"type":"Shape","id":10,"parentId":3},
+        {"type":"Rect","id":11,"parentId":10,"width":20,"height":10},
+        {"type":"Shape","id":12,"parentId":3},
+        {"type":"Rect","id":13,"parentId":12,"width":20,"height":10}
+      ]
+    }"#;
+    let file = Arc::new(File::from_json(json.as_bytes()).unwrap());
+    let inst = Instance::new(file, None, None).unwrap();
+    assert_eq!(float_prop(&inst, 2, props::X), 15.0);
+    assert_eq!(float_prop(&inst, 3, props::X), 20.0);
+    assert_eq!(float_prop(&inst, 10, props::X), 14.0);
+    assert_eq!(float_prop(&inst, 12, props::X), 40.0);
+}
+
+#[test]
+fn layout_fit_wraps_on_resize_and_keeps_authored_values_for_contain() {
+    use vbie_draw::Encoder;
+    use vbie_runtime::{Fit, Viewport};
+
+    let json = r#"{
+      "format":"vbie", "version":{"major":1,"minor":8}, "objects":[
+        {"type":"Artboard","id":1,"width":160,"height":100},
+        {"type":"LayoutContainer","id":2,"parentId":1,"direction":"row","layoutWrap":true,"gap":10},
+        {"type":"Shape","id":10,"parentId":1},
+        {"type":"Rect","id":11,"parentId":10,"width":70,"height":20},
+        {"type":"Shape","id":12,"parentId":1},
+        {"type":"Rect","id":13,"parentId":12,"width":70,"height":20}
+      ]
+    }"#;
+    let file = Arc::new(File::from_json(json.as_bytes()).unwrap());
+    let mut inst = Instance::new(file, None, None).unwrap();
+    let mut out = Encoder::new();
+    let view = Viewport {
+        width: 100.0,
+        height: 100.0,
+        fit: Fit::Layout,
+    };
+    assert_eq!(float_prop(&inst, 12, props::Y), 10.0);
+    inst.draw(view, &mut out);
+    assert_eq!(float_prop(&inst, 12, props::Y), 40.0);
+    // Doubling the backing resolution does not change logical layout coordinates.
+    inst.draw(
+        Viewport {
+            width: 200.0,
+            height: 200.0,
+            ..view
+        },
+        &mut out,
+    );
+    assert_eq!(float_prop(&inst, 12, props::Y), 40.0);
+    // Invalid views do not change the previous responsive pose.
+    for width in [0.0, f32::NAN, f32::INFINITY] {
+        inst.draw(Viewport { width, ..view }, &mut out);
+        assert!(out.as_bytes().is_empty());
+        assert_eq!(float_prop(&inst, 12, props::Y), 40.0);
+    }
+    inst.draw(
+        Viewport {
+            fit: Fit::Contain,
+            ..view
+        },
+        &mut out,
+    );
+    assert_eq!(float_prop(&inst, 12, props::Y), 10.0);
+}

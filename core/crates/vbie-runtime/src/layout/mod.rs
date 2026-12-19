@@ -454,42 +454,54 @@ fn arrange_container(
 
 /// Runs bottom-up intrinsic measurement + top-down Flexbox arrangement in `f64`,
 /// returning `true` when any `Text` box width/height float changed cleanly.
-pub(crate) fn solve(board: &ArtboardDef, floats: &mut [f32], text_state: &TextCache) -> bool {
+pub(crate) fn solve(
+    board: &ArtboardDef,
+    floats: &mut [f32],
+    text_state: &TextCache,
+    [width, height]: [f32; 2],
+) -> bool {
     if !board.has_layout {
         return false;
     }
     let mut memo: Vec<Option<Intrinsic>> = vec![None; board.nodes.len()];
-    for &r in &board.roots {
-        let _ = measure_node(board, r, floats, text_state, &mut memo);
-    }
     if let Some(lc) = &board.layout_container {
+        for &root in &board.roots {
+            measure_node(board, root, floats, text_state, &mut memo);
+        }
         arrange_container(
             board,
             lc,
             &board.roots,
-            f64::from(board.width),
-            f64::from(board.height),
+            f64::from(width),
+            f64::from(height),
             floats,
             &memo,
         );
-    } else {
-        for &r in &board.roots {
-            if let Some(lc) = &board.nodes[r].layout_container {
-                let m = memo[r].unwrap_or_default();
-                if matches!(board.nodes[r].kind, NodeKind::Shape(_))
-                    && matches!(
-                        board.nodes[r].layout_sizing.as_ref().map(|s| s.width_mode),
-                        Some(LayoutSizingMode::Hug)
-                    )
-                    && let NodeKind::Shape(s) = &board.nodes[r].kind
-                    && let Some((wi, hi)) = s.size_slots
-                {
-                    floats[wi] = m.w as f32;
-                    floats[hi] = m.h as f32;
-                }
-                arrange_container(board, lc, &board.nodes[r].children, m.w, m.h, floats, &memo);
-            }
+    }
+
+    for (idx, node) in board.nodes.iter().enumerate() {
+        let Some(lc) = &node.layout_container else {
+            continue;
+        };
+        let parent_arranges_node = node
+            .parent
+            .map_or(board.layout_container.is_some(), |parent| {
+                board.nodes[parent].layout_container.is_some()
+            });
+        if parent_arranges_node {
+            continue;
         }
+        let m = measure_node(board, idx, floats, text_state, &mut memo);
+        if matches!(
+            node.layout_sizing.as_ref().map(|s| s.width_mode),
+            Some(LayoutSizingMode::Hug)
+        ) && let NodeKind::Shape(s) = &node.kind
+            && let Some((wi, hi)) = s.size_slots
+        {
+            floats[wi] = m.w as f32;
+            floats[hi] = m.h as f32;
+        }
+        arrange_container(board, lc, &node.children, m.w, m.h, floats, &memo);
     }
     board.text_nodes > 0
 }

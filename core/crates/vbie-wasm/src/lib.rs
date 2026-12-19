@@ -51,11 +51,12 @@ impl WasmInstance {
     }
 
     /// Encodes the frame into the instance's buffer and returns its length in bytes.
-    /// Values of `fit` outside 0..=2 fall back to Contain, like the C ABI.
+    /// Values of `fit` outside 0..=3 fall back to Contain, like the C ABI.
     pub fn draw(&mut self, width: f32, height: f32, fit: u32) -> usize {
         let fit = match fit {
             1 => Fit::Cover,
             2 => Fit::Fill,
+            3 => Fit::Layout,
             _ => Fit::Contain,
         };
         self.inner

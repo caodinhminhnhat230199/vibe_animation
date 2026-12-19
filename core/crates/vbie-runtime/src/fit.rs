@@ -8,6 +8,8 @@ pub enum Fit {
     Contain = 0,
     Cover = 1,
     Fill = 2,
+    /// Reflow an artboard layout to the view aspect at the artboard’s authored height.
+    Layout = 3,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -26,7 +28,7 @@ pub fn fit_matrix(artboard_w: f32, artboard_h: f32, view: Viewport) -> Option<Ma
     }
     let (sx, sy) = (view.width / artboard_w, view.height / artboard_h);
     let (sx, sy) = match view.fit {
-        Fit::Contain => (sx.min(sy), sx.min(sy)),
+        Fit::Contain | Fit::Layout => (sx.min(sy), sx.min(sy)),
         Fit::Cover => (sx.max(sy), sx.max(sy)),
         Fit::Fill => (sx, sy),
     };

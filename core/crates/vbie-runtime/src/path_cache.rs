@@ -100,8 +100,9 @@ impl PathCache {
         floats: &[f32],
         worlds: Option<&[Mat2D]>,
         uses_skin: bool,
+        force_all: bool,
     ) {
-        self.regenerate_inner(defs, floats, worlds, Some(uses_skin), false);
+        self.regenerate_inner(defs, floats, worlds, Some(uses_skin), force_all);
     }
 
     fn regenerate_inner(
