@@ -91,11 +91,9 @@ fn parse_path(source: &str, segments: &mut usize) -> Result<Option<Vec<Sub>>, Ed
             SimplePathSegment::ClosePath => builder.close(),
         }
     }
-    if let Some(path) = builder.finish() {
-        let baked = svg_bake::bake(&path, usvg::Transform::identity())
-            .ok_or_else(|| EditError::BadFigma("vector path has no usable contours".into()))?;
-        Ok(Some(baked.subs))
-    } else {
-        Ok(None)
-    }
+    // A path with no contour of two or more vertices (e.g. "M0 0 Z") draws nothing: skip it.
+    Ok(builder
+        .finish()
+        .and_then(|path| svg_bake::bake(&path, usvg::Transform::identity()))
+        .map(|baked| baked.subs))
 }

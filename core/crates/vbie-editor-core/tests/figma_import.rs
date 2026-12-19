@@ -374,3 +374,33 @@ fn rejects_vector_geometry_over_budget_malformed_or_non_finite() {
     assert!(vector(json!([{"path": "M0 0 L1e39 0"}])).contains("non-finite"));
     assert!(vector(json!([{"windingRule": "NONZERO"}])).contains("has no path"));
 }
+
+#[test]
+fn rotated_vector_geometry_is_centered_on_its_own_size_and_skips_empty_entries() {
+    let mut editor = Editor::new();
+    let node = json!({
+        "type": "VECTOR", "name": "Bar", "rotation": 0.5,
+        "size": {"x": 20, "y": 10},
+        "absoluteBoundingBox": {"x": 0, "y": 0, "width": 22.35, "height": 17.36},
+        "fillGeometry": [
+            {"windingRule": "NONZERO", "path": "M5 5 Z"},
+            {"windingRule": "NONZERO", "path": "M0 0 H20 V10 H0 Z"}
+        ],
+        "fills": [{"type": "SOLID", "color": {"r": 1.0, "g": 0.0, "b": 0.0}}]
+    });
+    editor
+        .import_figma(&node.to_string(), "Rotated", [0.0, 0.0])
+        .unwrap();
+    let document: serde_json::Value = serde_json::from_str(&editor.save_json()).unwrap();
+    let vertices: Vec<_> = document["objects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|o| o["type"] == "Vertex")
+        .map(|o| (o["x"].as_f64().unwrap(), o["y"].as_f64().unwrap()))
+        .collect();
+    assert_eq!(
+        vertices,
+        [(-10.0, -5.0), (10.0, -5.0), (10.0, 5.0), (-10.0, 5.0)]
+    );
+}

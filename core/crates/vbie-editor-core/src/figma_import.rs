@@ -463,7 +463,13 @@ impl Importer {
         let fills = figma_vector::read_geometry(n, "fillGeometry", &mut segments)?;
         let strokes = figma_vector::read_geometry(n, "strokeGeometry", &mut segments)?;
         if !fills.is_empty() || !strokes.is_empty() {
-            return self.vector_geometry(n, props, &fills, &strokes, w, h, in_flex);
+            // Geometry is in the node's unrotated space; a rotated node's bounding box is larger.
+            let size = n.get("size");
+            let (lw, lh) = (
+                fnum(size.and_then(|s| s.get("x")), w).max(0.0),
+                fnum(size.and_then(|s| s.get("y")), h).max(0.0),
+            );
+            return self.vector_geometry(n, props, &fills, &strokes, lw, lh, in_flex);
         }
         let mut children = Vec::new();
         if kind == "REGULAR_POLYGON" {
