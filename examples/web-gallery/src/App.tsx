@@ -18,8 +18,12 @@ const logLine = (e: VbieEvent, at: Date) =>
   ].join(' ');
 
 export function App() {
-  const [count, setCount] = useState<number>(1);
-  const [name, setName] = useState('bounce.vbie.json');
+  const params = new URLSearchParams(location.search);
+  const requested = Number(params.get('benchmark'));
+  const benchmark = requested === 10 || requested === 50 ? requested : null;
+  const fixture = params.get('fixture');
+  const [count, setCount] = useState<number>(benchmark ?? 1);
+  const [name, setName] = useState(() => FIXTURES.find((file) => file.name === fixture)?.name ?? 'bounce.vbie.json');
   // The field is a draft; Enter or blur applies it, so typing does not recreate the players per key.
   const [draft, setDraft] = useState(stateMachineFor(name));
   const [machine, setMachine] = useState(draft);
@@ -36,6 +40,27 @@ export function App() {
     setMachine(draft.trim());
   };
   const onEvent = (e: VbieEvent) => setLog((l) => [logLine(e, new Date()), ...l].slice(0, 20));
+  const players = Array.from({ length: count }, (_, i) => (
+    <VbiePlayer
+      key={`${name}-${machine}-${i}`}
+      ref={(handle) => { handles.current[i] = handle; }}
+      src={url}
+      stateMachine={machine || undefined}
+      onEvent={benchmark ? undefined : onEvent}
+      style={{ width: '100%', height: benchmark ? '100%' : undefined, minWidth: 0, minHeight: 0, aspectRatio: benchmark ? undefined : '1', background: '#f1f3f5' }}
+    />
+  ));
+  if (benchmark) {
+    const columns = benchmark === 50 ? 10 : 5;
+    return (
+      <main style={{ display: 'grid', height: '100dvh', gridTemplateRows: 'auto minmax(0, 1fr)' }}>
+        <header>{count} players · {name}<FpsMeter benchmark /></header>
+        <div style={{ display: 'grid', gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${count / columns}, minmax(0, 1fr))`, gap: 2 }}>
+          {players}
+        </div>
+      </main>
+    );
+  }
   return (
     <div style={{ fontFamily: 'system-ui, sans-serif', padding: 16 }}>
       <FpsMeter />
@@ -68,18 +93,7 @@ export function App() {
         )}
       </p>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 8 }}>
-        {Array.from({ length: count }, (_, i) => (
-          <VbiePlayer
-            key={`${name}-${machine}-${i}`}
-            ref={(h) => {
-              handles.current[i] = h;
-            }}
-            src={url}
-            stateMachine={machine || undefined}
-            onEvent={onEvent}
-            style={{ width: '100%', aspectRatio: '1', background: '#f1f3f5' }}
-          />
-        ))}
+        {players}
       </div>
       <EventLog lines={log} />
     </div>

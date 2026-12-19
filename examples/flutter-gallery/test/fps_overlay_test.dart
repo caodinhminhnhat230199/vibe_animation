@@ -31,4 +31,18 @@ void main() {
     expect(FpsStats.from(const []).fps, 0);
     expect(FpsStats.from([_frame(0)]).fps, 0);
   });
+
+  test('benchmark excludes warm-up frames and stops after the sample window', () {
+    final sample = BenchmarkTiming();
+    expect(sample.record([_frame(0, rasterUs: 50000), _frame(1000000)]), isNull);
+    expect(sample.record([_frame(2000000), _frame(3000000)]), isNull);
+    final result = sample.record([
+      for (var i = 4; i <= 12; i++) _frame(i * 1000000),
+      _frame(13000000, rasterUs: 50000),
+    ]);
+    expect(result, isNotNull);
+    expect(result!.fps, 1);
+    expect(result.rasterP90Ms, 4.0);
+    expect(sample.record([_frame(14000000)]), isNull);
+  });
 }

@@ -10,7 +10,7 @@ edition = "2024"
 cargo-fuzz = true
 
 [dependencies]
-libfuzzer-sys = "0.4"
+libfuzzer-sys = "=0.4.13"
 vbie-draw = { path = "../crates/vbie-draw" }
 vbie-editor-core = { path = "../crates/vbie-editor-core" }
 vbie-format = { path = "../crates/vbie-format" }

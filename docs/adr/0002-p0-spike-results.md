@@ -47,6 +47,8 @@ cd examples/flutter-gallery
 fvm flutter run --profile -d <device-id>
 ```
 
+For the 10 and 50 view grids, add `--dart-define=VBIE_BENCHMARK=10` (or `50`) and optionally `--dart-define=VBIE_BENCHMARK_FIXTURE=kitchen-sink.vbie.json` (default `bounce.vbie.json`). The grid discards a 2 s warm-up, samples 10 s of frame timings while the app stays in the foreground (backgrounding restarts the sample), shows the result on screen and prints one `VBIE_BENCHMARK players=<n> fixture=<file> …` line to the `flutter run` log.
+
 Read from the on-screen overlay and the Flutter performance overlay: average fps, **build p90** (UI thread) and **raster p90**. Note the device model, OS version and refresh rate. On Android also confirm the display actually runs at 90/120 Hz (see Problems).
 
 **Web:**
@@ -55,7 +57,7 @@ Read from the on-screen overlay and the Flutter performance overlay: average fps
 scripts/build-wasm.sh && pnpm --filter web-gallery build && pnpm --filter web-gallery preview
 ```
 
-Open the preview URL in a **visible** Chrome desktop window and in Safari on an iPhone (same Wi-Fi). Read average fps, min fps and ms/frame from the on-page overlay.
+Open the preview URL in a **visible** Chrome desktop window and in Safari on an iPhone (same Wi-Fi). Read average fps, min fps and ms/frame from the on-page overlay. For the grids open `/?benchmark=10` or `/?benchmark=50` (optionally `&fixture=kitchen-sink.vbie.json`). The page uses the same 2 s warm-up and 10 s sample, restarts it while the tab is hidden, and writes the result to the `data-benchmark-result` attribute of its `<output>`. A throttled window still reports a result, so only record runs where the window stayed on screen.
 
 **Visual check:** at the same timestamp, compare box position and rotation on web and Flutter.
 

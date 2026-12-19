@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:vbie_flutter/vbie_flutter.dart';
 
+import 'benchmark_grid.dart';
 import 'fixtures.dart';
 import 'fps_overlay.dart';
 import 'interaction.dart';
@@ -20,7 +21,11 @@ Future<void> main() async {
       debugPrint('setHighRefresh failed: $e');
     }
   }
-  runApp(const MaterialApp(debugShowCheckedModeBanner: false, home: GalleryPage()));
+  const benchmark = int.fromEnvironment('VBIE_BENCHMARK');
+  runApp(MaterialApp(
+    debugShowCheckedModeBanner: false,
+    home: benchmark == 10 || benchmark == 50 ? const BenchmarkGrid(count: benchmark) : const GalleryPage(),
+  ));
 }
 
 class GalleryPage extends StatefulWidget {

@@ -38,34 +38,80 @@ class FpsStats {
 
 /// Shows [FpsStats] for the last two seconds of frames.
 class FpsOverlay extends StatefulWidget {
-  const FpsOverlay({super.key});
+  const FpsOverlay({super.key, this.benchmarkLabel});
+
+  final String? benchmarkLabel;
 
   @override
   State<FpsOverlay> createState() => _FpsOverlayState();
 }
 
-class _FpsOverlayState extends State<FpsOverlay> {
+/// A single ten-second sample following a two-second warm-up.
+class BenchmarkTiming {
+  int? _start;
+  final _sample = <FrameTiming>[];
+  bool _done = false;
+
+  FpsStats? record(List<FrameTiming> timings) {
+    if (_done) return null;
+    for (final frame in timings) {
+      final time = frame.timestampInMicroseconds(FramePhase.vsyncStart);
+      final elapsed = time - (_start ??= time);
+      if (elapsed < 2000000) continue;
+      if (elapsed <= 12000000) _sample.add(frame);
+      if (elapsed >= 12000000) {
+        _done = true;
+        return FpsStats.from(_sample);
+      }
+    }
+    return null;
+  }
+}
+
+class _FpsOverlayState extends State<FpsOverlay> with WidgetsBindingObserver {
   static const _windowUs = 2000000;
   final _frames = <FrameTiming>[];
   FpsStats _stats = const FpsStats(fps: 0, buildP90Ms: 0, rasterP90Ms: 0);
+  var _benchmark = BenchmarkTiming();
+  var _measured = false;
+  var _foreground = true;
 
   @override
   void initState() {
     super.initState();
     SchedulerBinding.instance.addTimingsCallback(_onTimings);
+    WidgetsBinding.instance.addObserver(this);
   }
 
   @override
   void dispose() {
     SchedulerBinding.instance.removeTimingsCallback(_onTimings);
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    if (!_foreground && !_measured) _benchmark = BenchmarkTiming();
+  }
+
   void _onTimings(List<FrameTiming> timings) {
+    if (timings.isEmpty || !mounted) return;
+    final label = widget.benchmarkLabel;
+    if (label != null) {
+      if (!_foreground) return;
+      final stats = _benchmark.record(timings);
+      if (stats != null) {
+        debugPrint('VBIE_BENCHMARK $label $stats');
+        setState(() { _stats = stats; _measured = true; });
+      }
+      return;
+    }
     _frames.addAll(timings);
     final cutoff = _frames.last.timestampInMicroseconds(FramePhase.vsyncStart) - _windowUs;
     _frames.removeWhere((f) => f.timestampInMicroseconds(FramePhase.vsyncStart) < cutoff);
-    if (mounted) setState(() => _stats = FpsStats.from(_frames));
+    setState(() => _stats = FpsStats.from(_frames));
   }
 
   @override
@@ -74,7 +120,7 @@ class _FpsOverlayState extends State<FpsOverlay> {
     child: Padding(
       padding: const EdgeInsets.all(6),
       child: Text(
-        _stats.toString(),
+        widget.benchmarkLabel != null && !_measured ? 'Measuring after warm-up…' : _stats.toString(),
         style: const TextStyle(color: Colors.white, fontSize: 12, fontFamily: 'Courier'),
       ),
     ),
