@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>vbie V2 — Kết quả kiểm tra Batch 4</title>
+<title>vbie V2 — Kết quả nghiệm thu</title>
 <style>
   :root { color-scheme: light dark; font: 16px/1.55 system-ui, sans-serif; }
   body { max-width: 68rem; margin: 0 auto; padding: 2rem 1rem 4rem; }
@@ -18,10 +18,37 @@
 </head>
 <body>
 <main>
-  <h1>vbie V2 — Kết quả kiểm tra Batch 4</h1>
-  <p><time datetime="2026-12-19">19/12/2026</time> · Bốn tính năng cuối đã lên <code>main</code>. Review còn ghi nhận tiêu chí mở ở 8 task. Tracker hiện có <strong>24/32 task</strong> và <strong>26/35 hạng mục</strong> hoàn thành. <a href="2026-12-17-v2-enhancements-progress.html">Bảng tiến độ</a> · <a href="../ENHANCEMENTS.md">Tracker và commit</a></p>
+  <h1>vbie V2 — Kết quả nghiệm thu</h1>
+  <p><time datetime="2026-12-19">19/12/2026</time> · Tám task còn tiêu chí mở đã hoàn tất và lên <code>main</code> tại <code>7a6dffe</code>. Tracker hiện có <strong>32/32 task</strong> và <strong>35/35 hạng mục</strong> hoàn thành. Số đo trên điện thoại vẫn chờ thiết bị. <a href="2026-12-17-v2-enhancements-progress.html">Bảng tiến độ</a> · <a href="../ENHANCEMENTS.md">Tracker và commit</a></p>
 
-  <h2>Bản sửa sau bàn giao</h2>
+  <h2>Vòng nghiệm thu 8 task</h2>
+  <p>Codex bắt đầu vòng này và dừng giữa chừng; Claude làm tiếp từ ledger và <code>git status</code>. Mỗi task được một phiên review mới (không viết code) kiểm tra. Lỗi mức Important được sửa trong commit riêng rồi review lại.</p>
+  <table>
+    <thead><tr><th scope="col">Task</th><th scope="col">Kết quả</th><th scope="col">Commit</th></tr></thead>
+    <tbody>
+      <tr><td>T-16</td><td>Command Palette có lệnh “Ask AI to edit selection”: mở tab Agent, bật phạm vi vùng chọn và đặt con trỏ vào ô nhập.</td><td><code>fa32e82</code></td></tr>
+      <tr><td>T-20</td><td>CI có job <code>fuzz-smoke</code> chạy 4 target cargo-fuzz, mỗi target 2.000 input (chạy thử trên máy: 81 giây). Web gallery mở lưới 10/50 player bằng <code>?benchmark=</code>, Flutter gallery bằng <code>--dart-define=VBIE_BENCHMARK</code>. Cả hai bỏ 2 giây khởi động rồi đo 10 giây.</td><td><code>1ffac16</code>, <code>eb4f81d</code></td></tr>
+      <tr><td>T-22</td><td>Backend <code>wgpu</code> (feature <code>hardware</code>) dựng phần tô màu đơn trên Metal. Mỗi kênh lệch tối đa 96 so với <code>vbie-raster</code>; test đối chứng cho thấy lệch nửa pixel bị bắt. Path tối đa 256 điểm; path tự cắt xấu nhất dựng trong khoảng 90 ms (release). Review lần đầu bắt ngưỡng cũ cho qua cả hình lệch 2 px.</td><td><code>f92f7d5</code>, <code>14372ce</code>, <code>b9f9179</code></td></tr>
+      <tr><td>T-28</td><td>React xếp hàng lệnh ViewModel gửi trước khi player tải xong, giữ đúng thứ tự, bỏ khi đổi <code>src</code> hoặc unmount.</td><td><code>c6a9406</code></td></tr>
+      <tr><td>T-29</td><td>Layout lồng dưới Group thường được tính độc lập. Fit mới <code>layout</code> tính lại layout theo tỉ lệ khung nhìn trên Rust, FFI, WASM, Web và Flutter.</td><td><code>53a2de1</code></td></tr>
+      <tr><td>T-30</td><td>Controller Dart sinh tự động có hàm dựng <code>fromBindings</code>; <code>VbieController.codegenBindings</code> nối thẳng vào runtime Flutter. <code>scripts/check-codegen-types.sh</code> chạy wrapper với thư viện native thật.</td><td><code>dc29c9e</code></td></tr>
+      <tr><td>T-31</td><td>HUD lấy số draw và layer từ frame đang hiển thị. Review lần đầu bắt HUD bỏ hai cảnh báo của core; bản sửa đếm giống hệt <code>perfReport</code>, có test so khớp trên 4 fixture.</td><td><code>ef53a50</code>, <code>a010c86</code>, <code>dde16ce</code></td></tr>
+      <tr><td>T-32</td><td>Import Figma giữ mọi entry <code>fillGeometry</code>/<code>strokeGeometry</code>, mọi contour và winding rule; outline của stroke được tô bằng màu stroke. Review bắt vector xoay bị lệch; bản sửa căn theo <code>size</code> của node.</td><td><code>a865d2e</code>, <code>92dce72</code></td></tr>
+    </tbody>
+  </table>
+
+  <h2>Kiểm chứng sau khi merge</h2>
+  <p><code>scripts/check-all.sh</code> chạy xanh tại <code>7a6dffe</code> sau khi merge 4 nhánh. Golden giữ nguyên. Rust workspace có 797 test đạt và 2 test chạy riêng. Coverage theo dòng đạt <strong>93,67%</strong> tổng hợp, <strong>92,55%</strong> cho editor-core và <strong>92,57%</strong> cho runtime.</p>
+  <p>958 test JavaScript/TypeScript đạt: 401 Web, 16 React, 463 Editor và 78 Gateway. Flutter có 209 test plugin, 8 test gallery và 1 test wrapper sinh tự động chạy với runtime thật. Test phần cứng <code>vbie-gpu</code> chạy trên Apple M2 Pro (Metal).</p>
+  <p>Lưới benchmark Flutter chạy đúng trên iOS Simulator (10 player, kết quả hiện sau khởi động). Số trên simulator và trình duyệt trong app không đại diện, nên không ghi vào ADR-0002.</p>
+
+  <h2>Còn mở</h2>
+  <ul>
+    <li>Đo FPS trên iPhone ProMotion, Android 90/120 Hz và Safari iOS (ADR-0002). Khi phiên chạy, không có điện thoại nào kết nối.</li>
+    <li>Các điểm nhỏ review để lại: ngưỡng so khớp GPU mới hiệu chỉnh trên Metal; CI chưa lint feature <code>hardware</code>; RECTANGLE/ELLIPSE xoay vẫn lấy kích thước từ bounding box (lỗi có từ trước); HUD lặp lại quy tắc đếm của core trong TypeScript (có test so khớp); Web làm tròn kích thước theo pixel thiết bị khi tính layout, Flutter dùng pixel logic.</li>
+  </ul>
+
+  <h2>Vòng trước: bản sửa sau bàn giao</h2>
   <table>
     <thead><tr><th scope="col">Task</th><th scope="col">Kết quả</th><th scope="col">Commit sửa</th></tr></thead>
     <tbody>
@@ -32,7 +59,7 @@
     </tbody>
   </table>
 
-  <h2>Kiểm chứng</h2>
+  <h2>Vòng trước: kiểm chứng</h2>
   <p><code>scripts/check-all.sh</code> chạy xanh tại <code>5460160</code>. Các bước kiểm tra gồm schema sinh tự động, fixture, tương thích ngược, bản dựng WASM, TypeScript, lint, bản dựng Web/Editor và Flutter. Golden giữ nguyên.</p>
   <p>Rust workspace ghi nhận 788 test đạt và 1 benchmark release được đánh dấu chạy riêng. Coverage theo dòng đạt <strong>93,49%</strong> tổng hợp, <strong>92,27%</strong> cho editor-core và <strong>92,51%</strong> cho runtime. Cả ba đều vượt ngưỡng 90%.</p>
   <p>951 test JavaScript và TypeScript đã qua gồm 400 Web, 14 React, 459 Editor và 78 Gateway. Flutter ghi nhận 208 test plugin và 7 test gallery. Phân tích tĩnh của cả hai gói Flutter đều xanh.</p>
@@ -53,7 +80,7 @@
   <p>Thư viện Flutter FFI release trên macOS đo được <strong>1.976.720 B</strong>. Mốc P4 là 1.827.088 B. <a href="../HANDOFF.md">Số liệu mốc P4</a></p>
   <p>Tracker ghi nhận mốc Neon Button Grid cũ là 17 bước và 227 giây. Chưa có lượt chạy với cùng provider, prompt và cấu hình để đo lại độ trễ. <a href="../ENHANCEMENTS.md">Mốc E-02</a></p>
 
-  <h2>Tiêu chí còn mở</h2>
+  <h2>Vòng trước: tiêu chí đã đóng</h2>
   <ul>
     <li><strong>T-16</strong> · Lệnh AI nhanh theo vùng chọn trong Command Palette.</li>
     <li><strong>T-20, T-22</strong> · Fuzz smoke trong CI, đo trên thiết bị thật và backend dựng hình <code>wgpu</code> kèm so sánh hiệu năng.</li>

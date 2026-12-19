@@ -101,11 +101,11 @@
 
 <script>
 const DATA = {
-  updated: "2026-12-19 — Batch 4 đã lên main. Review ghi nhận 8 task còn tiêu chí nghiệm thu.",
+  updated: "2026-12-19 — Hoàn tất 32/32 task. Bốn nhánh cuối đã merge vào main và check-all chạy xanh.",
   kpis: [
-    { v: "24/32", l: "task hoàn thành" },
-    { v: "26/35", l: "hạng mục E-01..E-35" },
-    { v: "8", l: "task cần sửa" },
+    { v: "32/32", l: "task hoàn thành" },
+    { v: "35/35", l: "hạng mục E-01..E-35" },
+    { v: "0", l: "task cần sửa" },
     { v: "6", l: "Wave (W1 → W6)" }
   ],
   parts: [
@@ -132,16 +132,16 @@ const DATA = {
         { n: 13, t: "Thanh Align/Distribute, đo khoảng cách Alt-hover & sửa 4 lỗi snapping", s: "done", track: "Track C · Editor", covers: "E-17", owner: "Antigravity", note: "Commit 3b5c267 · AlignBar 1-undo, Alt smart spacing, epsilon & proportional/locked guide fixes" },
         { n: 14, t: "Tay kéo trực tiếp trên Canvas (Gradient, Pivot, Corner Radius, Vertex) & Boolean Paths", s: "done", track: "Track D · Core+UI", covers: "E-18", owner: "Antigravity", note: "Commit 69621f6 · Gradient/Radius/Pivot gizmos, Vertex straight↔cubic, Rust Union/Subtract/Intersect/Exclude" },
         { n: 15, t: "Hỗ trợ nhiều Artboard & bảng Assets/Swatches (Design Tokens)", s: "done", track: "Track A · Core+UI", covers: "E-19", owner: "Antigravity", note: "Commit e57570d · AddArtboard/switcher + AssetsPanel Swatches/Fonts/Images 1-undo batch" },
-        { n: 16, t: "Command Palette (⌘K) & bảng đăng ký phím tắt hợp nhất", s: "fix", track: "Track B · Editor", covers: "E-35", owner: "Antigravity", note: "Commit a323eab · Đóng khi mất focus đã được sửa. Còn thiếu lệnh AI theo vùng chọn." }
+        { n: 16, t: "Command Palette (⌘K) & bảng đăng ký phím tắt hợp nhất", s: "done", track: "Track B · Editor", covers: "E-35", owner: "Antigravity", note: "Commit fa32e82 · Lệnh “Ask AI to edit selection” mở ô AI theo vùng chọn" }
       ] },
     { key: "W4", title: "Wave 4 — Hiệu năng Core, Bộ nhớ, Sửa lỗi Runtime & Multi-Effect v1.6", desc: "Incremental rebuild, chống rò rỉ bộ nhớ, vá 3 lỗi P1 State Machine/Hit-test, siết CI/Fuzz và ra mắt Format 1.6 Multi-Effect Stack + cache/GPU.",
       tasks: [
         { n: 17, t: "Incremental Rebuild & dirty-subtree diffing trong vbie-editor-core", s: "done", track: "Track A · Core", covers: "E-26", owner: "Codex/Antigravity", note: "Commit d3064b0 · Scrub 300 node ~0,018 ms/frame (~34x nhanh hơn rebuild)" },
         { n: 18, t: "Tối ưu bộ nhớ: thu hồi path Replayer, co gọn layer pool, cắt alloc trim/dash & chord", s: "done", track: "Track B · Runtime", covers: "E-27", owner: "Antigravity", note: "Commit 0c8ec67 · FREE_PATH, shrinking LayerPool & scratch reuse" },
         { n: 19, t: "Sửa lỗi P1 Runtime: click nhanh không mất Pressed, hàng đợi trigger & hit-test theo clip/occlusion", s: "done", track: "Track C · Runtime", covers: "E-28", owner: "Codex/Antigravity", note: "Commit 1543c2a · Sub-step pointer, buffered trigger & occlusion hit-test + scenario goldens" },
-        { n: 20, t: "Hardening CI: bật wasm-opt, kiểm tra layer tự động, cargo-fuzz & benchmark 10/50 players", s: "fix", track: "Track D · CI/Sec", covers: "E-30", owner: "Antigravity", note: "Commit 629de82 · Đã có fuzz target và benchmark WASM. Còn bước chạy fuzz trong CI và đo trên thiết bị." },
+        { n: 20, t: "Hardening CI: bật wasm-opt, kiểm tra layer tự động, cargo-fuzz & benchmark 10/50 players", s: "done", track: "Track D · CI/Sec", covers: "E-30", owner: "Antigravity", note: "Commit 1ffac16 · Fuzz smoke trong CI và lưới benchmark 10/50 player trên Web và Flutter. Số đo trên điện thoại vẫn chờ thiết bị." },
         { n: 21, t: "Format 1.6 Multi-Effect Stack (Drop/Inner Shadow, Blur, Glow, Backdrop Blur) 3 nền tảng", s: "done", track: "Track A · Format", covers: "E-20", owner: "Antigravity", note: "Commit 7f5fe58 · ADR-0012 · Rust/Web/Flutter/Editor đồng nhất + multi-effects goldens" },
-        { n: 22, t: "Bitmap cache cho hiệu ứng tĩnh trên Web, nguyên mẫu vbie-gpu & UI Multi-Effect", s: "fix", track: "Track A · GPU+UI", covers: "E-20, E-29", owner: "Antigravity", note: "Commit f61f4ca · Đã có cache Web và backend tham chiếu. Còn bộ dựng hình wgpu và phép đo phần cứng." }
+        { n: 22, t: "Bitmap cache cho hiệu ứng tĩnh trên Web, nguyên mẫu vbie-gpu & UI Multi-Effect", s: "done", track: "Track A · GPU+UI", covers: "E-20, E-29", owner: "Antigravity", note: "Commit f92f7d5, 14372ce · Backend wgpu trên Metal, so khớp chặt với vbie-raster, giới hạn input độc hại và bảng so sánh thời gian" }
       ] },
     { key: "W5", title: "Wave 5 — Timeline Pro, Rigging Mesh & State Machine nâng cao (v1.7)", desc: "Dope Sheet, Work Area, Value Graph, Onion Skin, lưới biến dạng Mesh 0x14 VERTICES, IK Pole Target và Blend 2D / Additive / Keyboard.",
       tasks: [
@@ -153,11 +153,11 @@ const DATA = {
     { key: "W6", title: "Wave 6 — Components, ViewModel, Auto Layout (v1.8) & Dev Handoff", desc: "Kiến trúc Rive hoàn chỉnh: Component tái sử dụng + Data Binding ViewModel + Auto Layout Flex, kèm xuất code React/Flutter, Codegen kiểu tĩnh, Perf HUD và nhập Figma trực tiếp.",
       tasks: [
         { n: 27, t: "Format 1.8 Reusable Components (Nested Artboard) & ViewModel Data Binding — Core/FFI/WASM", s: "done", track: "Track A · Format", covers: "E-21", owner: "Antigravity", note: "Commit 5ac4568 · ComponentInstance, ViewModelStore, 10 hàm vbie_vm_* FFI, WASM & Editor Core" },
-        { n: 28, t: "Đồng bộ API ViewModel/Component trên Web, React, Flutter & giao diện Editor", s: "fix", track: "Track A · RT+UI", covers: "E-21", owner: "Antigravity", note: "Commit f8a916d · API ViewModel đã có trên ba runtime. Còn hàng đợi trước khi tải trên React." },
-        { n: 29, t: "Format 1.8 Auto Layout / Flexbox engine đồng nhất Rust/Web/Flutter & LayoutSection", s: "fix", track: "Track B · Format", covers: "E-22", owner: "Antigravity", note: "Commit 430094e · Đã sửa cập nhật layout sau chỉnh sửa. Còn layout lồng dưới Group và reflow theo viewport." },
-        { n: 30, t: "Tab Code Handoff trong Preview & vbie-cli codegen-types (.ts / .g.dart)", s: "fix", track: "Track C · DevX", covers: "E-31, E-32", owner: "Antigravity", note: "Commit 18847c3 · Đã sửa snippet Web/Flutter. Còn kết nối wrapper Dart với VbieController." },
-        { n: 31, t: "HUD Hiệu năng & Ngân sách trực tiếp trên Viewport/Preview (FPS, Draw Calls, Gzip, minRuntime)", s: "fix", track: "Track D · Editor", covers: "E-33", owner: "Antigravity", note: "Commit 2f0de46 · FPS theo frame. Còn số draw và layer từ Preview đang chạy." },
-        { n: 32, t: "Nhập trực tiếp Figma JSON (giữ nguyên Shape, Auto Layout, Text, Gradient & Effects)", s: "fix", track: "Track D · Core+UI", covers: "E-34", owner: "Antigravity", note: "Commit 33243c5 · Đã sửa đích artboard và kiểm tra MCP. Còn nhập vector nhiều contour." }
+        { n: 28, t: "Đồng bộ API ViewModel/Component trên Web, React, Flutter & giao diện Editor", s: "done", track: "Track A · RT+UI", covers: "E-21", owner: "Antigravity", note: "Commit c6a9406 · React xếp hàng lệnh ViewModel trước khi player tải xong" },
+        { n: 29, t: "Format 1.8 Auto Layout / Flexbox engine đồng nhất Rust/Web/Flutter & LayoutSection", s: "done", track: "Track B · Format", covers: "E-22", owner: "Antigravity", note: "Commit 53a2de1 · Layout lồng dưới Group thường và reflow theo viewport (Fit.layout) trên Rust/FFI/WASM/Web/Flutter" },
+        { n: 30, t: "Tab Code Handoff trong Preview & vbie-cli codegen-types (.ts / .g.dart)", s: "done", track: "Track C · DevX", covers: "E-31, E-32", owner: "Antigravity", note: "Commit dc29c9e · Wrapper Dart sinh tự động gắn với VbieController qua fromBindings, chạy thử với runtime Flutter thật" },
+        { n: 31, t: "HUD Hiệu năng & Ngân sách trực tiếp trên Viewport/Preview (FPS, Draw Calls, Gzip, minRuntime)", s: "done", track: "Track D · Editor", covers: "E-33", owner: "Antigravity", note: "Commit ef53a50, a010c86 · Số draw và layer lấy từ frame đang hiển thị, đếm và cảnh báo giống perfReport của core" },
+        { n: 32, t: "Nhập trực tiếp Figma JSON (giữ nguyên Shape, Auto Layout, Text, Gradient & Effects)", s: "done", track: "Track D · Core+UI", covers: "E-34", owner: "Antigravity", note: "Commit a865d2e, 92dce72 · Giữ mọi geometry entry, contour và winding rule; vector xoay căn theo size của node" }
       ] }
   ],
   rules: [
@@ -167,6 +167,7 @@ const DATA = {
     "Mỗi task chỉ được đánh dấu `done` sau khi qua TDD, full `scripts/check-all.sh` xanh, một phiên review độc lập xác nhận `Approved`, merge local vào `main` và cập nhật cả `docs/ENHANCEMENTS.md` lẫn trang HTML này."
   ],
   log: [
+    { at: "12-19", m: "Hoàn tất 8 task còn mở (T-16, T-20, T-22, T-28–T-32). Mọi task qua review độc lập; lỗi Important ở T-22, T-31, T-32 đã sửa và review lại. Bốn nhánh đã merge vào main (7a6dffe) và scripts/check-all.sh chạy xanh. Số đo trên điện thoại vẫn chờ thiết bị." },
     { at: "12-19", m: "Xác nhận 4 commit cuối trên main. Review độc lập ghi nhận tiêu chí còn mở cho T-16, T-20, T-22, T-28 và T-29–T-32." },
     { at: "12-18", m: "Hoàn tất Batch 3 (`E-21`–`E-30`, 12 task `T-17`–`T-20`, `T-22`–`T-29`, các commit `d3064b0`..`430094e`): Incremental rebuild & tái dùng bộ nhớ, sửa fast-click/trigger/occlusion, CI hardening + fuzz + benchmark, EffectCache + `vbie-gpu`, Timeline Dope Sheet/Work Area/Graph/Onion/MotionPath, Mesh `0x14` + IK Pole Target + Rig Gizmos, State Machine `BlendState2D`/additive/keyboard/debugger, Components & ViewModel (`v1.8`) và Flexbox Auto Layout (`v1.8`) đồng nhất 3 nền tảng." },
     { at: "12-18", m: "Hoàn tất 10 hạng mục kế tiếp (`E-11`–`E-20`, 8 task `T-05`, `T-06`, `T-11`–`T-15`, `T-21`, các commit `9a682f2`..`7f5fe58`): Play/Preview không huỷ draft AI + Split Design/AI, Selection scoping + Restore turn + Reference overlay, Layers Pro, SVG Toolbar + Zoom/View/Unsaved guards, Align/Distribute + Alt smart spacing + vá 4 lỗi snapping, Direct Canvas Handles (Gradient/Radius/Pivot/Vertex) + Path Booleans, Multi-Artboard + Assets/Swatches panel, và Format 1.6 Multi-Effect Stack đồng nhất trên Rust/Web/Flutter/Editor (ADR-0012)." },
