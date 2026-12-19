@@ -22,9 +22,16 @@ export function fakePlayer() {
     getColor: () => 0xff123456,
     fireTrigger: rec('vm.fireTrigger'),
   };
+  let speed = 1;
   return {
     viewModel: () => viewModel,
     calls,
+    get speed() {
+      return speed;
+    },
+    set speed(value: number) {
+      speed = value;
+    },
     emit: (e: VbieEvent) => listeners.forEach((l) => l(e)),
     destroy: vi.fn(),
     on: (_type: 'event', l: (e: VbieEvent) => void) => {

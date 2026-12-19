@@ -86,4 +86,16 @@ describe('VbiePlayer', () => {
     expect(onClick).toHaveBeenCalledTimes(1);
     expect(canvas.getAttribute('aria-label')).toBe('Like button');
   });
+
+  it('applies_speed_on_create_and_when_the_prop_changes_without_recreating', async () => {
+    const { rerender } = render(<VbiePlayer src="a.json" speed={0.5} />);
+    await flush();
+    expect(players[0].speed).toBe(0.5);
+    rerender(<VbiePlayer src="a.json" speed={1} />);
+    expect(players[0].speed).toBe(1);
+    rerender(<VbiePlayer src="a.json" />);
+    expect(players[0].speed).toBe(1);
+    expect(h.create).toHaveBeenCalledTimes(1);
+  });
 });
+

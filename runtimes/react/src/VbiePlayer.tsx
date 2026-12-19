@@ -25,6 +25,8 @@ export interface VbiePlayerProps extends Omit<CanvasHTMLAttributes<HTMLCanvasEle
   artboard?: string;
   stateMachine?: string;
   fit?: VbieFit;
+  /** Playback rate 0..=8; default 1. Changing it does not recreate the player. */
+  speed?: number;
   onEvent?: (e: VbieEvent) => void;
 }
 
@@ -34,10 +36,11 @@ type Call = (p: WebPlayer) => void;
 const PLAYING = Symbol('playing');
 
 export const VbiePlayer = forwardRef<VbieHandle, VbiePlayerProps>(function VbiePlayer(
-  { src, artboard, stateMachine, fit, onEvent, ...canvasProps },
+  { src, artboard, stateMachine, fit, speed = 1, onEvent, ...canvasProps },
   ref,
 ) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const speedRef = useRef(speed);
   const player = useRef<WebPlayer>();
   const viewModel = useRef<VbieViewModel>();
   // Calls made before the player exists, replayed in insertion order. Like Flutter, sets keep only
@@ -101,6 +104,7 @@ export const VbiePlayer = forwardRef<VbieHandle, VbiePlayerProps>(function VbieP
       (p) => {
         if (cancelled) return p.destroy();
         player.current = p;
+        p.speed = speedRef.current;
         viewModel.current = p.viewModel();
         p.on('event', (e) => onEventRef.current?.(e));
         const calls = [...(queue.current?.values() ?? [])];
@@ -121,6 +125,11 @@ export const VbiePlayer = forwardRef<VbieHandle, VbiePlayerProps>(function VbieP
       viewModel.current = undefined;
     };
   }, [src, artboard, stateMachine, fit]);
+
+  useEffect(() => {
+    speedRef.current = speed;
+    if (player.current) player.current.speed = speed;
+  }, [speed]);
 
   return <canvas ref={canvasRef} {...canvasProps} />;
 });

@@ -19,6 +19,22 @@ class VbieController extends ChangeNotifier {
 
   bool get isPlaying => _playing;
 
+  /// Fastest playback rate [speed] accepts.
+  static const double maxSpeed = 8;
+  double _speed = 1;
+
+  /// Playback rate 0..=[maxSpeed] (0 holds the pose, 0.5 is half speed); default 1.
+  /// Other values are ignored with a one-time debug warning.
+  double get speed => _speed;
+
+  set speed(double value) {
+    if (!value.isFinite || value < 0 || value > maxSpeed) {
+      _warn('\u0000speed', 'vbie: speed must be within 0..$maxSpeed; ignored $value');
+      return;
+    }
+    _speed = value;
+  }
+
   void play() => _set(true);
 
   void pause() => _set(false);

@@ -30,6 +30,9 @@ export type VbieInput =
 const FIT = { contain: 0, cover: 1, fill: 2, layout: 3 } as const;
 const POINTER_EVENTS = ['pointerdown', 'pointerup', 'pointermove', 'pointerleave', 'pointercancel'] as const;
 
+/** Fastest playback rate a player accepts. */
+export const MAX_SPEED = 8;
+
 export class VbiePlayer {
   private replayer = new Replayer(browserHost, () => {
     this.dirty = true;
@@ -44,6 +47,7 @@ export class VbiePlayer {
   private cssHeight = 0;
   private dirty = true;
   private playing = false;
+  private playbackSpeed = 1;
   private visible = true;
   private destroyed = false;
   private ctx: CanvasRenderingContext2D;
@@ -235,9 +239,22 @@ export class VbiePlayer {
     this.remove = undefined;
   }
 
+  /** Playback rate, 0..=8 (0 holds the pose, 0.5 is half speed); default 1. Other values are ignored with a warning. */
+  get speed(): number {
+    return this.playbackSpeed;
+  }
+
+  set speed(value: number) {
+    if (!Number.isFinite(value) || value < 0 || value > MAX_SPEED) {
+      this.warnOnce('\0speed', `vbie: speed must be within 0..${MAX_SPEED}; ignored ${value}`);
+      return;
+    }
+    this.playbackSpeed = value;
+  }
+
   private tick(dt: number): void {
     if (this.destroyed) return; // destroyed by an earlier subscriber in the same frame
-    if (this.instance.advance(dt)) this.dirty = true;
+    if (this.instance.advance(dt * this.playbackSpeed)) this.dirty = true;
     this.render();
     this.deliver(this.instance.events()); // drained every frame so the core queue never fills
   }

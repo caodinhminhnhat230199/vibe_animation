@@ -32,6 +32,24 @@ void main() {
     controller.dispose();
   });
 
+  test('speed accepts 0..8 and ignores other values with one warning', () {
+    final lines = <String?>[];
+    final print = debugPrint;
+    debugPrint = (message, {wrapWidth}) => lines.add(message);
+    addTearDown(() => debugPrint = print);
+    final controller = VbieController();
+    expect(controller.speed, 1);
+    controller.speed = 0.5;
+    controller.speed = double.nan;
+    controller.speed = 9;
+    expect(controller.speed, 0.5);
+    controller.speed = 0;
+    expect(controller.speed, 0);
+    expect(lines, ['vbie: speed must be within 0..8.0; ignored NaN']);
+    debugPrint = print;
+    controller.dispose();
+  });
+
   testWidgets('plays, pauses and resumes with the controller', (tester) async {
     final controller = VbieController();
     addTearDown(controller.dispose);

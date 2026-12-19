@@ -151,7 +151,7 @@ class _VbieViewState extends State<VbieView> with SingleTickerProviderStateMixin
     if (inst == null) return;
     // advance() is false when nothing changed (dt == 0, finished one-shot): skip the repaint.
     // ponytail: the ticker keeps running after a one-shot ends; stop it if battery matters.
-    if (inst.advance(dt)) _repaint();
+    if (inst.advance(dt * (widget.controller?.speed ?? 1))) _repaint();
     // Drained every frame so the core queue never fills.
     for (final e in inst.events()) {
       if (!mounted || !identical(inst, _instance)) return; // a handler disposed or reloaded us

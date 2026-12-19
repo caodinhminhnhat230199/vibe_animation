@@ -350,3 +350,22 @@ describe('VbiePlayer inputs', () => {
     warn.mockRestore();
   });
 });
+
+describe('VbiePlayer speed', () => {
+  it('scales_each_tick_by_speed_and_ignores_invalid_values', async () => {
+    const p = await make();
+    const advances = () => h.calls.filter((c) => c[0] === 'advance').map((c) => c[1]);
+    expect(p.speed).toBe(1);
+    h.ticks[0](0.02);
+    p.speed = 0.5;
+    h.ticks[0](0.02);
+    p.speed = 0;
+    h.ticks[0](0.02);
+    for (const bad of [-1, Number.NaN, Number.POSITIVE_INFINITY, 9]) p.speed = bad;
+    expect(p.speed).toBe(0);
+    p.speed = 2;
+    h.ticks[0](0.02);
+    expect(advances()).toEqual([0.02, 0.01, 0, 0.04]);
+    p.destroy();
+  });
+});
