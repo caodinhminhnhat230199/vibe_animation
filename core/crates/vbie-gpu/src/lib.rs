@@ -6,6 +6,13 @@ pub mod backend;
 pub mod compiler;
 pub mod shaders;
 
+#[cfg(feature = "hardware")]
+mod hardware;
+#[cfg(feature = "hardware")]
+mod solid;
+#[cfg(feature = "hardware")]
+pub use hardware::WgpuBackend;
+
 pub use backend::{GpuBackend, ReferenceGpuBackend, render_with};
 pub use compiler::{GpuBatch, GpuEffectPass, GpuPass, GpuPlan, GpuShaderKind, compile};
 pub use vbie_raster::Pixmap;
@@ -16,6 +23,27 @@ pub enum GpuError {
     Decode(#[from] vbie_draw::DecodeError),
     #[error(transparent)]
     Raster(#[from] vbie_raster::RasterError),
+    #[cfg(feature = "hardware")]
+    #[error("no wgpu adapter: {0}")]
+    AdapterUnavailable(wgpu::RequestAdapterError),
+    #[cfg(feature = "hardware")]
+    #[error("unsupported by the hardware prototype: {0}")]
+    Unsupported(&'static str),
+    #[cfg(feature = "hardware")]
+    #[error(transparent)]
+    Device(#[from] wgpu::RequestDeviceError),
+    #[cfg(feature = "hardware")]
+    #[error(transparent)]
+    Poll(#[from] wgpu::PollError),
+    #[cfg(feature = "hardware")]
+    #[error(transparent)]
+    Map(#[from] wgpu::BufferAsyncError),
+    #[cfg(feature = "hardware")]
+    #[error("wgpu error: {0}")]
+    Wgpu(String),
+    #[cfg(feature = "hardware")]
+    #[error("wgpu readback callback did not complete")]
+    Readback,
 }
 
 /// Compiles the draw list to a GPU pass graph and renders it with `ReferenceGpuBackend`.

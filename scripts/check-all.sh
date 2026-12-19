@@ -22,6 +22,8 @@ scripts/check-layers.sh
 
 step "Rust: tests, clippy, fmt"
 (cd core && cargo test --workspace -q && cargo clippy --all-targets -q -- -D warnings && cargo fmt --check)
+# The opt-in wgpu backend: lint always; its tests skip without a GPU adapter.
+(cd core && cargo clippy -q -p vbie-gpu --features hardware --all-targets -- -D warnings && cargo test -q -p vbie-gpu --features hardware --test hardware)
 
 if [ $quick = 0 ]; then
   step "Rust: coverage gates (aggregate, editor-core, runtime)"
