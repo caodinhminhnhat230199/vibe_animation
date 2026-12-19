@@ -41,11 +41,11 @@ purpose.
 | A4 | Stagger | One animation applies to several targets with a per-target delay. | done (editor, B4) | `0f9ba6e` |
 | A5 | Repeater | A shape repeats in a ring or grid with per-copy transform and delay offsets. | done (editor) | `763a613` |
 | A3 | Procedural modifiers | Wiggle/noise and seeded random on any keyable float, with a loop offset. | done (editor) | `33ed805` |
-| A7 | Physics constraint | Spring/jiggle follow-through on a transform or bone. | doing (Claude) | |
+| A7 | Physics constraint | Spring/jiggle follow-through on a transform or bone. | done (editor) | `a5c4f42` |
 | A6 | Particle burst | An emitter shape spawns bounded particles with lifetime, velocity, spin and fade. | done (editor) | `6852afd` |
 | A8 | Path morph with point matching | Morph between paths with different vertex counts. | done (editor) | `547413c` |
 | A9 | Nested animation control | A ComponentInstance plays its own animation or state machine with time remap. | done | `dd107d5` |
-| A10 | Motion blur and sheen | Optional: velocity blur and a sweeping highlight. | todo | |
+| A10 | Motion blur and sheen | Optional: velocity blur and a sweeping highlight. | doing (Claude) | |
 | B8 | Video timing extraction | From a reference video, extract motion timing curves for the agent. | todo | |
 
 ## Log (append only)
@@ -82,3 +82,4 @@ purpose.
 - 2026-12-19 · Claude · A9 done (`dd107d5`): timeScale/timeOffset on ComponentInstance (812/813, 1.9). Playing its own state machine existed since 1.8; keyed time remap not added (ADR-0017). Next: A5.
 - 2026-12-19 · Claude · A5 done as the `repeat_node` tool (`763a613`). Ruling: copies are real nodes (editable, hit-testable, identical on every runtime); a runtime repeater would only shrink files. Next: A6.
 - 2026-12-19 · Claude · A6 done as the `particle_burst` tool (`6852afd`). Ruling: bursts are baked into keys (seeded, bounded to 33 particles, seekable and identical on every runtime); a runtime emitter with unbounded spawning is not added. Next: A7.
+- 2026-12-19 · Claude · A7 done as the `follow_through` tool (`a5c4f42`). Ruling: a damped spring (stiffness, damping, gain) chases the driver's posed number and is baked into linear keys at a fixed rate (default 30 fps); a child follower gets only the lag, a free one the whole trailing motion. No runtime physics constraint: baked keys stay seekable, editable and identical on every runtime, but they do not react to state machine input changes at play time. Next: A10, built from existing format pieces (LayerBlur blurRadius keyed from speed, a gradient overlay for sheen).
