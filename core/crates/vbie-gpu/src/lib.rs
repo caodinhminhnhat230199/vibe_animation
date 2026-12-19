@@ -39,6 +39,9 @@ pub enum GpuError {
     #[error(transparent)]
     Map(#[from] wgpu::BufferAsyncError),
     #[cfg(feature = "hardware")]
+    #[error("wgpu error: {0}")]
+    Wgpu(String),
+    #[cfg(feature = "hardware")]
     #[error("wgpu readback callback did not complete")]
     Readback,
 }

@@ -99,11 +99,31 @@ impl GpuBackend for WgpuBackend {
             return Err(size_error());
         }
         let vertices = solid::triangles(vbie_draw::decode(draw_list)?, width, height)?;
-        let mut result = Pixmap::new(width, height).ok_or_else(size_error)?;
+        let result = Pixmap::new(width, height).ok_or_else(size_error)?;
         if vertices.is_empty() {
             return Ok(result);
         }
+        // Without a scope, wgpu's default handler panics on out-of-memory and validation errors.
+        self.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        self.device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+        let rendered = self.draw(&vertices, result, width, height);
+        let out_of_memory = pollster::block_on(self.device.pop_error_scope());
+        let invalid = pollster::block_on(self.device.pop_error_scope());
+        if let Some(error) = out_of_memory.or(invalid) {
+            return Err(GpuError::Wgpu(error.to_string()));
+        }
+        rendered
+    }
+}
 
+impl WgpuBackend {
+    fn draw(
+        &self,
+        vertices: &[u8],
+        mut result: Pixmap,
+        width: u32,
+        height: u32,
+    ) -> Result<Pixmap, GpuError> {
         let size = wgpu::Extent3d {
             width,
             height,
@@ -132,7 +152,7 @@ impl GpuBackend for WgpuBackend {
             .device
             .create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: None,
-                contents: &vertices,
+                contents: vertices,
                 usage: wgpu::BufferUsages::VERTEX,
             });
         let pitch = (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
