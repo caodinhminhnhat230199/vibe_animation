@@ -1,0 +1,43 @@
+[
+  {
+    "id": "padlock",
+    "promptFile": "docs/agent-v3/lock-brief.md",
+    "references": ["docs/agent-v3/lock-closed.jpg", "docs/agent-v3/lock-open.jpg"],
+    "checks": [
+      { "kind": "valid" },
+      { "kind": "parts", "names": ["shackle", "body", "keyhole", "highlight", "spark"] },
+      { "kind": "animations", "min": 2 },
+      { "kind": "loop" },
+      { "kind": "trim" },
+      { "kind": "toggle" },
+      { "kind": "smooth" }
+    ]
+  },
+  {
+    "id": "neon-button",
+    "prompt": "Build a neon pill button labelled PLAY: dark background, cyan glowing border with an orbiting light along the border, the glow pulses gently while idle, grows on hover and squishes on press with a spring back. Hover and press must reverse smoothly if the pointer leaves half-way.",
+    "references": [],
+    "checks": [
+      { "kind": "valid" },
+      { "kind": "parts", "names": ["PLAY"] },
+      { "kind": "animations", "min": 2 },
+      { "kind": "loop" },
+      { "kind": "trim" },
+      { "kind": "interactive" },
+      { "kind": "smooth" }
+    ]
+  },
+  {
+    "id": "loader",
+    "prompt": "Create a loading spinner made of 8 dots in a ring that pulse one after another in a seamless loop, then a Done trigger turns it into a green check mark that draws itself on with a small overshoot.",
+    "references": [],
+    "checks": [
+      { "kind": "valid" },
+      { "kind": "animations", "min": 2 },
+      { "kind": "loop" },
+      { "kind": "trim" },
+      { "kind": "interactive" },
+      { "kind": "smooth" }
+    ]
+  }
+]

@@ -8,7 +8,8 @@
     "start": "node dist/server.js",
     "test": "vitest run",
     "eval": "VBIE_EVAL_EXPORT=1 vitest run test/eval.test.ts",
-    "lint": "eslint src test eval"
+    "lint": "eslint src test eval",
+    "eval:hard": "VBIE_EVAL_HARD=1 vitest run test/hard-eval.test.ts"
   },
   "devDependencies": {
     "@types/node": "24.19.4",
