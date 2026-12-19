@@ -30,7 +30,7 @@ purpose.
 | C4 | References for other models | BYOK vision models (OpenAI, Anthropic, Gemini) and DeepSeek V4 Pro accept references when the provider supports images. | `packages/agent-gateway/src/{providers,deepseek}.ts`, `editor/src/panels/AgentPanel.tsx` | done | `78fc819` |
 | C5 | More render reviews | Review limit is configurable (default 6) and older review images are summarized. | `packages/agent-gateway/src/{providers,compaction}.ts` | done | `da72abe` |
 | D2 | Hand-built padlock sample | `fixtures/lock-toggle.vbie.json` implements the padlock brief with the engine as it is; goldens and a scenario golden. | `fixtures/` | done | `bb274ba` |
-| D1 | Hard-case eval | The eval suite gets reference images, long prompts and interaction checks (padlock, neon button, loader), runs with DeepSeek when a key is set, and scores against a checklist. | `packages/agent-gateway/eval/*` | doing (Claude) | |
+| D1 | Hard-case eval | The eval suite gets reference images, long prompts and interaction checks (padlock, neon button, loader), runs with DeepSeek when a key is set, and scores against a checklist. | `packages/agent-gateway/eval/*` | done | `3f857f5` |
 
 ## Phase 2: format and runtime (each needs an ADR and all three runtimes)
 
@@ -71,3 +71,4 @@ purpose.
 - 2026-12-19 · Claude · Ruling (D2): new goldens only for the new fixture `lock-toggle` (draw lists, images, scenario), written by `VBIE_UPDATE_GOLDEN=1` with their tests; no existing golden changed (git status showed only new paths). Web image tolerance for `lock-toggle` raised to maxBeyondPermille 8 (worst 6.0 permille, AA edges).
 - 2026-12-19 · Claude · D2 done (`bb274ba`). Next: fix B1 review (pinholes/seams in curved trace; tolerant swatch matching in compare), then D1.
 - 2026-12-19 · Claude · B1 done after review fix round (`4883c66`): seal stroke + speck absorption (zero interior holes on the padlock), nearest-swatch comparison. Carried minors: curve-budget path untested, overlapping `within` reported only via centers, unmatched swatches not reported, `parts` without `compareTo` ignored, up to 272 layer passes unmeasured, raster_trace.rs 500 lines and raster_artwork.rs 560 lines. Next: D1.
+- 2026-12-19 · Claude · D1 done (`3f857f5`): `eval/hard.ts`, `eval/brief-score.ts`, `eval/hard-suite.json`. Not run live: needs the owner's DEEPSEEK_API_KEY (`pnpm --filter @vbie/agent-gateway eval:hard`). Phase 1 complete. Phase 2 (format) starts with A1.
