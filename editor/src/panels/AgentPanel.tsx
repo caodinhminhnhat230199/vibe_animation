@@ -14,7 +14,7 @@ import {
 } from '../core/agent-settings';
 import type { ReferenceOverlay } from '../store/ui';
 import { ChatTurnCard } from './AgentChatTurn';
-import { AgentComposer, type AttachedReference } from './AgentComposer';
+import { AgentComposer, MAX_PROMPT_CHARS, type AttachedReference } from './AgentComposer';
 
 const MAX_REFERENCE_FRAMES = 5;
 const VIDEO_FRAMES = 4;
@@ -310,7 +310,8 @@ function AgentPanel({
 
   const referenceMismatch = model === 'deepseek-v4-pro' && references.length > 0;
   const needsCustomBase = model === 'openai-compatible' && !settings.customBaseUrl?.trim();
-  const canGenerate = !!prompt.trim() && !preparing && !referenceMismatch && !needsCustomBase && (model === 'mock' || !!apiKey.trim());
+  const tooLong = prompt.length > MAX_PROMPT_CHARS;
+  const canGenerate = !!prompt.trim() && !tooLong && !preparing && !referenceMismatch && !needsCustomBase && (model === 'mock' || !!apiKey.trim());
 
   function submitDraft() {
     if (!canGenerate || agent.active) return;
@@ -375,9 +376,9 @@ function AgentPanel({
       let nextPrompt = prompt;
       if (event.target instanceof HTMLTextAreaElement) {
         const field = event.target;
-        nextPrompt = (prompt.slice(0, field.selectionStart) + cleanText + prompt.slice(field.selectionEnd)).slice(0, 8192);
+        nextPrompt = prompt.slice(0, field.selectionStart) + cleanText + prompt.slice(field.selectionEnd);
       } else if (!prompt.trim()) {
-        nextPrompt = cleanText.slice(0, 8192);
+        nextPrompt = cleanText;
       }
       if (nextPrompt !== prompt) setPrompt(nextPrompt);
     }
@@ -398,6 +399,7 @@ function AgentPanel({
   const blocker = preparing ? 'Preparing reference…'
     : referenceMismatch ? 'Select DeepSeek Flash to use the attached references.'
     : needsCustomBase ? 'Set a base URL for the custom provider in Settings.'
+    : tooLong ? `The prompt is ${prompt.length.toLocaleString('en-US')} characters; the limit is ${MAX_PROMPT_CHARS.toLocaleString('en-US')}. Shorten it to send.`
     : notice;
   return <section className="agent-panel" aria-label="AI draft" onPaste={pasteReference}>
     <header className="agent-topbar">

@@ -850,6 +850,12 @@ it('forwards request-level DeepSeek reasoningEffort and renderReview and rejects
     expect.objectContaining({ type: 'function_call_output', call_id: 'r1', output: '{"kind":"png","base64Length":12}' }),
   );
   expect(JSON.stringify(requests[1]?.input)).not.toContain('input_image');
+
+  // A long brief gets at least low effort even when the user picked none.
+  const long = await send({ model: 'deepseek-flash', reasoningEffort: 'none', renderReview: false, prompt: 'x'.repeat(2000) });
+  expect(long.status).toBe(200);
+  for await (const event of events(long.body!)) void event;
+  expect(requests[2]?.reasoning).toEqual({ effort: 'low' });
 });
 
 it('validates optional DeepSeek multi-turn conversation history', async () => {

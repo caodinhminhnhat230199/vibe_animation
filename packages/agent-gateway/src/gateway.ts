@@ -5,6 +5,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { BuiltInPlanner, type Exchange, type Planner } from './planner.js';
 import { ProviderPlanner, type ProviderName, type ToolDefinition } from './providers.js';
 import { CORE_TOOL_DEFINITIONS } from './core-tools.generated.js';
+import { minimumEffort } from './routing.js';
 
 const MAX_RUN_BODY = 64 * 1024;
 // Agent render proposals are capped at 1M pixels: RGBA PNG + base64 fits under 8 MiB.
@@ -335,7 +336,7 @@ export function createGateway(
             model: byokSettings.model,
             baseUrl: byokSettings.baseUrl,
             references: byokSettings.references,
-            reasoningEffort: byokSettings.reasoningEffort,
+            reasoningEffort: minimumEffort(byokSettings.reasoningEffort, { prompt: input.prompt, references: byokSettings.references.length }),
             renderReview: byokSettings.renderReview,
             history: byokSettings.history,
             stepLimit: deepseekStepLimit,
@@ -349,7 +350,8 @@ export function createGateway(
           if (!settings) throw new HttpError(400, 'badDeepSeekSettings');
           const envEffort = env.VBIE_DEEPSEEK_REASONING_EFFORT;
           const fallbackEffort = envEffort === 'low' || envEffort === 'high' || envEffort === 'max' ? envEffort : undefined;
-          const reasoningEffort = settings.reasoningEffort ?? fallbackEffort;
+          const reasoningEffort = minimumEffort(settings.reasoningEffort ?? fallbackEffort,
+            { prompt: input.prompt, references: settings.references.length });
           runPlanner = new ProviderPlanner('deepseek', [...allowed].flatMap((name) => CORE_TOOLS.get(name) ?? []),
             { ...settings, stepLimit: deepseekStepLimit, reasoningEffort, fetcher: options.providerFetch,
               stream: options.providerFetch === undefined, onDelta: emitDelta, onUsage: emitUsage });

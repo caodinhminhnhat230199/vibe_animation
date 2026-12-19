@@ -4,6 +4,11 @@ import type { ReferenceOverlay } from '../store/ui';
 
 export interface AttachedReference extends AgentReference { id: number }
 
+/** The gateway accepts prompts up to this many characters. */
+export const MAX_PROMPT_CHARS = 8192;
+/** The field takes more so a long paste is shown and refused visibly instead of being cut. */
+const MAX_PROMPT_INPUT = 65_536;
+
 interface AgentComposerProps {
   id: string;
   promptRef: RefObject<HTMLTextAreaElement | null>;
@@ -109,7 +114,7 @@ export function AgentComposer({
         id={id}
         aria-label="Describe an edit"
         rows={2}
-        maxLength={8192}
+        maxLength={MAX_PROMPT_INPUT}
         placeholder={awaitingReview ? 'Accept or reject the draft to continue' : active ? 'Working on the draft…' : 'Describe an animation or edit…'}
         value={prompt}
         readOnly={active}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { anthropicSystemBlocks, compactTranscript } from '../src/compaction.js';
-import { selectReasoningEffort } from '../src/routing.js';
+import { minimumEffort, selectReasoningEffort } from '../src/routing.js';
 
 describe('transcript compaction and adaptive reasoning routing', () => {
   it('prunes superseded document summaries and retains only the 2 most recent render PNGs', () => {
@@ -35,4 +35,34 @@ describe('transcript compaction and adaptive reasoning routing', () => {
     expect(selectReasoningEffort({ baseEffort: 'max', processedSteps: 10, remainingSteps: 2, validatedSinceEdit: false })).toBe('low');
     expect(selectReasoningEffort({ baseEffort: 'none', processedSteps: 0, validatedSinceEdit: false })).toBe('none');
   });
+
+  it('compacts apply_commands arguments older than the last two edit batches', () => {
+    const big = JSON.stringify({ commands: Array.from({ length: 80 }, (_, i) => ({ op: 'set', id: i, key: 'x', value: i * 1000 })) });
+    const call = (id: string, args = big) => ({ type: 'function_call', call_id: id, name: 'apply_commands', arguments: args });
+    const transcript = [
+      call('e1'), { type: 'function_call_output', call_id: 'e1', output: '{}' },
+      call('e2', '{"commands":[]}'), { type: 'function_call_output', call_id: 'e2', output: '{}' },
+      call('e3'), { type: 'function_call_output', call_id: 'e3', output: '{}' },
+      call('e4'), { type: 'function_call_output', call_id: 'e4', output: '{}' },
+      { role: 'assistant', content: [{ type: 'tool_use', id: 'a1', name: 'apply_commands', input: JSON.parse(big) }] },
+    ];
+    const out = compactTranscript(transcript, new Map()) as Array<Record<string, unknown>>;
+    expect(JSON.parse(String(out[0]!.arguments))).toEqual({
+      compacted: true, commands: 80, note: 'Earlier apply_commands batch; its effects are in the document.',
+    });
+    expect(out[2]!.arguments).toBe('{"commands":[]}'); // small batches stay
+    expect(JSON.parse(String(out[4]!.arguments)).compacted).toBe(true);
+    expect(out[6]!.arguments).toBe(big); // the last two edit batches stay verbatim
+    expect(out[8]).toBe(transcript[8]);
+    expect(out[1]).toBe(transcript[1]);
+  });
+
+  it('gives references and long prompts at least low reasoning effort', () => {
+    expect(minimumEffort(undefined, { prompt: 'short', references: 0 })).toBeUndefined();
+    expect(minimumEffort('none', { prompt: 'short', references: 0 })).toBe('none');
+    expect(minimumEffort('none', { prompt: 'short', references: 1 })).toBe('low');
+    expect(minimumEffort(undefined, { prompt: 'x'.repeat(2000), references: 0 })).toBe('low');
+    expect(minimumEffort('high', { prompt: 'x'.repeat(2000), references: 2 })).toBe('high');
+  });
 });
+

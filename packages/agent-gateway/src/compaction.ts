@@ -2,6 +2,46 @@
 
 const SUPERSEDABLE_TOOLS = new Set(['get_document_summary', 'query_nodes', 'get_state_machines', 'get_rig']);
 const MAX_ACTIVE_RENDER_IMAGES = 2;
+/** The latest edit batches stay verbatim; older ones over this size keep only their command count. */
+const KEEP_EDIT_BATCHES = 2;
+const MIN_COMPACT_ARGUMENT_CHARS = 2048;
+
+function commandCount(args: unknown): number {
+  const value = typeof args === 'string' ? (() => { try { return JSON.parse(args) as unknown; } catch { return null; } })() : args;
+  return isObj(value) && Array.isArray(value.commands) ? value.commands.length : 0;
+}
+
+function compactedEdit(args: unknown) {
+  return { compacted: true, commands: commandCount(args), note: 'Earlier apply_commands batch; its effects are in the document.' };
+}
+
+/** Index of each apply_commands call: Responses `function_call` items and Anthropic `tool_use` blocks. */
+function editCalls(transcript: readonly unknown[]): number[] {
+  const out: number[] = [];
+  transcript.forEach((entry, i) => {
+    if (!isObj(entry)) return;
+    if (entry.type === 'function_call' && entry.name === 'apply_commands') out.push(i);
+    else if (entry.role === 'assistant' && Array.isArray(entry.content)
+      && entry.content.some((part) => isObj(part) && part.type === 'tool_use' && part.name === 'apply_commands')) out.push(i);
+  });
+  return out;
+}
+
+function compactEditCall(entry: Record<string, unknown>): Record<string, unknown> {
+  if (entry.type === 'function_call') {
+    const args = entry.arguments;
+    return typeof args === 'string' && args.length >= MIN_COMPACT_ARGUMENT_CHARS
+      ? { ...entry, arguments: JSON.stringify(compactedEdit(args)) }
+      : entry;
+  }
+  const content = (entry.content as unknown[]).map((part) => {
+    if (!isObj(part) || part.type !== 'tool_use' || part.name !== 'apply_commands') return part;
+    return JSON.stringify(part.input ?? null).length >= MIN_COMPACT_ARGUMENT_CHARS
+      ? { ...part, input: compactedEdit(part.input) }
+      : part;
+  });
+  return { ...entry, content };
+}
 
 function isObj(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -24,6 +64,7 @@ function stripImages(output: unknown): unknown {
  * - Replaces superseded large read-only snapshots (`get_document_summary`, `query_nodes`, etc.)
  *   when a newer result for the same tool exists later in the transcript.
  * - Retains at most `MAX_ACTIVE_RENDER_IMAGES` recent tool-result preview images.
+ * - Replaces the arguments of `apply_commands` calls older than the last `KEEP_EDIT_BATCHES` with a command count.
  */
 export function compactTranscript(
   transcript: readonly unknown[],
@@ -50,9 +91,11 @@ export function compactTranscript(
   }
 
   const keepImages = new Set(imageIndices.slice(-MAX_ACTIVE_RENDER_IMAGES));
+  const oldEdits = new Set(editCalls(transcript).slice(0, -KEEP_EDIT_BATCHES));
 
   return transcript.map((entry, idx) => {
     if (!isObj(entry)) return entry;
+    if (oldEdits.has(idx)) return compactEditCall(entry);
     if (entry.type === 'function_call_output' && typeof entry.call_id === 'string') {
       const tool = callNames.get(entry.call_id);
       if (tool && SUPERSEDABLE_TOOLS.has(tool) && latestByTool.get(tool) !== idx) {

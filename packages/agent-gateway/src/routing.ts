@@ -25,3 +25,18 @@ export function selectReasoningEffort(ctx: RoutingContext): DeepSeekReasoningEff
   if (validatedSinceEdit || (lastTool && TRIVIAL_TOOLS.has(lastTool))) return 'low';
   return baseEffort;
 }
+
+/** Prompts at least this long, or any attached reference, count as a hard brief. */
+export const HARD_BRIEF_CHARS = 2000;
+
+/**
+ * Hard briefs (references attached or a long prompt) get at least `low` effort: at `none` the 8,192-token output
+ * cap overflows on the large apply_commands batches they need.
+ */
+export function minimumEffort(
+  effort: DeepSeekReasoningEffort | undefined,
+  brief: { prompt: string; references: number },
+): DeepSeekReasoningEffort | undefined {
+  const hard = brief.references > 0 || brief.prompt.length >= HARD_BRIEF_CHARS;
+  return hard && (effort === undefined || effort === 'none') ? 'low' : effort;
+}

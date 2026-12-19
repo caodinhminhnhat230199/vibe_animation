@@ -51,6 +51,20 @@ describe('AI draft in the editor', () => {
     return { core, app, ui, fetcher, before };
   }
 
+  it('refuses a prompt over the gateway limit visibly instead of cutting it', async () => {
+    const { fetcher } = await begin();
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
+    const prompt = screen.getByRole('textbox', { name: 'Describe an edit' }) as HTMLTextAreaElement;
+    fireEvent.change(prompt, { target: { value: 'x'.repeat(8193) } });
+    expect(prompt.value).toHaveLength(8193);
+    expect(screen.getByText('The prompt is 8,193 characters; the limit is 8,192. Shorten it to send.').getAttribute('role')).toBe('status');
+    expect(screen.getByRole('button', { name: 'Generate draft' }).hasAttribute('disabled')).toBe(true);
+    fireEvent.keyDown(prompt, { key: 'Enter' });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    fireEvent.change(prompt, { target: { value: 'x'.repeat(8192) } });
+    expect(screen.getByRole('button', { name: 'Generate draft' }).hasAttribute('disabled')).toBe(false);
+  });
+
   it('accepts the visible draft as one Undo and Redo step', async () => {
     const { core } = await begin();
     const accept = await screen.findByRole('button', { name: 'Accept' });
