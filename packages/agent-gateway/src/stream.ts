@@ -32,11 +32,20 @@ export function extractUsage(response: Record<string, unknown>, elapsedMs: numbe
   return { inputTokens, outputTokens, cachedTokens, elapsedMs: Math.max(0, Math.round(elapsedMs)) };
 }
 
+/**
+ * Streams wrap every token in its own event (DeepSeek chunks are ~200 bytes per token), so the raw
+ * stream may be this many times the content limit; each event line and the accumulated tool-call
+ * arguments stay within `maxBytes`.
+ */
+const SSE_FRAMING_FACTOR = 16;
+
 async function readSse(
   body: ReadableStream<Uint8Array>,
   maxBytes: number,
   onDelta?: (delta: StreamDelta) => void,
 ): Promise<Record<string, unknown>> {
+  const maxStreamBytes = maxBytes * SSE_FRAMING_FACTOR;
+  let argumentBytes = 0;
   const reader = body.getReader();
   const decoder = new TextDecoder('utf-8', { fatal: false });
   let size = 0;
@@ -76,6 +85,8 @@ async function readSse(
     if (type === 'response.function_call_arguments.delta' && typeof parsed.delta === 'string') {
       const key = typeof parsed.item_id === 'string' ? parsed.item_id : String(parsed.output_index ?? 0);
       const entry = toolCalls.get(key);
+      argumentBytes += parsed.delta.length;
+      if (argumentBytes > maxBytes) throw new Error('providerResponseTooLarge');
       if (entry) entry.arguments += parsed.delta;
       return;
     }
@@ -102,11 +113,13 @@ async function readSse(
       const { value, done } = await reader.read();
       if (done) break;
       size += value.length;
-      if (size > maxBytes) throw new Error('providerResponseTooLarge');
+      if (size > maxStreamBytes) throw new Error('providerResponseTooLarge');
       buffer += decoder.decode(value, { stream: true });
       const lines = buffer.split(/\r?\n/);
       buffer = lines.pop() ?? '';
+      if (buffer.length > maxBytes) throw new Error('providerResponseTooLarge');
       for (const line of lines) {
+        if (line.length > maxBytes) throw new Error('providerResponseTooLarge');
         if (line.startsWith('data:')) processData(line.slice(5));
       }
     }

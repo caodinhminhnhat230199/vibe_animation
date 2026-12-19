@@ -43,4 +43,35 @@ describe('SSE and JSON provider response reader', () => {
     const response = new Response(big, { headers: { 'content-type': 'text/event-stream' } });
     await expect(readProviderResponse(response, 512)).rejects.toThrow('providerResponseTooLarge');
   });
+
+  it('bounds SSE content, not per-token framing, so long reasoning streams succeed', async () => {
+    // DeepSeek wraps each token in ~200 bytes of chunk JSON: 3,000 events here are ~6x maxBytes.
+    const event = (text: string) => `data: {"id":"x","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"reasoning_content":"${text}"},"finish_reason":null}],"pad":"${'p'.repeat(150)}"}\n\n`;
+    const body = Array.from({ length: 3000 }, () => event('t')).join('')
+      + 'data: {"type":"response.completed","response":{"status":"completed","output":[]}}\n\n';
+    const maxBytes = 100_000;
+    expect(body.length).toBeGreaterThan(5 * maxBytes);
+    const response = new Response(body, { headers: { 'content-type': 'text/event-stream' } });
+    const parsed = await readProviderResponse(response, maxBytes);
+    expect(parsed.status).toBe('completed');
+  });
+
+  it('rejects an SSE stream beyond sixteen times the content limit', async () => {
+    const line = `data: {"type":"response.output_text.delta","delta":"${'x'.repeat(400)}"}\n\n`;
+    const response = new Response(line.repeat(200), { headers: { 'content-type': 'text/event-stream' } });
+    await expect(readProviderResponse(response, 4096)).rejects.toThrow('providerResponseTooLarge');
+  });
+
+  it('rejects an SSE line that never ends', async () => {
+    const response = new Response(`data: ${'x'.repeat(4096)}`, { headers: { 'content-type': 'text/event-stream' } });
+    await expect(readProviderResponse(response, 1024)).rejects.toThrow('providerResponseTooLarge');
+  });
+
+  it('rejects tool-call arguments beyond the content limit', async () => {
+    const added = 'data: {"type":"response.output_item.added","item":{"type":"function_call","id":"f","call_id":"c","name":"t","arguments":""}}\n\n';
+    const delta = `data: {"type":"response.function_call_arguments.delta","item_id":"f","delta":"${'a'.repeat(200)}"}\n\n`;
+    const response = new Response(added + delta.repeat(10), { headers: { 'content-type': 'text/event-stream' } });
+    await expect(readProviderResponse(response, 1024)).rejects.toThrow('providerResponseTooLarge');
+  });
 });
+

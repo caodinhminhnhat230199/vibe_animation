@@ -119,7 +119,7 @@ const ERROR_TEXT: Record<string, string> = {
   providerHttp504: 'DeepSeek returned a server error. Try again shortly.',
   providerParallelCalls: 'DeepSeek proposed too many parallel tool calls in one turn. Try again.',
   providerMalformed: 'DeepSeek returned a malformed tool call. Try again.',
-  providerResponseTooLarge: 'DeepSeek returned a response larger than the 2 MiB limit.',
+  providerResponseTooLarge: 'DeepSeek returned a single step larger than the gateway accepts (2 MiB of content). Try a smaller request or lower Reasoning effort.',
   toolDenied: 'The agent proposed a disallowed edit.',
   imageBudget: 'The agent requested a preview image larger than the allowed pixel budget.',
   resultTimeout: 'The editor took too long to return a tool result.',
