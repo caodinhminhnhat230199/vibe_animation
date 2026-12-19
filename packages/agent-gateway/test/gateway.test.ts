@@ -1,10 +1,10 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import type { Server } from 'node:http';
 import { request, type ClientRequest } from 'node:http';
 import { EditorCore } from '../../../editor/src/core/editor-core.js';
 import { runAgent } from '../../../editor/src/core/agent-client.js';
-import { createGateway, DEEPSEEK_PLANNER_TIMEOUT_MS, type RunLog } from '../src/gateway.js';
+import { createGateway, DEEPSEEK_PLANNER_TIMEOUT_MS, plannerDeadline, PLANNER_TURN_LIMIT, type RunLog } from '../src/gateway.js';
 import type { Planner } from '../src/planner.js';
 import { validPng } from '../src/png.js';
 import { CORE_TOOL_DEFINITIONS } from '../src/core-tools.generated.js';
@@ -737,6 +737,41 @@ it('fails closed on repeated DeepSeek policy denials or empty allowedTools', asy
 
 it('uses a 180s DeepSeek per-turn planner timeout', () => {
   expect(DEEPSEEK_PLANNER_TIMEOUT_MS).toBe(180_000);
+});
+
+it('keeps a streaming planner turn alive until it goes idle or reaches the turn limit', async () => {
+  vi.useFakeTimers();
+  try {
+    let active: number | undefined;
+    let timedOut = 0;
+    const settle = (promise: Promise<never>) => promise.catch((error: Error) => error.message);
+    // Streaming every 50 ms keeps a 100 ms idle limit open until 3 x 100 ms in all.
+    const busy = plannerDeadline(100, () => active, () => { timedOut++; });
+    const busyResult = settle(busy.promise);
+    for (let t = 50; t < 300; t += 50) {
+      await vi.advanceTimersByTimeAsync(50);
+      active = Date.now();
+    }
+    expect(timedOut).toBe(0);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(await busyResult).toBe('plannerTimeout');
+    expect(timedOut).toBe(1);
+    expect(PLANNER_TURN_LIMIT).toBe(3);
+
+    // Silence for the idle limit ends the turn even after some activity.
+    active = undefined;
+    const quiet = plannerDeadline(100, () => active, () => { timedOut++; });
+    const quietResult = settle(quiet.promise);
+    await vi.advanceTimersByTimeAsync(60);
+    active = Date.now();
+    await vi.advanceTimersByTimeAsync(99);
+    expect(timedOut).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await quietResult).toBe('plannerTimeout');
+    quiet.clear();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('reports agent status and allows BYOK DeepSeek by default while respecting VBIE_AI_LIVE_ENABLED=0', async () => {

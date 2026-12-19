@@ -1,5 +1,6 @@
 /** Bounded JSON & SSE stream parser for provider responses, emitting live reasoning/text deltas and usage stats. */
 
+/** A delta with empty text only signals progress (for example streamed tool arguments). */
 export interface StreamDelta {
   channel: 'reasoning' | 'assistant';
   text: string;
@@ -88,6 +89,7 @@ async function readSse(
       argumentBytes += parsed.delta.length;
       if (argumentBytes > maxBytes) throw new Error('providerResponseTooLarge');
       if (entry) entry.arguments += parsed.delta;
+      onDelta?.({ channel: 'assistant', text: '' }); // progress only: tool arguments are not shown
       return;
     }
     if (type === 'response.output_item.done' && isObject(parsed.item)) {
@@ -100,6 +102,8 @@ async function readSse(
         onDelta?.({ channel: 'reasoning', text: parsed.delta.thinking });
       } else if (parsed.delta.type === 'text_delta' && typeof parsed.delta.text === 'string') {
         onDelta?.({ channel: 'assistant', text: parsed.delta.text });
+      } else if (parsed.delta.type === 'input_json_delta') {
+        onDelta?.({ channel: 'assistant', text: '' });
       }
       return;
     }

@@ -21,6 +21,8 @@ const MAX_POLICY_DENIALS = 3;
 const RESULT_TIMEOUT_MS = 30_000;
 export const PLANNER_TIMEOUT_MS = 10_000;
 export const DEEPSEEK_PLANNER_TIMEOUT_MS = 180_000;
+/** A planner turn that keeps streaming may run this many timeouts in all (one turn can include a retry). */
+export const PLANNER_TURN_LIMIT = 3;
 const TOOLS = new Set<string>(CORE_TOOL_DEFINITIONS.map((tool) => tool.name));
 const CORE_TOOLS = new Map<string, ToolDefinition>(
   CORE_TOOL_DEFINITIONS.map((tool) => [tool.name, tool]));
@@ -31,6 +33,8 @@ interface Run {
   history: Exchange[]; dispatchedSteps: number; pending?: Pending; cancelled: boolean; resultBytes: number;
   controller: AbortController; provider: string; startedAt: number; outcome: 'done' | 'error' | 'cancelled';
   errorCode?: string; planSent?: boolean;
+  /** When the provider last streamed anything for this run (ms). */
+  activeAt?: number;
 }
 
 export interface RunLog { runId: string; provider: string; outcome: 'done' | 'error' | 'cancelled'; errorCode?: string; steps: number; durationMs: number }
@@ -129,23 +133,44 @@ export function imageAllowed(name: string, args: Record<string, unknown>): boole
     totalWidth * (height as number) <= MAX_IMAGE_PIXELS;
 }
 
-async function nextWithDeadline(run: Run, planner: Planner, timeoutMs: number) {
+/**
+ * Rejects with `plannerTimeout` once `idleMs` pass with no activity (`lastActive()` moves with every streamed
+ * delta) or `idleMs * PLANNER_TURN_LIMIT` pass in all, so a long answer that is still streaming is not cut off.
+ */
+export function plannerDeadline(idleMs: number, lastActive: () => number | undefined, onTimeout: () => void):
+  { promise: Promise<never>; clear: () => void } {
+  const started = Date.now();
   let timer: NodeJS.Timeout | undefined;
+  const promise = new Promise<never>((_resolve, reject) => {
+    const check = () => {
+      const now = Date.now();
+      const idleLeft = Math.max(lastActive() ?? started, started) + idleMs - now;
+      const left = Math.min(idleLeft, started + idleMs * PLANNER_TURN_LIMIT - now);
+      if (left > 0) {
+        timer = setTimeout(check, left);
+        return;
+      }
+      reject(new Error('plannerTimeout'));
+      onTimeout();
+    };
+    timer = setTimeout(check, idleMs);
+  });
+  return { promise, clear: () => clearTimeout(timer) };
+}
+
+async function nextWithDeadline(run: Run, planner: Planner, timeoutMs: number) {
   let onAbort: (() => void) | undefined;
+  const deadline = plannerDeadline(timeoutMs, () => run.activeAt, () => run.controller.abort());
   try {
-    const deadline = new Promise<never>((_resolve, reject) => {
+    const closed = new Promise<never>((_resolve, reject) => {
       onAbort = () => reject(new Error('clientClosed'));
       run.controller.signal.addEventListener('abort', onAbort, { once: true });
-      timer = setTimeout(() => {
-        reject(new Error('plannerTimeout'));
-        run.controller.abort();
-      }, timeoutMs);
     });
     return await Promise.race([
-      planner.next(run.prompt, run.history, run.controller.signal), deadline,
+      planner.next(run.prompt, run.history, run.controller.signal), deadline.promise, closed,
     ]);
   } finally {
-    if (timer) clearTimeout(timer);
+    deadline.clear();
     if (onAbort) run.controller.signal.removeEventListener('abort', onAbort);
   }
 }
@@ -333,6 +358,7 @@ export function createGateway(
           resultBytes: 0, controller: new AbortController(), provider: providerName,
           startedAt: performance.now(), outcome: 'cancelled' };
         const emitDelta = (delta: { channel: 'reasoning' | 'assistant'; text: string }) => {
+          run.activeAt = Date.now();
           if (run.cancelled || !run.planSent || !delta.text) return;
           event(run, { type: 'delta', runId: run.id, channel: delta.channel, text: delta.text.slice(0, 4096) });
         };

@@ -141,7 +141,8 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
   const gateway = new URL(url);
   if (deepseek && (gateway.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(gateway.hostname)
     || gateway.username || gateway.password)) throw new Error('DeepSeek requires a local AI gateway.');
-  const signal = AbortSignal.any([cancel, AbortSignal.timeout(deepseek ? 600_000 : 120_000)]);
+  // A hard brief takes many model turns; each turn has its own idle limit in the gateway.
+  const signal = AbortSignal.any([cancel, AbortSignal.timeout(deepseek ? 1_800_000 : 120_000)]);
   const post = (path: string, body: string) => fetcher(new URL(path, url).href, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal, redirect: 'error',
   });
