@@ -9,6 +9,7 @@ mod motion;
 mod motion_fx;
 mod reference;
 mod refs;
+mod repeat;
 mod schema;
 mod sm_render;
 mod verify_motion;
@@ -250,6 +251,7 @@ pub fn call_tool(
         "verify_motion" => verify_motion::call(editor, value),
         "build_interaction" => interaction::call(editor, value),
         "morph_path" => morph::call(editor, value),
+        "repeat_node" => repeat::call(editor, value),
         "animate_preset" => motion::call(editor, value),
         "apply_commands"
         | "create_shape"

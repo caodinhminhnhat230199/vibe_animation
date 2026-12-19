@@ -47,6 +47,7 @@ const EDITS: Record<string, string> = {
   animate_preset: 'Animate preset',
   build_interaction: 'Build interaction',
   morph_path: 'Morph path',
+  repeat_node: 'Repeat node',
   trace_reference: 'Trace reference',
   import_reference_parts: 'Import reference parts',
 };

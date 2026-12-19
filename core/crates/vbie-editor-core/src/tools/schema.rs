@@ -363,6 +363,19 @@ pub fn tool_definitions() -> Json {
             &["animationId", "pathId", "targetPathId", "duration"],
         ),
         def(
+            "repeat_node",
+            "Repeat a node count times in total (2..=33, the source included) in one undo step: layout ring (radius, center defaulting to the source position, rotate to face outward), grid (columns, spacing [dx,dy]) or line (spacing). With animationId, every copy gets the source node's own keys in that animation, x/y offset to its place, rotation turned with it, and times shifted by delay x its index, so one motion ripples through the copies; keep the last shifted key within the animation duration.",
+            json!({
+                "sourceId": id, "count": {"type": "integer", "minimum": 2, "maximum": 33},
+                "layout": {"enum": ["ring", "grid", "line"]},
+                "radius": {"type": "number"}, "center": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+                "rotate": {"type": "boolean"}, "columns": {"type": "integer", "minimum": 1},
+                "spacing": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+                "animationId": id, "delay": {"type": "number", "minimum": 0}
+            }),
+            &["sourceId", "count", "layout"],
+        ),
+        def(
             "import_figma",
             "Import Figma REST or Plugin JSON as one Group preserving frames with Auto Layout, native shapes, vector paths, text, gradients, and v1.6 effects in one undo step.",
             json!({
