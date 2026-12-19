@@ -180,3 +180,54 @@ fn draw_on_keys_every_trim_path_and_requires_one() {
     assert!(editor.undo().unwrap());
     assert_eq!(editor.save_json(), before);
 }
+
+#[test]
+fn wiggle_and_flicker_loop_seamlessly_and_repeat_for_the_same_seed() {
+    let run = |seed: u64| {
+        let (mut editor, anim, ids) = scene();
+        call(
+            &mut editor,
+            "animate_preset",
+            json!({"animationId": anim, "targets": [ids[0], ids[1]], "preset": "wiggle",
+            "duration": 2, "intensity": 1, "seed": seed}),
+        )
+        .unwrap();
+        call(&mut editor, "animate_preset", json!({"animationId": anim, "targets": [ids[0]], "preset": "flicker", "duration": 2, "seed": seed})).unwrap();
+        (
+            tracks(&mut editor, anim, ids[0]),
+            tracks(&mut editor, anim, ids[1]),
+        )
+    };
+    let (a, b) = run(7);
+    for (prop, base, amp) in [("x", 100.0, 6.0), ("y", 0.0, 6.0), ("rotation", 0.0, 0.06)] {
+        let frames = a[prop].as_array().unwrap();
+        assert_eq!(frames.len(), 9, "{prop}");
+        assert_eq!(
+            frames.first().unwrap()[1],
+            frames.last().unwrap()[1],
+            "{prop} loops"
+        );
+        assert_eq!(frames.last().unwrap()[0], 2.0);
+        assert!(
+            frames
+                .iter()
+                .all(|f| (f[1].as_f64().unwrap() - base).abs() <= amp + 1e-6),
+            "{prop} stays within {amp}"
+        );
+        assert!(
+            frames
+                .iter()
+                .any(|f| (f[1].as_f64().unwrap() - base).abs() > amp * 0.2),
+            "{prop} moves"
+        );
+    }
+    assert_ne!(a["x"], b["x"], "targets wiggle differently");
+    let opacity = a["opacity"].as_array().unwrap();
+    assert!(
+        opacity
+            .iter()
+            .all(|f| (0.4..=1.0).contains(&f[1].as_f64().unwrap()))
+    );
+    assert_eq!(run(7), (a.clone(), b), "same seed, same motion");
+    assert_ne!(run(8).0, a, "another seed, another motion");
+}

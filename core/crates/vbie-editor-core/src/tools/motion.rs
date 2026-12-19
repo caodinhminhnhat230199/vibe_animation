@@ -41,6 +41,9 @@ struct AnimatePresetArg {
     intensity: Option<f32>,
     /// Burst start and suck-in end in the targets' parent space; defaults to their mean position.
     center: Option<[f32; 2]>,
+    /// Wiggle and flicker randomness; the same seed gives the same motion.
+    #[serde(default)]
+    seed: u64,
 }
 
 pub(super) fn find_trim_paths(doc: &EditDocument, root: u32, out: &mut Vec<u32>) {
@@ -162,6 +165,7 @@ pub(super) fn call(
                     duration: input.duration,
                     intensity,
                     center,
+                    seed: input.seed,
                 };
                 key_cmds.extend(motion_fx::keys(
                     &editor.doc,

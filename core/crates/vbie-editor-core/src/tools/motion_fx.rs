@@ -20,6 +20,8 @@ pub(super) enum FxPreset {
     SuckIn,
     Shockwave,
     DrawOn,
+    Wiggle,
+    Flicker,
 }
 
 pub(super) struct FxTarget {
@@ -29,6 +31,42 @@ pub(super) struct FxTarget {
     pub intensity: f32,
     /// Where burst and suck-in start or end, in the targets' parent space.
     pub center: [f32; 2],
+    /// Wiggle and flicker draw their offsets from this seed (mixed with the target id).
+    pub seed: u64,
+}
+
+/// A number in -1..=1 that depends only on `seed`, the target, the track and the key index.
+fn noise(seed: u64, id: u32, track: u64, index: u64) -> f32 {
+    let mut x = seed
+        ^ u64::from(id).wrapping_mul(0x9e37_79b9_7f4a_7c15)
+        ^ (track << 32)
+        ^ index.wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    x ^= x >> 30;
+    x = x.wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    x ^= x >> 27;
+    x = x.wrapping_mul(0x94d0_49bb_1331_11eb);
+    x ^= x >> 31;
+    (x >> 40) as f32 / (1u64 << 23) as f32 - 1.0
+}
+
+/// Keys at 8 even steps whose last value equals the first, so a looping animation has no seam.
+fn looped(
+    base: f32,
+    amplitude: f32,
+    seed: u64,
+    id: u32,
+    track: u64,
+) -> Vec<(f32, f32, Interpolation)> {
+    (0..=8u64)
+        .map(|i| {
+            let value = if i == 8 {
+                base + amplitude * noise(seed, id, track, 0)
+            } else {
+                base + amplitude * noise(seed, id, track, i)
+            };
+            (i as f32 / 8.0, value, EASE_IN_OUT)
+        })
+        .collect()
 }
 
 const fn cubic(x1: f32, y1: f32, x2: f32, y2: f32) -> Interpolation {
@@ -187,6 +225,18 @@ pub(super) fn keys(
             ),
         ],
         FxPreset::DrawOn => return draw_on(doc, animation_id, target),
+        FxPreset::Wiggle => vec![
+            ("x", looped(x, 6.0 * i, target.seed, target.id, 1)),
+            ("y", looped(y, 6.0 * i, target.seed, target.id, 2)),
+            ("rotation", looped(rot, 0.06 * i, target.seed, target.id, 3)),
+        ],
+        FxPreset::Flicker => {
+            let mut frames = looped(0.0, 1.0, target.seed, target.id, 4);
+            for (_, value, _) in &mut frames {
+                *value = op * (0.7 + 0.3 * (*value).clamp(-1.0, 1.0));
+            }
+            vec![("opacity", frames)]
+        }
     };
     Ok(commands(animation_id, target.id, target, tracks))
 }
