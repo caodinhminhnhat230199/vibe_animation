@@ -9,13 +9,19 @@ use std::cmp::Reverse;
 
 const MAX_REGIONS: usize = 32;
 
-struct Region {
-    label: u8,
-    pixels: usize,
-    bounds: [usize; 4],
+pub(crate) struct Region {
+    pub(crate) label: u8,
+    pub(crate) pixels: usize,
+    pub(crate) bounds: [usize; 4],
 }
 
-fn region(labels: &mut [u8], width: usize, start: usize, queue: &mut Vec<usize>) -> Region {
+/// Flood a four-connected color component and leave its pixel indices in queue.
+pub(crate) fn region(
+    labels: &mut [u8],
+    width: usize,
+    start: usize,
+    queue: &mut Vec<usize>,
+) -> Region {
     let label = labels[start];
     let (mut left, mut top) = (start % width, start / width);
     let (mut right, mut bottom) = (left, top);
@@ -23,7 +29,7 @@ fn region(labels: &mut [u8], width: usize, start: usize, queue: &mut Vec<usize>)
     queue.clear();
     queue.push(start);
     let mut pixels = 0;
-    while let Some(index) = queue.pop() {
+    while let Some(&index) = queue.get(pixels) {
         let (x, y) = (index % width, index / width);
         (left, top) = (left.min(x), top.min(y));
         (right, bottom) = (right.max(x), bottom.max(y));
@@ -52,14 +58,20 @@ fn hex([r, g, b]: Color) -> String {
     format!("#{r:02X}{g:02X}{b:02X}")
 }
 
-pub(crate) fn analyze(bytes: &[u8], colors: u8) -> Result<Value, EditError> {
+pub(crate) fn prepared_reference(bytes: &[u8]) -> Result<vbie_raster::Pixmap, EditError> {
     let fitted = fit_raster(decode(bytes)?, 512)?;
     let foreground = foreground(fitted.clone());
-    let image = if foreground.pixels().iter().any(|pixel| pixel.alpha() >= 128) {
-        foreground
-    } else {
-        fitted
-    };
+    Ok(
+        if foreground.pixels().iter().any(|pixel| pixel.alpha() >= 128) {
+            foreground
+        } else {
+            fitted
+        },
+    )
+}
+
+pub(crate) fn analyze(bytes: &[u8], colors: u8) -> Result<Value, EditError> {
+    let image = prepared_reference(bytes)?;
     let (width, height) = (image.width(), image.height());
     let rgba: Vec<u8> = image
         .pixels()

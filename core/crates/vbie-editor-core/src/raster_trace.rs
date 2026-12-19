@@ -2,6 +2,9 @@
 //! and pixel-edge contours. Exactly collinear edges become one SVG segment.
 
 use crate::EditError;
+use crate::raster_analysis::region;
+use crate::raster_semantics::{TracePart, parts_by_color, select_part};
+use std::collections::BTreeSet;
 use std::fmt::Write;
 
 const MAX_PIXELS: u64 = 512 * 512;
@@ -137,7 +140,7 @@ fn assign(rgba: &[u8], palette: &[Color]) -> Vec<u8> {
 
 // The four bits at a grid vertex represent outgoing east, south, west and north
 // edges. Each edge keeps foreground on its right.
-fn boundaries(labels: &[u8], width: usize, height: usize, layer: u8) -> Vec<u8> {
+fn boundaries<T: Copy + PartialEq>(labels: &[T], width: usize, height: usize, layer: T) -> Vec<u8> {
     let stride = width + 1;
     let mut edges = vec![0; stride * (height + 1)];
     for (index, &label) in labels.iter().enumerate() {
@@ -258,7 +261,17 @@ pub(crate) fn trace_rgba(
     rgba: &[u8],
     colors: u8,
 ) -> Result<String, EditError> {
-    trace_paths(width, height, rgba, colors, false)
+    let (palette, labels) = quantize_rgba(width, height, rgba, colors)?;
+    let tags: Vec<_> = labels.into_iter().map(tag_for_color).collect();
+    render_layers([width, height], &tags, &palette, false)
+}
+
+fn tag_for_color(label: u8) -> u16 {
+    if label == TRANSPARENT {
+        u16::MAX
+    } else {
+        u16::from(label)
+    }
 }
 
 pub(crate) fn trace_curves(
@@ -266,24 +279,56 @@ pub(crate) fn trace_curves(
     height: u32,
     rgba: &[u8],
     colors: u8,
+    parts: &[TracePart],
 ) -> Result<String, EditError> {
-    trace_paths(width, height, rgba, colors, true)
+    let by_color = parts_by_color(parts)?;
+    let (palette, mut labels) = quantize_rgba(width, height, rgba, colors)?;
+    let mut tags: Vec<_> = labels.iter().copied().map(tag_for_color).collect();
+    if !by_color.is_empty() {
+        let mut queue = Vec::new();
+        for index in 0..labels.len() {
+            if labels[index] == TRANSPARENT {
+                continue;
+            }
+            let component = region(&mut labels, width as usize, index, &mut queue);
+            let [r, g, b] = palette[component.label as usize];
+            let rgb = u32::from_be_bytes([0, r, g, b]);
+            if let Some(candidates) = by_color.get(&rgb) {
+                let [x, y, w, h] = component.bounds;
+                let center = [
+                    (x as f32 + w as f32 / 2.0) / width as f32,
+                    (y as f32 + h as f32 / 2.0) / height as f32,
+                ];
+                if let Some(part) = select_part(candidates, parts, center)? {
+                    let tag = ((part + 1) * 16) as u16 + u16::from(component.label);
+                    for &pixel in &queue {
+                        tags[pixel] = tag;
+                    }
+                }
+            }
+        }
+    }
+    render_layers([width, height], &tags, &palette, true)
 }
 
-fn trace_paths(
-    width: u32,
-    height: u32,
-    rgba: &[u8],
-    colors: u8,
+fn render_layers(
+    [width, height]: [u32; 2],
+    tags: &[u16],
+    palette: &[Color],
     curved: bool,
 ) -> Result<String, EditError> {
-    let (palette, labels) = quantize_rgba(width, height, rgba, colors)?;
     let mut segments = 0;
     let mut curve_budget = curved.then_some(MAX_CURVE_WORK);
     let mut svg =
         format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}">"#);
-    for (layer, [r, g, b]) in palette.into_iter().enumerate() {
-        let mut edges = boundaries(&labels, width as usize, height as usize, layer as u8);
+    let present: BTreeSet<_> = tags
+        .iter()
+        .copied()
+        .filter(|&tag| tag != u16::MAX)
+        .collect();
+    for tag in present {
+        let [r, g, b] = palette[usize::from(tag % 16)];
+        let mut edges = boundaries(tags, width as usize, height as usize, tag);
         let path = contours(
             &mut edges,
             width as usize + 1,
@@ -294,13 +339,18 @@ fn trace_paths(
             continue;
         }
         let color = format!("{r:02x}{g:02x}{b:02x}");
+        let name = if tag < 16 {
+            format!("color-{color}")
+        } else {
+            format!("trace-part-{}-{color}", tag / 16 - 1)
+        };
         let _ = write!(
             svg,
-            r##"<g id="color-{color}"><path fill="#{color}" fill-rule="evenodd" d="{path}"/></g>"##
+            r##"<g id="{name}"><path fill="#{color}" fill-rule="evenodd" d="{path}"/></g>"##
         );
     }
     if curved && !svg.contains("<path ") {
-        return trace_paths(width, height, rgba, colors, false);
+        return render_layers([width, height], tags, palette, false);
     }
     svg.push_str("</svg>");
     Ok(svg)

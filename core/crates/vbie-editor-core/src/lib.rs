@@ -32,6 +32,7 @@ mod raster_analysis;
 mod raster_artwork;
 mod raster_curves;
 mod raster_parts;
+mod raster_semantics;
 mod raster_trace;
 mod render;
 mod resolve;

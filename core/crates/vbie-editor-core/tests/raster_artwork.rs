@@ -350,3 +350,212 @@ fn curved_reference_trace_keeps_tiny_holes_and_a_covered_color_seam() {
         }
     }
 }
+
+#[test]
+fn tracing_merges_selected_swatches_into_one_named_group_with_a_stable_pivot() {
+    use serde_json::json;
+    use vbie_editor_core::tools::call_reference_tool;
+
+    let mut editor = Editor::new();
+    let before = editor.document().clone();
+    call_reference_tool(
+        &mut editor,
+        "trace_reference",
+        &json!({
+            "name": "Icon", "colors": 2,
+            "parts": [{"name":"Body","colors":["#FF0000","#0000FF"],"pivot":[0.5,0.75]}]
+        }),
+        &artwork(),
+    )
+    .unwrap();
+    let objects = &editor.document().objects;
+    let group = objects
+        .iter()
+        .find(|object| object.get(props::NAME) == Some(&vbie_format::Value::String("Body".into())))
+        .unwrap();
+    for (axis, expected) in [
+        (props::ORIGIN_X, 12.0),
+        (props::ORIGIN_Y, 9.0),
+        (props::X, 12.0),
+        (props::Y, 9.0),
+    ] {
+        assert_eq!(group.get(axis), Some(&vbie_format::Value::Float(expected)));
+    }
+    assert_eq!(
+        objects
+            .iter()
+            .filter(
+                |object| object.type_key == types::SHAPE && object.parent_id() == Some(group.id())
+            )
+            .count(),
+        2
+    );
+    assert!(editor.undo().unwrap());
+    assert_eq!(editor.document(), &before);
+}
+
+#[test]
+fn reference_analysis_compares_named_parts_across_two_states() {
+    use serde_json::json;
+    use vbie_editor_core::tools::{ToolResult, call_reference_tool};
+
+    let mut editor = Editor::new();
+    let ToolResult::Json(before) = call_reference_tool(
+        &mut editor,
+        "analyze_reference",
+        &json!({"colors":2}),
+        &artwork(),
+    )
+    .unwrap() else {
+        panic!("expected analysis");
+    };
+    let mut after = Pixmap::new(24, 12).unwrap();
+    for y in 2..10 {
+        for x in 6..13 {
+            after.data_mut().as_chunks_mut::<4>().0[y * 24 + x] = [255, 0, 0, 255];
+        }
+        for x in 13..22 {
+            after.data_mut().as_chunks_mut::<4>().0[y * 24 + x] = [0, 0, 255, 255];
+        }
+    }
+    let ToolResult::Json(report) = call_reference_tool(
+        &mut editor,
+        "analyze_reference",
+        &json!({"colors":2,"compareTo":before,"parts":[
+            {"name":"Shackle","colors":["#FF0000"]},
+            {"name":"Body","colors":["#0000FF"]}
+        ]}),
+        &after.encode_png().unwrap(),
+    )
+    .unwrap() else {
+        panic!("expected comparison");
+    };
+    assert_eq!(
+        report["changes"],
+        json!([
+            {"name":"Shackle","status":"changed","before":[2.0/24.0,2.0/12.0,7.0/24.0,8.0/12.0],"after":[6.0/24.0,2.0/12.0,7.0/24.0,8.0/12.0]},
+            {"name":"Body","status":"unchanged","before":[13.0/24.0,2.0/12.0,9.0/24.0,8.0/12.0],"after":[13.0/24.0,2.0/12.0,9.0/24.0,8.0/12.0]}
+        ])
+    );
+}
+
+#[test]
+fn padlock_reference_comparison_distinguishes_the_shackle_from_the_body() {
+    use serde_json::json;
+    use vbie_editor_core::tools::{ToolResult, call_reference_tool};
+
+    let mut editor = Editor::new();
+    let closed = include_bytes!("../../../../docs/agent-v3/lock-closed.png");
+    let open = include_bytes!("../../../../docs/agent-v3/lock-open.png");
+    let ToolResult::Json(baseline) = call_reference_tool(
+        &mut editor,
+        "analyze_reference",
+        &json!({"colors":16}),
+        closed,
+    )
+    .unwrap() else {
+        panic!("expected analysis");
+    };
+    let ToolResult::Json(report) = call_reference_tool(
+        &mut editor,
+        "analyze_reference",
+        &json!({"colors":16,"compareTo":baseline,"parts":[
+            {"name":"Shackle","colors":["#7D78AA","#CAC9E2","#7F7CAE","#C9C9E3"]},
+            {"name":"Body","colors":["#FC7F41","#FD7532","#F78045","#FD7836"]}
+        ]}),
+        open,
+    )
+    .unwrap() else {
+        panic!("expected comparison");
+    };
+    assert_eq!(report["changes"][0]["status"], "changed");
+    assert_eq!(report["changes"][1]["status"], "unchanged");
+}
+
+#[test]
+fn trace_can_name_two_disconnected_regions_of_the_same_swatch() {
+    use serde_json::json;
+    use vbie_editor_core::tools::call_reference_tool;
+    let mut image = Pixmap::new(24, 12).unwrap();
+    for y in 2..10 {
+        for x in (2..9).chain(13..22) {
+            image.data_mut().as_chunks_mut::<4>().0[y * 24 + x] = [255, 0, 0, 255];
+        }
+    }
+    let mut editor = Editor::new();
+    call_reference_tool(
+        &mut editor,
+        "trace_reference",
+        &json!({
+            "name":"Icon",
+            "parts":[
+                {"name":"Left","colors":["#FF0000"],"within":[0.0,0.0,0.5,1.0]},
+                {"name":"Right","colors":["#FF0000"],"within":[0.5,0.0,0.5,1.0]}
+            ]
+        }),
+        &image.encode_png().unwrap(),
+    )
+    .unwrap();
+    let objects = &editor.document().objects;
+    for name in ["Left", "Right"] {
+        let group = objects
+            .iter()
+            .find(|object| {
+                object.get(props::NAME) == Some(&vbie_format::Value::String(name.into()))
+            })
+            .unwrap();
+        assert_eq!(
+            objects
+                .iter()
+                .filter(|object| object.type_key == types::SHAPE
+                    && object.parent_id() == Some(group.id()))
+                .count(),
+            1
+        );
+    }
+}
+
+#[test]
+fn curved_trace_and_analysis_stay_bounded_on_noise() {
+    use serde_json::json;
+    use std::time::{Duration, Instant};
+    use vbie_editor_core::tools::call_reference_tool;
+
+    // 512 x 512 pixels of 16 colors in a fixed pseudo-random pattern: the most contours per pixel.
+    let mut image = Pixmap::new(512, 512).unwrap();
+    let mut seed = 0x2545_f491_u32;
+    for px in image.data_mut().as_chunks_mut::<4>().0 {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let c = (seed >> 28) as u8;
+        px.copy_from_slice(&[c * 16, 255 - c * 16, c.wrapping_mul(37), 255]);
+    }
+    let bytes = image.encode_png().unwrap();
+    let mut editor = Editor::new();
+    let before = editor.document().clone();
+    let start = Instant::now();
+    let traced = call_reference_tool(
+        &mut editor,
+        "trace_reference",
+        &json!({"name": "Noise", "colors": 16}),
+        &bytes,
+    );
+    let analysis = call_reference_tool(
+        &mut editor,
+        "analyze_reference",
+        &json!({"colors": 16}),
+        &bytes,
+    );
+    let elapsed = start.elapsed();
+    assert!(
+        elapsed < Duration::from_secs(if cfg!(debug_assertions) { 20 } else { 4 }),
+        "took {elapsed:?}"
+    );
+    if traced.is_err() {
+        assert_eq!(
+            editor.document(),
+            &before,
+            "a refused trace leaves the document unchanged"
+        );
+    }
+    assert!(analysis.is_ok());
+}

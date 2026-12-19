@@ -51,6 +51,15 @@ pub fn tool_definitions() -> Json {
     let point = json!({"type":"array","items":{"type":"number","minimum":0,"maximum":1},"minItems":2,"maxItems":2});
     let at = json!({"type":"array","items":{"type":"number"},"minItems":2,"maxItems":2});
     let reference = json!({"type":"integer","minimum":0,"maximum":4});
+    let trace_parts = json!({
+        "type":"array", "maxItems":crate::raster_semantics::MAX_TRACE_PARTS,
+        "items":{"type":"object","additionalProperties":false,"required":["name","colors"],"properties":{
+            "name":{"type":"string","minLength":1,"maxLength":128},
+            "colors":{"type":"array","minItems":1,"maxItems":16,"items":{"type":"string","pattern":"^#[0-9a-fA-F]{6}$"}},
+            "pivot":point,
+            "within":{"type":"array","minItems":4,"maxItems":4,"items":{"type":"number","minimum":0,"maximum":1}}
+        }}
+    });
     Json::Array(vec![
         def(
             "get_document_summary",
@@ -176,15 +185,25 @@ pub fn tool_definitions() -> Json {
         ),
         def(
             "trace_reference",
-            "Trace a flat-color attached still image by zero-based reference index into editable vector layers. Best for flat icons and simple shapes.",
+            "Trace a flat-color attached still image by zero-based reference index into editable curved paths. Use analyze_reference with the same color count to assign measured swatches to named parts. Pivots are normalized positions. Use within [x,y,width,height] in normalized image coordinates to select the centers of individual connected regions when parts share a color.",
             json!({"referenceIndex":reference,"name":{"type":"string"},"at":at,
-                "colors":{"type":"integer","minimum":2,"maximum":16}}),
+                "colors":{"type":"integer","minimum":2,"maximum":16},"parts":trace_parts}),
             &["referenceIndex", "name"],
         ),
         def(
             "analyze_reference",
-            "Inspect an attached still image by zero-based reference index. Returns dominant hex colors, the 32 largest connected regions, and their [x,y,width,height] bounds in the reported analysis image dimensions.",
-            json!({"referenceIndex":reference,"colors":{"type":"integer","minimum":2,"maximum":16}}),
+            "Inspect an attached still image by zero-based reference index. Returns dominant hex colors and pixel bounds [x,y,width,height] for up to 32 connected regions. Pass an earlier analysis as compareTo with named parts to compare normalized bounds across two states.",
+            json!({"referenceIndex":reference,"colors":{"type":"integer","minimum":2,"maximum":16},
+                "parts":trace_parts,
+                "compareTo":{"type":"object","required":["width","height","regions"],"properties":{
+                    "width":{"type":"integer","minimum":1,"maximum":512},
+                    "height":{"type":"integer","minimum":1,"maximum":512},
+                    "regions":{"type":"array","maxItems":32,"items":{"type":"object","required":["color","bounds"],"properties":{
+                        "color":{"type":"string","pattern":"^#[0-9a-fA-F]{6}$"},
+                        "bounds":{"type":"array","minItems":4,"maxItems":4,"items":{"type":"integer","minimum":0,"maximum":512}}
+                    }}}
+                }}
+            }),
             &["referenceIndex"],
         ),
         def(

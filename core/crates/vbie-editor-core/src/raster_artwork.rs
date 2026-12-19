@@ -102,7 +102,7 @@ impl Editor {
         at: [f32; 2],
         colors: u8,
     ) -> Result<(u32, ImportReport), EditError> {
-        self.trace_raster_with_style(bytes, name, at, colors, false)
+        self.trace_raster_with_style(bytes, name, at, colors, None)
     }
 
     pub(crate) fn trace_raster_curves(
@@ -111,8 +111,9 @@ impl Editor {
         name: &str,
         at: [f32; 2],
         colors: u8,
+        parts: &[crate::raster_semantics::TracePart],
     ) -> Result<(u32, ImportReport), EditError> {
-        self.trace_raster_with_style(bytes, name, at, colors, true)
+        self.trace_raster_with_style(bytes, name, at, colors, Some(parts))
     }
 
     fn trace_raster_with_style(
@@ -121,10 +122,13 @@ impl Editor {
         name: &str,
         at: [f32; 2],
         colors: u8,
-        curved: bool,
+        parts: Option<&[crate::raster_semantics::TracePart]>,
     ) -> Result<(u32, ImportReport), EditError> {
-        let decoded = decode(bytes)?;
-        let image = raster_parts::foreground(decoded);
+        let image = if parts.is_some() {
+            crate::raster_analysis::prepared_reference(bytes)?
+        } else {
+            raster_parts::foreground(decode(bytes)?)
+        };
         let scale = (512.0 / image.width().max(image.height()) as f32).min(1.0);
         let width = (image.width() as f32 * scale).round().max(1.0) as u32;
         let height = (image.height() as f32 * scale).round().max(1.0) as u32;
@@ -137,12 +141,13 @@ impl Editor {
                 rgba.extend([pixel.red(), pixel.green(), pixel.blue(), pixel.alpha()]);
             }
         }
-        let svg = if curved {
-            crate::raster_trace::trace_curves(width, height, &rgba, colors)?
+        if let Some(parts) = parts {
+            let svg = crate::raster_trace::trace_curves(width, height, &rgba, colors, parts)?;
+            crate::raster_semantics::apply(self, &svg, name, at, parts)
         } else {
-            crate::raster_trace::trace_rgba(width, height, &rgba, colors)?
-        };
-        self.apply_svg(&svg, name, at)
+            let svg = crate::raster_trace::trace_rgba(width, height, &rgba, colors)?;
+            self.apply_svg(&svg, name, at)
+        }
     }
 
     /// Segments an image as separate transparent assets on bones. Joins an open draft.

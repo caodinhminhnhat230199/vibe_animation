@@ -94,7 +94,13 @@ editor WASM expose local reference tools when a still image is attached:
   reported analysis image (up to 512 pixels per side). The result includes the
   total region count and never edits the document. A uniform border background
   is removed when it leaves a visible foreground. A draft can analyze five
-  references. The original image remains in the browser.
+  references. The original image remains in the browser. Passing an earlier
+  analysis as `compareTo` with named swatch groups in `parts` reports the
+  union bounds of those parts in normalized coordinates for each state.
+  A component of the bounds changing by more than 0.02 is reported as
+  `changed`. Colors are exact measured swatches, so include both states'
+  swatches if they differ. A normalized `within` rectangle selects regions
+  by their centers when multiple named parts share a color.
 - `trace_reference`: removes near-uniform edge backgrounds and runs median-cut
   palette quantization plus closed contour tracing to create editable vector
   groups and paths (`2–16` colors, bounded to `512×512` trace resolution and
@@ -102,7 +108,11 @@ editor WASM expose local reference tools when a still image is attached:
   bounded cubic handles. Closed holes stay editable. Isolated foreground
   contours below four analysis pixels are removed as noise, with the original
   line trace used if that would remove all artwork. The direct raster trace
-  API retains its pixel-edge geometry.
+  API retains its pixel-edge geometry. The agent can merge measured swatches
+  into named groups with `parts`, each with an optional normalized pivot.
+  The same `within` rule selects complete connected regions during tracing.
+  Origin and position are written together in the same create command, so
+  pivot placement does not move the source geometry.
 - `import_reference_parts`: fits large stills cleanly (`768px` max side), removes
   near-uniform edge backgrounds for both automatic and polygon-outlined regions,
   slices them into transparent PNG `ImageAsset` + `Image` layers parented under

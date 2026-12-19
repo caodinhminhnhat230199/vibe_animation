@@ -21,6 +21,8 @@ fn default_colors() -> u8 {
 struct Trace {
     name: String,
     #[serde(default)]
+    parts: Vec<crate::raster_semantics::TracePart>,
+    #[serde(default)]
     at: [f32; 2],
     #[serde(default = "default_colors")]
     colors: u8,
@@ -36,10 +38,13 @@ struct Parts {
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Analysis {
     #[serde(default = "default_colors")]
     colors: u8,
+    compare_to: Option<crate::raster_semantics::ReferenceSnapshot>,
+    #[serde(default)]
+    parts: Vec<crate::raster_semantics::TracePart>,
 }
 
 pub fn call_reference_tool(
@@ -53,15 +58,22 @@ pub fn call_reference_tool(
     match name {
         "analyze_reference" => {
             let input: Analysis = args(value)?;
-            Ok(ToolResult::Json(crate::raster_analysis::analyze(
-                source,
-                input.colors,
-            )?))
+            let mut report = crate::raster_analysis::analyze(source, input.colors)?;
+            if let Some(baseline) = input.compare_to {
+                report["changes"] =
+                    crate::raster_semantics::compare(&report, baseline, &input.parts)?;
+            }
+            Ok(ToolResult::Json(report))
         }
         "trace_reference" => {
             let input: Trace = args(value)?;
-            let (id, report) =
-                editor.trace_raster_curves(source, &input.name, input.at, input.colors)?;
+            let (id, report) = editor.trace_raster_curves(
+                source,
+                &input.name,
+                input.at,
+                input.colors,
+                &input.parts,
+            )?;
             Ok(ToolResult::Json(json!({"id":id,"report":report})))
         }
         "import_reference_parts" => {
