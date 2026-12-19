@@ -7,6 +7,7 @@ import '../bridge/native_instance.dart';
 import '../render/image_cache.dart';
 import '../render/path_cache.dart';
 import '../render/replay_painter.dart';
+import 'codegen_bindings.dart';
 import 'vbie_source.dart';
 
 part 'vbie_controller.dart';
