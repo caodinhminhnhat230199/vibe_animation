@@ -65,11 +65,15 @@ describe('CodeHandoffPanel', () => {
 
     const web = generateHandoffCode(sampleSpec, 'web');
     expect(web).toContain('@vbie/web');
+    expect(web).toContain('export async function createAnimation(canvas: HTMLCanvasElement)');
+    expect(web).toContain('VbiePlayer.create({\n    canvas,\n    src: "./neon-btn.vbie",');
     expect(web).toContain('player.setBool("hover", true)');
     expect(web).toContain('player.viewModel().setColor("tint", 0xFF00FF88)');
 
     const flutter = generateHandoffCode(sampleSpec, 'flutter');
     expect(flutter).toContain('package:vbie_flutter/vbie_flutter.dart');
+    expect(flutter).toContain('Widget buildAnimation(VbieController controller) => VbieView(');
+    expect(flutter).toContain('void applyAnimationState(VbieController controller) {');
     expect(flutter).toContain("controller.setBool('hover', true)");
     expect(flutter).toContain("controller.viewModel.setString('title', \"Go\")".replaceAll('"', "'"));
     expect(flutter).toContain("it's $done");

@@ -561,12 +561,13 @@ export function App({ core, ui }: { core: EditorCore; ui: Store<UiState> }) {
     return {
       fileName,
       artboardName: tree?.name ?? '',
+      machineId,
       machines,
       events,
       textRuns: [...textRunSet].sort(),
       viewModels: vms,
     };
-  }, [codeTabOpen, core, docRevision, fileName, tree?.name, machines, events]);
+  }, [codeTabOpen, core, docRevision, fileName, tree?.name, machineId, machines, events]);
   const [agentWidth, setAgentWidth] = useState(loadAgentWidth);
   const [agentSettings, setAgentSettings] = useState<AgentSettings>(loadAgentSettings);
   const [settingsOpen, setSettingsOpen] = useState(false);

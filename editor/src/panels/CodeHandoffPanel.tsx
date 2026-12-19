@@ -20,7 +20,7 @@ export function CodeHandoffPanel({ spec }: { spec: HandoffSpec }) {
   const inputCount = spec.machines.reduce((sum, sm) => sum + sm.inputs.length, 0);
   const fileStem = displayName(spec.fileName) || 'animation';
   const cliLang = target === 'flutter' ? 'dart' : 'ts';
-  const cliExt = target === 'flutter' ? 'g.dart' : 'd.ts';
+  const cliExt = target === 'flutter' ? 'g.dart' : 'ts';
 
   const onCopy = () => {
     void navigator.clipboard?.writeText(code).catch(() => {});
