@@ -169,3 +169,96 @@ fn strips_solid_border_background_for_outlined_regions_and_reports_dimensions() 
         [220, 40, 80, 255]
     );
 }
+
+#[test]
+fn reference_analysis_reports_dominant_colors_and_connected_bounds_without_editing() {
+    use serde_json::json;
+    use vbie_editor_core::tools::{ToolResult, call_reference_tool};
+
+    let mut editor = Editor::new();
+    let before = editor.document().clone();
+    let ToolResult::Json(report) = call_reference_tool(
+        &mut editor,
+        "analyze_reference",
+        &json!({"colors": 2}),
+        &artwork(),
+    )
+    .unwrap() else {
+        panic!("expected an analysis report");
+    };
+    assert_eq!(
+        report,
+        json!({
+            "width": 24, "height": 12,
+            "palette": [{"color":"#0000FF","pixels":72}, {"color":"#FF0000","pixels":56}],
+            "regions": [
+                {"color":"#0000FF","pixels":72,"bounds":[13,2,9,8]},
+                {"color":"#FF0000","pixels":56,"bounds":[2,2,7,8]}
+            ],
+            "totalRegions": 2
+        })
+    );
+    assert_eq!(editor.document(), &before);
+    assert!(!editor.undo().unwrap());
+}
+
+#[test]
+fn reference_analysis_caps_region_output_and_preserves_color_counts() {
+    use serde_json::json;
+    use vbie_editor_core::tools::{ToolResult, call_reference_tool};
+
+    let side = 512;
+    let mut image = Pixmap::new(side, side).unwrap();
+    for (i, pixel) in image
+        .data_mut()
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .enumerate()
+    {
+        if (i / side as usize + i % side as usize).is_multiple_of(2) {
+            *pixel = [255, 0, 0, 255];
+        }
+    }
+    let mut editor = Editor::new();
+    let ToolResult::Json(report) = call_reference_tool(
+        &mut editor,
+        "analyze_reference",
+        &json!({}),
+        &image.encode_png().unwrap(),
+    )
+    .unwrap() else {
+        panic!("expected an analysis report");
+    };
+    assert_eq!(report["totalRegions"], 131_072);
+    assert_eq!(
+        report["palette"],
+        json!([{"color":"#FF0000","pixels":131072}])
+    );
+    let regions = report["regions"].as_array().unwrap();
+    assert_eq!(regions.len(), 32);
+    assert_eq!(regions[0]["bounds"], json!([0, 0, 1, 1]));
+    assert_eq!(regions[31]["bounds"], json!([62, 0, 1, 1]));
+}
+
+#[test]
+fn reference_analysis_can_measure_a_solid_color_swatch() {
+    use serde_json::json;
+    use vbie_editor_core::tools::{ToolResult, call_reference_tool};
+
+    let mut image = Pixmap::new(4, 4).unwrap();
+    for pixel in image.data_mut().as_chunks_mut::<4>().0 {
+        *pixel = [255, 122, 51, 255];
+    }
+    let ToolResult::Json(report) = call_reference_tool(
+        &mut Editor::new(),
+        "analyze_reference",
+        &json!({}),
+        &image.encode_png().unwrap(),
+    )
+    .unwrap() else {
+        panic!("expected an analysis report");
+    };
+    assert_eq!(report["palette"], json!([{"color":"#FF7A33","pixels":16}]));
+    assert_eq!(report["regions"][0]["bounds"], json!([0, 0, 4, 4]));
+}

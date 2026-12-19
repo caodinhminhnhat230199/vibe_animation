@@ -5,7 +5,7 @@
 export const MOTION_RECIPES = [
   // Parts and pivots.
   'PARTS: when the prompt names parts that move separately (for example shackle, body, keyhole, highlight, pop lines, sparkles),'
-  + ' build each part as its own named Shape or Group (trace or import_svg one group per part, matching the reference colors and bounds),'
+  + ' use analyze_reference when available to measure colors and bounds, then build each part as its own named Shape or Group (trace or import_svg one group per part),'
   + ' and set originX/originY at the part\'s hinge or center before keying rotation or scale (a shackle hinges at its base, a body squashes from its bottom center).',
   // Named easings.
   'EASING: there is no named back easing; use cubic control points. ease-out-back (overshoot) = {"type":"cubic","x1":0.34,"y1":1.56,"x2":0.64,"y2":1};'

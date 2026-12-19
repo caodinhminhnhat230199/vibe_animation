@@ -11,7 +11,8 @@ describe.skipIf(!built && !process.env.CI)('agent tool bridge', () => {
     const core = await make();
     try {
       const names = core.toolDefinitions().map((d) => d.name);
-      expect(names).toHaveLength(28);
+      expect(names).toHaveLength(29);
+      expect(names).toContain('analyze_reference');
       expect(names).toContain('import_svg');
       expect(names).toContain('import_figma');
       expect(names).toContain('clone_subtree');

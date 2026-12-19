@@ -88,7 +88,13 @@ submission. For local development, `pnpm dev:ai` starts both the loopback
 gateway and Vite editor together in one command.
 
 To turn attached still images directly into editable scenes, the Rust core and
-editor WASM expose two local reference tools when a still image is attached:
+editor WASM expose local reference tools when a still image is attached:
+- `analyze_reference`: reports dominant hex colors and the largest 32
+  four-connected regions by color. Bounds are `[x, y, width, height]` in the
+  reported analysis image (up to 512 pixels per side). The result includes the
+  total region count and never edits the document. A uniform border background
+  is removed when it leaves a visible foreground. A draft can analyze five
+  references. The original image remains in the browser.
 - `trace_reference`: removes near-uniform edge backgrounds and runs median-cut
   palette quantization plus closed contour tracing to create editable vector
   groups and paths (`2–16` colors, bounded to `512×512` trace resolution and
@@ -100,7 +106,7 @@ editor WASM expose two local reference tools when a still image is attached:
   `{ id, width, height, parts }` so illustrated characters/mascots stay
   pixel-faithful to attached references. Local image source bytes stay in the
   browser (never uploaded to the gateway), reference edits are capped at four
-  per draft within an `8 MiB` document asset budget, and `vbie mcp` omits both
+  per draft within an `8 MiB` document asset budget, and `vbie mcp` omits
   host-reference tools.
 
 DeepSeek draft commands cannot duplicate subtrees until shared copy expansion

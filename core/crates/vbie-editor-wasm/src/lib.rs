@@ -495,7 +495,7 @@ mod tests {
         let mut e = WasmEditor::new();
         let defs: serde_json::Value = serde_json::from_str(&tool_definitions()).unwrap();
         let defs = defs.as_array().unwrap();
-        assert_eq!(defs.len(), 28);
+        assert_eq!(defs.len(), 29);
         assert!(defs.iter().any(|tool| tool["name"] == "build_interaction"));
         let created: serde_json::Value = serde_json::from_str(
             &e.tool_json(

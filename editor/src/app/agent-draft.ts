@@ -49,7 +49,7 @@ const EDITS: Record<string, string> = {
   trace_reference: 'Trace reference',
   import_reference_parts: 'Import reference parts',
 };
-const REFERENCE_TOOLS = new Set(['trace_reference', 'import_reference_parts']);
+const REFERENCE_TOOLS = new Set(['trace_reference', 'import_reference_parts', 'analyze_reference']);
 const MAX_REFERENCE_EDITS = 4;
 
 function localReference(deepseek: DeepSeekRequest | undefined, index: unknown): Uint8Array {
@@ -249,6 +249,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
       let rejected: { name: string; reason: string } | undefined;
       let stepCount = 0;
       let referenceEdits = 0;
+      let referenceAnalyses = 0;
       let checklist: DraftChecklist | undefined;
       const fontReady = deepseek ? preloadDefaultFont() : null;
       const run = async () => {
@@ -305,12 +306,15 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
                   }
                 }
                 if (REFERENCE_TOOLS.has(name)) {
-                  if (referenceEdits >= MAX_REFERENCE_EDITS) {
+                  if (name === 'analyze_reference') {
+                    if (referenceAnalyses >= 5) throw new EditorError('badQuery', 'This draft has reached its five reference analyses.');
+                  } else if (referenceEdits >= MAX_REFERENCE_EDITS) {
                     throw new EditorError('badCommand', 'This draft has reached its four reference edits. Continue with the existing layers.');
                   }
                   const { referenceIndex, ...options } = args;
                   const source = localReference(deepseek, referenceIndex);
-                  referenceEdits++;
+                  if (name === 'analyze_reference') referenceAnalyses++;
+                  else referenceEdits++;
                   result = core.referenceTool(name, options, source);
                 } else {
                   result = core.callTool(name, args, selection);

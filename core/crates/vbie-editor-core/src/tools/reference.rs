@@ -6,7 +6,10 @@ use serde::Deserialize;
 use serde_json::{Value as Json, json};
 
 pub fn is_reference_tool(name: &str) -> bool {
-    matches!(name, "trace_reference" | "import_reference_parts")
+    matches!(
+        name,
+        "trace_reference" | "import_reference_parts" | "analyze_reference"
+    )
 }
 
 fn default_colors() -> u8 {
@@ -32,6 +35,13 @@ struct Parts {
     regions: Vec<RasterRegion>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Analysis {
+    #[serde(default = "default_colors")]
+    colors: u8,
+}
+
 pub fn call_reference_tool(
     editor: &mut Editor,
     name: &str,
@@ -41,6 +51,13 @@ pub fn call_reference_tool(
     let mut remaining = MAX_TOOL_ARG_BYTES;
     bounded(value, 0, &mut remaining)?;
     match name {
+        "analyze_reference" => {
+            let input: Analysis = args(value)?;
+            Ok(ToolResult::Json(crate::raster_analysis::analyze(
+                source,
+                input.colors,
+            )?))
+        }
         "trace_reference" => {
             let input: Trace = args(value)?;
             let (id, report) = editor.trace_raster(source, &input.name, input.at, input.colors)?;

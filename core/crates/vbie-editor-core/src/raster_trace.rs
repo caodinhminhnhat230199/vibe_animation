@@ -6,9 +6,9 @@ use std::fmt::Write;
 
 const MAX_PIXELS: u64 = 512 * 512;
 const MAX_SEGMENTS: usize = 40_000;
-const TRANSPARENT: u8 = u8::MAX;
+pub(crate) const TRANSPARENT: u8 = u8::MAX;
 const ALPHA_CUTOFF: u8 = 128;
-type Color = [u8; 3];
+pub(crate) type Color = [u8; 3];
 
 #[derive(Clone, Copy, Default)]
 struct Bucket {
@@ -207,12 +207,12 @@ fn contours(edges: &mut [u8], stride: usize, segments: &mut usize) -> Result<Str
     Ok(path)
 }
 
-pub(crate) fn trace_rgba(
+pub(crate) fn quantize_rgba(
     width: u32,
     height: u32,
     rgba: &[u8],
     colors: u8,
-) -> Result<String, EditError> {
+) -> Result<(Vec<Color>, Vec<u8>), EditError> {
     let pixels = u64::from(width) * u64::from(height);
     if !matches!(pixels, 1..=MAX_PIXELS)
         || rgba.len() != pixels as usize * 4
@@ -230,6 +230,16 @@ pub(crate) fn trace_rgba(
     }
     let palette = median_cut(&mut bins, usize::from(colors));
     let labels = assign(rgba, &palette);
+    Ok((palette, labels))
+}
+
+pub(crate) fn trace_rgba(
+    width: u32,
+    height: u32,
+    rgba: &[u8],
+    colors: u8,
+) -> Result<String, EditError> {
+    let (palette, labels) = quantize_rgba(width, height, rgba, colors)?;
     let mut segments = 0;
     let mut svg =
         format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}">"#);

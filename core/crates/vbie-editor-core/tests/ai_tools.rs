@@ -51,6 +51,7 @@ fn read_and_check_tools_share_core_queries() {
             "perf_report",
             "import_svg",
             "trace_reference",
+            "analyze_reference",
             "import_reference_parts",
             "clone_subtree",
             "measure_text",

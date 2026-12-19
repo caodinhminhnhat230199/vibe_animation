@@ -45,7 +45,7 @@ pub(crate) fn bad(message: &str) -> EditError {
     EditError::BadCommand(message.into())
 }
 
-fn decode(bytes: &[u8]) -> Result<Pixmap, EditError> {
+pub(crate) fn decode(bytes: &[u8]) -> Result<Pixmap, EditError> {
     if bytes.len() > MAX_SOURCE_BYTES {
         return Err(bad("raster source exceeds 4 MiB"));
     }
@@ -72,7 +72,7 @@ fn asset_budget(document: &vbie_format::Document) -> usize {
         })
 }
 
-fn fit_raster(image: Pixmap, max_side: u32) -> Result<Pixmap, EditError> {
+pub(crate) fn fit_raster(image: Pixmap, max_side: u32) -> Result<Pixmap, EditError> {
     let (src_w, src_h) = (image.width(), image.height());
     if src_w.max(src_h) <= max_side {
         return Ok(image);

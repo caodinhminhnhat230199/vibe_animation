@@ -40,7 +40,7 @@ const reviewTool: ToolDefinition = {
 const READ_TOOLS = new Set([
   'get_document_summary', 'get_selection', 'query_nodes', 'get_animation', 'get_state_machines',
   'get_rig', 'render_frame', 'render_strip', 'render_state_machine', 'validate', 'perf_report',
-  'measure_text', 'get_visual_bounds',
+  'measure_text', 'get_visual_bounds', 'analyze_reference',
 ]);
 const text = (value: unknown, limit: number): value is string =>
   typeof value === 'string' && value.length <= limit && value.trim().length > 0;

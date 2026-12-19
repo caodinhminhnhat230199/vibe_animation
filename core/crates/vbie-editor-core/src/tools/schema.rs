@@ -161,6 +161,12 @@ pub fn tool_definitions() -> Json {
             &["referenceIndex", "name"],
         ),
         def(
+            "analyze_reference",
+            "Inspect an attached still image by zero-based reference index. Returns dominant hex colors, the 32 largest connected regions, and their [x,y,width,height] bounds in the reported analysis image dimensions.",
+            json!({"referenceIndex":reference,"colors":{"type":"integer","minimum":2,"maximum":16}}),
+            &["referenceIndex"],
+        ),
+        def(
             "import_reference_parts",
             "Primary tool for attached illustrated characters, mascots, or painted artwork: removes edge background and slices the still image into faithful transparent PNG layers on pivot bones. Supply named clockwise or counterclockwise polygon outlines and pivots in normalized image coordinates, putting a parent region before its children (or pass an empty regions array for automatic silhouette split). Returns the root group ID, source width/height, and created bone/image IDs.",
             json!({"referenceIndex":reference,"name":{"type":"string"},"at":at,
