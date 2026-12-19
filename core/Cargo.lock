@@ -567,6 +567,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "svgtypes",
  "thiserror",
  "usvg",
  "vbie-draw",
