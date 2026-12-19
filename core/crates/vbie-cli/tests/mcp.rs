@@ -197,7 +197,7 @@ fn file_tools_only_use_the_paths_granted_at_launch() {
         .iter()
         .map(|tool| tool["name"].as_str().unwrap())
         .collect();
-    assert_eq!(names.len(), 29);
+    assert_eq!(names.len(), 30);
     assert_eq!(
         &names[17..],
         [
@@ -210,6 +210,7 @@ fn file_tools_only_use_the_paths_granted_at_launch() {
             "verify_motion",
             "animate_preset",
             "build_interaction",
+            "morph_path",
             "import_figma",
             "open_document",
             "save_document"

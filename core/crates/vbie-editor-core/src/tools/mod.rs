@@ -4,6 +4,7 @@ mod clone;
 mod edit;
 mod interaction;
 mod layout;
+mod morph;
 mod motion;
 mod motion_fx;
 mod reference;
@@ -248,6 +249,7 @@ pub fn call_tool(
         "render_state_machine" => sm_render::call(editor, value),
         "verify_motion" => verify_motion::call(editor, value),
         "build_interaction" => interaction::call(editor, value),
+        "morph_path" => morph::call(editor, value),
         "animate_preset" => motion::call(editor, value),
         "apply_commands"
         | "create_shape"

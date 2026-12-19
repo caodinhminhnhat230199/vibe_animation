@@ -41,6 +41,9 @@ export const MOTION_RECIPES = [
   'EFFECTS: draw-on lines = TrimPath inside Stroke with "end" keyed 0 to 1 (then "start" 0 to 1 to retract); burst = several copies moving out along'
   + ' angles with staggered start times; shockwave = an Ellipse stroke whose scale grows while opacity falls to 0; shake = 3-5 small x keys alternating'
   + ' +-2 within 80 ms; suck-in = scale to 0 and position to the center with ease-in.',
+  // Shape morphs.
+  'MORPH: to turn one outline into another (closed lock to open, icon A to icon B), draw both as PointsPaths in the same Shape,'
+  + ' hide the target, then morph_path {animationId, pathId, targetPathId, startTime, duration}; vertex counts may differ.',
   // Speed control.
   'SPEED: a 0.5x/1x control is the host player\'s speed setting (VbiePlayer.speed, the React speed prop, VbieController.speed); mention it in your summary.'
   + ' To let the file itself slow down or speed up a state, add a number input and set the AnimationState\'s speedInputId to it (state speed x input value).',

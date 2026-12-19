@@ -351,6 +351,18 @@ pub fn tool_definitions() -> Json {
             &["kind", "targetId", "onAnimationId", "offAnimationId"],
         ),
         def(
+            "morph_path",
+            "Morph a PointsPath into the outline of another PointsPath, even with a different vertex count, in one undo step. Both outlines are resampled to `samples` points (3..=48, default 32) by arc length; a closed target starts at its point nearest the source's start. The source path's vertices are replaced by the samples, each keyed from the source outline at startTime to the target outline at startTime + duration (easing defaults to easeInOut). Both paths are read in their own local space: keep them in the same Shape or at the same position, and hide the target.",
+            json!({
+                "animationId": id, "pathId": id, "targetPathId": id,
+                "startTime": {"type": "number", "minimum": 0},
+                "duration": {"type": "number", "exclusiveMinimum": 0},
+                "samples": {"type": "integer", "minimum": 3, "maximum": 48},
+                "interpolation": {"type": "object"}
+            }),
+            &["animationId", "pathId", "targetPathId", "duration"],
+        ),
+        def(
             "import_figma",
             "Import Figma REST or Plugin JSON as one Group preserving frames with Auto Layout, native shapes, vector paths, text, gradients, and v1.6 effects in one undo step.",
             json!({

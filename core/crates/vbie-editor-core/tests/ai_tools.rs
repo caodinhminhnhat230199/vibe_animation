@@ -61,6 +61,7 @@ fn read_and_check_tools_share_core_queries() {
             "verify_motion",
             "animate_preset",
             "build_interaction",
+            "morph_path",
             "import_figma"
         ]
     );
