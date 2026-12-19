@@ -36,7 +36,7 @@ purpose.
 
 | ID | Item | Acceptance | Status | Commits |
 |---|---|---|---|---|
-| A1 | Playback speed | Players expose `speed` (Web, React, Flutter); AnimationState speed can be bound to a NumberInput. | todo | |
+| A1 | Playback speed | Players expose `speed` (Web, React, Flutter); AnimationState speed can be bound to a NumberInput. | doing (Claude) | `3604d92` |
 | A2 | Named easings and time-based spring | Back, anticipate and overshoot presets; a spring that runs in seconds and settles instead of snapping. | todo | |
 | A4 | Stagger | One animation applies to several targets with a per-target delay. | todo | |
 | A5 | Repeater | A shape repeats in a ring or grid with per-copy transform and delay offsets. | todo | |
@@ -72,3 +72,4 @@ purpose.
 - 2026-12-19 · Claude · D2 done (`bb274ba`). Next: fix B1 review (pinholes/seams in curved trace; tolerant swatch matching in compare), then D1.
 - 2026-12-19 · Claude · B1 done after review fix round (`4883c66`): seal stroke + speck absorption (zero interior holes on the padlock), nearest-swatch comparison. Carried minors: curve-budget path untested, overlapping `within` reported only via centers, unmatched swatches not reported, `parts` without `compareTo` ignored, up to 272 layer passes unmeasured, raster_trace.rs 500 lines and raster_artwork.rs 560 lines. Next: D1.
 - 2026-12-19 · Claude · D1 done (`3f857f5`): `eval/hard.ts`, `eval/brief-score.ts`, `eval/hard-suite.json`. Not run live: needs the owner's DEEPSEEK_API_KEY (`pnpm --filter @vbie/agent-gateway eval:hard`). Phase 1 complete. Phase 2 (format) starts with A1.
+- 2026-12-19 · Claude · A1 part 1 (`3604d92`): player speed on Web, React and Flutter. Part 2 next: AnimationState speed bound to a NumberInput (format 1.9).
