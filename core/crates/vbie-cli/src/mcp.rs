@@ -130,6 +130,7 @@ impl Session<'_> {
                 | "perf_report"
                 | "render_frame"
                 | "render_strip"
+                | "verify_motion"
         ) {
             return Ok(call_tool(&mut self.editor, name, args, &[])?);
         }

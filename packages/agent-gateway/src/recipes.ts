@@ -25,6 +25,8 @@ export const MOTION_RECIPES = [
   + ' addState kind animation for each, addTransition from the layer\'s entry state to the resting state, then two addTransition with "interruptible":true'
   + ' and a short duration (0.05-0.1) each with addCondition on the bool (operator "equal" for true, "notEqual" for false; a bool condition takes no value),'
   + ' and addListener on the clickable Shape/Group with pointerEvent "down" and actions [{"type":"setBool","inputId":"$open","change":"toggle"}].',
+  'VERIFY: when verify_motion is available, sample chosen times or replay clicks with intermediate advances, including rapid reversals.'
+  + ' Inspect adjacent-frame jumps against the planned motion; a jump metric flags a visual change, which may be intentional. Request output "strip" to see the same sequence.',
   // Loops alongside one-shots.
   'LOOPS: a looping effect that runs while a one-shot plays (twinkle, glow pulse) goes in its own animation with "loop":"loop" on a second layer'
   + ' (addLayer on the same state machine, with its own entry transition to the loop state); a single layer plays one animation at a time.',

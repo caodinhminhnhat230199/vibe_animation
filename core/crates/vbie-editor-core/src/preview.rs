@@ -181,6 +181,10 @@ impl Preview {
         self.file.clone()
     }
 
+    pub(crate) fn artboard_index(&self) -> usize {
+        self.artboard_index
+    }
+
     /// The active artboard's viewport (`Fit::Contain`), refreshed when dirty.
     pub(crate) fn view(&mut self, doc: &Document) -> Viewport {
         self.refresh(doc);

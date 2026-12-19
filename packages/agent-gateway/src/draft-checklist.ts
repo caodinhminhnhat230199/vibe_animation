@@ -39,7 +39,7 @@ const reviewTool: ToolDefinition = {
 
 const READ_TOOLS = new Set([
   'get_document_summary', 'get_selection', 'query_nodes', 'get_animation', 'get_state_machines',
-  'get_rig', 'render_frame', 'render_strip', 'render_state_machine', 'validate', 'perf_report',
+  'get_rig', 'render_frame', 'render_strip', 'render_state_machine', 'verify_motion', 'validate', 'perf_report',
   'measure_text', 'get_visual_bounds', 'analyze_reference',
 ]);
 const text = (value: unknown, limit: number): value is string =>

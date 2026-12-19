@@ -9,6 +9,27 @@ fn def(name: &str, description: &str, properties: Json, required: &[&str]) -> Js
     }})
 }
 
+fn steps(min_items: u8) -> Json {
+    json!({
+        "type": "array",
+        "minItems": min_items,
+        "maxItems": 16,
+        "items": {
+            "type": "object",
+            "required": ["kind"],
+            "properties": {
+                "kind": {"enum": ["advance", "pointer", "setBool", "setNumber", "fireTrigger"]},
+                "dt": {"type": "number", "minimum": 0, "maximum": 60},
+                "event": {"enum": ["down", "up", "move", "leave", "enter", "exit"]},
+                "x": {"type": "number"},
+                "y": {"type": "number"},
+                "name": {"type": "string"},
+                "value": {}
+            }
+        }
+    })
+}
+
 pub fn tool_definitions() -> Json {
     let empty = json!({});
     let id = json!({"type":"integer", "minimum":0, "maximum":u32::MAX});
@@ -259,26 +280,22 @@ pub fn tool_definitions() -> Json {
                 "machine": {"type": "string"},
                 "width": {"type": "integer", "minimum": 1, "maximum": 8192},
                 "height": {"type": "integer", "minimum": 1, "maximum": 8192},
-                "steps": {
-                    "type": "array",
-                    "minItems": 1,
-                    "maxItems": 16,
-                    "items": {
-                        "type": "object",
-                        "required": ["kind"],
-                        "properties": {
-                            "kind": {"enum": ["advance", "pointer", "setBool", "setNumber", "fireTrigger"]},
-                            "dt": {"type": "number", "minimum": 0, "maximum": 60},
-                            "event": {"enum": ["down", "up", "move", "leave", "enter", "exit"]},
-                            "x": {"type": "number"},
-                            "y": {"type": "number"},
-                            "name": {"type": "string"},
-                            "value": {}
-                        }
-                    }
-                }
+                "steps": steps(1)
             }),
             &["steps", "width", "height"],
+        ),
+        def(
+            "verify_motion",
+            "Sample 2..=16 exact animation times or replay 2..=16 interactive steps. Default output is a report of neighboring premultiplied RGBA mean differences in permille and jumps strictly above thresholdPermille (default 50), with zero-based frame indices. Set output to strip to see the same frames as PNG. Pointer coordinates are in the requested frame viewport.",
+            json!({
+                "animation": id, "times": {"type":"array","minItems":2,"maxItems":16,"items":{"type":"number"}},
+                "machine": {"type":"string"}, "steps": steps(2),
+                "width": {"type":"integer","minimum":1,"maximum":8192},
+                "height": {"type":"integer","minimum":1,"maximum":8192},
+                "thresholdPermille": {"type":"integer","minimum":0,"maximum":1000},
+                "output": {"enum":["report","strip"]}
+            }),
+            &["width", "height"],
         ),
         def(
             "animate_preset",

@@ -18,6 +18,19 @@ Designers need to draft animations from a prompt, inspect the result and continu
 
 The shared layer bounds argument size, nesting and array width before dispatch. Each host enforces its own transport budget before parsing. The gateway uses a generated tool catalog from Rust as its authority for tool names and provider schemas. `scripts/export-agent-tools.sh --check` detects catalog drift.
 
+### Verify motion on a fresh runtime instance
+
+`verify_motion` samples two to sixteen chosen animation times or replays the
+same interactive step script as `render_state_machine`. It can return a PNG
+filmstrip or a report of the mean absolute premultiplied RGBA differences
+between consecutive frames. Differences use a scale of 0–1,000. The report
+lists every pair strictly over the requested threshold by its zero-based frame
+indices. A reported jump indicates visual change, which may be intentional.
+The strip has a one-megapixel budget. Scripts establish the viewport before
+dispatching the first pointer action and send all draw resources to each fresh
+raster replay. Verification targets the active artboard by index and rejects
+unknown or incorrectly typed scripted inputs.
+
 ### Keep the browser in charge of the draft
 
 The AI Agent panel opens a single Rust transaction through the editor's edit path. The canvas and timeline show changes during the draft, and the panel displays rendered previews and a change list. Accept commits one undo step. Reject rolls it back. Escape, leaving the tab, file replacement, Undo/Redo, conflicting modes and unmount cancel the draft. Manual edits are locked while it is open.

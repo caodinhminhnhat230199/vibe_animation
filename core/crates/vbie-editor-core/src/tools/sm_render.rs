@@ -4,22 +4,20 @@
 use serde::Deserialize;
 use serde_json::Value as Json;
 use vbie_draw::Encoder;
-use vbie_format::Value;
-use vbie_raster::{MAX_SIDE, Pixmap};
+use vbie_raster::Pixmap;
 use vbie_runtime::{Fit, Instance, PointerKind, RuntimeError, Viewport};
-use vbie_schema::{props, types};
 
+use crate::render::{new_strip, put_frame};
 use crate::{EditError, Editor};
 
 use super::{ToolResult, args};
 
-const BUDGET: u32 = 4096;
 const MAX_STEPS: usize = 16;
 const MAX_STEP_DT: f32 = 60.0;
 
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
-enum SmStep {
+pub(super) enum SmStep {
     Advance {
         dt: f32,
     },
@@ -47,11 +45,11 @@ enum SmStep {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct RenderSmArg {
-    machine: Option<String>,
-    steps: Vec<SmStep>,
-    width: u32,
-    height: u32,
+pub(super) struct RenderSmArg {
+    pub(super) machine: Option<String>,
+    pub(super) steps: Vec<SmStep>,
+    pub(super) width: u32,
+    pub(super) height: u32,
 }
 
 fn validate_dt(dt: f32) -> Result<f32, EditError> {
@@ -75,70 +73,53 @@ fn parse_pointer(event: &str) -> Result<PointerKind, EditError> {
     }
 }
 
-fn resolve_machine_name(editor: &Editor, requested: Option<&str>) -> Result<String, EditError> {
-    if let Some(name) = requested
-        && !name.is_empty()
-    {
-        return Ok(name.to_owned());
-    }
-    editor
-        .doc
-        .document()
-        .objects
-        .iter()
-        .find(|o| o.type_key == types::STATE_MACHINE)
-        .and_then(|o| match o.get(props::NAME) {
-            Some(Value::String(s)) if !s.is_empty() => Some(s.clone()),
-            _ => None,
-        })
-        .ok_or_else(|| EditError::Render("document has no StateMachine to render".into()))
+pub(super) fn call(editor: &mut Editor, value: &Json) -> Result<ToolResult, EditError> {
+    render(editor, args(value)?, false)?
+        .encode_png()
+        .map(ToolResult::Png)
+        .map_err(|e| EditError::Render(e.to_string()))
 }
 
-pub(super) fn call(editor: &mut Editor, value: &Json) -> Result<ToolResult, EditError> {
-    let input: RenderSmArg = args(value)?;
+pub(super) fn render(
+    editor: &mut Editor,
+    input: RenderSmArg,
+    strict_inputs: bool,
+) -> Result<Pixmap, EditError> {
     if input.steps.is_empty() || input.steps.len() > MAX_STEPS {
         return Err(EditError::Render(format!(
             "render_state_machine requires 1..={MAX_STEPS} steps"
         )));
     }
-    let count = input.steps.len() as u32;
-    let total_width = input
-        .width
-        .checked_mul(count)
-        .and_then(|px| px.checked_add(count - 1))
-        .ok_or_else(|| EditError::Render("strip width overflows".into()))?;
-    if !(1..=MAX_SIDE).contains(&input.width)
-        || !(1..=MAX_SIDE).contains(&total_width)
-        || !(1..=MAX_SIDE).contains(&input.height)
-        || u64::from(total_width) * u64::from(input.height) > u64::from(BUDGET * BUDGET)
-    {
-        return Err(EditError::Render(format!(
-            "render_state_machine strip {total_width}x{} exceeds pixel budget",
-            input.height
-        )));
-    }
-    let machine_name = resolve_machine_name(editor, input.machine.as_deref())?;
+    let mut strip = new_strip(input.width, input.height, input.steps.len() as u32)?;
     let file = editor
         .preview
         .file(editor.doc.document())
         .ok_or(EditError::NoArtboard)?;
-    let mut inst = Instance::new(file, None, Some(&machine_name)).map_err(|e| match e {
-        RuntimeError::StateMachineNotFound(_) => {
-            EditError::Render(format!("state machine {machine_name:?} not found"))
-        }
-        other => EditError::Render(other.to_string()),
-    })?;
+    let artboard = editor.preview.artboard_index();
+    let machine_name = input
+        .machine
+        .as_deref()
+        .filter(|name| !name.is_empty())
+        .or_else(|| file.first_state_machine_name(artboard))
+        .ok_or_else(|| EditError::Render("artboard has no StateMachine to render".into()))?
+        .to_owned();
+    let mut inst =
+        Instance::new_on_artboard(file, artboard, Some(&machine_name)).map_err(|e| match e {
+            RuntimeError::StateMachineNotFound(_) => {
+                EditError::Render(format!("state machine {machine_name:?} not found"))
+            }
+            other => EditError::Render(other.to_string()),
+        })?;
 
-    let mut strip = Pixmap::new(total_width, input.height)
-        .ok_or_else(|| EditError::Render("cannot allocate strip".into()))?;
-    let stride = total_width as usize * 4;
-    let frame_stride = input.width as usize * 4;
     let view = Viewport {
         width: input.width as f32,
         height: input.height as f32,
         fit: Fit::Contain,
     };
 
+    // Pointer hit testing uses the transform established by the first draw.
+    let mut out = Encoder::new();
+    inst.draw(view, &mut out);
     for (idx, step) in input.steps.iter().enumerate() {
         match step {
             SmStep::Advance { dt } => {
@@ -157,7 +138,11 @@ pub(super) fn call(editor: &mut Editor, value: &Json) -> Result<ToolResult, Edit
                 inst.advance(dt);
             }
             SmStep::SetBool { name, value, dt } => {
-                inst.set_bool(name, *value);
+                if !inst.set_bool(name, *value) && strict_inputs {
+                    return Err(EditError::Render(format!(
+                        "step {idx}: unknown bool input {name:?}"
+                    )));
+                }
                 let dt = validate_dt(dt.unwrap_or(0.016))?;
                 inst.advance(dt);
             }
@@ -165,35 +150,30 @@ pub(super) fn call(editor: &mut Editor, value: &Json) -> Result<ToolResult, Edit
                 if !value.is_finite() {
                     return Err(EditError::Render("input value must be finite".into()));
                 }
-                inst.set_number(name, *value);
+                if !inst.set_number(name, *value) && strict_inputs {
+                    return Err(EditError::Render(format!(
+                        "step {idx}: unknown number input {name:?}"
+                    )));
+                }
                 let dt = validate_dt(dt.unwrap_or(0.016))?;
                 inst.advance(dt);
             }
             SmStep::FireTrigger { name, dt } => {
-                inst.fire_trigger(name);
+                if !inst.fire_trigger(name) && strict_inputs {
+                    return Err(EditError::Render(format!(
+                        "step {idx}: unknown trigger input {name:?}"
+                    )));
+                }
                 let dt = validate_dt(dt.unwrap_or(0.016))?;
                 inst.advance(dt);
             }
         }
-        let mut out = Encoder::new();
+        // The reference raster for each frame starts with an empty resource cache.
+        inst.invalidate_paths();
         inst.draw(view, &mut out);
         let image = vbie_raster::render(out.as_bytes(), input.width, input.height)
             .map_err(|e| EditError::Render(e.to_string()))?;
-        let x = (idx as u32 * (input.width + 1)) as usize * 4;
-        for y in 0..input.height as usize {
-            let dst = y * stride + x;
-            let src = y * frame_stride;
-            strip.data_mut()[dst..dst + frame_stride]
-                .copy_from_slice(&image.data()[src..src + frame_stride]);
-            if idx + 1 < input.steps.len() {
-                strip.data_mut()[dst + frame_stride..dst + frame_stride + 4]
-                    .copy_from_slice(&[32, 32, 32, 255]);
-            }
-        }
+        put_frame(&mut strip, &image, idx);
     }
-
-    strip
-        .encode_png()
-        .map(ToolResult::Png)
-        .map_err(|e| EditError::Render(e.to_string()))
+    Ok(strip)
 }

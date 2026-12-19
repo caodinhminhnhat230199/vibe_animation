@@ -95,16 +95,19 @@ export function pngBase64(bytes: Uint8Array): string {
 }
 
 function checkRender(name: string, args: Record<string, unknown>) {
-  if (name !== 'render_frame' && name !== 'render_strip' && name !== 'render_state_machine') return;
+  if (name !== 'render_frame' && name !== 'render_strip' && name !== 'render_state_machine' && name !== 'verify_motion') return;
   const { width, height } = args;
   const count = name === 'render_strip'
     ? args.count
     : name === 'render_state_machine'
       ? (Array.isArray(args.steps) ? args.steps.length : 0)
-      : 1;
+      : name === 'verify_motion'
+        ? (Array.isArray(args.times) ? args.times.length : Array.isArray(args.steps) ? args.steps.length : 0)
+        : 1;
   if (typeof width !== 'number' || typeof height !== 'number' || typeof count !== 'number'
     || ![width, height, count].every((n) => Number.isInteger(n) && n > 0)
-    || count > 16 || (width * count + count - 1) * height > 1024 * 1024) invalid();
+    || count > 16 || width * count + count - 1 > 8192 || height > 8192
+    || (width * count + count - 1) * height > 1024 * 1024) invalid();
 }
 
 const ERROR_TEXT: Record<string, string> = {

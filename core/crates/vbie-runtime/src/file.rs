@@ -183,6 +183,15 @@ impl File {
         anims.iter().position(|a| a.id == id)
     }
 
+    /// The first state machine assigned to this artboard during compilation.
+    pub fn first_state_machine_name(&self, artboard: usize) -> Option<&str> {
+        self.artboards
+            .get(artboard)?
+            .state_machines
+            .first()
+            .map(|machine| machine.name.as_str())
+    }
+
     pub fn artboard_names(&self) -> Vec<&str> {
         self.artboards.iter().map(|a| a.name.as_str()).collect()
     }

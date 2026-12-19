@@ -58,6 +58,7 @@ fn read_and_check_tools_share_core_queries() {
             "get_visual_bounds",
             "layout_nodes",
             "render_state_machine",
+            "verify_motion",
             "animate_preset",
             "build_interaction",
             "import_figma"
@@ -1015,8 +1016,8 @@ fn render_state_machine_and_animate_preset_verify_interactive_and_staggered_moti
             "height": 48,
             "steps": [
                 { "kind": "advance", "dt": 0.05 },
-                { "kind": "pointer", "event": "move", "x": 100, "y": 50, "dt": 0.1 },
-                { "kind": "pointer", "event": "down", "x": 100, "y": 50, "dt": 0.1 }
+                { "kind": "pointer", "event": "move", "x": 32, "y": 24, "dt": 0.1 },
+                { "kind": "pointer", "event": "down", "x": 32, "y": 24, "dt": 0.1 }
             ]
         }),
         &[],
@@ -1156,5 +1157,98 @@ fn render_state_machine_and_animate_preset_verify_interactive_and_staggered_moti
             "{preset}: {res}"
         );
         assert!(editor.undo().unwrap());
+    }
+}
+
+fn open_on_second_board(name: &str) -> Editor {
+    let path = format!(
+        "{}/../../../fixtures/{name}.vbie.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let mut fixture: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let objects = fixture["objects"].as_array_mut().unwrap();
+    let mut first = objects[0].clone();
+    first["id"] = json!(10_000);
+    objects.insert(0, first);
+    let mut editor = Editor::open(&serde_json::to_vec(&fixture).unwrap()).unwrap();
+    editor.set_active_artboard(Some(1)).unwrap();
+    editor
+}
+
+#[test]
+fn motion_verification_accepts_exact_sample_times_and_reports_jumps() {
+    let mut editor = open_on_second_board("bounce");
+    let before = editor.document().clone();
+    let input =
+        json!({"animation":6,"times":[0.0,0.0,0.5],"width":64,"height":64,"thresholdPermille":0});
+    let report = data(&mut editor, "verify_motion", input.clone(), &[]);
+    assert_eq!(report["frames"], 3);
+    assert_eq!(report["deltasPermille"][0], 0);
+    assert_eq!(
+        report["jumps"],
+        json!([{"from":1,"to":2,"deltaPermille":report["deltasPermille"][1]}])
+    );
+    let mut preview = input;
+    preview["output"] = json!("strip");
+    let ToolResult::Png(png) = call_tool(&mut editor, "verify_motion", &preview, &[]).unwrap()
+    else {
+        panic!("expected a PNG strip");
+    };
+    let strip = Pixmap::decode_png(&png).unwrap();
+    assert_eq!((strip.width(), strip.height()), (194, 64));
+    assert_eq!(editor.document(), &before);
+}
+
+#[test]
+fn motion_verification_primes_pointer_hit_testing_on_the_first_script_step() {
+    let mut editor = open_on_second_board("button");
+    let report = data(
+        &mut editor,
+        "verify_motion",
+        json!({
+            "width":200,"height":200,"thresholdPermille":0,
+            "steps":[
+                {"kind":"pointer","event":"move","x":100,"y":100,"dt":0.2},
+                {"kind":"advance","dt":0.1},
+                {"kind":"pointer","event":"down","x":100,"y":100,"dt":0.1},
+                {"kind":"pointer","event":"up","x":100,"y":100,"dt":0.1}
+            ]
+        }),
+        &[],
+    );
+    assert_eq!(report["frames"], 4);
+    assert_eq!(report["deltasPermille"][0], 0);
+    assert_eq!(report["jumps"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn motion_verification_rejects_oversized_or_ambiguous_requests() {
+    let mut editor = open("bounce");
+    for args in [
+        json!({"times":[0.0,1.0],"width":1024,"height":1024}),
+        json!({"times":[0.0,1.0],"steps":[],"width":64,"height":64}),
+        json!({"times":[1.0,0.0],"width":64,"height":64}),
+        json!({"times":[0.0,1.0],"width":64,"height":64,"thresholdPermille":1001}),
+    ] {
+        assert!(matches!(
+            call_tool(&mut editor, "verify_motion", &args, &[]),
+            Err(vbie_editor_core::EditError::Render(_))
+        ));
+    }
+}
+
+#[test]
+fn motion_verification_rejects_unknown_or_incorrectly_typed_interaction_inputs() {
+    let mut editor = open("button");
+    for step in [
+        json!({"kind":"setBool","name":"success","value":true}),
+        json!({"kind":"setNumber","name":"absent","value":1.0}),
+        json!({"kind":"fireTrigger","name":"absent"}),
+    ] {
+        let args = json!({"steps":[{"kind":"advance","dt":0.0},step],"width":64,"height":64});
+        let err = call_tool(&mut editor, "verify_motion", &args, &[]).unwrap_err();
+        assert!(
+            matches!(err, vbie_editor_core::EditError::Render(message) if message.contains("step 1: unknown"))
+        );
     }
 }

@@ -84,6 +84,18 @@ impl Instance {
                 .position(|a| a.name == n)
                 .ok_or_else(|| RuntimeError::ArtboardNotFound(n.to_owned()))?,
         };
+        Self::new_on_artboard(file, idx, state_machine)
+    }
+
+    /// Select an artboard by file order, including unnamed or duplicate-named boards.
+    pub fn new_on_artboard(
+        file: Arc<File>,
+        idx: usize,
+        state_machine: Option<&str>,
+    ) -> Result<Instance, RuntimeError> {
+        if idx >= file.artboards.len() {
+            return Err(RuntimeError::NoArtboard);
+        }
         let mut next_path_offset = 0_u32;
         let mut count_budget = 0_usize;
         let mut stack = Vec::new();

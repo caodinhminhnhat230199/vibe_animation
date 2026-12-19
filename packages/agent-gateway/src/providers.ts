@@ -37,6 +37,7 @@ const MAX_SELF_CHECK_NUDGES = 2;
 /** Render results sent back as images per run; only the latest two stay in context (compaction.ts). */
 export const DEFAULT_DRAFT_REVIEWS = 6;
 export const MAX_DRAFT_REVIEWS = 12;
+const RENDER_TOOLS = new Set(['render_frame', 'render_strip', 'render_state_machine', 'verify_motion']);
 
 const EDIT_TOOL_NAMES = new Set([
   'create_shape', 'set_property', 'add_keyframes', 'set_interpolation',
@@ -276,7 +277,7 @@ export class ProviderPlanner implements Planner {
       if (EDIT_TOOL_NAMES.has(pending.name)) {
         this.hasEdited = true;
         this.validatedSinceEdit = false;
-      } else if (pending.name === 'render_frame' || pending.name === 'render_strip' || pending.name === 'render_state_machine') {
+      } else if (RENDER_TOOLS.has(pending.name) && object(result) && result.kind === 'png') {
         this.reviewedAny = true;
       } else if (pending.name === 'validate') {
         this.validatedSinceEdit = !this.planning
@@ -333,13 +334,13 @@ export class ProviderPlanner implements Planner {
 
   private reviewInstructions(): string {
     return this.reviewsRenders()
-      && this.tools.some(({ name }) => name === 'render_frame' || name === 'render_strip' || name === 'render_state_machine')
+      && this.tools.some(({ name }) => RENDER_TOOLS.has(name))
       ? `${DRAFT_REVIEW_INSTRUCTIONS} Up to ${this.reviewLimit()} render results include an image; spend them on the moments that matter.` : '';
   }
 
   private draftImage(name: string, result: unknown): string | null {
     if (!this.reviewsRenders() || this.draftReviews >= this.reviewLimit()
-      || (name !== 'render_frame' && name !== 'render_strip' && name !== 'render_state_machine') || !object(result)
+      || !RENDER_TOOLS.has(name) || !object(result)
       || result.kind !== 'png' || typeof result.base64 !== 'string') return null;
     const image = previewPng(result.base64);
     if (!image) return null;
@@ -450,13 +451,13 @@ export class ProviderPlanner implements Planner {
       this.retryInstruction = '';
       if (parsed.length === 0 && this.hasEdited) {
         const remaining = this.options.stepLimit === undefined ? 10 : this.options.stepLimit - this.processed;
-        const hasRenderTool = this.tools.some(({ name }) => name === 'render_frame' || name === 'render_strip');
+        const hasRenderTool = this.tools.some(({ name }) => RENDER_TOOLS.has(name));
         const hasValidateTool = this.tools.some(({ name }) => name === 'validate');
         if (this.reviewsRenders() && hasRenderTool && !this.reviewedAny && this.selfCheckNudges < MAX_SELF_CHECK_NUDGES && remaining >= 2) {
           this.selfCheckNudges++;
           this.transcript.push(...output);
           this.retryInstruction =
-            'Do not stop yet: inspect your work visually using render_frame (320x320) or render_strip (3 frames, 180x180). Compare against the prompt and attached references, fix any visual/animation issues, then run validate.';
+            'Do not stop yet: inspect your work visually using render_frame, render_strip, render_state_machine, or verify_motion with output strip. Compare against the prompt and attached references, fix any visual/animation issues, then run validate.';
           return 'retry';
         }
         if (hasValidateTool && !this.validatedSinceEdit && this.selfCheckNudges < MAX_SELF_CHECK_NUDGES && remaining >= 1) {

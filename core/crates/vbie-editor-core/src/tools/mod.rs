@@ -10,6 +10,7 @@ mod reference;
 mod refs;
 mod schema;
 mod sm_render;
+mod verify_motion;
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -245,6 +246,7 @@ pub fn call_tool(
         "get_visual_bounds" => layout::get_visual_bounds(editor, value),
         "layout_nodes" => layout::layout_nodes(editor, value),
         "render_state_machine" => sm_render::call(editor, value),
+        "verify_motion" => verify_motion::call(editor, value),
         "build_interaction" => interaction::call(editor, value),
         "animate_preset" => motion::call(editor, value),
         "apply_commands"
