@@ -152,10 +152,7 @@ export function AgentComposer({
           <option value="mock">Offline demo</option>
           <option value="deepseek-flash">DeepSeek Flash</option>
           <option value="deepseek-v4-pro">DeepSeek V4 Pro</option>
-          <option value="openai">OpenAI (BYOK)</option>
-          <option value="anthropic">Anthropic Claude (BYOK)</option>
-          <option value="gemini">Google Gemini (BYOK)</option>
-          <option value="openai-compatible">Custom OpenAI-compatible</option>
+          <option value="9router">9Router</option>
         </select>
         <button type="button" className="agent-settings-chip" onClick={onOpenSettings}
           aria-label={settingsSummary ? `AI settings: ${settingsSummary}` : 'AI settings'}

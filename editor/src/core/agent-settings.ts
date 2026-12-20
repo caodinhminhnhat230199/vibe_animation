@@ -9,30 +9,22 @@ export interface AgentSettings {
   renderReview: boolean;
   autoApply: boolean;
   gatewayUrl: string;
-  customModel?: string;
-  customBaseUrl?: string;
+  /** The 9Router model ID (for example `cc/claude-sonnet-4-5`). */
+  routerModel?: string;
+  /** 9Router's OpenAI-compatible base URL; the gateway uses http://localhost:20128/v1 without one. */
+  routerBaseUrl?: string;
+  /** Needed only when the 9Router dashboard requires an API key. */
+  routerKey?: string;
 }
 
 export const MODEL_LABELS: Record<AgentModel, string> = {
   mock: 'Offline demo',
   'deepseek-flash': 'DeepSeek Flash',
   'deepseek-v4-pro': 'DeepSeek V4 Pro',
-  openai: 'OpenAI (BYOK)',
-  anthropic: 'Anthropic Claude (BYOK)',
-  gemini: 'Google Gemini (BYOK)',
-  'openai-compatible': 'Custom OpenAI-compatible',
+  '9router': '9Router',
 };
 
-export const DEFAULT_BYOK_MODELS: Partial<Record<AgentModel, string>> = {
-  openai: 'gpt-4.1',
-  anthropic: 'claude-sonnet-4-20250514',
-  gemini: 'gemini-2.5-pro',
-  'openai-compatible': 'gpt-4.1-mini',
-};
-
-export function isByokMultiProvider(model: AgentModel): model is 'openai' | 'anthropic' | 'gemini' | 'openai-compatible' {
-  return model === 'openai' || model === 'anthropic' || model === 'gemini' || model === 'openai-compatible';
-}
+export const NINEROUTER_BASE_URL = 'http://localhost:20128/v1';
 
 export function formatUsageTelemetry(
   model: AgentModel,
@@ -43,10 +35,7 @@ export function formatUsageTelemetry(
     mock: [0, 0],
     'deepseek-flash': [0.14, 0.28],
     'deepseek-v4-pro': [0.55, 2.19],
-    openai: [2.0, 8.0],
-    anthropic: [3.0, 15.0],
-    gemini: [1.25, 10.0],
-    'openai-compatible': [1.0, 4.0],
+    '9router': [0, 0], // depends on the routed model and account
   };
   const [inRate, outRate] = rates[model] ?? [0, 0];
   const uncached = Math.max(0, usage.inputTokens - usage.cachedTokens);
@@ -70,8 +59,9 @@ export const REASONING_STORAGE = 'vbie.ai.reasoning-effort';
 export const RENDER_REVIEW_STORAGE = 'vbie.ai.render-review';
 export const AUTO_STORAGE = 'vbie.ai.auto-reference';
 export const GATEWAY_STORAGE = 'vbie.ai.gateway-url';
-export const CUSTOM_MODEL_STORAGE = 'vbie.ai.custom-model';
-export const CUSTOM_BASE_URL_STORAGE = 'vbie.ai.custom-base-url';
+export const ROUTER_MODEL_STORAGE = 'vbie.ai.9router-model';
+export const ROUTER_BASE_URL_STORAGE = 'vbie.ai.9router-base-url';
+export const ROUTER_KEY_STORAGE = 'vbie.ai.9router-key';
 
 export const DEFAULT_GATEWAY_URL = import.meta.env.VITE_VBIE_AGENT_URL ?? 'http://127.0.0.1:8787';
 
@@ -107,7 +97,7 @@ export function validateLocalGatewayUrl(raw: string): string | null {
 }
 
 const VALID_MODELS = new Set<AgentModel>([
-  'mock', 'deepseek-flash', 'deepseek-v4-pro', 'openai', 'anthropic', 'gemini', 'openai-compatible',
+  'mock', 'deepseek-flash', 'deepseek-v4-pro', '9router',
 ]);
 
 /** Loads persisted AI Agent settings for this browser profile. */
@@ -119,8 +109,9 @@ export function loadAgentSettings(): AgentSettings {
   const renderReview = readStorage(RENDER_REVIEW_STORAGE) !== 'off';
   const autoApply = readStorage(AUTO_STORAGE) !== 'off';
   const gatewayUrl = validateLocalGatewayUrl(readStorage(GATEWAY_STORAGE)) ?? DEFAULT_GATEWAY_URL;
-  const customModel = readStorage(CUSTOM_MODEL_STORAGE) || undefined;
-  const customBaseUrl = readStorage(CUSTOM_BASE_URL_STORAGE) || undefined;
+  const routerModel = readStorage(ROUTER_MODEL_STORAGE) || undefined;
+  const routerBaseUrl = readStorage(ROUTER_BASE_URL_STORAGE) || undefined;
+  const routerKey = readStorage(ROUTER_KEY_STORAGE) || undefined;
   return {
     model,
     apiKey: readStorage(KEY_STORAGE),
@@ -128,20 +119,16 @@ export function loadAgentSettings(): AgentSettings {
     renderReview,
     autoApply,
     gatewayUrl,
-    ...(customModel ? { customModel } : {}),
-    ...(customBaseUrl ? { customBaseUrl } : {}),
+    ...(routerModel ? { routerModel } : {}),
+    ...(routerBaseUrl ? { routerBaseUrl } : {}),
+    ...(routerKey ? { routerKey } : {}),
   };
 }
 
-export function saveCustomModel(value: string): string {
+/** Saves one 9Router setting (model ID, base URL or key), trimmed; empty removes it. */
+export function saveRouterSetting(field: 'routerModel' | 'routerBaseUrl' | 'routerKey', value: string): string {
   const trimmed = value.trim();
-  writeStorage(CUSTOM_MODEL_STORAGE, trimmed);
-  return trimmed;
-}
-
-export function saveCustomBaseUrl(value: string): string {
-  const trimmed = value.trim();
-  writeStorage(CUSTOM_BASE_URL_STORAGE, trimmed);
+  writeStorage({ routerModel: ROUTER_MODEL_STORAGE, routerBaseUrl: ROUTER_BASE_URL_STORAGE, routerKey: ROUTER_KEY_STORAGE }[field], trimmed);
   return trimmed;
 }
 
@@ -174,7 +161,7 @@ export function saveGatewayUrl(value: string): string {
   return normalized;
 }
 
-/** Resets tunable AI preferences to defaults while preserving the user's saved API key. */
+/** Resets tunable AI preferences to defaults while keeping the saved keys and 9Router model. */
 export function resetAgentPreferences(currentApiKey: string): AgentSettings {
   const trimmedKey = currentApiKey.trim();
   const nextModel: AgentModel = trimmedKey ? 'deepseek-flash' : 'mock';
@@ -183,8 +170,9 @@ export function resetAgentPreferences(currentApiKey: string): AgentSettings {
   saveRenderReview(true);
   saveAutoApply(true);
   writeStorage(GATEWAY_STORAGE, '');
-  writeStorage(CUSTOM_MODEL_STORAGE, '');
-  writeStorage(CUSTOM_BASE_URL_STORAGE, '');
+  writeStorage(ROUTER_BASE_URL_STORAGE, '');
+  const routerModel = readStorage(ROUTER_MODEL_STORAGE) || undefined;
+  const routerKey = readStorage(ROUTER_KEY_STORAGE) || undefined;
   return {
     model: nextModel,
     apiKey: trimmedKey,
@@ -192,6 +180,8 @@ export function resetAgentPreferences(currentApiKey: string): AgentSettings {
     renderReview: true,
     autoApply: true,
     gatewayUrl: DEFAULT_GATEWAY_URL,
+    ...(routerModel ? { routerModel } : {}),
+    ...(routerKey ? { routerKey } : {}),
   };
 }
 

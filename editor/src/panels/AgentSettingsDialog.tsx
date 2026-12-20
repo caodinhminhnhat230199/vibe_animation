@@ -3,8 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { AgentModel } from '../core/agent-reference';
 import {
   checkGatewayStatus,
-  DEFAULT_BYOK_MODELS,
-  isByokMultiProvider,
+  NINEROUTER_BASE_URL,
   validateLocalGatewayUrl,
   type AgentSettings,
   type GatewayCheck,
@@ -22,8 +21,7 @@ interface AgentSettingsDialogProps {
   onRenderReviewChange: (enabled: boolean) => void;
   onAutoApplyChange: (enabled: boolean) => void;
   onGatewayUrlChange: (url: string) => void;
-  onCustomModelChange?: (model: string) => void;
-  onCustomBaseUrlChange?: (baseUrl: string) => void;
+  onRouterSettingChange?: (field: 'routerModel' | 'routerBaseUrl' | 'routerKey', value: string) => void;
   onReset: () => void;
 }
 
@@ -45,8 +43,7 @@ export function AgentSettingsDialog({
   onRenderReviewChange,
   onAutoApplyChange,
   onGatewayUrlChange,
-  onCustomModelChange,
-  onCustomBaseUrlChange,
+  onRouterSettingChange,
   onReset,
 }: AgentSettingsDialogProps) {
   const id = useId();
@@ -85,8 +82,8 @@ export function AgentSettingsDialog({
   if (!open) return null;
 
   const hasSavedKey = Boolean(settings.apiKey.trim());
-  const isMultiProvider = isByokMultiProvider(settings.model);
-  const hasFlash = settings.model === 'deepseek-flash' || isMultiProvider;
+  const router = settings.model === '9router';
+  const hasFlash = settings.model === 'deepseek-flash' || router;
 
   function commitKey(nextValue: string) {
     const trimmed = nextValue.trim();
@@ -208,45 +205,56 @@ export function AgentSettingsDialog({
               >
                 <option value="deepseek-flash">DeepSeek Flash (images, video &amp; visual review)</option>
                 <option value="deepseek-v4-pro">DeepSeek V4 Pro (text prompts only)</option>
-                <option value="openai">OpenAI (BYOK)</option>
-                <option value="anthropic">Anthropic Claude (BYOK)</option>
-                <option value="gemini">Google Gemini (BYOK)</option>
-                <option value="openai-compatible">Custom OpenAI-compatible (OpenRouter / local)</option>
+                <option value="9router">9Router (any model it routes to)</option>
                 <option value="mock">Offline demo (no API key)</option>
               </select>
             </div>
 
-            {isMultiProvider && (
-              <div className="ai-settings-field">
-                <label htmlFor={`${id}-custom-model`}>Provider model ID</label>
-                <input
-                  id={`${id}-custom-model`}
-                  type="text"
-                  spellCheck={false}
-                  maxLength={128}
-                  placeholder={DEFAULT_BYOK_MODELS[settings.model] ?? 'gpt-4.1'}
-                  value={settings.customModel ?? ''}
-                  disabled={disabled}
-                  onChange={(event) => onCustomModelChange?.(event.currentTarget.value)}
-                />
-              </div>
-            )}
-
-            {settings.model === 'openai-compatible' && (
-              <div className="ai-settings-field">
-                <label htmlFor={`${id}-custom-base-url`}>Custom API Base URL</label>
-                <input
-                  id={`${id}-custom-base-url`}
-                  type="url"
-                  spellCheck={false}
-                  maxLength={512}
-                  placeholder="https://openrouter.ai/api/v1"
-                  value={settings.customBaseUrl ?? ''}
-                  disabled={disabled}
-                  onChange={(event) => onCustomBaseUrlChange?.(event.currentTarget.value)}
-                />
-                <span className="ai-settings-help">HTTPS public endpoint or local loopback http://127.0.0.1:&lt;port&gt;/v1.</span>
-              </div>
+            {router && (
+              <>
+                <div className="ai-settings-field">
+                  <label htmlFor={`${id}-router-model`}>9Router model ID</label>
+                  <input
+                    id={`${id}-router-model`}
+                    type="text"
+                    spellCheck={false}
+                    maxLength={128}
+                    placeholder="cc/claude-sonnet-4-5"
+                    value={settings.routerModel ?? ''}
+                    disabled={disabled}
+                    onChange={(event) => onRouterSettingChange?.('routerModel', event.currentTarget.value)}
+                  />
+                  <span className="ai-settings-help">Copy it from the 9Router dashboard (provider/model or a combo name).</span>
+                </div>
+                <div className="ai-settings-field">
+                  <label htmlFor={`${id}-router-url`}>9Router URL</label>
+                  <input
+                    id={`${id}-router-url`}
+                    type="url"
+                    spellCheck={false}
+                    maxLength={512}
+                    placeholder={NINEROUTER_BASE_URL}
+                    value={settings.routerBaseUrl ?? ''}
+                    disabled={disabled}
+                    onChange={(event) => onRouterSettingChange?.('routerBaseUrl', event.currentTarget.value)}
+                  />
+                  <span className="ai-settings-help">Leave empty for the default local router.</span>
+                </div>
+                <div className="ai-settings-field">
+                  <label htmlFor={`${id}-router-key`}>9Router API key (optional)</label>
+                  <input
+                    id={`${id}-router-key`}
+                    type="password"
+                    autoComplete="off"
+                    spellCheck={false}
+                    maxLength={256}
+                    placeholder="Only if your 9Router requires one"
+                    value={settings.routerKey ?? ''}
+                    disabled={disabled}
+                    onChange={(event) => onRouterSettingChange?.('routerKey', event.currentTarget.value)}
+                  />
+                </div>
+              </>
             )}
 
             <div className="ai-settings-field">
@@ -254,14 +262,16 @@ export function AgentSettingsDialog({
               <select
                 id={`${id}-reasoning`}
                 value={settings.reasoningEffort}
-                disabled={disabled}
+                disabled={disabled || router}
                 onChange={(event) => onReasoningChange(event.currentTarget.value as ReasoningEffort)}
               >
                 {REASONING_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>{option.label}</option>
                 ))}
               </select>
-              <span className="ai-settings-help">Higher reasoning improves complex layouts/rigging at higher latency.</span>
+              <span className="ai-settings-help">{router
+                ? 'Applies to DeepSeek; 9Router models use their own setting.'
+                : 'Higher reasoning improves complex layouts/rigging at higher latency.'}</span>
             </div>
 
             <label className="ai-settings-check">
@@ -274,8 +284,8 @@ export function AgentSettingsDialog({
               <span>
                 <strong>Visual render review</strong>
                 <small>{hasFlash
-                  ? 'Let DeepSeek Flash inspect up to 2 rendered PNG previews to fix composition errors.'
-                  : 'Available when DeepSeek Flash is selected.'}</small>
+                  ? 'Let the model inspect rendered PNG previews to fix composition errors (needs a vision model).'
+                  : 'Available with DeepSeek Flash or 9Router.'}</small>
               </span>
             </label>
 

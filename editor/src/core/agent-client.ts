@@ -14,7 +14,8 @@ const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/;
 export interface ChatHistoryItem { role: 'user' | 'assistant'; text: string }
 
 export interface DeepSeekRequest {
-  provider?: 'deepseek' | 'openai' | 'anthropic' | 'gemini' | 'openai-compatible';
+  /** `9router` runs a model behind the user's local 9Router; its key may be empty. */
+  provider?: 'deepseek' | '9router';
   model: string;
   apiKey: string;
   baseUrl?: string;

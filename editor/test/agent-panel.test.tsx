@@ -1006,4 +1006,31 @@ describe('AI draft in the editor', () => {
     expect(fetcher.mock.calls.length).toBeGreaterThan(calls);
     expect(screen.getAllByText('Draw a box')).toHaveLength(2);
   });
+
+  it('runs a 9Router model with its own model ID and no DeepSeek key', async () => {
+    const { fetcher } = await begin();
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
+    fireEvent.change(screen.getByLabelText('AI model'), { target: { value: '9router' } });
+    expect(screen.queryByLabelText('DeepSeek API key')).toBeNull();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Describe an edit' }), { target: { value: 'Pulse a glow' } });
+    expect(screen.getByText('Set the 9Router model ID in AI Settings.')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Generate draft' }).hasAttribute('disabled')).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: /^AI settings/ }));
+    fireEvent.change(screen.getByLabelText('9Router model ID'), { target: { value: 'cc/claude-sonnet-4-5' } });
+    expect((screen.getByLabelText('Reasoning effort') as HTMLSelectElement).disabled).toBe(true);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByRole('button', { name: /^AI settings: cc\/claude-sonnet-4-5 · Review on/ })).toBeDefined();
+
+    fetcher.mockResolvedValueOnce(new Response(encode(plan, call, result, done)))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Generate draft' }));
+    await screen.findByRole('button', { name: 'Accept' });
+    const runCall = fetcher.mock.calls.at(-2)!;
+    expect(String(runCall[0])).toMatch(/\/v1\/agent\/byok$/);
+    const body = JSON.parse(String(runCall[1]?.body)) as Record<string, unknown>;
+    expect(body).toMatchObject({ provider: '9router', model: 'cc/claude-sonnet-4-5', apiKey: '', renderReview: true });
+    expect(body.reasoningEffort).toBeUndefined();
+    expect(body.baseUrl).toBeUndefined();
+  });
 });

@@ -18,7 +18,7 @@ it('records a plan before editing and reports prompt checks after validation', a
   ];
   const requests: Array<Record<string, unknown>> = [];
   const checklists: unknown[] = [];
-  const planner = new ProviderPlanner('openai', ['create_shape', 'validate'].map((name) => ({
+  const planner = new ProviderPlanner('deepseek', ['create_shape', 'validate'].map((name) => ({
     name, description: name, inputSchema: {},
   })), {
     key: 'fake-key', model: 'fake-model',

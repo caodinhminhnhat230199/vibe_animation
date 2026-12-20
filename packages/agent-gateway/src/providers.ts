@@ -1,5 +1,6 @@
-import { anthropicSystemBlocks, compactTranscript } from './compaction.js';
-import { referenceInput, referenceLabel, REFERENCE_DATA_PREFIX, type ChatHistoryItem, type DeepSeekReasoningEffort, type ReferenceFrame } from './deepseek.js';
+import { fromChatCompletion, NINEROUTER_BASE_URL, toChatMessages } from './chat-completions.js';
+import { compactTranscript } from './compaction.js';
+import { referenceInput, type ChatHistoryItem, type DeepSeekReasoningEffort, type ReferenceFrame } from './deepseek.js';
 import { DraftPlanning, type DraftChecklist } from './draft-checklist.js';
 import type { Exchange, Planner, ToolCall } from './planner.js';
 import { previewPng, stripMotionDelta } from './png.js';
@@ -7,8 +8,8 @@ import { MOTION_RECIPES } from './recipes.js';
 import { selectReasoningEffort } from './routing.js';
 import { extractUsage, readProviderResponse, type StepUsage, type StreamDelta } from './stream.js';
 
-export type ProviderName = 'openai' | 'anthropic' | 'gemini';
-type AdapterName = ProviderName | 'deepseek';
+/** DeepSeek's Responses API, or 9Router's Chat Completions API in front of any model it routes to. */
+export type ProviderName = 'deepseek' | '9router';
 export interface ToolDefinition {
   name: string;
   description: string;
@@ -21,6 +22,7 @@ interface ProviderOptions {
   /** Render results that include an image, 1..=MAX_DRAFT_REVIEWS; default DEFAULT_DRAFT_REVIEWS. */
   reviewLimit?: number;
   history?: ChatHistoryItem[];
+  /** 9Router's OpenAI-compatible base URL; NINEROUTER_BASE_URL by default. */
   baseUrl?: string;
   stream?: boolean;
   onDelta?: (delta: StreamDelta) => void;
@@ -49,13 +51,13 @@ function deepseekMaxOutputTokens(effort?: DeepSeekReasoningEffort, retry = 0): n
   const base = effort === 'max' ? 65_536 : effort === 'high' ? 32_768 : effort === 'low' ? 16_384 : 8_192;
   return retry > 0 ? Math.min(65_536, base * 2) : base;
 }
+/** 9Router passes this on to models whose output limits differ; a cut-off turn is retried with smaller batches. */
+const NINEROUTER_MAX_TOKENS = 16_384;
 const DRAFT_REVIEW_INSTRUCTIONS =
   ' Before final validation, review the draft in a separate tool turn with an available render tool (render_frame or render_strip).' +
   ' Use render_frame at 320x320 for composition/detail checks and render_strip (3-4 frames at 180x180) to verify visible motion.' +
   ' Compare silhouette, facial details, proportions, colors, clean transparency, alignment, and smooth motion directly against the prompt and attached references.' +
   ' Fix visible differences and render again before validating. Also check perf_report when available.';
-const INSTRUCTIONS = 'You edit a vbie animation through the available tools. Inspect before editing when useful. ' +
-  'Use at most one tool per turn. Finish after validating the document. Never invent tool results.';
 const DEEPSEEK_INSTRUCTIONS =
   'You edit a vbie animation through the available tools. Inspect before editing when useful. Finish after validating the document. Never invent tool results.' +
   ' REFERENCE FIDELITY RULE: When still reference image(s) of a character, mascot, creature, or illustrated artwork are attached and import_reference_parts is available, ALWAYS use import_reference_parts to slice the actual reference artwork into cleanly rigged transparent PNG layers (head, torso, ears, individual tails/limbs with pivots at joints), then position/scale the returned {id, width, height} Group nicely centered on the artboard. NEVER hand-draw complex illustrated characters from scratch with import_svg or crude primitives when a still reference image is attached. When 2+ form/state images are attached (e.g. Idle at referenceIndex 0 and Active/Fire at referenceIndex 1), import parts from both references aligned to the exact same artboard center and scale, and animate their bones, opacity cross-fade, and lightweight procedural VFX (aura, sparks, trails).' +
@@ -88,11 +90,6 @@ function object(value: unknown): value is Record<string, unknown> {
 function array(value: unknown): unknown[] {
   if (!Array.isArray(value)) throw new Error('providerMalformed');
   return value;
-}
-
-function toolCall(name: unknown, args: unknown): ToolCall {
-  if (typeof name !== 'string' || !object(args)) throw new Error('providerMalformed');
-  return { name, args };
 }
 
 function deepseekToolSchema(tool: ToolDefinition): Record<string, unknown> {
@@ -169,7 +166,7 @@ export class ProviderPlanner implements Planner {
   private planning?: DraftPlanning;
   private checklistRetries = 0;
 
-  constructor(private readonly provider: AdapterName, private readonly tools: ToolDefinition[],
+  constructor(private readonly provider: ProviderName, private readonly tools: ToolDefinition[],
     private readonly options: ProviderOptions) {
     if (options.onChecklist) this.planning = new DraftPlanning(options.onChecklist);
   }
@@ -187,7 +184,7 @@ export class ProviderPlanner implements Planner {
       const exchange = history.at(-1);
       if (!exchange || exchange.name !== this.pending.name) throw new Error('providerHistoryMismatch');
       this.appendResult(this.pending, exchange.result);
-      if (this.provider === 'deepseek' && object(exchange.result) && exchange.result.kind === 'json'
+      if (object(exchange.result) && exchange.result.kind === 'json'
         && object(exchange.result.value) && 'error' in exchange.result.value) {
         for (const { id, proposal } of this.queued) {
           this.appendResult({ id, name: proposal.name, args: proposal.args }, { kind: 'json',
@@ -201,12 +198,10 @@ export class ProviderPlanner implements Planner {
       throw new Error('providerHistoryMismatch');
     }
     if (this.transcript.length === 0) {
-      if (this.provider === 'deepseek') {
-        for (const item of this.options.history ?? []) {
-          this.transcript.push({ role: item.role, content: item.text });
-        }
-        this.transcript.push(referenceInput(prompt, this.options.references ?? []));
-      } else this.transcript.push(this.referenceMessage(prompt));
+      for (const item of this.options.history ?? []) {
+        this.transcript.push({ role: item.role, content: item.text });
+      }
+      this.transcript.push(referenceInput(prompt, this.options.references ?? []));
     }
     for (;;) {
       signal.throwIfAborted();
@@ -231,24 +226,6 @@ export class ProviderPlanner implements Planner {
       this.pending = { id, name: proposal.name, args: proposal.args };
       return proposal;
     }
-  }
-
-  private referenceMessage(prompt: string): unknown {
-    const frames = this.options.references ?? [];
-    if (this.provider === 'openai') return frames.length ? referenceInput(prompt, frames) : { role: 'user', content: prompt };
-    const content = [
-      { type: 'text', text: prompt },
-      ...frames.flatMap((frame, index) => {
-        const data = frame.image.slice(REFERENCE_DATA_PREFIX.length);
-        const image = this.provider === 'anthropic'
-          ? { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } }
-          : { type: 'image', mime_type: 'image/jpeg', data };
-        return [{ type: 'text', text: referenceLabel(frame, index) }, image];
-      }),
-    ];
-    return this.provider === 'anthropic'
-      ? { role: 'user', content: frames.length ? content : prompt }
-      : { type: 'user_input', content };
   }
 
   private deepseekInstructions(): string {
@@ -301,30 +278,16 @@ export class ProviderPlanner implements Planner {
     const text = image
       ? `Current draft preview from ${pending.name}${motionNote}`
       : `${resultText(result)}${motionNote}`;
-    if (this.provider === 'openai' || this.provider === 'deepseek') {
-      const output = image ? [
-        { type: 'input_text', text },
-        { type: 'input_image', image_url: `data:image/png;base64,${image}` },
-      ] : text;
-      this.transcript.push({ type: 'function_call_output', call_id: pending.id, output });
-    } else if (this.provider === 'anthropic') {
-      const content = image ? [
-        { type: 'text', text },
-        { type: 'image', source: { type: 'base64', media_type: 'image/png', data: image } },
-      ] : text;
-      this.transcript.push({ role: 'user', content: [{ type: 'tool_result',
-        tool_use_id: pending.id, content }] });
-    } else {
-      const content = [{ type: 'text', text }];
-      this.transcript.push({ type: 'function_result', name: pending.name, call_id: pending.id,
-        result: image ? [...content, { type: 'image', mime_type: 'image/png', data: image }] : content });
-    }
+    const output = image ? [
+      { type: 'input_text', text },
+      { type: 'input_image', image_url: `data:image/png;base64,${image}` },
+    ] : text;
+    this.transcript.push({ type: 'function_call_output', call_id: pending.id, output });
   }
 
   private reviewsRenders(): boolean {
-    return this.provider === 'deepseek'
-      ? this.options.model === 'deepseek-flash' && this.options.renderReview !== false
-      : this.options.renderReview === true;
+    return this.options.renderReview !== false
+      && (this.provider === '9router' || this.options.model === 'deepseek-flash');
   }
 
   private reviewLimit(): number {
@@ -350,166 +313,101 @@ export class ProviderPlanner implements Planner {
 
   private async request(signal: AbortSignal): Promise<Record<string, unknown>> {
     const { key, model, fetcher = fetch } = this.options;
-    const instructions = INSTRUCTIONS + this.reviewInstructions() + (this.planning?.instruction() ?? '');
     const compacted = compactTranscript(this.transcript, this.callNames);
     const tools = this.planning ? [...this.tools, ...this.planning.tools()] : this.tools;
-    const functions = tools.map(({ name, description, inputSchema }) => ({
-      name, description, parameters: inputSchema,
-    }));
-    if (this.provider === 'deepseek') {
-      const deepseekTools = tools.map((tool) => ({
-        type: 'function',
-        name: tool.name,
-        description: tool.description,
-        parameters: deepseekToolSchema(tool),
-      }));
-      const effectiveEffort = selectReasoningEffort({
-        baseEffort: this.options.reasoningEffort ?? 'none',
-        processedSteps: this.processed,
-        remainingSteps: this.options.stepLimit === undefined ? undefined : this.options.stepLimit - this.processed,
-        lastTool: this.lastTool,
-        validatedSinceEdit: this.validatedSinceEdit,
-      });
-      return postJson('https://api.deepseek.com/responses', { Authorization: `Bearer ${key}` }, {
-        model, instructions: this.deepseekInstructions(),
-        input: compacted, reasoning: { effort: effectiveEffort },
-        max_output_tokens: deepseekMaxOutputTokens(effectiveEffort, this.incompleteRetries),
-        tools: deepseekTools,
-        ...(this.options.stream ? { stream: true } : {}),
-      }, signal, fetcher, this.options.onDelta, this.options.onUsage);
+    const stream = this.options.stream ? { stream: true } : {};
+    if (this.provider === '9router') {
+      const response = await postJson(`${this.options.baseUrl ?? NINEROUTER_BASE_URL}/chat/completions`,
+        key ? { Authorization: `Bearer ${key}` } : {}, {
+          model, messages: toChatMessages(this.deepseekInstructions(), compacted), max_tokens: NINEROUTER_MAX_TOKENS,
+          tools: tools.map((tool) => ({ type: 'function',
+            function: { name: tool.name, description: tool.description, parameters: deepseekToolSchema(tool) } })),
+          ...(this.options.stream ? { stream: true, stream_options: { include_usage: true } } : {}),
+        }, signal, fetcher, this.options.onDelta, this.options.onUsage);
+      return fromChatCompletion(response);
     }
-    if (this.provider === 'openai') {
-      const endpoint = this.options.baseUrl ? `${this.options.baseUrl}/responses` : 'https://api.openai.com/v1/responses';
-      return postJson(endpoint, { Authorization: `Bearer ${key}` }, {
-        model, store: false, instructions, input: compacted,
-        parallel_tool_calls: false, tools: functions.map((tool) => ({ type: 'function', ...tool, strict: false })),
-        ...(this.options.stream ? { stream: true } : {}),
-      }, signal, fetcher, this.options.onDelta, this.options.onUsage);
-    }
-    if (this.provider === 'anthropic') {
-      return postJson('https://api.anthropic.com/v1/messages', {
-        'x-api-key': key, 'anthropic-version': '2023-06-01',
-      }, { model, max_tokens: 2048, system: anthropicSystemBlocks(instructions), messages: compacted,
-        tool_choice: { type: 'auto', disable_parallel_tool_use: true },
-        tools: tools.map(({ name, description, inputSchema }) => ({
-          name, description, input_schema: inputSchema,
-        })),
-        ...(this.options.stream ? { stream: true } : {}),
-      }, signal, fetcher, this.options.onDelta, this.options.onUsage);
-    }
-    return postJson('https://generativelanguage.googleapis.com/v1beta/interactions', {
-      'x-goog-api-key': key, 'Api-Revision': '2026-05-20',
-    }, { model, store: false, system_instruction: instructions,
-      input: compacted, tools: functions.map((tool) => ({ type: 'function', ...tool })),
+    const effectiveEffort = selectReasoningEffort({
+      baseEffort: this.options.reasoningEffort ?? 'none',
+      processedSteps: this.processed,
+      remainingSteps: this.options.stepLimit === undefined ? undefined : this.options.stepLimit - this.processed,
+      lastTool: this.lastTool,
+      validatedSinceEdit: this.validatedSinceEdit,
+    });
+    return postJson('https://api.deepseek.com/responses', { Authorization: `Bearer ${key}` }, {
+      model, instructions: this.deepseekInstructions(),
+      input: compacted, reasoning: { effort: effectiveEffort },
+      max_output_tokens: deepseekMaxOutputTokens(effectiveEffort, this.incompleteRetries),
+      tools: tools.map((tool) => ({ type: 'function', name: tool.name, description: tool.description,
+        parameters: deepseekToolSchema(tool) })),
+      ...stream,
     }, signal, fetcher, this.options.onDelta, this.options.onUsage);
   }
 
   private readCall(response: Record<string, unknown>): { id: string; proposal: ToolCall } | 'retry' | null {
-    if (this.provider === 'deepseek') {
-      if (response.status !== undefined && response.status !== 'completed') {
-        const truncated = response.status === 'incomplete' && object(response.incomplete_details)
-          && response.incomplete_details.reason === 'max_output_tokens';
-        if (truncated && this.incompleteRetries < MAX_INCOMPLETE_RETRIES) {
-          this.incompleteRetries++;
-          this.retryInstruction =
-            'Your previous turn hit the output token limit before completing. Keep reasoning concise and split large SVGs or apply_commands batches into smaller tool calls.';
-          return 'retry';
-        }
-        throw new Error('providerIncomplete');
-      }
-      const output = array(response.output);
-      const calls = output.filter((item) => object(item) && item.type === 'function_call');
-      if (calls.length > 32) throw new Error('providerParallelCalls');
-      const ids = new Set<string>();
-      const parsed = calls.map((call) => {
-        if (!object(call) || typeof call.call_id !== 'string' || ids.has(call.call_id)
-          || typeof call.name !== 'string') throw new Error('providerMalformed');
-        ids.add(call.call_id);
-        let args: unknown;
-        if (object(call.arguments)) args = call.arguments;
-        else if (typeof call.arguments === 'string') {
-          const rawArgs = call.arguments.trim();
-          try { args = rawArgs ? JSON.parse(rawArgs) : {}; } catch { args = null; }
-        }
-        return object(args)
-          ? { id: call.call_id, name: call.name, proposal: { name: call.name, args } }
-          : { id: call.call_id, name: call.name, proposal: null };
-      });
-      if (parsed.some(({ proposal }) => !proposal)) {
-        if (this.malformedRetries >= MAX_MALFORMED_RETRIES) throw new Error('providerMalformed');
-        this.malformedRetries++;
-        this.transcript.push(...output);
-        for (const { id, name, proposal } of parsed) {
-          this.appendResult({ id, name }, { kind: 'json', value: { error: proposal
-            ? { code: 'skipped', message: 'Replan after malformed tool arguments.' }
-            : { code: 'badArguments', message: 'Invalid JSON arguments for tool call. Emit valid JSON and retry with a smaller apply_commands batch.' } } });
-        }
+    if (response.status !== undefined && response.status !== 'completed') {
+      const truncated = response.status === 'incomplete' && object(response.incomplete_details)
+        && response.incomplete_details.reason === 'max_output_tokens';
+      if (truncated && this.incompleteRetries < MAX_INCOMPLETE_RETRIES) {
+        this.incompleteRetries++;
+        this.retryInstruction =
+          'Your previous turn hit the output token limit before completing. Keep reasoning concise and split large SVGs or apply_commands batches into smaller tool calls.';
         return 'retry';
       }
-      this.malformedRetries = 0;
-      this.incompleteRetries = 0;
-      this.retryInstruction = '';
-      if (parsed.length === 0 && this.hasEdited) {
-        const remaining = this.options.stepLimit === undefined ? 10 : this.options.stepLimit - this.processed;
-        const hasRenderTool = this.tools.some(({ name }) => RENDER_TOOLS.has(name));
-        const hasValidateTool = this.tools.some(({ name }) => name === 'validate');
-        if (this.reviewsRenders() && hasRenderTool && !this.reviewedAny && this.selfCheckNudges < MAX_SELF_CHECK_NUDGES && remaining >= 2) {
-          this.selfCheckNudges++;
-          this.transcript.push(...output);
-          this.retryInstruction =
-            'Do not stop yet: inspect your work visually using render_frame, render_strip, render_state_machine, or verify_motion with output strip. Compare against the prompt and attached references, fix any visual/animation issues, then run validate.';
-          return 'retry';
-        }
-        if (hasValidateTool && !this.validatedSinceEdit && this.selfCheckNudges < MAX_SELF_CHECK_NUDGES && remaining >= 1) {
-          this.selfCheckNudges++;
-          this.transcript.push(...output);
-          this.retryInstruction =
-            'Before finishing, run validate (and perf_report if available) to confirm the document has no issues.';
-          return 'retry';
-        }
-      }
-      this.queued = parsed.map(({ id, proposal }) => ({ id, proposal: proposal! }));
-      this.transcript.push(...output);
-      return this.queued.shift() ?? null;
+      throw new Error('providerIncomplete');
     }
-    if (this.provider === 'openai') {
-      if (response.status !== undefined && response.status !== 'completed') throw new Error('providerIncomplete');
-      const output = array(response.output);
-      const calls = output.filter((item) => object(item) && item.type === 'function_call');
-      if (calls.length > 1) throw new Error('providerParallelCalls');
-      const ids = new Set<string>();
-      this.queued = calls.map((call) => {
-        if (!object(call) || typeof call.call_id !== 'string' || ids.has(call.call_id)
-          || typeof call.arguments !== 'string') throw new Error('providerMalformed');
-        ids.add(call.call_id);
+    const output = array(response.output);
+    const calls = output.filter((item) => object(item) && item.type === 'function_call');
+    if (calls.length > 32) throw new Error('providerParallelCalls');
+    const ids = new Set<string>();
+    const parsed = calls.map((call) => {
+      if (!object(call) || typeof call.call_id !== 'string' || ids.has(call.call_id)
+        || typeof call.name !== 'string') throw new Error('providerMalformed');
+      ids.add(call.call_id);
+      let args: unknown;
+      if (object(call.arguments)) args = call.arguments;
+      else if (typeof call.arguments === 'string') {
         const rawArgs = call.arguments.trim();
-        let args: unknown;
-        try { args = rawArgs ? JSON.parse(rawArgs) : {}; } catch { throw new Error('providerMalformed'); }
-        return { id: call.call_id, proposal: toolCall(call.name, args) };
-      });
+        try { args = rawArgs ? JSON.parse(rawArgs) : {}; } catch { args = null; }
+      }
+      return object(args)
+        ? { id: call.call_id, name: call.name, proposal: { name: call.name, args } }
+        : { id: call.call_id, name: call.name, proposal: null };
+    });
+    if (parsed.some(({ proposal }) => !proposal)) {
+      if (this.malformedRetries >= MAX_MALFORMED_RETRIES) throw new Error('providerMalformed');
+      this.malformedRetries++;
       this.transcript.push(...output);
-      return this.queued.shift() ?? null;
+      for (const { id, name, proposal } of parsed) {
+        this.appendResult({ id, name }, { kind: 'json', value: { error: proposal
+          ? { code: 'skipped', message: 'Replan after malformed tool arguments.' }
+          : { code: 'badArguments', message: 'Invalid JSON arguments for tool call. Emit valid JSON and retry with a smaller apply_commands batch.' } } });
+      }
+      return 'retry';
     }
-    if (this.provider === 'anthropic') {
-      if (response.stop_reason === 'max_tokens') throw new Error('providerIncomplete');
-      const content = array(response.content);
-      const calls = content.filter((item) => object(item) && item.type === 'tool_use');
-      if (calls.length > 1) throw new Error('providerParallelCalls');
-      this.transcript.push({ role: 'assistant', content });
-      if (!calls.length) return null;
-      const call = calls[0];
-      if (!object(call) || typeof call.id !== 'string') throw new Error('providerMalformed');
-      return { id: call.id, proposal: toolCall(call.name, call.input) };
+    this.malformedRetries = 0;
+    this.incompleteRetries = 0;
+    this.retryInstruction = '';
+    if (parsed.length === 0 && this.hasEdited) {
+      const remaining = this.options.stepLimit === undefined ? 10 : this.options.stepLimit - this.processed;
+      const hasRenderTool = this.tools.some(({ name }) => RENDER_TOOLS.has(name));
+      const hasValidateTool = this.tools.some(({ name }) => name === 'validate');
+      if (this.reviewsRenders() && hasRenderTool && !this.reviewedAny && this.selfCheckNudges < MAX_SELF_CHECK_NUDGES && remaining >= 2) {
+        this.selfCheckNudges++;
+        this.transcript.push(...output);
+        this.retryInstruction =
+          'Do not stop yet: inspect your work visually using render_frame, render_strip, render_state_machine, or verify_motion with output strip. Compare against the prompt and attached references, fix any visual/animation issues, then run validate.';
+        return 'retry';
+      }
+      if (hasValidateTool && !this.validatedSinceEdit && this.selfCheckNudges < MAX_SELF_CHECK_NUDGES && remaining >= 1) {
+        this.selfCheckNudges++;
+        this.transcript.push(...output);
+        this.retryInstruction =
+          'Before finishing, run validate (and perf_report if available) to confirm the document has no issues.';
+        return 'retry';
+      }
     }
-    if (response.status !== undefined && response.status !== 'completed'
-      && response.status !== 'requires_action') throw new Error('providerIncomplete');
-    const steps = array(response.steps);
-    const calls = steps.filter((item) => object(item) && item.type === 'function_call');
-    if (calls.length > 1) throw new Error('providerParallelCalls');
-    this.transcript.push(...steps);
-    if (!calls.length) return null;
-    const call = calls[0];
-    if (!object(call) || typeof call.id !== 'string') throw new Error('providerMalformed');
-    return { id: call.id, proposal: toolCall(call.name, call.arguments) };
+    this.queued = parsed.map(({ id, proposal }) => ({ id, proposal: proposal! }));
+    this.transcript.push(...output);
+    return this.queued.shift() ?? null;
   }
 }

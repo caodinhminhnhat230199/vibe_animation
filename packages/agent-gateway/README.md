@@ -42,15 +42,14 @@ The offline planner matches supported phrases to fixed recipes. Text uses the re
 - `POST /v1/agent/run` accepts `provider`, `prompt`, and optional `allowedTools`. It streams `plan`, `tool_call`, and `tool_result` events as newline delimited JSON, followed by `done` or `error`.
 - For every `tool_call`, post `{ callId, result }` to `/v1/agent/runs/:id/results`. Use the IDs from the stream. JSON results use `{ kind: "json", value }` and image results use `{ kind: "png", base64 }`.
 
-Live calls require `VBIE_AI_LIVE_ENABLED=1`, a matching set of tool definitions from the Rust editor in the run request, and server environment variables for the chosen adapter:
+Live models are reached with the user's own settings from the editor: `POST /v1/agent/deepseek` for DeepSeek, and
+`POST /v1/agent/byok` with `provider: "deepseek"` or `provider: "9router"`. 9Router is a local router that exposes many
+models through one OpenAI-compatible API (`http://localhost:20128/v1` by default, `/chat/completions`); the run names
+the router's model ID (for example `cc/claude-sonnet-4-5`), and a key is needed only when the router requires one.
 
-| Provider | Key | Model |
-| --- | --- | --- |
-| `openai` | `OPENAI_API_KEY` | `VBIE_OPENAI_MODEL` |
-| `anthropic` | `ANTHROPIC_API_KEY` | `VBIE_ANTHROPIC_MODEL` |
-| `gemini` | `GEMINI_API_KEY` | `VBIE_GEMINI_MODEL` |
-
-Live providers receive the prompt and bounded tool result summaries. For a vision-capable OpenAI, Anthropic or Gemini model, set `VBIE_AI_RENDER_REVIEW=1` to include PNG draft previews for visual review. The gateway sends six per run by default and keeps the latest two in context. Set `VBIE_AI_DRAFT_REVIEW_LIMIT` to change the per-run limit (1–12). Otherwise these adapters receive the encoded image length. Local gateway logs record run ID, provider, outcome, step count, and duration. The default gateway permits 60 run attempts per minute, eight active runs, and eight concurrent result uploads per process. Each pending tool call accepts one upload at a time.
+Live models receive the prompt and bounded tool result summaries, plus PNG draft previews for visual review unless
+review is off. The gateway sends six previews per run by default and keeps the latest two in context. Set
+`VBIE_AI_DRAFT_REVIEW_LIMIT` to change the per-run limit (1–12). Local gateway logs record run ID, provider, outcome, step count, and duration. The default gateway permits 60 run attempts per minute, eight active runs, and eight concurrent result uploads per process. Each pending tool call accepts one upload at a time.
 ## First-draft evaluation
 
 From the repository root, build the editor WASM and run the fixed offline benchmark:
@@ -66,12 +65,12 @@ scores the planner's first attempt at each prompt with independent Rust WASM
 validation, document queries, sampled renders and draw-list metrics. The
 missing-selection case has its own score. See the [offline baseline](../../docs/progress/p6-eval/eval.md).
 
-To run an external provider, set the matching key and model from the table above
-and opt in on the evaluation command:
+To run a live model, opt in on the evaluation command. DeepSeek takes `DEEPSEEK_API_KEY` and `VBIE_DEEPSEEK_MODEL`;
+9Router takes `VBIE_9ROUTER_MODEL` and, when needed, `NINEROUTER_API_KEY` and `VBIE_9ROUTER_BASE_URL`:
 
 ```sh
-VBIE_AI_LIVE_ENABLED=1 VBIE_EVAL_PROVIDER=openai VBIE_EVAL_OUTPUT=/tmp/vbie-live-eval \
-  pnpm --filter @vbie/agent-gateway eval
+VBIE_AI_LIVE_ENABLED=1 VBIE_EVAL_PROVIDER=9router VBIE_9ROUTER_MODEL=cc/claude-sonnet-4-5 \
+  VBIE_EVAL_OUTPUT=/tmp/vbie-live-eval pnpm --filter @vbie/agent-gateway eval
 ```
 
 The offline target applies to the bundled recipes. A live run writes the scores
@@ -85,7 +84,7 @@ Start both the local loopback gateway and the web editor together with one comma
 pnpm dev:ai
 ```
 
-Or run them separately in two terminals (`pnpm --filter @vbie/agent-gateway build && pnpm --filter @vbie/agent-gateway start` and `pnpm --filter @vbie/editor dev --port 5173`). User-supplied DeepSeek API keys work from the configured loopback editor origin by default; set `VBIE_AI_LIVE_ENABLED=0` to disable live DeepSeek calls or `VBIE_AI_LIVE_ENABLED=1` when also enabling server-key adapters on `/v1/agent/run`.
+Or run them separately in two terminals (`pnpm --filter @vbie/agent-gateway build && pnpm --filter @vbie/agent-gateway start` and `pnpm --filter @vbie/editor dev --port 5173`). User-supplied DeepSeek API keys work from the configured loopback editor origin by default; set `VBIE_AI_LIVE_ENABLED=0` to disable live model calls.
 
 Open `http://localhost:5173`, switch to **AI Agent**, or click **AI Settings** (in the toolbar or **Settings** in the AI panel) to paste and save your own DeepSeek API key, choose **DeepSeek Flash** (images/video + visual render review) or **DeepSeek V4 Pro** (text prompts), configure reasoning effort (`none`/`low`/`high`/`max`), toggle visual render review, or change/test your local gateway URL (`http://127.0.0.1:8787`). Saving a key in Settings automatically switches from **Offline demo** to **DeepSeek Flash**. You can also clear or remove the saved key at any time; the browser stores it in `localStorage` in plaintext, so use a private browser profile on a shared machine.
 

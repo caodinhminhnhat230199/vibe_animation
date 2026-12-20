@@ -8,12 +8,11 @@ import {
   resetAgentPreferences,
   saveApiKey,
   saveAutoApply,
-  saveCustomBaseUrl,
-  saveCustomModel,
   saveGatewayUrl,
   saveModel,
   saveReasoningEffort,
   saveRenderReview,
+  saveRouterSetting,
   validateLocalGatewayUrl,
 } from '../src/core/agent-settings';
 
@@ -98,15 +97,22 @@ describe('AI agent settings store & gateway validation', () => {
     }
   });
 
-  it('persists multi-provider custom model/baseUrl and formats token/cost telemetry', () => {
-    saveModel('openai-compatible');
-    saveCustomModel('anthropic/claude-sonnet-4');
-    saveCustomBaseUrl('https://openrouter.ai/api/v1');
+  it('persists the 9Router model, URL and key, drops removed providers, and formats token/cost telemetry', () => {
+    saveModel('9router');
+    expect(saveRouterSetting('routerModel', ' cc/claude-sonnet-4-5 ')).toBe('cc/claude-sonnet-4-5');
+    saveRouterSetting('routerBaseUrl', 'http://127.0.0.1:20999/v1');
+    saveRouterSetting('routerKey', 'router-key');
     expect(loadAgentSettings()).toMatchObject({
-      model: 'openai-compatible',
-      customModel: 'anthropic/claude-sonnet-4',
-      customBaseUrl: 'https://openrouter.ai/api/v1',
+      model: '9router',
+      routerModel: 'cc/claude-sonnet-4-5',
+      routerBaseUrl: 'http://127.0.0.1:20999/v1',
+      routerKey: 'router-key',
     });
+    const reset = resetAgentPreferences('');
+    expect(reset).toMatchObject({ routerModel: 'cc/claude-sonnet-4-5', routerKey: 'router-key' });
+    expect(reset.routerBaseUrl).toBeUndefined();
+    localStorage.setItem('vbie.ai.model', 'openai');
+    expect(loadAgentSettings().model).toBe('mock');
     const badge = formatUsageTelemetry('deepseek-flash', {
       inputTokens: 12400, outputTokens: 1800, cachedTokens: 6000, elapsedMs: 14200,
     });

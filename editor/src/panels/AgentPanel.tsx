@@ -4,11 +4,7 @@ import type { useAgentDraft } from '../app/agent-draft';
 import { pngBase64 } from '../core/agent-client';
 import { clearChatHistory, loadChatHistory, saveChatHistory, toConversationContext, type ChatTurn } from '../core/agent-history';
 import { prepareReference, type AgentModel, type AgentReference } from '../core/agent-reference';
-import {
-  DEFAULT_BYOK_MODELS,
-  isByokMultiProvider,
-  type AgentSettings,
-} from '../core/agent-settings';
+import type { AgentSettings } from '../core/agent-settings';
 import type { ReferenceOverlay } from '../store/ui';
 import { ChatTurnCard } from './AgentChatTurn';
 import { AgentComposer, MAX_PROMPT_CHARS, type AttachedReference } from './AgentComposer';
@@ -185,7 +181,8 @@ export function AgentPanel({
           }
           return base;
         });
-        if (model !== 'deepseek-flash') selectModel('deepseek-flash');
+        // DeepSeek V4 Pro and the offline demo read no images; a model behind 9Router may.
+        if (model === 'deepseek-v4-pro' || model === 'mock') selectModel('deepseek-flash');
         if (exceeded) setNotice('Attach up to 5 reference frames (up to 5 images, or 1 video and 1 image).');
       }
     } catch (error) {
@@ -197,11 +194,12 @@ export function AgentPanel({
   }
 
   const referenceMismatch = model === 'deepseek-v4-pro' && references.length > 0;
-  const needsCustomBase = model === 'openai-compatible' && !settings.customBaseUrl?.trim();
+  const router = model === '9router';
+  const needsRouterModel = router && !settings.routerModel?.trim();
   const tooLong = prompt.length > MAX_PROMPT_CHARS;
-  const canGenerate = !!prompt.trim() && !tooLong && !preparing && !referenceMismatch && !needsCustomBase && (model === 'mock' || !!apiKey.trim());
+  const canGenerate = !!prompt.trim() && !tooLong && !preparing && !referenceMismatch && !needsRouterModel && (model === 'mock' || router || !!apiKey.trim());
 
-  const canResend = !preparing && !needsCustomBase && (model === 'mock' || !!apiKey.trim());
+  const canResend = !preparing && !needsRouterModel && (model === 'mock' || router || !!apiKey.trim());
 
   function submitDraft() {
     if (!canGenerate || agent.active) return;
@@ -246,15 +244,15 @@ export function AgentPanel({
       log: [],
       createdAt: Date.now(),
     }]);
-    const resolvedByok = isByokMultiProvider(model);
     agent.start(scopedPrompt, model === 'mock' ? undefined : {
-      ...(resolvedByok ? { provider: model } : {}),
-      model: resolvedByok ? (settings.customModel?.trim() || DEFAULT_BYOK_MODELS[model] || 'gpt-4.1') : model,
-      apiKey: apiKey.trim(),
-      ...(model === 'openai-compatible' && settings.customBaseUrl?.trim() ? { baseUrl: settings.customBaseUrl.trim() } : {}),
+      ...(router ? {
+        provider: '9router' as const,
+        model: settings.routerModel?.trim() ?? '',
+        apiKey: settings.routerKey?.trim() ?? '',
+        ...(settings.routerBaseUrl?.trim() ? { baseUrl: settings.routerBaseUrl.trim() } : {}),
+      } : { model, apiKey: apiKey.trim(), reasoningEffort }),
       references: references.flatMap(({ frames }) => frames),
-      reasoningEffort,
-      renderReview: model === 'deepseek-flash' || resolvedByok ? renderReview : undefined,
+      renderReview: model === 'deepseek-flash' || router ? renderReview : undefined,
       history,
     }, autoApply && references.length > 0, gatewayUrl);
   }
@@ -304,12 +302,13 @@ export function AgentPanel({
     clearChatHistory(chatKey);
     agent.clear();
   }
-  const effortSummary = model === 'mock'
-    ? ''
-    : `${EFFORT_LABEL[reasoningEffort]}${model === 'deepseek-flash' ? ` · Review ${renderReview ? 'on' : 'off'}` : ''}`;
+  const review = `Review ${renderReview ? 'on' : 'off'}`;
+  const effortSummary = model === 'mock' ? ''
+    : router ? `${settings.routerModel?.trim() || 'No model'} · ${review}`
+    : `${EFFORT_LABEL[reasoningEffort]}${model === 'deepseek-flash' ? ` · ${review}` : ''}`;
   const blocker = preparing ? 'Preparing reference…'
     : referenceMismatch ? 'Select DeepSeek Flash to use the attached references.'
-    : needsCustomBase ? 'Set a base URL for the custom provider in Settings.'
+    : needsRouterModel ? 'Set the 9Router model ID in AI Settings.'
     : tooLong ? `The prompt is ${prompt.length.toLocaleString('en-US')} characters; the limit is ${MAX_PROMPT_CHARS.toLocaleString('en-US')}. Shorten it to send.`
     : notice;
   return <section className="agent-panel" aria-label="AI draft" onPaste={pasteReference}>
@@ -340,7 +339,7 @@ export function AgentPanel({
     </div>
 
     <div className="agent-dock">
-      {model !== 'mock' && showKey && !settingsOpen && <div className="agent-key">
+      {model.startsWith('deepseek') && showKey && !settingsOpen && <div className="agent-key">
         <label htmlFor={`${id}-key`}>DeepSeek API key</label>
         <input id={`${id}-key`} type="password" autoComplete="off" spellCheck={false} maxLength={256}
           placeholder="Paste your DeepSeek API key" value={apiKey} disabled={agent.active || preparing}

@@ -178,3 +178,17 @@ consequence: transparent holes under about 2 px close. `tests/trace_coverage.rs`
 against the pixel-exact trace on both padlock images at 8 and 16 colors. Part comparison matches each region to
 the closest listed swatch within 24 RGB units, since two images quantize to slightly different palettes.
 
+
+### Providers: DeepSeek and 9Router only (2026-12-20)
+
+The owner has no OpenAI, Anthropic or Gemini keys, so those adapters, the custom OpenAI-compatible option and the
+server-key live path on `/v1/agent/run` are removed; `/v1/agent/run` now runs only the offline planner. In their
+place the editor offers 9Router, a local router that exposes many models through one OpenAI-compatible API
+(`http://localhost:20128/v1` by default). The run carries the router's model ID, an optional key and an optional
+loopback base URL through `/v1/agent/byok`. 9Router documents `/v1/chat/completions` but not `/v1/responses`, so the
+gateway speaks Chat Completions to it (`src/chat-completions.ts`). The planner keeps one Responses-format
+transcript for both providers: requests convert it to chat messages (tool outputs become `tool` messages and their
+previews follow in one user message), and replies convert back to output items. Compaction, parallel tool calls,
+malformed-argument and token-limit retries and the self-check nudges are therefore shared with DeepSeek. Reasoning
+effort is not sent to 9Router, since routed models disagree on that field; review previews are on by default and
+need a vision model.

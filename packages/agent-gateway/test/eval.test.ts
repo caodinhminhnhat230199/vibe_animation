@@ -42,12 +42,15 @@ it('rejects a claimed animation whose keyframes are outside the visible artboard
 });
 
 it('requires a dedicated evaluation command and explicit live opt-in', () => {
-  const env = { VBIE_EVAL_PROVIDER: 'openai', VBIE_EVAL_OUTPUT: '/tmp/vbie-eval-live',
-    OPENAI_API_KEY: 'test-key', VBIE_OPENAI_MODEL: 'test-model' };
+  const env = { VBIE_EVAL_PROVIDER: '9router', VBIE_EVAL_OUTPUT: '/tmp/vbie-eval-live', VBIE_9ROUTER_MODEL: 'test-model' };
   expect(configureEval(env).provider).toBe('mock');
   expect(() => configureEval({ ...env, VBIE_EVAL_EXPORT: '1' })).toThrow('VBIE_AI_LIVE_ENABLED=1');
   expect(configureEval({ ...env, VBIE_EVAL_EXPORT: '1', VBIE_AI_LIVE_ENABLED: '1' }))
-    .toMatchObject({ provider: 'openai', model: 'test-model', output: env.VBIE_EVAL_OUTPUT });
+    .toMatchObject({ provider: '9router', model: 'test-model', output: env.VBIE_EVAL_OUTPUT });
+  expect(() => configureEval({ ...env, VBIE_EVAL_EXPORT: '1', VBIE_AI_LIVE_ENABLED: '1', VBIE_EVAL_PROVIDER: 'deepseek' }))
+    .toThrow('missing a key or model');
+  expect(() => configureEval({ ...env, VBIE_EVAL_EXPORT: '1', VBIE_AI_LIVE_ENABLED: '1', VBIE_EVAL_PROVIDER: 'openai' }))
+    .toThrow('Unknown evaluation provider');
 });
 
 it('rejects a button whose pointer states produce identical drawings', async () => {

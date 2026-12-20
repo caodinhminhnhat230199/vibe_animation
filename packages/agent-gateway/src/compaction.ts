@@ -15,32 +15,20 @@ function compactedEdit(args: unknown) {
   return { compacted: true, commands: commandCount(args), note: 'Earlier apply_commands batch; its effects are in the document.' };
 }
 
-/** Index of each apply_commands call: Responses `function_call` items and Anthropic `tool_use` blocks. */
+/** Index of each apply_commands `function_call` item. */
 function editCalls(transcript: readonly unknown[]): number[] {
   const out: number[] = [];
   transcript.forEach((entry, i) => {
-    if (!isObj(entry)) return;
-    if (entry.type === 'function_call' && entry.name === 'apply_commands') out.push(i);
-    else if (entry.role === 'assistant' && Array.isArray(entry.content)
-      && entry.content.some((part) => isObj(part) && part.type === 'tool_use' && part.name === 'apply_commands')) out.push(i);
+    if (isObj(entry) && entry.type === 'function_call' && entry.name === 'apply_commands') out.push(i);
   });
   return out;
 }
 
 function compactEditCall(entry: Record<string, unknown>): Record<string, unknown> {
-  if (entry.type === 'function_call') {
-    const args = entry.arguments;
-    return typeof args === 'string' && args.length >= MIN_COMPACT_ARGUMENT_CHARS
-      ? { ...entry, arguments: JSON.stringify(compactedEdit(args)) }
-      : entry;
-  }
-  const content = (entry.content as unknown[]).map((part) => {
-    if (!isObj(part) || part.type !== 'tool_use' || part.name !== 'apply_commands') return part;
-    return JSON.stringify(part.input ?? null).length >= MIN_COMPACT_ARGUMENT_CHARS
-      ? { ...part, input: compactedEdit(part.input) }
-      : part;
-  });
-  return { ...entry, content };
+  const args = entry.arguments;
+  return typeof args === 'string' && args.length >= MIN_COMPACT_ARGUMENT_CHARS
+    ? { ...entry, arguments: JSON.stringify(compactedEdit(args)) }
+    : entry;
 }
 
 function isObj(value: unknown): value is Record<string, unknown> {
@@ -49,14 +37,13 @@ function isObj(value: unknown): value is Record<string, unknown> {
 
 function hasImageBlock(output: unknown): boolean {
   if (!Array.isArray(output)) return false;
-  return output.some((part) => isObj(part)
-    && (part.type === 'input_image' || part.type === 'image'));
+  return output.some((part) => isObj(part) && part.type === 'input_image');
 }
 
-function stripImages(output: unknown, textType: 'input_text' | 'text'): unknown {
+function stripImages(output: unknown): unknown {
   if (!Array.isArray(output)) return output;
-  const kept = output.filter((part) => !isObj(part) || (part.type !== 'input_image' && part.type !== 'image'));
-  return [...kept, { type: textType, text: '[Earlier draft preview image compacted]' }];
+  const kept = output.filter((part) => !isObj(part) || part.type !== 'input_image');
+  return [...kept, { type: 'input_text', text: '[Earlier draft preview image compacted]' }];
 }
 
 /**
@@ -80,15 +67,6 @@ export function compactTranscript(
       const tool = callNames.get(entry.call_id);
       if (tool && SUPERSEDABLE_TOOLS.has(tool)) latestByTool.set(tool, i);
       if (hasImageBlock(entry.output)) imageIndices.push(i);
-    } else if (entry.type === 'function_result') {
-      if (hasImageBlock(entry.result)) imageIndices.push(i);
-    } else if (entry.role === 'user' && Array.isArray(entry.content)) {
-      const first = entry.content[0];
-      if (isObj(first) && first.type === 'tool_result' && typeof first.tool_use_id === 'string') {
-        const tool = callNames.get(first.tool_use_id);
-        if (tool && SUPERSEDABLE_TOOLS.has(tool)) latestByTool.set(tool, i);
-        if (hasImageBlock(first.content)) imageIndices.push(i);
-      }
     }
   }
 
@@ -107,36 +85,9 @@ export function compactTranscript(
         };
       }
       if (hasImageBlock(entry.output) && !keepImages.has(idx)) {
-        return { ...entry, output: stripImages(entry.output, 'input_text') };
-      }
-    } else if (entry.type === 'function_result' && hasImageBlock(entry.result) && !keepImages.has(idx)) {
-      return { ...entry, result: stripImages(entry.result, 'text') };
-    } else if (entry.role === 'user' && Array.isArray(entry.content)) {
-      const first = entry.content[0];
-      if (isObj(first) && first.type === 'tool_result' && typeof first.tool_use_id === 'string') {
-        const tool = callNames.get(first.tool_use_id);
-        if (tool && SUPERSEDABLE_TOOLS.has(tool) && latestByTool.get(tool) !== idx) {
-          return {
-            ...entry,
-            content: [{
-              ...first,
-              content: `{"compacted":true,"tool":${JSON.stringify(tool)},"note":"Superseded by a newer snapshot."}`,
-            }],
-          };
-        }
-        if (hasImageBlock(first.content) && !keepImages.has(idx)) {
-          return {
-            ...entry,
-            content: [{ ...first, content: stripImages(first.content, 'text') }],
-          };
-        }
+        return { ...entry, output: stripImages(entry.output) };
       }
     }
     return entry;
   });
-}
-
-/** Formats Anthropic system instructions with ephemeral prompt caching enabled. */
-export function anthropicSystemBlocks(instructions: string) {
-  return [{ type: 'text', text: instructions, cache_control: { type: 'ephemeral' } }];
 }

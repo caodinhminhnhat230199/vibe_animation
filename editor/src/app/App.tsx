@@ -5,12 +5,11 @@ import {
   resetAgentPreferences,
   saveApiKey,
   saveAutoApply,
-  saveCustomBaseUrl,
-  saveCustomModel,
   saveGatewayUrl,
   saveModel,
   saveReasoningEffort,
   saveRenderReview,
+  saveRouterSetting,
   type AgentSettings,
   type ReasoningEffort,
 } from '../core/agent-settings';
@@ -629,13 +628,9 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
     const gatewayUrl = saveGatewayUrl(url);
     setAgentSettings((current) => ({ ...current, gatewayUrl }));
   };
-  const onCustomModelChange = (raw: string) => {
-    const customModel = saveCustomModel(raw) || undefined;
-    setAgentSettings((current) => ({ ...current, customModel }));
-  };
-  const onCustomBaseUrlChange = (raw: string) => {
-    const customBaseUrl = saveCustomBaseUrl(raw) || undefined;
-    setAgentSettings((current) => ({ ...current, customBaseUrl }));
+  const onRouterSettingChange = (field: 'routerModel' | 'routerBaseUrl' | 'routerKey', raw: string) => {
+    const value = saveRouterSetting(field, raw) || undefined;
+    setAgentSettings((current) => ({ ...current, [field]: value }));
   };
   const onResizeStart = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.preventDefault();
@@ -910,8 +905,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
         onRenderReviewChange={onRenderReviewChange}
         onAutoApplyChange={onAutoApplyChange}
         onGatewayUrlChange={onGatewayUrlChange}
-        onCustomModelChange={onCustomModelChange}
-        onCustomBaseUrlChange={onCustomBaseUrlChange}
+        onRouterSettingChange={onRouterSettingChange}
         onReset={onResetSettings}
       />
       {showBottom && (

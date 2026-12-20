@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { anthropicSystemBlocks, compactTranscript } from '../src/compaction.js';
+import { compactTranscript } from '../src/compaction.js';
 import { minimumEffort, selectReasoningEffort } from '../src/routing.js';
 
 describe('transcript compaction and adaptive reasoning routing', () => {
@@ -25,23 +25,6 @@ describe('transcript compaction and adaptive reasoning routing', () => {
     expect(JSON.stringify(compacted[1]?.output)).not.toContain('input_image');
     expect(JSON.stringify(compacted[2]?.output)).toContain('BBB');
     expect(JSON.stringify(compacted[4]?.output)).toContain('CCC');
-    expect(anthropicSystemBlocks('sys')[0]?.cache_control).toEqual({ type: 'ephemeral' });
-  });
-
-  it('summarizes older Gemini render results while preserving reference images', () => {
-    const reference = { role: 'user', content: [{ type: 'image', data: 'reference' }] };
-    const previews = ['first', 'second', 'third'].map((data) => ({
-      type: 'function_result', name: 'render_frame', call_id: data,
-      result: [{ type: 'text', text: data }, { type: 'image', data }],
-    }));
-    expect(compactTranscript([reference, ...previews], new Map())).toEqual([
-      reference,
-      { ...previews[0], result: [
-        { type: 'text', text: 'first' },
-        { type: 'text', text: '[Earlier draft preview image compacted]' },
-      ] },
-      ...previews.slice(1),
-    ]);
   });
 
   it('keeps high effort on planning and visual critique, but steps down on validate/final turns', () => {
@@ -60,7 +43,7 @@ describe('transcript compaction and adaptive reasoning routing', () => {
       call('e2', '{"commands":[]}'), { type: 'function_call_output', call_id: 'e2', output: '{}' },
       call('e3'), { type: 'function_call_output', call_id: 'e3', output: '{}' },
       call('e4'), { type: 'function_call_output', call_id: 'e4', output: '{}' },
-      { role: 'assistant', content: [{ type: 'tool_use', id: 'a1', name: 'apply_commands', input: JSON.parse(big) }] },
+      call('e5'),
     ];
     const out = compactTranscript(transcript, new Map()) as Array<Record<string, unknown>>;
     expect(JSON.parse(String(out[0]!.arguments))).toEqual({
@@ -69,7 +52,7 @@ describe('transcript compaction and adaptive reasoning routing', () => {
     expect(out[2]!.arguments).toBe('{"commands":[]}'); // small batches stay
     expect(JSON.parse(String(out[4]!.arguments)).compacted).toBe(true);
     expect(out[6]!.arguments).toBe(big); // the last two edit batches stay verbatim
-    expect(out[8]).toBe(transcript[8]);
+    expect(out[8]!.arguments).toBe(big);
     expect(out[1]).toBe(transcript[1]);
   });
 

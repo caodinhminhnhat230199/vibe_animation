@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CORE_TOOL_DEFINITIONS } from '../src/core-tools.generated.js';
 import { composeSideBySidePng, stripMotionDelta, validPng } from '../src/png.js';
+import { toChatMessages } from '../src/chat-completions.js';
 import { ProviderPlanner, type ToolDefinition } from '../src/providers.js';
 
 const tools: ToolDefinition[] = [{ name: 'create_shape', description: 'Create shape', inputSchema: {
@@ -20,86 +21,86 @@ function responder(replies: unknown[]) {
 }
 
 describe('provider tool adapters', () => {
-  it('normalizes OpenAI Responses calls and replays their exact call ID', async () => {
+  const chatCall = (id: string, args = '{"kind":"rect"}') =>
+    ({ id, type: 'function', function: { name: 'create_shape', arguments: args } });
+  const chatReply = (message: Record<string, unknown>, finish = 'stop') => ({ choices: [{ message, finish_reason: finish }] });
+
+  it('sends 9Router a chat completion and replays the call ID as a tool message', async () => {
     const { fetcher, requests } = responder([
-      { output: [{ type: 'function_call', call_id: 'call_1', name: 'create_shape', arguments: '{"kind":"rect"}' }] },
-      { output: [{ type: 'message', content: [{ type: 'output_text', text: 'Done' }] }] },
+      chatReply({ role: 'assistant', content: null, tool_calls: [chatCall('call_1')] }, 'tool_calls'),
+      chatReply({ role: 'assistant', content: 'Done' }),
     ]);
-    const planner = new ProviderPlanner('openai', tools, { key: 'secret', model: 'test-model', fetcher });
+    const planner = new ProviderPlanner('9router', tools, { key: '', model: 'cc/claude-sonnet-4-5', fetcher });
     const signal = new AbortController().signal;
     const call = await planner.next('Draw a box', [], signal);
     expect(call).toEqual({ name: 'create_shape', args: { kind: 'rect' } });
-    expect(requests[0]?.url).toBe('https://api.openai.com/v1/responses');
-    expect(requests[0]?.body).toMatchObject({ store: false, parallel_tool_calls: false,
-      tools: [{ type: 'function', name: 'create_shape', parameters: tools[0]?.inputSchema }] });
-    expect((requests[0]?.init.headers as Record<string, string>).Authorization).toBe('Bearer secret');
+    expect(requests[0]?.url).toBe('http://localhost:20128/v1/chat/completions');
+    expect(requests[0]?.body).toMatchObject({ model: 'cc/claude-sonnet-4-5', max_tokens: 16_384,
+      tools: [{ type: 'function', function: { name: 'create_shape', parameters: tools[0]?.inputSchema } }] });
+    expect((requests[0]?.init.headers as Record<string, string>).Authorization).toBeUndefined();
     expect(await planner.next('Draw a box', [{ ...call!, result }], signal)).toBeNull();
-    expect(requests[1]?.body.input).toEqual([
-      { role: 'user', content: 'Draw a box' },
-      { type: 'function_call', call_id: 'call_1', name: 'create_shape', arguments: '{"kind":"rect"}' },
-      { type: 'function_call_output', call_id: 'call_1', output: JSON.stringify(result) },
+    expect((requests[1]?.body.messages as unknown[]).slice(1)).toEqual([
+      { role: 'user', content: [{ type: 'text', text: 'Draw a box' }] },
+      { role: 'assistant', content: null, tool_calls: [chatCall('call_1')] },
+      { role: 'tool', tool_call_id: 'call_1', content: JSON.stringify(result) },
     ]);
+    expect((requests[1]?.body.messages as Array<{ role: string }>)[0]?.role).toBe('system');
   });
 
-  it('uses Claude tool_use and tool_result blocks', async () => {
-    const content = [{ type: 'tool_use', id: 'toolu_1', name: 'create_shape', input: { kind: 'rect' } }];
-    const { fetcher, requests } = responder([{ content }, { content: [{ type: 'text', text: 'Done' }] }]);
-    const planner = new ProviderPlanner('anthropic', tools, { key: 'secret', model: 'test-model', fetcher });
+  it('uses a custom 9Router base URL and key, and runs parallel calls in order', async () => {
+    const { fetcher, requests } = responder([
+      chatReply({ role: 'assistant', content: 'Two boxes.', tool_calls: [chatCall('a'), chatCall('b', '{"kind":"ellipse"}')] }),
+      chatReply({ role: 'assistant', content: '' }),
+    ]);
+    const planner = new ProviderPlanner('9router', tools, { key: 'router-key', model: 'glm/glm-5.1',
+      baseUrl: 'http://127.0.0.1:20999/v1', fetcher });
     const signal = new AbortController().signal;
-    const call = await planner.next('Draw a box', [], signal);
-    expect(call).toEqual({ name: 'create_shape', args: { kind: 'rect' } });
-    expect(requests[0]?.url).toBe('https://api.anthropic.com/v1/messages');
-    expect(requests[0]?.body).toMatchObject({ tool_choice: { type: 'auto', disable_parallel_tool_use: true },
-      tools: [{ name: 'create_shape', input_schema: tools[0]?.inputSchema }] });
-    expect(await planner.next('Draw a box', [{ ...call!, result }], signal)).toBeNull();
-    expect(requests[1]?.body.messages).toEqual([
-      { role: 'user', content: 'Draw a box' },
-      { role: 'assistant', content },
-      { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: JSON.stringify(result) }] },
+    const first = await planner.next('Draw', [], signal);
+    const second = await planner.next('Draw', [{ ...first!, result }], signal);
+    expect([first?.args, second?.args]).toEqual([{ kind: 'rect' }, { kind: 'ellipse' }]);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.url).toBe('http://127.0.0.1:20999/v1/chat/completions');
+    expect((requests[0]?.init.headers as Record<string, string>).Authorization).toBe('Bearer router-key');
+    expect(await planner.next('Draw', [{ ...first!, result }, { ...second!, result }], signal)).toBeNull();
+    expect((requests[1]?.body.messages as unknown[]).slice(2)).toEqual([
+      { role: 'assistant', content: 'Two boxes.', tool_calls: [chatCall('a'), chatCall('b', '{"kind":"ellipse"}')] },
+      { role: 'tool', tool_call_id: 'a', content: JSON.stringify(result) },
+      { role: 'tool', tool_call_id: 'b', content: JSON.stringify(result) },
     ]);
   });
 
-  it('replays Gemini thought steps in stateless mode with a matched function_result', async () => {
-    const steps = [{ type: 'thought', signature: 'opaque' },
-      { type: 'function_call', id: 'call_1', name: 'create_shape', arguments: { kind: 'rect' } }];
-    const { fetcher, requests } = responder([{ steps }, { steps: [{ type: 'model_output', content: [] }] }]);
-    const planner = new ProviderPlanner('gemini', tools, { key: 'secret', model: 'test-model', fetcher });
-    const signal = new AbortController().signal;
-    const call = await planner.next('Draw a box', [], signal);
-    expect(call).toEqual({ name: 'create_shape', args: { kind: 'rect' } });
-    expect(requests[0]?.url).toBe('https://generativelanguage.googleapis.com/v1beta/interactions');
-    expect(requests[0]?.body).toMatchObject({ store: false,
-      tools: [{ type: 'function', name: 'create_shape', parameters: tools[0]?.inputSchema }] });
-    expect(await planner.next('Draw a box', [{ ...call!, result }], signal)).toBeNull();
-    expect(requests[1]?.body.input).toEqual([
-      { type: 'user_input', content: [{ type: 'text', text: 'Draw a box' }] },
-      ...steps,
-      { type: 'function_result', name: 'create_shape', call_id: 'call_1',
-        result: [{ type: 'text', text: JSON.stringify(result) }] },
+  it('retries a 9Router turn cut off at its token limit with smaller batches', async () => {
+    const { fetcher, requests } = responder([
+      chatReply({ role: 'assistant', content: 'Half' }, 'length'),
+      chatReply({ role: 'assistant', content: null, tool_calls: [chatCall('c')] }),
     ]);
+    const planner = new ProviderPlanner('9router', tools, { key: '', model: 'm', fetcher });
+    expect(await planner.next('Draw', [], new AbortController().signal)).toEqual({ name: 'create_shape', args: { kind: 'rect' } });
+    const retried = requests[1]?.body.messages as Array<{ role: string; content: unknown }>;
+    expect(retried[0]?.content).toContain('hit the output token limit');
+    expect(retried.map(({ role }) => role)).toEqual(['system', 'user']); // the cut-off reply is dropped
   });
 
-  it('rejects malformed or parallel provider calls without executing any tool', async () => {
-    const { fetcher } = responder([{ output: [
-      { type: 'function_call', call_id: 'a', name: 'create_shape', arguments: '{}' },
-      { type: 'function_call', call_id: 'b', name: 'create_shape', arguments: '{}' },
-    ] }]);
-    const planner = new ProviderPlanner('openai', tools, { key: 'secret', model: 'test-model', fetcher });
-    await expect(planner.next('Draw', [], new AbortController().signal)).rejects.toThrow('providerParallelCalls');
+  it('ends a retried 9Router chat on a user turn after a text-only reply', () => {
+    const messages = toChatMessages('sys', [
+      { role: 'user', content: 'Draw' },
+      { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'I will draw.' }] },
+    ]);
+    expect(messages.slice(-2)).toEqual([{ role: 'assistant', content: 'I will draw.' }, { role: 'user', content: 'Continue.' }]);
   });
 
   it('rejects oversized provider responses before parsing them', async () => {
     const fetcher = vi.fn(async () => new Response(JSON.stringify({ output: 'x'.repeat(2_100_000) })));
-    const planner = new ProviderPlanner('openai', tools, { key: 'secret', model: 'test-model', fetcher });
+    const planner = new ProviderPlanner('9router', tools, { key: '', model: 'test-model', fetcher });
     await expect(planner.next('Draw', [], new AbortController().signal)).rejects.toThrow('providerResponseTooLarge');
   });
 
-  it('sends only image metadata back to a provider', async () => {
+  it('sends only image metadata back when render review is off', async () => {
     const { fetcher, requests } = responder([
-      { output: [{ type: 'function_call', call_id: 'call_1', name: 'create_shape', arguments: '{}' }] },
-      { output: [] },
+      chatReply({ role: 'assistant', content: null, tool_calls: [chatCall('call_1', '{}')] }),
+      chatReply({ role: 'assistant', content: '' }),
     ]);
-    const planner = new ProviderPlanner('openai', tools, { key: 'secret', model: 'test-model', fetcher });
+    const planner = new ProviderPlanner('9router', tools, { key: '', model: 'test-model', renderReview: false, fetcher });
     const signal = new AbortController().signal;
     const call = await planner.next('Draw', [], signal);
     await planner.next('Draw', [{ ...call!, result: { kind: 'png', base64: 'AAAA' } }], signal);
@@ -177,68 +178,36 @@ it.each([
   })));
 });
 
-it.each(['openai', 'anthropic', 'gemini'] as const)('sends reference frames to %s using its native image blocks', async (provider) => {
-  const header = 'data:image/jpeg;base64,';
-  const image = '/9j/2Q==';
-  const { fetcher, requests } = responder([{ output: [], content: [], steps: [] }]);
-  const planner = new ProviderPlanner(provider, tools, {
-    key: 'test-key', model: 'vision-model', fetcher,
-    references: [{ image: header + image, time: 1.5 }],
-  });
-  await planner.next('Draw a cat', [], new AbortController().signal);
-  const contents = {
-    openai: { role: 'user', content: [
-      { type: 'input_text', text: 'Draw a cat' },
-      { type: 'input_text', text: 'Video frame at 1.50 s' },
-      { type: 'input_image', image_url: header + image },
-    ] },
-    anthropic: { role: 'user', content: [
-      { type: 'text', text: 'Draw a cat' },
-      { type: 'text', text: 'Video frame at 1.50 s' },
-      { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: image } },
-    ] },
-    gemini: { type: 'user_input', content: [
-      { type: 'text', text: 'Draw a cat' },
-      { type: 'text', text: 'Video frame at 1.50 s' },
-      { type: 'image', mime_type: 'image/jpeg', data: image },
-    ] },
-  };
-  expect(requests[0]?.body[provider === 'anthropic' ? 'messages' : 'input']).toEqual([contents[provider]]);
-});
-
-it.each(['openai', 'anthropic', 'gemini'] as const)('returns a native image result to an opt-in %s model', async (provider) => {
+it('sends reference frames and draft previews to 9Router as image_url parts', async () => {
+  const reference = 'data:image/jpeg;base64,/9j/2Q==';
   const name = 'render_frame';
-  const responses = {
-    openai: [{ output: [{ type: 'function_call', call_id: 'frame', name, arguments: '{}' }] }, { output: [] }],
-    anthropic: [{ content: [{ type: 'tool_use', id: 'frame', name, input: {} }] }, { content: [] }],
-    gemini: [{ steps: [{ type: 'function_call', id: 'frame', name, arguments: {} }] }, { steps: [] }],
-  };
-  const { fetcher, requests } = responder(responses[provider]);
-  const planner = new ProviderPlanner(provider, renderTools, { key: 'test-key', model: 'vision-model', renderReview: true, fetcher });
+  const { fetcher, requests } = responder([
+    { choices: [{ message: { role: 'assistant', content: null,
+      tool_calls: [{ id: 'frame', type: 'function', function: { name, arguments: '{}' } }] }, finish_reason: 'tool_calls' }] },
+    { choices: [{ message: { role: 'assistant', content: '' }, finish_reason: 'stop' }] },
+  ]);
+  const planner = new ProviderPlanner('9router', renderTools, { key: '', model: 'vision-model', fetcher,
+    references: [{ image: reference, time: 1.5 }] });
   const signal = new AbortController().signal;
   const call = await planner.next('Draw a cat', [], signal);
+  expect((requests[0]?.body.messages as unknown[])[1]).toEqual({ role: 'user', content: [
+    { type: 'text', text: 'Draw a cat' },
+    { type: 'text', text: 'Video frame at 1.50 s' },
+    { type: 'image_url', image_url: { url: reference } },
+  ] });
   await planner.next('Draw a cat', [{ ...call!, result: { kind: 'png', base64: png } }], signal);
-  const text = 'Current draft preview from render_frame';
-  const expected = {
-    openai: { type: 'function_call_output', call_id: 'frame', output: [
-      { type: 'input_text', text }, { type: 'input_image', image_url: `data:image/png;base64,${png}` },
-    ] },
-    anthropic: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'frame', content: [
-      { type: 'text', text }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: png } },
-    ] }] },
-    gemini: { type: 'function_result', name, call_id: 'frame', result: [
-      { type: 'text', text }, { type: 'image', mime_type: 'image/png', data: png },
-    ] },
-  };
-  const transcript = requests[1]?.body[provider === 'anthropic' ? 'messages' : 'input'] as unknown[];
-  expect(transcript.at(-1)).toEqual(expected[provider]);
+  expect((requests[1]?.body.messages as unknown[]).slice(-2)).toEqual([
+    { role: 'tool', tool_call_id: 'frame', content: 'Current draft preview from render_frame' },
+    { role: 'user', content: [{ type: 'text', text: 'Draft previews from the tool results above.' },
+      { type: 'image_url', image_url: { url: `data:image/png;base64,${png}` } }] },
+  ]);
 });
 
 it('omits render instructions when the provided tools exclude rendering', async () => {
   const { fetcher, requests } = responder([{ output: [] }]);
-  const planner = new ProviderPlanner('openai', tools, { key: 'test-key', model: 'vision-model', renderReview: true, fetcher });
+  const planner = new ProviderPlanner('deepseek', tools, { key: 'test-key', model: 'deepseek-flash', fetcher });
   await planner.next('Draw a cat', [], new AbortController().signal);
-  expect(requests[0]?.body.instructions).not.toContain('render_frame');
+  expect(requests[0]?.body.instructions).not.toContain('render results include an image');
 });
 
 it('uses configured DeepSeek reasoning and preserves it across an edit tool turn', async () => {
@@ -427,15 +396,17 @@ it('omits duplicate from DeepSeek apply_commands schema without mutating shared 
   expect(readOps(sentDeepSeek!.parameters)).not.toContain('duplicate');
   expect(readOps(applyCommands.inputSchema)).toContain('duplicate');
 
-  const { fetcher: openaiFetch, requests: openaiReqs } = responder([{ output: [] }]);
-  const openaiPlanner = new ProviderPlanner('openai', [...CORE_TOOL_DEFINITIONS], {
-    key: 'test-key', model: 'test-model', fetcher: openaiFetch,
+  const { fetcher: routerFetch, requests: routerReqs } = responder([
+    { choices: [{ message: { role: 'assistant', content: '' }, finish_reason: 'stop' }] },
+  ]);
+  const routerPlanner = new ProviderPlanner('9router', [...CORE_TOOL_DEFINITIONS], {
+    key: '', model: 'test-model', fetcher: routerFetch,
   });
-  await openaiPlanner.next('Draw a box', [], signal);
-  const sentOpenAi = (openaiReqs[0]?.body.tools as Array<{ name: string; parameters: Record<string, unknown> }>)
-    .find((tool) => tool.name === 'apply_commands');
-  expect(sentOpenAi).toBeDefined();
-  expect(readOps(sentOpenAi!.parameters)).toContain('duplicate');
+  await routerPlanner.next('Draw a box', [], signal);
+  const sentRouter = (routerReqs[0]?.body.tools as Array<{ function: { name: string; parameters: Record<string, unknown> } }>)
+    .find((tool) => tool.function.name === 'apply_commands');
+  expect(sentRouter).toBeDefined();
+  expect(readOps(sentRouter!.function.parameters)).not.toContain('duplicate');
 });
 
 it('scales DeepSeek max_output_tokens with reasoning effort and retries incomplete max_output_tokens turns', async () => {

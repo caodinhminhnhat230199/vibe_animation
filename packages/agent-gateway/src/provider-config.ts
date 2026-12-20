@@ -1,8 +1,10 @@
+import { NINEROUTER_BASE_URL } from './chat-completions.js';
 import { deepseekOptions, validReferenceFrames, type ChatHistoryItem, type DeepSeekReasoningEffort, type ReferenceFrame } from './deepseek.js';
+import type { ProviderName } from './providers.js';
 
-export type ByokProvider = 'deepseek' | 'openai' | 'anthropic' | 'gemini' | 'openai-compatible';
+export type ByokProvider = ProviderName;
 
-const BYOK_PROVIDERS = new Set<ByokProvider>(['deepseek', 'openai', 'anthropic', 'gemini', 'openai-compatible']);
+const BYOK_PROVIDERS = new Set<ByokProvider>(['deepseek', '9router']);
 const REASONING_EFFORTS = new Set<DeepSeekReasoningEffort>(['none', 'low', 'high', 'max']);
 
 export interface ByokOptions {
@@ -36,7 +38,7 @@ function isPrivateOrMetadataHost(hostname: string): boolean {
   return false;
 }
 
-/** Validates a custom OpenAI-compatible base URL against SSRF and unsafe schemes. */
+/** Validates the 9Router base URL against SSRF and unsafe schemes (plain http only on loopback). */
 export function validateCustomBaseUrl(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
@@ -58,11 +60,13 @@ export function validateCustomBaseUrl(raw: unknown): string | null {
 export function parseByokOptions(input: Record<string, unknown>): ByokOptions | null {
   const { provider, apiKey, model, baseUrl, references = [], reasoningEffort, renderReview, history } = input;
   if (typeof provider !== 'string' || !BYOK_PROVIDERS.has(provider as ByokProvider)) return null;
-  if (typeof apiKey !== 'string' || !/^[!-~]{1,256}$/.test(apiKey)) return null;
+  // A local 9Router needs no key unless its dashboard requires one.
+  const keyPattern = provider === '9router' ? /^[!-~]{0,256}$/ : /^[!-~]{1,256}$/;
+  if (typeof apiKey !== 'string' || !keyPattern.test(apiKey)) return null;
   if (typeof model !== 'string' || !/^[A-Za-z0-9._:/-]{1,128}$/.test(model.trim())) return null;
   let normalizedBaseUrl: string | undefined;
-  if (provider === 'openai-compatible') {
-    const valid = validateCustomBaseUrl(baseUrl);
+  if (provider === '9router') {
+    const valid = validateCustomBaseUrl(baseUrl === undefined || baseUrl === '' ? NINEROUTER_BASE_URL : baseUrl);
     if (!valid) return null;
     normalizedBaseUrl = valid;
   } else if (baseUrl !== undefined && baseUrl !== '') {

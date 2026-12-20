@@ -27,23 +27,20 @@ describe('multi-provider BYOK config and SSRF validation', () => {
     expect(parseByokOptions({ ...input, model: 'deepseek-v4-pro' })).toBeNull();
   });
 
-  it('validates openai, anthropic, gemini, deepseek, and openai-compatible BYOK payloads', () => {
-    expect(parseByokOptions({ provider: 'openai', apiKey: 'sk-test', model: 'gpt-4.1' })).toMatchObject({
-      provider: 'openai', model: 'gpt-4.1',
+  it('accepts DeepSeek and 9Router only, and gives 9Router its default local URL', () => {
+    expect(parseByokOptions({ provider: '9router', apiKey: '', model: 'cc/claude-sonnet-4-5' })).toMatchObject({
+      provider: '9router', key: '', model: 'cc/claude-sonnet-4-5', baseUrl: 'http://localhost:20128/v1',
     });
-    expect(parseByokOptions({ provider: 'anthropic', apiKey: 'sk-ant', model: 'claude-sonnet-4-20250514' })).toMatchObject({
-      provider: 'anthropic', model: 'claude-sonnet-4-20250514',
-    });
-    expect(parseByokOptions({ provider: 'gemini', apiKey: 'AIzaTest', model: 'gemini-2.5-pro' })).toMatchObject({
-      provider: 'gemini', model: 'gemini-2.5-pro',
-    });
-    expect(parseByokOptions({
-      provider: 'openai-compatible', apiKey: 'sk-or', model: 'anthropic/claude-sonnet-4',
-      baseUrl: 'https://openrouter.ai/api/v1',
-    })).toMatchObject({
-      provider: 'openai-compatible', baseUrl: 'https://openrouter.ai/api/v1',
-    });
-    // Missing baseUrl for openai-compatible rejected
-    expect(parseByokOptions({ provider: 'openai-compatible', apiKey: 'sk-or', model: 'm' })).toBeNull();
+    expect(parseByokOptions({ provider: '9router', apiKey: 'router-key', model: 'glm/glm-5.1',
+      baseUrl: 'http://127.0.0.1:20999/v1/' })).toMatchObject({ key: 'router-key', baseUrl: 'http://127.0.0.1:20999/v1' });
+    // Plain http only on loopback; a 9Router model ID is required.
+    expect(parseByokOptions({ provider: '9router', apiKey: '', model: 'm', baseUrl: 'http://example.com/v1' })).toBeNull();
+    expect(parseByokOptions({ provider: '9router', apiKey: '', model: '' })).toBeNull();
+    // DeepSeek still needs a key and takes no base URL.
+    expect(parseByokOptions({ provider: 'deepseek', apiKey: '', model: 'deepseek-flash' })).toBeNull();
+    expect(parseByokOptions({ provider: 'deepseek', apiKey: 'k', model: 'deepseek-flash', baseUrl: 'http://localhost:1/v1' })).toBeNull();
+    for (const provider of ['openai', 'anthropic', 'gemini', 'openai-compatible']) {
+      expect(parseByokOptions({ provider, apiKey: 'k', model: 'm', baseUrl: 'https://openrouter.ai/api/v1' })).toBeNull();
+    }
   });
 });

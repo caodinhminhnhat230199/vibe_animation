@@ -7,10 +7,7 @@ export type AgentModel =
   | 'mock'
   | 'deepseek-flash'
   | 'deepseek-v4-pro'
-  | 'openai'
-  | 'anthropic'
-  | 'gemini'
-  | 'openai-compatible';
+  | '9router';
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_IMAGE_LENGTH = 180_000;
