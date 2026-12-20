@@ -1,6 +1,7 @@
 import type { ReferenceFrame } from './agent-reference';
 import { isDraftChecklist, type DraftChecklist } from './draft-checklist';
 import { originMismatchHint, type ReasoningEffort } from './agent-settings';
+import type { LocalProvider } from './local-agents';
 import type { AgentToolResult } from './types';
 
 const RUN_BYTES = 40 * 1024 * 1024;
@@ -13,7 +14,9 @@ const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/;
 
 export interface ChatHistoryItem { role: 'user' | 'assistant'; text: string }
 
+/** A live run: DeepSeek with the user's key, or (with `local`) an agent CLI signed in on this computer. */
 export interface DeepSeekRequest {
+  local?: LocalProvider;
   model: string;
   apiKey: string;
   references: ReferenceFrame[];
@@ -135,26 +138,29 @@ const ERROR_TEXT: Record<string, string> = {
   stepLimit: 'The agent reached its edit limit. Try narrowing the requested animation.',
   plannerTimeout: 'The planner took too long. Try again.',
   draftChecklistIncomplete: 'The agent could not complete the draft checklist.',
+  cliMissing: 'The agent app is not installed on this computer. Install it in AI Settings.',
+  cliFailed: 'The agent app stopped with an error.',
+  cliMcpFailed: 'The agent app could not connect to the editor tools. Restart the gateway and try again.',
 };
 
 export async function runAgent({ url, prompt, tools, signal: cancel, execute, onPlan, onChecklist, onDelta, onUsage, deepseek, fetcher = fetch }: AgentRequest) {
   const gateway = new URL(url);
   if (deepseek && (gateway.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(gateway.hostname)
-    || gateway.username || gateway.password)) throw new Error('DeepSeek requires a local AI gateway.');
+    || gateway.username || gateway.password)) throw new Error('Live models require a local AI gateway.');
   // A hard brief takes many model turns; each turn has its own idle limit in the gateway.
   const signal = AbortSignal.any([cancel, AbortSignal.timeout(deepseek ? 1_800_000 : 120_000)]);
   const post = (path: string, body: string) => fetcher(new URL(path, url).href, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal, redirect: 'error',
   });
   let response: Response;
-  const endpoint = deepseek ? '/v1/agent/deepseek' : '/v1/agent/run';
-  const provider = deepseek ? 'deepseek' : 'mock';
+  const endpoint = deepseek?.local ? '/v1/agent/byok' : deepseek ? '/v1/agent/deepseek' : '/v1/agent/run';
+  const provider = deepseek?.local ?? (deepseek ? 'deepseek' : 'mock');
   try {
     response = await post(endpoint, JSON.stringify({
       provider, prompt, allowedTools: tools,
-      ...(deepseek && onChecklist && { draftChecklist: true }),
+      ...(deepseek && !deepseek.local && onChecklist && { draftChecklist: true }),
       ...(deepseek && {
-        model: deepseek.model, apiKey: deepseek.apiKey,
+        model: deepseek.model, ...(!deepseek.local && { apiKey: deepseek.apiKey }),
         references: deepseek.references.map(({ image, time, timing }) => ({ image, time, ...(timing && { timing }) })),
         ...(deepseek.reasoningEffort !== undefined && { reasoningEffort: deepseek.reasoningEffort }),
         ...(deepseek.renderReview !== undefined && { renderReview: deepseek.renderReview }),
@@ -167,7 +173,7 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
   }
   if (!response.ok || !response.body) {
     await response.body?.cancel();
-    if (deepseek && response.status === 403) throw new Error('The local AI gateway rejected the DeepSeek request (403). Check VBIE_AI_ORIGIN and ensure VBIE_AI_LIVE_ENABLED is not set to 0.');
+    if (deepseek && response.status === 403) throw new Error('The local AI gateway rejected the request (403). Check VBIE_AI_ORIGIN and ensure VBIE_AI_LIVE_ENABLED is not set to 0.');
     throw new Error(`Gateway could not start the run (${response.status})`);
   }
 
@@ -195,7 +201,8 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
       throw new Error(said ? `${text} ${said}` : text);
     }
     if (event.type === 'done') {
-      if (pending !== null || seen.size === 0 || event.steps !== seen.size) invalid();
+      // A live model may answer without editing (a question, a refusal, a quota notice).
+      if (pending !== null || (seen.size === 0 && !deepseek) || event.steps !== seen.size) invalid();
       return { stepLimitReached: event.stepLimitReached === true };
     }
     if (event.type === 'delta') {

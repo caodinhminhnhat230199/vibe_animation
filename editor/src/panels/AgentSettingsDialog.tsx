@@ -8,6 +8,7 @@ import {
   type GatewayCheck,
   type ReasoningEffort,
 } from '../core/agent-settings';
+import { LocalAgentsCard } from './LocalAgentsCard';
 
 interface AgentSettingsDialogProps {
   open: boolean;
@@ -129,7 +130,7 @@ export function AgentSettingsDialog({
         <header className="ai-settings-head">
           <div>
             <h2 id={`${id}-title`}>AI Settings</h2>
-            <p className="ai-settings-sub">Set up DeepSeek, quality preferences, and the local gateway.</p>
+            <p className="ai-settings-sub">Connect your Claude, ChatGPT or Gemini account, or DeepSeek, and set preferences.</p>
           </div>
           <button type="button" className="ai-settings-close" aria-label="Close AI Settings" onClick={onClose}>×</button>
         </header>
@@ -140,6 +141,8 @@ export function AgentSettingsDialog({
               Settings are locked while an AI draft is active. Finish or cancel the draft first.
             </div>
           )}
+
+          <LocalAgentsCard id={id} gatewayUrl={settings.gatewayUrl} model={settings.model} disabled={disabled} onUse={onModelChange} />
 
           <section className="ai-settings-card" aria-labelledby={`${id}-key-heading`}>
             <div className="ai-settings-card-head">
@@ -201,6 +204,9 @@ export function AgentSettingsDialog({
               >
                 <option value="deepseek-flash">DeepSeek Flash (images, video &amp; visual review)</option>
                 <option value="deepseek-v4-pro">DeepSeek V4 Pro (text prompts only)</option>
+                <option value="claude">Claude (your account on this computer)</option>
+                <option value="codex">ChatGPT (your account on this computer)</option>
+                <option value="gemini">Gemini (your account on this computer)</option>
                 <option value="mock">Offline demo (no API key)</option>
               </select>
             </div>

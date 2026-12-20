@@ -1,4 +1,5 @@
 import type { AgentModel } from './agent-reference';
+import { LOCAL_PROVIDERS, type LocalProvider } from './local-agents';
 
 export type ReasoningEffort = 'none' | 'low' | 'high' | 'max';
 
@@ -15,7 +16,15 @@ export const MODEL_LABELS: Record<AgentModel, string> = {
   mock: 'Offline demo',
   'deepseek-flash': 'DeepSeek Flash',
   'deepseek-v4-pro': 'DeepSeek V4 Pro',
+  claude: 'Claude',
+  codex: 'ChatGPT',
+  gemini: 'Gemini',
 };
+
+/** A model run by an agent CLI on this computer: no key, the CLI holds the sign-in. */
+export function isLocalModel(model: AgentModel): model is LocalProvider {
+  return LOCAL_PROVIDERS.includes(model as LocalProvider);
+}
 
 export function formatUsageTelemetry(
   model: AgentModel,
@@ -26,6 +35,9 @@ export function formatUsageTelemetry(
     mock: [0, 0],
     'deepseek-flash': [0.14, 0.28],
     'deepseek-v4-pro': [0.55, 2.19],
+    claude: [0, 0],
+    codex: [0, 0],
+    gemini: [0, 0],
   };
   const [inRate, outRate] = rates[model] ?? [0, 0];
   const uncached = Math.max(0, usage.inputTokens - usage.cachedTokens);
@@ -84,7 +96,7 @@ export function validateLocalGatewayUrl(raw: string): string | null {
 }
 
 const VALID_MODELS = new Set<AgentModel>([
-  'mock', 'deepseek-flash', 'deepseek-v4-pro',
+  'mock', 'deepseek-flash', 'deepseek-v4-pro', ...LOCAL_PROVIDERS,
 ]);
 
 /** Loads persisted AI Agent settings for this browser profile. */

@@ -4,7 +4,7 @@ import type { useAgentDraft } from '../app/agent-draft';
 import { pngBase64 } from '../core/agent-client';
 import { clearChatHistory, loadChatHistory, saveChatHistory, toConversationContext, type ChatTurn } from '../core/agent-history';
 import { prepareReference, type AgentModel, type AgentReference } from '../core/agent-reference';
-import type { AgentSettings } from '../core/agent-settings';
+import { isLocalModel, type AgentSettings } from '../core/agent-settings';
 import type { ReferenceOverlay } from '../store/ui';
 import { ChatTurnCard } from './AgentChatTurn';
 import { AgentComposer, MAX_PROMPT_CHARS, type AttachedReference } from './AgentComposer';
@@ -195,9 +195,11 @@ export function AgentPanel({
 
   const referenceMismatch = model === 'deepseek-v4-pro' && references.length > 0;
   const tooLong = prompt.length > MAX_PROMPT_CHARS;
-  const canGenerate = !!prompt.trim() && !tooLong && !preparing && !referenceMismatch && (model === 'mock' || !!apiKey.trim());
+  const local = isLocalModel(model);
+  const keyReady = model === 'mock' || local || !!apiKey.trim();
+  const canGenerate = !!prompt.trim() && !tooLong && !preparing && !referenceMismatch && keyReady;
 
-  const canResend = !preparing && (model === 'mock' || !!apiKey.trim());
+  const canResend = !preparing && keyReady;
 
   function submitDraft() {
     if (!canGenerate || agent.active) return;
@@ -242,7 +244,11 @@ export function AgentPanel({
       log: [],
       createdAt: Date.now(),
     }]);
-    agent.start(scopedPrompt, model === 'mock' ? undefined : {
+    agent.start(scopedPrompt, model === 'mock' ? undefined : local ? {
+      local: model, model: '', apiKey: '',
+      references: references.flatMap(({ frames }) => frames),
+      history,
+    } : {
       model, apiKey: apiKey.trim(), reasoningEffort,
       references: references.flatMap(({ frames }) => frames),
       renderReview: model === 'deepseek-flash' ? renderReview : undefined,
@@ -296,7 +302,7 @@ export function AgentPanel({
     agent.clear();
   }
   const review = `Review ${renderReview ? 'on' : 'off'}`;
-  const effortSummary = model === 'mock' ? ''
+  const effortSummary = model === 'mock' || local ? ''
     : `${EFFORT_LABEL[reasoningEffort]}${model === 'deepseek-flash' ? ` · ${review}` : ''}`;
   const blocker = preparing ? 'Preparing reference…'
     : referenceMismatch ? 'Select DeepSeek Flash to use the attached references.'

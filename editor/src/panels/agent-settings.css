@@ -151,3 +151,15 @@
 .ai-settings-status[data-state='disabled'] { color: #f8de9d; border: 1px solid #6b5628; }
 .ai-settings-status[data-state='offline'],
 .ai-settings-status[data-state='invalid'] { color: #ffb8bf; border: 1px solid #753841; }
+
+.ai-local-connect { min-width: 0; }
+.ai-local-connect ol { margin: 0; padding-left: 18px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.ai-local-connect li { min-width: 0; }
+.ai-local-connect .ai-settings-input-row { margin-top: 6px; min-width: 0; }
+.ai-local-command {
+  flex: 1; min-width: 0; padding: 6px 8px; border-radius: 6px; background: var(--agent-surface); border: 1px solid var(--agent-line);
+  font-size: 11px; overflow-x: auto; white-space: nowrap; user-select: all;
+}
+.ai-local-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ai-local-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ai-local-row > div { display: grid; gap: 2px; min-width: 0; }

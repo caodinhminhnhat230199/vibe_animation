@@ -51,7 +51,8 @@ function isLogEntry(value: unknown): value is DraftLogEntry {
 }
 
 function isModel(value: unknown): value is AgentModel {
-  return value === 'mock' || value === 'deepseek-flash' || value === 'deepseek-v4-pro';
+  return value === 'mock' || value === 'deepseek-flash' || value === 'deepseek-v4-pro'
+    || value === 'claude' || value === 'codex' || value === 'gemini';
 }
 
 function normalizeStatus(value: unknown): ChatTurnStatus | null {

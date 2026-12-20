@@ -39,7 +39,9 @@ describe('AI draft in the editor', () => {
     vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(stream ?? encode(plan, call, result, done)));
     for (let index = 0; index < responses; index++) fetcher.mockResolvedValueOnce(new Response(null, { status: 204 }));
-    vi.stubGlobal('fetch', fetcher);
+    // AI Settings asks the gateway about the agent apps on this computer; that goes apart from the run queue above.
+    const localAgents = vi.fn<typeof fetch>(async () => Response.json({ agents: [] }));
+    vi.stubGlobal('fetch', ((input, init) => (String(input).endsWith('/v1/agent/local') ? localAgents : fetcher)(input, init)) as typeof fetch);
     core = await EditorCore.create(readFileSync(join(import.meta.dirname, '../src/wasm/vbie_editor_wasm_bg.wasm')));
     if (document) core.open(document);
     const before = core.saveJson(editorBlock);
@@ -92,6 +94,23 @@ describe('AI draft in the editor', () => {
     expect(core.canUndo).toBe(false);
     expect(core.redo()).toBe(true);
     expect(core.tree()?.children.map(({ name }) => name)).toEqual(['Rectangle 1']);
+  });
+
+  it('generates with the Claude account on this computer without asking for a key', async () => {
+    const { fetcher } = await begin();
+    await screen.findByRole('button', { name: 'Accept' });
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'claude' } });
+    expect(screen.queryByLabelText('DeepSeek API key')).toBeNull();
+    fetcher.mockResolvedValueOnce(new Response(encode(plan, call, result, done)))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Describe an edit' }), { target: { value: 'Draw a box' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Generate draft' }));
+    await screen.findByRole('button', { name: 'Accept' });
+    expect(fetcher.mock.calls[2]?.[0]).toBe('http://127.0.0.1:8787/v1/agent/byok');
+    const body = JSON.parse(String(fetcher.mock.calls[2]?.[1]?.body)) as Record<string, unknown>;
+    expect(body).toMatchObject({ provider: 'claude', model: '', prompt: 'Draw a box', references: [] });
+    expect(body).not.toHaveProperty('apiKey');
   });
 
   it('remembers a DeepSeek key locally and uses the selected model to generate a draft', async () => {

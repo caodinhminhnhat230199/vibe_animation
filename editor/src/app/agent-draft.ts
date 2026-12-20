@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { runAgent, type DeepSeekRequest } from '../core/agent-client';
 import { base64Bytes } from '../core/agent-reference';
 import { defaultRobotoBase64, preloadDefaultFont } from '../core/default-font';
-import { DEFAULT_GATEWAY_URL } from '../core/agent-settings';
+import { DEFAULT_GATEWAY_URL, MODEL_LABELS } from '../core/agent-settings';
 import type { DraftChecklist } from '../core/draft-checklist';
 import type { EditorCore } from '../core/editor-core';
 import { EditorError, type AgentToolResult } from '../core/types';
@@ -232,7 +232,8 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
         startedAt: performance.now(), nextLogId: 1, log: [], edits: [],
       };
       session.current = active;
-      const runDetail = deepseek
+      const runDetail = deepseek?.local ? MODEL_LABELS[deepseek.local]
+        : deepseek
         ? (deepseek.reasoningEffort && deepseek.reasoningEffort !== 'none'
           ? `${deepseek.model} · reasoning ${deepseek.reasoningEffort}` : deepseek.model)
         : 'Offline demo';
@@ -384,7 +385,10 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
           if (session.current !== active) return;
           if (deepseek && !core.validate().valid) throw new Error('The agent produced an invalid draft.');
           if (edits.length === 0) {
-            throw new Error(rejected ? `The agent could not complete the draft. ${rejected.reason}` : 'The agent did not propose any edits.');
+            // A live model that answered in words: its own words say why (a question, a quota notice).
+            const said = streamText.replace(/\s+/g, ' ').trim().slice(-300);
+            throw new Error(rejected ? `The agent could not complete the draft. ${rejected.reason}`
+              : said ? `The agent did not propose any edits. ${said}` : 'The agent did not propose any edits.');
           }
           const preview = motion ? core.renderStrip({ animation: motion.id, from: 0, to: motion.duration,
             count: 3, width: 128, height: 128 }) : image ?? core.renderFrame(128, 128);

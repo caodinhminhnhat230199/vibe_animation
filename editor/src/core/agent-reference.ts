@@ -6,7 +6,11 @@ export interface AgentReference { name: string; frames: ReferenceFrame[] }
 export type AgentModel =
   | 'mock'
   | 'deepseek-flash'
-  | 'deepseek-v4-pro';
+  | 'deepseek-v4-pro'
+  /** An agent CLI signed in on this computer (core/local-agents.ts). */
+  | 'claude'
+  | 'codex'
+  | 'gemini';
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_IMAGE_LENGTH = 180_000;
