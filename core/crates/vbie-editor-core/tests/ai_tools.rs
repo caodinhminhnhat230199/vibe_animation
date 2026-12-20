@@ -99,8 +99,9 @@ fn read_and_check_tools_share_core_queries() {
         }
     }
     check_local_refs(command_input, command_input);
+    // Refs resolve against the tool's whole input schema, where a provider resolves them.
     let interpolation = &defs[12]["inputSchema"]["properties"]["interpolation"];
-    check_local_refs(interpolation, interpolation);
+    check_local_refs(interpolation, &defs[12]["inputSchema"]);
     assert!(interpolation.to_string().contains("x1"));
     assert!(interpolation.to_string().contains("stiffness"));
     let cubic = interpolation["oneOf"]
@@ -1256,5 +1257,39 @@ fn motion_verification_rejects_unknown_or_incorrectly_typed_interaction_inputs()
         assert!(
             matches!(err, vbie_editor_core::EditError::Render(message) if message.contains("step 1: unknown"))
         );
+    }
+}
+
+/// Every `$ref` in a tool's input schema must resolve inside that schema: strict providers (OpenAI through
+/// 9Router) refuse a run whose tools hold a dangling pointer.
+#[test]
+fn every_tool_schema_ref_resolves_within_its_own_schema() {
+    fn refs<'a>(value: &'a Value, out: &mut Vec<&'a str>) {
+        match value {
+            Value::Object(map) => {
+                if let Some(Value::String(target)) = map.get("$ref") {
+                    out.push(target);
+                }
+                map.values().for_each(|v| refs(v, out));
+            }
+            Value::Array(items) => items.iter().for_each(|v| refs(v, out)),
+            _ => {}
+        }
+    }
+    let defs = tool_definitions();
+    for tool in defs.as_array().unwrap() {
+        let schema = &tool["inputSchema"];
+        let mut found = Vec::new();
+        refs(schema, &mut found);
+        for target in found {
+            let pointer = target
+                .strip_prefix('#')
+                .unwrap_or_else(|| panic!("{target} is not local"));
+            assert!(
+                schema.pointer(pointer).is_some(),
+                "{}: {target} does not resolve",
+                tool["name"]
+            );
+        }
     }
 }

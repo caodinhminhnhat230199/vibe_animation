@@ -47,7 +47,11 @@ pub fn tool_definitions() -> Json {
         &["commands"],
     );
     apply_commands["inputSchema"]["$defs"] = definitions;
-    let interpolation = schemars::schema_for!(crate::Interpolation).to_value();
+    // Nested under `interpolation`, its `$defs` would not resolve: they move to the tool's root below.
+    let mut interpolation = schemars::schema_for!(crate::Interpolation).to_value();
+    let interpolation_defs = interpolation
+        .as_object_mut()
+        .and_then(|object| object.remove("$defs"));
     let point = json!({"type":"array","items":{"type":"number","minimum":0,"maximum":1},"minItems":2,"maxItems":2});
     let at = json!({"type":"array","items":{"type":"number"},"minItems":2,"maxItems":2});
     let reference = json!({"type":"integer","minimum":0,"maximum":4});
@@ -144,13 +148,19 @@ pub fn tool_definitions() -> Json {
                 "required":["id","key","time","value"],"additionalProperties":false}}}),
             &["animationId", "keyframes"],
         ),
-        def(
-            "set_interpolation",
-            "Set easing on up to 256 keyframes",
-            json!({"ids":{"type":"array","maxItems":256,"items":id},
-                "interpolation":interpolation}),
-            &["ids", "interpolation"],
-        ),
+        {
+            let mut tool = def(
+                "set_interpolation",
+                "Set easing on up to 256 keyframes",
+                json!({"ids":{"type":"array","maxItems":256,"items":id},
+                    "interpolation":interpolation}),
+                &["ids", "interpolation"],
+            );
+            if let Some(defs) = interpolation_defs {
+                tool["inputSchema"]["$defs"] = defs;
+            }
+            tool
+        },
         def(
             "create_state_machine",
             "Create a state machine with a default layer and states",
