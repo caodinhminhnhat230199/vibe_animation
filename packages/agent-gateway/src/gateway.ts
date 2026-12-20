@@ -1,9 +1,16 @@
 import { deepseekOptions, expansionAllowed, MAX_DEEPSEEK_BODY } from './deepseek.js';
-import { parseByokOptions } from './provider-config.js';
+import { parseByokOptions, parseCliOptions } from './provider-config.js';
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { cliAgent, type CliProvider } from './cli-agents.js';
+import { CliPlanner, type CliAgent } from './cli-planner.js';
+import { mcpReply, type McpHandler } from './mcp.js';
 import { BuiltInPlanner, type Exchange, type Planner } from './planner.js';
-import { ProviderError, ProviderPlanner, type ToolDefinition } from './providers.js';
+import {
+  DEEPSEEK_INSTRUCTIONS, deepseekToolSchema, DRAFT_REVIEW_INSTRUCTIONS, ProviderError, ProviderPlanner, type ToolDefinition,
+} from './providers.js';
+import { AgentSetup, CLI_PROVIDERS } from './setup.js';
 import type { DraftChecklist } from './draft-checklist.js';
 import { CORE_TOOL_DEFINITIONS } from './core-tools.generated.js';
 import { minimumEffort } from './routing.js';
@@ -78,9 +85,9 @@ function object(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** A run planned by DeepSeek, not the offline demo. */
+/** A run planned by DeepSeek or a local agent CLI, not the offline demo. */
 function liveModel(run: Run): boolean {
-  return run.provider === 'deepseek';
+  return run.provider === 'deepseek' || CLI_PROVIDERS.includes(run.provider as CliProvider);
 }
 
 function json(response: ServerResponse, status: number, value: unknown): void {
@@ -257,6 +264,7 @@ async function execute(run: Run, planner: Planner, runs: Map<string, Run>, plann
     event(run, { type: 'error', runId: run.id, code: error instanceof Error ? error.message : 'internal',
       ...(error instanceof ProviderError && error.detail ? { detail: error.detail } : {}) });
   } finally {
+    planner.close?.();
     if (run.pending) clearTimeout(run.pending.timer);
     runs.delete(run.id);
     run.response.end();
@@ -271,9 +279,15 @@ export function createGateway(
   planner: Planner = new BuiltInPlanner(), options: {
     plannerTimeoutMs?: number; deepseekStepLimit?: number; providerFetch?: typeof fetch; providerEnv?: NodeJS.ProcessEnv;
     logRun?: (record: RunLog) => void;
+    /** Starts a local agent CLI; tests pass a fake. */
+    cliAgent?: (provider: CliProvider) => CliAgent;
+    setup?: AgentSetup;
   } = {},
 ): Server {
   const runs = new Map<string, Run>();
+  /** The MCP endpoints of the running CLI agents, by token. */
+  const mcpSessions = new Map<string, McpHandler>();
+  const setup = options.setup ?? new AgentSetup();
   const resultReaders = new Set<Pending>();
   let activeSlots = 0;
   let admissionWindow = Date.now();
@@ -283,12 +297,18 @@ export function createGateway(
   const deepseekStepLimit = Math.min(DEEPSEEK_STEPS, Math.max(1, Math.floor(options.deepseekStepLimit ?? DEEPSEEK_STEPS)));
   const server = createServer({ connectionsCheckingInterval: 1000 }, async (request, response) => {
     const origin = request.headers.origin;
-    const allowedOrigin = process.env.VBIE_AI_ORIGIN ?? 'http://localhost:5173';
-    if (origin === allowedOrigin) {
+    // The editor's origins, comma-separated: a hosted editor and, while developing, the local one.
+    const allowedOrigins = (process.env.VBIE_AI_ORIGIN ?? 'http://localhost:5173').split(',').map((entry) => entry.trim());
+    const trustedOrigin = origin !== undefined && allowedOrigins.includes(origin);
+    if (trustedOrigin) {
       response.setHeader('access-control-allow-origin', origin);
       response.setHeader('vary', 'Origin');
       response.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS');
       response.setHeader('access-control-allow-headers', 'content-type');
+      // A hosted (public) editor calling this local gateway: Chrome's private network preflight.
+      if (request.headers['access-control-request-private-network'] === 'true') {
+        response.setHeader('access-control-allow-private-network', 'true');
+      }
     }
     if (request.method === 'OPTIONS') { response.writeHead(204); response.end(); return; }
     if (request.method === 'GET' && request.url === '/health') { json(response, 200, { ok: true }); return; }
@@ -298,7 +318,7 @@ export function createGateway(
         ok: true,
         deepseekEnabled: env.VBIE_AI_LIVE_ENABLED !== '0',
         byokEnabled: env.VBIE_AI_LIVE_ENABLED !== '0',
-        byokProviders: ['deepseek'],
+        byokProviders: ['deepseek', ...CLI_PROVIDERS],
         serverLiveEnabled: env.VBIE_AI_LIVE_ENABLED === '1',
       });
       return;
@@ -307,17 +327,45 @@ export function createGateway(
     let created: Run | undefined;
     try {
       if (request.method === 'POST') {
-        if (origin !== undefined && origin !== allowedOrigin) throw new HttpError(403, 'originDenied');
+        if (origin !== undefined && !trustedOrigin) throw new HttpError(403, 'originDenied');
         const mediaType = request.headers['content-type']?.split(';', 1)[0]?.trim().toLowerCase();
         if (mediaType !== 'application/json') throw new HttpError(415, 'jsonRequired');
       }
-      const localOrigin = origin === allowedOrigin && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+      const mcp = request.url?.match(/^\/mcp\/([0-9a-f]{48})$/);
+      if (mcp) {
+        // A CLI agent of a running CLI run; it sends no Origin, and only it knows the token.
+        const handler = mcpSessions.get(mcp[1] ?? '');
+        if (!handler) throw new HttpError(404, 'notFound');
+        if (request.method !== 'POST') throw new HttpError(405, 'methodNotAllowed');
+        const { value } = await body(request, MAX_DEEPSEEK_BODY);
+        const reply = await mcpReply(value, handler);
+        if (reply) json(response, 200, reply);
+        else { response.writeHead(202); response.end(); }
+        return;
+      }
+      if (request.url === '/v1/agent/local' && request.method === 'GET') {
+        if (origin !== undefined && !trustedOrigin) throw new HttpError(403, 'originDenied');
+        json(response, 200, { agents: await setup.state() });
+        return;
+      }
+      const job = request.method === 'POST' && request.url?.match(/^\/v1\/agent\/local\/(install|login)$/);
+      if (job) {
+        // Installs and sign-ins start only from the editor page, never from a page or process without its origin.
+        if (!trustedOrigin) throw new HttpError(403, 'originDenied');
+        const { value } = await body(request, MAX_RUN_BODY);
+        const provider = object(value) ? value.provider : undefined;
+        if (!CLI_PROVIDERS.includes(provider as CliProvider)) throw new HttpError(400, 'badProvider');
+        if (!setup.start(provider as CliProvider, job[1] as 'install' | 'login')) throw new HttpError(409, 'jobRunning');
+        response.writeHead(202);
+        response.end();
+        return;
+      }
       const deepseek = request.url === '/v1/agent/deepseek';
       const byok = request.url === '/v1/agent/byok';
       if (request.method === 'POST' && (request.url === '/v1/agent/run' || deepseek || byok)) {
         const env = options.providerEnv ?? process.env;
         const reviewLimit = env.VBIE_AI_DRAFT_REVIEW_LIMIT ? Number(env.VBIE_AI_DRAFT_REVIEW_LIMIT) : undefined;
-        if ((deepseek || byok) && !localOrigin) {
+        if ((deepseek || byok) && !trustedOrigin) {
           throw new HttpError(403, 'originDenied');
         }
         if ((deepseek || byok) && env.VBIE_AI_LIVE_ENABLED === '0') throw new HttpError(403, 'liveDisabled');
@@ -341,9 +389,10 @@ export function createGateway(
           throw new HttpError(400, 'badRun');
         }
         const allowed = new Set<string>((input.allowedTools as string[] | undefined) ?? TOOLS);
-        const byokSettings = byok ? parseByokOptions(input) : null;
-        if (byok && !byokSettings) throw new HttpError(400, 'badByokSettings');
-        const providerName = byokSettings ? byokSettings.provider : String(input.provider);
+        const cliSettings = byok && CLI_PROVIDERS.includes(input.provider as CliProvider) ? parseCliOptions(input) : null;
+        const byokSettings = byok && !cliSettings ? parseByokOptions(input) : null;
+        if (byok && !byokSettings && !cliSettings) throw new HttpError(400, 'badByokSettings');
+        const providerName = cliSettings?.provider ?? byokSettings?.provider ?? String(input.provider);
         const run: Run = { id: randomUUID(), response, prompt: input.prompt,
           allowed, history: [], dispatchedSteps: 0, cancelled: false,
           resultBytes: 0, controller: new AbortController(), provider: providerName,
@@ -361,7 +410,20 @@ export function createGateway(
           if (!run.cancelled) event(run, { type: 'checklist', runId: run.id, checklist });
         } : undefined;
         let runPlanner = planner;
-        if (byokSettings) {
+        let mcpToken: string | undefined;
+        if (cliSettings) {
+          const { port } = server.address() as AddressInfo;
+          const tools = [...allowed].flatMap((name) => CORE_TOOLS.get(name) ?? [])
+            .map((tool) => ({ ...tool, inputSchema: deepseekToolSchema(tool) }));
+          const cli = new CliPlanner((options.cliAgent ?? cliAgent)(cliSettings.provider), tools, {
+            instructions: `${DEEPSEEK_INSTRUCTIONS}${DRAFT_REVIEW_INSTRUCTIONS}`,
+            mcpUrl: (token) => `http://127.0.0.1:${port}/mcp/${token}`,
+            model: cliSettings.model, references: cliSettings.references, history: cliSettings.history, onDelta: emitDelta,
+          });
+          mcpToken = cli.token;
+          mcpSessions.set(cli.token, cli.mcp);
+          runPlanner = cli;
+        } else if (byokSettings) {
           runPlanner = new ProviderPlanner(byokSettings.provider, [...allowed].flatMap((name) => CORE_TOOLS.get(name) ?? []), {
             key: byokSettings.key,
             model: byokSettings.model,
@@ -403,7 +465,10 @@ export function createGateway(
         });
         void execute(run, runPlanner, runs,
           (deepseek || byok) && options.plannerTimeoutMs === undefined ? DEEPSEEK_PLANNER_TIMEOUT_MS : plannerTimeoutMs,
-          (deepseek || byok) ? deepseekStepLimit : MAX_STEPS, logRun).finally(() => { activeSlots--; });
+          (deepseek || byok) ? deepseekStepLimit : MAX_STEPS, logRun).finally(() => {
+          activeSlots--;
+          if (mcpToken) mcpSessions.delete(mcpToken);
+        });
         reserved = false;
         return;
       }

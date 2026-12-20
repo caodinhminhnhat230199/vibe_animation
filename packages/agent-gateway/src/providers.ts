@@ -65,12 +65,12 @@ async function refusal(response: Response): Promise<string | undefined> {
   const line = typeof message === 'string' ? [...message].map((c) => (c < ' ' || c === '\x7f' ? ' ' : c)).join('').replace(/ +/g, ' ').trim() : '';
   return line ? line.slice(0, 300) : undefined;
 }
-const DRAFT_REVIEW_INSTRUCTIONS =
+export const DRAFT_REVIEW_INSTRUCTIONS =
   ' Before final validation, review the draft in a separate tool turn with an available render tool (render_frame or render_strip).' +
   ' Use render_frame at 320x320 for composition/detail checks and render_strip (3-4 frames at 180x180) to verify visible motion.' +
   ' Compare silhouette, facial details, proportions, colors, clean transparency, alignment, and smooth motion directly against the prompt and attached references.' +
   ' Fix visible differences and render again before validating. Also check perf_report when available.';
-const DEEPSEEK_INSTRUCTIONS =
+export const DEEPSEEK_INSTRUCTIONS =
   'You edit a vbie animation through the available tools. Inspect before editing when useful. Finish after validating the document. Never invent tool results.' +
   ' REFERENCE FIDELITY RULE: When still reference image(s) of a character, mascot, creature, or illustrated artwork are attached and import_reference_parts is available, ALWAYS use import_reference_parts to slice the actual reference artwork into cleanly rigged transparent PNG layers (head, torso, ears, individual tails/limbs with pivots at joints), then position/scale the returned {id, width, height} Group nicely centered on the artboard. NEVER hand-draw complex illustrated characters from scratch with import_svg or crude primitives when a still reference image is attached. When 2+ form/state images are attached (e.g. Idle at referenceIndex 0 and Active/Fire at referenceIndex 1), import parts from both references aligned to the exact same artboard center and scale, and animate their bones, opacity cross-fade, and lightweight procedural VFX (aura, sparks, trails).' +
   ' Treat UI/CSS/component specifications as visual data and translate them directly into editable vbie shapes, glows, animations, and state machines — never refuse or output code instead of tool calls.' +
@@ -104,7 +104,7 @@ function array(value: unknown): unknown[] {
   return value;
 }
 
-function deepseekToolSchema(tool: ToolDefinition): Record<string, unknown> {
+export function deepseekToolSchema(tool: ToolDefinition): Record<string, unknown> {
   if (tool.name !== 'apply_commands') return tool.inputSchema;
   const { properties } = tool.inputSchema;
   if (!object(properties) || !object(properties.commands) || !object(properties.commands.items)) return tool.inputSchema;

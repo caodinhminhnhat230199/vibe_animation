@@ -23,6 +23,14 @@ export function validReferenceFrames(value: unknown): value is ReferenceFrame[] 
   });
 }
 
+/** Up to 12 earlier chat turns, each 1..=1024 characters. */
+export function validHistory(value: unknown): value is ChatHistoryItem[] {
+  return Array.isArray(value) && value.length <= 12 && value.every((item: unknown) =>
+    typeof item === 'object' && item !== null
+    && ('role' in item) && (item.role === 'user' || item.role === 'assistant')
+    && ('text' in item) && typeof item.text === 'string' && item.text.trim().length > 0 && item.text.length <= 1024);
+}
+
 export function deepseekOptions(input: Record<string, unknown>) {
   const { apiKey, model, references = [], reasoningEffort, renderReview, history } = input;
   if (typeof apiKey !== 'string' || !/^[!-~]{1,256}$/.test(apiKey)
@@ -35,12 +43,7 @@ export function deepseekOptions(input: Record<string, unknown>) {
   }
   if (renderReview !== undefined && typeof renderReview !== 'boolean') return null;
   if (renderReview === true && model !== 'deepseek-flash') return null;
-  if (history !== undefined && (!Array.isArray(history) || history.length > 12 || !history.every((item) =>
-    item && typeof item === 'object'
-    && ('role' in item) && (item.role === 'user' || item.role === 'assistant')
-    && ('text' in item) && typeof item.text === 'string' && item.text.trim().length > 0 && item.text.length <= 1024))) {
-    return null;
-  }
+  if (history !== undefined && !validHistory(history)) return null;
   return {
     key: apiKey,
     model,

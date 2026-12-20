@@ -1,4 +1,6 @@
-import { deepseekOptions, type ChatHistoryItem, type DeepSeekReasoningEffort, type ReferenceFrame } from './deepseek.js';
+import { CLI_PROVIDERS } from './setup.js';
+import type { CliProvider } from './cli-agents.js';
+import { deepseekOptions, validHistory, validReferenceFrames, type ChatHistoryItem, type DeepSeekReasoningEffort, type ReferenceFrame } from './deepseek.js';
 import type { ProviderName } from './providers.js';
 
 export interface ByokOptions {
@@ -10,10 +12,26 @@ export interface ByokOptions {
   renderReview?: boolean;
   history?: ChatHistoryItem[];
 }
+/** A run planned by an agent CLI signed in on this computer; no key: the CLI holds the sign-in. */
+export interface CliOptions {
+  provider: CliProvider;
+  /** Empty: the CLI's own default model. */
+  model: string;
+  references: ReferenceFrame[];
+  history?: ChatHistoryItem[];
+}
 
 export function parseByokOptions(input: Record<string, unknown>): ByokOptions | null {
   const { provider, model } = input;
   if (provider !== 'deepseek' || typeof model !== 'string') return null;
   const settings = deepseekOptions({ ...input, model: model.trim() });
   return settings ? { provider, ...settings } : null;
+}
+
+export function parseCliOptions(input: Record<string, unknown>): CliOptions | null {
+  const { provider, model = '', apiKey, references = [], history } = input;
+  if (!CLI_PROVIDERS.includes(provider as CliProvider) || (apiKey !== undefined && apiKey !== '')) return null;
+  if (typeof model !== 'string' || !/^[A-Za-z0-9._:/[\]-]{0,128}$/.test(model.trim()) || !validReferenceFrames(references)) return null;
+  if (history !== undefined && !validHistory(history)) return null;
+  return { provider: provider as CliProvider, model: model.trim(), references, history: history as ChatHistoryItem[] | undefined };
 }

@@ -786,7 +786,7 @@ it('reports agent status and allows BYOK DeepSeek by default while respecting VB
 
   const defaultCalls: Array<Record<string, unknown>> = [];
   const defaultUrl = await listen({ VBIE_AI_DRAFT_REVIEW_LIMIT: '3' }, defaultCalls);
-  const providers = ['deepseek'];
+  const providers = ['deepseek', 'claude', 'codex', 'gemini'];
   expect(await fetch(`${defaultUrl}/v1/agent/status`).then((r) => r.json())).toEqual({
     ok: true, deepseekEnabled: true, byokEnabled: true, byokProviders: providers, serverLiveEnabled: false,
   });

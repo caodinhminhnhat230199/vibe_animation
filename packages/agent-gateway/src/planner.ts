@@ -7,6 +7,8 @@ export interface Exchange extends ToolCall { result: unknown }
 export interface Planner {
   describe(prompt: string): string;
   next(prompt: string, history: readonly Exchange[], signal: AbortSignal): Promise<ToolCall | null>;
+  /** Releases what the planner holds (a CLI process) once the run ends. */
+  close?(): void;
 }
 
 type Shape = 'rect' | 'ellipse' | 'polygon' | 'star';
