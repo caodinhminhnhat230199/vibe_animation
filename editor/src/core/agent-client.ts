@@ -115,24 +115,26 @@ const ERROR_TEXT: Record<string, string> = {
   unsupportedPrompt: 'Try a supported request, such as “Animate a bouncing ball”.',
   mockSelectOneLayer: 'Select one layer before asking to rename it.',
   mockImageInvalid: 'The draft did not produce the expected visual change.',
-  providerHttp400: 'DeepSeek rejected the request (HTTP 400).',
-  providerHttp401: 'DeepSeek rejected the API key. Check the key in AI Agent.',
-  providerHttp402: 'DeepSeek reports insufficient account balance.',
-  providerHttp429: 'DeepSeek is rate-limiting requests. Try again shortly.',
-  providerHttp500: 'DeepSeek returned a server error. Try again shortly.',
-  providerHttp502: 'DeepSeek returned a server error. Try again shortly.',
-  providerHttp503: 'DeepSeek returned a server error. Try again shortly.',
-  providerHttp504: 'DeepSeek returned a server error. Try again shortly.',
-  providerParallelCalls: 'DeepSeek proposed too many parallel tool calls in one turn. Try again.',
-  providerMalformed: 'DeepSeek returned a malformed tool call. Try again.',
-  providerResponseTooLarge: 'DeepSeek returned a single step larger than the gateway accepts (2 MiB of content). Try a smaller request or lower Reasoning effort.',
+  providerHttp400: 'The model rejected the request (HTTP 400).',
+  providerHttp401: 'The model provider rejected the API key. Check the key in AI Settings.',
+  providerHttp402: 'The model provider reports insufficient account balance.',
+  providerHttp403: 'The model provider refused the request (HTTP 403).',
+  providerHttp404: 'The model provider does not know this model (HTTP 404). Check the model in AI Settings.',
+  providerHttp429: 'The model provider is rate-limiting requests. Try again shortly.',
+  providerHttp500: 'The model provider returned a server error. Try again shortly.',
+  providerHttp502: 'The model provider returned a server error. Try again shortly.',
+  providerHttp503: 'The model provider returned a server error. Try again shortly.',
+  providerHttp504: 'The model provider returned a server error. Try again shortly.',
+  providerParallelCalls: 'The model proposed too many parallel tool calls in one turn. Try again.',
+  providerMalformed: 'The model returned a malformed tool call. Try again.',
+  providerResponseTooLarge: 'The model returned a single step larger than the gateway accepts (2 MiB of content). Try a smaller request or lower Reasoning effort.',
   toolDenied: 'The agent proposed a disallowed edit.',
   imageBudget: 'The agent requested a preview image larger than the allowed pixel budget.',
   resultTimeout: 'The editor took too long to return a tool result.',
-  providerTimeout: 'Could not reach DeepSeek. Try again shortly.',
-  providerUnavailable: 'Could not reach DeepSeek. Try again shortly.',
-  providerIncomplete: 'DeepSeek hit its output token limit before finishing. Try lowering Reasoning effort in AI Settings or simplifying the prompt.',
-  providerContextTooLarge: 'The draft context grew too large for DeepSeek. Try a simpler prompt.',
+  providerTimeout: 'Could not reach the model provider. Try again shortly.',
+  providerUnavailable: 'Could not reach the model provider (DeepSeek, or 9Router on this machine). Try again shortly.',
+  providerIncomplete: 'The model hit its output token limit before finishing. Try lowering Reasoning effort in AI Settings or simplifying the prompt.',
+  providerContextTooLarge: 'The draft context grew too large for the model. Try a simpler prompt.',
   stepLimit: 'The agent reached its edit limit. Try narrowing the requested animation.',
   plannerTimeout: 'The planner took too long. Try again.',
   draftChecklistIncomplete: 'The agent could not complete the draft checklist.',
@@ -192,7 +194,10 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
     if (event.type === 'error') {
       const code = typeof event.code === 'string' ? event.code : '';
       const detail = code && /^[A-Za-z0-9_-]{1,64}$/.test(code) ? ` (${code})` : '';
-      throw new Error(Object.hasOwn(ERROR_TEXT, code) ? ERROR_TEXT[code] : `The AI gateway could not complete the draft${detail}.`);
+      const text = Object.hasOwn(ERROR_TEXT, code) ? ERROR_TEXT[code] : `The AI gateway could not complete the draft${detail}.`;
+      // The provider's own words, when it gave any, say what to change.
+      const said = typeof event.detail === 'string' ? event.detail.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
+      throw new Error(said ? `${text} ${said}` : text);
     }
     if (event.type === 'done') {
       if (pending !== null || seen.size === 0 || event.steps !== seen.size) invalid();

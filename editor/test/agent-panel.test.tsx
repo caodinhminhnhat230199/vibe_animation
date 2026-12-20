@@ -1043,4 +1043,11 @@ describe('AI draft in the editor', () => {
     expect(body.reasoningEffort).toBeUndefined();
     expect(body.baseUrl).toBeUndefined();
   });
+
+  it('names no provider in a refusal and shows the provider\'s own words', async () => {
+    await begin(encode(plan, { type: 'error', runId, code: 'providerHttp400',
+      detail: "Unsupported parameter: 'max_tokens'." }), undefined, {}, 0);
+    expect((await screen.findByRole('alert')).textContent)
+      .toBe("The model rejected the request (HTTP 400). Unsupported parameter: 'max_tokens'.");
+  });
 });

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { CORE_TOOL_DEFINITIONS } from '../src/core-tools.generated.js';
 import { composeSideBySidePng, stripMotionDelta, validPng } from '../src/png.js';
 import { toChatMessages } from '../src/chat-completions.js';
-import { ProviderPlanner, type ToolDefinition } from '../src/providers.js';
+import { ProviderError, ProviderPlanner, type ToolDefinition } from '../src/providers.js';
 
 const tools: ToolDefinition[] = [{ name: 'create_shape', description: 'Create shape', inputSchema: {
   type: 'object', properties: { kind: { type: 'string' } }, required: ['kind'],
@@ -35,7 +35,8 @@ describe('provider tool adapters', () => {
     const call = await planner.next('Draw a box', [], signal);
     expect(call).toEqual({ name: 'create_shape', args: { kind: 'rect' } });
     expect(requests[0]?.url).toBe('http://localhost:20128/v1/chat/completions');
-    expect(requests[0]?.body).toMatchObject({ model: 'cc/claude-sonnet-4-5', max_tokens: 16_384,
+    expect(requests[0]?.body).not.toHaveProperty('max_tokens');
+    expect(requests[0]?.body).toMatchObject({ model: 'cc/claude-sonnet-4-5',
       tools: [{ type: 'function', function: { name: 'create_shape', parameters: tools[0]?.inputSchema } }] });
     expect((requests[0]?.init.headers as Record<string, string>).Authorization).toBeUndefined();
     expect(await planner.next('Draw a box', [{ ...call!, result }], signal)).toBeNull();
@@ -67,6 +68,16 @@ describe('provider tool adapters', () => {
       { role: 'tool', tool_call_id: 'a', content: JSON.stringify(result) },
       { role: 'tool', tool_call_id: 'b', content: JSON.stringify(result) },
     ]);
+  });
+
+  it('keeps the provider\'s own words when it refuses a request', async () => {
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({ error: {
+      message: "Unsupported parameter: 'max_tokens'.\nUse 'max_completion_tokens'.", type: 'invalid_request_error' } }),
+    { status: 400 }));
+    const planner = new ProviderPlanner('9router', tools, { key: 'k', model: 'cx/gpt-6.2-sol', fetcher });
+    const failure = await planner.next('Draw', [], new AbortController().signal).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(ProviderError);
+    expect(failure).toMatchObject({ message: 'providerHttp400', detail: "Unsupported parameter: 'max_tokens'. Use 'max_completion_tokens'." });
   });
 
   it('retries a 9Router turn cut off at its token limit with smaller batches', async () => {

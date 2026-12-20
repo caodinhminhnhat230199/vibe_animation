@@ -3,7 +3,7 @@ import { parseByokOptions } from './provider-config.js';
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { BuiltInPlanner, type Exchange, type Planner } from './planner.js';
-import { ProviderPlanner, type ToolDefinition } from './providers.js';
+import { ProviderError, ProviderPlanner, type ToolDefinition } from './providers.js';
 import type { DraftChecklist } from './draft-checklist.js';
 import { CORE_TOOL_DEFINITIONS } from './core-tools.generated.js';
 import { listRouterModels } from './router-models.js';
@@ -255,7 +255,8 @@ async function execute(run: Run, planner: Planner, runs: Map<string, Run>, plann
     }
     event(run, { type: 'error', runId: run.id, code: 'stepLimit' });
   } catch (error) {
-    event(run, { type: 'error', runId: run.id, code: error instanceof Error ? error.message : 'internal' });
+    event(run, { type: 'error', runId: run.id, code: error instanceof Error ? error.message : 'internal',
+      ...(error instanceof ProviderError && error.detail ? { detail: error.detail } : {}) });
   } finally {
     if (run.pending) clearTimeout(run.pending.timer);
     runs.delete(run.id);

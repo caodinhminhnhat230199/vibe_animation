@@ -51,8 +51,23 @@ function deepseekMaxOutputTokens(effort?: DeepSeekReasoningEffort, retry = 0): n
   const base = effort === 'max' ? 65_536 : effort === 'high' ? 32_768 : effort === 'low' ? 16_384 : 8_192;
   return retry > 0 ? Math.min(65_536, base * 2) : base;
 }
-/** 9Router passes this on to models whose output limits differ; a cut-off turn is retried with smaller batches. */
-const NINEROUTER_MAX_TOKENS = 16_384;
+/** A provider's refusal: `message` is the code the editor maps, `detail` the provider's own words. */
+export class ProviderError extends Error {
+  constructor(code: string, readonly detail?: string) { super(code); }
+}
+
+/** The provider's error message from a refused response, short and on one line. */
+async function refusal(response: Response): Promise<string | undefined> {
+  let text = '';
+  try { text = (await response.text()).slice(0, 4096); } catch { return undefined; }
+  let message: unknown = text;
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (object(parsed)) message = object(parsed.error) ? parsed.error.message : parsed.error ?? parsed.message;
+  } catch { /* plain text */ }
+  const line = typeof message === 'string' ? [...message].map((c) => (c < ' ' || c === '\x7f' ? ' ' : c)).join('').replace(/ +/g, ' ').trim() : '';
+  return line ? line.slice(0, 300) : undefined;
+}
 const DRAFT_REVIEW_INSTRUCTIONS =
   ' Before final validation, review the draft in a separate tool turn with an available render tool (render_frame or render_strip).' +
   ' Use render_frame at 320x320 for composition/detail checks and render_strip (3-4 frames at 180x180) to verify visible motion.' +
@@ -137,10 +152,7 @@ async function postJson(url: string, keyHeader: Record<string, string>, payload:
   } catch {
     throw new Error(signal.aborted ? 'providerAborted' : 'providerUnavailable');
   }
-  if (!response.ok) {
-    await response.body?.cancel();
-    throw new Error(`providerHttp${response.status}`);
-  }
+  if (!response.ok) throw new ProviderError(`providerHttp${response.status}`, await refusal(response));
   const parsed = await readProviderResponse(response, MAX_PROVIDER_RESPONSE, onDelta);
   const usage = extractUsage(parsed, performance.now() - startedAt);
   if (usage) onUsage?.(usage);
@@ -319,7 +331,8 @@ export class ProviderPlanner implements Planner {
     if (this.provider === '9router') {
       const response = await postJson(`${this.options.baseUrl ?? NINEROUTER_BASE_URL}/chat/completions`,
         key ? { Authorization: `Bearer ${key}` } : {}, {
-          model, messages: toChatMessages(this.deepseekInstructions(), compacted), max_tokens: NINEROUTER_MAX_TOKENS,
+          // No output limit: routed models disagree on its name (max_tokens or max_completion_tokens) and limits.
+          model, messages: toChatMessages(this.deepseekInstructions(), compacted),
           tools: tools.map((tool) => ({ type: 'function',
             function: { name: tool.name, description: tool.description, parameters: deepseekToolSchema(tool) } })),
           ...(this.options.stream ? { stream: true, stream_options: { include_usage: true } } : {}),
