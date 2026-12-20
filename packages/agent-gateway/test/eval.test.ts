@@ -42,14 +42,15 @@ it('rejects a claimed animation whose keyframes are outside the visible artboard
 });
 
 it('requires a dedicated evaluation command and explicit live opt-in', () => {
-  const env = { VBIE_EVAL_PROVIDER: '9router', VBIE_EVAL_OUTPUT: '/tmp/vbie-eval-live', VBIE_9ROUTER_MODEL: 'test-model' };
+  const env = { VBIE_EVAL_PROVIDER: 'deepseek', VBIE_EVAL_OUTPUT: '/tmp/vbie-eval-live',
+    DEEPSEEK_API_KEY: 'test-key', VBIE_DEEPSEEK_MODEL: 'deepseek-flash' };
   expect(configureEval(env).provider).toBe('mock');
   expect(() => configureEval({ ...env, VBIE_EVAL_EXPORT: '1' })).toThrow('VBIE_AI_LIVE_ENABLED=1');
   expect(configureEval({ ...env, VBIE_EVAL_EXPORT: '1', VBIE_AI_LIVE_ENABLED: '1' }))
-    .toMatchObject({ provider: '9router', model: 'test-model', output: env.VBIE_EVAL_OUTPUT });
-  expect(() => configureEval({ ...env, VBIE_EVAL_EXPORT: '1', VBIE_AI_LIVE_ENABLED: '1', VBIE_EVAL_PROVIDER: 'deepseek' }))
+    .toMatchObject({ provider: 'deepseek', model: 'deepseek-flash', output: env.VBIE_EVAL_OUTPUT });
+  expect(() => configureEval({ ...env, VBIE_EVAL_EXPORT: '1', VBIE_AI_LIVE_ENABLED: '1', DEEPSEEK_API_KEY: '' }))
     .toThrow('missing a key or model');
-  expect(() => configureEval({ ...env, VBIE_EVAL_EXPORT: '1', VBIE_AI_LIVE_ENABLED: '1', VBIE_EVAL_PROVIDER: 'openai' }))
+  expect(() => configureEval({ ...env, VBIE_EVAL_EXPORT: '1', VBIE_AI_LIVE_ENABLED: '1', VBIE_EVAL_PROVIDER: '9router' }))
     .toThrow('Unknown evaluation provider');
 });
 

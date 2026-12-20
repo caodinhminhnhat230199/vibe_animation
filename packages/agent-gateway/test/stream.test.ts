@@ -2,31 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { extractUsage, readProviderResponse, type StreamDelta } from '../src/stream.js';
 
 describe('SSE and JSON provider response reader', () => {
-  it('assembles 9Router chat completion chunks into one reply with tool calls and usage', async () => {
-    const chunk = (delta: unknown, extra: Record<string, unknown> = {}) =>
-      `data: ${JSON.stringify({ object: 'chat.completion.chunk', choices: [{ index: 0, delta, ...extra }] })}\n\n`;
-    const sse = [
-      chunk({ reasoning_content: 'Think.' }),
-      chunk({ content: 'Building.' }),
-      chunk({ tool_calls: [{ index: 0, id: 'c1', type: 'function', function: { name: 'create_shape', arguments: '{"ki' } }] }),
-      chunk({ tool_calls: [{ index: 0, function: { arguments: 'nd":"rect"}' } }] }, { finish_reason: 'tool_calls' }),
-      `data: ${JSON.stringify({ object: 'chat.completion.chunk', choices: [], usage: { prompt_tokens: 900, completion_tokens: 40, prompt_tokens_details: { cached_tokens: 600 } } })}\n\n`,
-      'data: [DONE]\n\n',
-    ].join('');
-    const response = new Response(sse, { headers: { 'content-type': 'text/event-stream' } });
-    const deltas: StreamDelta[] = [];
-    const parsed = await readProviderResponse(response, 1024 * 1024, (d) => deltas.push(d));
-    expect(deltas).toEqual([
-      { channel: 'reasoning', text: 'Think.' },
-      { channel: 'assistant', text: 'Building.' },
-      { channel: 'assistant', text: '' },
-      { channel: 'assistant', text: '' },
-    ]);
-    expect(parsed.choices).toEqual([{ finish_reason: 'tool_calls', message: { role: 'assistant', content: 'Building.',
-      tool_calls: [{ id: 'c1', type: 'function', function: { name: 'create_shape', arguments: '{"kind":"rect"}' } }] } }]);
-    expect(extractUsage(parsed, 10)).toEqual({ inputTokens: 900, outputTokens: 40, cachedTokens: 600, elapsedMs: 10 });
-  });
-
   it('streams reasoning and assistant deltas incrementally and returns completed response', async () => {
     const sse = [
       'event: response.reasoning_summary_text.delta',
@@ -71,7 +46,7 @@ describe('SSE and JSON provider response reader', () => {
 
   it('bounds SSE content, not per-token framing, so long reasoning streams succeed', async () => {
     // DeepSeek wraps each token in ~200 bytes of chunk JSON: 3,000 events here are ~6x maxBytes.
-    const event = (text: string) => `data: {"id":"x","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"reasoning_content":"${text}"},"finish_reason":null}],"pad":"${'p'.repeat(150)}"}\n\n`;
+    const event = (text: string) => `data: {"type":"response.reasoning.delta","item_id":"x","output_index":0,"delta":"${text}","pad":"${'p'.repeat(150)}"}\n\n`;
     const body = Array.from({ length: 3000 }, () => event('t')).join('')
       + 'data: {"type":"response.completed","response":{"status":"completed","output":[]}}\n\n';
     const maxBytes = 100_000;

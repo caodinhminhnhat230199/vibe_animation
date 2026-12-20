@@ -14,11 +14,8 @@ const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/;
 export interface ChatHistoryItem { role: 'user' | 'assistant'; text: string }
 
 export interface DeepSeekRequest {
-  /** `9router` runs a model behind the user's local 9Router; its key may be empty. */
-  provider?: 'deepseek' | '9router';
   model: string;
   apiKey: string;
-  baseUrl?: string;
   references: ReferenceFrame[];
   reasoningEffort?: ReasoningEffort;
   renderReview?: boolean;
@@ -132,7 +129,7 @@ const ERROR_TEXT: Record<string, string> = {
   imageBudget: 'The agent requested a preview image larger than the allowed pixel budget.',
   resultTimeout: 'The editor took too long to return a tool result.',
   providerTimeout: 'Could not reach the model provider. Try again shortly.',
-  providerUnavailable: 'Could not reach the model provider (DeepSeek, or 9Router on this machine). Try again shortly.',
+  providerUnavailable: 'Could not reach the model provider. Try again shortly.',
   providerIncomplete: 'The model hit its output token limit before finishing. Try lowering Reasoning effort in AI Settings or simplifying the prompt.',
   providerContextTooLarge: 'The draft context grew too large for the model. Try a simpler prompt.',
   stepLimit: 'The agent reached its edit limit. Try narrowing the requested animation.',
@@ -150,16 +147,14 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal, redirect: 'error',
   });
   let response: Response;
-  const byokMulti = Boolean(deepseek?.provider && deepseek.provider !== 'deepseek');
-  const endpoint = byokMulti ? '/v1/agent/byok' : deepseek ? '/v1/agent/deepseek' : '/v1/agent/run';
-  const provider = byokMulti ? deepseek!.provider! : deepseek ? 'deepseek' : 'mock';
+  const endpoint = deepseek ? '/v1/agent/deepseek' : '/v1/agent/run';
+  const provider = deepseek ? 'deepseek' : 'mock';
   try {
     response = await post(endpoint, JSON.stringify({
       provider, prompt, allowedTools: tools,
       ...(deepseek && onChecklist && { draftChecklist: true }),
       ...(deepseek && {
         model: deepseek.model, apiKey: deepseek.apiKey,
-        ...(deepseek.baseUrl ? { baseUrl: deepseek.baseUrl } : {}),
         references: deepseek.references.map(({ image, time, timing }) => ({ image, time, ...(timing && { timing }) })),
         ...(deepseek.reasoningEffort !== undefined && { reasoningEffort: deepseek.reasoningEffort }),
         ...(deepseek.renderReview !== undefined && { renderReview: deepseek.renderReview }),

@@ -181,7 +181,7 @@ export function AgentPanel({
           }
           return base;
         });
-        // DeepSeek V4 Pro and the offline demo read no images; a model behind 9Router may.
+        // DeepSeek V4 Pro and the offline demo read no images.
         if (model === 'deepseek-v4-pro' || model === 'mock') selectModel('deepseek-flash');
         if (exceeded) setNotice('Attach up to 5 reference frames (up to 5 images, or 1 video and 1 image).');
       }
@@ -194,12 +194,10 @@ export function AgentPanel({
   }
 
   const referenceMismatch = model === 'deepseek-v4-pro' && references.length > 0;
-  const router = model === '9router';
-  const needsRouterModel = router && !settings.routerModel?.trim();
   const tooLong = prompt.length > MAX_PROMPT_CHARS;
-  const canGenerate = !!prompt.trim() && !tooLong && !preparing && !referenceMismatch && !needsRouterModel && (model === 'mock' || router || !!apiKey.trim());
+  const canGenerate = !!prompt.trim() && !tooLong && !preparing && !referenceMismatch && (model === 'mock' || !!apiKey.trim());
 
-  const canResend = !preparing && !needsRouterModel && (model === 'mock' || router || !!apiKey.trim());
+  const canResend = !preparing && (model === 'mock' || !!apiKey.trim());
 
   function submitDraft() {
     if (!canGenerate || agent.active) return;
@@ -245,14 +243,9 @@ export function AgentPanel({
       createdAt: Date.now(),
     }]);
     agent.start(scopedPrompt, model === 'mock' ? undefined : {
-      ...(router ? {
-        provider: '9router' as const,
-        model: settings.routerModel?.trim() ?? '',
-        apiKey: settings.routerKey?.trim() ?? '',
-        ...(settings.routerBaseUrl?.trim() ? { baseUrl: settings.routerBaseUrl.trim() } : {}),
-      } : { model, apiKey: apiKey.trim(), reasoningEffort }),
+      model, apiKey: apiKey.trim(), reasoningEffort,
       references: references.flatMap(({ frames }) => frames),
-      renderReview: model === 'deepseek-flash' || router ? renderReview : undefined,
+      renderReview: model === 'deepseek-flash' ? renderReview : undefined,
       history,
     }, autoApply && references.length > 0, gatewayUrl);
   }
@@ -304,11 +297,9 @@ export function AgentPanel({
   }
   const review = `Review ${renderReview ? 'on' : 'off'}`;
   const effortSummary = model === 'mock' ? ''
-    : router ? `${settings.routerModel?.trim() || 'No model'} · ${review}`
     : `${EFFORT_LABEL[reasoningEffort]}${model === 'deepseek-flash' ? ` · ${review}` : ''}`;
   const blocker = preparing ? 'Preparing reference…'
     : referenceMismatch ? 'Select DeepSeek Flash to use the attached references.'
-    : needsRouterModel ? 'Choose a 9Router model in AI Settings.'
     : tooLong ? `The prompt is ${prompt.length.toLocaleString('en-US')} characters; the limit is ${MAX_PROMPT_CHARS.toLocaleString('en-US')}. Shorten it to send.`
     : notice;
   return <section className="agent-panel" aria-label="AI draft" onPaste={pasteReference}>

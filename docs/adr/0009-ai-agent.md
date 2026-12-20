@@ -52,6 +52,8 @@ for manual review.
 
 `@vbie/agent-gateway` binds to loopback by default. The editor uses the deterministic `mock` planner. Live models are DeepSeek and models behind a local 9Router, both run with the user's own settings from the editor (the earlier OpenAI, Anthropic and Gemini server-key adapters were removed on 2026-12-20). Live models receive the prompt and bounded result summaries, plus draft previews when review is on. See [ADR-0010](0010-deepseek-editor-references.md) for the preview limits and the 9Router bridge. The gateway logs run metadata.
 
+Update (2026-12-20): 9Router is removed from the gateway and the editor. DeepSeek with the user's own key is the only live provider, beside the offline `mock` planner, until local CLI agents (Claude Code, Codex, Antigravity) replace it; their design will get its own ADR.
+
 The gateway caps starts at 60 per minute per process, active runs and concurrent result uploads at eight each, and proposals at 12 per run. Each result request is capped at 8 MiB, with a 32 MiB cumulative result budget per run. Render proposals have a pixel budget, including strip dividers. The HTTP transport checks browser origins and bounds planner and result waits. Deployment, authentication and provider choice are separate owner decisions.
 
 ### Give MCP a bounded native editor session

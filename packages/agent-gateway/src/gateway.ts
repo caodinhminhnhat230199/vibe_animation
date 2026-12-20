@@ -6,7 +6,6 @@ import { BuiltInPlanner, type Exchange, type Planner } from './planner.js';
 import { ProviderError, ProviderPlanner, type ToolDefinition } from './providers.js';
 import type { DraftChecklist } from './draft-checklist.js';
 import { CORE_TOOL_DEFINITIONS } from './core-tools.generated.js';
-import { listRouterModels } from './router-models.js';
 import { minimumEffort } from './routing.js';
 
 const MAX_RUN_BODY = 64 * 1024;
@@ -79,9 +78,9 @@ function object(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** A run planned by a live model (DeepSeek or a model behind 9Router), not the offline demo. */
+/** A run planned by DeepSeek, not the offline demo. */
 function liveModel(run: Run): boolean {
-  return run.provider === 'deepseek' || run.provider === '9router';
+  return run.provider === 'deepseek';
 }
 
 function json(response: ServerResponse, status: number, value: unknown): void {
@@ -299,7 +298,7 @@ export function createGateway(
         ok: true,
         deepseekEnabled: env.VBIE_AI_LIVE_ENABLED !== '0',
         byokEnabled: env.VBIE_AI_LIVE_ENABLED !== '0',
-        byokProviders: ['deepseek', '9router'],
+        byokProviders: ['deepseek'],
         serverLiveEnabled: env.VBIE_AI_LIVE_ENABLED === '1',
       });
       return;
@@ -313,20 +312,6 @@ export function createGateway(
         if (mediaType !== 'application/json') throw new HttpError(415, 'jsonRequired');
       }
       const localOrigin = origin === allowedOrigin && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
-      if (request.method === 'POST' && request.url === '/v1/agent/9router/models') {
-        if (!localOrigin) throw new HttpError(403, 'originDenied');
-        if ((options.providerEnv ?? process.env).VBIE_AI_LIVE_ENABLED === '0') throw new HttpError(403, 'liveDisabled');
-        const { value } = await body(request, MAX_RUN_BODY);
-        let models: string[];
-        try {
-          models = await listRouterModels(value, options.providerFetch);
-        } catch (error) {
-          const code = error instanceof Error ? error.message : 'routerUnavailable';
-          throw new HttpError(code === 'badRouterSettings' ? 400 : 502, code);
-        }
-        json(response, 200, { models });
-        return;
-      }
       const deepseek = request.url === '/v1/agent/deepseek';
       const byok = request.url === '/v1/agent/byok';
       if (request.method === 'POST' && (request.url === '/v1/agent/run' || deepseek || byok)) {
@@ -380,7 +365,6 @@ export function createGateway(
           runPlanner = new ProviderPlanner(byokSettings.provider, [...allowed].flatMap((name) => CORE_TOOLS.get(name) ?? []), {
             key: byokSettings.key,
             model: byokSettings.model,
-            baseUrl: byokSettings.baseUrl,
             references: byokSettings.references,
             reasoningEffort: minimumEffort(byokSettings.reasoningEffort, { prompt: input.prompt, references: byokSettings.references.length }),
             renderReview: byokSettings.renderReview,

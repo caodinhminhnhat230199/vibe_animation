@@ -1,4 +1,3 @@
-import { fromChatCompletion, NINEROUTER_BASE_URL, toChatMessages } from './chat-completions.js';
 import { compactTranscript } from './compaction.js';
 import { referenceInput, type ChatHistoryItem, type DeepSeekReasoningEffort, type ReferenceFrame } from './deepseek.js';
 import { DraftPlanning, type DraftChecklist } from './draft-checklist.js';
@@ -8,8 +7,8 @@ import { MOTION_RECIPES } from './recipes.js';
 import { selectReasoningEffort } from './routing.js';
 import { extractUsage, readProviderResponse, type StepUsage, type StreamDelta } from './stream.js';
 
-/** DeepSeek's Responses API, or 9Router's Chat Completions API in front of any model it routes to. */
-export type ProviderName = 'deepseek' | '9router';
+/** DeepSeek's Responses API. */
+export type ProviderName = 'deepseek';
 export interface ToolDefinition {
   name: string;
   description: string;
@@ -22,8 +21,6 @@ interface ProviderOptions {
   /** Render results that include an image, 1..=MAX_DRAFT_REVIEWS; default DEFAULT_DRAFT_REVIEWS. */
   reviewLimit?: number;
   history?: ChatHistoryItem[];
-  /** 9Router's OpenAI-compatible base URL; NINEROUTER_BASE_URL by default. */
-  baseUrl?: string;
   stream?: boolean;
   onDelta?: (delta: StreamDelta) => void;
   onUsage?: (usage: StepUsage) => void;
@@ -298,8 +295,7 @@ export class ProviderPlanner implements Planner {
   }
 
   private reviewsRenders(): boolean {
-    return this.options.renderReview !== false
-      && (this.provider === '9router' || this.options.model === 'deepseek-flash');
+    return this.options.renderReview !== false && this.options.model === 'deepseek-flash';
   }
 
   private reviewLimit(): number {
@@ -328,17 +324,6 @@ export class ProviderPlanner implements Planner {
     const compacted = compactTranscript(this.transcript, this.callNames);
     const tools = this.planning ? [...this.tools, ...this.planning.tools()] : this.tools;
     const stream = this.options.stream ? { stream: true } : {};
-    if (this.provider === '9router') {
-      const response = await postJson(`${this.options.baseUrl ?? NINEROUTER_BASE_URL}/chat/completions`,
-        key ? { Authorization: `Bearer ${key}` } : {}, {
-          // No output limit: routed models disagree on its name (max_tokens or max_completion_tokens) and limits.
-          model, messages: toChatMessages(this.deepseekInstructions(), compacted),
-          tools: tools.map((tool) => ({ type: 'function',
-            function: { name: tool.name, description: tool.description, parameters: deepseekToolSchema(tool) } })),
-          ...(this.options.stream ? { stream: true, stream_options: { include_usage: true } } : {}),
-        }, signal, fetcher, this.options.onDelta, this.options.onUsage);
-      return fromChatCompletion(response);
-    }
     const effectiveEffort = selectReasoningEffort({
       baseEffort: this.options.reasoningEffort ?? 'none',
       processedSteps: this.processed,

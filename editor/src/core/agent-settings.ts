@@ -9,22 +9,13 @@ export interface AgentSettings {
   renderReview: boolean;
   autoApply: boolean;
   gatewayUrl: string;
-  /** The 9Router model ID (for example `cc/claude-sonnet-4-5`). */
-  routerModel?: string;
-  /** 9Router's OpenAI-compatible base URL; the gateway uses http://localhost:20128/v1 without one. */
-  routerBaseUrl?: string;
-  /** Needed only when the 9Router dashboard requires an API key. */
-  routerKey?: string;
 }
 
 export const MODEL_LABELS: Record<AgentModel, string> = {
   mock: 'Offline demo',
   'deepseek-flash': 'DeepSeek Flash',
   'deepseek-v4-pro': 'DeepSeek V4 Pro',
-  '9router': '9Router',
 };
-
-export const NINEROUTER_BASE_URL = 'http://localhost:20128/v1';
 
 export function formatUsageTelemetry(
   model: AgentModel,
@@ -35,7 +26,6 @@ export function formatUsageTelemetry(
     mock: [0, 0],
     'deepseek-flash': [0.14, 0.28],
     'deepseek-v4-pro': [0.55, 2.19],
-    '9router': [0, 0], // depends on the routed model and account
   };
   const [inRate, outRate] = rates[model] ?? [0, 0];
   const uncached = Math.max(0, usage.inputTokens - usage.cachedTokens);
@@ -59,9 +49,6 @@ export const REASONING_STORAGE = 'vbie.ai.reasoning-effort';
 export const RENDER_REVIEW_STORAGE = 'vbie.ai.render-review';
 export const AUTO_STORAGE = 'vbie.ai.auto-reference';
 export const GATEWAY_STORAGE = 'vbie.ai.gateway-url';
-export const ROUTER_MODEL_STORAGE = 'vbie.ai.9router-model';
-export const ROUTER_BASE_URL_STORAGE = 'vbie.ai.9router-base-url';
-export const ROUTER_KEY_STORAGE = 'vbie.ai.9router-key';
 
 export const DEFAULT_GATEWAY_URL = import.meta.env.VITE_VBIE_AGENT_URL ?? 'http://127.0.0.1:8787';
 
@@ -97,7 +84,7 @@ export function validateLocalGatewayUrl(raw: string): string | null {
 }
 
 const VALID_MODELS = new Set<AgentModel>([
-  'mock', 'deepseek-flash', 'deepseek-v4-pro', '9router',
+  'mock', 'deepseek-flash', 'deepseek-v4-pro',
 ]);
 
 /** Loads persisted AI Agent settings for this browser profile. */
@@ -109,9 +96,6 @@ export function loadAgentSettings(): AgentSettings {
   const renderReview = readStorage(RENDER_REVIEW_STORAGE) !== 'off';
   const autoApply = readStorage(AUTO_STORAGE) !== 'off';
   const gatewayUrl = validateLocalGatewayUrl(readStorage(GATEWAY_STORAGE)) ?? DEFAULT_GATEWAY_URL;
-  const routerModel = readStorage(ROUTER_MODEL_STORAGE) || undefined;
-  const routerBaseUrl = readStorage(ROUTER_BASE_URL_STORAGE) || undefined;
-  const routerKey = readStorage(ROUTER_KEY_STORAGE) || undefined;
   return {
     model,
     apiKey: readStorage(KEY_STORAGE),
@@ -119,17 +103,7 @@ export function loadAgentSettings(): AgentSettings {
     renderReview,
     autoApply,
     gatewayUrl,
-    ...(routerModel ? { routerModel } : {}),
-    ...(routerBaseUrl ? { routerBaseUrl } : {}),
-    ...(routerKey ? { routerKey } : {}),
   };
-}
-
-/** Saves one 9Router setting (model ID, base URL or key), trimmed; empty removes it. */
-export function saveRouterSetting(field: 'routerModel' | 'routerBaseUrl' | 'routerKey', value: string): string {
-  const trimmed = value.trim();
-  writeStorage({ routerModel: ROUTER_MODEL_STORAGE, routerBaseUrl: ROUTER_BASE_URL_STORAGE, routerKey: ROUTER_KEY_STORAGE }[field], trimmed);
-  return trimmed;
 }
 
 export function saveApiKey(value: string): string {
@@ -161,7 +135,7 @@ export function saveGatewayUrl(value: string): string {
   return normalized;
 }
 
-/** Resets tunable AI preferences to defaults while keeping the saved keys and 9Router model. */
+/** Resets tunable AI preferences to defaults while keeping the saved key. */
 export function resetAgentPreferences(currentApiKey: string): AgentSettings {
   const trimmedKey = currentApiKey.trim();
   const nextModel: AgentModel = trimmedKey ? 'deepseek-flash' : 'mock';
@@ -170,9 +144,6 @@ export function resetAgentPreferences(currentApiKey: string): AgentSettings {
   saveRenderReview(true);
   saveAutoApply(true);
   writeStorage(GATEWAY_STORAGE, '');
-  writeStorage(ROUTER_BASE_URL_STORAGE, '');
-  const routerModel = readStorage(ROUTER_MODEL_STORAGE) || undefined;
-  const routerKey = readStorage(ROUTER_KEY_STORAGE) || undefined;
   return {
     model: nextModel,
     apiKey: trimmedKey,
@@ -180,8 +151,6 @@ export function resetAgentPreferences(currentApiKey: string): AgentSettings {
     renderReview: true,
     autoApply: true,
     gatewayUrl: DEFAULT_GATEWAY_URL,
-    ...(routerModel ? { routerModel } : {}),
-    ...(routerKey ? { routerKey } : {}),
   };
 }
 
@@ -223,43 +192,4 @@ export async function checkGatewayStatus(
     if (signal?.aborted) throw error;
     return { state: 'offline', message: `Gateway is offline. Start it with pnpm dev:ai.${originMismatchHint()}` };
   }
-}
-
-const ROUTER_ERRORS: Record<string, string> = {
-  routerUnavailable: '9Router is not reachable. Start it with 9router, or check its URL.',
-  routerHttp401: '9Router asked for an API key.',
-  routerHttp403: '9Router refused the API key.',
-  badRouterSettings: 'Check the 9Router URL and key.',
-  liveDisabled: 'Live models are disabled on the gateway (VBIE_AI_LIVE_ENABLED=0).',
-};
-
-/** Asks the local gateway for the model IDs the user's 9Router offers. */
-export async function fetchRouterModels(
-  settings: Pick<AgentSettings, 'gatewayUrl' | 'routerBaseUrl' | 'routerKey'>,
-  fetcher: typeof fetch = fetch,
-  signal?: AbortSignal,
-): Promise<string[]> {
-  const origin = validateLocalGatewayUrl(settings.gatewayUrl);
-  if (!origin) throw new Error('Use a local http://127.0.0.1:<port> or http://localhost:<port> gateway URL.');
-  let response: Response;
-  try {
-    response = await fetcher(`${origin}/v1/agent/9router/models`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal, redirect: 'error',
-      body: JSON.stringify({
-        ...(settings.routerBaseUrl?.trim() ? { baseUrl: settings.routerBaseUrl.trim() } : {}),
-        ...(settings.routerKey?.trim() ? { apiKey: settings.routerKey.trim() } : {}),
-      }),
-    });
-  } catch (error) {
-    if (signal?.aborted) throw error;
-    throw new Error(`The local gateway is offline. Start it with pnpm dev:ai.${originMismatchHint()}`);
-  }
-  const payload = (await response.json().catch(() => null)) as { models?: unknown; error?: unknown } | null;
-  if (response.ok && Array.isArray(payload?.models)) {
-    return payload.models.filter((id): id is string => typeof id === 'string');
-  }
-  const code = typeof payload?.error === 'string' ? payload.error : '';
-  throw new Error(ROUTER_ERRORS[code] ?? (response.status === 404
-    ? 'Restart the local gateway to load 9Router models.'
-    : `Could not load 9Router models (${code || `HTTP ${response.status}`}).`));
 }

@@ -42,12 +42,8 @@ The offline planner matches supported phrases to fixed recipes. Text uses the re
 - `POST /v1/agent/run` accepts `provider`, `prompt`, and optional `allowedTools`. It streams `plan`, `tool_call`, and `tool_result` events as newline delimited JSON, followed by `done` or `error`.
 - For every `tool_call`, post `{ callId, result }` to `/v1/agent/runs/:id/results`. Use the IDs from the stream. JSON results use `{ kind: "json", value }` and image results use `{ kind: "png", base64 }`.
 
-Live models are reached with the user's own settings from the editor: `POST /v1/agent/deepseek` for DeepSeek, and
-`POST /v1/agent/byok` with `provider: "deepseek"` or `provider: "9router"`. 9Router is a local router that exposes many
-models through one OpenAI-compatible API (`http://localhost:20128/v1` by default, `/chat/completions`); the run names
-the router's model ID (for example `cc/claude-sonnet-4-5`), and a key is needed only when the router requires one.
-`POST /v1/agent/9router/models` with optional `baseUrl` and `apiKey` returns `{ models }` from the router's `/models`
-for the editor's model picker.
+Live models are reached with the user's own DeepSeek key from the editor: `POST /v1/agent/deepseek`, or
+`POST /v1/agent/byok` with `provider: "deepseek"`.
 
 Live models receive the prompt and bounded tool result summaries, plus PNG draft previews for visual review unless
 review is off. The gateway sends six previews per run by default and keeps the latest two in context. Set
@@ -67,11 +63,10 @@ scores the planner's first attempt at each prompt with independent Rust WASM
 validation, document queries, sampled renders and draw-list metrics. The
 missing-selection case has its own score. See the [offline baseline](../../docs/progress/p6-eval/eval.md).
 
-To run a live model, opt in on the evaluation command. DeepSeek takes `DEEPSEEK_API_KEY` and `VBIE_DEEPSEEK_MODEL`;
-9Router takes `VBIE_9ROUTER_MODEL` and, when needed, `NINEROUTER_API_KEY` and `VBIE_9ROUTER_BASE_URL`:
+To run a live model, opt in on the evaluation command. DeepSeek takes `DEEPSEEK_API_KEY` and `VBIE_DEEPSEEK_MODEL`:
 
 ```sh
-VBIE_AI_LIVE_ENABLED=1 VBIE_EVAL_PROVIDER=9router VBIE_9ROUTER_MODEL=cc/claude-sonnet-4-5 \
+VBIE_AI_LIVE_ENABLED=1 VBIE_EVAL_PROVIDER=deepseek VBIE_DEEPSEEK_MODEL=deepseek-flash DEEPSEEK_API_KEY=... \
   VBIE_EVAL_OUTPUT=/tmp/vbie-live-eval pnpm --filter @vbie/agent-gateway eval
 ```
 

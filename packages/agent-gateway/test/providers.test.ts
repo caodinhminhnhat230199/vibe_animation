@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CORE_TOOL_DEFINITIONS } from '../src/core-tools.generated.js';
 import { composeSideBySidePng, stripMotionDelta, validPng } from '../src/png.js';
-import { toChatMessages } from '../src/chat-completions.js';
 import { ProviderError, ProviderPlanner, type ToolDefinition } from '../src/providers.js';
 
 const tools: ToolDefinition[] = [{ name: 'create_shape', description: 'Create shape', inputSchema: {
@@ -21,97 +20,28 @@ function responder(replies: unknown[]) {
 }
 
 describe('provider tool adapters', () => {
-  const chatCall = (id: string, args = '{"kind":"rect"}') =>
-    ({ id, type: 'function', function: { name: 'create_shape', arguments: args } });
-  const chatReply = (message: Record<string, unknown>, finish = 'stop') => ({ choices: [{ message, finish_reason: finish }] });
-
-  it('sends 9Router a chat completion and replays the call ID as a tool message', async () => {
-    const { fetcher, requests } = responder([
-      chatReply({ role: 'assistant', content: null, tool_calls: [chatCall('call_1')] }, 'tool_calls'),
-      chatReply({ role: 'assistant', content: 'Done' }),
-    ]);
-    const planner = new ProviderPlanner('9router', tools, { key: '', model: 'cc/claude-sonnet-4-5', fetcher });
-    const signal = new AbortController().signal;
-    const call = await planner.next('Draw a box', [], signal);
-    expect(call).toEqual({ name: 'create_shape', args: { kind: 'rect' } });
-    expect(requests[0]?.url).toBe('http://localhost:20128/v1/chat/completions');
-    expect(requests[0]?.body).not.toHaveProperty('max_tokens');
-    expect(requests[0]?.body).toMatchObject({ model: 'cc/claude-sonnet-4-5',
-      tools: [{ type: 'function', function: { name: 'create_shape', parameters: tools[0]?.inputSchema } }] });
-    expect((requests[0]?.init.headers as Record<string, string>).Authorization).toBeUndefined();
-    expect(await planner.next('Draw a box', [{ ...call!, result }], signal)).toBeNull();
-    expect((requests[1]?.body.messages as unknown[]).slice(1)).toEqual([
-      { role: 'user', content: [{ type: 'text', text: 'Draw a box' }] },
-      { role: 'assistant', content: null, tool_calls: [chatCall('call_1')] },
-      { role: 'tool', tool_call_id: 'call_1', content: JSON.stringify(result) },
-    ]);
-    expect((requests[1]?.body.messages as Array<{ role: string }>)[0]?.role).toBe('system');
-  });
-
-  it('uses a custom 9Router base URL and key, and runs parallel calls in order', async () => {
-    const { fetcher, requests } = responder([
-      chatReply({ role: 'assistant', content: 'Two boxes.', tool_calls: [chatCall('a'), chatCall('b', '{"kind":"ellipse"}')] }),
-      chatReply({ role: 'assistant', content: '' }),
-    ]);
-    const planner = new ProviderPlanner('9router', tools, { key: 'router-key', model: 'glm/glm-5.1',
-      baseUrl: 'http://127.0.0.1:20999/v1', fetcher });
-    const signal = new AbortController().signal;
-    const first = await planner.next('Draw', [], signal);
-    const second = await planner.next('Draw', [{ ...first!, result }], signal);
-    expect([first?.args, second?.args]).toEqual([{ kind: 'rect' }, { kind: 'ellipse' }]);
-    expect(requests).toHaveLength(1);
-    expect(requests[0]?.url).toBe('http://127.0.0.1:20999/v1/chat/completions');
-    expect((requests[0]?.init.headers as Record<string, string>).Authorization).toBe('Bearer router-key');
-    expect(await planner.next('Draw', [{ ...first!, result }, { ...second!, result }], signal)).toBeNull();
-    expect((requests[1]?.body.messages as unknown[]).slice(2)).toEqual([
-      { role: 'assistant', content: 'Two boxes.', tool_calls: [chatCall('a'), chatCall('b', '{"kind":"ellipse"}')] },
-      { role: 'tool', tool_call_id: 'a', content: JSON.stringify(result) },
-      { role: 'tool', tool_call_id: 'b', content: JSON.stringify(result) },
-    ]);
-  });
-
   it('keeps the provider\'s own words when it refuses a request', async () => {
     const fetcher = vi.fn(async () => new Response(JSON.stringify({ error: {
-      message: "Unsupported parameter: 'max_tokens'.\nUse 'max_completion_tokens'.", type: 'invalid_request_error' } }),
+      message: "Unsupported parameter: 'max_tokens'.\nUse 'max_output_tokens'.", type: 'invalid_request_error' } }),
     { status: 400 }));
-    const planner = new ProviderPlanner('9router', tools, { key: 'k', model: 'cx/gpt-6.2-sol', fetcher });
+    const planner = new ProviderPlanner('deepseek', tools, { key: 'k', model: 'deepseek-flash', fetcher });
     const failure = await planner.next('Draw', [], new AbortController().signal).catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(ProviderError);
-    expect(failure).toMatchObject({ message: 'providerHttp400', detail: "Unsupported parameter: 'max_tokens'. Use 'max_completion_tokens'." });
-  });
-
-  it('retries a 9Router turn cut off at its token limit with smaller batches', async () => {
-    const { fetcher, requests } = responder([
-      chatReply({ role: 'assistant', content: 'Half' }, 'length'),
-      chatReply({ role: 'assistant', content: null, tool_calls: [chatCall('c')] }),
-    ]);
-    const planner = new ProviderPlanner('9router', tools, { key: '', model: 'm', fetcher });
-    expect(await planner.next('Draw', [], new AbortController().signal)).toEqual({ name: 'create_shape', args: { kind: 'rect' } });
-    const retried = requests[1]?.body.messages as Array<{ role: string; content: unknown }>;
-    expect(retried[0]?.content).toContain('hit the output token limit');
-    expect(retried.map(({ role }) => role)).toEqual(['system', 'user']); // the cut-off reply is dropped
-  });
-
-  it('ends a retried 9Router chat on a user turn after a text-only reply', () => {
-    const messages = toChatMessages('sys', [
-      { role: 'user', content: 'Draw' },
-      { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'I will draw.' }] },
-    ]);
-    expect(messages.slice(-2)).toEqual([{ role: 'assistant', content: 'I will draw.' }, { role: 'user', content: 'Continue.' }]);
+    expect(failure).toMatchObject({ message: 'providerHttp400', detail: "Unsupported parameter: 'max_tokens'. Use 'max_output_tokens'." });
   });
 
   it('rejects oversized provider responses before parsing them', async () => {
     const fetcher = vi.fn(async () => new Response(JSON.stringify({ output: 'x'.repeat(2_100_000) })));
-    const planner = new ProviderPlanner('9router', tools, { key: '', model: 'test-model', fetcher });
+    const planner = new ProviderPlanner('deepseek', tools, { key: 'k', model: 'deepseek-flash', fetcher });
     await expect(planner.next('Draw', [], new AbortController().signal)).rejects.toThrow('providerResponseTooLarge');
   });
 
   it('sends only image metadata back when render review is off', async () => {
     const { fetcher, requests } = responder([
-      chatReply({ role: 'assistant', content: null, tool_calls: [chatCall('call_1', '{}')] }),
-      chatReply({ role: 'assistant', content: '' }),
+      { output: [{ type: 'function_call', call_id: 'call_1', name: 'create_shape', arguments: '{}' }] },
+      { output: [] },
     ]);
-    const planner = new ProviderPlanner('9router', tools, { key: '', model: 'test-model', renderReview: false, fetcher });
+    const planner = new ProviderPlanner('deepseek', tools, { key: 'k', model: 'deepseek-flash', renderReview: false, fetcher });
     const signal = new AbortController().signal;
     const call = await planner.next('Draw', [], signal);
     await planner.next('Draw', [{ ...call!, result: { kind: 'png', base64: 'AAAA' } }], signal);
@@ -187,31 +117,6 @@ it.each([
       ? (i < expectedReviews - 2 ? compactedVisual : visual)
       : JSON.stringify({ kind: 'png', base64Length: png.length }),
   })));
-});
-
-it('sends reference frames and draft previews to 9Router as image_url parts', async () => {
-  const reference = 'data:image/jpeg;base64,/9j/2Q==';
-  const name = 'render_frame';
-  const { fetcher, requests } = responder([
-    { choices: [{ message: { role: 'assistant', content: null,
-      tool_calls: [{ id: 'frame', type: 'function', function: { name, arguments: '{}' } }] }, finish_reason: 'tool_calls' }] },
-    { choices: [{ message: { role: 'assistant', content: '' }, finish_reason: 'stop' }] },
-  ]);
-  const planner = new ProviderPlanner('9router', renderTools, { key: '', model: 'vision-model', fetcher,
-    references: [{ image: reference, time: 1.5 }] });
-  const signal = new AbortController().signal;
-  const call = await planner.next('Draw a cat', [], signal);
-  expect((requests[0]?.body.messages as unknown[])[1]).toEqual({ role: 'user', content: [
-    { type: 'text', text: 'Draw a cat' },
-    { type: 'text', text: 'Video frame at 1.50 s' },
-    { type: 'image_url', image_url: { url: reference } },
-  ] });
-  await planner.next('Draw a cat', [{ ...call!, result: { kind: 'png', base64: png } }], signal);
-  expect((requests[1]?.body.messages as unknown[]).slice(-2)).toEqual([
-    { role: 'tool', tool_call_id: 'frame', content: 'Current draft preview from render_frame' },
-    { role: 'user', content: [{ type: 'text', text: 'Draft previews from the tool results above.' },
-      { type: 'image_url', image_url: { url: `data:image/png;base64,${png}` } }] },
-  ]);
 });
 
 it('omits render instructions when the provided tools exclude rendering', async () => {
@@ -407,17 +312,6 @@ it('omits duplicate from DeepSeek apply_commands schema without mutating shared 
   expect(readOps(sentDeepSeek!.parameters)).not.toContain('duplicate');
   expect(readOps(applyCommands.inputSchema)).toContain('duplicate');
 
-  const { fetcher: routerFetch, requests: routerReqs } = responder([
-    { choices: [{ message: { role: 'assistant', content: '' }, finish_reason: 'stop' }] },
-  ]);
-  const routerPlanner = new ProviderPlanner('9router', [...CORE_TOOL_DEFINITIONS], {
-    key: '', model: 'test-model', fetcher: routerFetch,
-  });
-  await routerPlanner.next('Draw a box', [], signal);
-  const sentRouter = (routerReqs[0]?.body.tools as Array<{ function: { name: string; parameters: Record<string, unknown> } }>)
-    .find((tool) => tool.function.name === 'apply_commands');
-  expect(sentRouter).toBeDefined();
-  expect(readOps(sentRouter!.function.parameters)).not.toContain('duplicate');
 });
 
 it('scales DeepSeek max_output_tokens with reasoning effort and retries incomplete max_output_tokens turns', async () => {

@@ -1,7 +1,5 @@
 /** Bounded JSON & SSE stream parser for provider responses, emitting live reasoning/text deltas and usage stats. */
 
-import { ChatChunks } from './chat-completions.js';
-
 /** A delta with empty text only signals progress (for example streamed tool arguments). */
 export interface StreamDelta {
   channel: 'reasoning' | 'assistant';
@@ -23,15 +21,14 @@ function num(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0;
 }
 
-/** Normalize token usage across Responses (DeepSeek) and Chat Completions (9Router) replies. */
+/** Token usage of a DeepSeek Responses reply. */
 export function extractUsage(response: Record<string, unknown>, elapsedMs: number): StepUsage | null {
   const usage = response.usage;
   if (!isObject(usage)) return null;
-  const details = isObject(usage.input_tokens_details) ? usage.input_tokens_details
-    : isObject(usage.prompt_tokens_details) ? usage.prompt_tokens_details : undefined;
-  const inputTokens = num(usage.input_tokens ?? usage.prompt_tokens);
-  const outputTokens = num(usage.output_tokens ?? usage.completion_tokens);
-  const cachedTokens = num(details?.cached_tokens ?? usage.prompt_cache_hit_tokens);
+  const details = isObject(usage.input_tokens_details) ? usage.input_tokens_details : undefined;
+  const inputTokens = num(usage.input_tokens);
+  const outputTokens = num(usage.output_tokens);
+  const cachedTokens = num(details?.cached_tokens);
   if (inputTokens === 0 && outputTokens === 0 && cachedTokens === 0) return null;
   return { inputTokens, outputTokens, cachedTokens, elapsedMs: Math.max(0, Math.round(elapsedMs)) };
 }
@@ -58,7 +55,6 @@ async function readSse(
   const fallbackOutput: unknown[] = [];
   let fallbackUsage: Record<string, unknown> | undefined;
   const toolCalls = new Map<string, { call_id: string; name: string; arguments: string }>();
-  const chat = new ChatChunks();
 
   const processData = (raw: string) => {
     const trimmed = raw.trim();
@@ -67,15 +63,6 @@ async function readSse(
     try { parsed = JSON.parse(trimmed); } catch { return; }
     if (!isObject(parsed)) return;
     const type = typeof parsed.type === 'string' ? parsed.type : '';
-    if (parsed.object === 'chat.completion.chunk' || (!type && Array.isArray(parsed.choices))) {
-      const { reasoning, content, argumentChars } = chat.add(parsed);
-      argumentBytes += argumentChars;
-      if (argumentBytes > maxBytes) throw new Error('providerResponseTooLarge');
-      if (reasoning) onDelta?.({ channel: 'reasoning', text: reasoning });
-      if (content) onDelta?.({ channel: 'assistant', text: content });
-      if (argumentChars) onDelta?.({ channel: 'assistant', text: '' }); // progress only: tool arguments are not shown
-      return;
-    }
     if ((type === 'response.completed' || type === 'response.incomplete') && isObject(parsed.response)) {
       finalResponse = parsed.response;
       return;
@@ -139,7 +126,6 @@ async function readSse(
   }
 
   if (finalResponse) return finalResponse;
-  if (chat.seen) return chat.result();
   if (fallbackOutput.length > 0) {
     return { status: 'completed', output: fallbackOutput, ...(fallbackUsage ? { usage: fallbackUsage } : {}) };
   }

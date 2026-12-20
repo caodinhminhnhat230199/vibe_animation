@@ -8,7 +8,6 @@ import {
   type GatewayCheck,
   type ReasoningEffort,
 } from '../core/agent-settings';
-import { RouterSettingsCard } from './RouterSettingsCard';
 
 interface AgentSettingsDialogProps {
   open: boolean;
@@ -21,7 +20,6 @@ interface AgentSettingsDialogProps {
   onRenderReviewChange: (enabled: boolean) => void;
   onAutoApplyChange: (enabled: boolean) => void;
   onGatewayUrlChange: (url: string) => void;
-  onRouterSettingChange?: (field: 'routerModel' | 'routerBaseUrl' | 'routerKey', value: string) => void;
   onReset: () => void;
 }
 
@@ -43,7 +41,6 @@ export function AgentSettingsDialog({
   onRenderReviewChange,
   onAutoApplyChange,
   onGatewayUrlChange,
-  onRouterSettingChange,
   onReset,
 }: AgentSettingsDialogProps) {
   const id = useId();
@@ -82,8 +79,7 @@ export function AgentSettingsDialog({
   if (!open) return null;
 
   const hasSavedKey = Boolean(settings.apiKey.trim());
-  const router = settings.model === '9router';
-  const hasFlash = settings.model === 'deepseek-flash' || router;
+  const hasFlash = settings.model === 'deepseek-flash';
 
   function commitKey(nextValue: string) {
     const trimmed = nextValue.trim();
@@ -133,7 +129,7 @@ export function AgentSettingsDialog({
         <header className="ai-settings-head">
           <div>
             <h2 id={`${id}-title`}>AI Settings</h2>
-            <p className="ai-settings-sub">Set up DeepSeek or 9Router, quality preferences, and the local gateway.</p>
+            <p className="ai-settings-sub">Set up DeepSeek, quality preferences, and the local gateway.</p>
           </div>
           <button type="button" className="ai-settings-close" aria-label="Close AI Settings" onClick={onClose}>×</button>
         </header>
@@ -193,14 +189,6 @@ export function AgentSettingsDialog({
             {keyNotice && <p className="ai-settings-notice" role="status">{keyNotice}</p>}
           </section>
 
-          <RouterSettingsCard
-            id={id}
-            settings={settings}
-            disabled={disabled}
-            onChange={onRouterSettingChange}
-            onUse={() => onModelChange('9router')}
-          />
-
           <section className="ai-settings-card" aria-labelledby={`${id}-model-heading`}>
             <h3 id={`${id}-model-heading`}>Model &amp; quality</h3>
             <div className="ai-settings-field">
@@ -213,7 +201,6 @@ export function AgentSettingsDialog({
               >
                 <option value="deepseek-flash">DeepSeek Flash (images, video &amp; visual review)</option>
                 <option value="deepseek-v4-pro">DeepSeek V4 Pro (text prompts only)</option>
-                <option value="9router">9Router (any model it routes to)</option>
                 <option value="mock">Offline demo (no API key)</option>
               </select>
             </div>
@@ -223,16 +210,14 @@ export function AgentSettingsDialog({
               <select
                 id={`${id}-reasoning`}
                 value={settings.reasoningEffort}
-                disabled={disabled || router}
+                disabled={disabled}
                 onChange={(event) => onReasoningChange(event.currentTarget.value as ReasoningEffort)}
               >
                 {REASONING_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>{option.label}</option>
                 ))}
               </select>
-              <span className="ai-settings-help">{router
-                ? 'Applies to DeepSeek; 9Router models use their own setting.'
-                : 'Higher reasoning improves complex layouts/rigging at higher latency.'}</span>
+              <span className="ai-settings-help">Higher reasoning improves complex layouts/rigging at higher latency.</span>
             </div>
 
             <label className="ai-settings-check">
@@ -245,8 +230,8 @@ export function AgentSettingsDialog({
               <span>
                 <strong>Visual render review</strong>
                 <small>{hasFlash
-                  ? 'Let the model inspect rendered PNG previews to fix composition errors (needs a vision model).'
-                  : 'Available with DeepSeek Flash or 9Router.'}</small>
+                  ? 'Let the model inspect rendered PNG previews to fix composition errors.'
+                  : 'Available with DeepSeek Flash.'}</small>
               </span>
             </label>
 

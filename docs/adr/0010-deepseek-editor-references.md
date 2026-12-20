@@ -192,3 +192,10 @@ previews follow in one user message), and replies convert back to output items. 
 malformed-argument and token-limit retries and the self-check nudges are therefore shared with DeepSeek. Reasoning
 effort is not sent to 9Router, since routed models disagree on that field; review previews are on by default and
 need a vision model.
+
+### 9Router removed (2026-12-20)
+
+9Router is removed again: the Chat Completions bridge, the `/v1/agent/9router/models` route, its base URL checks,
+the editor's 9Router card, model option and saved settings. A browser that saved the `9router` model loads the
+offline demo instead. DeepSeek, with the user's own key, is the only live provider. Local CLI agents (Claude Code,
+Codex, Antigravity) will replace 9Router; an ADR will follow.

@@ -1260,8 +1260,8 @@ fn motion_verification_rejects_unknown_or_incorrectly_typed_interaction_inputs()
     }
 }
 
-/// Every `$ref` in a tool's input schema must resolve inside that schema: strict providers (OpenAI through
-/// 9Router) refuse a run whose tools hold a dangling pointer.
+/// Every `$ref` in a tool's input schema must resolve inside that schema: strict providers (for example
+/// OpenAI) refuse a run whose tools hold a dangling pointer.
 #[test]
 fn every_tool_schema_ref_resolves_within_its_own_schema() {
     fn refs<'a>(value: &'a Value, out: &mut Vec<&'a str>) {

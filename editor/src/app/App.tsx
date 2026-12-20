@@ -9,7 +9,6 @@ import {
   saveModel,
   saveReasoningEffort,
   saveRenderReview,
-  saveRouterSetting,
   type AgentSettings,
   type ReasoningEffort,
 } from '../core/agent-settings';
@@ -629,10 +628,6 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
     const gatewayUrl = saveGatewayUrl(url);
     setAgentSettings((current) => ({ ...current, gatewayUrl }));
   };
-  const onRouterSettingChange = (field: 'routerModel' | 'routerBaseUrl' | 'routerKey', raw: string) => {
-    const value = saveRouterSetting(field, raw) || undefined;
-    setAgentSettings((current) => ({ ...current, [field]: value }));
-  };
   const onResizeStart = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.preventDefault();
     const handle = event.currentTarget;
@@ -906,7 +901,6 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
         onRenderReviewChange={onRenderReviewChange}
         onAutoApplyChange={onAutoApplyChange}
         onGatewayUrlChange={onGatewayUrlChange}
-        onRouterSettingChange={onRouterSettingChange}
         onReset={onResetSettings}
       />
       {showBottom && (

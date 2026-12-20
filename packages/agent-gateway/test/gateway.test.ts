@@ -55,7 +55,7 @@ afterEach(async () => {
 describe('agent gateway HTTP tool loop', () => {
   it('runs only the offline planner on the plain run endpoint', async () => {
     const url = await base();
-    for (const provider of ['openai', '9router']) {
+    for (const provider of ['openai', 'anthropic']) {
       const response = await post(`${url}/v1/agent/run`, { provider, prompt: 'Draw a box', toolDefinitions: [] });
       expect(response.status).toBe(400);
       expect(await response.json()).toEqual({ error: 'badRun' });
@@ -105,16 +105,13 @@ describe('agent gateway HTTP tool loop', () => {
     expect(await limited.json()).toEqual({ error: 'rateLimited' });
   });
 
-  it('runs a 9Router model from the editor with the user\'s router settings', async () => {
+  it('runs DeepSeek from the editor with the user\'s BYOK settings', async () => {
     const requests: Array<{ url: string; body: Record<string, unknown>; auth?: string }> = [];
     const providerFetch = async (url: string | URL | Request, init?: RequestInit): Promise<Response> => {
       requests.push({ url: String(url), body: JSON.parse(String(init?.body)) as Record<string, unknown>,
         auth: (init?.headers as Record<string, string>).Authorization });
-      const message = requests.length === 1
-        ? { role: 'assistant', content: null, tool_calls: [{ id: 'r1', type: 'function',
-          function: { name: 'create_shape', arguments: '{"kind":"rect"}' } }] }
-        : { role: 'assistant', content: 'Done' };
-      return new Response(JSON.stringify({ choices: [{ message, finish_reason: 'stop' }] }));
+      return new Response(JSON.stringify({ output: requests.length === 1
+        ? [{ type: 'function_call', call_id: 'r1', name: 'create_shape', arguments: '{"kind":"rect"}' }] : [] }));
     };
     const server = createGateway(undefined, { providerFetch, logRun: () => {} });
     servers.push(server);
@@ -125,22 +122,22 @@ describe('agent gateway HTTP tool loop', () => {
     const response = await fetch(`${url}/v1/agent/byok`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', Origin: process.env.VBIE_AI_ORIGIN ?? 'http://localhost:5173' },
-      body: JSON.stringify({ provider: '9router', model: 'cc/claude-sonnet-4-5', apiKey: '', prompt: 'Draw a box',
+      body: JSON.stringify({ provider: 'deepseek', model: 'deepseek-flash', apiKey: 'user-key', prompt: 'Draw a box',
         allowedTools: ['create_shape'] }),
     });
     expect(response.status).toBe(200);
     const stream = events(response.body!)[Symbol.asyncIterator]();
     const plan = (await stream.next()).value;
-    expect(plan.text).toBe('Plan with 9router');
+    expect(plan.text).toBe('Plan with deepseek');
     const call = (await stream.next()).value;
     expect(call).toMatchObject({ type: 'tool_call', name: 'create_shape', args: { kind: 'rect' } });
     expect((await post(`${url}/v1/agent/runs/${plan.runId}/results`, {
       callId: call.callId, result: { kind: 'json', value: { created: [2] } },
     })).status).toBe(204);
     expect((await stream.next()).value.type).toBe('tool_result');
-    expect(requests.map(({ url: target }) => target)).toEqual(Array(requests.length).fill('http://localhost:20128/v1/chat/completions'));
-    expect(requests[0]?.auth).toBeUndefined();
-    expect(requests[0]?.body).toMatchObject({ model: 'cc/claude-sonnet-4-5' });
+    expect(requests.map(({ url: target }) => target)).toEqual(Array(requests.length).fill('https://api.deepseek.com/responses'));
+    expect(requests[0]?.auth).toBe('Bearer user-key');
+    expect(requests[0]?.body).toMatchObject({ model: 'deepseek-flash' });
   });
 
   it('streams a plan, waits for browser tool results, and completes without holding a document', async () => {
@@ -774,10 +771,9 @@ it('reports agent status and allows BYOK DeepSeek by default while respecting VB
   const listen = async (providerEnv: Record<string, string | undefined>, calls: Array<Record<string, unknown>>) => {
     const server = createGateway(undefined, {
       providerEnv,
-      providerFetch: async (url, init) => {
+      providerFetch: async (_url, init) => {
         calls.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
-        return new Response(JSON.stringify(String(url).endsWith('/chat/completions')
-          ? { choices: [{ message: { role: 'assistant', content: '' }, finish_reason: 'stop' }] } : { output: [] }));
+        return new Response(JSON.stringify({ output: [] }));
       },
       logRun: () => {},
     });
@@ -790,7 +786,7 @@ it('reports agent status and allows BYOK DeepSeek by default while respecting VB
 
   const defaultCalls: Array<Record<string, unknown>> = [];
   const defaultUrl = await listen({ VBIE_AI_DRAFT_REVIEW_LIMIT: '3' }, defaultCalls);
-  const providers = ['deepseek', '9router'];
+  const providers = ['deepseek'];
   expect(await fetch(`${defaultUrl}/v1/agent/status`).then((r) => r.json())).toEqual({
     ok: true, deepseekEnabled: true, byokEnabled: true, byokProviders: providers, serverLiveEnabled: false,
   });
@@ -803,35 +799,33 @@ it('reports agent status and allows BYOK DeepSeek by default while respecting VB
   expect(defaultRun.status).toBe(200);
   expect(defaultCalls).toHaveLength(1);
 
-  // The BYOK endpoint sends references to a model behind 9Router as chat image parts.
+  // The BYOK endpoint sends references to DeepSeek as input images.
   const image = 'data:image/jpeg;base64,/9j/2Q==';
   const byokRun = await fetch(`${defaultUrl}/v1/agent/byok`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', Origin: origin },
     body: JSON.stringify({
-      provider: '9router', model: 'cc/claude-sonnet-4-5', apiKey: '', prompt: 'Animate', references: [{ image }], renderReview: true,
+      provider: 'deepseek', model: 'deepseek-flash', apiKey: 'user-key', prompt: 'Animate', references: [{ image }], renderReview: true,
     }),
   });
   expect(byokRun.status).toBe(200);
   await byokRun.text();
-  const messages = defaultCalls[1]?.messages as Array<{ role: string; content: unknown }>;
-  expect(messages[1]).toEqual({ role: 'user', content: [
-    { type: 'text', text: 'Animate' },
-    { type: 'text', text: 'Reference image (index 0)' },
-    { type: 'image_url', image_url: { url: image } },
-  ] });
-  expect(messages[0]?.content).toContain('Up to 3 render results include an image');
+  expect(defaultCalls[1]?.input).toEqual([{ role: 'user', content: [
+    { type: 'input_text', text: 'Animate' },
+    { type: 'input_text', text: 'Reference image (index 0)' },
+    { type: 'input_image', image_url: image },
+  ] }]);
+  expect(defaultCalls[1]?.instructions).toContain('Up to 3 render results include an image');
 
-  const ssrfBlocked = await fetch(`${defaultUrl}/v1/agent/byok`, {
+  const unknownProvider = await fetch(`${defaultUrl}/v1/agent/byok`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', Origin: origin },
     body: JSON.stringify({
-      provider: '9router', model: 'cc/claude-sonnet-4-5', apiKey: '',
-      baseUrl: 'http://169.254.169.254/latest', prompt: 'Animate',
+      provider: '9router', model: 'cc/claude-sonnet-4-5', apiKey: '', prompt: 'Animate',
     }),
   });
-  expect(ssrfBlocked.status).toBe(400);
-  expect(await ssrfBlocked.json()).toEqual({ error: 'badByokSettings' });
+  expect(unknownProvider.status).toBe(400);
+  expect(await unknownProvider.json()).toEqual({ error: 'badByokSettings' });
 
   const disabledUrl = await listen({ VBIE_AI_LIVE_ENABLED: '0' }, []);
   expect(await fetch(`${disabledUrl}/v1/agent/status`).then((r) => r.json())).toEqual({
@@ -945,40 +939,4 @@ it('validates optional DeepSeek multi-turn conversation history', async () => {
 
   const ok = await send([{ role: 'user', text: 'First prompt' }, { role: 'assistant', text: 'Applied: imported fox.' }]);
   expect(ok.status).toBe(200);
-});
-
-it('lists the models a local 9Router offers for the editor picker', async () => {
-  const seen: Array<{ url: string; auth?: string }> = [];
-  let reply: () => Response = () => new Response(JSON.stringify({ object: 'list', data: [
-    { id: 'cc/claude-sonnet-4-5' }, { id: 'glm/glm-5.1' }, { id: 'cc/claude-sonnet-4-5' }, { id: 'bad id!' }, { nope: 1 },
-  ] }));
-  const server = createGateway(undefined, { logRun: () => {}, providerFetch: async (url, init) => {
-    seen.push({ url: String(url), auth: (init?.headers as Record<string, string>).Authorization });
-    return reply();
-  } });
-  servers.push(server);
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const address = server.address();
-  if (!address || typeof address === 'string') throw new Error('missing TCP address');
-  const origin = process.env.VBIE_AI_ORIGIN ?? 'http://localhost:5173';
-  const list = (data: unknown, from = origin) => fetch(`http://127.0.0.1:${address.port}/v1/agent/9router/models`, {
-    method: 'POST', headers: { 'content-type': 'application/json', Origin: from }, body: JSON.stringify(data),
-  });
-
-  const ok = await list({});
-  expect(ok.status).toBe(200);
-  expect(await ok.json()).toEqual({ models: ['cc/claude-sonnet-4-5', 'glm/glm-5.1'] });
-  expect(seen[0]).toEqual({ url: 'http://localhost:20128/v1/models', auth: undefined });
-
-  await list({ baseUrl: 'http://127.0.0.1:20999/v1', apiKey: 'router-key' });
-  expect(seen[1]).toEqual({ url: 'http://127.0.0.1:20999/v1/models', auth: 'Bearer router-key' });
-
-  expect((await list({ baseUrl: 'http://169.254.169.254/v1' })).status).toBe(400);
-  expect((await list({}, 'https://example.test')).status).toBe(403);
-  reply = () => new Response('{}', { status: 401 });
-  const denied = await list({});
-  expect(denied.status).toBe(502);
-  expect(await denied.json()).toEqual({ error: 'routerHttp401' });
-  reply = () => { throw new TypeError('fetch failed'); };
-  expect(await (await list({})).json()).toEqual({ error: 'routerUnavailable' });
 });
