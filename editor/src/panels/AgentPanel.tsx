@@ -5,6 +5,7 @@ import { pngBase64 } from '../core/agent-client';
 import { clearChatHistory, loadChatHistory, saveChatHistory, toConversationContext, type ChatTurn } from '../core/agent-history';
 import { prepareReference, type AgentModel, type AgentReference } from '../core/agent-reference';
 import { isLocalModel, type AgentSettings } from '../core/agent-settings';
+import { fetchLocalAgents, loadLocalModels, saveLocalModel, type LocalAgentState } from '../core/local-agents';
 import type { ReferenceOverlay } from '../store/ui';
 import { ChatTurnCard } from './AgentChatTurn';
 import { AgentComposer, MAX_PROMPT_CHARS, type AttachedReference } from './AgentComposer';
@@ -82,6 +83,17 @@ export function AgentPanel({
   const media = useRef<AbortController | null>(null);
   const { draft } = agent;
   const { model, apiKey, autoApply, reasoningEffort, renderReview, gatewayUrl } = settings;
+  const [localModels, setLocalModels] = useState(loadLocalModels);
+  const [localAgents, setLocalAgents] = useState<LocalAgentState[] | null>();
+  useEffect(() => {
+    // Asked again whenever AI Settings closes: the user may have just signed in there.
+    if (settingsOpen) return;
+    const controller = new AbortController();
+    void fetchLocalAgents(gatewayUrl, fetch, controller.signal).then((next) => {
+      if (!controller.signal.aborted) setLocalAgents(next);
+    });
+    return () => controller.abort();
+  }, [gatewayUrl, settingsOpen]);
   useEffect(() => () => media.current?.abort(), []);
   useEffect(() => {
     if (!apiKey.trim()) setShowKey(true);
@@ -133,8 +145,9 @@ export function AgentPanel({
   function setAuto(value: boolean) {
     try { onAutoApplyChange(value); } catch { setNotice('Could not save the automatic-run setting.'); }
   }
-  function selectModel(next: AgentModel) {
+  function selectModel(next: AgentModel, localModel?: string) {
     try { onModelChange(next); } catch { setNotice('Could not save the model on this browser.'); }
+    if (isLocalModel(next) && localModel !== undefined) setLocalModels((choice) => saveLocalModel(choice, next, localModel));
   }
   function saveKey() {
     try {
@@ -245,7 +258,7 @@ export function AgentPanel({
       createdAt: Date.now(),
     }]);
     agent.start(scopedPrompt, model === 'mock' ? undefined : local ? {
-      local: model, model: '', apiKey: '',
+      local: model, model: localModels[model] ?? '', apiKey: '',
       references: references.flatMap(({ frames }) => frames),
       history,
     } : {
@@ -355,6 +368,8 @@ export function AgentPanel({
         onPromptChange={setPrompt}
         model={model}
         onModelChange={selectModel}
+        localModels={localModels}
+        localAgents={localAgents}
         references={references}
         onAttach={(files) => void attach(files)}
         onRemoveReference={(reference, pinned) => {

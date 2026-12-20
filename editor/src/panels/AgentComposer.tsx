@@ -1,6 +1,8 @@
 import { useRef, type DragEvent, type KeyboardEvent, type RefObject } from 'react';
 import type { AgentModel, AgentReference } from '../core/agent-reference';
 import type { ReferenceOverlay } from '../store/ui';
+import type { LocalAgentState, LocalModelChoice } from '../core/local-agents';
+import { AgentModelSelect } from './AgentModelSelect';
 
 export interface AttachedReference extends AgentReference { id: number }
 
@@ -15,7 +17,9 @@ interface AgentComposerProps {
   prompt: string;
   onPromptChange: (value: string) => void;
   model: AgentModel;
-  onModelChange: (model: AgentModel) => void;
+  onModelChange: (model: AgentModel, localModel?: string) => void;
+  localModels: LocalModelChoice;
+  localAgents: readonly LocalAgentState[] | null | undefined;
   references: readonly AttachedReference[];
   onAttach: (files: File[]) => void;
   onRemoveReference: (reference: AttachedReference, pinned: boolean) => void;
@@ -45,7 +49,7 @@ interface AgentComposerProps {
 
 /** Chat composer: attachments above an auto-growing prompt, tools and send/stop below. */
 export function AgentComposer({
-  id, promptRef, prompt, onPromptChange, model, onModelChange, references, onAttach, onRemoveReference,
+  id, promptRef, prompt, onPromptChange, model, onModelChange, localModels, localAgents, references, onAttach, onRemoveReference,
   referenceOverlay, onReferenceOverlayChange, selectedNodes, scopeSelection, onScopeSelectionChange,
   autoApply, onAutoApplyChange, active, awaitingReview, preparing, dragging, onDraggingChange, onDrop, canGenerate, notice,
   onSubmit, onCancel, settingsSummary, onOpenSettings, onNewChat,
@@ -144,18 +148,8 @@ export function AgentComposer({
             <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
           </svg>
         </button>
-        <select className="agent-model-select" aria-label="AI model" value={model} disabled={active || preparing}
-          onChange={(event) => {
-            onModelChange(event.currentTarget.value as AgentModel);
-            event.currentTarget.blur();
-          }}>
-          <option value="mock">Offline demo</option>
-          <option value="deepseek-flash">DeepSeek Flash</option>
-          <option value="deepseek-v4-pro">DeepSeek V4 Pro</option>
-          <option value="claude">Claude</option>
-          <option value="codex">ChatGPT</option>
-          <option value="gemini">Gemini</option>
-        </select>
+        <AgentModelSelect model={model} localModels={localModels} agents={localAgents} disabled={active || preparing}
+          onChange={onModelChange} />
         <button type="button" className="agent-settings-chip" onClick={onOpenSettings}
           aria-label={settingsSummary ? `AI settings: ${settingsSummary}` : 'AI settings'}
           title={settingsSummary ? `Reasoning ${settingsSummary} (AI settings)` : 'AI settings'}>

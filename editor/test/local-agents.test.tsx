@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { runAgent } from '../src/core/agent-client';
-import { fetchLocalAgents, installCommand, startLocalAgentJob, type LocalAgentState } from '../src/core/local-agents';
+import { fetchLocalAgents, installCommand, loadLocalModels, saveLocalModel, startLocalAgentJob, type LocalAgentState } from '../src/core/local-agents';
 import { LocalAgentsCard } from '../src/panels/LocalAgentsCard';
 
 const runId = 'cc6e610f-f0a0-470f-9d90-89c7f2135f41';
@@ -25,6 +25,25 @@ describe('local agents', () => {
     expect(await fetchLocalAgents(gateway, vi.fn<typeof fetch>().mockRejectedValue(new TypeError('Failed to fetch')))).toBeNull();
     expect(await fetchLocalAgents(gateway, vi.fn<typeof fetch>().mockResolvedValue(agents([{ ...claude, provider: 'grok' as 'claude' }])))).toBeNull();
     expect(await fetchLocalAgents(gateway, vi.fn<typeof fetch>().mockResolvedValue(new Response('', { status: 404 })))).toBeNull();
+  });
+
+  it('keeps the model picked per account, and refuses odd model lists', async () => {
+    localStorage.clear();
+    expect(loadLocalModels()).toEqual({});
+    let choice = saveLocalModel({}, 'claude', 'opus');
+    choice = saveLocalModel(choice, 'codex', 'gpt-6-astra');
+    choice = saveLocalModel(choice, 'codex', '');
+    expect(choice).toEqual({ claude: 'opus' });
+    expect(loadLocalModels()).toEqual({ claude: 'opus' });
+    localStorage.setItem('vbie.ai.local-models', JSON.stringify({ claude: '--evil', gemini: 'gemini-helium-low', grok: 'x' }));
+    expect(loadLocalModels()).toEqual({ gemini: 'gemini-helium-low' });
+
+    const signedIn = (models: unknown) => [{ provider: 'claude', installed: true, loggedIn: true, models },
+      { provider: 'codex', installed: false, loggedIn: false }, { provider: 'gemini', installed: false, loggedIn: false }];
+    const read = (models: unknown) => fetchLocalAgents(gateway, vi.fn<typeof fetch>().mockResolvedValue(Response.json({ agents: signedIn(models) })));
+    expect((await read([{ id: 'opus', label: 'Opus' }]))?.[0]?.models).toEqual([{ id: 'opus', label: 'Opus' }]);
+    expect(await read([{ id: '-m', label: 'Bad' }])).toBeNull();
+    expect(await read(Array.from({ length: 51 }, (_, i) => ({ id: `m${i}`, label: 'M' })))).toBeNull();
   });
 
   it('asks the gateway to install or sign in, and builds the one Terminal command', async () => {

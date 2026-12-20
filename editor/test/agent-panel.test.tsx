@@ -40,7 +40,11 @@ describe('AI draft in the editor', () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(stream ?? encode(plan, call, result, done)));
     for (let index = 0; index < responses; index++) fetcher.mockResolvedValueOnce(new Response(null, { status: 204 }));
     // AI Settings asks the gateway about the agent apps on this computer; that goes apart from the run queue above.
-    const localAgents = vi.fn<typeof fetch>(async () => Response.json({ agents: [] }));
+    const localAgents = vi.fn<typeof fetch>(async () => Response.json({ agents: [
+      { provider: 'claude', installed: true, loggedIn: true, models: [{ id: 'opus', label: 'Opus' }, { id: 'sonnet', label: 'Sonnet' }] },
+      { provider: 'codex', installed: true, loggedIn: true, models: [{ id: 'gpt-6-astra', label: 'GPT-6-Astra' }] },
+      { provider: 'gemini', installed: false, loggedIn: false },
+    ] }));
     vi.stubGlobal('fetch', ((input, init) => (String(input).endsWith('/v1/agent/local') ? localAgents : fetcher)(input, init)) as typeof fetch);
     core = await EditorCore.create(readFileSync(join(import.meta.dirname, '../src/wasm/vbie_editor_wasm_bg.wasm')));
     if (document) core.open(document);
@@ -100,7 +104,17 @@ describe('AI draft in the editor', () => {
     const { fetcher } = await begin();
     await screen.findByRole('button', { name: 'Accept' });
     fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
-    fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'claude' } });
+    const picker = screen.getByLabelText('AI model') as HTMLSelectElement;
+    await waitFor(() => expect(picker.querySelector('option[value="claude:opus"]')).not.toBeNull());
+    expect([...picker.querySelectorAll('optgroup')].map((group) => [group.label,
+      [...group.querySelectorAll('option')].map((option) => `${option.textContent}${option.disabled ? ' (off)' : ''}`)])).toEqual([
+      ['DeepSeek', ['DeepSeek Flash', 'DeepSeek V4 Pro']],
+      ['Claude', ['Claude (default model)', 'Opus', 'Sonnet']],
+      ['ChatGPT', ['ChatGPT (default model)', 'GPT-6-Astra']],
+      ['Gemini', ['Gemini: sign in from AI Settings (off)']],
+    ]);
+    fireEvent.change(picker, { target: { value: 'claude:opus' } });
+    expect(picker.value).toBe('claude:opus');
     expect(screen.queryByLabelText('DeepSeek API key')).toBeNull();
     fetcher.mockResolvedValueOnce(new Response(encode(plan, call, result, done)))
       .mockResolvedValueOnce(new Response(null, { status: 204 }));
@@ -109,7 +123,7 @@ describe('AI draft in the editor', () => {
     await screen.findByRole('button', { name: 'Accept' });
     expect(fetcher.mock.calls[2]?.[0]).toBe('http://127.0.0.1:8787/v1/agent/byok');
     const body = JSON.parse(String(fetcher.mock.calls[2]?.[1]?.body)) as Record<string, unknown>;
-    expect(body).toMatchObject({ provider: 'claude', model: '', prompt: 'Draw a box', references: [] });
+    expect(body).toMatchObject({ provider: 'claude', model: 'opus', prompt: 'Draw a box', references: [] });
     expect(body).not.toHaveProperty('apiKey');
   });
 

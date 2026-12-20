@@ -64,6 +64,11 @@ question or a quota notice; the editor then shows the model's words.
 - `GET /v1/agent/local` reports, per CLI, whether it is installed (its version), whether it is signed in, and
   any running or failed job. It needs the editor's `Origin`, so a page without CORS cannot probe or flood it.
   One check, up to six short processes, runs at a time and is reused for 2 s.
+  For a signed-in CLI it also lists `models`. Claude Code lists none, so the gateway offers its aliases (`opus`,
+  `sonnet`, `haiku`). Codex's come from `codex debug models`, visible ones only, and Antigravity's from
+  `agy models`. Model lists are reused for 10 minutes and dropped after a job.
+  The composer groups them per account. The model picked for each account is kept in the browser, and it is
+  sent as the run's `model`.
 - `POST /v1/agent/local/install|login` starts one of a fixed set of commands, accepted only with the editor's
   `Origin`:
   - the official install scripts (`claude.ai/install.sh`, `antigravity.google/cli/install.sh`);

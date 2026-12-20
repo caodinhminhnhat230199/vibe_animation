@@ -3,7 +3,12 @@
 export type LocalProvider = 'claude' | 'codex' | 'gemini';
 export type LocalJobKind = 'install' | 'login';
 export interface LocalJob { kind: LocalJobKind; state: 'running' | 'failed'; detail?: string }
-export interface LocalAgentState { provider: LocalProvider; installed: boolean; version?: string; loggedIn: boolean; job?: LocalJob }
+export interface LocalModel { id: string; label: string }
+export interface LocalAgentState {
+  provider: LocalProvider; installed: boolean; version?: string; loggedIn: boolean; models?: LocalModel[]; job?: LocalJob;
+}
+/** The model picked per account; missing means the CLI's own default. */
+export type LocalModelChoice = Partial<Record<LocalProvider, string>>;
 
 export const LOCAL_PROVIDERS: readonly LocalProvider[] = ['claude', 'codex', 'gemini'];
 /** The account each provider signs in with, and the CLI that does the work. */
@@ -18,10 +23,15 @@ function object(value: unknown): value is Record<string, unknown> {
 }
 
 const short = (value: unknown) => value === undefined || (typeof value === 'string' && value.length <= 300);
+const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/[\]-]{0,127}$/;
+const validModels = (value: unknown) => value === undefined || (Array.isArray(value) && value.length <= 50
+  && value.every((model) => object(model) && typeof model.id === 'string' && MODEL_ID.test(model.id)
+    && typeof model.label === 'string' && model.label.length <= 80));
 
 function validState(value: unknown, index: number): value is LocalAgentState {
   if (!object(value) || value.provider !== LOCAL_PROVIDERS[index]
-    || typeof value.installed !== 'boolean' || typeof value.loggedIn !== 'boolean' || !short(value.version)) return false;
+    || typeof value.installed !== 'boolean' || typeof value.loggedIn !== 'boolean' || !short(value.version)
+    || !validModels(value.models)) return false;
   const { job } = value;
   return job === undefined || (object(job) && (job.kind === 'install' || job.kind === 'login')
     && (job.state === 'running' || job.state === 'failed') && short(job.detail));
@@ -62,4 +72,28 @@ export async function startLocalAgentJob(gatewayUrl: string, provider: LocalProv
 export function installCommand(origin: string): string | null {
   if (!/^(https:\/\/[A-Za-z0-9.-]+|http:\/\/(localhost|127\.0\.0\.1))(:\d+)?$/.test(origin)) return null;
   return `curl -fsSL ${origin}/install.sh | VBIE_EDITOR=${origin} sh`;
+}
+
+const MODEL_CHOICE_STORAGE = 'vbie.ai.local-models';
+
+export function loadLocalModels(): LocalModelChoice {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(MODEL_CHOICE_STORAGE) ?? '{}');
+    if (!object(saved)) return {};
+    return Object.fromEntries(LOCAL_PROVIDERS.flatMap((provider) => {
+      const id = saved[provider];
+      return typeof id === 'string' && MODEL_ID.test(id) ? [[provider, id]] : [];
+    }));
+  } catch {
+    return {};
+  }
+}
+
+/** Saves the model picked for one account; an empty id goes back to the CLI's default. */
+export function saveLocalModel(choice: LocalModelChoice, provider: LocalProvider, id: string): LocalModelChoice {
+  const next = { ...choice };
+  if (id) next[provider] = id;
+  else delete next[provider];
+  try { localStorage.setItem(MODEL_CHOICE_STORAGE, JSON.stringify(next)); } catch { /* kept for this session only */ }
+  return next;
 }
