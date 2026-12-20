@@ -1,11 +1,14 @@
 import { deepseekOptions, expansionAllowed, MAX_DEEPSEEK_BODY } from './deepseek.js';
 import { parseByokOptions, parseCliOptions } from './provider-config.js';
 import { randomUUID } from 'node:crypto';
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { createServer, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { cliAgent, type CliProvider } from './cli-agents.js';
 import { CliPlanner, type CliAgent } from './cli-planner.js';
-import { mcpReply, type McpHandler } from './mcp.js';
+import { body, HttpError, json, object } from './http.js';
+import { localRoute } from './local-routes.js';
+import { deepseekPolicyError, imageAllowed } from './policy.js';
+import type { McpHandler } from './mcp.js';
 import { BuiltInPlanner, type Exchange, type Planner } from './planner.js';
 import {
   DEEPSEEK_INSTRUCTIONS, deepseekToolSchema, DRAFT_REVIEW_INSTRUCTIONS, ProviderError, ProviderPlanner, type ToolDefinition,
@@ -15,9 +18,9 @@ import type { DraftChecklist } from './draft-checklist.js';
 import { CORE_TOOL_DEFINITIONS } from './core-tools.generated.js';
 import { minimumEffort } from './routing.js';
 
+export { imageAllowed } from './policy.js';
+
 const MAX_RUN_BODY = 64 * 1024;
-// Agent render proposals are capped at 1M pixels: RGBA PNG + base64 fits under 8 MiB.
-const MAX_IMAGE_PIXELS = 1024 * 1024;
 export const MAX_RESULT_BODY = 8 * 1024 * 1024;
 export const MAX_RUN_RESULT_BYTES = 32 * 1024 * 1024;
 const MAX_RUNS = 8;
@@ -46,53 +49,9 @@ interface Run {
 
 export interface RunLog { runId: string; provider: string; outcome: 'done' | 'error' | 'cancelled'; errorCode?: string; steps: number; durationMs: number }
 
-class HttpError extends Error {
-  constructor(readonly status: number, readonly code: string) { super(code); }
-}
-
-async function body(request: IncomingMessage, limit: number): Promise<{ value: unknown; bytes: number }> {
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    let size = 0;
-    let stopped = false;
-    request.on('data', (chunk: Buffer) => {
-      if (stopped) return;
-      size += chunk.length;
-      if (size > limit) {
-        stopped = true;
-        chunks.length = 0;
-        reject(new HttpError(413, 'requestTooLarge'));
-        return;
-      }
-      chunks.push(chunk);
-    });
-    request.on('end', () => {
-      if (stopped) return;
-      try { resolve({ value: JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown, bytes: size }); }
-      catch { reject(new HttpError(400, 'badJson')); }
-    });
-    request.on('error', reject);
-    request.on('close', () => {
-      if (!request.complete && !stopped) {
-        stopped = true;
-        reject(new HttpError(400, 'clientClosed'));
-      }
-    });
-  });
-}
-
-function object(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 /** A run planned by DeepSeek or a local agent CLI, not the offline demo. */
 function liveModel(run: Run): boolean {
   return run.provider === 'deepseek' || CLI_PROVIDERS.includes(run.provider as CliProvider);
-}
-
-function json(response: ServerResponse, status: number, value: unknown): void {
-  response.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
-  response.end(JSON.stringify(value));
 }
 
 function event(run: Run, value: Record<string, unknown>): void {
@@ -109,24 +68,6 @@ function resultEvent(value: unknown): unknown {
     return { kind: 'png', base64Length: value.base64.length };
   }
   return value;
-}
-
-export function imageAllowed(name: string, args: Record<string, unknown>): boolean {
-  if (name !== 'render_frame' && name !== 'render_strip' && name !== 'render_state_machine' && name !== 'verify_motion') return true;
-  const { width, height } = args;
-  const count = name === 'render_strip'
-    ? args.count
-    : name === 'render_state_machine'
-      ? (Array.isArray(args.steps) ? args.steps.length : 0)
-      : name === 'verify_motion'
-        ? (Array.isArray(args.times) ? args.times.length : Array.isArray(args.steps) ? args.steps.length : 0)
-        : 1;
-  if (!Number.isInteger(width) || !Number.isInteger(height) || !Number.isInteger(count)
-    || (width as number) < 1 || (height as number) < 1 || (count as number) < 1
-    || (count as number) > 16) return false;
-  const totalWidth = (width as number) * (count as number) + (count as number) - 1;
-  return totalWidth <= 8192 && (height as number) <= 8192 &&
-    totalWidth * (height as number) <= MAX_IMAGE_PIXELS;
 }
 
 /**
@@ -171,29 +112,6 @@ async function nextWithDeadline(run: Run, planner: Planner, timeoutMs: number) {
   }
 }
 
-function deepseekPolicyError(run: Run, proposal: { name: string; args: Record<string, unknown> }):
-  { code: 'toolDenied' | 'imageBudget'; message: string } | null {
-  if (!TOOLS.has(proposal.name) || !run.allowed.has(proposal.name)) {
-    return {
-      code: 'toolDenied',
-      message: `Tool "${proposal.name}" is not available. Use only declared tools: ${[...run.allowed].join(', ')}.`,
-    };
-  }
-  if (proposal.name === 'apply_commands' && !expansionAllowed(proposal.args.commands)) {
-    return {
-      code: 'toolDenied',
-      message: 'The duplicate command is disallowed. Create shapes or layers explicitly with create or addShape instead.',
-    };
-  }
-  if (!imageAllowed(proposal.name, proposal.args)) {
-    return {
-      code: 'imageBudget',
-      message: 'Render dimensions exceed the 1M pixel budget or count > 16. Use smaller width/height or fewer frames.',
-    };
-  }
-  return null;
-}
-
 async function execute(run: Run, planner: Planner, runs: Map<string, Run>, plannerTimeoutMs: number,
   stepLimit: number, logRun: (record: RunLog) => void): Promise<void> {
   try {
@@ -209,7 +127,7 @@ async function execute(run: Run, planner: Planner, runs: Map<string, Run>, plann
         return;
       }
       if (liveModel(run) && run.allowed.size > 0) {
-        const policyError = deepseekPolicyError(run, proposal);
+        const policyError = deepseekPolicyError(run.allowed, proposal);
         if (policyError) {
           if (policyDenials >= MAX_POLICY_DENIALS) {
             event(run, { type: 'error', runId: run.id, code: policyError.code });
@@ -331,35 +249,7 @@ export function createGateway(
         const mediaType = request.headers['content-type']?.split(';', 1)[0]?.trim().toLowerCase();
         if (mediaType !== 'application/json') throw new HttpError(415, 'jsonRequired');
       }
-      const mcp = request.url?.match(/^\/mcp\/([0-9a-f]{48})$/);
-      if (mcp) {
-        // A CLI agent of a running CLI run; it sends no Origin, and only it knows the token.
-        const handler = mcpSessions.get(mcp[1] ?? '');
-        if (!handler) throw new HttpError(404, 'notFound');
-        if (request.method !== 'POST') throw new HttpError(405, 'methodNotAllowed');
-        const { value } = await body(request, MAX_DEEPSEEK_BODY);
-        const reply = await mcpReply(value, handler);
-        if (reply) json(response, 200, reply);
-        else { response.writeHead(202); response.end(); }
-        return;
-      }
-      if (request.url === '/v1/agent/local' && request.method === 'GET') {
-        if (origin !== undefined && !trustedOrigin) throw new HttpError(403, 'originDenied');
-        json(response, 200, { agents: await setup.state() });
-        return;
-      }
-      const job = request.method === 'POST' && request.url?.match(/^\/v1\/agent\/local\/(install|login)$/);
-      if (job) {
-        // Installs and sign-ins start only from the editor page, never from a page or process without its origin.
-        if (!trustedOrigin) throw new HttpError(403, 'originDenied');
-        const { value } = await body(request, MAX_RUN_BODY);
-        const provider = object(value) ? value.provider : undefined;
-        if (!CLI_PROVIDERS.includes(provider as CliProvider)) throw new HttpError(400, 'badProvider');
-        if (!setup.start(provider as CliProvider, job[1] as 'install' | 'login')) throw new HttpError(409, 'jobRunning');
-        response.writeHead(202);
-        response.end();
-        return;
-      }
+      if (await localRoute(request, response, { trustedOrigin, mcpSessions, setup })) return;
       const deepseek = request.url === '/v1/agent/deepseek';
       const byok = request.url === '/v1/agent/byok';
       if (request.method === 'POST' && (request.url === '/v1/agent/run' || deepseek || byok)) {

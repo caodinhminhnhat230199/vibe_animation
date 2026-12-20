@@ -16,6 +16,8 @@ import type { StreamDelta } from './stream.js';
 
 export interface CliLaunch {
   mcpUrl: string;
+  /** The names of the run's MCP tools. */
+  tools: readonly string[];
   instructions: string;
   prompt: string;
   model?: string;
@@ -106,7 +108,7 @@ export class CliPlanner implements Planner {
     }
   }
 
-  /** Stops the CLI and removes its folder; pending tool calls get an error. */
+  /** Stops the CLI (its folder goes once it exits); pending tool calls get an error. */
   close(): void {
     if (this.controller.signal.aborted) return;
     this.controller.abort();
@@ -114,20 +116,24 @@ export class CliPlanner implements Planner {
     this.dispatched = undefined;
     this.finished = true;
     this.notify();
-    if (this.dir) void rm(this.dir, { recursive: true, force: true });
   }
 
   private async start(prompt: string): Promise<void> {
     try {
       this.dir = await mkdtemp(join(tmpdir(), 'vbie-agent-'));
-      if (this.controller.signal.aborted) return void rm(this.dir, { recursive: true, force: true });
-      await this.agent.run({
-        mcpUrl: this.options.mcpUrl(this.token), instructions: this.options.instructions, prompt: this.prompt(prompt),
-        ...(this.options.model ? { model: this.options.model } : {}),
-        cwd: this.dir, onDelta: (delta) => this.options.onDelta?.(delta), signal: this.controller.signal,
-      });
+      if (!this.controller.signal.aborted) {
+        await this.agent.run({
+          mcpUrl: this.options.mcpUrl(this.token), tools: this.mcp.tools.map(({ name }) => name),
+          instructions: this.options.instructions, prompt: this.prompt(prompt),
+          ...(this.options.model ? { model: this.options.model } : {}),
+          cwd: this.dir, onDelta: (delta) => this.options.onDelta?.(delta), signal: this.controller.signal,
+        });
+      }
     } catch (error) {
       if (!this.controller.signal.aborted) this.failure = error instanceof Error ? error : new Error('cliFailed');
+    } finally {
+      // Removed only after the CLI exited, so nothing can write into it again.
+      if (this.dir) await rm(this.dir, { recursive: true, force: true }).catch(() => {});
     }
     this.finished = true;
     this.notify();

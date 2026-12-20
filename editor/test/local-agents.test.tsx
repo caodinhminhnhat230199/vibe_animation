@@ -18,7 +18,10 @@ afterEach(() => {
 describe('local agents', () => {
   it('reads the gateway report and treats a missing or odd gateway as not connected', async () => {
     const claude: LocalAgentState = { provider: 'claude', installed: true, version: '2.1.346 (Claude Code)', loggedIn: true };
-    expect(await fetchLocalAgents(gateway, vi.fn<typeof fetch>().mockResolvedValue(agents([claude])))).toEqual([claude]);
+    const all: LocalAgentState[] = [claude, { provider: 'codex', installed: false, loggedIn: false }, { provider: 'gemini', installed: false, loggedIn: false }];
+    expect(await fetchLocalAgents(gateway, vi.fn<typeof fetch>().mockResolvedValue(agents(all)))).toEqual(all);
+    expect(await fetchLocalAgents(gateway, vi.fn<typeof fetch>().mockResolvedValue(agents([claude])))).toBeNull();
+    expect(await fetchLocalAgents(gateway, vi.fn<typeof fetch>().mockResolvedValue(agents([{ ...claude, version: 'x'.repeat(301) }, ...all.slice(1)])))).toBeNull();
     expect(await fetchLocalAgents(gateway, vi.fn<typeof fetch>().mockRejectedValue(new TypeError('Failed to fetch')))).toBeNull();
     expect(await fetchLocalAgents(gateway, vi.fn<typeof fetch>().mockResolvedValue(agents([{ ...claude, provider: 'grok' as 'claude' }])))).toBeNull();
     expect(await fetchLocalAgents(gateway, vi.fn<typeof fetch>().mockResolvedValue(new Response('', { status: 404 })))).toBeNull();
@@ -33,6 +36,8 @@ describe('local agents', () => {
     expect(fetcher.mock.calls[0]?.[1]).toMatchObject({ method: 'POST', body: '{"provider":"codex"}' });
     expect(installCommand('https://vbie.example.com'))
       .toBe('curl -fsSL https://vbie.example.com/install.sh | VBIE_EDITOR=https://vbie.example.com sh');
+    expect(installCommand('http://localhost:5173')).toBe('curl -fsSL http://localhost:5173/install.sh | VBIE_EDITOR=http://localhost:5173 sh');
+    expect(installCommand('http://vbie.example.com')).toBeNull(); // the installer refuses plain http
   });
 
   it('runs an agent app on this computer with no key, and accepts an answer without edits', async () => {
@@ -88,10 +93,11 @@ describe('LocalAgentsCard', () => {
   });
 
   it('marks the agent in use and keeps polling while a job runs', async () => {
+    const others: LocalAgentState[] = [{ provider: 'codex', installed: false, loggedIn: false }, { provider: 'gemini', installed: false, loggedIn: false }];
     vi.useFakeTimers();
     const fetcher = vi.fn<typeof fetch>()
-      .mockResolvedValueOnce(agents([{ provider: 'claude', installed: false, loggedIn: false, job: { kind: 'install', state: 'running' } }]))
-      .mockImplementation(async () => agents([{ provider: 'claude', installed: true, loggedIn: true }]));
+      .mockResolvedValueOnce(agents([{ provider: 'claude', installed: false, loggedIn: false, job: { kind: 'install', state: 'running' } }, ...others]))
+      .mockImplementation(async () => agents([{ provider: 'claude', installed: true, loggedIn: true }, ...others]));
     render(<LocalAgentsCard id="t" gatewayUrl={gateway} model="claude" disabled={false} onUse={vi.fn()} fetcher={fetcher} />);
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(screen.getByText('Installing Claude Code…')).toBeDefined();

@@ -13,6 +13,8 @@ export interface Job { kind: JobKind; state: 'running' | 'failed'; detail?: stri
 export interface AgentState { provider: CliProvider; installed: boolean; version?: string; loggedIn: boolean; job?: Job }
 
 const CHECK_MS = 15_000;
+/** Checks start up to six processes: one check at a time, reused this long. */
+const CACHE_MS = 2000;
 const JOB_MS: Record<JobKind, number> = { install: 10 * 60_000, login: 5 * 60_000 };
 const COMMANDS: Record<CliProvider, string> = { claude: 'claude', codex: 'codex', gemini: 'agy' };
 const INSTALLERS: Partial<Record<CliProvider, string>> = {
@@ -46,19 +48,30 @@ async function signedIn(provider: CliProvider, run: Runner): Promise<boolean> {
 /** Tracks the install and sign-in jobs (one per provider) and reports each CLI's state. */
 export class AgentSetup {
   private readonly jobs = new Map<CliProvider, Job>();
+  private checking?: Promise<AgentState[]>;
+  private checked?: { at: number; agents: AgentState[] };
 
   constructor(private readonly run: Runner = runCommand) {}
 
   async state(): Promise<AgentState[]> {
+    if (!this.checked || Date.now() - this.checked.at >= CACHE_MS) {
+      this.checking ??= this.check().finally(() => { this.checking = undefined; });
+      this.checked = { at: Date.now(), agents: await this.checking };
+    }
+    return this.checked.agents.map((agent) => {
+      const job = this.jobs.get(agent.provider);
+      return job ? { ...agent, job } : agent;
+    });
+  }
+
+  private check(): Promise<AgentState[]> {
     return Promise.all(CLI_PROVIDERS.map(async (provider) => {
-      const job = this.jobs.get(provider);
       const version = await this.run(COMMANDS[provider], ['--version'], CHECK_MS);
       const installed = version.code === 0;
       return {
         provider, installed,
         ...(installed ? { version: lastLine(version.output) } : {}),
         loggedIn: installed && await signedIn(provider, this.run),
-        ...(job ? { job } : {}),
       };
     }));
   }
@@ -69,6 +82,7 @@ export class AgentSetup {
     const job: Job = { kind, state: 'running' };
     this.jobs.set(provider, job);
     void this.command(provider, kind).then(({ code, output }) => {
+      this.checked = undefined; // the CLI's state changed
       if (this.jobs.get(provider) !== job) return;
       if (code === 0) this.jobs.delete(provider);
       else this.jobs.set(provider, { kind, state: 'failed', detail: lastLine(output) || `exit ${code}` });

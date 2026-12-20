@@ -17,13 +17,14 @@ function object(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function validState(value: unknown): value is LocalAgentState {
-  if (!object(value) || !LOCAL_PROVIDERS.includes(value.provider as LocalProvider)
-    || typeof value.installed !== 'boolean' || typeof value.loggedIn !== 'boolean'
-    || (value.version !== undefined && typeof value.version !== 'string')) return false;
+const short = (value: unknown) => value === undefined || (typeof value === 'string' && value.length <= 300);
+
+function validState(value: unknown, index: number): value is LocalAgentState {
+  if (!object(value) || value.provider !== LOCAL_PROVIDERS[index]
+    || typeof value.installed !== 'boolean' || typeof value.loggedIn !== 'boolean' || !short(value.version)) return false;
   const { job } = value;
   return job === undefined || (object(job) && (job.kind === 'install' || job.kind === 'login')
-    && (job.state === 'running' || job.state === 'failed') && (job.detail === undefined || typeof job.detail === 'string'));
+    && (job.state === 'running' || job.state === 'failed') && short(job.detail));
 }
 
 /** The CLIs' state, or null when no gateway answers (it is not installed or not running). */
@@ -31,14 +32,14 @@ export async function fetchLocalAgents(gatewayUrl: string, fetcher: typeof fetch
   Promise<LocalAgentState[] | null> {
   let response: Response;
   try {
-    response = await fetcher(`${gatewayUrl}/v1/agent/local`, { signal });
+    response = await fetcher(`${gatewayUrl}/v1/agent/local`, { signal, redirect: 'error' });
   } catch {
     return null;
   }
   if (!response.ok) return null;
   const body: unknown = await response.json().catch(() => null);
   const agents = object(body) ? body.agents : undefined;
-  return Array.isArray(agents) && agents.every(validState) ? agents : null;
+  return Array.isArray(agents) && agents.length === LOCAL_PROVIDERS.length && agents.every(validState) ? agents : null;
 }
 
 /** Asks the gateway to install a CLI or start its sign-in; false when it refused. */
@@ -46,7 +47,7 @@ export async function startLocalAgentJob(gatewayUrl: string, provider: LocalProv
   fetcher: typeof fetch = fetch): Promise<boolean> {
   try {
     const response = await fetcher(`${gatewayUrl}/v1/agent/local/${kind}`, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider }),
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider }), redirect: 'error',
     });
     return response.ok;
   } catch {
@@ -54,7 +55,11 @@ export async function startLocalAgentJob(gatewayUrl: string, provider: LocalProv
   }
 }
 
-/** The one command a new user pastes into Terminal: it installs the gateway as a login item. */
-export function installCommand(origin: string): string {
+/**
+ * The one command a new user pastes into Terminal: it installs the gateway as a login item. Null for an editor
+ * served over plain http from another host, which the installer refuses.
+ */
+export function installCommand(origin: string): string | null {
+  if (!/^(https:\/\/[A-Za-z0-9.-]+|http:\/\/(localhost|127\.0\.0\.1))(:\d+)?$/.test(origin)) return null;
   return `curl -fsSL ${origin}/install.sh | VBIE_EDITOR=${origin} sh`;
 }

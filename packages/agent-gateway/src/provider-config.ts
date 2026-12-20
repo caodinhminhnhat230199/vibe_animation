@@ -31,7 +31,7 @@ export function parseByokOptions(input: Record<string, unknown>): ByokOptions | 
 export function parseCliOptions(input: Record<string, unknown>): CliOptions | null {
   const { provider, model = '', apiKey, references = [], history } = input;
   if (!CLI_PROVIDERS.includes(provider as CliProvider) || (apiKey !== undefined && apiKey !== '')) return null;
-  if (typeof model !== 'string' || !/^[A-Za-z0-9._:/[\]-]{0,128}$/.test(model.trim()) || !validReferenceFrames(references)) return null;
+  if (typeof model !== 'string' || !/^([A-Za-z0-9][A-Za-z0-9._:/[\]-]{0,127})?$/.test(model.trim()) || !validReferenceFrames(references)) return null;
   if (history !== undefined && !validHistory(history)) return null;
   return { provider: provider as CliProvider, model: model.trim(), references, history: history as ChatHistoryItem[] | undefined };
 }

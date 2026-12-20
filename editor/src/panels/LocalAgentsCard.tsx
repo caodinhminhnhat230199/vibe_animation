@@ -65,7 +65,7 @@ export function LocalAgentsCard({ id, gatewayUrl, model, disabled, onUse, fetche
       {agents === null && <div className="ai-local-connect">
         <ol>
           <li>Open the Terminal app.</li>
-          <li>
+          {command ? <li>
             Paste this command and press Return. It installs a small helper that starts with your Mac.
             <div className="ai-settings-input-row">
               <code className="ai-local-command">{command}</code>
@@ -73,7 +73,7 @@ export function LocalAgentsCard({ id, gatewayUrl, model, disabled, onUse, fetche
                 void navigator.clipboard?.writeText(command).then(() => setCopied(true), () => setCopied(false));
               }}>{copied ? 'Copied' : 'Copy'}</button>
             </div>
-          </li>
+          </li> : <li>Open this editor over https to get the install command.</li>}
           <li>If the browser asks to allow access to devices on your local network, choose Allow.</li>
         </ol>
         <p className="ai-settings-help" role="status">Waiting for the helper on this computer…</p>

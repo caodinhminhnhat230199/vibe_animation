@@ -12,6 +12,10 @@ export type CliProvider = 'claude' | 'codex' | 'gemini';
 export type Spawner = (command: string, args: readonly string[], options: SpawnOptions) => ChildProcess;
 
 const STDERR_TAIL = 4096;
+/** One stdout line (a JSON event) longer than this fails the run instead of filling memory. */
+const MAX_LINE = 8 * 1024 * 1024;
+/** A CLI still running this long after SIGTERM gets SIGKILL. */
+const KILL_AFTER_MS = 5000;
 /** Seconds Codex waits for one tool call: the browser may take a while to render. */
 const TOOL_TIMEOUT_S = 600;
 
@@ -51,19 +55,39 @@ function runProcess(command: string, args: readonly string[], launch: CliLaunch,
     let stderr = '';
     let failure: Error | undefined;
     let finished = false;
-    const stop = () => child.kill('SIGTERM');
+    let closed = false;
+    let killer: NodeJS.Timeout | undefined;
+    const stop = () => {
+      if (closed || killer) return;
+      child.kill('SIGTERM');
+      killer = setTimeout(() => { if (!closed) child.kill('SIGKILL'); }, KILL_AFTER_MS);
+    };
+    const fail = (error: Error) => {
+      failure ??= error;
+      stop();
+    };
     launch.signal.addEventListener('abort', stop, { once: true });
     child.stderr?.on('data', (chunk: Buffer) => { stderr = (stderr + chunk.toString('utf8')).slice(-STDERR_TAIL); });
     child.stdin?.on('error', () => {});
+    const oversized = () => fail(new ProviderError('cliFailed', 'The agent app printed an oversized event.'));
+    let open = 0; // bytes since the last newline: a line that never ends must not fill memory either
+    child.stdout?.on('data', (chunk: Buffer) => {
+      const end = chunk.lastIndexOf(10);
+      open = end < 0 ? open + chunk.length : chunk.length - end - 1;
+      if (open > MAX_LINE) oversized();
+    });
     createInterface({ input: child.stdout! }).on('line', (raw) => {
+      if (raw.length > MAX_LINE) return oversized();
       let value: unknown;
       try { value = JSON.parse(raw); } catch { return; }
-      try { onLine(value); } catch (error) { failure ??= error instanceof Error ? error : new Error('cliFailed'); }
+      try { onLine(value); } catch (error) { fail(error instanceof Error ? error : new Error('cliFailed')); }
     });
     child.on('error', (error: NodeJS.ErrnoException) => {
       failure ??= error.code === 'ENOENT' ? new ProviderError('cliMissing', command) : new ProviderError('cliFailed', line(error.message));
     });
     child.on('close', (code) => {
+      closed = true;
+      clearTimeout(killer);
       launch.signal.removeEventListener('abort', stop);
       if (failure) return reject(failure);
       if (launch.signal.aborted || finished) return resolve();
@@ -72,8 +96,8 @@ function runProcess(command: string, args: readonly string[], launch: CliLaunch,
     });
     onStart({
       child,
-      fail: (error) => { failure ??= error; child.kill('SIGTERM'); },
-      finish: () => { finished = true; child.kill('SIGTERM'); },
+      fail,
+      finish: () => { finished = true; stop(); },
     });
   });
 }
@@ -112,6 +136,7 @@ function codex(spawner: Spawner): CliAgent {
     label: 'ChatGPT',
     run: (launch) => runProcess('codex', [
       'exec', '--json', '--ephemeral', '--skip-git-repo-check', '--ignore-user-config', '--ignore-rules',
+      '--disable', 'shell_tool', '--disable', 'unified_exec', // no shell: the vbie tools are its only tools
       '-s', 'read-only', '-C', launch.cwd,
       '-c', 'approval_policy="never"',
       '-c', `mcp_servers.vbie.url=${JSON.stringify(launch.mcpUrl)}`,
@@ -133,6 +158,17 @@ function codex(spawner: Spawner): CliAgent {
       }
     }),
   };
+}
+
+/**
+ * Whether an ACP permission request is for one of this run's MCP tools: no kind (or `other`, as MCP calls
+ * are) and a title that is exactly a tool name, optionally after a `vbie` server prefix. Anything else, such
+ * as the CLI's own file, shell or fetch tools, is refused.
+ */
+function runTool(toolCall: unknown, tools: readonly string[]): boolean {
+  if (!object(toolCall) || (toolCall.kind !== undefined && toolCall.kind !== 'other') || typeof toolCall.title !== 'string') return false;
+  const name = toolCall.title.trim().replace(/^(mcp[_:]+)?vbie(__|[_:/.]|\s*[:/]\s*)/, '');
+  return tools.includes(name);
 }
 
 /** Antigravity over the Agent Client Protocol: the MCP server is given per session, unlike its CLI flags. */
@@ -180,10 +216,15 @@ function antigravity(spawner: Spawner): CliAgent {
         if (value.method === 'session/request_permission' && object(value.params)) {
           // Only this run's MCP tools may run; the CLI's own tools (files, terminal) are refused.
           const options = Array.isArray(value.params.options) ? value.params.options.filter(object) : [];
-          const ours = /\bvbie\b/.test(JSON.stringify(value.params.toolCall ?? ''));
+          const ours = runTool(value.params.toolCall, launch.tools);
           const choice = options.find((option) => String(option.kind).startsWith(ours ? 'allow_once' : 'reject_once'))
             ?? options.find((option) => String(option.kind).startsWith(ours ? 'allow' : 'reject'));
           send({ id: value.id, result: { outcome: choice ? { outcome: 'selected', optionId: choice.optionId } : { outcome: 'cancelled' } } });
+          return;
+        }
+        if (typeof value.id === 'number' || typeof value.id === 'string') {
+          // A request this client does not serve (files, terminal): answer it so the session does not stall.
+          send({ id: value.id, error: { code: -32601, message: 'Method not found' } });
           return;
         }
         if (value.method === 'session/update' && object(value.params) && object(value.params.update)) {

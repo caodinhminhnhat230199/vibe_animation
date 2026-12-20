@@ -15,6 +15,8 @@ PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 fail() { echo "vbie: $1" >&2; exit 1; }
 [ "$(uname -s)" = Darwin ] || fail "this installer supports macOS only."
 echo "$EDITOR_URL" | grep -Eq '^https?://[A-Za-z0-9.-]+(:[0-9]+)?$' || fail "run the command shown in the editor (VBIE_EDITOR is missing or not an origin)."
+# Plain http would let anyone on the network swap the gateway, or later act as the trusted editor.
+echo "$EDITOR_URL" | grep -Eq '^(https://|http://(localhost|127\.0\.0\.1)(:|$))' || fail "the editor must be served over https."
 echo "$PORT" | grep -Eq '^[0-9]{1,5}$' || fail "VBIE_AI_PORT must be a port number."
 
 mkdir -p "$DIR" "$HOME/Library/LaunchAgents"

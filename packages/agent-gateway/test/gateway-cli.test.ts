@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Server } from 'node:http';
 import { createGateway } from '../src/gateway.js';
 import type { CliAgent, CliLaunch } from '../src/cli-planner.js';
@@ -24,6 +24,7 @@ const rpc = (url: string, message: unknown) => fetch(url, { method: 'POST',
   headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify(message) });
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await Promise.all(servers.splice(0).map((server) => new Promise((resolve) => { server.closeAllConnections(); server.close(resolve); })));
 });
 
@@ -102,6 +103,7 @@ describe('local agent CLI runs', () => {
       return command === 'claude' && args[0] === '--version' ? { code: 0, output: '2.1.346 (Claude Code)' } : { code: 1, output: '' };
     };
     const url = await listen({ setup: new AgentSetup(runner) });
+    expect((await fetch(`${url}/v1/agent/local`)).status).toBe(403);
     const status = await fetch(`${url}/v1/agent/local`, { headers: { Origin: origin } });
     expect(status.headers.get('access-control-allow-origin')).toBe(origin);
     expect((await status.json() as { agents: unknown[] }).agents[0]).toEqual({ provider: 'claude', installed: true, version: '2.1.346 (Claude Code)', loggedIn: false });
@@ -109,6 +111,10 @@ describe('local agent CLI runs', () => {
 
     const start = (kind: string, provider: unknown, from?: string) => fetch(`${url}/v1/agent/local/${kind}`, { method: 'POST',
       headers: { 'content-type': 'application/json', ...(from ? { Origin: from } : {}) }, body: JSON.stringify({ provider }) });
+    // The default origin is any Vite dev server's: installs need VBIE_AI_ORIGIN set on purpose.
+    vi.stubEnv('VBIE_AI_ORIGIN', undefined);
+    expect((await start('login', 'claude', 'http://localhost:5173')).status).toBe(403);
+    vi.stubEnv('VBIE_AI_ORIGIN', origin);
     expect((await start('login', 'claude')).status).toBe(403);
     expect((await start('login', 'claude', 'https://evil.example')).status).toBe(403);
     expect((await start('login', 'rm -rf', origin)).status).toBe(400);
