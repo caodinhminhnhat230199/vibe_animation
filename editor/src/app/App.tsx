@@ -398,6 +398,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
    * A rejected create (its message on the status line) leaves the mode as it was.
    */
   const onMode = (next: Mode) => {
+    if (ui.get().preview) exitPreview(); // Design and Animate sit beside Preview: picking one leaves it
     if (ui.get().mode !== next) cancelDraft();
     pause(ui, () => core.animations());
     if (next === 'animate' && core.animations().length === 0) {
@@ -745,7 +746,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
   return (
     <div
       className={showBottom ? 'app animate' : 'app'}
-      style={inspectorTab === 1 ? ({ '--inspector-w': `${agentWidth}px` } as CSSProperties) : undefined}
+      style={inspectorTab === 1 && !preview ? ({ '--inspector-w': `${agentWidth}px` } as CSSProperties) : undefined}
     >
       <Toolbar
         ui={ui}

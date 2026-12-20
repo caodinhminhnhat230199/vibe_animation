@@ -428,6 +428,30 @@ describe.skipIf(!built && !process.env.CI)('App state machine inspector', () => 
     expect(core.pose).toEqual({ animation: core.animations()[0].id, time: 0 });
   });
 
+  it('preview_leaves_through_the_mode_switch_and_hides_the_locked_agent_tab', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as CanvasRenderingContext2D);
+    core = await EditorCore.create(readFileSync(wasmUrl));
+    core.open(button);
+    const ui = createStore<UiState>({ ...initialUi });
+    render(<App core={core} ui={ui} />);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'AI Agent' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    expect(ui.get().preview).toBe(true);
+    expect(screen.getByRole('tab', { name: 'Design' }).getAttribute('aria-selected')).toBe('true');
+    const design = screen.getByRole('button', { name: 'Design' });
+    expect(design.closest('[inert]')).toBeNull();
+    expect(design.getAttribute('aria-pressed')).toBe('false');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Animate' }));
+    expect(ui.get().preview).toBe(false);
+    expect(core.playing).toBe(false);
+    expect(ui.get().mode).toBe('animate');
+    expect(screen.getByRole('tab', { name: 'AI Agent' }).getAttribute('aria-selected')).toBe('true');
+  });
+
   it('toggles_shape_mask_in_layers_undoes_cleanly_and_blocks_in_preview', async () => {
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));

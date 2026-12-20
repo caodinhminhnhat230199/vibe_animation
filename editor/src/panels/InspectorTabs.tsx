@@ -42,7 +42,8 @@ export function InspectorTabs({
   const [internalTab, setInternalTab] = useState(0);
   const tabs = handoff ? [...TABS, 'Code'] : [...TABS];
   const rawTab = controlledTab ?? internalTab;
-  const tab = rawTab < tabs.length ? rawTab : 0;
+  // Preview locks the agent: its tab shows Design until Preview ends, rather than a chat nothing can be clicked in.
+  const tab = rawTab < tabs.length && !(preview && rawTab === 1) ? rawTab : 0;
   const setTab = onTabChange ?? setInternalTab;
   const id = useId();
   const select = (index: number) => {

@@ -34,7 +34,7 @@ describe('AI draft in the editor', () => {
     core = undefined;
   });
 
-  async function begin(stream?: ReadableStream<Uint8Array>, document?: Uint8Array, state: Partial<UiState> = {}, responses = 1) {
+  async function begin(stream?: BodyInit, document?: Uint8Array, state: Partial<UiState> = {}, responses = 1) {
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(stream ?? encode(plan, call, result, done)));

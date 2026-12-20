@@ -40,10 +40,11 @@ export interface FileActions {
 /** Design | Animate (Call 8, no key). App switches the mode: entering Animate may first create an animation. */
 function ModeSwitch({ ui, onMode }: { ui: Store<UiState>; onMode: (mode: Mode) => void }) {
   const mode = useStore(ui, (s) => s.mode);
+  const preview = useStore(ui, (s) => s.preview);
   return (
     <div role="group" aria-label="Mode" className="mode">
       {(['design', 'animate'] as const).map((m) => (
-        <button key={m} type="button" aria-pressed={mode === m} onClick={(e) => {
+        <button key={m} type="button" aria-pressed={!preview && mode === m} onClick={(e) => {
           e.currentTarget.blur(); // Enter plays afterwards instead of clicking the button again
           onMode(m);
         }}>{m === 'design' ? 'Design' : 'Animate'}</button>
@@ -242,7 +243,7 @@ export function Toolbar({
           )}
         </div>
         <div className="toolbar-center">
-          <div inert={preview || undefined}><ModeSwitch ui={ui} onMode={onMode} /></div>
+          <ModeSwitch ui={ui} onMode={onMode} />
           <button
             type="button"
             className="tb-preview"
