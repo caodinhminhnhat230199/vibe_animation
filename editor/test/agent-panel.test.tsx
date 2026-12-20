@@ -841,6 +841,9 @@ describe('AI draft in the editor', () => {
 
     chooseMenu('AI', 'AI Settings…');
     expect(screen.getByRole('dialog', { name: 'AI Settings' })).toBeDefined();
+    // 9Router is set up from its own card, whichever model is selected.
+    expect(screen.getByRole('heading', { name: '9Router' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Use 9Router' }).hasAttribute('disabled')).toBe(true);
 
     const keyField = screen.getByLabelText('DeepSeek API key') as HTMLInputElement;
     expect(keyField.type).toBe('password');

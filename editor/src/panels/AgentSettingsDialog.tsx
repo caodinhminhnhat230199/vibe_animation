@@ -133,7 +133,7 @@ export function AgentSettingsDialog({
         <header className="ai-settings-head">
           <div>
             <h2 id={`${id}-title`}>AI Settings</h2>
-            <p className="ai-settings-sub">Configure your own DeepSeek API key, quality preferences, and local gateway.</p>
+            <p className="ai-settings-sub">Set up DeepSeek or 9Router, quality preferences, and the local gateway.</p>
           </div>
           <button type="button" className="ai-settings-close" aria-label="Close AI Settings" onClick={onClose}>×</button>
         </header>
@@ -193,6 +193,70 @@ export function AgentSettingsDialog({
             {keyNotice && <p className="ai-settings-notice" role="status">{keyNotice}</p>}
           </section>
 
+          <section className="ai-settings-card" aria-labelledby={`${id}-router-heading`}>
+            <div className="ai-settings-card-head">
+              <h3 id={`${id}-router-heading`}>9Router</h3>
+              <span className="ai-settings-badge" data-ok={Boolean(settings.routerModel)}>
+                {router ? 'In use' : settings.routerModel ? 'Ready' : 'Not configured'}
+              </span>
+            </div>
+            <p className="ai-settings-help">
+              A local router in front of many models (Claude, GPT, GLM, ...). Start it with <code>9router</code>, then pick a model from its dashboard.
+            </p>
+            <div className="ai-settings-field">
+              <label htmlFor={`${id}-router-model`}>9Router model ID</label>
+              <input
+                id={`${id}-router-model`}
+                type="text"
+                spellCheck={false}
+                maxLength={128}
+                placeholder="cc/claude-sonnet-4-5"
+                value={settings.routerModel ?? ''}
+                disabled={disabled}
+                onChange={(event) => onRouterSettingChange?.('routerModel', event.currentTarget.value)}
+              />
+              <span className="ai-settings-help">Copy it from the 9Router dashboard (provider/model or a combo name).</span>
+            </div>
+            <div className="ai-settings-field">
+              <label htmlFor={`${id}-router-url`}>9Router URL</label>
+              <input
+                id={`${id}-router-url`}
+                type="url"
+                spellCheck={false}
+                maxLength={512}
+                placeholder={NINEROUTER_BASE_URL}
+                value={settings.routerBaseUrl ?? ''}
+                disabled={disabled}
+                onChange={(event) => onRouterSettingChange?.('routerBaseUrl', event.currentTarget.value)}
+              />
+              <span className="ai-settings-help">Leave empty for the default local router.</span>
+            </div>
+            <div className="ai-settings-field">
+              <label htmlFor={`${id}-router-key`}>9Router API key (optional)</label>
+              <input
+                id={`${id}-router-key`}
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                maxLength={256}
+                placeholder="Only if your 9Router requires one"
+                value={settings.routerKey ?? ''}
+                disabled={disabled}
+                onChange={(event) => onRouterSettingChange?.('routerKey', event.currentTarget.value)}
+              />
+            </div>
+            {!router && (
+              <div className="ai-settings-actions">
+                <button
+                  type="button"
+                  className="ai-settings-primary"
+                  disabled={disabled || !settings.routerModel}
+                  onClick={() => onModelChange('9router')}
+                >Use 9Router</button>
+              </div>
+            )}
+          </section>
+
           <section className="ai-settings-card" aria-labelledby={`${id}-model-heading`}>
             <h3 id={`${id}-model-heading`}>Model &amp; quality</h3>
             <div className="ai-settings-field">
@@ -209,53 +273,6 @@ export function AgentSettingsDialog({
                 <option value="mock">Offline demo (no API key)</option>
               </select>
             </div>
-
-            {router && (
-              <>
-                <div className="ai-settings-field">
-                  <label htmlFor={`${id}-router-model`}>9Router model ID</label>
-                  <input
-                    id={`${id}-router-model`}
-                    type="text"
-                    spellCheck={false}
-                    maxLength={128}
-                    placeholder="cc/claude-sonnet-4-5"
-                    value={settings.routerModel ?? ''}
-                    disabled={disabled}
-                    onChange={(event) => onRouterSettingChange?.('routerModel', event.currentTarget.value)}
-                  />
-                  <span className="ai-settings-help">Copy it from the 9Router dashboard (provider/model or a combo name).</span>
-                </div>
-                <div className="ai-settings-field">
-                  <label htmlFor={`${id}-router-url`}>9Router URL</label>
-                  <input
-                    id={`${id}-router-url`}
-                    type="url"
-                    spellCheck={false}
-                    maxLength={512}
-                    placeholder={NINEROUTER_BASE_URL}
-                    value={settings.routerBaseUrl ?? ''}
-                    disabled={disabled}
-                    onChange={(event) => onRouterSettingChange?.('routerBaseUrl', event.currentTarget.value)}
-                  />
-                  <span className="ai-settings-help">Leave empty for the default local router.</span>
-                </div>
-                <div className="ai-settings-field">
-                  <label htmlFor={`${id}-router-key`}>9Router API key (optional)</label>
-                  <input
-                    id={`${id}-router-key`}
-                    type="password"
-                    autoComplete="off"
-                    spellCheck={false}
-                    maxLength={256}
-                    placeholder="Only if your 9Router requires one"
-                    value={settings.routerKey ?? ''}
-                    disabled={disabled}
-                    onChange={(event) => onRouterSettingChange?.('routerKey', event.currentTarget.value)}
-                  />
-                </div>
-              </>
-            )}
 
             <div className="ai-settings-field">
               <label htmlFor={`${id}-reasoning`}>Reasoning effort</label>
