@@ -308,7 +308,7 @@ export function AgentPanel({
     : `${EFFORT_LABEL[reasoningEffort]}${model === 'deepseek-flash' ? ` · ${review}` : ''}`;
   const blocker = preparing ? 'Preparing reference…'
     : referenceMismatch ? 'Select DeepSeek Flash to use the attached references.'
-    : needsRouterModel ? 'Set the 9Router model ID in AI Settings.'
+    : needsRouterModel ? 'Choose a 9Router model in AI Settings.'
     : tooLong ? `The prompt is ${prompt.length.toLocaleString('en-US')} characters; the limit is ${MAX_PROMPT_CHARS.toLocaleString('en-US')}. Shorten it to send.`
     : notice;
   return <section className="agent-panel" aria-label="AI draft" onPaste={pasteReference}>

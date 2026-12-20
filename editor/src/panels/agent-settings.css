@@ -151,3 +151,5 @@
 .ai-settings-status[data-state='disabled'] { color: #f8de9d; border: 1px solid #6b5628; }
 .ai-settings-status[data-state='offline'],
 .ai-settings-status[data-state='invalid'] { color: #ffb8bf; border: 1px solid #753841; }
+.ai-settings-input-row select { flex: 1; min-width: 0; }
+.ai-settings-link { padding: 0; border: 0; background: none; color: #9cc3ff; font: inherit; text-decoration: underline; cursor: pointer; }

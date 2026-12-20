@@ -46,6 +46,8 @@ Live models are reached with the user's own settings from the editor: `POST /v1/
 `POST /v1/agent/byok` with `provider: "deepseek"` or `provider: "9router"`. 9Router is a local router that exposes many
 models through one OpenAI-compatible API (`http://localhost:20128/v1` by default, `/chat/completions`); the run names
 the router's model ID (for example `cc/claude-sonnet-4-5`), and a key is needed only when the router requires one.
+`POST /v1/agent/9router/models` with optional `baseUrl` and `apiKey` returns `{ models }` from the router's `/models`
+for the editor's model picker.
 
 Live models receive the prompt and bounded tool result summaries, plus PNG draft previews for visual review unless
 review is off. The gateway sends six previews per run by default and keeps the latest two in context. Set

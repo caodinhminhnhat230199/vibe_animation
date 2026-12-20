@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   checkGatewayStatus,
+  fetchRouterModels,
   DEFAULT_GATEWAY_URL,
   formatUsageTelemetry,
   loadAgentSettings,
@@ -120,5 +121,19 @@ describe('AI agent settings store & gateway validation', () => {
     expect(badge).toContain('12.4k in (6.0k cached)');
     expect(badge).toContain('1.8k out');
     expect(badge).toContain('~$');
+  });
+
+  it('loads 9Router models through the gateway and explains failures', async () => {
+    const settings = { gatewayUrl: 'http://127.0.0.1:8787', routerBaseUrl: ' http://127.0.0.1:20999/v1 ', routerKey: 'k' };
+    const ok = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ models: ['a/b', 3, 'c/d'] }));
+    expect(await fetchRouterModels(settings, ok)).toEqual(['a/b', 'c/d']);
+    expect(ok.mock.calls[0]?.[0]).toBe('http://127.0.0.1:8787/v1/agent/9router/models');
+    expect(JSON.parse(String(ok.mock.calls[0]?.[1]?.body))).toEqual({ baseUrl: 'http://127.0.0.1:20999/v1', apiKey: 'k' });
+    const failing = (response: Response) => fetchRouterModels(settings, vi.fn<typeof fetch>().mockResolvedValue(response));
+    await expect(failing(Response.json({ error: 'routerUnavailable' }, { status: 502 }))).rejects.toThrow('9Router is not reachable');
+    await expect(failing(Response.json({ error: 'routerHttp401' }, { status: 502 }))).rejects.toThrow('asked for an API key');
+    await expect(failing(new Response('Not found', { status: 404 }))).rejects.toThrow('Restart the local gateway');
+    await expect(fetchRouterModels(settings, vi.fn<typeof fetch>().mockRejectedValue(new TypeError('x')))).rejects.toThrow('gateway is offline');
+    await expect(fetchRouterModels({ ...settings, gatewayUrl: 'https://evil.example' }, ok)).rejects.toThrow('local http');
   });
 });

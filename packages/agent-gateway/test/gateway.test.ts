@@ -946,3 +946,39 @@ it('validates optional DeepSeek multi-turn conversation history', async () => {
   const ok = await send([{ role: 'user', text: 'First prompt' }, { role: 'assistant', text: 'Applied: imported fox.' }]);
   expect(ok.status).toBe(200);
 });
+
+it('lists the models a local 9Router offers for the editor picker', async () => {
+  const seen: Array<{ url: string; auth?: string }> = [];
+  let reply: () => Response = () => new Response(JSON.stringify({ object: 'list', data: [
+    { id: 'cc/claude-sonnet-4-5' }, { id: 'glm/glm-5.1' }, { id: 'cc/claude-sonnet-4-5' }, { id: 'bad id!' }, { nope: 1 },
+  ] }));
+  const server = createGateway(undefined, { logRun: () => {}, providerFetch: async (url, init) => {
+    seen.push({ url: String(url), auth: (init?.headers as Record<string, string>).Authorization });
+    return reply();
+  } });
+  servers.push(server);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('missing TCP address');
+  const origin = process.env.VBIE_AI_ORIGIN ?? 'http://localhost:5173';
+  const list = (data: unknown, from = origin) => fetch(`http://127.0.0.1:${address.port}/v1/agent/9router/models`, {
+    method: 'POST', headers: { 'content-type': 'application/json', Origin: from }, body: JSON.stringify(data),
+  });
+
+  const ok = await list({});
+  expect(ok.status).toBe(200);
+  expect(await ok.json()).toEqual({ models: ['cc/claude-sonnet-4-5', 'glm/glm-5.1'] });
+  expect(seen[0]).toEqual({ url: 'http://localhost:20128/v1/models', auth: undefined });
+
+  await list({ baseUrl: 'http://127.0.0.1:20999/v1', apiKey: 'router-key' });
+  expect(seen[1]).toEqual({ url: 'http://127.0.0.1:20999/v1/models', auth: 'Bearer router-key' });
+
+  expect((await list({ baseUrl: 'http://169.254.169.254/v1' })).status).toBe(400);
+  expect((await list({}, 'https://example.test')).status).toBe(403);
+  reply = () => new Response('{}', { status: 401 });
+  const denied = await list({});
+  expect(denied.status).toBe(502);
+  expect(await denied.json()).toEqual({ error: 'routerHttp401' });
+  reply = () => { throw new TypeError('fetch failed'); };
+  expect(await (await list({})).json()).toEqual({ error: 'routerUnavailable' });
+});

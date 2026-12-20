@@ -39,7 +39,10 @@ describe('AI draft in the editor', () => {
     vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(stream ?? encode(plan, call, result, done)));
     for (let index = 0; index < responses; index++) fetcher.mockResolvedValueOnce(new Response(null, { status: 204 }));
-    vi.stubGlobal('fetch', fetcher);
+    // AI Settings asks the gateway for 9Router's models; that goes apart from the run queue above.
+    const routerModels = vi.fn<typeof fetch>(async () => Response.json({ models: ['cc/claude-sonnet-4-5', 'glm/glm-5.1'] }));
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+      (String(input).endsWith('/v1/agent/9router/models') ? routerModels(input, init) : fetcher(input, init)));
     core = await EditorCore.create(readFileSync(join(import.meta.dirname, '../src/wasm/vbie_editor_wasm_bg.wasm')));
     if (document) core.open(document);
     const before = core.saveJson(editorBlock);
@@ -48,7 +51,7 @@ describe('AI draft in the editor', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'AI Agent' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Describe an edit' }), { target: { value: 'Draw a box' } });
     fireEvent.click(screen.getByRole('button', { name: 'Generate draft' }));
-    return { core, app, ui, fetcher, before };
+    return { core, app, ui, fetcher, before, routerModels };
   }
 
   it('refuses a prompt over the gateway limit visibly instead of cutting it', async () => {
@@ -1010,17 +1013,21 @@ describe('AI draft in the editor', () => {
     expect(screen.getAllByText('Draw a box')).toHaveLength(2);
   });
 
-  it('runs a 9Router model with its own model ID and no DeepSeek key', async () => {
-    const { fetcher } = await begin();
+  it('runs a 9Router model picked from the router list, with no DeepSeek key', async () => {
+    const { fetcher, routerModels } = await begin();
     fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
     fireEvent.change(screen.getByLabelText('AI model'), { target: { value: '9router' } });
     expect(screen.queryByLabelText('DeepSeek API key')).toBeNull();
     fireEvent.change(screen.getByRole('textbox', { name: 'Describe an edit' }), { target: { value: 'Pulse a glow' } });
-    expect(screen.getByText('Set the 9Router model ID in AI Settings.')).toBeDefined();
+    expect(screen.getByText('Choose a 9Router model in AI Settings.')).toBeDefined();
     expect(screen.getByRole('button', { name: 'Generate draft' }).hasAttribute('disabled')).toBe(true);
 
     fireEvent.click(screen.getByRole('button', { name: /^AI settings/ }));
-    fireEvent.change(screen.getByLabelText('9Router model ID'), { target: { value: 'cc/claude-sonnet-4-5' } });
+    await screen.findByText('2 models from 9Router.');
+    const picker = screen.getByLabelText('9Router model') as HTMLSelectElement;
+    expect([...picker.options].map(({ value }) => value).slice(1, 3)).toEqual(['cc/claude-sonnet-4-5', 'glm/glm-5.1']);
+    expect(JSON.parse(String(routerModels.mock.calls[0]?.[1]?.body))).toEqual({});
+    fireEvent.change(picker, { target: { value: 'cc/claude-sonnet-4-5' } });
     expect((screen.getByLabelText('Reasoning effort') as HTMLSelectElement).disabled).toBe(true);
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.getByRole('button', { name: /^AI settings: cc\/claude-sonnet-4-5 · Review on/ })).toBeDefined();

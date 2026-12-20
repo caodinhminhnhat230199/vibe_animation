@@ -224,3 +224,42 @@ export async function checkGatewayStatus(
     return { state: 'offline', message: `Gateway is offline. Start it with pnpm dev:ai.${originMismatchHint()}` };
   }
 }
+
+const ROUTER_ERRORS: Record<string, string> = {
+  routerUnavailable: '9Router is not reachable. Start it with 9router, or check its URL.',
+  routerHttp401: '9Router asked for an API key.',
+  routerHttp403: '9Router refused the API key.',
+  badRouterSettings: 'Check the 9Router URL and key.',
+  liveDisabled: 'Live models are disabled on the gateway (VBIE_AI_LIVE_ENABLED=0).',
+};
+
+/** Asks the local gateway for the model IDs the user's 9Router offers. */
+export async function fetchRouterModels(
+  settings: Pick<AgentSettings, 'gatewayUrl' | 'routerBaseUrl' | 'routerKey'>,
+  fetcher: typeof fetch = fetch,
+  signal?: AbortSignal,
+): Promise<string[]> {
+  const origin = validateLocalGatewayUrl(settings.gatewayUrl);
+  if (!origin) throw new Error('Use a local http://127.0.0.1:<port> or http://localhost:<port> gateway URL.');
+  let response: Response;
+  try {
+    response = await fetcher(`${origin}/v1/agent/9router/models`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal, redirect: 'error',
+      body: JSON.stringify({
+        ...(settings.routerBaseUrl?.trim() ? { baseUrl: settings.routerBaseUrl.trim() } : {}),
+        ...(settings.routerKey?.trim() ? { apiKey: settings.routerKey.trim() } : {}),
+      }),
+    });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new Error(`The local gateway is offline. Start it with pnpm dev:ai.${originMismatchHint()}`);
+  }
+  const payload = (await response.json().catch(() => null)) as { models?: unknown; error?: unknown } | null;
+  if (response.ok && Array.isArray(payload?.models)) {
+    return payload.models.filter((id): id is string => typeof id === 'string');
+  }
+  const code = typeof payload?.error === 'string' ? payload.error : '';
+  throw new Error(ROUTER_ERRORS[code] ?? (response.status === 404
+    ? 'Restart the local gateway to load 9Router models.'
+    : `Could not load 9Router models (${code || `HTTP ${response.status}`}).`));
+}

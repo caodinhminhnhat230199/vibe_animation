@@ -6,6 +6,7 @@ import { BuiltInPlanner, type Exchange, type Planner } from './planner.js';
 import { ProviderPlanner, type ToolDefinition } from './providers.js';
 import type { DraftChecklist } from './draft-checklist.js';
 import { CORE_TOOL_DEFINITIONS } from './core-tools.generated.js';
+import { listRouterModels } from './router-models.js';
 import { minimumEffort } from './routing.js';
 
 const MAX_RUN_BODY = 64 * 1024;
@@ -310,12 +311,27 @@ export function createGateway(
         const mediaType = request.headers['content-type']?.split(';', 1)[0]?.trim().toLowerCase();
         if (mediaType !== 'application/json') throw new HttpError(415, 'jsonRequired');
       }
+      const localOrigin = origin === allowedOrigin && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+      if (request.method === 'POST' && request.url === '/v1/agent/9router/models') {
+        if (!localOrigin) throw new HttpError(403, 'originDenied');
+        if ((options.providerEnv ?? process.env).VBIE_AI_LIVE_ENABLED === '0') throw new HttpError(403, 'liveDisabled');
+        const { value } = await body(request, MAX_RUN_BODY);
+        let models: string[];
+        try {
+          models = await listRouterModels(value, options.providerFetch);
+        } catch (error) {
+          const code = error instanceof Error ? error.message : 'routerUnavailable';
+          throw new HttpError(code === 'badRouterSettings' ? 400 : 502, code);
+        }
+        json(response, 200, { models });
+        return;
+      }
       const deepseek = request.url === '/v1/agent/deepseek';
       const byok = request.url === '/v1/agent/byok';
       if (request.method === 'POST' && (request.url === '/v1/agent/run' || deepseek || byok)) {
         const env = options.providerEnv ?? process.env;
         const reviewLimit = env.VBIE_AI_DRAFT_REVIEW_LIMIT ? Number(env.VBIE_AI_DRAFT_REVIEW_LIMIT) : undefined;
-        if ((deepseek || byok) && (origin !== allowedOrigin || !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))) {
+        if ((deepseek || byok) && !localOrigin) {
           throw new HttpError(403, 'originDenied');
         }
         if ((deepseek || byok) && env.VBIE_AI_LIVE_ENABLED === '0') throw new HttpError(403, 'liveDisabled');
