@@ -197,5 +197,5 @@ need a vision model.
 
 9Router is removed again: the Chat Completions bridge, the `/v1/agent/9router/models` route, its base URL checks,
 the editor's 9Router card, model option and saved settings. A browser that saved the `9router` model loads the
-offline demo instead. DeepSeek, with the user's own key, is the only live provider. Local CLI agents (Claude Code,
-Codex, Antigravity) will replace 9Router; an ADR will follow.
+offline demo instead. Local agent CLIs (Claude Code, Codex, Antigravity) take its place beside DeepSeek; see
+[ADR-0018](0018-local-agent-clis.md).

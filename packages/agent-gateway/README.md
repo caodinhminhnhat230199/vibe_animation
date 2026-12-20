@@ -38,12 +38,35 @@ The offline planner matches supported phrases to fixed recipes. Text uses the re
 ## HTTP and live providers
 
 - `GET /health` returns `{ "ok": true }`.
-- `GET /v1/agent/status` returns `{ "ok": true, "deepseekEnabled": boolean, "serverLiveEnabled": boolean }` for local gateway health & BYOK readiness checks.
+- `GET /v1/agent/status` returns `{ "ok": true, "deepseekEnabled": boolean, "byokEnabled": boolean, "byokProviders": string[], "serverLiveEnabled": boolean }` for local gateway health & BYOK readiness checks.
 - `POST /v1/agent/run` accepts `provider`, `prompt`, and optional `allowedTools`. It streams `plan`, `tool_call`, and `tool_result` events as newline delimited JSON, followed by `done` or `error`.
 - For every `tool_call`, post `{ callId, result }` to `/v1/agent/runs/:id/results`. Use the IDs from the stream. JSON results use `{ kind: "json", value }` and image results use `{ kind: "png", base64 }`.
 
 Live models are reached with the user's own DeepSeek key from the editor: `POST /v1/agent/deepseek`, or
 `POST /v1/agent/byok` with `provider: "deepseek"`.
+
+## Claude, ChatGPT and Gemini accounts (local agent CLIs)
+
+`POST /v1/agent/byok` with `provider: "claude" | "codex" | "gemini"` and no key runs the agent CLI the user is
+signed in to on this computer: Claude Code, Codex or Antigravity. The CLI calls the editor tools through a per-run
+MCP endpoint, `/mcp/<token>`, and each call reaches the browser as a normal `tool_call`. See
+[ADR-0018](../../docs/adr/0018-local-agent-clis.md).
+
+- `GET /v1/agent/local` returns `{ agents: [{ provider, installed, version?, loggedIn, job? }] }`.
+- `POST /v1/agent/local/install` or `/login` with `{ provider }` starts the official installer or the sign-in.
+  This works only for the editor's `Origin`. Poll `/v1/agent/local` to follow it.
+- For a hosted editor, set `VBIE_AI_ORIGIN` to a comma-separated list of origins, for example
+  `https://vbie.example.com,http://localhost:5173`.
+
+To deploy, build the editor, then run `scripts/package-agent-gateway.sh editor/dist`. It adds `install.sh` and
+`agent-gateway.tgz`. Each member then runs the command shown in **AI Settings**, once:
+
+```sh
+curl -fsSL https://vbie.example.com/install.sh | VBIE_EDITOR=https://vbie.example.com sh
+```
+
+It installs the gateway in `~/.vbie` as a launchd login item (macOS). To uninstall it:
+`launchctl bootout gui/$(id -u)/vn.vbie.agent-gateway; rm -rf ~/.vbie ~/Library/LaunchAgents/vn.vbie.agent-gateway.plist`.
 
 Live models receive the prompt and bounded tool result summaries, plus PNG draft previews for visual review unless
 review is off. The gateway sends six previews per run by default and keeps the latest two in context. Set
