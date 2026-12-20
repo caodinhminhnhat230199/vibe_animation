@@ -145,14 +145,15 @@ function fakeSpawn(script: (input: string, out: (value: unknown) => void, child:
   return { spawner, calls };
 }
 
-function launch(deltas: string[] = []): CliLaunch {
-  return { mcpUrl: 'http://127.0.0.1:9/mcp/t', tools: ['create_shape'], instructions: 'Rules.', prompt: 'Draw', cwd: '/tmp/x', model: 'm1', signal,
+function launch(deltas: string[] = [], usages: unknown[] = []): CliLaunch {
+  return { onUsage: (usage) => usages.push(usage), mcpUrl: 'http://127.0.0.1:9/mcp/t', tools: ['create_shape'], instructions: 'Rules.', prompt: 'Draw', cwd: '/tmp/x', model: 'm1', signal,
     onDelta: ({ channel, text }) => deltas.push(`${channel}:${text}`) };
 }
 
 describe('cli agents', () => {
   it('starts Claude Code with only the run MCP server and reads its stream', async () => {
     const deltas: string[] = [];
+    const usages: unknown[] = [];
     let prompt = '';
     const { spawner, calls } = fakeSpawn((input, out) => {
       prompt = input;
@@ -161,9 +162,11 @@ describe('cli agents', () => {
       out({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'input_json_delta', partial_json: '{' } } });
       out('not json');
       out({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'Done' } } });
-      out({ type: 'result', subtype: 'success', is_error: false, result: 'Done' });
+      out({ type: 'result', subtype: 'success', is_error: false, result: 'Done', duration_ms: 4200,
+        usage: { input_tokens: 4, cache_creation_input_tokens: 2104, cache_read_input_tokens: 1957, output_tokens: 333 } });
     });
-    await cliAgent('claude', spawner).run(launch(deltas));
+    await cliAgent('claude', spawner).run(launch(deltas, usages));
+    expect(usages).toEqual([{ inputTokens: 4065, outputTokens: 333, cachedTokens: 1957, elapsedMs: 4200 }]);
     expect(prompt).toBe('Draw');
     expect(calls[0]).toEqual({ command: 'claude', cwd: '/tmp/x', args: [
       '-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
@@ -196,6 +199,7 @@ describe('cli agents', () => {
 
   it('runs Codex read-only with the run MCP server approved and surfaces its errors', async () => {
     const deltas: string[] = [];
+    const usages: unknown[] = [];
     let stdin = '';
     const ok = fakeSpawn((input, out) => {
       stdin += `${input}\n`;
@@ -203,8 +207,10 @@ describe('cli agents', () => {
       out({ type: 'item.completed', item: { type: 'error', message: 'Model metadata not found' } });
       out({ type: 'item.started', item: { type: 'mcp_tool_call', server: 'vbie', tool: 'create_shape' } });
       out({ type: 'item.completed', item: { type: 'agent_message', text: 'Made it' } });
+      out({ type: 'turn.completed', usage: { input_tokens: 46443, cached_input_tokens: 42508, output_tokens: 101, reasoning_output_tokens: 0 } });
     });
-    await cliAgent('codex', ok.spawner).run(launch(deltas));
+    await cliAgent('codex', ok.spawner).run(launch(deltas, usages));
+    expect(usages).toEqual([{ inputTokens: 46443, outputTokens: 101, cachedTokens: 42508, elapsedMs: 0 }]);
     expect(stdin).toBe('Rules.\n\n---\n\nDraw\n');
     expect(ok.calls[0]!.args).toEqual(['exec', '--json', '--ephemeral', '--skip-git-repo-check', '--ignore-user-config', '--ignore-rules',
       '--disable', 'shell_tool', '--disable', 'unified_exec', '-s', 'read-only', '-C', '/tmp/x', '-c', 'approval_policy="never"', '-c', 'mcp_servers.vbie.url="http://127.0.0.1:9/mcp/t"',

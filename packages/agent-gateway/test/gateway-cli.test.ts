@@ -38,6 +38,7 @@ describe('local agent CLI runs', () => {
       const listed = await (await rpc(launch.mcpUrl, { jsonrpc: '2.0', id: 1, method: 'tools/list' })).json() as { result: { tools: Array<{ name: string }> } };
       expect(listed.result.tools.map(({ name }) => name)).toEqual(['create_shape', 'validate']);
       launch.onDelta({ channel: 'assistant', text: 'Drawing.' });
+      launch.onUsage({ inputTokens: 10, outputTokens: 2, cachedTokens: 4, elapsedMs: 0 });
       replies.push(await (await rpc(launch.mcpUrl, { jsonrpc: '2.0', id: 2, method: 'tools/call',
         params: { name: 'create_shape', arguments: { kind: 'rect' } } })).json());
       replies.push(await (await rpc(launch.mcpUrl, { jsonrpc: '2.0', id: 3, method: 'tools/call',
@@ -69,7 +70,7 @@ describe('local agent CLI runs', () => {
       }
     }
     expect(seen.map(({ type, name, text }) => [type, name ?? text ?? ''])).toEqual([
-      ['plan', 'Claude plan for: Draw a box'], ['delta', 'Drawing.'],
+      ['plan', 'Claude plan for: Draw a box'], ['delta', 'Drawing.'], ['usage', ''],
       ['tool_call', 'create_shape'], ['tool_result', ''], ['tool_call', 'validate'], ['tool_result', ''], ['done', ''],
     ]);
     expect(replies).toEqual([

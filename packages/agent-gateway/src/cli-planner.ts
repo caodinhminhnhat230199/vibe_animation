@@ -12,7 +12,7 @@ import { REFERENCE_DATA_PREFIX, referenceLabel } from './deepseek.js';
 import type { McpContent, McpHandler, McpTool, McpToolResult } from './mcp.js';
 import type { Exchange, Planner, ToolCall } from './planner.js';
 import { previewPng, stripMotionDelta } from './png.js';
-import type { StreamDelta } from './stream.js';
+import type { StepUsage, StreamDelta } from './stream.js';
 
 export interface CliLaunch {
   mcpUrl: string;
@@ -24,6 +24,8 @@ export interface CliLaunch {
   /** An empty folder of its own; removed after the run. */
   cwd: string;
   onDelta: (delta: StreamDelta) => void;
+  /** Token use the CLI reports for the run, when it does (Claude Code, Codex). */
+  onUsage: (usage: StepUsage) => void;
   signal: AbortSignal;
 }
 export interface CliAgent { label: string; run(launch: CliLaunch): Promise<void> }
@@ -35,6 +37,7 @@ export interface CliPlannerOptions {
   references?: ReferenceFrame[];
   history?: ChatHistoryItem[];
   onDelta?: (delta: StreamDelta) => void;
+  onUsage?: (usage: StepUsage) => void;
 }
 
 const RENDER_TOOLS = new Set(['render_frame', 'render_strip', 'render_state_machine', 'verify_motion']);
@@ -126,7 +129,8 @@ export class CliPlanner implements Planner {
           mcpUrl: this.options.mcpUrl(this.token), tools: this.mcp.tools.map(({ name }) => name),
           instructions: this.options.instructions, prompt: this.prompt(prompt),
           ...(this.options.model ? { model: this.options.model } : {}),
-          cwd: this.dir, onDelta: (delta) => this.options.onDelta?.(delta), signal: this.controller.signal,
+          cwd: this.dir, onDelta: (delta) => this.options.onDelta?.(delta), onUsage: (usage) => this.options.onUsage?.(usage),
+          signal: this.controller.signal,
         });
       }
     } catch (error) {

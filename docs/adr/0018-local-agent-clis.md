@@ -95,5 +95,7 @@ question or a quota notice; the editor then shows the model's words.
   offered to outside users this way.
 - CLI output formats can change between versions; the drivers read only a few fields and fail with the CLI's
   own words.
-- Not done: token usage for CLI runs, and DeepSeek's `plan_draft` checklist for CLI runs. Antigravity's tool-call
+- Claude Code and Codex report the run's token use (Claude's from its `result` event, with cache reads and writes
+  counted as input; Codex's from `turn.completed`); Antigravity's ACP gives none. Not done: DeepSeek's
+  `plan_draft` checklist for CLI runs. Antigravity's tool-call
   path is covered by tests but not yet by a live run, because the owner's quota was used up.

@@ -28,6 +28,11 @@ function line(text: string): string {
 }
 
 /** The JSON in a message, or the text itself (Codex nests provider errors as JSON strings). */
+/** A token count from a CLI's usage report; anything else counts as 0. */
+function tokens(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0;
+}
+
 function message(value: unknown): string {
   if (typeof value !== 'string') return object(value) ? message(value.message) : '';
   try {
@@ -124,6 +129,13 @@ function claude(spawner: Spawner): CliAgent {
         else if (delta.type === 'thinking_delta' && typeof delta.thinking === 'string') launch.onDelta({ channel: 'reasoning', text: delta.thinking });
         else launch.onDelta({ channel: 'assistant', text: '' }); // progress only: tool arguments are not shown
       }
+      if (value.type === 'result' && object(value.usage)) {
+        // input_tokens counts only the uncached part; the cache reads and writes are input too.
+        const { usage } = value;
+        const cached = tokens(usage.cache_read_input_tokens);
+        launch.onUsage({ inputTokens: tokens(usage.input_tokens) + cached + tokens(usage.cache_creation_input_tokens),
+          outputTokens: tokens(usage.output_tokens), cachedTokens: cached, elapsedMs: tokens(value.duration_ms) });
+      }
       if (value.type === 'result' && (value.is_error === true || value.subtype !== 'success')) {
         throw new ProviderError('cliFailed', line(message(value.result) || String(value.subtype)));
       }
@@ -153,6 +165,10 @@ function codex(spawner: Spawner): CliAgent {
         launch.onDelta({ channel: 'reasoning', text: `${item.text}\n` });
       } else if (value.type === 'item.started' || value.type === 'item.updated') {
         launch.onDelta({ channel: 'assistant', text: '' });
+      } else if (value.type === 'turn.completed' && object(value.usage)) {
+        const { usage } = value;
+        launch.onUsage({ inputTokens: tokens(usage.input_tokens), outputTokens: tokens(usage.output_tokens),
+          cachedTokens: tokens(usage.cached_input_tokens), elapsedMs: 0 });
       } else if (value.type === 'turn.failed' || value.type === 'error') {
         throw new ProviderError('cliFailed', line(message(object(value.error) ? value.error.message : value.message)));
       }
