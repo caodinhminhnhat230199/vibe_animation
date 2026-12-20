@@ -209,7 +209,7 @@
 .agent-key label { color: var(--agent-muted); font-weight: 600; font-size: 12px; }
 .agent-key input { width: 100%; }
 .agent-key-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.agent-prompt { display: grid; gap: 6px; min-width: 0; }
+.agent-prompt { position: relative; display: grid; gap: 6px; min-width: 0; }
 .agent-notice { padding: 6px 10px; border-radius: 8px; background: var(--agent-raised); color: var(--agent-muted); font-size: 12px; }
 .agent-composer {
   min-width: 0;
@@ -344,3 +344,39 @@
 }
 
 
+
+/* Model menu: accounts on the left, the hovered account's models (and the picked model's efforts) on the right. */
+/* The popover anchors to the composer, not the trigger, so it fits a narrow panel. */
+.agent-panel .agent-model-menu { min-width: 0; }
+.agent-panel .agent-model-trigger {
+  display: inline-flex; align-items: center; gap: 4px; max-width: 200px; min-height: 26px; padding: 2px 8px;
+  border: 0; border-radius: 6px; background: transparent; color: var(--agent-muted); font-size: 11.5px;
+}
+.agent-panel .agent-model-trigger > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-panel .agent-model-trigger:hover:not(:disabled),
+.agent-panel .agent-model-trigger[aria-expanded='true'] { background: var(--agent-raised); color: #fff; }
+.agent-panel .agent-model-popover {
+  /* Bottom-aligned columns: the account rows stay under the pointer while the model list changes height. */
+  position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 20; display: flex; align-items: flex-end; gap: 4px; padding: 4px; max-width: 100%;
+  border: 1px solid var(--agent-line); border-radius: 10px; background: var(--agent-surface);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 45%);
+}
+.agent-panel .agent-model-accounts { display: grid; align-content: start; gap: 1px; width: 128px; flex: none; }
+.agent-panel .agent-model-list { display: flex; flex-direction: column; width: 184px; min-width: 0; padding-left: 4px; border-left: 1px solid var(--agent-line); }
+.agent-panel .agent-model-options { display: grid; gap: 1px; max-height: 240px; overflow-y: auto; }
+.agent-panel .agent-model-popover [role^='menuitem'] {
+  display: flex; justify-content: space-between; gap: 12px; padding: 6px 8px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--agent-muted); font-size: 12px; text-align: left; white-space: nowrap;
+}
+.agent-panel .agent-model-popover [role^='menuitem']:hover,
+.agent-panel .agent-model-popover [role^='menuitem'].active { background: var(--agent-raised); color: #fff; }
+.agent-panel .agent-model-popover [aria-checked='true'] { color: var(--agent-accent); }
+.agent-panel .agent-model-popover [aria-checked='true']::after { content: '✓'; }
+.agent-panel .agent-model-manage { margin-top: 4px; border-top: 1px solid var(--agent-line) !important; border-radius: 0 !important; color: var(--agent-faint) !important; }
+.agent-panel .agent-effort { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; padding: 6px 4px 2px; border-top: 1px solid var(--agent-line); }
+.agent-panel .agent-effort > span { width: 100%; color: var(--agent-faint); font-size: 11px; }
+.agent-panel .agent-effort button {
+  padding: 3px 7px; border: 1px solid var(--agent-line); border-radius: 999px; background: transparent;
+  color: var(--agent-muted); font-size: 11px;
+}
+.agent-panel .agent-effort button[aria-pressed='true'] { border-color: var(--agent-accent); color: var(--agent-accent); }

@@ -93,6 +93,7 @@ describe('local agent CLI runs', () => {
     expect((await lines(await run({ provider: 'codex', model: 'gpt-6-astra' }))).at(-1)).toMatchObject({ type: 'error', code: 'cliFailed', detail: 'Not logged in' });
     expect((await run({ provider: 'codex', apiKey: 'sk-1' })).status).toBe(400);
     expect((await run({ provider: 'gemini', model: 'a b' })).status).toBe(400);
+    expect((await run({ provider: 'claude', model: 'opus', effort: 'max; rm' })).status).toBe(400);
     expect((await fetch(`${url}/mcp/${'0'.repeat(48)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status).toBe(404);
   });
 

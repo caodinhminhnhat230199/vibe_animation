@@ -30,19 +30,21 @@ describe('local agents', () => {
   it('keeps the model picked per account, and refuses odd model lists', async () => {
     localStorage.clear();
     expect(loadLocalModels()).toEqual({});
-    let choice = saveLocalModel({}, 'claude', 'opus');
-    choice = saveLocalModel(choice, 'codex', 'gpt-6-astra');
-    choice = saveLocalModel(choice, 'codex', '');
-    expect(choice).toEqual({ claude: 'opus' });
-    expect(loadLocalModels()).toEqual({ claude: 'opus' });
-    localStorage.setItem('vbie.ai.local-models', JSON.stringify({ claude: '--evil', gemini: 'gemini-helium-low', grok: 'x' }));
-    expect(loadLocalModels()).toEqual({ gemini: 'gemini-helium-low' });
+    let choice = saveLocalModel({}, 'claude', { model: 'opus', effort: 'high' });
+    choice = saveLocalModel(choice, 'codex', { model: 'gpt-6-astra' });
+    choice = saveLocalModel(choice, 'codex', {});
+    expect(choice).toEqual({ claude: { model: 'opus', effort: 'high' } });
+    expect(loadLocalModels()).toEqual({ claude: { model: 'opus', effort: 'high' } });
+    localStorage.setItem('vbie.ai.local-models', JSON.stringify({
+      claude: { model: '--evil', effort: 'max; rm' }, gemini: { model: 'gemini-helium', effort: 'low' }, codex: 'gpt-5.6-sol', grok: { model: 'x' } }));
+    expect(loadLocalModels()).toEqual({ gemini: { model: 'gemini-helium', effort: 'low' } });
 
     const signedIn = (models: unknown) => [{ provider: 'claude', installed: true, loggedIn: true, models },
       { provider: 'codex', installed: false, loggedIn: false }, { provider: 'gemini', installed: false, loggedIn: false }];
     const read = (models: unknown) => fetchLocalAgents(gateway, vi.fn<typeof fetch>().mockResolvedValue(Response.json({ agents: signedIn(models) })));
     expect((await read([{ id: 'opus', label: 'Opus' }]))?.[0]?.models).toEqual([{ id: 'opus', label: 'Opus' }]);
     expect(await read([{ id: '-m', label: 'Bad' }])).toBeNull();
+    expect(await read([{ id: 'opus', label: 'Opus', efforts: ['low', 'High!'] }])).toBeNull();
     expect(await read(Array.from({ length: 51 }, (_, i) => ({ id: `m${i}`, label: 'M' })))).toBeNull();
   });
 

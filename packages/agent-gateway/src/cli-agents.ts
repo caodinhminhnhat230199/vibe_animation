@@ -116,6 +116,7 @@ function claude(spawner: Spawner): CliAgent {
       '--mcp-config', JSON.stringify({ mcpServers: { vbie: { type: 'http', url: launch.mcpUrl } } }),
       '--allowedTools', 'mcp__vbie', '--system-prompt', launch.instructions,
       ...(launch.model ? ['--model', launch.model] : []),
+      ...(launch.effort ? ['--effort', launch.effort] : []),
     ], launch, spawner, ({ child }) => child.stdin?.end(launch.prompt), (value) => {
       if (!object(value)) return;
       if (value.type === 'system' && value.subtype === 'init' && Array.isArray(value.mcp_servers)) {
@@ -155,6 +156,7 @@ function codex(spawner: Spawner): CliAgent {
       '-c', 'mcp_servers.vbie.default_tools_approval_mode="approve"',
       '-c', `mcp_servers.vbie.tool_timeout_sec=${TOOL_TIMEOUT_S}`,
       ...(launch.model ? ['-m', launch.model] : []),
+      ...(launch.effort ? ['-c', `model_reasoning_effort=${JSON.stringify(launch.effort)}`] : []),
       '-',
     ], launch, spawner, ({ child }) => child.stdin?.end(`${launch.instructions}\n\n---\n\n${launch.prompt}`), (value) => {
       if (!object(value)) return;
@@ -208,7 +210,9 @@ function antigravity(spawner: Spawner): CliAgent {
         const created = await request('session/new', { cwd: launch.cwd,
           mcpServers: [{ type: 'http', name: 'vbie', url: launch.mcpUrl, headers: [] }] });
         sessionId = object(created) && typeof created.sessionId === 'string' ? created.sessionId : '';
-        if (launch.model) await request('session/set_model', { sessionId, modelId: launch.model });
+        // Antigravity names one model per effort (setup.ts groups them): the effort goes back on the name.
+        const model = launch.model && launch.effort ? `${launch.model}-${launch.effort}` : launch.model;
+        if (model) await request('session/set_model', { sessionId, modelId: model });
         const done = await request('session/prompt', { sessionId,
           prompt: [{ type: 'text', text: `${launch.instructions}\n\n---\n\n${launch.prompt}` }] });
         if (object(done) && done.stopReason === 'refusal') throw new ProviderError('cliFailed', 'The model refused the request.');

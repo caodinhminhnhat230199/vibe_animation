@@ -146,7 +146,7 @@ function fakeSpawn(script: (input: string, out: (value: unknown) => void, child:
 }
 
 function launch(deltas: string[] = [], usages: unknown[] = []): CliLaunch {
-  return { onUsage: (usage) => usages.push(usage), mcpUrl: 'http://127.0.0.1:9/mcp/t', tools: ['create_shape'], instructions: 'Rules.', prompt: 'Draw', cwd: '/tmp/x', model: 'm1', signal,
+  return { onUsage: (usage) => usages.push(usage), mcpUrl: 'http://127.0.0.1:9/mcp/t', tools: ['create_shape'], instructions: 'Rules.', prompt: 'Draw', cwd: '/tmp/x', model: 'm1', effort: 'high', signal,
     onDelta: ({ channel, text }) => deltas.push(`${channel}:${text}`) };
 }
 
@@ -172,7 +172,7 @@ describe('cli agents', () => {
       '-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
       '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--no-session-persistence',
       '--mcp-config', '{"mcpServers":{"vbie":{"type":"http","url":"http://127.0.0.1:9/mcp/t"}}}',
-      '--allowedTools', 'mcp__vbie', '--system-prompt', 'Rules.', '--model', 'm1'] });
+      '--allowedTools', 'mcp__vbie', '--system-prompt', 'Rules.', '--model', 'm1', '--effort', 'high'] });
     expect(deltas).toEqual(['reasoning:Hmm', 'assistant:', 'assistant:Done']);
   });
 
@@ -214,7 +214,7 @@ describe('cli agents', () => {
     expect(stdin).toBe('Rules.\n\n---\n\nDraw\n');
     expect(ok.calls[0]!.args).toEqual(['exec', '--json', '--ephemeral', '--skip-git-repo-check', '--ignore-user-config', '--ignore-rules',
       '--disable', 'shell_tool', '--disable', 'unified_exec', '-s', 'read-only', '-C', '/tmp/x', '-c', 'approval_policy="never"', '-c', 'mcp_servers.vbie.url="http://127.0.0.1:9/mcp/t"',
-      '-c', 'mcp_servers.vbie.default_tools_approval_mode="approve"', '-c', 'mcp_servers.vbie.tool_timeout_sec=600', '-m', 'm1', '-']);
+      '-c', 'mcp_servers.vbie.default_tools_approval_mode="approve"', '-c', 'mcp_servers.vbie.tool_timeout_sec=600', '-m', 'm1', '-c', 'model_reasoning_effort="high"', '-']);
     expect(deltas).toEqual(['assistant:', 'assistant:Made it\n']);
 
     const failed = fakeSpawn((input, out) => {
@@ -232,6 +232,7 @@ describe('cli agents', () => {
       seen.push(message);
       if (message.method === 'initialize') out({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: 1 } });
       if (message.method === 'session/new') out({ jsonrpc: '2.0', id: message.id, result: { sessionId: 's1' } });
+      if (message.method === 'session/set_model') expect(message.params).toEqual({ sessionId: 's1', modelId: 'm1-high' });
       if (message.method === 'session/set_model') out({ jsonrpc: '2.0', id: message.id, result: {} });
       if (message.method === 'session/prompt') {
         const options = [{ optionId: 'yes', kind: 'allow_once' }, { optionId: 'no', kind: 'reject_once' }];

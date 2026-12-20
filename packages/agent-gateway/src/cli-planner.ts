@@ -21,6 +21,7 @@ export interface CliLaunch {
   instructions: string;
   prompt: string;
   model?: string;
+  effort?: string;
   /** An empty folder of its own; removed after the run. */
   cwd: string;
   onDelta: (delta: StreamDelta) => void;
@@ -34,6 +35,7 @@ export interface CliPlannerOptions {
   /** This run's MCP endpoint for a token. */
   mcpUrl: (token: string) => string;
   model?: string;
+  effort?: string;
   references?: ReferenceFrame[];
   history?: ChatHistoryItem[];
   onDelta?: (delta: StreamDelta) => void;
@@ -129,6 +131,7 @@ export class CliPlanner implements Planner {
           mcpUrl: this.options.mcpUrl(this.token), tools: this.mcp.tools.map(({ name }) => name),
           instructions: this.options.instructions, prompt: this.prompt(prompt),
           ...(this.options.model ? { model: this.options.model } : {}),
+          ...(this.options.effort ? { effort: this.options.effort } : {}),
           cwd: this.dir, onDelta: (delta) => this.options.onDelta?.(delta), onUsage: (usage) => this.options.onUsage?.(usage),
           signal: this.controller.signal,
         });

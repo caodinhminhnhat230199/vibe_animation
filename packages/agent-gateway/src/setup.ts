@@ -11,7 +11,8 @@ export interface CommandResult { code: number; output: string; stdout?: string }
 export type Runner = (command: string, args: readonly string[], timeoutMs: number) => Promise<CommandResult>;
 export type JobKind = 'install' | 'login';
 export interface Job { kind: JobKind; state: 'running' | 'failed'; detail?: string }
-export interface AgentModel { id: string; label: string }
+/** A model and the reasoning efforts it takes; the CLI picks the effort when none is given. */
+export interface AgentModel { id: string; label: string; efforts?: string[]; defaultEffort?: string }
 export interface AgentState {
   provider: CliProvider; installed: boolean; version?: string; loggedIn: boolean;
   /** The models the signed-in account offers; the CLI's default is used when none is picked. */
@@ -26,8 +27,13 @@ const CACHE_MS = 2000;
 const MODELS_MS = 10 * 60_000;
 const MAX_MODELS = 50;
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/[\]-]{0,127}$/;
-/** Claude Code takes these aliases for the newest model of each family and lists no models itself. */
-const CLAUDE_MODELS: AgentModel[] = [{ id: 'opus', label: 'Opus' }, { id: 'sonnet', label: 'Sonnet' }, { id: 'haiku', label: 'Haiku' }];
+export const EFFORT = /^[a-z]{1,12}$/;
+/** Claude Code lists no models: these are its aliases for the newest model of each family, and its `--effort` levels. */
+const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+const CLAUDE_MODELS: AgentModel[] = [['fable', 'Fable'], ['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']]
+  .map(([id, label]) => ({ id: id!, label: label!, efforts: CLAUDE_EFFORTS }));
+/** Antigravity names one model per effort (`gemini-4-neon-high`): they are grouped back into one model. */
+const AGY_EFFORT = /^(.+)-(low|medium|high|xhigh|max)$/;
 const JOB_MS: Record<JobKind, number> = { install: 10 * 60_000, login: 5 * 60_000 };
 const COMMANDS: Record<CliProvider, string> = { claude: 'claude', codex: 'codex', gemini: 'agy' };
 const INSTALLERS: Partial<Record<CliProvider, string>> = {
@@ -62,7 +68,10 @@ function object(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** The models a CLI lists: Codex's visible models (`codex debug models`), Antigravity's `agy models` lines. */
+/**
+ * The models a CLI offers. Codex's come from `codex debug models`: the listed ones first, then the ones it hides
+ * from its own picker, which ChatGPT accounts can still use. Antigravity's come from `agy models` lines.
+ */
 async function listModels(provider: CliProvider, run: Runner): Promise<AgentModel[]> {
   if (provider === 'claude') return CLAUDE_MODELS;
   const result = await run(COMMANDS[provider], provider === 'codex' ? ['debug', 'models'] : ['models'], CHECK_MS);
@@ -73,15 +82,33 @@ async function listModels(provider: CliProvider, run: Runner): Promise<AgentMode
     let parsed: unknown;
     try { parsed = JSON.parse(output); } catch { return []; }
     const models = object(parsed) && Array.isArray(parsed.models) ? parsed.models : [];
-    found = models.flatMap((model: unknown) => (object(model) && model.visibility === 'list' && typeof model.slug === 'string'
-      ? [{ id: model.slug, label: typeof model.display_name === 'string' ? model.display_name : model.slug }] : []));
+    // codex-auto-review is Codex's own reviewer, not a model to plan with.
+    found = models.filter(object).filter((model) => model.slug !== 'codex-auto-review').sort((a, b) => Number(b.visibility === 'list') - Number(a.visibility === 'list'))
+      .flatMap((model) => {
+        if (typeof model.slug !== 'string') return [];
+        const levels = Array.isArray(model.supported_reasoning_levels) ? model.supported_reasoning_levels : [];
+        const efforts = levels.flatMap((level: unknown) => (object(level) && typeof level.effort === 'string' ? [level.effort] : []));
+        return [{ id: model.slug, label: typeof model.display_name === 'string' ? model.display_name : model.slug,
+          ...(efforts.length ? { efforts } : {}),
+          ...(typeof model.default_reasoning_level === 'string' ? { defaultEffort: model.default_reasoning_level } : {}) }];
+      });
   } else {
-    found = output.split('\n').flatMap((line) => {
-      const [id, label] = line.split('\t');
-      return id && label ? [{ id: id.trim(), label: label.trim() }] : [];
-    });
+    const grouped = new Map<string, AgentModel>();
+    for (const line of output.split('\n')) {
+      const [id = '', name = ''] = line.split('\t').map((part) => part.trim());
+      if (!id || !name) continue;
+      const [, base = id, effort] = id.match(AGY_EFFORT) ?? [];
+      const model = grouped.get(base) ?? { id: base, label: effort ? name.replace(/\s*\([^)]*\)$/, '') : name, efforts: [] };
+      if (effort) model.efforts!.push(effort);
+      grouped.set(base, model);
+    }
+    found = [...grouped.values()].map(({ efforts, ...model }) => (efforts?.length ? { ...model, efforts } : model));
   }
-  return found.filter(({ id }) => MODEL_ID.test(id)).map(({ id, label }) => ({ id, label: label.slice(0, 80) || id })).slice(0, MAX_MODELS);
+  return found.filter(({ id }) => MODEL_ID.test(id)).slice(0, MAX_MODELS).map(({ label, efforts, defaultEffort, ...model }) => ({
+    ...model, label: label.slice(0, 80) || model.id,
+    ...(efforts ? { efforts: efforts.filter((effort) => EFFORT.test(effort)).slice(0, 8) } : {}),
+    ...(defaultEffort && EFFORT.test(defaultEffort) ? { defaultEffort } : {}),
+  }));
 }
 
 /** Tracks the install and sign-in jobs (one per provider) and reports each CLI's state. */

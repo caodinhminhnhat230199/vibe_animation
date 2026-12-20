@@ -232,7 +232,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
         startedAt: performance.now(), nextLogId: 1, log: [], edits: [],
       };
       session.current = active;
-      const runDetail = deepseek?.local ? `${MODEL_LABELS[deepseek.local]}${deepseek.model ? ` · ${deepseek.model}` : ''}`
+      const runDetail = deepseek?.local ? [MODEL_LABELS[deepseek.local], deepseek.model, deepseek.effort].filter(Boolean).join(' · ')
         : deepseek
         ? (deepseek.reasoningEffort && deepseek.reasoningEffort !== 'none'
           ? `${deepseek.model} · reasoning ${deepseek.reasoningEffort}` : deepseek.model)

@@ -64,11 +64,18 @@ question or a quota notice; the editor then shows the model's words.
 - `GET /v1/agent/local` reports, per CLI, whether it is installed (its version), whether it is signed in, and
   any running or failed job. It needs the editor's `Origin`, so a page without CORS cannot probe or flood it.
   One check, up to six short processes, runs at a time and is reused for 2 s.
-  For a signed-in CLI it also lists `models`. Claude Code lists none, so the gateway offers its aliases (`opus`,
-  `sonnet`, `haiku`). Codex's come from `codex debug models`, visible ones only, and Antigravity's from
-  `agy models`. Model lists are reused for 10 minutes and dropped after a job.
-  The composer groups them per account. The model picked for each account is kept in the browser, and it is
-  sent as the run's `model`.
+  For a signed-in CLI it also lists `models`, each with the reasoning `efforts` it takes:
+  - Claude Code lists none, so the gateway offers its aliases (`fable`, `opus`, `sonnet`, `haiku`) and its
+    `--effort` levels.
+  - Codex's come from `codex debug models`, listed ones first, then the ones it hides from its own picker, which
+    ChatGPT accounts can still use. Its own reviewer, `codex-auto-review`, is left out. Their efforts come from
+    `supported_reasoning_levels`.
+  - Antigravity's `agy models` names one model per effort (`gemini-4-neon-high`). They are grouped back into one
+    model, and the effort goes back on the name at `session/set_model`.
+  Model lists are reused for 10 minutes and dropped after a job. The composer's model menu shows one row per
+  signed-in account, plus DeepSeek, which runs on a key. Hovering or clicking a row shows its models, and the picked
+  model's efforts show below them. The model and effort picked for each account are kept in the browser and sent as
+  the run's `model` and `effort`: Claude `--effort`, Codex `model_reasoning_effort`, Antigravity the model name.
 - `POST /v1/agent/local/install|login` starts one of a fixed set of commands, accepted only with the editor's
   `Origin`:
   - the official install scripts (`claude.ai/install.sh`, `antigravity.google/cli/install.sh`);

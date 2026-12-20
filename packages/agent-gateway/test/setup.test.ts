@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AgentSetup, type CommandResult, type Runner } from '../src/setup.js';
 
+const efforts = ['low', 'medium', 'high', 'xhigh', 'max'];
+const claudeModels = [['fable', 'Fable'], ['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']].map(([id, label]) => ({ id, label, efforts }));
+
 function runner(answers: Record<string, CommandResult | (() => Promise<CommandResult>)>) {
   const calls: string[] = [];
   const run: Runner = async (command, args) => {
@@ -24,7 +27,7 @@ describe('AgentSetup', () => {
     });
     expect(await new AgentSetup(run).state()).toEqual([
       { provider: 'claude', installed: true, version: '2.1.346 (Claude Code)', loggedIn: true,
-        models: [{ id: 'opus', label: 'Opus' }, { id: 'sonnet', label: 'Sonnet' }, { id: 'haiku', label: 'Haiku' }] },
+        models: claudeModels },
       { provider: 'codex', installed: true, version: 'codex-cli 0.154.0', loggedIn: false },
       { provider: 'gemini', installed: false, loggedIn: false },
     ]);
@@ -74,10 +77,12 @@ describe('AgentSetup', () => {
 
 describe('AgentSetup models', () => {
   it('lists the models of each signed-in CLI and reuses them', async () => {
+    const level = (effort: string) => ({ effort, description: '' });
     const codexModels = JSON.stringify({ models: [
-      { slug: 'gpt-reserve', display_name: 'GPT-Reserve', visibility: 'hide' },
-      { slug: 'gpt-6-astra', display_name: 'GPT-6-Astra', visibility: 'list' },
+      { slug: 'gpt-reserve', display_name: 'GPT-Reserve', visibility: 'hide', default_reasoning_level: 'medium', supported_reasoning_levels: [level('low'), level('medium')] },
+      { slug: 'gpt-6-astra', display_name: 'GPT-6-Astra', visibility: 'list', default_reasoning_level: 'low', supported_reasoning_levels: [level('low'), level('ultra'), level('BAD!')] },
       { slug: '-x', display_name: 'Bad id', visibility: 'list' },
+      { slug: 'codex-auto-review', display_name: 'Codex Auto Review', visibility: 'hide' },
     ] });
     const { run, calls } = runner({
       'claude --version': { code: 0, output: '2.1.346 (Claude Code)' },
@@ -87,13 +92,16 @@ describe('AgentSetup models', () => {
       'codex debug models': { code: 0, output: `${codexModels}\nWARN cache stale {x}`, stdout: codexModels },
       'agy --version': { code: 0, output: '1.6.1' },
       'agy login --status': { code: 0, output: '' },
-      'agy models': { code: 0, output: 'Fetching available models...\ngemini-4-neon-high\tGemini Neon (High)\ngemini-helium-low\tGemini Helium (Low)\n' },
+      'agy models': { code: 0, output: 'Fetching available models...\ngemini-4-neon-high\tGemini Neon (High)\ngemini-4-neon-low\tGemini Neon (Low)\n'
+        + 'gemini-helium-low\tGemini Helium (Low)\ngemini-flash\tGemini Flash\n' },
     });
     const setup = new AgentSetup(run);
     expect((await setup.state()).map(({ models }) => models)).toEqual([
-      [{ id: 'opus', label: 'Opus' }, { id: 'sonnet', label: 'Sonnet' }, { id: 'haiku', label: 'Haiku' }],
-      [{ id: 'gpt-6-astra', label: 'GPT-6-Astra' }],
-      [{ id: 'gemini-4-neon-high', label: 'Gemini Neon (High)' }, { id: 'gemini-helium-low', label: 'Gemini Helium (Low)' }],
+      claudeModels,
+      [{ id: 'gpt-6-astra', label: 'GPT-6-Astra', efforts: ['low', 'ultra'], defaultEffort: 'low' },
+        { id: 'gpt-reserve', label: 'GPT-Reserve', efforts: ['low', 'medium'], defaultEffort: 'medium' }],
+      [{ id: 'gemini-4-neon', label: 'Gemini Neon', efforts: ['high', 'low'] }, { id: 'gemini-helium', label: 'Gemini Helium', efforts: ['low'] },
+        { id: 'gemini-flash', label: 'Gemini Flash' }],
     ]);
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(Date.now() + 2100); // past the state cache, within the model cache

@@ -308,7 +308,7 @@ export function createGateway(
           const cli = new CliPlanner((options.cliAgent ?? cliAgent)(cliSettings.provider), tools, {
             instructions: `${DEEPSEEK_INSTRUCTIONS}${DRAFT_REVIEW_INSTRUCTIONS}`,
             mcpUrl: (token) => `http://127.0.0.1:${port}/mcp/${token}`,
-            model: cliSettings.model, references: cliSettings.references, history: cliSettings.history,
+            model: cliSettings.model, effort: cliSettings.effort, references: cliSettings.references, history: cliSettings.history,
             onDelta: emitDelta, onUsage: emitUsage,
           });
           mcpToken = cli.token;

@@ -1,8 +1,8 @@
 import { useRef, type DragEvent, type KeyboardEvent, type RefObject } from 'react';
 import type { AgentModel, AgentReference } from '../core/agent-reference';
 import type { ReferenceOverlay } from '../store/ui';
-import type { LocalAgentState, LocalModelChoice } from '../core/local-agents';
-import { AgentModelSelect } from './AgentModelSelect';
+import type { LocalAgentState, LocalModelChoice, LocalPick } from '../core/local-agents';
+import { AgentModelMenu } from './AgentModelMenu';
 
 export interface AttachedReference extends AgentReference { id: number }
 
@@ -17,7 +17,7 @@ interface AgentComposerProps {
   prompt: string;
   onPromptChange: (value: string) => void;
   model: AgentModel;
-  onModelChange: (model: AgentModel, localModel?: string) => void;
+  onModelChange: (model: AgentModel, pick?: LocalPick) => void;
   localModels: LocalModelChoice;
   localAgents: readonly LocalAgentState[] | null | undefined;
   references: readonly AttachedReference[];
@@ -148,8 +148,8 @@ export function AgentComposer({
             <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
           </svg>
         </button>
-        <AgentModelSelect model={model} localModels={localModels} agents={localAgents} disabled={active || preparing}
-          onChange={onModelChange} />
+        <AgentModelMenu model={model} localModels={localModels} agents={localAgents}
+          disabled={active || preparing} onChange={onModelChange} onOpenSettings={onOpenSettings} />
         <button type="button" className="agent-settings-chip" onClick={onOpenSettings}
           aria-label={settingsSummary ? `AI settings: ${settingsSummary}` : 'AI settings'}
           title={settingsSummary ? `Reasoning ${settingsSummary} (AI settings)` : 'AI settings'}>

@@ -1,4 +1,4 @@
-import { CLI_PROVIDERS } from './setup.js';
+import { CLI_PROVIDERS, EFFORT } from './setup.js';
 import type { CliProvider } from './cli-agents.js';
 import { deepseekOptions, validHistory, validReferenceFrames, type ChatHistoryItem, type DeepSeekReasoningEffort, type ReferenceFrame } from './deepseek.js';
 import type { ProviderName } from './providers.js';
@@ -17,6 +17,8 @@ export interface CliOptions {
   provider: CliProvider;
   /** Empty: the CLI's own default model. */
   model: string;
+  /** A reasoning effort the model lists (`/v1/agent/local`); absent: the CLI's default. */
+  effort?: string;
   references: ReferenceFrame[];
   history?: ChatHistoryItem[];
 }
@@ -29,9 +31,11 @@ export function parseByokOptions(input: Record<string, unknown>): ByokOptions | 
 }
 
 export function parseCliOptions(input: Record<string, unknown>): CliOptions | null {
-  const { provider, model = '', apiKey, references = [], history } = input;
+  const { provider, model = '', effort, apiKey, references = [], history } = input;
+  if (effort !== undefined && (typeof effort !== 'string' || !EFFORT.test(effort))) return null;
   if (!CLI_PROVIDERS.includes(provider as CliProvider) || (apiKey !== undefined && apiKey !== '')) return null;
   if (typeof model !== 'string' || !/^([A-Za-z0-9][A-Za-z0-9._:/[\]-]{0,127})?$/.test(model.trim()) || !validReferenceFrames(references)) return null;
   if (history !== undefined && !validHistory(history)) return null;
-  return { provider: provider as CliProvider, model: model.trim(), references, history: history as ChatHistoryItem[] | undefined };
+  return { provider: provider as CliProvider, model: model.trim(), ...(effort ? { effort } : {}), references,
+    history: history as ChatHistoryItem[] | undefined };
 }

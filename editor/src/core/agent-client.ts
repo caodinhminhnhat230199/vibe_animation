@@ -18,6 +18,8 @@ export interface ChatHistoryItem { role: 'user' | 'assistant'; text: string }
 export interface DeepSeekRequest {
   local?: LocalProvider;
   model: string;
+  /** For `local`: the reasoning effort picked for the model; absent: the CLI's default. */
+  effort?: string;
   apiKey: string;
   references: ReferenceFrame[];
   reasoningEffort?: ReasoningEffort;
@@ -161,6 +163,7 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
       ...(deepseek && !deepseek.local && onChecklist && { draftChecklist: true }),
       ...(deepseek && {
         model: deepseek.model, ...(!deepseek.local && { apiKey: deepseek.apiKey }),
+        ...(deepseek.local && deepseek.effort && { effort: deepseek.effort }),
         references: deepseek.references.map(({ image, time, timing }) => ({ image, time, ...(timing && { timing }) })),
         ...(deepseek.reasoningEffort !== undefined && { reasoningEffort: deepseek.reasoningEffort }),
         ...(deepseek.renderReview !== undefined && { renderReview: deepseek.renderReview }),

@@ -5,7 +5,7 @@ import { pngBase64 } from '../core/agent-client';
 import { clearChatHistory, loadChatHistory, saveChatHistory, toConversationContext, type ChatTurn } from '../core/agent-history';
 import { prepareReference, type AgentModel, type AgentReference } from '../core/agent-reference';
 import { isLocalModel, type AgentSettings } from '../core/agent-settings';
-import { fetchLocalAgents, loadLocalModels, saveLocalModel, type LocalAgentState } from '../core/local-agents';
+import { fetchLocalAgents, loadLocalModels, saveLocalModel, type LocalAgentState, type LocalPick } from '../core/local-agents';
 import type { ReferenceOverlay } from '../store/ui';
 import { ChatTurnCard } from './AgentChatTurn';
 import { AgentComposer, MAX_PROMPT_CHARS, type AttachedReference } from './AgentComposer';
@@ -145,9 +145,9 @@ export function AgentPanel({
   function setAuto(value: boolean) {
     try { onAutoApplyChange(value); } catch { setNotice('Could not save the automatic-run setting.'); }
   }
-  function selectModel(next: AgentModel, localModel?: string) {
+  function selectModel(next: AgentModel, pick?: LocalPick) {
     try { onModelChange(next); } catch { setNotice('Could not save the model on this browser.'); }
-    if (isLocalModel(next) && localModel !== undefined) setLocalModels((choice) => saveLocalModel(choice, next, localModel));
+    if (isLocalModel(next) && pick) setLocalModels((choice) => saveLocalModel(choice, next, pick));
   }
   function saveKey() {
     try {
@@ -258,7 +258,7 @@ export function AgentPanel({
       createdAt: Date.now(),
     }]);
     agent.start(scopedPrompt, model === 'mock' ? undefined : local ? {
-      local: model, model: localModels[model] ?? '', apiKey: '',
+      local: model, model: localModels[model]?.model ?? '', effort: localModels[model]?.effort, apiKey: '',
       references: references.flatMap(({ frames }) => frames),
       history,
     } : {

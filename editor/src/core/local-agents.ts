@@ -3,12 +3,14 @@
 export type LocalProvider = 'claude' | 'codex' | 'gemini';
 export type LocalJobKind = 'install' | 'login';
 export interface LocalJob { kind: LocalJobKind; state: 'running' | 'failed'; detail?: string }
-export interface LocalModel { id: string; label: string }
+/** A model and the reasoning efforts it takes (none listed: the CLI decides). */
+export interface LocalModel { id: string; label: string; efforts?: string[]; defaultEffort?: string }
 export interface LocalAgentState {
   provider: LocalProvider; installed: boolean; version?: string; loggedIn: boolean; models?: LocalModel[]; job?: LocalJob;
 }
-/** The model picked per account; missing means the CLI's own default. */
-export type LocalModelChoice = Partial<Record<LocalProvider, string>>;
+/** The model and effort picked per account; missing means the CLI's own default. */
+export interface LocalPick { model?: string; effort?: string }
+export type LocalModelChoice = Partial<Record<LocalProvider, LocalPick>>;
 
 export const LOCAL_PROVIDERS: readonly LocalProvider[] = ['claude', 'codex', 'gemini'];
 /** The account each provider signs in with, and the CLI that does the work. */
@@ -24,9 +26,13 @@ function object(value: unknown): value is Record<string, unknown> {
 
 const short = (value: unknown) => value === undefined || (typeof value === 'string' && value.length <= 300);
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/[\]-]{0,127}$/;
+const EFFORT = /^[a-z]{1,12}$/;
+const effortOk = (value: unknown) => typeof value === 'string' && EFFORT.test(value);
 const validModels = (value: unknown) => value === undefined || (Array.isArray(value) && value.length <= 50
   && value.every((model) => object(model) && typeof model.id === 'string' && MODEL_ID.test(model.id)
-    && typeof model.label === 'string' && model.label.length <= 80));
+    && typeof model.label === 'string' && model.label.length <= 80
+    && (model.efforts === undefined || (Array.isArray(model.efforts) && model.efforts.length <= 8 && model.efforts.every(effortOk)))
+    && (model.defaultEffort === undefined || effortOk(model.defaultEffort))));
 
 function validState(value: unknown, index: number): value is LocalAgentState {
   if (!object(value) || value.provider !== LOCAL_PROVIDERS[index]
@@ -81,18 +87,22 @@ export function loadLocalModels(): LocalModelChoice {
     const saved: unknown = JSON.parse(localStorage.getItem(MODEL_CHOICE_STORAGE) ?? '{}');
     if (!object(saved)) return {};
     return Object.fromEntries(LOCAL_PROVIDERS.flatMap((provider) => {
-      const id = saved[provider];
-      return typeof id === 'string' && MODEL_ID.test(id) ? [[provider, id]] : [];
+      const entry = saved[provider];
+      const pick: LocalPick = {};
+      if (object(entry) && typeof entry.model === 'string' && MODEL_ID.test(entry.model)) pick.model = entry.model;
+      if (object(entry) && effortOk(entry.effort)) pick.effort = entry.effort as string;
+      return pick.model || pick.effort ? [[provider, pick]] : [];
     }));
   } catch {
     return {};
   }
 }
 
-/** Saves the model picked for one account; an empty id goes back to the CLI's default. */
-export function saveLocalModel(choice: LocalModelChoice, provider: LocalProvider, id: string): LocalModelChoice {
+/** Saves the model and effort picked for one account; an empty pick goes back to the CLI's defaults. */
+export function saveLocalModel(choice: LocalModelChoice, provider: LocalProvider, pick: LocalPick): LocalModelChoice {
   const next = { ...choice };
-  if (id) next[provider] = id;
+  const kept: LocalPick = { ...(pick.model ? { model: pick.model } : {}), ...(pick.effort ? { effort: pick.effort } : {}) };
+  if (kept.model || kept.effort) next[provider] = kept;
   else delete next[provider];
   try { localStorage.setItem(MODEL_CHOICE_STORAGE, JSON.stringify(next)); } catch { /* kept for this session only */ }
   return next;

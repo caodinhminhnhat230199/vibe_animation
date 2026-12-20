@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
@@ -23,6 +23,17 @@ const editorBlock = { version: 1 as const, selection: [], view: initialUi.camera
 const picked = vi.hoisted(() => ({ openFile: vi.fn() }));
 vi.mock('../src/io/files', async (load) => ({ ...(await load<typeof import('../src/io/files')>()), openFile: picked.openFile }));
 
+/** Picks a model from the composer's model menu (DeepSeek ones under the DeepSeek row). */
+function pickModel(model: 'mock' | 'deepseek-flash' | 'deepseek-v4-pro') {
+  fireEvent.click(screen.getByRole('button', { name: 'AI model' }));
+  if (model === 'mock') {
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Offline demo' }));
+    return;
+  }
+  fireEvent.click(screen.getByRole('menuitem', { name: /^DeepSeek/ }));
+  fireEvent.click(screen.getByRole('menuitemradio', { name: model === 'deepseek-flash' ? 'DeepSeek Flash' : 'DeepSeek V4 Pro' }));
+}
+
 describe('AI draft in the editor', () => {
   let core: EditorCore | undefined;
   afterEach(() => {
@@ -41,7 +52,7 @@ describe('AI draft in the editor', () => {
     for (let index = 0; index < responses; index++) fetcher.mockResolvedValueOnce(new Response(null, { status: 204 }));
     // AI Settings asks the gateway about the agent apps on this computer; that goes apart from the run queue above.
     const localAgents = vi.fn<typeof fetch>(async () => Response.json({ agents: [
-      { provider: 'claude', installed: true, loggedIn: true, models: [{ id: 'opus', label: 'Opus' }, { id: 'sonnet', label: 'Sonnet' }] },
+      { provider: 'claude', installed: true, loggedIn: true, models: [{ id: 'opus', label: 'Opus', efforts: ['low', 'high'] }, { id: 'sonnet', label: 'Sonnet' }] },
       { provider: 'codex', installed: true, loggedIn: true, models: [{ id: 'gpt-6-astra', label: 'GPT-6-Astra' }] },
       { provider: 'gemini', installed: false, loggedIn: false },
     ] }));
@@ -104,17 +115,17 @@ describe('AI draft in the editor', () => {
     const { fetcher } = await begin();
     await screen.findByRole('button', { name: 'Accept' });
     fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
-    const picker = screen.getByLabelText('AI model') as HTMLSelectElement;
-    await waitFor(() => expect(picker.querySelector('option[value="claude:opus"]')).not.toBeNull());
-    expect([...picker.querySelectorAll('optgroup')].map((group) => [group.label,
-      [...group.querySelectorAll('option')].map((option) => `${option.textContent}${option.disabled ? ' (off)' : ''}`)])).toEqual([
-      ['DeepSeek', ['DeepSeek Flash', 'DeepSeek V4 Pro']],
-      ['Claude', ['Claude (default model)', 'Opus', 'Sonnet']],
-      ['ChatGPT', ['ChatGPT (default model)', 'GPT-6-Astra']],
-      ['Gemini', ['Gemini: sign in from AI Settings (off)']],
-    ]);
-    fireEvent.change(picker, { target: { value: 'claude:opus' } });
-    expect(picker.value).toBe('claude:opus');
+    const trigger = screen.getByRole('button', { name: 'AI model' });
+    fireEvent.click(trigger);
+    await screen.findByRole('menuitem', { name: /^Claude/ }); // rows appear once the gateway answers
+    expect([...screen.getByRole('menu', { name: 'Accounts' }).querySelectorAll('button')].map((row) => row.textContent))
+      .toEqual(['Claude›', 'ChatGPT›', 'DeepSeek›', 'Offline demo', 'Manage accounts…']);
+    fireEvent.mouseEnter(screen.getByRole('menuitem', { name: /^Claude/ }));
+    expect(screen.getByRole('menu', { name: 'Claude models' }).textContent).toBe('Default modelOpusSonnet');
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Opus' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Effort' })).getByRole('button', { name: 'High' }));
+    expect(screen.queryByRole('menu', { name: 'Claude models' })).toBeNull();
+    expect(trigger.textContent).toBe('Claude · Opus · High');
     expect(screen.queryByLabelText('DeepSeek API key')).toBeNull();
     fetcher.mockResolvedValueOnce(new Response(encode(plan, call, result, done)))
       .mockResolvedValueOnce(new Response(null, { status: 204 }));
@@ -123,7 +134,7 @@ describe('AI draft in the editor', () => {
     await screen.findByRole('button', { name: 'Accept' });
     expect(fetcher.mock.calls[2]?.[0]).toBe('http://127.0.0.1:8787/v1/agent/byok');
     const body = JSON.parse(String(fetcher.mock.calls[2]?.[1]?.body)) as Record<string, unknown>;
-    expect(body).toMatchObject({ provider: 'claude', model: 'opus', prompt: 'Draw a box', references: [] });
+    expect(body).toMatchObject({ provider: 'claude', model: 'opus', effort: 'high', prompt: 'Draw a box', references: [] });
     expect(body).not.toHaveProperty('apiKey');
   });
 
@@ -131,7 +142,7 @@ describe('AI draft in the editor', () => {
     const { app, fetcher } = await begin();
     await screen.findByRole('button', { name: 'Accept' });
     fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
-    fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'deepseek-v4-pro' } });
+    pickModel('deepseek-v4-pro');
     fireEvent.change(screen.getByLabelText('DeepSeek API key'), { target: { value: 'local-test-key' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save key on this browser' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Design' }));
@@ -140,7 +151,7 @@ describe('AI draft in the editor', () => {
     const dialog = screen.getByRole('dialog', { name: 'AI Settings' });
     expect(dialog).toBeDefined();
     expect((screen.getByLabelText('DeepSeek API key') as HTMLInputElement).value).toBe('local-test-key');
-    expect((screen.getByLabelText('AI model') as HTMLSelectElement).value).toBe('deepseek-v4-pro');
+    expect(screen.getByRole('button', { name: 'AI model' }).textContent).toBe('DeepSeek V4 Pro');
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     fetcher.mockResolvedValueOnce(new Response(encode(plan, call, result, done)))
@@ -175,7 +186,7 @@ describe('AI draft in the editor', () => {
       finish({ name: 'clipboard.png', frames: [{ image: 'data:image/jpeg;base64,/9j/AA==' }] });
       await screen.findByRole('button', { name: 'Remove clipboard.png' });
       expect(prepare).toHaveBeenCalledWith(image, expect.any(AbortSignal));
-      expect((screen.getByLabelText('AI model') as HTMLSelectElement).value).toBe('deepseek-flash');
+      expect(screen.getByRole('button', { name: 'AI model' }).textContent).toBe('DeepSeek Flash');
       expect(prompt.value).toBe('Draw a box');
     } finally {
       prepare.mockRestore();
@@ -188,7 +199,7 @@ describe('AI draft in the editor', () => {
     const [shape] = core.tree()?.children ?? [];
     if (!shape) throw new Error('missing shape');
     const before = core.shape(shape.id).box;
-    fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'deepseek-flash' } });
+    pickModel('deepseek-flash');
     fireEvent.change(screen.getByLabelText('DeepSeek API key'), { target: { value: 'local-test-key' } });
     expect(screen.queryByLabelText('Auto-apply result with references')).toBeNull();
     const image = new File(['image'], 'reference.png', { type: 'image/png' });
@@ -233,7 +244,7 @@ describe('AI draft in the editor', () => {
   it('ignores Finder filenames when pasting a video and waits for Generate & apply after pasting the prompt', async () => {
     const { core, fetcher } = await begin();
     fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
-    fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'deepseek-flash' } });
+    pickModel('deepseek-flash');
     fireEvent.change(screen.getByLabelText('DeepSeek API key'), { target: { value: 'local-test-key' } });
     const prompt = screen.getByRole('textbox', { name: 'Describe an edit' }) as HTMLTextAreaElement;
     fireEvent.change(prompt, { target: { value: '' } });
@@ -246,7 +257,7 @@ describe('AI draft in the editor', () => {
     try {
       fireEvent.paste(prompt, { clipboardData: { files: [video], getData: () => 'demo.mp4' } });
       await screen.findByRole('button', { name: 'Remove demo.mp4' });
-      expect((screen.getByLabelText('AI model') as HTMLSelectElement).value).toBe('deepseek-flash');
+      expect(screen.getByRole('button', { name: 'AI model' }).textContent).toBe('DeepSeek Flash');
       expect(prompt.value).toBe('');
       expect(fetcher).toHaveBeenCalledTimes(2);
       fireEvent.paste(prompt, { clipboardData: { files: [], getData: () => 'Animate this video' } });
@@ -264,7 +275,7 @@ describe('AI draft in the editor', () => {
   it('attaches media pasted on the panel without auto-running while ignoring password key pastes', async () => {
     const { core, fetcher } = await begin();
     fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
-    fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'deepseek-flash' } });
+    pickModel('deepseek-flash');
     const keyInput = screen.getByLabelText('DeepSeek API key');
     fireEvent.change(keyInput, { target: { value: 'local-test-key' } });
     const image = new File(['image'], 'panel.png', { type: 'image/png' });
@@ -293,7 +304,7 @@ describe('AI draft in the editor', () => {
   it('tolerates a failed read tool during DeepSeek recovery but fails an unrecovered edit error', async () => {
     const { core, fetcher } = await begin();
     fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
-    fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'deepseek-flash' } });
+    pickModel('deepseek-flash');
     fireEvent.change(screen.getByLabelText('DeepSeek API key'), { target: { value: 'local-test-key' } });
     const secondCall = '99141f71-0b7e-4c21-8cfd-9f0e8f8ce774';
     const thirdCall = '99141f71-0b7e-4c21-8cfd-9f0e8f8ce775';
@@ -323,7 +334,7 @@ describe('AI draft in the editor', () => {
   it('includes actionable boolChange hints and preserves valid edits for review on a late edit error', async () => {
     const { core, fetcher } = await begin();
     fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
-    fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'deepseek-flash' } });
+    pickModel('deepseek-flash');
     fireEvent.change(screen.getByLabelText('DeepSeek API key'), { target: { value: 'local-test-key' } });
     const secondCall = '99141f71-0b7e-4c21-8cfd-9f0e8f8ce774';
     const thirdCall = '99141f71-0b7e-4c21-8cfd-9f0e8f8ce775';
@@ -364,7 +375,7 @@ describe('AI draft in the editor', () => {
   it('opens Accept/Reject review instead of auto-applying or discarding when stepLimitReached is true', async () => {
     const { core, fetcher } = await begin();
     fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
-    fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'deepseek-flash' } });
+    pickModel('deepseek-flash');
     fireEvent.change(screen.getByLabelText('DeepSeek API key'), { target: { value: 'local-test-key' } });
     const image = new File(['image'], 'limit.png', { type: 'image/png' });
     const prepare = vi.spyOn(references, 'prepareReference').mockResolvedValue({
@@ -393,7 +404,7 @@ describe('AI draft in the editor', () => {
     const { core, fetcher } = await begin();
     fireEvent.click(await screen.findByRole('button', { name: 'Reject' }));
     expect(core.fonts()).toEqual([]);
-    fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'deepseek-flash' } });
+    pickModel('deepseek-flash');
     fireEvent.change(screen.getByLabelText('DeepSeek API key'), { target: { value: 'local-test-key' } });
     const addTextCall = { ...call, name: 'apply_commands', args: { commands: [
       { op: 'addText', parentId: 1, rect: [20, 20, 160, 40], text: 'Neon' },
@@ -416,7 +427,7 @@ describe('AI draft in the editor', () => {
   it('never auto-runs when re-pasting prompt text with an attached reference until Generate & apply is clicked', async () => {
     const { core, fetcher } = await begin();
     fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
-    fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'deepseek-flash' } });
+    pickModel('deepseek-flash');
     fireEvent.change(screen.getByLabelText('DeepSeek API key'), { target: { value: 'local-test-key' } });
     const prompt = screen.getByRole('textbox', { name: 'Describe an edit' }) as HTMLTextAreaElement;
     fireEvent.change(prompt, { target: { value: '' } });
@@ -595,7 +606,7 @@ describe('AI draft in the editor', () => {
   it('pastes and attaches up to 5 reference images (or 1 video + 1 image) with unique names without overwriting prior images', async () => {
     const { core, fetcher } = await begin();
     fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
-    fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'deepseek-flash' } });
+    pickModel('deepseek-flash');
     fireEvent.change(screen.getByLabelText('DeepSeek API key'), { target: { value: 'local-test-key' } });
 
     const prepare = vi.spyOn(references, 'prepareReference').mockImplementation(async (file) => ({
@@ -674,7 +685,7 @@ describe('AI draft in the editor', () => {
     const { core, fetcher } = await begin();
     fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
     const existingCount = core.tree()?.children.length ?? 0;
-    fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'deepseek-flash' } });
+    pickModel('deepseek-flash');
     fireEvent.change(screen.getByLabelText('DeepSeek API key'), { target: { value: 'local-test-key' } });
 
     const secondCall = '99141f71-0b7e-4c21-8cfd-9f0e8f8ce774';
@@ -776,7 +787,7 @@ describe('AI draft in the editor', () => {
   it('gates reference tools on attached stills, executes trace_reference against real WASM in 1 Undo, and caps at 4 reference edits', async () => {
     const { core, fetcher } = await begin();
     fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
-    fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'deepseek-flash' } });
+    pickModel('deepseek-flash');
     fireEvent.change(screen.getByLabelText('DeepSeek API key'), { target: { value: 'local-test-key' } });
 
     fetcher.mockResolvedValueOnce(new Response(encode(plan, call, result, done)))
@@ -926,7 +937,7 @@ describe('AI draft in the editor', () => {
     const { app, core, fetcher, ui } = await begin();
     fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
 
-    fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'deepseek-flash' } });
+    pickModel('deepseek-flash');
     fireEvent.change(screen.getByLabelText('DeepSeek API key'), { target: { value: 'local-test-key' } });
 
     fetcher.mockResolvedValueOnce(new Response(encode(plan, call, result, done)))
@@ -1000,7 +1011,7 @@ describe('AI draft in the editor', () => {
     }
 
     // Submit scoped prompt on mock model
-    fireEvent.change(screen.getByLabelText('AI model'), { target: { value: 'mock' } });
+    pickModel('mock');
     fetcher.mockResolvedValueOnce(new Response(encode(plan, call, result, done)))
       .mockResolvedValueOnce(new Response(null, { status: 204 }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Describe an edit' }), { target: { value: 'Glow brighter' } });
