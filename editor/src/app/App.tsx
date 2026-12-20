@@ -23,7 +23,7 @@ import { FIGMA_TOO_BIG, figmaImportMessage, MAX_FIGMA_BYTES } from '../io/figma'
 import { restoreView } from '../io/view';
 import { ArtboardBar, AssetsPanel } from '../panels/AssetsPanel';
 import { BottomPanel } from '../panels/BottomPanel';
-import { InspectorTabs } from '../panels/AgentPanel';
+import { InspectorTabs } from '../panels/InspectorTabs';
 import { AgentSettingsDialog } from '../panels/AgentSettingsDialog';
 import { DesignPanel } from '../panels/DesignPanel';
 import { ComponentsPanel } from '../panels/ComponentsPanel';
