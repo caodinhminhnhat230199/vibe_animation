@@ -23,6 +23,11 @@ export interface ChatTurn {
 }
 
 export const CHAT_HISTORY_STORAGE = 'vbie.ai.chat-history';
+
+/** Each project tab keeps its own chat; the empty key is the chat saved before tabs had their own. */
+export function chatStorageKey(chatKey = ''): string {
+  return chatKey ? `${CHAT_HISTORY_STORAGE}.${chatKey}` : CHAT_HISTORY_STORAGE;
+}
 const MAX_TURNS = 20;
 const MAX_STORED_LOG = 40;
 const MAX_CONTEXT_TURNS = 6;
@@ -57,8 +62,8 @@ function normalizeStatus(value: unknown): ChatTurnStatus | null {
 }
 
 /** Loads persisted chat turns from localStorage, normalizing any interrupted run. */
-export function loadChatHistory(): ChatTurn[] {
-  const raw = readStorage(CHAT_HISTORY_STORAGE);
+export function loadChatHistory(chatKey = ''): ChatTurn[] {
+  const raw = readStorage(chatStorageKey(chatKey));
   if (!raw) return [];
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -90,7 +95,7 @@ export function loadChatHistory(): ChatTurn[] {
 }
 
 /** Saves bounded chat turns to localStorage without keeping large preview data URLs. */
-export function saveChatHistory(turns: readonly ChatTurn[]): void {
+export function saveChatHistory(turns: readonly ChatTurn[], chatKey = ''): void {
   const bounded = turns.slice(-MAX_TURNS).map((turn) => ({
     id: turn.id,
     prompt: turn.prompt,
@@ -105,16 +110,16 @@ export function saveChatHistory(turns: readonly ChatTurn[]): void {
     createdAt: turn.createdAt,
   }));
   try {
-    if (bounded.length === 0) localStorage.removeItem(CHAT_HISTORY_STORAGE);
-    else localStorage.setItem(CHAT_HISTORY_STORAGE, JSON.stringify(bounded));
+    if (bounded.length === 0) localStorage.removeItem(chatStorageKey(chatKey));
+    else localStorage.setItem(chatStorageKey(chatKey), JSON.stringify(bounded));
   } catch {
     // Ignore storage quota errors in restricted profiles.
   }
 }
 
-export function clearChatHistory(): void {
+export function clearChatHistory(chatKey = ''): void {
   try {
-    localStorage.removeItem(CHAT_HISTORY_STORAGE);
+    localStorage.removeItem(chatStorageKey(chatKey));
   } catch {
     // Ignore storage removal errors.
   }

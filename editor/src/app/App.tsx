@@ -106,6 +106,8 @@ function playbackActions(ui: Store<UiState>, selected: () => AnimationInfo | und
 /** Hooks a project tab bar into the App: shown in the menu row, with New and Close in the File menu. */
 export interface ProjectControls {
   tabs: ReactNode;
+  /** The tab's own AI chat (see `chatStorageKey`). */
+  chatKey: string;
   onNew: () => void;
   onClose: () => void;
 }
@@ -883,6 +885,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
         referenceOverlay={referenceOverlay}
         onReferenceOverlayChange={(next) => ui.set({ referenceOverlay: next })}
         onUndoSteps={onUndoSteps}
+        chatKey={project?.chatKey}
         inspector={smCtx
           ? <div inert={preview || undefined}><SmInspector core={core} machine={smCtx.machine} layer={smCtx.layer} sel={smCtx.sel} anims={anims} events={events} edit={edit} /></div>
           : (

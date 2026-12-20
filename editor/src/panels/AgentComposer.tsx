@@ -36,6 +36,11 @@ interface AgentComposerProps {
   notice: string;
   onSubmit: () => void;
   onCancel: () => void;
+  /** Reasoning and review settings in a few words; empty for the offline demo. */
+  settingsSummary: string;
+  onOpenSettings: () => void;
+  /** Starts a new chat; absent while the thread is empty or a draft runs. */
+  onNewChat?: () => void;
 }
 
 /** Chat composer: attachments above an auto-growing prompt, tools and send/stop below. */
@@ -43,7 +48,7 @@ export function AgentComposer({
   id, promptRef, prompt, onPromptChange, model, onModelChange, references, onAttach, onRemoveReference,
   referenceOverlay, onReferenceOverlayChange, selectedNodes, scopeSelection, onScopeSelectionChange,
   autoApply, onAutoApplyChange, active, awaitingReview, preparing, dragging, onDraggingChange, onDrop, canGenerate, notice,
-  onSubmit, onCancel,
+  onSubmit, onCancel, settingsSummary, onOpenSettings, onNewChat,
 }: AgentComposerProps) {
   const picker = useRef<HTMLInputElement>(null);
   const totalFrames = references.reduce((sum, ref) => sum + ref.frames.length, 0);
@@ -152,6 +157,15 @@ export function AgentComposer({
           <option value="gemini">Google Gemini (BYOK)</option>
           <option value="openai-compatible">Custom OpenAI-compatible</option>
         </select>
+        <button type="button" className="agent-settings-chip" onClick={onOpenSettings}
+          aria-label={settingsSummary ? `AI settings: ${settingsSummary}` : 'AI settings'}
+          title={settingsSummary ? `Reasoning ${settingsSummary} (AI settings)` : 'AI settings'}>
+          <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+            <path d="M8 10.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4Z M13 8.6V7.4l-1.5-.4-.4-1 .8-1.3-.9-.9-1.3.8-1-.4L8.6 3H7.4l-.4 1.5-1 .4-1.3-.8-.9.9.8 1.3-.4 1L3 7.4v1.2l1.5.4.4 1-.8 1.3.9.9 1.3-.8 1 .4.4 1.5h1.2l.4-1.5 1-.4 1.3.8.9-.9-.8-1.3.4-1Z"
+              fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+          </svg>
+          {settingsSummary && <span>{settingsSummary}</span>}
+        </button>
         {selectedNodes.length > 0 && !active && (
           <label className="agent-scope-pill" title="Limit the edit to the selected layers">
             <input type="checkbox" checked={scopeSelection}
@@ -161,6 +175,15 @@ export function AgentComposer({
               {selectedNodes.length > 1 ? ` (+${selectedNodes.length - 1})` : ''}
             </span>
           </label>
+        )}
+        <span className="agent-bar-spacer" />
+        {onNewChat && (
+          <button type="button" className="agent-icon-button" aria-label="New chat" title="Start a new chat" onClick={onNewChat}>
+            <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+              <path d="M13 8.5V12a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 3 12V5a1.5 1.5 0 0 1 1.5-1.5H8M10.5 3.5l2 2L8 10H6V8l4.5-4.5Z"
+                fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
         )}
         {active
           ? <button type="button" className="agent-send stop" aria-label="Stop" title="Stop and discard the draft"

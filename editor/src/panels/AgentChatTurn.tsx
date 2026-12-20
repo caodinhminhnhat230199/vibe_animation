@@ -37,6 +37,7 @@ export function ChatTurnCard({
   active,
   onAccept,
   onCancel,
+  onRetry,
   onRestore,
 }: {
   turn: ChatTurn;
@@ -44,8 +45,19 @@ export function ChatTurnCard({
   active: boolean;
   onAccept: () => void;
   onCancel: () => void;
+  /** Sends this prompt again; absent while a draft runs. */
+  onRetry?: () => void;
   onRestore?: () => void;
 }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  const copy = () => {
+    void navigator.clipboard?.writeText(turn.prompt).then(() => setCopied(true), () => {});
+  };
   const logList = useRef<HTMLOListElement>(null);
   const [showBefore, setShowBefore] = useState(false);
   const running = turn.status === 'running';
@@ -69,6 +81,23 @@ export function ChatTurnCard({
           <ul className="agent-user-files" aria-label="Attached references">
             {turn.attachments.map((name) => <li key={name}>{name}</li>)}
           </ul>
+        )}
+      </div>
+      <div className="agent-user-actions">
+        <button type="button" className="agent-icon-button" aria-label={copied ? 'Copied' : 'Copy prompt'} title={copied ? 'Copied' : 'Copy prompt'} onClick={copy}>
+          <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+            {copied
+              ? <path d="M3.5 8.5 6.5 11.5 12.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              : <path d="M5.5 5.5V4A1.5 1.5 0 0 1 7 2.5h5A1.5 1.5 0 0 1 13.5 4v5A1.5 1.5 0 0 1 12 10.5h-1.5M4 5.5h5A1.5 1.5 0 0 1 10.5 7v5A1.5 1.5 0 0 1 9 13.5H4A1.5 1.5 0 0 1 2.5 12V7A1.5 1.5 0 0 1 4 5.5Z"
+                fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />}
+          </svg>
+        </button>
+        {onRetry && (
+          <button type="button" className="agent-icon-button" aria-label="Retry prompt" title="Send this prompt again" onClick={onRetry}>
+            <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+              <path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
         )}
       </div>
       <section className="agent-reply" data-status={turn.status} aria-label={isLatest ? 'Draft review' : 'Past draft'}>
@@ -146,14 +175,10 @@ export function ChatTurnCard({
             {formatUsageTelemetry(turn.model, turn.usage)}
           </div>
         )}
-        {isLatest && active && (
+        {isLatest && active && turn.status === 'ready' && (
           <div className="agent-actions">
-            {turn.status === 'ready' && (
-              <button type="button" className="agent-primary" onClick={onAccept}>Accept</button>
-            )}
-            <button type="button" onClick={onCancel}>
-              {turn.status === 'ready' ? 'Reject' : 'Cancel draft'}
-            </button>
+            <button type="button" className="agent-primary" onClick={onAccept}>Accept</button>
+            <button type="button" onClick={onCancel}>Reject</button>
           </div>
         )}
         {!active && turn.status === 'applied' && onRestore && (

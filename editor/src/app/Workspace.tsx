@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { EditorCore } from '../core/editor-core';
+import { clearChatHistory } from '../core/agent-history';
 import { treeIds } from '../core/types';
 import { displayName } from '../io/files';
 import type { Session, SessionStore } from '../io/session';
@@ -8,7 +9,10 @@ import { createStore, useStore, type Store } from '../store/store';
 import { initialUi, type UiState } from '../store/ui';
 import { App } from './App';
 
-export interface Project { id: number; core: EditorCore; ui: Store<UiState> }
+/** `chatKey` names the tab's own AI chat; the first tab of a fresh start keeps the chat saved before tabs had one. */
+export interface Project { id: number; core: EditorCore; ui: Store<UiState>; chatKey: string }
+
+const newChatKey = () => crypto.randomUUID();
 export interface OpenProjects { projects: Project[]; active: number }
 
 const SAVE_DELAY_MS = 800;
@@ -31,7 +35,7 @@ export async function restoreProjects(first: EditorCore, session: Session | null
     if (tree) ids.delete(tree.id);
     const view = restoreView(core.editorBlock(), ids);
     if (index === session.active) active = projects.length;
-    projects.push({ id: projects.length + 1, core, ui: createStore({
+    projects.push({ id: projects.length + 1, core, chatKey: stored.chatKey ?? (index === 0 ? '' : newChatKey()), ui: createStore({
       ...initialUi,
       fileName: stored.fileName,
       // Unsaved work comes back unsaved: no revision of the new document matches -1.
@@ -53,6 +57,7 @@ function snapshot(projects: Project[], activeId: number): Session | null {
           fileName: s.fileName,
           json: p.core.saveJson({ version: 1, selection: s.selection, view: s.camera, ...(locked.length > 0 ? { locked } : {}) }),
           dirty: isDirty(p),
+          chatKey: p.chatKey,
         };
       }),
     };
@@ -93,7 +98,7 @@ function ProjectTab({ project, active, onSelect, onClose }: {
  * active one is mounted, so switching tabs cancels a running AI draft like opening another file does.
  */
 export function Workspace({ first, initial, session }: { first: EditorCore; initial?: OpenProjects | null; session?: SessionStore }) {
-  const [projects, setProjects] = useState<Project[]>(() => initial?.projects ?? [{ id: 1, core: first, ui: createStore(initialUi) }]);
+  const [projects, setProjects] = useState<Project[]>(() => initial?.projects ?? [{ id: 1, core: first, chatKey: '', ui: createStore(initialUi) }]);
   const [activeId, setActiveId] = useState(initial?.active ?? 1);
   const nextId = useRef(Math.max(...projects.map((p) => p.id)) + 1);
   const projectsRef = useRef(projects);
@@ -158,7 +163,7 @@ export function Workspace({ first, initial, session }: { first: EditorCore; init
   const newProject = async () => {
     const core = await EditorCore.create();
     const id = nextId.current++;
-    setProjects((list) => [...list, { id, core, ui: createStore({ ...initialUi, fileName: untitled(list) }) }]);
+    setProjects((list) => [...list, { id, core, chatKey: newChatKey(), ui: createStore({ ...initialUi, fileName: untitled(list) }) }]);
     setActiveId(id);
   };
   const close = (id: number) => {
@@ -166,6 +171,7 @@ export function Workspace({ first, initial, session }: { first: EditorCore; init
     const project = list.find((p) => p.id === id);
     if (!project) return;
     if (isDirty(project) && !window.confirm(`Close ${displayName(project.ui.get().fileName)} without saving?`)) return;
+    clearChatHistory(project.chatKey);
     const rest = list.filter((p) => p.id !== id);
     if (rest.length === 0) {
       void newProject().then(() => setProjects((current) => current.filter((p) => p.id !== id)));
@@ -210,7 +216,7 @@ export function Workspace({ first, initial, session }: { first: EditorCore; init
       key={active.id}
       core={active.core}
       ui={active.ui}
-      project={{ tabs, onNew: () => void newProject(), onClose: () => close(active.id) }}
+      project={{ tabs, chatKey: active.chatKey, onNew: () => void newProject(), onClose: () => close(active.id) }}
     />
   );
 }

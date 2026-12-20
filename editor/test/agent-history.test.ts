@@ -53,6 +53,17 @@ describe('AI agent multi-turn chat history', () => {
     expect(loadChatHistory()).toEqual([]);
   });
 
+  it('keeps a separate chat for each project tab', () => {
+    saveChatHistory([makeTurn('a')], 'tab-a');
+    saveChatHistory([makeTurn('b')], 'tab-b');
+    expect(loadChatHistory('tab-a').map(({ id }) => id)).toEqual(['a']);
+    expect(loadChatHistory('tab-b').map(({ id }) => id)).toEqual(['b']);
+    expect(loadChatHistory()).toEqual([]);
+    clearChatHistory('tab-a');
+    expect(loadChatHistory('tab-a')).toEqual([]);
+    expect(loadChatHistory('tab-b')).toHaveLength(1);
+  });
+
   it('builds DeepSeek follow-up context from completed live turns only', () => {
     const context = toConversationContext([
       makeTurn('m1', { model: 'mock', prompt: 'Offline run' }),

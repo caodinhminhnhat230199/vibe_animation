@@ -103,7 +103,7 @@ describe('AI draft in the editor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save key on this browser' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Design' }));
     fireEvent.click(screen.getByRole('tab', { name: 'AI Agent' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('button', { name: /^AI settings/ }));
     const dialog = screen.getByRole('dialog', { name: 'AI Settings' });
     expect(dialog).toBeDefined();
     expect((screen.getByLabelText('DeepSeek API key') as HTMLInputElement).value).toBe('local-test-key');
@@ -673,7 +673,7 @@ describe('AI draft in the editor', () => {
     expect(history.textContent).toContain('Run failed');
     expect(history.textContent).not.toContain('The planner took too long. Try again.');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
     expect(screen.queryByRole('list', { name: 'Step history' })).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -708,7 +708,7 @@ describe('AI draft in the editor', () => {
   it('hides the empty starter card when idle, attaches dropped images without auto-running, keeps Shift+Enter for new lines and sends on Enter', async () => {
     const { core, fetcher } = await begin();
     fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
     expect(screen.queryByText('Describe an animation or attach images/video')).toBeNull();
     const prompt = screen.getByRole('textbox', { name: 'Describe an edit' }) as HTMLTextAreaElement;
     fireEvent.change(prompt, { target: { value: 'Animate a bouncing ball' } });
@@ -926,7 +926,7 @@ describe('AI draft in the editor', () => {
     expect(restoredThread.textContent).toContain('Create fox');
     expect(restoredThread.textContent).toContain('Wag tails smoothly');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
     expect(remounted.container.querySelector('.agent-turn')).toBeNull();
     expect(screen.getByRole('heading', { name: 'What should we animate?' })).toBeDefined();
     expect(localStorage.getItem('vbie.ai.chat-history')).toBeNull();
@@ -980,5 +980,30 @@ describe('AI draft in the editor', () => {
     expect(restoreButtons.length).toBeGreaterThanOrEqual(2);
     fireEvent.click(restoreButtons[0]!);
     expect(core.saveJson(editorBlock)).toBe(before);
+  });
+
+  it('stops a running draft only from the composer, and copies or retries a past prompt', async () => {
+    const { fetcher } = await begin(new ReadableStream({ start(controller) {
+      controller.enqueue(encode(plan));
+    } }), undefined, {}, 0);
+    await screen.findByRole('button', { name: 'Stop' });
+    expect(screen.queryByRole('button', { name: 'Cancel draft' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Retry prompt' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    await screen.findByRole('button', { name: 'Retry prompt' });
+
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    fireEvent.click(screen.getByRole('button', { name: 'Copy prompt' }));
+    expect(writeText).toHaveBeenCalledWith('Draw a box');
+    await screen.findByRole('button', { name: 'Copied' });
+
+    const calls = fetcher.mock.calls.length;
+    fetcher.mockResolvedValueOnce(new Response(encode(plan, call, result, done)));
+    fetcher.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Retry prompt' }));
+    await screen.findByRole('button', { name: 'Accept' });
+    expect(fetcher.mock.calls.length).toBeGreaterThan(calls);
+    expect(screen.getAllByText('Draw a box')).toHaveLength(2);
   });
 });

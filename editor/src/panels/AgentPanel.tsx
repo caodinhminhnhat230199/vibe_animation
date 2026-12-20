@@ -63,12 +63,14 @@ interface InspectorTabsProps {
   referenceOverlay?: ReferenceOverlay | null;
   onReferenceOverlayChange?: (next: ReferenceOverlay | null) => void;
   onUndoSteps?: (steps: number) => void;
+  /** The project tab's own chat; see `chatStorageKey`. */
+  chatKey?: string;
 }
 
 export function InspectorTabs({
   inspector, handoff, agent, preview, tab: controlledTab, onTabChange, onResizeStart, onResizeReset,
   settings, settingsOpen = false, onOpenSettings, onModelChange, onApiKeyDraft, onApiKeyCommit, onAutoApplyChange,
-  selectedNodes = [], onScopedPrompt, referenceOverlay = null, onReferenceOverlayChange, onUndoSteps,
+  selectedNodes = [], onScopedPrompt, referenceOverlay = null, onReferenceOverlayChange, onUndoSteps, chatKey = '',
 }: InspectorTabsProps) {
   const [internalTab, setInternalTab] = useState(0);
   const tabs = handoff ? [...TABS, 'Code'] : [...TABS];
@@ -140,6 +142,7 @@ export function InspectorTabs({
           referenceOverlay={referenceOverlay}
           onReferenceOverlayChange={onReferenceOverlayChange}
           onUndoSteps={onUndoSteps}
+          chatKey={chatKey}
         />}
       </div>
       {handoff && (
@@ -167,13 +170,14 @@ interface AgentPanelProps {
   referenceOverlay: ReferenceOverlay | null;
   onReferenceOverlayChange?: (next: ReferenceOverlay | null) => void;
   onUndoSteps?: (steps: number) => void;
+  chatKey: string;
 }
 
 const EFFORT_LABEL = { none: 'Off', low: 'Low', high: 'High', max: 'Max' } as const;
 
 function AgentPanel({
   agent, settings, settingsOpen, onOpenSettings, onModelChange, onApiKeyDraft, onApiKeyCommit, onAutoApplyChange,
-  selectedNodes, onScopedPrompt, referenceOverlay, onReferenceOverlayChange, onUndoSteps,
+  selectedNodes, onScopedPrompt, referenceOverlay, onReferenceOverlayChange, onUndoSteps, chatKey,
 }: AgentPanelProps) {
   const [prompt, setPrompt] = useState('');
   const [scopeSelection, setScopeSelection] = useState(false);
@@ -185,7 +189,9 @@ function AgentPanel({
     onScopedPrompt();
   }, [onScopedPrompt]);
   const [appliedStack, setAppliedStack] = useState<string[]>([]);
-  const [turns, setTurns] = useState<ChatTurn[]>(loadChatHistory);
+  const [turns, setTurns] = useState<ChatTurn[]>(() => loadChatHistory(chatKey));
+  // The references each turn was sent with, for Retry (kept in memory only: they are too big to store).
+  const turnReferences = useRef(new Map<string, AttachedReference[]>());
   const [showKey, setShowKey] = useState(() => !settings.apiKey.trim());
   const threadRef = useRef<HTMLDivElement>(null);
   const nextRefId = useRef(1);
@@ -232,14 +238,14 @@ function AgentPanel({
       };
       const updated = [...current.slice(0, idx), nextTurn, ...current.slice(idx + 1)];
       if (draft.outcome === 'applied' || draft.outcome === 'discarded' || draft.outcome === 'error') {
-        saveChatHistory(updated);
+        saveChatHistory(updated, chatKey);
       }
       return updated;
     });
     if (draft.outcome === 'applied') {
       setAppliedStack((stack) => (stack.includes(turnId!) ? stack : [...stack, turnId!]));
     }
-  }, [draft]);
+  }, [draft, chatKey]);
   // Follow the latest message as it grows: new steps, preview, Accept/Reject.
   useEffect(() => {
     if (threadRef.current) {
@@ -314,15 +320,40 @@ function AgentPanel({
   const tooLong = prompt.length > MAX_PROMPT_CHARS;
   const canGenerate = !!prompt.trim() && !tooLong && !preparing && !referenceMismatch && !needsCustomBase && (model === 'mock' || !!apiKey.trim());
 
+  const canResend = !preparing && !needsCustomBase && (model === 'mock' || !!apiKey.trim());
+
   function submitDraft() {
     if (!canGenerate || agent.active) return;
-    const trimmedPrompt = prompt.trim();
+    send(prompt.trim(), references);
+    // Like a chat: the sent message and its attachments move into the thread.
+    setPrompt('');
+    setReferences([]);
+  }
+
+  /**
+   * Sends the turn's prompt again with the references it had. When it cannot go as is (references gone after a
+   * reload, no key yet), the prompt goes back to the composer instead.
+   */
+  function retry(turn: ChatTurn) {
+    if (agent.active) return;
+    const kept = turnReferences.current.get(turn.id) ?? [];
+    if (!canResend || turn.attachments.length > kept.length || (model === 'deepseek-v4-pro' && kept.length > 0)) {
+      setPrompt(turn.prompt);
+      setNotice(turn.attachments.length > kept.length ? 'Attach the references again, then send.' : '');
+      promptInput.current?.focus();
+      return;
+    }
+    send(turn.prompt, kept);
+  }
+
+  function send(trimmedPrompt: string, references: AttachedReference[]) {
     const scopedPrompt = scopeSelection && selectedNodes.length > 0
       ? `[Scope strictly to selected node IDs: ${selectedNodes.map((n) => `${n.id} (${n.name})`).join(', ')}]\n${trimmedPrompt}`
       : trimmedPrompt;
     const history = model === 'mock' ? undefined : toConversationContext(turns);
     const turnId = `turn-${Date.now()}-${nextTurnSeq.current++}`;
     pendingTurnId.current = turnId;
+    if (references.length > 0) turnReferences.current.set(turnId, references);
     setTurns((current) => [...current, {
       id: turnId,
       prompt: trimmedPrompt,
@@ -345,9 +376,6 @@ function AgentPanel({
       renderReview: model === 'deepseek-flash' || resolvedByok ? renderReview : undefined,
       history,
     }, autoApply && references.length > 0, gatewayUrl);
-    // Like a chat: the sent message and its attachments move into the thread.
-    setPrompt('');
-    setReferences([]);
   }
 
   function handleDrop(event: DragEvent<HTMLFormElement>) {
@@ -390,36 +418,20 @@ function AgentPanel({
   function clearHistory() {
     pendingTurnId.current = null;
     runTurnMap.current.clear();
+    turnReferences.current.clear();
     setTurns([]);
-    clearChatHistory();
+    clearChatHistory(chatKey);
     agent.clear();
   }
   const effortSummary = model === 'mock'
-    ? 'Offline demo · no key needed'
-    : `Reasoning ${EFFORT_LABEL[reasoningEffort]}${model === 'deepseek-flash' ? ` · Review ${renderReview ? 'on' : 'off'}` : ''}`;
+    ? ''
+    : `${EFFORT_LABEL[reasoningEffort]}${model === 'deepseek-flash' ? ` · Review ${renderReview ? 'on' : 'off'}` : ''}`;
   const blocker = preparing ? 'Preparing reference…'
     : referenceMismatch ? 'Select DeepSeek Flash to use the attached references.'
     : needsCustomBase ? 'Set a base URL for the custom provider in Settings.'
     : tooLong ? `The prompt is ${prompt.length.toLocaleString('en-US')} characters; the limit is ${MAX_PROMPT_CHARS.toLocaleString('en-US')}. Shorten it to send.`
     : notice;
   return <section className="agent-panel" aria-label="AI draft" onPaste={pasteReference}>
-    <header className="agent-topbar">
-      <button type="button" className="agent-prefs-link" title="Change model preferences" onClick={onOpenSettings}>
-        {effortSummary}
-      </button>
-      <div className="agent-topbar-actions">
-        {hasThread && !agent.active && (
-          <button type="button" className="agent-chip" title="Start a new chat" onClick={clearHistory}>Clear</button>
-        )}
-        <button type="button" className="agent-icon-button" aria-label="Settings" title="AI Settings" onClick={onOpenSettings}>
-          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
-            <path d="M8 10.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4Z M13 8.6V7.4l-1.5-.4-.4-1 .8-1.3-.9-.9-1.3.8-1-.4L8.6 3H7.4l-.4 1.5-1 .4-1.3-.8-.9.9.8 1.3-.4 1L3 7.4v1.2l1.5.4.4 1-.8 1.3.9.9 1.3-.8 1 .4.4 1.5h1.2l.4-1.5 1-.4 1.3.8.9-.9-.8-1.3.4-1Z"
-              fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
-          </svg>
-        </button>
-      </div>
-    </header>
-
     <div ref={threadRef} className={hasThread ? 'agent-thread' : 'agent-thread empty'}>
       {hasThread ? turns.map((turn, index) => {
         const stackIdx = appliedStack.indexOf(turn.id);
@@ -432,6 +444,7 @@ function AgentPanel({
             active={agent.active}
             onAccept={agent.accept}
             onCancel={agent.cancel}
+            onRetry={agent.active ? undefined : () => retry(turn)}
             onRestore={canRestore ? () => {
               const steps = appliedStack.length - stackIdx;
               onUndoSteps?.(steps);
@@ -488,6 +501,9 @@ function AgentPanel({
         notice={blocker}
         onSubmit={submitDraft}
         onCancel={agent.cancel}
+        settingsSummary={effortSummary}
+        onOpenSettings={onOpenSettings}
+        onNewChat={hasThread && !agent.active ? clearHistory : undefined}
       />
     </div>
   </section>;

@@ -5,6 +5,8 @@ export interface SessionProject {
   json: string;
   /** Unsaved changes at the time of the snapshot: restored as unsaved. */
   dirty: boolean;
+  /** Names the tab's AI chat in localStorage (see `chatStorageKey`). */
+  chatKey?: string;
 }
 export interface Session { active: number; projects: SessionProject[] }
 
@@ -36,7 +38,7 @@ function openDb(): Promise<IDBDatabase> {
 const isProject = (p: unknown): p is SessionProject => {
   const v = p as Partial<SessionProject> | null;
   return typeof v === 'object' && v !== null && typeof v.fileName === 'string' && typeof v.json === 'string'
-    && typeof v.dirty === 'boolean';
+    && typeof v.dirty === 'boolean' && (v.chatKey === undefined || typeof v.chatKey === 'string');
 };
 
 /** Reads back only a well-formed session; anything else is treated as none. */
