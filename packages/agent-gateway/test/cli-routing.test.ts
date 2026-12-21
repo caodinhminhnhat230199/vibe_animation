@@ -40,7 +40,6 @@ describe('Q15 model routing per stage', () => {
     });
     expect(selectStrongestModel('gemini', undefined, 'gemini-2.5-flash')).toEqual({
       model: 'gemini-2.5-flash',
-      effort: 'high',
     });
   });
 

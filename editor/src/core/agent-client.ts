@@ -237,13 +237,16 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
       continue;
     }
     if (event.type === 'stage') {
-      if ((event.stage === 'build' || event.stage === 'review') && typeof event.model === 'string' && event.model.length <= 128) {
-        onStage?.({
-          stage: event.stage,
-          model: event.model,
-          ...(typeof event.effort === 'string' && event.effort.length <= 16 ? { effort: event.effort } : {}),
-        });
+      if ((event.stage !== 'build' && event.stage !== 'review')
+        || typeof event.model !== 'string' || event.model.length === 0 || event.model.length > 128
+        || (event.effort !== undefined && (typeof event.effort !== 'string' || !/^[a-z]{1,12}$/.test(event.effort)))) {
+        invalid();
       }
+      onStage?.({
+        stage: event.stage,
+        model: event.model,
+        ...(event.effort !== undefined ? { effort: event.effort } : {}),
+      });
       continue;
     }
     if (event.type === 'usage') {

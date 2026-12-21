@@ -327,6 +327,10 @@ export function createGateway(
           };
           if (cliSettings.qualityMode) {
             const agents = await setup.state();
+            if (response.destroyed || response.writableEnded) {
+              activeSlots--;
+              return;
+            }
             const account = agents.find((agent) => agent.provider === cliSettings.provider);
             const strongest = selectStrongestModel(cliSettings.provider, account?.models, cliSettings.model);
             const cli = new TwoPassCliPlanner((options.cliAgent ?? cliAgent)(cliSettings.provider), tools, {

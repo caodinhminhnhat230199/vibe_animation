@@ -46,7 +46,7 @@ export function selectStrongestModel(
   provider: CliProvider,
   models: readonly AgentModel[] | undefined,
   fallbackModel: string,
-): { model: string; effort: string } {
+): { model: string; effort?: string } {
   const list = models ?? [];
   const preferred = STRONGEST_MODELS[provider];
   const byId = new Map(list.map((m) => [m.id, m]));
@@ -71,9 +71,9 @@ export function selectStrongestModel(
   const model = picked?.id ?? fallbackModel;
   const efforts = picked?.efforts;
   const effort = efforts?.length
-    ? (EFFORT_RANK.find((e) => efforts.includes(e)) ?? efforts[0]!)
-    : 'high';
-  return { model, effort };
+    ? (EFFORT_RANK.find((e) => efforts.includes(e)) ?? efforts[0])
+    : undefined;
+  return { model, ...(effort ? { effort } : {}) };
 }
 
 export interface TwoPassCliPlannerOptions extends CliPlannerOptions {
@@ -90,7 +90,8 @@ export class TwoPassCliPlanner implements Planner {
   readonly mcp: McpHandler;
   private readonly queue: Queued[] = [];
   private dispatched?: Queued;
-  private awaitingQualityReport = false;
+  private qualityReportPending = false;
+  private qualityReportDispatched = false;
   private qualityReportText?: string;
   private wake?: () => void;
   private started = false;
@@ -141,13 +142,13 @@ export class TwoPassCliPlanner implements Planner {
       this.abortBound = true;
       signal.addEventListener('abort', () => this.close(), { once: true });
     }
-    if (this.awaitingQualityReport) {
+    if (this.qualityReportDispatched) {
       const last = history.at(-1);
       if (last?.name === 'quality_report') {
         const raw = JSON.stringify(last.result);
         this.qualityReportText = raw ? raw.slice(0, MAX_TEXT) : undefined;
       }
-      this.awaitingQualityReport = false;
+      this.qualityReportDispatched = false;
       void this.startReviewPass(prompt);
     } else if (this.dispatched) {
       const last = history.at(-1);
@@ -164,7 +165,9 @@ export class TwoPassCliPlanner implements Planner {
         this.dispatched = item;
         return item.call;
       }
-      if (this.awaitingQualityReport) {
+      if (this.qualityReportPending && !this.dispatched) {
+        this.qualityReportPending = false;
+        this.qualityReportDispatched = true;
         return { name: 'quality_report', args: {} };
       }
       if (this.failure) throw this.failure;
@@ -179,7 +182,8 @@ export class TwoPassCliPlanner implements Planner {
     for (const item of [this.dispatched, ...this.queue.splice(0)]) item?.answer(mcpText('The run has ended.', true));
     this.dispatched = undefined;
     this.finished = true;
-    this.awaitingQualityReport = false;
+    this.qualityReportPending = false;
+    this.qualityReportDispatched = false;
     this.notify();
   }
 
@@ -190,6 +194,7 @@ export class TwoPassCliPlanner implements Planner {
   }
 
   private async startBuildPass(prompt: string): Promise<void> {
+    let handedOff = false;
     try {
       this.dir = await mkdtemp(join(tmpdir(), 'vbie-agent-'));
       if (this.controller.signal.aborted) return;
@@ -216,17 +221,21 @@ export class TwoPassCliPlanner implements Planner {
         signal: this.controller.signal,
       });
       if (this.controller.signal.aborted) return;
+      handedOff = true;
       if (this.hasQualityTool) {
-        this.awaitingQualityReport = true;
+        this.qualityReportPending = true;
         this.notify();
       } else {
         await this.startReviewPass(prompt);
       }
     } catch (error) {
       if (!this.controller.signal.aborted) this.failure = error instanceof Error ? error : new Error('cliFailed');
-      this.finished = true;
-      await this.cleanupDir();
-      this.notify();
+    } finally {
+      if (!handedOff) {
+        this.finished = true;
+        await this.cleanupDir();
+        this.notify();
+      }
     }
   }
 

@@ -80,7 +80,7 @@
         <tr><td>Q9</td><td>Kiểm tra chất lượng chuyển động trong <code>validate</code></td><td class="ok">Xong</td></tr>
         <tr><td>Q13</td><td>Công cụ <code>quality_report</code> đo chất lượng tự động</td><td class="ok">Xong</td></tr>
         <tr><td>Q11</td><td>Các công thức chuyển động nhân vật trong <code>animate_preset</code></td><td class="ok">Xong</td></tr>
-        <tr><td>Q15</td><td>Chế độ chất lượng hai lượt (điều phối model theo giai đoạn)</td><td>Chưa làm</td></tr>
+        <tr><td>Q15</td><td>Chế độ chất lượng hai lượt (điều phối model theo giai đoạn)</td><td class="ok">Xong</td></tr>
         <tr><td>Q16</td><td>Bộ đánh giá chất lượng tự động kèm kiểm tra tụt điểm</td><td>Chưa làm</td></tr>
       </tbody>
     </table>
@@ -104,6 +104,10 @@
     <p>Mở rộng <code>animate_preset</code> với 8 preset nhân vật trong <code>tools/motion_char.rs</code>:
       <code>breathe</code>, <code>blink</code>, <code>idleSway</code>, <code>tailWag</code>, <code>earFlick</code>, <code>hop</code>, <code>nod</code> và <code>wave</code>.
       Tất cả dùng cubic ease-in-out mặc định, tái sử dụng <code>follow::simulate_spring(..., cyclic)</code> cho chuỗi xương (<code>tailWag</code>, <code>wave</code>) và vượt qua kiểm tra <code>loopSeam</code>, <code>abrupt</code>, <code>linear</code> của Q9 (kể cả mắt lật âm <code>scaleY &lt; 0</code>).</p>
+    <h2>21/12/2026 · Q15: Điều phối model theo giai đoạn (Quality mode)</h2>
+    <p>Thêm tùy chọn <strong>Quality mode</strong> (mặc định tắt) trong AI Settings và <code>TwoPassCliPlanner</code> trong gateway:
+      chạy lượt 1 bằng model người dùng chọn, tự động gọi <code>quality_report</code>, rồi chạy lượt 2 rà soát/sửa lỗi bằng model mạnh nhất của cùng tài khoản ở mức <code>high</code> (chung một <code>runId</code> và MCP endpoint).
+      Review độc lập phát hiện 2 lỗi quan trọng về dọn thư mục tạm khi hủy và tranh chấp trạng thái <code>dispatched</code>/<code>quality_report</code> — đã sửa triệt để cùng kiểm tra chặt sự kiện <code>stage</code>.</p>
   </main>
 </body>
 </html>
