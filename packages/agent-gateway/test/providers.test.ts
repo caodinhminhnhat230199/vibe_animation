@@ -443,7 +443,8 @@ it('labels a video frame with its timing line and bounds that line', async () =>
   expect(validReferenceFrames([{ image, format: 'pdf' }])).toBe(false);
   const pngPrefix = 'data:image/png;base64,iVBORw0KGgo';
   const { MAX_REFERENCE_IMAGE_LENGTH, MAX_DEEPSEEK_BODY } = await import('../src/deepseek.js');
-  expect(MAX_DEEPSEEK_BODY).toBe(2 * 1024 * 1024);
+  expect(MAX_DEEPSEEK_BODY).toBe(2_600_000);
+  expect(5 * MAX_REFERENCE_IMAGE_LENGTH).toBeLessThan(MAX_DEEPSEEK_BODY);
   expect(validReferenceFrames([{ image: `${pngPrefix}AAAA` }])).toBe(true);
   expect(validReferenceFrames([{ image: `${pngPrefix}${'A'.repeat(MAX_REFERENCE_IMAGE_LENGTH - pngPrefix.length)}` }])).toBe(true);
   expect(validReferenceFrames([{ image: `${pngPrefix}${'A'.repeat(MAX_REFERENCE_IMAGE_LENGTH - pngPrefix.length + 1)}` }])).toBe(false);

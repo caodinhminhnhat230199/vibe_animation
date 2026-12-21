@@ -106,7 +106,7 @@ that, so small features (eyes, fingers, the tail's base) land a few pixels off. 
 - [x] Crop-box helper with a unit test, using the same background rule as the core's `flat_background`.
 - [x] Apply it to `image` and `source`; adjust the limits in the editor and the gateway.
 - [x] Tests (`editor/test/agent-reference-source.test.ts`, gateway `providers.test.ts`).
-- [ ] Tracker done.
+- [x] Tracker done.
 
 ## Q4 · Prefer vectors for flat art
 

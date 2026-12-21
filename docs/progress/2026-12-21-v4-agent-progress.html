@@ -26,8 +26,8 @@
       <thead><tr><th>Mục</th><th>Nội dung</th><th>Trạng thái</th></tr></thead>
       <tbody>
         <tr><td>Q1</td><td>Nhập các bộ phận đúng kích thước hiển thị (<code>fit</code>, tối đa 2× retina)</td><td class="ok">Xong</td></tr>
-        <tr><td>Q3</td><td>Cắt sát vật thể và gửi ảnh nét hơn cho model (tối đa 1024 px)</td><td class="wip">Đang làm</td></tr>
-        <tr><td>Q10</td><td>Mặc định keyframe easing cubic cho tool của agent</td><td>Chờ</td></tr>
+        <tr><td>Q3</td><td>Cắt sát vật thể và gửi ảnh nét hơn cho model (tối đa 1024 px)</td><td class="ok">Xong</td></tr>
+        <tr><td>Q10</td><td>Mặc định keyframe easing cubic cho tool của agent</td><td class="wip">Đang làm</td></tr>
         <tr><td>Q17</td><td>Tự phân tích bảng màu và vùng ảnh trước lượt gọi đầu tiên</td><td>Chờ</td></tr>
         <tr><td>Q4</td><td>Nhận diện ảnh phẳng để ưu tiên vector / gợi ý đính kèm SVG</td><td>Chờ</td></tr>
         <tr><td>Q5</td><td>Cảnh báo khi ảnh tham chiếu nhỏ hơn kích thước hiển thị</td><td>Chờ</td></tr>
@@ -40,6 +40,11 @@
       Kích thước ảnh, tâm và pivot đều xuất theo đơn vị artboard nên group giữ <code>scale = 1</code>, tránh răng cưa khi runtime thu nhỏ quá 2:1.</p>
     <p>Kiểm tra trực quan trên hình tròn chống răng cưa 1000×1000 thu về 200×200: số pixel bán trong suốt mượt ở viền tăng từ <code>276</code> lên <code>588</code>, độ nhảy alpha trung bình giảm từ <code>77.20</code> xuống <code>65.69</code>.
       Review độc lập phát hiện 2 điểm quan trọng (chưa giới hạn kích thước artboard preset và test cần chặt hơn), đã sửa và xác minh qua 23 test <code>raster_artwork</code>.</p>
+    <h2>21/12/2026 · Q3: Cắt sát vật thể và gửi ảnh nét hơn cho model</h2>
+    <p>Thêm <code>subjectCropBox</code> (cùng quy tắc nền phẳng 22 như core, hỗ trợ nền trong suốt, chừa lề 6% mỗi cạnh).
+      Cả ảnh gửi model (<code>image</code>, tối đa 1024 px, chọn PNG nếu nhỏ hơn JPEG q=0.9) và ảnh gốc cho tool (<code>source</code>) đều cắt chung một khung tọa độ chuẩn hóa.
+      Gateway chấp nhận cả JPEG và PNG tới 450.000 ký tự và nâng giới hạn body lên 2.600.000 byte (vẫn giữ <code>/mcp</code> ở 1 MiB).</p>
+    <p>Review độc lập phát hiện 2 lỗi quan trọng (có thể ghép <code>image</code> đã cắt với <code>source</code> chưa cắt khi fallback, và 5 ảnh tối đa vượt body 2 MiB), đã sửa và xác minh bằng test.</p>
   </main>
 </body>
 </html>

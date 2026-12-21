@@ -39,8 +39,12 @@ it('crops model image and tool source to the identical normalized subject box an
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const i = (y * width + x) * 4;
-      const inSubject = x >= 60 && x < 140 && y >= 60 && y < 140;
-      const color = !inSubject ? [255, 255, 255, 255] : x < 100 ? [20, 140, 240, 255] : [240, 90, 30, 255];
+      const inSubject = x >= 60 && x < 140 && y >= 50 && y < 130;
+      const color = !inSubject
+        ? [255, 255, 255, 255]
+        : y < 90
+          ? (x < 100 ? [20, 140, 240, 255] : [240, 90, 30, 255])
+          : (x < 100 ? [40, 200, 90, 255] : [210, 50, 200, 255]);
       rgba.set(color, i);
     }
   }
@@ -109,13 +113,51 @@ it('crops model image and tool source to the identical normalized subject box an
   expect(frame?.image).toBe('data:image/png;base64,iVBORw0KGgoAAA==');
   expect(frame?.subjectSize).toEqual([80, 80]);
   expect(crops).toEqual([
-    [55, 55, 90, 90, 90, 90],
-    [55, 55, 90, 90, 90, 90],
+    [55, 45, 90, 90, 90, 90],
+    [55, 45, 90, 90, 90, 90],
   ]);
-  expect(sampleAt(0.25, 0.5, modelBuf!, modelSize[0], modelSize[1]))
-    .toEqual(sampleAt(0.25, 0.5, sourceBuf!, sourceSize[0], sourceSize[1]));
-  expect(sampleAt(0.75, 0.5, modelBuf!, modelSize[0], modelSize[1]))
-    .toEqual(sampleAt(0.75, 0.5, sourceBuf!, sourceSize[0], sourceSize[1]));
+  for (const [u, v] of [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]] as const) {
+    expect(sampleAt(u, v, modelBuf!, modelSize[0], modelSize[1]))
+      .toEqual(sampleAt(u, v, sourceBuf!, sourceSize[0], sourceSize[1]));
+  }
+});
+
+it('does not fall back to an uncropped source PNG when cropping fails, and steps JPEG quality down', async () => {
+  const width = 100;
+  const height = 100;
+  const rgba = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      rgba.set(x >= 30 && x < 70 && y >= 30 && y < 70 ? [10, 20, 30, 255] : [255, 255, 255, 255], (y * width + x) * 4);
+    }
+  }
+  const pngHeader = new Uint8Array(new ArrayBuffer(33));
+  pngHeader.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]);
+  const view = new DataView(pngHeader.buffer);
+  view.setUint32(16, width);
+  view.setUint32(20, height);
+  const decode = vi.fn(async () => ({ width, height, close: vi.fn() }));
+  vi.stubGlobal('createImageBitmap', decode);
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    globalCompositeOperation: '',
+    fillStyle: '',
+    fillRect: vi.fn(),
+    drawImage: vi.fn(),
+    getImageData: vi.fn(() => ({ data: rgba, width, height })),
+  } as unknown as CanvasRenderingContext2D);
+  const qualities: Array<number | undefined> = [];
+  vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockImplementation((type?: string, quality?: unknown) => {
+    if (type === 'image/jpeg') {
+      qualities.push(quality as number | undefined);
+      return quality === 0.72 ? 'data:image/jpeg;base64,/9j/AAAA' : `data:image/jpeg;base64,/9j/${'A'.repeat(460_000)}`;
+    }
+    return 'data:image/jpeg;base64,/9j/AA==';
+  });
+  const reference = await prepareReference(new File([pngHeader], 'crop.png', { type: 'image/png' }), new AbortController().signal);
+  expect(qualities).toEqual([0.9, 0.82, 0.72]);
+  expect(reference.frames[0]!.image).toBe('data:image/jpeg;base64,/9j/AAAA');
+  expect(reference.frames[0]!.source).toBeUndefined();
+  expect(decode).toHaveBeenCalledTimes(1);
 });
 
 it('prepares an SVG: a rendering for the model, a sharp PNG for the raster tools, the file for exact import', async () => {

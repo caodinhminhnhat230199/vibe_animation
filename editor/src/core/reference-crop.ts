@@ -45,7 +45,7 @@ export function subjectCropBox(
     subjectHeight: height,
     cropped: false,
   });
-  if (width < 1 || height < 1 || rgba.length < width * height * 4) {
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || rgba.length < width * height * 4) {
     return full();
   }
   const corners = [0, width - 1, (height - 1) * width, width * height - 1];

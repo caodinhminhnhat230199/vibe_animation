@@ -4,11 +4,11 @@
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { CliProvider } from './cli-agents.js';
-import { MAX_DEEPSEEK_BODY } from './deepseek.js';
 import { body, HttpError, json, object } from './http.js';
 import { mcpReply, type McpHandler } from './mcp.js';
 import { CLI_PROVIDERS, type AgentSetup, type JobKind } from './setup.js';
 
+const MAX_MCP_BODY = 1024 * 1024;
 const MAX_JOB_BODY = 1024;
 
 export interface LocalContext {
@@ -26,7 +26,7 @@ export async function localRoute(request: IncomingMessage, response: ServerRespo
     const handler = context.mcpSessions.get(mcp[1] ?? '');
     if (!handler) throw new HttpError(404, 'notFound');
     if (request.method !== 'POST') throw new HttpError(405, 'methodNotAllowed');
-    const { value } = await body(request, MAX_DEEPSEEK_BODY);
+    const { value } = await body(request, MAX_MCP_BODY);
     const reply = await mcpReply(value, handler);
     if (reply) json(response, 200, reply);
     else { response.writeHead(202); response.end(); }

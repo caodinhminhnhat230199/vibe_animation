@@ -64,5 +64,15 @@ describe('subjectCropBox', () => {
       subjectHeight: 48,
       cropped: false,
     });
+    expect(subjectCropBox(new Uint8ClampedArray(0), 0, 10).cropped).toBe(false);
+    expect(subjectCropBox(new Uint8ClampedArray(4), Number.NaN, 1).cropped).toBe(false);
+  });
+
+  it('clamps padding to image edges', () => {
+    const rgba = makeImage(100, 100, [255, 255, 255, 255], (x, y) =>
+      (x >= 1 && x < 60 && y >= 1 && y < 60 ? [10, 10, 200, 255] : null));
+    const crop = subjectCropBox(rgba, 100, 100);
+    expect(crop.box).toEqual({ x: 0, y: 0, width: 64, height: 64 });
+    expect(crop.cropped).toBe(true);
   });
 });

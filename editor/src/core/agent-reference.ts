@@ -76,7 +76,7 @@ function croppedModelImage(source: CanvasImageSource, box: CropBox): string {
   context.fillStyle = '#fff';
   context.fillRect(0, 0, canvas.width, canvas.height);
   const png = canvas.toDataURL('image/png');
-  const validPng = png.startsWith('data:image/png;base64,') ? png : undefined;
+  const validPng = png.startsWith('data:image/png;base64,iVBORw0KGgo') ? png : undefined;
   const firstJpeg = canvas.toDataURL('image/jpeg', JPEG_QUALITIES[0]);
   if (validPng && (!firstJpeg.startsWith('data:image/jpeg;base64,') || validPng.length < firstJpeg.length)
     && validPng.length <= MAX_IMAGE_LENGTH) {
@@ -103,7 +103,9 @@ function croppedSourcePng(source: CanvasImageSource, box: CropBox): Uint8Array |
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
-    canvas.getContext('2d')?.drawImage(source, box.x, box.y, box.width, box.height, 0, 0, width, height);
+    const context = canvas.getContext('2d');
+    if (!context) continue;
+    context.drawImage(source, box.x, box.y, box.width, box.height, 0, 0, width, height);
     const png = canvas.toDataURL('image/png');
     const bytes = png.startsWith('data:image/png;base64,') ? base64Bytes(png) : undefined;
     if (bytes && bytes.length <= MAX_SOURCE_BYTES) return bytes;
@@ -317,7 +319,9 @@ export async function prepareReference(file: File, cancel: AbortSignal): Promise
     ];
     const image = croppedModelImage(bitmap, crop.box);
     const frame: ReferenceFrame = { image, subjectSize };
-    const source = !crop.cropped && original ? original : croppedSourcePng(bitmap, crop.box) ?? await sourcePng(file, width, height, signal);
+    const source = crop.cropped
+      ? croppedSourcePng(bitmap, crop.box)
+      : (original ?? croppedSourcePng(bitmap, crop.box) ?? await sourcePng(file, width, height, signal));
     if (source) frame.source = source;
     return { name: file.name, frames: [frame] };
   } finally {

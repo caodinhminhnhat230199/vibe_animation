@@ -2,7 +2,8 @@
 export interface ReferenceFrame { image: string; time?: number; timing?: string; format?: 'svg' }
 export interface ChatHistoryItem { role: 'user' | 'assistant'; text: string }
 export type DeepSeekReasoningEffort = 'none' | 'low' | 'high' | 'max';
-export const MAX_DEEPSEEK_BODY = 2 * 1024 * 1024;
+/** Fits up to 5 max-size reference frames (5 × 450,000 = 2,250,000 chars) plus prompt, history and JSON overhead. */
+export const MAX_DEEPSEEK_BODY = 2_600_000;
 export const MAX_REFERENCE_IMAGE_LENGTH = 450_000;
 export const REFERENCE_DATA_PREFIX = 'data:image/jpeg;base64,';
 export const REFERENCE_PNG_PREFIX = 'data:image/png;base64,';
