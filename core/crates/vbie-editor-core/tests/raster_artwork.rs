@@ -1393,3 +1393,150 @@ fn fitted_import_reports_upscale_ratio_and_warns_above_1_25x() {
     assert!(unfitted.get("upscale").is_none());
     assert!(unfitted.get("warning").is_none());
 }
+
+fn shoulder_and_arm_scaled(scale: u32) -> Vec<u8> {
+    let (w, h) = (40 * scale, 20 * scale);
+    let mut image = Pixmap::new(w, h).unwrap();
+    for (index, pixel) in image
+        .data_mut()
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .enumerate()
+    {
+        let (x, y) = ((index as u32 % w) / scale, (index as u32 / w) / scale);
+        *pixel = match (x, y) {
+            (24..36, 8..14) => [0, 0, 255, 255],
+            (4..24, 4..16) => [255, 0, 0, 255],
+            _ => [255, 255, 255, 255],
+        };
+    }
+    image.encode_png().unwrap()
+}
+
+#[test]
+fn child_pivot_snaps_to_joint_contact_within_threshold_and_keeps_far_pivot() {
+    use vbie_editor_core::RasterImport;
+    // 10x scaled shoulder+arm: 400x200, body x 40..240, arm x 240..360 (w=120), y 80..140 (h=60).
+    // 12% of child size (120) = 14.4 px. Contact centroid is exact shoulder line x=240.5, y=110.0.
+    let at = |x: f32, y: f32| [x / 400.0, y / 200.0];
+    let mut editor = Editor::new();
+    let snapped: RasterImport = editor
+        .import_raster_parts(
+            &shoulder_and_arm_scaled(10),
+            "Doll",
+            [0.0, 0.0],
+            &[
+                RasterRegion {
+                    name: "Body".into(),
+                    outline: vec![
+                        at(0.0, 0.0),
+                        at(240.0, 0.0),
+                        at(240.0, 200.0),
+                        at(0.0, 200.0),
+                    ],
+                    pivot: Some(at(120.0, 100.0)),
+                    parent: None,
+                },
+                RasterRegion {
+                    name: "Arm".into(),
+                    outline: vec![
+                        at(240.0, 80.0),
+                        at(360.0, 80.0),
+                        at(360.0, 140.0),
+                        at(240.0, 140.0),
+                    ],
+                    // 8 px off the true shoulder contact (240.5, 110.0)
+                    pivot: Some(at(248.5, 110.0)),
+                    parent: Some(0),
+                },
+            ],
+        )
+        .unwrap();
+    assert_eq!(snapped.parts[0].pivot_source, "model");
+    assert_eq!(snapped.parts[1].pivot_source, "joint");
+    assert_eq!(snapped.parts[1].pivot_distance, None);
+    let body_bone = editor
+        .document()
+        .objects
+        .iter()
+        .find(|o| o.id() == snapped.parts[0].bone_id)
+        .unwrap();
+    let arm_bone = editor
+        .document()
+        .objects
+        .iter()
+        .find(|o| o.id() == snapped.parts[1].bone_id)
+        .unwrap();
+    let f = |o: &vbie_format::Object, k: u16| match o.get(k) {
+        Some(vbie_format::Value::Float(v)) => *v,
+        _ => 0.0,
+    };
+    let arm_world = [
+        f(body_bone, props::X) + f(arm_bone, props::X),
+        f(body_bone, props::Y) + f(arm_bone, props::Y),
+    ];
+    assert!(
+        (arm_world[0] - 240.5).abs() <= 1.0 && (arm_world[1] - 110.0).abs() <= 1.0,
+        "expected pivot within 1 px of (240.5, 110.0), got {arm_world:?}"
+    );
+
+    // Far pivot (40 px off > 14.4 px threshold): kept at model pivot and distance reported.
+    let mut editor_far = Editor::new();
+    let kept: RasterImport = editor_far
+        .import_raster_parts(
+            &shoulder_and_arm_scaled(10),
+            "Doll",
+            [0.0, 0.0],
+            &[
+                RasterRegion {
+                    name: "Body".into(),
+                    outline: vec![
+                        at(0.0, 0.0),
+                        at(240.0, 0.0),
+                        at(240.0, 200.0),
+                        at(0.0, 200.0),
+                    ],
+                    pivot: Some(at(120.0, 100.0)),
+                    parent: None,
+                },
+                RasterRegion {
+                    name: "Arm".into(),
+                    outline: vec![
+                        at(240.0, 80.0),
+                        at(360.0, 80.0),
+                        at(360.0, 140.0),
+                        at(240.0, 140.0),
+                    ],
+                    pivot: Some(at(280.5, 110.0)),
+                    parent: Some(0),
+                },
+            ],
+        )
+        .unwrap();
+    assert_eq!(kept.parts[1].pivot_source, "model");
+    let dist = kept.parts[1]
+        .pivot_distance
+        .expect("far pivot reports distance");
+    assert!((dist - 40.0).abs() <= 1.5, "distance={dist}");
+    let body_bone = editor_far
+        .document()
+        .objects
+        .iter()
+        .find(|o| o.id() == kept.parts[0].bone_id)
+        .unwrap();
+    let arm_bone = editor_far
+        .document()
+        .objects
+        .iter()
+        .find(|o| o.id() == kept.parts[1].bone_id)
+        .unwrap();
+    let arm_world = [
+        f(body_bone, props::X) + f(arm_bone, props::X),
+        f(body_bone, props::Y) + f(arm_bone, props::Y),
+    ];
+    assert!(
+        (arm_world[0] - 280.5).abs() <= 0.5 && (arm_world[1] - 110.0).abs() <= 0.5,
+        "expected model pivot kept at (280.5, 110.0), got {arm_world:?}"
+    );
+}

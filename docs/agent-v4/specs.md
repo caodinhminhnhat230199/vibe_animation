@@ -232,9 +232,9 @@ then slides or opens gaps.
 - A pivot far from any contact is kept and reported.
 
 **Steps.**
-- [ ] Contact-region finder with a test.
-- [ ] Snap and report; update the tool description.
-- [ ] Tracker done.
+- [x] Contact-region finder with a test.
+- [x] Snap and report; update the tool description.
+- [x] Tracker done.
 
 ## Q9 · Motion lint in `validate`
 

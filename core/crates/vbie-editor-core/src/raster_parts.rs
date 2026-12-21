@@ -15,6 +15,8 @@ pub(crate) struct Part {
     pub center: [f32; 2],
     pub pivot: [f32; 2],
     pub parent: Option<usize>,
+    pub pivot_source: &'static str,
+    pub pivot_distance: Option<f32>,
 }
 
 #[derive(Clone, Copy)]
@@ -186,6 +188,8 @@ pub(crate) fn components(image: Pixmap) -> Result<Vec<Part>, EditError> {
                 center,
                 pivot: center,
                 parent: None,
+                pivot_source: "model",
+                pivot_distance: None,
             })
         })
         .collect()
@@ -232,6 +236,72 @@ pub(crate) fn outlined(image: &Pixmap, regions: &[RasterRegion]) -> Result<Vec<P
     };
     let pixels = image.data().as_chunks::<4>().0;
     let width = image.width() as usize;
+    let mut part_boxes: Vec<Option<Box2>> = vec![None; regions.len()];
+    for (at, &part) in owner.iter().enumerate() {
+        if (part as usize) < regions.len() {
+            let (x, y) = (at % width, at / width);
+            let slot = &mut part_boxes[part as usize];
+            match slot {
+                Some(b) => b.include(x, y),
+                None => *slot = Some(Box2::pixel(x, y)),
+            }
+        }
+    }
+    struct ResolvedPivot {
+        point: Option<[f32; 2]>,
+        source: &'static str,
+        distance: Option<f32>,
+    }
+    let resolved_pivots: Vec<ResolvedPivot> = regions
+        .iter()
+        .enumerate()
+        .map(|(index, region)| {
+            let model_pivot = region.pivot.map(scaled);
+            let Some(parent) = region.parent else {
+                return ResolvedPivot {
+                    point: model_pivot,
+                    source: "model",
+                    distance: None,
+                };
+            };
+            let Some(contact) = raster_joints::joint_contact(
+                &owner,
+                image.width(),
+                image.height(),
+                index as u8,
+                parent as u8,
+            ) else {
+                return ResolvedPivot {
+                    point: model_pivot,
+                    source: "model",
+                    distance: None,
+                };
+            };
+            let Some(model) = model_pivot else {
+                return ResolvedPivot {
+                    point: Some(contact),
+                    source: "joint",
+                    distance: None,
+                };
+            };
+            let child_size =
+                part_boxes[index].map_or(0.0, |b| (b.right - b.left).max(b.bottom - b.top) as f32);
+            let distance = (model[0] - contact[0]).hypot(model[1] - contact[1]);
+            if distance <= child_size * 0.12 {
+                ResolvedPivot {
+                    point: Some(contact),
+                    source: "joint",
+                    distance: None,
+                }
+            } else {
+                ResolvedPivot {
+                    point: Some(model),
+                    source: "model",
+                    distance: Some(distance),
+                }
+            }
+        })
+        .collect();
     let mut remaining = MAX_LAYER_PIXELS;
     regions
         .iter()
@@ -241,10 +311,12 @@ pub(crate) fn outlined(image: &Pixmap, regions: &[RasterRegion]) -> Result<Vec<P
                 .iter()
                 .enumerate()
                 .filter(|(_, child)| child.parent == Some(index))
-                .map(|(child, r)| {
+                .map(|(child, _)| {
                     (
                         child,
-                        r.pivot.map_or_else(|| centroid(&outlines[child]), scaled),
+                        resolved_pivots[child]
+                            .point
+                            .unwrap_or_else(|| centroid(&outlines[child])),
                     )
                 })
                 .collect();
@@ -268,12 +340,15 @@ pub(crate) fn outlined(image: &Pixmap, regions: &[RasterRegion]) -> Result<Vec<P
                 target[(at / width - bbox.top) * cropped_width + at % width - bbox.left] = color;
             }
             let center = bbox.center();
+            let resolved = &resolved_pivots[index];
             Ok(Part {
                 name: region.name.clone(),
                 image: cropped,
                 center,
-                pivot: region.pivot.map_or(center, scaled),
+                pivot: resolved.point.unwrap_or(center),
                 parent: region.parent,
+                pivot_source: resolved.source,
+                pivot_distance: resolved.distance,
             })
         })
         .collect()

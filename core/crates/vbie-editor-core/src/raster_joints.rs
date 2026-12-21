@@ -213,6 +213,93 @@ fn enclosed(owner: &[u8], part: u8, w: usize, h: usize) -> Vec<bool> {
         .collect()
 }
 
+/// Finds the joint contact centroid (pixel coordinates) where `child` meets `parent`.
+///
+/// Prefers child pixels 8-adjacent to parent pixels. If the two parts do not touch, falls back to the centroid of
+/// the closest child pixels reached by a bounded multi-source BFS from `parent`. Returns `None` if either part has
+/// no pixels.
+pub(crate) fn joint_contact(
+    owner: &[u8],
+    width: u32,
+    height: u32,
+    child: u8,
+    parent: u8,
+) -> Option<[f32; 2]> {
+    let (w, h) = (width as usize, height as usize);
+    let len = w.checked_mul(h)?;
+    if owner.len() < len || w == 0 || h == 0 {
+        return None;
+    }
+    let mut sum_x = 0.0_f64;
+    let mut sum_y = 0.0_f64;
+    let mut count = 0_u64;
+    let mut has_child = false;
+    let mut has_parent = false;
+    for (index, &part) in owner[..len].iter().enumerate() {
+        if part == parent {
+            has_parent = true;
+        } else if part == child {
+            has_child = true;
+            if neighbors(index, w, h).any(|next| owner[next] == parent) {
+                sum_x += (index % w) as f64;
+                sum_y += (index / w) as f64;
+                count += 1;
+            }
+        }
+    }
+    if count > 0 {
+        return Some([
+            (sum_x / count as f64 + 0.5) as f32,
+            (sum_y / count as f64 + 0.5) as f32,
+        ]);
+    }
+    if !has_child || !has_parent {
+        return None;
+    }
+    let mut dist = vec![u32::MAX; len];
+    let mut queue = VecDeque::new();
+    for (index, &part) in owner[..len].iter().enumerate() {
+        if part == parent {
+            dist[index] = 0;
+            queue.push_back(index);
+        }
+    }
+    let mut min_dist = u32::MAX;
+    while let Some(index) = queue.pop_front() {
+        let d = dist[index];
+        if d > min_dist {
+            break;
+        }
+        if owner[index] == child {
+            min_dist = d;
+            sum_x += (index % w) as f64;
+            sum_y += (index / w) as f64;
+            count += 1;
+            continue;
+        }
+        let next_d = d.saturating_add(1);
+        let (x, y) = (index % w, index / w);
+        let adj = [
+            (x > 0).then(|| index - 1),
+            (x + 1 < w).then(|| index + 1),
+            (y > 0).then(|| index - w),
+            (y + 1 < h).then(|| index + w),
+        ];
+        for next in adj.into_iter().flatten() {
+            if dist[next] == u32::MAX && next_d <= min_dist {
+                dist[next] = next_d;
+                queue.push_back(next);
+            }
+        }
+    }
+    (count > 0).then(|| {
+        [
+            (sum_x / count as f64 + 0.5) as f32,
+            (sum_y / count as f64 + 0.5) as f32,
+        ]
+    })
+}
+
 /// The 8-connected neighbors of `index`.
 fn neighbors(index: usize, w: usize, h: usize) -> impl Iterator<Item = usize> {
     let (x, y) = ((index % w) as isize, (index / w) as isize);
@@ -222,4 +309,48 @@ fn neighbors(index: usize, w: usize, h: usize) -> impl Iterator<Item = usize> {
             (nx, ny) != (x, y) && nx >= 0 && ny >= 0 && nx < w as isize && ny < h as isize
         })
         .map(move |(nx, ny)| ny as usize * w + nx as usize)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn joint_contact_finds_touching_centroid_and_closest_point_fallback() {
+        // 10x10 grid: parent occupies x 1..4, y 3..7; child touches at x 4, y 4..6 (right next to x 3).
+        let mut owner = vec![NONE; 100];
+        for y in 3..7 {
+            for x in 1..4 {
+                owner[y * 10 + x] = 0;
+            }
+        }
+        for y in 4..6 {
+            for x in 4..8 {
+                owner[y * 10 + x] = 1;
+            }
+        }
+        let contact = joint_contact(&owner, 10, 10, 1, 0).expect("touching contact");
+        assert!((contact[0] - 4.5).abs() < 1e-4, "x={}", contact[0]);
+        assert!((contact[1] - 5.0).abs() < 1e-4, "y={}", contact[1]);
+
+        // Separated child at x 6..9, y 4..6 -> closest child pixels are x=6, y=4..6.
+        let mut sep = vec![NONE; 100];
+        for y in 3..7 {
+            for x in 1..4 {
+                sep[y * 10 + x] = 0;
+            }
+        }
+        for y in 4..6 {
+            for x in 6..9 {
+                sep[y * 10 + x] = 1;
+            }
+        }
+        let closest = joint_contact(&sep, 10, 10, 1, 0).expect("closest fallback");
+        assert!((closest[0] - 6.5).abs() < 1e-4, "x={}", closest[0]);
+        assert!((closest[1] - 5.0).abs() < 1e-4, "y={}", closest[1]);
+
+        // Empty child returns None.
+        let only_parent = vec![0u8; 100];
+        assert_eq!(joint_contact(&only_parent, 10, 10, 1, 0), None);
+    }
 }

@@ -51,6 +51,9 @@ pub struct RasterLayer {
     pub name: String,
     pub image_id: u32,
     pub bone_id: u32,
+    pub pivot_source: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pivot_distance: Option<f32>,
 }
 
 #[derive(Debug, Serialize)]
@@ -418,6 +421,8 @@ fn part_commands(
             name: part.name,
             image_id,
             bone_id,
+            pivot_source: part.pivot_source,
+            pivot_distance: part.pivot_distance.map(|d| d * ux.max(uy)),
         });
         pivots.push([px, py]);
     }
