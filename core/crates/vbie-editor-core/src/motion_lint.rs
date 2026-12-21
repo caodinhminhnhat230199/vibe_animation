@@ -8,7 +8,7 @@ use vbie_schema::{prop_def, props, types};
 
 use crate::EditDocument;
 use crate::doc::float_or_default as float;
-use crate::keyframe::{Interpolation, interpolation_of, is_keyframe};
+use crate::keyframe::{Interpolation, interpolation_of};
 
 pub const MAX_MOTION_WARNINGS: usize = 32;
 
@@ -42,13 +42,18 @@ fn is_pixel_prop(key: u16) -> bool {
         key,
         props::X
             | props::Y
+            | props::ORIGIN_X
+            | props::ORIGIN_Y
             | props::WIDTH
             | props::HEIGHT
             | props::CORNER_RADIUS
             | props::THICKNESS
             | props::BLUR_RADIUS
+            | props::EFFECT_RADIUS
             | props::OFFSET_X
             | props::OFFSET_Y
+            | props::FONT_SIZE
+            | props::BONE_LENGTH
     )
 }
 
@@ -133,7 +138,10 @@ pub(crate) fn lint(doc: &EditDocument) -> Json {
             continue;
         };
         let anim_name = object_name(anim, "Animation");
-        let is_loop = matches!(anim.get(props::LOOP), Some(Value::Enum(LOOP_MODE_LOOP)));
+        let is_loop = matches!(
+            anim.get(props::LOOP),
+            Some(Value::Enum(LOOP_MODE_LOOP) | Value::Uint(LOOP_MODE_LOOP))
+        );
 
         let mut keyed: Vec<(u32, u16, u32)> = doc
             .children(Some(anim_id))
@@ -168,7 +176,7 @@ pub(crate) fn lint(doc: &EditDocument) -> Json {
                 .into_iter()
                 .filter_map(|kf_id| {
                     let kf = doc.get(kf_id)?;
-                    if !is_keyframe(kf) || kf.type_key != types::KEYFRAME {
+                    if kf.type_key != types::KEYFRAME {
                         return None;
                     }
                     let t = float(kf, props::TIME);
@@ -210,47 +218,69 @@ pub(crate) fn lint(doc: &EditDocument) -> Json {
             let anim_ctx = (anim_id, anim_name.as_str());
             let obj_ctx = (obj_id, obj_name.as_str());
 
-            // 1. Linear easing on >50% of active segments for a moving property.
+            // 1. Linear easing on >50% of active (moving, non-zero dt) segments.
             if range > MIN_RANGE_EPS {
-                let segments = keys.len() - 1;
-                let linear_segments = keys[..segments]
-                    .iter()
-                    .filter(|(_, _, interp)| matches!(interp, Interpolation::Linear))
-                    .count();
-                if linear_segments * 2 > segments {
+                let mut active = 0usize;
+                let mut linear_segments = 0usize;
+                for pair in keys.windows(2) {
+                    if pair[1].0 - pair[0].0 > 1e-6 && (pair[1].1 - pair[0].1).abs() > MIN_RANGE_EPS
+                    {
+                        active += 1;
+                        if matches!(pair[0].2, Interpolation::Linear) {
+                            linear_segments += 1;
+                        }
+                    }
+                }
+                if active > 0 && linear_segments * 2 > active {
                     warnings.push(
                         "linear",
                         anim_ctx,
                         obj_ctx,
                         prop_name,
                         format!(
-                            "{linear_segments}/{segments} segments on {obj_name}.{prop_name} use linear interpolation"
+                            "{linear_segments}/{active} segments on {obj_name}.{prop_name} use linear interpolation"
                         ),
                         "Replace linear keyframes with cubic ease-in-out or spring interpolation.",
                     );
                 }
             }
 
-            // 2. Abrupt sign flip inside <80ms or >4x speed change between neighboring segments.
-            let mut velocities: Vec<(f32, f32)> = Vec::new();
+            // 2. Abrupt sign flip inside <80ms, >4x speed change, or duplicate-time snap.
+            let mut prev_vel: Option<(f32, f32)> = None;
+            let mut has_abrupt = false;
             for pair in keys.windows(2) {
                 let dt = pair[1].0 - pair[0].0;
-                if dt > 1e-6 {
-                    velocities.push((dt, (pair[1].1 - pair[0].1) / dt));
+                let dv = pair[1].1 - pair[0].1;
+                if matches!(pair[0].2, Interpolation::Hold) {
+                    prev_vel = None;
+                    continue;
                 }
+                if dt <= 1e-6 {
+                    if dv.abs() > MIN_RANGE_EPS {
+                        has_abrupt = true;
+                        break;
+                    }
+                    continue;
+                }
+                let v1 = dv / dt;
+                if !v1.is_finite() {
+                    has_abrupt = true;
+                    break;
+                }
+                if let Some((dt0, v0)) = prev_vel {
+                    let (a0, a1) = (v0.abs(), v1.abs());
+                    if a0 > ABRUPT_MIN_VEL && a1 > ABRUPT_MIN_VEL {
+                        let sign_flip_fast = (v0.is_sign_positive() != v1.is_sign_positive())
+                            && (dt0 < ABRUPT_SHORT_DT || dt < ABRUPT_SHORT_DT);
+                        let speed_jump = a0.max(a1) / a0.min(a1) > ABRUPT_RATIO;
+                        if sign_flip_fast || speed_jump {
+                            has_abrupt = true;
+                            break;
+                        }
+                    }
+                }
+                prev_vel = Some((dt, v1));
             }
-            let has_abrupt = velocities.windows(2).any(|pair| {
-                let (dt0, v0) = pair[0];
-                let (dt1, v1) = pair[1];
-                let (a0, a1) = (v0.abs(), v1.abs());
-                if a0 <= ABRUPT_MIN_VEL || a1 <= ABRUPT_MIN_VEL {
-                    return false;
-                }
-                let sign_flip_fast =
-                    (v0 * v1 < 0.0) && (dt0 < ABRUPT_SHORT_DT || dt1 < ABRUPT_SHORT_DT);
-                let speed_jump = a0.max(a1) / a0.min(a1) > ABRUPT_RATIO;
-                sign_flip_fast || speed_jump
-            });
             if has_abrupt {
                 warnings.push(
                     "abrupt",
@@ -288,12 +318,17 @@ pub(crate) fn lint(doc: &EditDocument) -> Json {
                 false
             };
             if tiny {
+                let unit = if prop_key == props::ROTATION {
+                    "rad"
+                } else {
+                    "px"
+                };
                 warnings.push(
                     "tiny",
                     anim_ctx,
                     obj_ctx,
                     prop_name,
-                    format!("very small travel ({range:.3}) on {obj_name}.{prop_name}"),
+                    format!("very small travel ({range:.3} {unit}) on {obj_name}.{prop_name}"),
                     "Increase the travel beyond 2 px / 2 deg or remove the subtle track.",
                 );
             }

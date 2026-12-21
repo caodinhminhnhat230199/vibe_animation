@@ -260,7 +260,7 @@ then slides or opens gaps.
 - [x] Lint module in the core, with one test per rule.
 - [x] Wire it into `validate`; update the schema description; regenerate the exports.
 - [x] Instruction line and checklist integration in the gateway; tests.
-- [ ] Tracker done.
+- [x] Tracker done.
 
 ## Q10 · Eased keyframes by default
 

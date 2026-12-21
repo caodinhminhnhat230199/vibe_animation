@@ -230,7 +230,7 @@ export class ProviderPlanner implements Planner {
       const planned = this.planning?.process(proposal, this.validatedSinceEdit);
       if (planned !== undefined) {
         if (planned !== true && this.checklistRetries++ >= 4) {
-          if (this.validatedSinceEdit && this.planning?.hasPlan()) return null;
+          if (this.validatedSinceEdit && this.planning?.hasPlan() && !this.planning.hasOpenIssues()) return null;
           throw new Error('draftChecklistIncomplete');
         }
         this.appendResult({ id, name: proposal.name }, { kind: 'json', value: planned === true

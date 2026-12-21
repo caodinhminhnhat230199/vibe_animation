@@ -77,7 +77,7 @@
       <tbody>
         <tr><td>Q8</td><td>Tự động dò điểm khớp và bám pivot vào vùng tiếp xúc</td><td class="ok">Xong</td></tr>
         <tr><td>Q6</td><td>Làm mềm mép nối giữa bộ phận con và cha</td><td class="ok">Xong</td></tr>
-        <tr><td>Q9</td><td>Kiểm tra chất lượng chuyển động trong <code>validate</code></td><td>Chưa làm</td></tr>
+        <tr><td>Q9</td><td>Kiểm tra chất lượng chuyển động trong <code>validate</code></td><td class="ok">Xong</td></tr>
         <tr><td>Q13</td><td>Công cụ <code>quality_report</code> đo chất lượng tự động</td><td>Chưa làm</td></tr>
         <tr><td>Q11</td><td>Các công thức chuyển động nhân vật trong <code>animate_preset</code></td><td>Chưa làm</td></tr>
         <tr><td>Q15</td><td>Chế độ chất lượng hai lượt (điều phối model theo giai đoạn)</td><td>Chưa làm</td></tr>
@@ -92,6 +92,10 @@
     <p>Thêm <code>feather_seam</code> trong <code>raster_joints.rs</code> chạy ngay trước khi cắt ảnh con: làm mềm premultiplied (<code>0.45</code> / <code>0.80</code>)
       chỉ trên pixel con tiếp giáp bộ phận cha (để lộ lớp lót <code>underpaint</code> mượt hơn khi xoay), còn toàn bộ pixel biên bóng ngoài (8 hướng chạm nền/biên ảnh) giữ nguyên cho <code>raster_matte</code>.
       Kiểm tra trực quan trên hình 200×100 xoay tay 35° (render 500×500): dải alpha mép <code>[115, 204, 255, 255, 255]</code>, <code>359</code> pixel chuyển màu mịn, <code>0</code> lỗ hở.</p>
+    <h2>21/12/2026 · Q9: Kiểm tra chất lượng chuyển động trong <code>validate</code></h2>
+    <p>Thêm module <code>motion_lint.rs</code> báo tối đa <code>32</code> cảnh báo không chặn (kèm <code>totalWarnings</code>) cho 5 lỗi phổ biến:
+      <code>linear</code>, <code>abrupt</code>, <code>loopSeam</code>, <code>tiny</code> và <code>noSecondary</code>.
+      Gateway đánh dấu chưa đạt trên checklist và chặn <code>review_draft</code> cho tới khi sửa hết cảnh báo. Review độc lập phát hiện lỗi giới hạn 12 mục ở phía editor làm có thể ngắt stream khi có thêm mục hệ thống — đã nâng lên 16 và vá toàn bộ điểm edge-case.</p>
   </main>
 </body>
 </html>

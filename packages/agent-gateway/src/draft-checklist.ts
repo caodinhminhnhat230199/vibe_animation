@@ -76,7 +76,8 @@ export class DraftPlanning {
     const record = motion as { totalWarnings?: unknown; warnings?: unknown };
     const count = typeof record.totalWarnings === 'number' && Number.isFinite(record.totalWarnings) && record.totalWarnings >= 0
       ? Math.floor(record.totalWarnings)
-      : (Array.isArray(record.warnings) ? record.warnings.length : 0);
+      : (Array.isArray(record.warnings) ? record.warnings.length : undefined);
+    if (count === undefined) return;
     const prev = this.openMotionWarnings;
     this.openMotionWarnings = count;
     if (count > 0) this.sawMotionWarnings = true;
@@ -128,5 +129,6 @@ export class DraftPlanning {
   }
 
   hasPlan(): boolean { return this.checklist !== undefined; }
+  hasOpenIssues(): boolean { return this.openMotionWarnings > 0; }
   complete(): boolean { return this.reviewed; }
 }
