@@ -189,12 +189,16 @@ export function AgentPanel({
         if (analyzeReference) {
           prepared.frames = prepared.frames.map((frame) => {
             if (frame.time !== undefined || frame.format === 'svg') return frame;
-            const { analysis, flatArt } = analyzeReference(frame.source ?? base64Bytes(frame.image));
-            return {
-              ...frame,
-              ...(analysis ? { analysis } : {}),
-              ...(flatArt ? { kind: 'flat' as const } : {}),
-            };
+            try {
+              const { analysis, flatArt } = analyzeReference(frame.source ?? base64Bytes(frame.image));
+              return {
+                ...frame,
+                ...(analysis ? { analysis } : {}),
+                ...(flatArt ? { kind: 'flat' as const } : {}),
+              };
+            } catch {
+              return frame;
+            }
           });
         }
         ready.push(prepared);

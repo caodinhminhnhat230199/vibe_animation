@@ -55,5 +55,9 @@ describe('AgentComposer flat-art hint', () => {
     cleanup();
     renderComposer([{ id: 3, name: 'icon.svg', frames: [{ image: 'data:image/jpeg;base64,/9j/AA==', format: 'svg', kind: 'flat' }] }]);
     expect(screen.queryByText('Have the SVG? Attach it for a sharp result.')).toBeNull();
+
+    cleanup();
+    renderComposer([{ id: 4, name: 'clip.mp4', frames: [{ image: 'data:image/jpeg;base64,/9j/AA==', time: 0, kind: 'flat' }] }]);
+    expect(screen.queryByText('Have the SVG? Attach it for a sharp result.')).toBeNull();
   });
 });
