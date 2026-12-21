@@ -28,8 +28,8 @@
         <tr><td>Q1</td><td>Nhập các bộ phận đúng kích thước hiển thị (<code>fit</code>, tối đa 2× retina)</td><td class="ok">Xong</td></tr>
         <tr><td>Q3</td><td>Cắt sát vật thể và gửi ảnh nét hơn cho model (tối đa 1024 px)</td><td class="ok">Xong</td></tr>
         <tr><td>Q10</td><td>Mặc định keyframe easing cubic cho tool của agent</td><td class="ok">Xong</td></tr>
-        <tr><td>Q17</td><td>Tự phân tích bảng màu và vùng ảnh trước lượt gọi đầu tiên</td><td class="wip">Đang làm</td></tr>
-        <tr><td>Q4</td><td>Nhận diện ảnh phẳng để ưu tiên vector / gợi ý đính kèm SVG</td><td>Chờ</td></tr>
+        <tr><td>Q17</td><td>Tự phân tích bảng màu và vùng ảnh trước lượt gọi đầu tiên</td><td class="ok">Xong</td></tr>
+        <tr><td>Q4</td><td>Nhận diện ảnh phẳng để ưu tiên vector / gợi ý đính kèm SVG</td><td class="wip">Đang làm</td></tr>
         <tr><td>Q5</td><td>Cảnh báo khi ảnh tham chiếu nhỏ hơn kích thước hiển thị</td><td>Chờ</td></tr>
       </tbody>
     </table>
@@ -49,6 +49,10 @@
     <p>Thêm hằng <code>DEFAULT_TOOL_INTERPOLATION</code> (cubic ease-in-out <code>0.42, 0, 0.58, 1</code>) chỉ ở tầng tool của agent
       (<code>add_keyframes</code>, <code>apply_commands</code> <code>setKeyframe</code> kể cả bên trong <code>keyed</code>, và <code>animate_preset</code>).
       Đường UI của editor (<code>Editor::apply</code>) vẫn giữ mặc định tuyến tính, và truyền <code>{"type":"linear"}</code> tường minh vẫn tạo keyframe tuyến tính.</p>
+    <h2>21/12/2026 · Q17: Tự phân tích ảnh tham chiếu trước lượt gọi đầu tiên</h2>
+    <p>Khi bắt đầu tạo bản nháp với ảnh tĩnh raster, editor tự chạy <code>analyze_reference</code> (8 màu) và tóm tắt tối đa 600 ký tự
+      (top 8 màu hex + tỷ lệ, khung bao vật thể chuẩn hóa, tối đa 8 vùng lớn nhất) rồi gắn vào nhãn ảnh trên gateway cho cả DeepSeek và CLI agent.
+      Model cũng được dặn không lặp lại <code>analyze_reference</code> trừ khi cần so sánh trạng thái hoặc đổi số màu.</p>
   </main>
 </body>
 </html>

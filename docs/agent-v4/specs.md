@@ -454,6 +454,6 @@ planning and reviewing.
 - The summary appears in the model's prompt for both DeepSeek and the CLI agents (tests).
 
 **Steps.**
-- [ ] Editor: analyze on start; field on the frame; test.
-- [ ] Gateway: validate `analysis`, include it in `referenceLabel`; tests.
-- [ ] Instruction line; tracker done.
+- [x] Editor: analyze on start; field on the frame; test.
+- [x] Gateway: validate `analysis`, include it in `referenceLabel`; tests.
+- [x] Instruction line; tracker done.

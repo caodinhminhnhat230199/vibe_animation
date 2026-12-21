@@ -933,10 +933,15 @@ describe('AI draft in the editor', () => {
       fireEvent.change(screen.getByRole('textbox', { name: 'Describe an edit' }), { target: { value: 'Draw a box' } });
       fireEvent.click(screen.getByRole('button', { name: 'Generate & apply' }));
       await screen.findByText(/Draft ready with a warning:/);
-      const withStill = JSON.parse(String(fetcher.mock.calls[4]?.[1]?.body)) as { allowedTools: string[] };
+      const withStill = JSON.parse(String(fetcher.mock.calls[4]?.[1]?.body)) as {
+        allowedTools: string[];
+        references: Array<{ analysis?: string }>;
+      };
       expect(withStill.allowedTools).toContain('trace_reference');
       expect(withStill.allowedTools).toContain('import_reference_parts');
       expect(withStill.allowedTools).not.toContain('import_reference_svg'); // a PNG is no SVG
+      expect(withStill.references[0]?.analysis).toMatch(/^Palette: .*Subject: \[/);
+      expect(withStill.references[0]!.analysis!.length).toBeLessThanOrEqual(600);
 
       const uploadedBad = JSON.parse(String(fetcher.mock.calls[6]?.[1]?.body)) as { result: { value: { error?: { message: string } } } };
       expect(uploadedBad.result.value.error?.message).toContain('attached still image');

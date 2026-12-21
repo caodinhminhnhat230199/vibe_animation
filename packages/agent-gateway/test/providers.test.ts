@@ -450,4 +450,29 @@ it('labels a video frame with its timing line and bounds that line', async () =>
   expect(validReferenceFrames([{ image: `${pngPrefix}${'A'.repeat(MAX_REFERENCE_IMAGE_LENGTH - pngPrefix.length)}` }])).toBe(true);
   expect(validReferenceFrames([{ image: `${pngPrefix}${'A'.repeat(MAX_REFERENCE_IMAGE_LENGTH - pngPrefix.length + 1)}` }])).toBe(false);
   expect(validReferenceFrames([{ image: 'data:image/gif;base64,R0lGODlh' }])).toBe(false);
+  const analysis = 'Palette: #FF0000 100%. Subject: [0,0,1,1].';
+  expect(referenceLabel({ image, analysis }, 0)).toBe(`Reference image (index 0). ${analysis}`);
+  expect(validReferenceFrames([{ image, analysis }])).toBe(true);
+  expect(validReferenceFrames([{ image, analysis: 'a'.repeat(600) }])).toBe(true);
+  expect(validReferenceFrames([{ image, analysis: 'a'.repeat(601) }])).toBe(false);
+  expect(validReferenceFrames([{ image, analysis: 42 }])).toBe(false);
+});
+
+it('includes upfront reference analysis in the DeepSeek prompt and tells the model not to repeat it', async () => {
+  const analysis = 'Palette: #FC7F41 60%, #7D78AA 40%. Subject: [0.1,0.1,0.8,0.8].';
+  const image = 'data:image/jpeg;base64,/9j/AA==';
+  const { fetcher, requests } = responder([{ output: [] }]);
+  const planner = new ProviderPlanner('deepseek', tools, {
+    key: 'test-key', model: 'deepseek-flash', references: [{ image, analysis }], fetcher,
+  });
+  await planner.next('Animate the mascot', [], new AbortController().signal);
+  expect(String(requests[0]?.body.instructions)).toContain('already include an upfront palette');
+  expect(requests[0]?.body.input).toMatchObject([{
+    role: 'user',
+    content: [
+      expect.anything(),
+      { type: 'input_text', text: `Reference image (index 0). ${analysis}` },
+      { type: 'input_image', image_url: image },
+    ],
+  }]);
 });

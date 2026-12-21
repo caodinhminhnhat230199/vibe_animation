@@ -1,5 +1,5 @@
 /** `format: 'svg'`: a rendering of an attached SVG file, which `import_reference_svg` imports exactly. */
-export interface ReferenceFrame { image: string; time?: number; timing?: string; format?: 'svg' }
+export interface ReferenceFrame { image: string; time?: number; timing?: string; format?: 'svg'; analysis?: string }
 export interface ChatHistoryItem { role: 'user' | 'assistant'; text: string }
 export type DeepSeekReasoningEffort = 'none' | 'low' | 'high' | 'max';
 /** Fits up to 5 max-size reference frames (5 × 450,000 = 2,250,000 chars) plus prompt, history and JSON overhead. */
@@ -39,6 +39,7 @@ export function validReferenceFrames(value: unknown): value is ReferenceFrame[] 
     if (!frame || typeof frame !== 'object' || !('image' in frame) || typeof frame.image !== 'string'
       || !validReferenceImage(frame.image)) return false;
     if ('timing' in frame && (typeof frame.timing !== 'string' || frame.timing.length > 2000)) return false;
+    if ('analysis' in frame && (typeof frame.analysis !== 'string' || frame.analysis.length > 600)) return false;
     if ('format' in frame && frame.format !== 'svg') return false;
     return !('time' in frame) || (typeof frame.time === 'number'
       && Number.isFinite(frame.time) && frame.time >= 0 && frame.time <= 300);
@@ -76,10 +77,10 @@ export function deepseekOptions(input: Record<string, unknown>) {
   };
 }
 
-export function referenceLabel({ time, timing, format }: ReferenceFrame, index: number): string {
+export function referenceLabel({ time, timing, format, analysis }: ReferenceFrame, index: number): string {
   const label = format === 'svg' ? `SVG reference (index ${index}): import it exactly with import_reference_svg`
     : time === undefined ? `Reference image (index ${index})` : `Video frame at ${time.toFixed(2)} s`;
-  return timing ? `${label}. ${timing}` : label;
+  return [label, timing, analysis].filter(Boolean).join('. ');
 }
 
 export function referenceInput(prompt: string, frames: ReferenceFrame[]) {

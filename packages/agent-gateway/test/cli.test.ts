@@ -105,12 +105,14 @@ describe('CliPlanner', () => {
 
   it('serves PNG reference frames with image/png mimeType', async () => {
     const pngRef = 'data:image/png;base64,iVBORw0KGgoAAAA';
+    const analysis = 'Palette: #22AA44 100%. Subject: [0.2,0.2,0.6,0.6].';
     let shown: unknown;
-    const { planner: p } = planner(async (_launch, self) => {
+    const { planner: p, launches } = planner(async (_launch, self) => {
       shown = await self().mcp.call('get_reference', { index: 0 });
-    }, [{ image: pngRef }]);
+    }, [{ image: pngRef, analysis }]);
     expect(await p.next('Copy PNG', [], signal)).toBeNull();
     expect(shown).toEqual({ content: [{ type: 'image', data: 'iVBORw0KGgoAAAA', mimeType: 'image/png' }] });
+    expect(launches[0]!.prompt).toContain(`Reference image (index 0). ${analysis}`);
     p.close();
   });
 

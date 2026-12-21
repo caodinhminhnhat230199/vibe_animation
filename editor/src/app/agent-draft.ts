@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { runAgent, type DeepSeekRequest } from '../core/agent-client';
 import { base64Bytes } from '../core/agent-reference';
+import { analyzeReferenceFrame } from '../core/reference-analysis';
 import { defaultRobotoBase64, preloadDefaultFont } from '../core/default-font';
 import { DEFAULT_GATEWAY_URL, MODEL_LABELS } from '../core/agent-settings';
 import type { DraftChecklist } from '../core/draft-checklist';
@@ -268,11 +269,19 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
       const run = async () => {
         try {
           if (fontReady) await fontReady.catch(() => null);
-          const hasStill = deepseek?.references.some(({ time }) => time === undefined);
-          const hasSvg = deepseek?.references.some(({ vector }) => vector !== undefined);
+          const preparedDeepseek = deepseek ? {
+            ...deepseek,
+            references: deepseek.references.map((frame) => {
+              if (frame.time !== undefined || frame.format === 'svg' || frame.analysis !== undefined) return frame;
+              const { analysis } = analyzeReferenceFrame(core, frame);
+              return analysis ? { ...frame, analysis } : frame;
+            }),
+          } : undefined;
+          const hasStill = preparedDeepseek?.references.some(({ time }) => time === undefined);
+          const hasSvg = preparedDeepseek?.references.some(({ vector }) => vector !== undefined);
           const outcome = await runAgent({
             url: gatewayUrl || DEFAULT_GATEWAY_URL,
-            prompt: prompt.trim(), deepseek, signal: active.abort.signal,
+            prompt: prompt.trim(), deepseek: preparedDeepseek, signal: active.abort.signal,
             tools: core.toolDefinitions().map(({ name }) => name)
               .filter((name) => (hasStill || !REFERENCE_TOOLS.has(name)) && (hasSvg || name !== 'import_reference_svg')),
             onPlan: (text) => {
