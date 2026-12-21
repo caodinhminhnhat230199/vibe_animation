@@ -14,15 +14,13 @@ vbie is a cross-platform interactive animation system, in the spirit of Rive.
 
 Full roadmap with done criteria for every phase: `docs/ROADMAP.md`; open items: `docs/BACKLOG.md`. Architecture and the original roadmap: `docs/superpowers/specs/2026-11-30-vbie-architecture-design.html`.
 
-## Next work: V4 output quality (2026-12-21)
+## V4 output quality (complete, 2026-12-21)
 
-[`docs/AGENT-V4.md`](AGENT-V4.md) tracks 17 items (Q1–Q17) that make the AI Agent's drafts sharper, better rigged and
-more natural, with a full spec for each in [`docs/agent-v4/specs.md`](agent-v4/specs.md). Any model resumes there: claim
-a row, tick each step and log it as you go, and write a `PAUSED:` line before your quota runs out.
-Phases A, B, and C are complete; see
-[`docs/progress/2026-12-21-v4-agent-progress.html`](progress/2026-12-21-v4-agent-progress.html). Full `scripts/check-all.sh`
-passes (core line coverage 93.80% aggregate, `vbie-editor-core` 92.99%, `vbie-runtime` 92.61%). Live CLI quality eval
-(`VBIE_EVAL_LIVE`) was kept opt-in and not run. Phase D is Q2, image minification across renderers.
+The [V4 tracker](AGENT-V4.md) has all 17 items complete. The [results page](progress/2026-12-21-v4-agent-results.html)
+covers the Q12 trajectory review and Q2 filtering across the reference raster, Web, and Flutter. Q2 follows
+the single-level mip ruling in [ADR-0004](adr/0004-draw-list-v1.md#q2--sampling-minified-images). Full
+`scripts/check-all.sh` passed. Rust line coverage is 93.82% aggregate, 92.99% in `vbie-editor-core`, and
+92.61% in `vbie-runtime`. Live CLI quality evaluation (`VBIE_EVAL_LIVE`) remains opt-in and was not run.
 
 ## Current work: local agent CLIs (2026-12-20)
 

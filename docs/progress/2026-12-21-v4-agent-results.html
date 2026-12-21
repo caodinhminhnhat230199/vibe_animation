@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kết quả V4 · vbie</title>
+  <style>
+    body { max-width: 46rem; margin: 3rem auto; padding: 0 1.25rem; font: 1rem/1.65 system-ui, sans-serif; color: #1a1a1a; }
+    h1, h2 { line-height: 1.2; }
+    dt { font-weight: 600; }
+    dd { margin: 0 0 1rem; }
+    figure { margin: 1.5rem 0; }
+    img { width: 18rem; max-width: 100%; height: auto; image-rendering: pixelated; background: #e6ecf2; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Kết quả V4 · Chất lượng bản nháp của AI Agent</h1>
+    <p>Hoàn tất 17/17 hạng mục theo bảng theo dõi. Toàn bộ <code>scripts/check-all.sh</code> đã qua. Xem <a href="../AGENT-V4.md">17 hạng mục và các commit</a> hoặc
+      <a href="2026-12-21-v4-agent-progress.html">ghi chép kiểm thử từng giai đoạn</a>.</p>
+
+    <h2>Thay đổi và số đo</h2>
+    <dl>
+      <dt>Ảnh tham chiếu và khớp nối</dt>
+      <dd>Pipeline giới hạn ảnh nhập ở tối đa hai pixel ảnh trên mỗi đơn vị hiển thị.
+        <code>rig_character</code> gộp tách nền, dò vị trí khớp, làm mềm mép, gắn xương và
+        tạo lưới biến dạng trong một lần Undo.</dd>
+      <dt>Quỹ đạo video</dt>
+      <dd>Chrome đọc video WebM tổng hợp thành bốn thumbnail. Quỹ đạo đo được đi từ
+        x=0,19 đến x=0,82 và giữ đúng vị trí ở hai đoạn dừng. Editor gửi thông tin
+        chuyển động trong giới hạn 2.000 ký tự.</dd>
+      <dt>Lọc ảnh khi thu nhỏ</dt>
+      <dd>Web, Flutter và Rust khớp trong dung sai mặc định ở bốn khung ảnh 25%.
+        Điểm giữa vùng thu nhỏ đạt 64/255. Lượt tua 60 khung trong Chrome giảm trung vị
+        từ 84,9 ms xuống 67,3 ms. Web Gallery chạy 50 player với trung bình 60,0 fps
+        và p90 ở 16,7 ms trong 601 khoảng khung hình trên Chrome headless.</dd>
+    </dl>
+
+    <figure>
+      <img src="../../fixtures/golden-img/image-minification/t0250.png" width="96" height="80"
+        alt="Sọc dọc đen trắng ở kích thước gốc bên trái, ảnh thường và mesh thu nhỏ màu xám bên phải">
+      <figcaption>Khung 250 ms của fixture Q2. Bên trái là ảnh gốc, bên phải là ảnh thường
+        và mesh ở tỷ lệ 25%.</figcaption>
+    </figure>
+
+    <h2>Review và phạm vi đo</h2>
+    <p>Coverage dòng Rust đạt 93,82% tổng hợp, 92,99% cho <code>vbie-editor-core</code>
+      và 92,61% cho <code>vbie-runtime</code>.</p>
+    <p>Q12 đã sửa sai lệch ở đoạn giữ tư thế. Q2 đã đưa mật độ pixel vào phép chọn mức
+      mip của Flutter, xử lý mật độ riêng trong lớp hiệu ứng và giảm dữ liệu sao chép
+      cho mesh có nhiều mức mip.</p>
+    <p><a href="../adr/0004-draw-list-v1.md#q2--sampling-minified-images">ADR-0004</a>
+      ghi nhận lựa chọn lấy mẫu một mức mip. Độ nét có thể đổi tại ranh giới giữa các
+      mức. Quỹ đạo trên nền nhiều họa tiết là ước lượng. Lượt đánh giá CLI live và
+      lượt chạy với ảnh nhân vật thật của chủ dự án vẫn để mở.</p>
+  </main>
+</body>
+</html>

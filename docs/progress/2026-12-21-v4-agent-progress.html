@@ -17,7 +17,7 @@
 </head>
 <body>
   <main>
-    <h1>V4 · Nâng chất lượng đầu ra của AI Agent (Giai đoạn A &amp; B)</h1>
+    <h1>V4 · Nâng chất lượng đầu ra của AI Agent</h1>
     <p>Mục tiêu giai đoạn A: ảnh sắc nét hơn khi đưa vào artboard và cho model xem, chuyển động có easing mặc định mượt hơn, tự phân tích ảnh ngay khi bắt đầu và cảnh báo sớm khi ảnh phẳng hoặc quá nhỏ.
       Mục tiêu giai đoạn B: khớp nối và mép mềm đúng vị trí, kiểm tra chuyển động tự động, đo chất lượng bằng <code>quality_report</code>, công thức chuyển động nhân vật, điều phối model hai lượt và bộ đánh giá chất lượng tự động.
       Xem <a href="../AGENT-V4.md">bảng theo dõi V4</a> và <a href="../agent-v4/specs.md">chi tiết từng mục</a>.</p>
@@ -152,6 +152,14 @@
       ký tự và ghi nhận tâm từ x=0,19 sang x=0,82, giữ nguyên hai vị trí ở hai đoạn dừng.
       Quỹ đạo trên nền nhiều họa tiết là ước lượng.</p>
     <p>Giai đoạn C đã qua toàn bộ <code>scripts/check-all.sh</code>. Mốc đếm 26 fixture của gallery Flutter được kiểm tra lại và các golden hiện có giữ nguyên.</p>
+    <h2>21/12/2026 · Q2: Lọc ảnh và mesh khi thu nhỏ</h2>
+    <p>Fixture 25% có ảnh thường dịch một phần pixel và mesh dùng cùng texture.
+      Cả bốn khung khớp trong dung sai mặc định giữa Rust, Web và Flutter. Q2 chỉ
+      bổ sung golden cho fixture này. Review xác nhận bản sửa DPR và đóng gói
+      đỉnh theo nhóm tam giác để giới hạn dữ liệu sao chép.</p>
+    <p>Lượt tua 60 khung Chrome sau khi cache đã nóng giảm từ trung vị 84,9 ms
+      xuống 67,3 ms. Gallery 50 player đạt trung bình 60,0 fps. Kết quả và giới hạn
+      nằm trong <a href="2026-12-21-v4-agent-results.html">tổng kết V4</a>.</p>
   </main>
 </body>
 </html>

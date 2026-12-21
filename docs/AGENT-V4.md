@@ -77,7 +77,7 @@ Hard rules that bite here:
 
 | ID | Item | Needs | Main area | Status | Commits |
 |---|---|---|---|---|---|
-| Q2 | Mipmapped image filtering | Q1 | ADR-0004, Web, Flutter, `vbie-raster`, goldens | doing (Codex) | |
+| Q2 | Mipmapped image filtering | Q1 | ADR-0004, Web, Flutter, `vbie-raster`, goldens | done | `89a729c`, `2f4c1d9`, `dcba727`, `be03ea8` |
 
 ## Log (append only)
 
@@ -141,3 +141,6 @@ Hard rules that bite here:
 - 2026-12-21 · Codex · Chrome decoded the two-hold WebM into four thumbnails with a 518-character timing summary. Bound smoothing to 1.5% displacement per sample to preserve real pose cuts; tests hold both samples around a cut exactly.
 - 2026-12-21 · Codex · Started Q2 while the Q12 full verification reruns after the Flutter gallery fixture-count update. Measured plain Canvas2D high-quality sampling before selecting the implementation.
 - 2026-12-21 · Codex · Q12 and Phase C done after independent re-review and full `scripts/check-all.sh`. The gallery fixture count was corrected in `536f31c`. Core line coverage: 93.80% aggregate, 92.99% editor core, and 92.61% runtime. The gate left existing goldens untouched.
+- 2026-12-21 · Codex · Ruling (Q2): select a single premultiplied area mip at half scale and below. The unmodified native filters disagreed on the quarter-scale stripe sample, and Canvas2D high filtering of the full source exceeded the warmed scrub budget. ADR-0004 records the difference from continuous trilinear sampling.
+- 2026-12-21 · Codex · Q2 implemented and re-reviewed in `89a729c`. Q2 covers the regular image, a quarter-pixel translation and a textured mesh in the same fixture. Review fixes account for physical pixel ratio, effect intermediates, and vertex copying in mixed-level meshes. A 60-frame desktop Chrome scrub measured median 84.9 ms before and 67.3 ms with cached mips. Web Gallery showed 60.0 fps with 50 players. The quality report regression in `2f4c1d9` checks detectable aliasing and successful mip filtering at different scales. Existing goldens are byte-identical.
+- 2026-12-21 · Codex · Q2, Phase D, and V4 done under the ADR-0004 ruling. Full `scripts/check-all.sh` passed with 93.82% aggregate Rust line coverage (92.99% editor core and 92.61% runtime). Both decoder counts include the eight new draw-list frames. Live CLI evaluation remains opt-in. See the [V4 results](progress/2026-12-21-v4-agent-results.html).

@@ -82,7 +82,7 @@ bilinear without mipmaps (ADR-0004).
 - [x] Web change and test (`runtimes/web/test/replay.test.ts` expects `'low'` today).
 - [x] Flutter change and test (`runtimes/flutter/test/replay_painter_test.dart` expects `FilterQuality.low`).
 - [x] `vbie-raster` change, then regenerate the image goldens on purpose.
-- [ ] Full check-all; review; tracker done.
+- [x] Full check-all; review; tracker done.
 
 ## Q3 · Sharper reference for the model
 
