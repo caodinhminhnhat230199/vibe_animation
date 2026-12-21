@@ -122,6 +122,8 @@ describe('local agent CLI runs', () => {
     expect((await start('login', 'rm -rf', origin)).status).toBe(400);
     expect((await start('install', 'gemini', origin)).status).toBe(202);
     expect((await start('login', 'gemini', origin)).status).toBe(409);
+    expect((await start('update', 'gemini', origin)).status).toBe(409);
+    expect((await start('upgrade', 'codex', origin)).status).toBe(404);
     expect(calls).toContain('/bin/bash -c curl -fsSL https://antigravity.google/cli/install.sh | bash');
 
     const preflight = await fetch(`${url}/v1/agent/local/login`, { method: 'OPTIONS',

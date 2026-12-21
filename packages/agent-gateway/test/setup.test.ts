@@ -64,6 +64,22 @@ describe('AgentSetup', () => {
       '/bin/bash -c curl -fsSL https://claude.ai/install.sh | bash', 'agy login', 'npm install -g @openai/codex']);
   });
 
+  it('updates each CLI with its own updater, and Codex through whichever installed it', async () => {
+    const brew = runner({ 'brew list --cask codex': { code: 0, output: 'codex' } });
+    const setup = new AgentSetup(brew.run);
+    setup.start('claude', 'update');
+    setup.start('gemini', 'update');
+    setup.start('codex', 'update');
+    await tick();
+    await tick();
+    expect(brew.calls).toEqual(['claude update', 'agy update', 'brew list --cask codex', 'brew upgrade --cask codex']);
+    const npm = runner({});
+    new AgentSetup(npm.run).start('codex', 'update');
+    await tick();
+    await tick();
+    expect(npm.calls).toEqual(['brew list --cask codex', 'npm install -g @openai/codex@latest']);
+  });
+
   it('installs Codex with Homebrew without Node, and says what is missing without either', async () => {
     const brew = runner({ 'brew --version': { code: 0, output: 'Homebrew 5.0.0' } });
     new AgentSetup(brew.run).start('codex', 'install');

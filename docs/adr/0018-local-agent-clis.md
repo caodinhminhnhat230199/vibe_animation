@@ -84,6 +84,10 @@ question or a quota notice; the editor then shows the model's words.
   - Codex through npm or Homebrew;
   - `claude auth login`, `codex login` and `agy login`.
 - The request picks a provider and never names a command. There is one job per provider.
+- `POST /v1/agent/local/update` updates a CLI with its own updater: `claude update`, `agy update`, and for Codex
+  `brew upgrade --cask codex` when Homebrew installed it, else npm. This matters for models: OpenAI refused every
+  newer ChatGPT model to Codex 0.154 (`model_not_in_accessible_catalog`). After the update to 0.179,
+  `codex debug models` listed them and each one ran.
 - These routes also need `VBIE_AI_ORIGIN` to be set explicitly. The default origin, `http://localhost:5173`, is any
   Vite dev server's.
 

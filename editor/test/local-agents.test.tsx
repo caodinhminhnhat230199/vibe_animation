@@ -111,6 +111,11 @@ describe('LocalAgentsCard', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(fetcher).toHaveBeenCalledWith(`${gateway}/v1/agent/local/install`, expect.objectContaining({ body: '{"provider":"gemini"}' }));
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeDefined();
+
+    fetcher.mockResolvedValueOnce(new Response(null, { status: 202 }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Update' })[1]!);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(fetcher).toHaveBeenCalledWith(`${gateway}/v1/agent/local/update`, expect.objectContaining({ body: '{"provider":"codex"}' }));
   });
 
   it('marks the agent in use and keeps polling while a job runs', async () => {

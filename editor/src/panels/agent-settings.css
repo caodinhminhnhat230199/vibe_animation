@@ -163,3 +163,8 @@
 .ai-local-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .ai-local-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .ai-local-row > div { display: grid; gap: 2px; min-width: 0; }
+.ai-local-actions { display: flex; flex: none; align-items: center; gap: 8px; }
+.ai-local-actions .ai-settings-link {
+  padding: 0; border: 0; background: none; color: var(--agent-muted); font-size: 12px; text-decoration: underline;
+}
+.ai-local-actions .ai-settings-link:disabled { opacity: 0.5; }

@@ -5,6 +5,7 @@ import {
   type LocalAgentState, type LocalJobKind, type LocalProvider,
 } from '../core/local-agents';
 
+const JOB_NAMES: Record<LocalJobKind, string> = { install: 'Install', login: 'Sign-in', update: 'Update' };
 /** How often the card asks the gateway again while something is being set up. */
 const POLL_MS = 3000;
 
@@ -85,6 +86,7 @@ export function LocalAgentsCard({ id, gatewayUrl, model, disabled, onUse, fetche
           const { label, cli, account } = LOCAL_AGENTS[agent.provider];
           const running = agent.job?.state === 'running' ? agent.job.kind : undefined;
           const status = running === 'install' ? `Installing ${cli}…`
+            : running === 'update' ? `Updating ${cli}…`
             : running === 'login' ? 'Finish signing in in your browser…'
               : !agent.installed ? `${cli} is not installed`
                 : !agent.loggedIn ? `Sign in with your ${account}`
@@ -94,9 +96,13 @@ export function LocalAgentsCard({ id, gatewayUrl, model, disabled, onUse, fetche
               <strong>{label}</strong>
               <span className="ai-settings-help">{status}</span>
               {agent.job?.state === 'failed' && <span className="ai-settings-help" role="alert">
-                {agent.job.kind === 'install' ? 'Install' : 'Sign-in'} failed: {agent.job.detail}
+                {JOB_NAMES[agent.job.kind]} failed: {agent.job.detail}
               </span>}
             </div>
+            <div className="ai-local-actions">
+            {agent.installed && <button type="button" className="ai-settings-link" disabled={disabled || Boolean(running)}
+              title={`Updates ${cli}; newer versions can offer newer models`}
+              onClick={() => void start(agent.provider, 'update')}>Update</button>}
             {!agent.installed ? <button type="button" disabled={disabled || Boolean(running)}
               title={`Runs the official ${cli} installer on this computer`}
               onClick={() => void start(agent.provider, 'install')}>Install {cli}</button>
@@ -105,6 +111,7 @@ export function LocalAgentsCard({ id, gatewayUrl, model, disabled, onUse, fetche
                 : model === agent.provider ? <span className="ai-settings-badge" data-ok="true">In use</span>
                   : <button type="button" className="ai-settings-primary" disabled={disabled}
                     onClick={() => onUse(agent.provider)}>Use {label}</button>}
+            </div>
           </li>;
         })}
       </ul>}

@@ -1,7 +1,7 @@
 /** The agent CLIs on this computer, as the local gateway reports them, and the jobs that set them up. */
 
 export type LocalProvider = 'claude' | 'codex' | 'gemini';
-export type LocalJobKind = 'install' | 'login';
+export type LocalJobKind = 'install' | 'login' | 'update';
 export interface LocalJob { kind: LocalJobKind; state: 'running' | 'failed'; detail?: string }
 /** A model and the reasoning efforts it takes (none listed: the CLI decides). */
 export interface LocalModel { id: string; label: string; efforts?: string[]; defaultEffort?: string; older?: boolean; note?: string }
@@ -43,7 +43,7 @@ function validState(value: unknown, index: number): value is LocalAgentState {
     || typeof value.installed !== 'boolean' || typeof value.loggedIn !== 'boolean' || !short(value.version)
     || !validModels(value.models) || !effortsOk(value.defaultEfforts)) return false;
   const { job } = value;
-  return job === undefined || (object(job) && (job.kind === 'install' || job.kind === 'login')
+  return job === undefined || (object(job) && (job.kind === 'install' || job.kind === 'login' || job.kind === 'update')
     && (job.state === 'running' || job.state === 'failed') && short(job.detail));
 }
 

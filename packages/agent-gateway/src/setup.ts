@@ -9,7 +9,7 @@ export const CLI_PROVIDERS: readonly CliProvider[] = ['claude', 'codex', 'gemini
 /** `output` is stdout and stderr together, for messages; `stdout` alone, for parsing. */
 export interface CommandResult { code: number; output: string; stdout?: string }
 export type Runner = (command: string, args: readonly string[], timeoutMs: number) => Promise<CommandResult>;
-export type JobKind = 'install' | 'login';
+export type JobKind = 'install' | 'login' | 'update';
 export interface Job { kind: JobKind; state: 'running' | 'failed'; detail?: string }
 /**
  * A model and the reasoning efforts it takes; the CLI picks the effort when none is given. `older` models go under
@@ -49,7 +49,7 @@ const CLAUDE_MODELS: AgentModel[] = ([
 ] as const).map(([id, label, note, older]) => ({ id, label, efforts: CLAUDE_EFFORTS, ...(note ? { note } : {}), ...(older ? { older } : {}) }));
 /** Antigravity names one model per effort (`gemini-4-neon-high`): they are grouped back into one model. */
 const AGY_EFFORT = /^(.+)-(low|medium|high|xhigh|max)$/;
-const JOB_MS: Record<JobKind, number> = { install: 10 * 60_000, login: 5 * 60_000 };
+const JOB_MS: Record<JobKind, number> = { install: 10 * 60_000, login: 5 * 60_000, update: 10 * 60_000 };
 const COMMANDS: Record<CliProvider, string> = { claude: 'claude', codex: 'codex', gemini: 'agy' };
 const INSTALLERS: Partial<Record<CliProvider, string>> = {
   claude: 'curl -fsSL https://claude.ai/install.sh | bash',
@@ -190,6 +190,14 @@ export class AgentSetup {
     if (kind === 'login') {
       return provider === 'claude' ? this.run('claude', ['auth', 'login'], JOB_MS.login)
         : this.run(COMMANDS[provider], ['login'], JOB_MS.login);
+    }
+    if (kind === 'update') {
+      // A CLI's newer releases can unlock models an old one is refused (Codex: model_not_in_accessible_catalog).
+      if (provider !== 'codex') return this.run(COMMANDS[provider], ['update'], JOB_MS.update);
+      if ((await this.run('brew', ['list', '--cask', 'codex'], CHECK_MS)).code === 0) {
+        return this.run('brew', ['upgrade', '--cask', 'codex'], JOB_MS.update);
+      }
+      return this.run('npm', ['install', '-g', '@openai/codex@latest'], JOB_MS.update);
     }
     const script = INSTALLERS[provider];
     if (script) return this.run('/bin/bash', ['-c', script], JOB_MS.install);

@@ -7,7 +7,7 @@ import type { CliProvider } from './cli-agents.js';
 import { MAX_DEEPSEEK_BODY } from './deepseek.js';
 import { body, HttpError, json, object } from './http.js';
 import { mcpReply, type McpHandler } from './mcp.js';
-import { CLI_PROVIDERS, type AgentSetup } from './setup.js';
+import { CLI_PROVIDERS, type AgentSetup, type JobKind } from './setup.js';
 
 const MAX_JOB_BODY = 1024;
 
@@ -38,7 +38,7 @@ export async function localRoute(request: IncomingMessage, response: ServerRespo
     json(response, 200, { agents: await context.setup.state() });
     return true;
   }
-  const job = request.method === 'POST' && request.url?.match(/^\/v1\/agent\/local\/(install|login)$/);
+  const job = request.method === 'POST' && request.url?.match(/^\/v1\/agent\/local\/(install|login|update)$/);
   if (job) {
     // Installs and sign-ins start only from the editor page, and only when its origin was set on purpose
     // (the default origin is any Vite dev server's).
@@ -46,7 +46,7 @@ export async function localRoute(request: IncomingMessage, response: ServerRespo
     const { value } = await body(request, MAX_JOB_BODY);
     const provider = object(value) ? value.provider : undefined;
     if (!CLI_PROVIDERS.includes(provider as CliProvider)) throw new HttpError(400, 'badProvider');
-    if (!context.setup.start(provider as CliProvider, job[1] as 'install' | 'login')) throw new HttpError(409, 'jobRunning');
+    if (!context.setup.start(provider as CliProvider, job[1] as JobKind)) throw new HttpError(409, 'jobRunning');
     response.writeHead(202);
     response.end();
     return true;
