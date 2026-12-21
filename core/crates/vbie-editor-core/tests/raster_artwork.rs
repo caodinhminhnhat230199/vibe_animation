@@ -1595,36 +1595,22 @@ fn child_seam_bordering_parent_is_feathered_while_silhouette_is_unchanged() {
     // Arm is x=24..36 (width 12), y=8..14 (height 6).
     assert_eq!((arm.width(), arm.height()), (12, 6));
     let px = |x: u32, y: u32| arm.pixels()[(y * arm.width() + x) as usize];
-    // Left column (x=0) borders parent body: feathered into (0, 255) and stays premultiplied.
+    // Left column (x=0, y=3) borders parent body: feathered to 0.45*255=115 and stays premultiplied.
     let seam = px(0, 3);
-    assert!(
-        (1..255).contains(&seam.alpha()),
-        "seam alpha should be in (0, 255), got {}",
-        seam.alpha()
-    );
+    assert_eq!(seam.alpha(), 115);
     assert!(
         seam.red() <= seam.alpha() && seam.green() <= seam.alpha() && seam.blue() <= seam.alpha()
     );
-    // Soft ramp pixel one column in (x=1, y=3) also softens slightly, while deeper interior stays solid.
-    let ramp = px(1, 3);
-    assert!(
-        ramp.alpha() > seam.alpha() && ramp.alpha() < 255,
-        "ramp alpha {} should lie between seam {} and 255",
-        ramp.alpha(),
-        seam.alpha()
-    );
-    let interior = px(4, 3);
-    assert_eq!(interior.alpha(), 255, "interior pixel stays opaque");
-    // Right edge (x=11, y=3) borders only background (NONE): untouched opaque blue (not feathered by seam).
-    let silhouette = px(11, 3);
-    assert_eq!(
-        [
-            silhouette.red(),
-            silhouette.green(),
-            silhouette.blue(),
-            silhouette.alpha()
-        ],
-        [0, 0, 255, 255],
-        "silhouette pixel next to background must stay unchanged"
-    );
+    // Soft ramp pixel one column in (x=1, y=3) softens to 0.80*255=204; deeper interior stays solid.
+    assert_eq!(px(1, 3).alpha(), 204);
+    assert_eq!(px(4, 3).alpha(), 255, "interior pixel stays opaque");
+    // Silhouette pixels (right edge and corners bordering both parent and NONE) stay unchanged.
+    for &(x, y) in &[(11, 3), (11, 0), (11, 5)] {
+        let p = px(x, y);
+        assert_eq!(
+            [p.red(), p.green(), p.blue(), p.alpha()],
+            [0, 0, 255, 255],
+            "silhouette pixel ({x}, {y}) next to background must stay unchanged"
+        );
+    }
 }

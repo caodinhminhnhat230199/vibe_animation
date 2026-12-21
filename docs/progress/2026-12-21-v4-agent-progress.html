@@ -76,7 +76,7 @@
       <thead><tr><th>Mục</th><th>Nội dung</th><th>Trạng thái</th></tr></thead>
       <tbody>
         <tr><td>Q8</td><td>Tự động dò điểm khớp và bám pivot vào vùng tiếp xúc</td><td class="ok">Xong</td></tr>
-        <tr><td>Q6</td><td>Làm mềm mép nối giữa bộ phận con và cha</td><td>Chưa làm</td></tr>
+        <tr><td>Q6</td><td>Làm mềm mép nối giữa bộ phận con và cha</td><td class="ok">Xong</td></tr>
         <tr><td>Q9</td><td>Kiểm tra chất lượng chuyển động trong <code>validate</code></td><td>Chưa làm</td></tr>
         <tr><td>Q13</td><td>Công cụ <code>quality_report</code> đo chất lượng tự động</td><td>Chưa làm</td></tr>
         <tr><td>Q11</td><td>Các công thức chuyển động nhân vật trong <code>animate_preset</code></td><td>Chưa làm</td></tr>
@@ -88,6 +88,10 @@
     <h2>21/12/2026 · Q8: Tự động dò khớp và pivot</h2>
     <p>Thêm <code>joint_contact</code> trong <code>raster_joints.rs</code>: tìm tâm các pixel bộ phận con tiếp xúc 8 hướng với bộ phận cha (nếu tách rời thì dùng BFS 8 hướng có giới hạn <code>512 px</code> để lấy mép gần nhất của con).
       Nếu pivot model đưa ra nằm trong 12% kích thước bộ phận con, importer tự bám pivot về tâm khớp trước khi tô lót <code>underpaint</code> và trả <code>pivotSource: "joint"</code>; ngược lại giữ nguyên pivot model và báo <code>pivotDistance</code>.</p>
+    <h2>21/12/2026 · Q6: Làm mềm mép nối giữa các bộ phận</h2>
+    <p>Thêm <code>feather_seam</code> trong <code>raster_joints.rs</code> chạy ngay trước khi cắt ảnh con: làm mềm premultiplied (<code>0.45</code> / <code>0.80</code>)
+      chỉ trên pixel con tiếp giáp bộ phận cha (để lộ lớp lót <code>underpaint</code> mượt hơn khi xoay), còn toàn bộ pixel biên bóng ngoài (8 hướng chạm nền/biên ảnh) giữ nguyên cho <code>raster_matte</code>.
+      Kiểm tra trực quan trên hình 200×100 xoay tay 35° (render 500×500): dải alpha mép <code>[115, 204, 255, 255, 255]</code>, <code>359</code> pixel chuyển màu mịn, <code>0</code> lỗ hở.</p>
   </main>
 </body>
 </html>

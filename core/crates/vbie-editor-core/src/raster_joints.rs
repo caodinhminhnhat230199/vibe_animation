@@ -300,8 +300,8 @@ pub(crate) fn joint_contact(
     })
 }
 
-/// Feathers a child part's pixels only where they border `parent`, leaving silhouette pixels (bordering `NONE`
-/// or the image edge) to `raster_matte`. Preserves premultiplication (`r, g, b <= a`). Runs in O(layer pixels).
+/// Feathers a child part's pixels only where they border `parent`, leaving silhouette pixels (8-adjacent to
+/// `NONE` or the image edge) to `raster_matte`. Preserves premultiplication (`r, g, b <= a`). Runs in O(layer pixels).
 pub(crate) fn feather_seam(
     layer: &mut [(usize, [u8; 4])],
     owner: &[u8],
@@ -314,7 +314,7 @@ pub(crate) fn feather_seam(
     let Some(len) = w.checked_mul(h) else {
         return;
     };
-    if owner.len() < len || w == 0 || h == 0 {
+    if child == parent || owner.len() < len || w == 0 || h == 0 {
         return;
     }
     let has_parent_4 = |idx: usize| -> bool {
@@ -324,22 +324,8 @@ pub(crate) fn feather_seam(
             || (y > 0 && owner[idx - w] == parent)
             || (y + 1 < h && owner[idx + w] == parent)
     };
-    let is_silhouette = |idx: usize| -> bool {
-        let (x, y) = (idx % w, idx / w);
-        x == 0
-            || y == 0
-            || x + 1 == w
-            || y + 1 == h
-            || owner[idx - 1] == NONE
-            || owner[idx + 1] == NONE
-            || owner[idx - w] == NONE
-            || owner[idx + w] == NONE
-    };
     let scale_premul = |px: [u8; 4], factor: f32| -> [u8; 4] {
         let a = px[3];
-        if a == 0 {
-            return px;
-        }
         let na = (f32::from(a) * factor).round().clamp(1.0, 254.0) as u8;
         let ch = |c: u8| {
             ((u32::from(c) * u32::from(na) + u32::from(a) / 2) / u32::from(a)).min(u32::from(na))
@@ -352,19 +338,23 @@ pub(crate) fn feather_seam(
         if idx >= len || owner[idx] != child || px[3] == 0 {
             continue;
         }
-        if has_parent_4(idx) {
+        let (x, y) = (idx % w, idx / w);
+        if x == 0
+            || y == 0
+            || x + 1 == w
+            || y + 1 == h
+            || neighbors(idx, w, h).any(|n| owner[n] == NONE)
+        {
+            continue;
+        }
+        let cardinal = [idx - 1, idx + 1, idx - w, idx + w];
+        let diag = [idx - w - 1, idx - w + 1, idx + w - 1, idx + w + 1];
+        if cardinal.into_iter().any(|n| owner[n] == parent) {
             *px = scale_premul(*px, 0.45);
-        } else if neighbors(idx, w, h).any(|n| owner[n] == parent)
-            || (!is_silhouette(idx)
-                && [
-                    (idx % w > 0).then(|| idx - 1),
-                    (idx % w + 1 < w).then(|| idx + 1),
-                    (idx / w > 0).then(|| idx - w),
-                    (idx / w + 1 < h).then(|| idx + w),
-                ]
+        } else if diag.into_iter().any(|n| owner[n] == parent)
+            || cardinal
                 .into_iter()
-                .flatten()
-                .any(|n| owner[n] == child && has_parent_4(n)))
+                .any(|n| owner[n] == child && has_parent_4(n))
         {
             *px = scale_premul(*px, 0.80);
         }
@@ -423,5 +413,30 @@ mod tests {
         // Empty child returns None.
         let only_parent = vec![0u8; 100];
         assert_eq!(joint_contact(&only_parent, 10, 10, 1, 0), None);
+        assert_eq!(joint_contact(&only_parent, 10, 10, 0, 0), None);
+    }
+
+    #[test]
+    fn feather_seam_skips_silhouette_and_edge_cases() {
+        let mut owner = vec![0u8; 25]; // 5x5 parent
+        owner[2 * 5 + 2] = 1; // interior child surrounded by parent
+        owner[2 * 5 + 3] = 1;
+        owner[2 * 5 + 4] = NONE; // background makes (3,2) silhouette
+        let mut layer = vec![
+            (2 * 5 + 2, [200, 0, 0, 200]),
+            (2 * 5 + 3, [200, 0, 0, 200]),
+            (0, [100, 0, 0, 100]), // border pixel
+        ];
+        feather_seam(&mut layer, &owner, 5, 5, 1, 0);
+        assert_eq!(layer[0].1, [90, 0, 0, 90]); // 200 * 0.45 = 90
+        assert_eq!(layer[1].1, [200, 0, 0, 200]); // silhouette untouched
+        assert_eq!(layer[2].1, [100, 0, 0, 100]); // border pixel untouched
+
+        // No-op on invalid/degenerate inputs.
+        let before = layer.clone();
+        feather_seam(&mut layer, &owner, 5, 5, 1, 1);
+        feather_seam(&mut layer, &owner[..4], 5, 5, 1, 0);
+        feather_seam(&mut layer, &owner, 0, 5, 1, 0);
+        assert_eq!(layer, before);
     }
 }
