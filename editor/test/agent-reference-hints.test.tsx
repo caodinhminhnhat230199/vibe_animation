@@ -72,5 +72,13 @@ describe('AgentComposer flat-art hint', () => {
     cleanup();
     renderComposer([{ id: 3, name: 'tiny.svg', frames: [{ image: 'data:image/jpeg;base64,/9j/AA==', format: 'svg', subjectSize: [24, 24] }] }]);
     expect(screen.queryByText('Small reference (under 512 px): scaling it up may look blurry.')).toBeNull();
+
+    cleanup();
+    renderComposer([{ id: 4, name: 'clip.mp4', frames: [{ image: 'data:image/jpeg;base64,/9j/AA==', time: 0, subjectSize: [24, 24] }] }]);
+    expect(screen.queryByText('Small reference (under 512 px): scaling it up may look blurry.')).toBeNull();
+
+    cleanup();
+    renderComposer([{ id: 5, name: 'unknown.png', frames: [{ image: 'data:image/jpeg;base64,/9j/AA==' }] }]);
+    expect(screen.queryByText('Small reference (under 512 px): scaling it up may look blurry.')).toBeNull();
   });
 });

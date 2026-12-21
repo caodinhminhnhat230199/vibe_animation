@@ -61,6 +61,15 @@
     <h2>21/12/2026 · Q5: Cảnh báo khi ảnh tham chiếu nhỏ</h2>
     <p>Khi nhập ảnh có <code>fit</code>, kết quả trả thêm tỷ lệ phóng <code>upscale</code> và cảnh báo nếu <code>upscale &gt; 1.25</code>.
       Editor hiển thị cảnh báo đó với trạng thái <code>warn</code> trong nhật ký bước của agent và báo ngay trên composer khi chủ thể ảnh tĩnh nhỏ hơn 512 px.</p>
+
+    <h2>Xác minh toàn bộ Giai đoạn A</h2>
+    <p><code>scripts/check-all.sh</code> chạy qua toàn bộ (codegen, fixture, layer, Rust tests/clippy/fmt, coverage, FFI keep-alive, forward-compat, cả hai WASM, web/React/editor/gateway tests + tsc + lint + build, Flutter plugin &amp; gallery, và goldens giữ nguyên byte-for-byte).</p>
+    <ul>
+      <li>Coverage dòng tổng hợp (6 crate lõi): <strong>93,84%</strong> (≥ 90%)</li>
+      <li><code>vbie-editor-core</code>: <strong>93,07%</strong> (≥ 90%)</li>
+      <li><code>vbie-runtime</code>: <strong>92,53%</strong> (≥ 90%)</li>
+    </ul>
+    <p>Tiếp theo: Giai đoạn B, bắt đầu từ <strong>Q8</strong> (tự động dò khớp và pivot).</p>
   </main>
 </body>
 </html>

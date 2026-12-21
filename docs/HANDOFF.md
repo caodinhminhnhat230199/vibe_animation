@@ -18,7 +18,8 @@ Full roadmap with done criteria for every phase: `docs/ROADMAP.md`; open items: 
 
 [`docs/AGENT-V4.md`](AGENT-V4.md) tracks 17 items (Q1–Q17) that make the AI Agent's drafts sharper, better rigged and
 more natural, with a full spec for each in [`docs/agent-v4/specs.md`](agent-v4/specs.md). Any model resumes there: claim
-a row, tick each step and log it as you go, and write a `PAUSED:` line before your quota runs out. Start with Q1.
+a row, tick each step and log it as you go, and write a `PAUSED:` line before your quota runs out.
+Phase A (Q1, Q3, Q10, Q17, Q4, Q5) is done; see [`docs/progress/2026-12-21-v4-agent-progress.html`](progress/2026-12-21-v4-agent-progress.html). Start Phase B with Q8.
 
 ## Current work: local agent CLIs (2026-12-20)
 

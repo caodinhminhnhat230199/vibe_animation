@@ -51,7 +51,7 @@ Hard rules that bite here:
 | Q10 | Eased keyframes by default | | `vbie-editor-core` keyframe commands | done | `dcdefc8`, `d784f47`, `2585df0` |
 | Q17 | Reference analysis up front | | `editor/src/app/agent-draft.ts`, gateway | done | `4627a5e`, `f2bcdaf`, `63c81e9` |
 | Q4 | Prefer vectors for flat art | Q17 | instructions + editor | done | `401d1a3`, `4ac0b31`, `3d12ff5` |
-| Q5 | Warn on undersized references | Q1 | `vbie-editor-core` import + editor | doing (Gemini) | `2a628bc` |
+| Q5 | Warn on undersized references | Q1 | `vbie-editor-core` import + editor | done | `2a628bc`, `bf11ae7` |
 
 ## Phase B: correct rigs and self-review
 
@@ -102,3 +102,4 @@ Hard rules that bite here:
 - 2026-12-21 · Gemini · Q4 review fixes: wrapped `analyzeReference(frame.source ?? base64Bytes(frame.image))` in `try/catch` in `AgentPanel.tsx` so errors never abort attaching a batch; added video-frame negative assertions in `agent-reference-hints.test.tsx` and `providers.test.ts`. Q4 done.
 - 2026-12-21 · Gemini · Started Q5 (warn on undersized references).
 - 2026-12-21 · Gemini · Q5 implemented: `upscale` and `warning` on `RasterImport` (warning when `scale > 1.25` on fitted import, omitted when unfitted), step-log `status: 'warn'` surfacing in `agent-draft.ts`, `< 512 px` subject notice in `AgentComposer.tsx`. Tests green (25 `raster_artwork`, `clippy`, WASM rebuild, `agent-reference-hints` + end-to-end `agent-panel` upscale warning, `tsc`). Next: independent review.
+- 2026-12-21 · Gemini · Q5 review clean (0 Critical, 0 Important). Added video-frame and missing-`subjectSize` negative assertions in `agent-reference-hints.test.tsx`. Q5 done — Phase A complete!
