@@ -369,14 +369,23 @@ fn enrich_error(doc: &EditDocument, op_index: usize, op: String, err: EditError)
     }
 }
 
-fn default_tool_keyframe_easing(cmd: &mut Command) {
+fn default_tool_keyframe_easing(cmd: &mut Command, doc: &EditDocument) {
     match cmd {
-        Command::SetKeyframe { interpolation, .. } if interpolation.is_none() => {
+        Command::SetKeyframe {
+            animation_id,
+            id,
+            key,
+            time,
+            interpolation,
+            ..
+        } if interpolation.is_none()
+            && !super::keyframe_exists(doc, *animation_id, *id, key, *time) =>
+        {
             *interpolation = Some(super::DEFAULT_TOOL_INTERPOLATION);
         }
         Command::Keyed { commands, .. } => {
             for child in commands {
-                default_tool_keyframe_easing(child);
+                default_tool_keyframe_easing(child, doc);
             }
         }
         _ => {}
@@ -439,7 +448,7 @@ pub(super) fn apply_commands_with_refs(
                 )?;
                 let mut cmd = serde_json::from_value::<Command>(item)
                     .map_err(|e| EditError::BadQuery(e.to_string()))?;
-                default_tool_keyframe_easing(&mut cmd);
+                default_tool_keyframe_easing(&mut cmd, doc);
                 Ok(cmd)
             },
             |s, _i, step_created| {

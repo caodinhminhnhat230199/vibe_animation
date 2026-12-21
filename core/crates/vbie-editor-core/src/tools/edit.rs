@@ -138,17 +138,25 @@ pub(super) fn call(editor: &mut Editor, name: &str, value: &Json) -> Result<Tool
             let commands: Vec<Command> = a
                 .keyframes
                 .into_iter()
-                .map(|keyframe| Command::SetKeyframe {
-                    animation_id: a.animation_id,
-                    id: keyframe.id,
-                    key: keyframe.key,
-                    time: keyframe.time,
-                    value: keyframe.value,
-                    interpolation: Some(
-                        keyframe
-                            .interpolation
-                            .unwrap_or(super::DEFAULT_TOOL_INTERPOLATION),
-                    ),
+                .map(|keyframe| {
+                    let interpolation = keyframe.interpolation.or_else(|| {
+                        (!super::keyframe_exists(
+                            &editor.doc,
+                            a.animation_id,
+                            keyframe.id,
+                            &keyframe.key,
+                            keyframe.time,
+                        ))
+                        .then_some(super::DEFAULT_TOOL_INTERPOLATION)
+                    });
+                    Command::SetKeyframe {
+                        animation_id: a.animation_id,
+                        id: keyframe.id,
+                        key: keyframe.key,
+                        time: keyframe.time,
+                        value: keyframe.value,
+                        interpolation,
+                    }
                 })
                 .collect();
             apply(editor, &commands)

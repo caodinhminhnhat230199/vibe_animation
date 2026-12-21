@@ -1406,4 +1406,45 @@ fn agent_keyframe_tools_default_to_cubic_ease_in_out_while_editor_apply_stays_li
     assert_eq!(find_interp("rotation", 0.0), default_cubic);
     assert_eq!(find_interp("rotation", 0.5), json!({ "type": "linear" }));
     assert_eq!(find_interp("opacity", 0.0), json!({ "type": "linear" }));
+
+    // Updating an existing keyframe with omitted interpolation preserves its current easing.
+    data(
+        &mut editor,
+        "add_keyframes",
+        json!({
+            "animationId": anim_id,
+            "keyframes": [{ "id": shape_id, "key": "rotation", "time": 0.5, "value": 2.0 }]
+        }),
+        &[],
+    );
+    data(
+        &mut editor,
+        "apply_commands",
+        json!({
+            "commands": [
+                { "op": "setKeyframe", "animationId": anim_id, "id": shape_id, "key": "x", "time": 0.5, "value": 60.0 }
+            ]
+        }),
+        &[],
+    );
+    let anim_after = data(&mut editor, "get_animation", json!({ "id": anim_id }), &[]);
+    let find_interp_after = |key: &str, time: f64| {
+        anim_after["properties"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["key"] == key)
+            .unwrap()["keyframes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|k| (k["time"].as_f64().unwrap() - time).abs() < 1e-4)
+            .unwrap()["interpolation"]
+            .clone()
+    };
+    assert_eq!(
+        find_interp_after("rotation", 0.5),
+        json!({ "type": "linear" })
+    );
+    assert_eq!(find_interp_after("x", 0.5), json!({ "type": "linear" }));
 }

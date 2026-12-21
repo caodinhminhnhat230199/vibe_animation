@@ -22,7 +22,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value as Json, json};
 use std::collections::HashSet;
 
-use crate::{EditError, Editor, Interpolation, Query};
+use crate::{EditDocument, EditError, Editor, Interpolation, Key, Query};
 
 pub(super) const DEFAULT_TOOL_INTERPOLATION: Interpolation = Interpolation::Cubic {
     x1: 0.42,
@@ -30,6 +30,38 @@ pub(super) const DEFAULT_TOOL_INTERPOLATION: Interpolation = Interpolation::Cubi
     x2: 0.58,
     y2: 1.0,
 };
+
+pub(super) fn keyframe_exists(
+    doc: &EditDocument,
+    animation_id: u32,
+    object_id: u32,
+    key: &Key,
+    time: f32,
+) -> bool {
+    let Ok(def) = crate::resolve::prop_of(key) else {
+        return false;
+    };
+    if !time.is_finite() {
+        return false;
+    }
+    doc.children(Some(animation_id)).into_iter().any(|kp_id| {
+        doc.get(kp_id).is_some_and(|kp| {
+            kp.type_key == vbie_schema::types::KEYED_PROPERTY
+                && kp.reference(vbie_schema::props::OBJECT_ID) == Some(object_id)
+                && kp.get(vbie_schema::props::PROPERTY)
+                    == Some(&vbie_format::Value::Uint(def.key.into()))
+                && doc.children(Some(kp_id)).into_iter().any(|kf_id| {
+                    doc.get(kf_id).is_some_and(|kf| {
+                        crate::keyframe::is_keyframe(kf)
+                            && crate::keyframe::same_time(
+                                crate::doc::float_or_default(kf, vbie_schema::props::TIME),
+                                time,
+                            )
+                    })
+                })
+        })
+    })
+}
 
 pub use reference::{call_reference_tool, is_reference_tool};
 pub use schema::tool_definitions;

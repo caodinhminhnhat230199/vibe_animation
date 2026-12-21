@@ -72,7 +72,7 @@ fn push_key(cmds: &mut Vec<Command>, animation_id: u32, id: u32, key: &str, time
         key: Key::Name(key.to_owned()),
         time,
         value: json!(value),
-        interpolation: Some(super::DEFAULT_TOOL_INTERPOLATION),
+        interpolation: None,
     });
 }
 
