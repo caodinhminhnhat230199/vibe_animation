@@ -19,7 +19,10 @@ Full roadmap with done criteria for every phase: `docs/ROADMAP.md`; open items: 
 [`docs/AGENT-V4.md`](AGENT-V4.md) tracks 17 items (Q1–Q17) that make the AI Agent's drafts sharper, better rigged and
 more natural, with a full spec for each in [`docs/agent-v4/specs.md`](agent-v4/specs.md). Any model resumes there: claim
 a row, tick each step and log it as you go, and write a `PAUSED:` line before your quota runs out.
-Phase A (Q1, Q3, Q10, Q17, Q4, Q5) is done; see [`docs/progress/2026-12-21-v4-agent-progress.html`](progress/2026-12-21-v4-agent-progress.html). Start Phase B with Q8.
+Phase A (Q1, Q3, Q10, Q17, Q4, Q5) and Phase B (Q8, Q6, Q9, Q13, Q11, Q15, Q16) are done; see
+[`docs/progress/2026-12-21-v4-agent-progress.html`](progress/2026-12-21-v4-agent-progress.html). Full `scripts/check-all.sh`
+passes (core line coverage 93.75% aggregate, `vbie-editor-core` 92.99%, `vbie-runtime` 92.53%). Live CLI quality eval
+(`VBIE_EVAL_LIVE`) was kept opt-in and not run. Start Phase C with Q7.
 
 ## Current work: local agent CLIs (2026-12-20)
 

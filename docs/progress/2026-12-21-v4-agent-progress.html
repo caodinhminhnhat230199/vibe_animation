@@ -17,8 +17,9 @@
 </head>
 <body>
   <main>
-    <h1>V4 · Nâng chất lượng đầu ra của AI Agent (Giai đoạn A)</h1>
+    <h1>V4 · Nâng chất lượng đầu ra của AI Agent (Giai đoạn A &amp; B)</h1>
     <p>Mục tiêu giai đoạn A: ảnh sắc nét hơn khi đưa vào artboard và cho model xem, chuyển động có easing mặc định mượt hơn, tự phân tích ảnh ngay khi bắt đầu và cảnh báo sớm khi ảnh phẳng hoặc quá nhỏ.
+      Mục tiêu giai đoạn B: khớp nối và mép mềm đúng vị trí, kiểm tra chuyển động tự động, đo chất lượng bằng <code>quality_report</code>, công thức chuyển động nhân vật, điều phối model hai lượt và bộ đánh giá chất lượng tự động.
       Xem <a href="../AGENT-V4.md">bảng theo dõi V4</a> và <a href="../agent-v4/specs.md">chi tiết từng mục</a>.</p>
 
     <h2>Trạng thái Giai đoạn A</h2>
@@ -113,6 +114,17 @@
       runner <code>eval/quality.ts</code> đo điểm qua <code>quality_report</code> + cảnh báo chuyển động <code>validate</code> + checklist, xuất <code>eval-quality.json</code> / <code>eval-quality.md</code> và báo mọi chỉ số tụt quá 10% so với <code>baseline-quality.json</code> (mốc sàn offline, sẽ thay sau lượt chạy thật đầu tiên).
       Sửa luôn lỗi <code>fidelity_metric</code> ném ngoại lệ trên draft rỗng hoặc bán trong suốt (<code>alpha &lt; 128</code>) trong <code>tools/quality_metrics.rs</code>.</p>
     <p>Review độc lập phát hiện lỗi nghiêm trọng: <code>withLiveCliPlanner</code> import nhầm <code>handleMcp</code> không tồn tại (và <code>tsconfig.json</code> chỉ kiểm tra <code>src/</code>). Đã chuyển sang <code>mcpReply</code> + <code>body</code>/<code>HttpError</code>/<code>json</code> có kiểm tra <code>POST</code>, xử lý lỗi đầy đủ và thêm test round-trip HTTP MCP thật với fake agent. Lượt chạy CLI thật (<code>VBIE_EVAL_LIVE</code>) giữ opt-in và chưa chạy để không tốn quota.</p>
+
+    <h2>Xác minh toàn bộ Giai đoạn B</h2>
+    <p>Đã sửa lỗi eslint <code>no-this-alias</code> sẵn có ở <code>editor/test/agent-reference-source.test.ts</code> (<code>3b9cbd8</code>) và 2 test cũ bị lệch sau Q9/Q13 (<code>vbie-cli/tests/mcp.rs</code> 35 → 36 tool, <code>vbie-editor-core/tests/ai.rs</code> thêm trường <code>motion</code> trong <code>validate()</code>; <code>5ad9fc9</code>). Toàn bộ <code>scripts/check-all.sh</code> đạt <code>check-all: ok</code>:</p>
+    <ul>
+      <li>Coverage dòng tổng hợp (6 crate lõi): <strong>93,75%</strong> (≥ 90%)</li>
+      <li><code>vbie-editor-core</code>: <strong>92,99%</strong> (≥ 90%)</li>
+      <li><code>vbie-runtime</code>: <strong>92,53%</strong> (≥ 90%)</li>
+      <li>Tests: gateway <strong>130/132</strong> (2 live test bỏ qua), web <strong>424</strong>, react <strong>17</strong>, editor <strong>509</strong>, Flutter plugin <strong>224</strong>, Flutter gallery <strong>8</strong>, Rust workspace xanh toàn bộ.</li>
+      <li>Khác: codegen đồng bộ, layer sạch, FFI keep-alive, forward-compat, cả hai WASM, eslint/tsc/clippy/fmt sạch, và toàn bộ goldens giữ nguyên byte-for-byte.</li>
+    </ul>
+    <p>Tiếp theo: Giai đoạn C (Q7, Q14, Q12).</p>
   </main>
 </body>
 </html>
