@@ -83,6 +83,7 @@ export class DraftPlanning {
         const entry = report[metric];
         return typeof entry === 'object' && entry !== null && (entry as { passed?: unknown }).passed === false;
       });
+      if (failing.length === 0 && report.passed === false) failing.push('overall');
       const prev = this.failingQuality.join(',');
       this.failingQuality = failing;
       if (failing.length > 0) this.sawQualityFailure = true;
@@ -111,7 +112,7 @@ export class DraftPlanning {
   instruction(): string {
     if (this.reviewed) return ' The checklist is reviewed. Finish the draft.';
     return this.checklist
-      ? ' After edits and successful validation (with zero motion warnings), call review_draft before finishing. Check each original item against evidence; use unverified when you lack evidence.'
+      ? ' After edits, passing quality_report, and successful validation (with zero motion warnings), call review_draft before finishing. Check each original item against evidence; use unverified when you lack evidence.'
       : ' Before making any edits, call plan_draft with parts and pivots, timeline, states (or static), and a checklist derived from the prompt.';
   }
 

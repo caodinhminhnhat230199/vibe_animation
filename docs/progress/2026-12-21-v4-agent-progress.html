@@ -78,7 +78,7 @@
         <tr><td>Q8</td><td>Tự động dò điểm khớp và bám pivot vào vùng tiếp xúc</td><td class="ok">Xong</td></tr>
         <tr><td>Q6</td><td>Làm mềm mép nối giữa bộ phận con và cha</td><td class="ok">Xong</td></tr>
         <tr><td>Q9</td><td>Kiểm tra chất lượng chuyển động trong <code>validate</code></td><td class="ok">Xong</td></tr>
-        <tr><td>Q13</td><td>Công cụ <code>quality_report</code> đo chất lượng tự động</td><td>Chưa làm</td></tr>
+        <tr><td>Q13</td><td>Công cụ <code>quality_report</code> đo chất lượng tự động</td><td class="ok">Xong</td></tr>
         <tr><td>Q11</td><td>Các công thức chuyển động nhân vật trong <code>animate_preset</code></td><td>Chưa làm</td></tr>
         <tr><td>Q15</td><td>Chế độ chất lượng hai lượt (điều phối model theo giai đoạn)</td><td>Chưa làm</td></tr>
         <tr><td>Q16</td><td>Bộ đánh giá chất lượng tự động kèm kiểm tra tụt điểm</td><td>Chưa làm</td></tr>
@@ -96,6 +96,10 @@
     <p>Thêm module <code>motion_lint.rs</code> báo tối đa <code>32</code> cảnh báo không chặn (kèm <code>totalWarnings</code>) cho 5 lỗi phổ biến:
       <code>linear</code>, <code>abrupt</code>, <code>loopSeam</code>, <code>tiny</code> và <code>noSecondary</code>.
       Gateway đánh dấu chưa đạt trên checklist và chặn <code>review_draft</code> cho tới khi sửa hết cảnh báo. Review độc lập phát hiện lỗi giới hạn 12 mục ở phía editor làm có thể ngắt stream khi có thêm mục hệ thống — đã nâng lên 16 và vá toàn bộ điểm edge-case.</p>
+    <h2>21/12/2026 · Q13: Vòng tự rà soát đo được bằng <code>quality_report</code></h2>
+    <p>Thêm công cụ <code>quality_report</code> (tổng số tool 37 → 38, tách thành <code>tools/quality.rs</code> và <code>tools/quality_metrics.rs</code>, giới hạn tối đa 16 lần render / 512×512):
+      đo <code>jointGaps</code> (alpha tối thiểu ở khớp xương con tại các khung cực trị), <code>aliasing</code> (sai lệch viền 1× so với 2× thu nhỏ; hiệu chỉnh ngưỡng <code>0.03</code> giữa vector sạch <code>0.0</code> và bàn cờ 1 px <code>0.0548</code>),
+      <code>stillness</code> (tỷ lệ khung đứng yên) và <code>fidelity</code> (khoảng cách bảng màu đối xứng với ảnh tham chiếu tĩnh qua editor). Gateway đánh dấu chưa đạt và chặn <code>review_draft</code> khi còn chỉ số lỗi.</p>
   </main>
 </body>
 </html>

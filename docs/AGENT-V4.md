@@ -59,8 +59,8 @@ Hard rules that bite here:
 |---|---|---|---|---|---|
 | Q8 | Automatic joints and pivots | | `vbie-editor-core` raster parts | done | `1b6f339`, `45fad0c`, `0f9d578` |
 | Q6 | Soft seams between parts | Q8 | `vbie-editor-core` raster joints | done | `7f02534`, `21ae556`, `6ff2602` |
-| Q9 | Motion lint in `validate` | Q10 | `vbie-editor-core` validate | done | `fc6b358`, `b4180ce` |
-| Q13 | Measured self-review loop | Q9 | `vbie-editor-core` render + gateway | doing (Gemini) | |
+| Q9 | Motion lint in `validate` | Q10 | `vbie-editor-core` validate | done | `fc6b358`, `b4180ce`, `ae299db` |
+| Q13 | Measured self-review loop | Q9 | `vbie-editor-core` render + gateway | done | `959cfe8`, `b5a799b` |
 | Q11 | Character motion recipes | Q10 | `vbie-editor-core` motion tools | todo | |
 | Q15 | Model routing per stage | | gateway + editor settings | todo | |
 | Q16 | Quality evaluation suite | Q13 | `packages/agent-gateway/eval` | todo | |
@@ -115,3 +115,4 @@ Hard rules that bite here:
 - 2026-12-21 · Gemini · Q9 review fixes: raised editor `isDraftChecklist` cap from 12 to 16 so synthetic system checks never abort the stream (Critical), blocked retry-exhaustion early exit when `hasOpenIssues()` is true, stopped counting flat/zero-dt segments in `linear`, handled `Hold`/duplicate-time jumps/overflow in `abrupt`, expanded `is_pixel_prop`, added units to `tiny` message, and stopped coercing missing `motion` fields to 0. Q9 done.
 - 2026-12-21 · Gemini · Started Q13 (measured self-review loop `quality_report`).
 - 2026-12-21 · Gemini · Q13 implemented: `tools/quality.rs` (`jointGaps`, `aliasing` calibrated at `0.03` — clean vector `0.0` vs 1px checkerboard `0.0548`, `stillness` reusing `frame_diff_permille`, `fidelity` reusing `raster_analysis::analyze_pixmap`; capped at 16 renders, 512×512), dispatched via `tools/mod.rs` and `tools/reference.rs`, tool count 37 → 38, exports/WASM rebuilt, editor `agent-draft.ts` routes still reference bytes, gateway `draft-checklist.ts` blocks `review_draft` on failing metrics + instruction line. Tests green (5 `quality_report`, `ai_tools`, 13 WASM, 121 gateway, 508 editor). Next: independent review.
+- 2026-12-21 · Gemini · Q13 review fixes: split `quality.rs` into `quality.rs` + `quality_metrics.rs`, made `fidelity` symmetric and stripped flat background on `frame0`, validated explicit `referenceIndex` via `localReference` in `agent-draft.ts`, guarded non-finite `duration`/bone transforms and empty `KEYED_PROPERTY`, reported `totalJoints`/`truncated` and `measuredWidth`/`measuredHeight`, prevented top-level `passed: false` from clearing checklist failures, and added edge-case tests. Q13 done.

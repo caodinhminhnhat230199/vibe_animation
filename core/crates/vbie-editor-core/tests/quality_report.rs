@@ -191,6 +191,42 @@ fn fidelity_compares_draft_palette_to_attached_reference() {
     assert!(bad["fidelity"]["distance"].as_f64().unwrap() > 100.0);
 }
 
+#[test]
+fn quality_report_handles_large_dimensions_invalid_animation_and_joint_cap() {
+    let mut editor = Editor::new();
+    assert!(
+        call_tool(
+            &mut editor,
+            "quality_report",
+            &json!({ "animation": 9999 }),
+            &[]
+        )
+        .is_err()
+    );
+
+    let hi = quality(&mut editor, json!({ "width": 300, "height": 300 }));
+    assert_eq!(hi["aliasing"]["measuredWidth"], 150);
+    assert_eq!(hi["aliasing"]["measuredHeight"], 150);
+
+    // 6-bone chain -> 5 child bones -> truncated to MAX_JOINTS (4), reported explicitly.
+    apply(
+        &mut editor,
+        json!([
+            { "op": "create", "object": { "type": "Bone", "id": 10, "parentId": 1, "props": { "name": "B0", "x": 100.0, "y": 100.0 } } },
+            { "op": "create", "object": { "type": "Bone", "id": 11, "parentId": 10, "props": { "name": "B1", "x": 20.0, "y": 0.0 } } },
+            { "op": "create", "object": { "type": "Bone", "id": 12, "parentId": 11, "props": { "name": "B2", "x": 20.0, "y": 0.0 } } },
+            { "op": "create", "object": { "type": "Bone", "id": 13, "parentId": 12, "props": { "name": "B3", "x": 20.0, "y": 0.0 } } },
+            { "op": "create", "object": { "type": "Bone", "id": 14, "parentId": 13, "props": { "name": "B4", "x": 20.0, "y": 0.0 } } },
+            { "op": "create", "object": { "type": "Bone", "id": 15, "parentId": 14, "props": { "name": "B5", "x": 20.0, "y": 0.0 } } }
+        ]),
+    );
+    let r = quality(&mut editor, json!({ "width": 64, "height": 64 }));
+    assert_eq!(r["jointGaps"]["totalJoints"], 5);
+    assert_eq!(r["jointGaps"]["truncated"], true);
+    assert_eq!(r["jointGaps"]["joints"].as_array().unwrap().len(), 4);
+    assert!(r["renders"].as_u64().unwrap() <= 16);
+}
+
 fn base64_encode(bytes: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);

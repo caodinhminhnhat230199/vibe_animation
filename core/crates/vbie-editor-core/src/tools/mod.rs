@@ -10,6 +10,7 @@ mod motion;
 mod motion_fx;
 mod particles;
 mod quality;
+mod quality_metrics;
 mod reference;
 mod refs;
 mod repeat;

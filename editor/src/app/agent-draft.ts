@@ -349,14 +349,14 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
                   result = core.referenceTool(name, options, source);
                 } else if (name === 'quality_report') {
                   const { referenceIndex, ...options } = args;
-                  const chosen = typeof referenceIndex === 'number' ? referenceIndex : 0;
-                  const frame = deepseek?.references[chosen];
-                  const isStillRaster = frame && frame.time === undefined && frame.vector === undefined;
-                  if (isStillRaster) {
-                    const source = frame.source ?? base64Bytes(frame.image);
+                  if (referenceIndex !== undefined) {
+                    const source = localReference(deepseek, referenceIndex, name);
                     result = core.referenceTool(name, options, source);
                   } else {
-                    result = core.callTool(name, options, selection);
+                    const still = deepseek?.references.find((frame) => frame.time === undefined && frame.vector === undefined);
+                    result = still
+                      ? core.referenceTool(name, options, still.source ?? base64Bytes(still.image))
+                      : core.callTool(name, options, selection);
                   }
                 } else {
                   result = core.callTool(name, args, selection);
