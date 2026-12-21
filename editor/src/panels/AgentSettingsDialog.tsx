@@ -19,6 +19,7 @@ interface AgentSettingsDialogProps {
   onModelChange: (model: AgentModel) => void;
   onReasoningChange: (effort: ReasoningEffort) => void;
   onRenderReviewChange: (enabled: boolean) => void;
+  onQualityModeChange?: (enabled: boolean) => void;
   onAutoApplyChange: (enabled: boolean) => void;
   onGatewayUrlChange: (url: string) => void;
   onReset: () => void;
@@ -40,6 +41,7 @@ export function AgentSettingsDialog({
   onModelChange,
   onReasoningChange,
   onRenderReviewChange,
+  onQualityModeChange,
   onAutoApplyChange,
   onGatewayUrlChange,
   onReset,
@@ -238,6 +240,19 @@ export function AgentSettingsDialog({
                 <small>{hasFlash
                   ? 'Let the model inspect rendered PNG previews to fix composition errors.'
                   : 'Available with DeepSeek Flash.'}</small>
+              </span>
+            </label>
+
+            <label className="ai-settings-check">
+              <input
+                type="checkbox"
+                checked={settings.qualityMode}
+                disabled={disabled || !onQualityModeChange}
+                onChange={(event) => onQualityModeChange?.(event.currentTarget.checked)}
+              />
+              <span>
+                <strong>Quality mode</strong>
+                <small>With local CLI accounts, run a second review-and-fix pass using the account&apos;s strongest model at high effort and quality_report.</small>
               </span>
             </label>
 

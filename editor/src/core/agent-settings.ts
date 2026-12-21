@@ -8,6 +8,7 @@ export interface AgentSettings {
   apiKey: string;
   reasoningEffort: ReasoningEffort;
   renderReview: boolean;
+  qualityMode: boolean;
   autoApply: boolean;
   gatewayUrl: string;
 }
@@ -59,6 +60,7 @@ export const KEY_STORAGE = 'vbie.deepseek.key';
 export const MODEL_STORAGE = 'vbie.ai.model';
 export const REASONING_STORAGE = 'vbie.ai.reasoning-effort';
 export const RENDER_REVIEW_STORAGE = 'vbie.ai.render-review';
+export const QUALITY_MODE_STORAGE = 'vbie.ai.quality-mode';
 export const AUTO_STORAGE = 'vbie.ai.auto-reference';
 export const GATEWAY_STORAGE = 'vbie.ai.gateway-url';
 
@@ -106,6 +108,7 @@ export function loadAgentSettings(): AgentSettings {
   const savedEffort = readStorage(REASONING_STORAGE) as ReasoningEffort;
   const reasoningEffort: ReasoningEffort = REASONING_VALUES.has(savedEffort) ? savedEffort : 'none';
   const renderReview = readStorage(RENDER_REVIEW_STORAGE) !== 'off';
+  const qualityMode = readStorage(QUALITY_MODE_STORAGE) === 'on';
   const autoApply = readStorage(AUTO_STORAGE) !== 'off';
   const gatewayUrl = validateLocalGatewayUrl(readStorage(GATEWAY_STORAGE)) ?? DEFAULT_GATEWAY_URL;
   return {
@@ -113,6 +116,7 @@ export function loadAgentSettings(): AgentSettings {
     apiKey: readStorage(KEY_STORAGE),
     reasoningEffort,
     renderReview,
+    qualityMode,
     autoApply,
     gatewayUrl,
   };
@@ -136,6 +140,10 @@ export function saveRenderReview(value: boolean): void {
   writeStorage(RENDER_REVIEW_STORAGE, value ? '' : 'off');
 }
 
+export function saveQualityMode(value: boolean): void {
+  writeStorage(QUALITY_MODE_STORAGE, value ? 'on' : '');
+}
+
 export function saveAutoApply(value: boolean): void {
   writeStorage(AUTO_STORAGE, value ? 'on' : 'off');
 }
@@ -154,6 +162,7 @@ export function resetAgentPreferences(currentApiKey: string): AgentSettings {
   saveModel(nextModel);
   saveReasoningEffort('none');
   saveRenderReview(true);
+  saveQualityMode(false);
   saveAutoApply(true);
   writeStorage(GATEWAY_STORAGE, '');
   return {
@@ -161,6 +170,7 @@ export function resetAgentPreferences(currentApiKey: string): AgentSettings {
     apiKey: trimmedKey,
     reasoningEffort: 'none',
     renderReview: true,
+    qualityMode: false,
     autoApply: true,
     gatewayUrl: DEFAULT_GATEWAY_URL,
   };

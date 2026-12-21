@@ -24,7 +24,14 @@ export interface DeepSeekRequest {
   references: ReferenceFrame[];
   reasoningEffort?: ReasoningEffort;
   renderReview?: boolean;
+  qualityMode?: boolean;
   history?: ChatHistoryItem[];
+}
+
+export interface AgentStageEvent {
+  stage: 'build' | 'review';
+  model: string;
+  effort?: string;
 }
 
 export interface AgentUsageEvent {
@@ -46,6 +53,7 @@ export interface AgentRequest {
   onChecklist?(checklist: DraftChecklist): void;
   onDelta?(channel: 'reasoning' | 'assistant', text: string): void;
   onUsage?(usage: AgentUsageEvent): void;
+  onStage?(stage: AgentStageEvent): void;
   fetcher?: typeof fetch;
 }
 
@@ -157,7 +165,7 @@ export function gatewayError(code: unknown, detail: unknown, fallback: string): 
   return said ? `${text} ${said}` : text;
 }
 
-export async function runAgent({ url, prompt, tools, signal: cancel, execute, onPlan, onChecklist, onDelta, onUsage, deepseek, fetcher = fetch }: AgentRequest) {
+export async function runAgent({ url, prompt, tools, signal: cancel, execute, onPlan, onChecklist, onDelta, onUsage, onStage, deepseek, fetcher = fetch }: AgentRequest) {
   const gateway = new URL(url);
   if (deepseek && (gateway.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(gateway.hostname)
     || gateway.username || gateway.password)) throw new Error('Live models require a local AI gateway.');
@@ -176,6 +184,7 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
       ...(deepseek && {
         model: deepseek.model, ...(!deepseek.local && { apiKey: deepseek.apiKey }),
         ...(deepseek.local && deepseek.effort && { effort: deepseek.effort }),
+        ...(deepseek.local && deepseek.qualityMode && { qualityMode: true }),
         references: deepseek.references.map(({ image, time, timing, format, kind, analysis }) => ({
           image, time, ...(timing && { timing }), ...(format && { format }), ...(kind && { kind }), ...(analysis && { analysis }),
         })),
@@ -225,6 +234,16 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
     if (event.type === 'checklist') {
       if (!isDraftChecklist(event.checklist)) invalid();
       onChecklist?.(event.checklist);
+      continue;
+    }
+    if (event.type === 'stage') {
+      if ((event.stage === 'build' || event.stage === 'review') && typeof event.model === 'string' && event.model.length <= 128) {
+        onStage?.({
+          stage: event.stage,
+          model: event.model,
+          ...(typeof event.effort === 'string' && event.effort.length <= 16 ? { effort: event.effort } : {}),
+        });
+      }
       continue;
     }
     if (event.type === 'usage') {

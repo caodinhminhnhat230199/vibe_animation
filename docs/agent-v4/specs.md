@@ -410,9 +410,9 @@ planning and reviewing.
 - The setting persists, and the editor shows which models ran in the turn's log.
 
 **Steps.**
-- [ ] Setting and request field; gateway parse; test.
-- [ ] Two-pass orchestration in the gateway (a CliPlanner chain); test.
-- [ ] Editor log display; tracker done.
+- [x] Setting and request field; gateway parse; test.
+- [x] Two-pass orchestration in the gateway (a CliPlanner chain); test.
+- [x] Editor log display; tracker done.
 
 ## Q16 · Quality evaluation suite
 

@@ -8,6 +8,7 @@ import {
   saveAutoApply,
   saveGatewayUrl,
   saveModel,
+  saveQualityMode,
   saveReasoningEffort,
   saveRenderReview,
   type AgentSettings,
@@ -621,6 +622,10 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
     saveRenderReview(renderReview);
     setAgentSettings((current) => ({ ...current, renderReview }));
   };
+  const onQualityModeChange = (qualityMode: boolean) => {
+    saveQualityMode(qualityMode);
+    setAgentSettings((current) => ({ ...current, qualityMode }));
+  };
   const onAutoApplyChange = (autoApply: boolean) => {
     saveAutoApply(autoApply);
     setAgentSettings((current) => ({ ...current, autoApply }));
@@ -912,6 +917,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
         onModelChange={onModelChange}
         onReasoningChange={onReasoningChange}
         onRenderReviewChange={onRenderReviewChange}
+        onQualityModeChange={onQualityModeChange}
         onAutoApplyChange={onAutoApplyChange}
         onGatewayUrlChange={onGatewayUrlChange}
         onReset={onResetSettings}

@@ -10,6 +10,7 @@ import {
   saveAutoApply,
   saveGatewayUrl,
   saveModel,
+  saveQualityMode,
   saveReasoningEffort,
   saveRenderReview,
   validateLocalGatewayUrl,
@@ -36,6 +37,7 @@ describe('AI agent settings store & gateway validation', () => {
       apiKey: '',
       reasoningEffort: 'none',
       renderReview: true,
+      qualityMode: false,
       autoApply: true,
       gatewayUrl: DEFAULT_GATEWAY_URL,
     });
@@ -44,6 +46,7 @@ describe('AI agent settings store & gateway validation', () => {
     saveModel('deepseek-v4-pro');
     saveReasoningEffort('high');
     saveRenderReview(false);
+    saveQualityMode(true);
     saveAutoApply(false);
     expect(saveGatewayUrl('http://localhost:9797/')).toBe('http://localhost:9797');
 
@@ -52,6 +55,7 @@ describe('AI agent settings store & gateway validation', () => {
       apiKey: 'sk-user-key',
       reasoningEffort: 'high',
       renderReview: false,
+      qualityMode: true,
       autoApply: false,
       gatewayUrl: 'http://localhost:9797',
     });
@@ -61,6 +65,7 @@ describe('AI agent settings store & gateway validation', () => {
       apiKey: 'sk-user-key',
       reasoningEffort: 'none',
       renderReview: true,
+      qualityMode: false,
       autoApply: true,
       gatewayUrl: DEFAULT_GATEWAY_URL,
     });

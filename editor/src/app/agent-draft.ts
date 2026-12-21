@@ -306,6 +306,12 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
               streamText = (streamText + text).slice(-2000);
               setDraft((old) => ({ ...old, streamText }));
             },
+            onStage: ({ stage, model, effort }) => {
+              if (session.current !== active) return;
+              const name = stage === 'build' ? 'Build pass' : 'Review pass';
+              pushLog(active, { status: 'info', label: `${name} · ${model}${effort ? ` (${effort})` : ''}` });
+              setDraft((old) => ({ ...old, log: [...active.log] }));
+            },
             onUsage: (stepUsage) => {
               if (session.current !== active) return;
               usage = {

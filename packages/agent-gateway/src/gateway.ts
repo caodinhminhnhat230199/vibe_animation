@@ -5,6 +5,7 @@ import { createServer, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { cliAgent, type CliProvider } from './cli-agents.js';
 import { CliPlanner, type CliAgent } from './cli-planner.js';
+import { selectStrongestModel, TwoPassCliPlanner, type StageEvent } from './cli-routing.js';
 import { body, HttpError, json, object } from './http.js';
 import { enhanceRoute } from './enhance.js';
 import { localRoute } from './local-routes.js';
@@ -305,6 +306,10 @@ export function createGateway(
           if (run.cancelled || !run.planSent) return;
           event(run, { type: 'usage', runId: run.id, step: run.dispatchedSteps, ...usage });
         };
+        const emitStage = (stage: StageEvent) => {
+          if (run.cancelled || !run.planSent) return;
+          event(run, { type: 'stage', runId: run.id, ...stage });
+        };
         const onChecklist = input.draftChecklist === true ? (checklist: DraftChecklist) => {
           if (!run.cancelled) event(run, { type: 'checklist', runId: run.id, checklist });
         } : undefined;
@@ -314,15 +319,31 @@ export function createGateway(
           const { port } = server.address() as AddressInfo;
           const tools = [...allowed].flatMap((name) => CORE_TOOLS.get(name) ?? [])
             .map((tool) => ({ ...tool, inputSchema: deepseekToolSchema(tool) }));
-          const cli = new CliPlanner((options.cliAgent ?? cliAgent)(cliSettings.provider), tools, {
+          const shared = {
             instructions: `${DEEPSEEK_INSTRUCTIONS}${DRAFT_REVIEW_INSTRUCTIONS}`,
-            mcpUrl: (token) => `http://127.0.0.1:${port}/mcp/${token}`,
+            mcpUrl: (token: string) => `http://127.0.0.1:${port}/mcp/${token}`,
             model: cliSettings.model, effort: cliSettings.effort, references: cliSettings.references, history: cliSettings.history,
             onDelta: emitDelta, onUsage: emitUsage,
-          });
-          mcpToken = cli.token;
-          mcpSessions.set(cli.token, cli.mcp);
-          runPlanner = cli;
+          };
+          if (cliSettings.qualityMode) {
+            const agents = await setup.state();
+            const account = agents.find((agent) => agent.provider === cliSettings.provider);
+            const strongest = selectStrongestModel(cliSettings.provider, account?.models, cliSettings.model);
+            const cli = new TwoPassCliPlanner((options.cliAgent ?? cliAgent)(cliSettings.provider), tools, {
+              ...shared,
+              reviewModel: strongest.model,
+              reviewEffort: strongest.effort,
+              onStage: emitStage,
+            });
+            mcpToken = cli.token;
+            mcpSessions.set(cli.token, cli.mcp);
+            runPlanner = cli;
+          } else {
+            const cli = new CliPlanner((options.cliAgent ?? cliAgent)(cliSettings.provider), tools, shared);
+            mcpToken = cli.token;
+            mcpSessions.set(cli.token, cli.mcp);
+            runPlanner = cli;
+          }
         } else if (byokSettings) {
           runPlanner = new ProviderPlanner(byokSettings.provider, [...allowed].flatMap((name) => CORE_TOOLS.get(name) ?? []), {
             key: byokSettings.key,

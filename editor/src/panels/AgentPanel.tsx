@@ -88,7 +88,7 @@ export function AgentPanel({
   const [viewing, setViewing] = useState<AgentReference | null>(null);
   const media = useRef<AbortController | null>(null);
   const { draft } = agent;
-  const { model, apiKey, autoApply, reasoningEffort, renderReview, gatewayUrl } = settings;
+  const { model, apiKey, autoApply, reasoningEffort, renderReview, qualityMode, gatewayUrl } = settings;
   const [localModels, setLocalModels] = useState(loadLocalModels);
   const [localAgents, setLocalAgents] = useState<LocalAgentState[] | null>();
   useEffect(() => {
@@ -293,7 +293,8 @@ export function AgentPanel({
       createdAt: Date.now(),
     }]);
     agent.start(scopedPrompt, model === 'mock' ? undefined : local ? {
-      local: model, model: localModels[model]?.model ?? '', effort: localModels[model]?.effort, apiKey: '',
+      local: model, model: localModels[model]?.model ?? '', effort: localModels[model]?.effort,
+      ...(qualityMode && { qualityMode: true }), apiKey: '',
       references: references.flatMap(({ frames }) => frames),
       history,
     } : {
