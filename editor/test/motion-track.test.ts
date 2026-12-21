@@ -93,6 +93,8 @@ it('tracks both held poses instead of treating the vacated position as foregroun
   });
   const centroid = trackMotion(samples, side, side).find(({ label }) => label === 'centroid')!;
   expect(centroid.points.at(0)).toEqual({ t: 0, x: 24.5 / side, y: 64.5 / side });
+  expect(centroid.points[5]?.x).toBe(24.5 / side);
+  expect(centroid.points[6]?.x).toBe(104.5 / side);
   expect(centroid.points.at(-1)).toEqual({ t: 11 / 12, x: 104.5 / side, y: 64.5 / side });
 });
 

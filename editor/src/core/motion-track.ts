@@ -238,11 +238,10 @@ function smoothAndResample(raw: readonly TrackPoint[], maxPoints: number): Track
     if (i === 0 || i === raw.length - 1) return p;
     const prev = raw[i - 1]!;
     const next = raw[i + 1]!;
-    return {
-      t: p.t,
-      x: 0.25 * prev.x + 0.5 * p.x + 0.25 * next.x,
-      y: 0.25 * prev.y + 0.5 * p.y + 0.25 * next.y,
-    };
+    const x = 0.25 * prev.x + 0.5 * p.x + 0.25 * next.x;
+    const y = 0.25 * prev.y + 0.5 * p.y + 0.25 * next.y;
+    // Smooth jitter without blending the two sides of an abrupt change.
+    return Math.hypot(x - p.x, y - p.y) <= 0.015 ? { t: p.t, x, y } : p;
   });
   if (smoothed.length <= maxPoints) return smoothed;
   const out: TrackPoint[] = [];
