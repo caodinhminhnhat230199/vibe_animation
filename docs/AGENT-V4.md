@@ -57,7 +57,7 @@ Hard rules that bite here:
 
 | ID | Item | Needs | Main area | Status | Commits |
 |---|---|---|---|---|---|
-| Q8 | Automatic joints and pivots | | `vbie-editor-core` raster parts | done | `1b6f339`, `45fad0c` |
+| Q8 | Automatic joints and pivots | | `vbie-editor-core` raster parts | done | `1b6f339`, `45fad0c`, `0f9d578` |
 | Q6 | Soft seams between parts | Q8 | `vbie-editor-core` raster joints | doing (Gemini) | |
 | Q9 | Motion lint in `validate` | Q10 | `vbie-editor-core` validate | todo | |
 | Q13 | Measured self-review loop | Q9 | `vbie-editor-core` render + gateway | todo | |
@@ -108,3 +108,4 @@ Hard rules that bite here:
 - 2026-12-21 · Gemini · Ruling (Q8): `joint_contact` uses the centroid of the closest *child* pixels (better bone anchor than the gap midpoint) and 8-connectivity in both direct contact and fallback BFS (`dist: Vec<u16>`, capped at `MAX_GAP_PX = 512`). On `body_and_arm()`, the arm is enclosed on 3 sides by the body, so its contact centroid is the 3-sided seam; `shoulder_and_arm_scaled(10)` tests a projecting arm with an exact shoulder line contact centroid.
 - 2026-12-21 · Gemini · Q8 review fixes: switched fallback BFS to 8-connected `u16` distances capped at 512, stored `pivot_delta: Option<[f32; 2]>` for exact anisotropic `pivotDistance` scaling, documented units in `tools/schema.rs`, added `body_and_arm()` `pivot: None` and fitted JSON camelCase test assertions. Q8 done.
 - 2026-12-21 · Gemini · Started Q6 (soft seams between parts).
+- 2026-12-21 · Gemini · Q6 implemented: `feather_seam` in `raster_joints.rs` (O(layer pixels), premultiplied-safe 0.45/0.80 alpha ramp only on child pixels bordering parent, leaving silhouette pixels untouched), called in `raster_parts.rs` before cropping. Throwaway check on 200×100 `body_and_arm` rotated 35° (rendered at 500×500): `arm_row15_alphas=[115, 204, 255, 255, 255]`, `blended_px=359`, `joint_holes=0`. Tests green (27 `raster_artwork`). Next: independent review.

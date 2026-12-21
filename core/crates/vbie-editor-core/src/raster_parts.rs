@@ -325,6 +325,16 @@ pub(crate) fn outlined(image: &Pixmap, regions: &[RasterRegion]) -> Result<Vec<P
                 .filter(|&at| owner[at] == index as u8)
                 .map(|at| (at, pixels[at]))
                 .collect();
+            if let Some(parent) = region.parent {
+                raster_joints::feather_seam(
+                    &mut layer,
+                    &owner,
+                    image.width(),
+                    image.height(),
+                    index as u8,
+                    parent as u8,
+                );
+            }
             layer.extend(raster_joints::underpaint(image, &owner, index, &children));
             let mut cells = layer.iter().map(|&(at, _)| (at % width, at / width));
             let (x, y) = cells

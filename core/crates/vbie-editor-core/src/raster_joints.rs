@@ -300,6 +300,77 @@ pub(crate) fn joint_contact(
     })
 }
 
+/// Feathers a child part's pixels only where they border `parent`, leaving silhouette pixels (bordering `NONE`
+/// or the image edge) to `raster_matte`. Preserves premultiplication (`r, g, b <= a`). Runs in O(layer pixels).
+pub(crate) fn feather_seam(
+    layer: &mut [(usize, [u8; 4])],
+    owner: &[u8],
+    width: u32,
+    height: u32,
+    child: u8,
+    parent: u8,
+) {
+    let (w, h) = (width as usize, height as usize);
+    let Some(len) = w.checked_mul(h) else {
+        return;
+    };
+    if owner.len() < len || w == 0 || h == 0 {
+        return;
+    }
+    let has_parent_4 = |idx: usize| -> bool {
+        let (x, y) = (idx % w, idx / w);
+        (x > 0 && owner[idx - 1] == parent)
+            || (x + 1 < w && owner[idx + 1] == parent)
+            || (y > 0 && owner[idx - w] == parent)
+            || (y + 1 < h && owner[idx + w] == parent)
+    };
+    let is_silhouette = |idx: usize| -> bool {
+        let (x, y) = (idx % w, idx / w);
+        x == 0
+            || y == 0
+            || x + 1 == w
+            || y + 1 == h
+            || owner[idx - 1] == NONE
+            || owner[idx + 1] == NONE
+            || owner[idx - w] == NONE
+            || owner[idx + w] == NONE
+    };
+    let scale_premul = |px: [u8; 4], factor: f32| -> [u8; 4] {
+        let a = px[3];
+        if a == 0 {
+            return px;
+        }
+        let na = (f32::from(a) * factor).round().clamp(1.0, 254.0) as u8;
+        let ch = |c: u8| {
+            ((u32::from(c) * u32::from(na) + u32::from(a) / 2) / u32::from(a)).min(u32::from(na))
+                as u8
+        };
+        [ch(px[0]), ch(px[1]), ch(px[2]), na]
+    };
+    for (at, px) in layer.iter_mut() {
+        let idx = *at;
+        if idx >= len || owner[idx] != child || px[3] == 0 {
+            continue;
+        }
+        if has_parent_4(idx) {
+            *px = scale_premul(*px, 0.45);
+        } else if neighbors(idx, w, h).any(|n| owner[n] == parent)
+            || (!is_silhouette(idx)
+                && [
+                    (idx % w > 0).then(|| idx - 1),
+                    (idx % w + 1 < w).then(|| idx + 1),
+                    (idx / w > 0).then(|| idx - w),
+                    (idx / w + 1 < h).then(|| idx + w),
+                ]
+                .into_iter()
+                .flatten()
+                .any(|n| owner[n] == child && has_parent_4(n)))
+        {
+            *px = scale_premul(*px, 0.80);
+        }
+    }
+}
+
 /// The 8-connected neighbors of `index`.
 fn neighbors(index: usize, w: usize, h: usize) -> impl Iterator<Item = usize> {
     let (x, y) = ((index % w) as isize, (index / w) as isize);

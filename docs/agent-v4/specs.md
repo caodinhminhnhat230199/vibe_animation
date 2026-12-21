@@ -171,9 +171,9 @@ curves (B1), but the model does not always choose it.
   log as a description).
 
 **Steps.**
-- [ ] Failing test using `tests/raster_artwork.rs` `body_and_arm()`.
-- [ ] Feather in `raster_joints.rs` after ownership; keep it bounded (O(pixels)).
-- [ ] Visual check; tracker done.
+- [x] Failing test using `tests/raster_artwork.rs` `body_and_arm()`.
+- [x] Feather in `raster_joints.rs` after ownership; keep it bounded (O(pixels)).
+- [x] Visual check; tracker done.
 
 ## Q7 · Mesh deformation for image parts (Phase C)
 

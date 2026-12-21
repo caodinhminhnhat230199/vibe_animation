@@ -1564,3 +1564,67 @@ fn child_pivot_snaps_to_joint_contact_within_threshold_and_keeps_far_pivot() {
     assert_eq!(auto_report["parts"][1]["pivotSource"], "joint");
     assert!(auto_report["parts"][1].get("pivotDistance").is_none());
 }
+
+#[test]
+fn child_seam_bordering_parent_is_feathered_while_silhouette_is_unchanged() {
+    let at = |x: f32, y: f32| [x / 40.0, y / 20.0];
+    let mut editor = Editor::new();
+    editor
+        .import_raster_parts(
+            &body_and_arm(),
+            "Doll",
+            [0.0, 0.0],
+            &[
+                RasterRegion {
+                    name: "Body".into(),
+                    outline: vec![at(0.0, 0.0), at(40.0, 0.0), at(40.0, 20.0), at(0.0, 20.0)],
+                    pivot: Some(at(20.0, 10.0)),
+                    parent: None,
+                },
+                RasterRegion {
+                    name: "Arm".into(),
+                    outline: vec![at(24.0, 8.0), at(36.0, 8.0), at(36.0, 14.0), at(24.0, 14.0)],
+                    pivot: Some(at(24.5, 11.0)),
+                    parent: Some(0),
+                },
+            ],
+        )
+        .unwrap();
+    let parts = parts_of(&editor);
+    let arm = &parts[1].1;
+    // Arm is x=24..36 (width 12), y=8..14 (height 6).
+    assert_eq!((arm.width(), arm.height()), (12, 6));
+    let px = |x: u32, y: u32| arm.pixels()[(y * arm.width() + x) as usize];
+    // Left column (x=0) borders parent body: feathered into (0, 255) and stays premultiplied.
+    let seam = px(0, 3);
+    assert!(
+        (1..255).contains(&seam.alpha()),
+        "seam alpha should be in (0, 255), got {}",
+        seam.alpha()
+    );
+    assert!(
+        seam.red() <= seam.alpha() && seam.green() <= seam.alpha() && seam.blue() <= seam.alpha()
+    );
+    // Soft ramp pixel one column in (x=1, y=3) also softens slightly, while deeper interior stays solid.
+    let ramp = px(1, 3);
+    assert!(
+        ramp.alpha() > seam.alpha() && ramp.alpha() < 255,
+        "ramp alpha {} should lie between seam {} and 255",
+        ramp.alpha(),
+        seam.alpha()
+    );
+    let interior = px(4, 3);
+    assert_eq!(interior.alpha(), 255, "interior pixel stays opaque");
+    // Right edge (x=11, y=3) borders only background (NONE): untouched opaque blue (not feathered by seam).
+    let silhouette = px(11, 3);
+    assert_eq!(
+        [
+            silhouette.red(),
+            silhouette.green(),
+            silhouette.blue(),
+            silhouette.alpha()
+        ],
+        [0, 0, 255, 255],
+        "silhouette pixel next to background must stay unchanged"
+    );
+}
