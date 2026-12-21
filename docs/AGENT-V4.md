@@ -47,8 +47,8 @@ Hard rules that bite here:
 | ID | Item | Needs | Main area | Status | Commits |
 |---|---|---|---|---|---|
 | Q1 | Import parts at display size | | `vbie-editor-core` raster import + tool schema | done | `525d9cb`, `d94eb3d`, `52e25de` |
-| Q3 | Sharper reference for the model | | `editor/src/core/agent-reference.ts`, gateway | done | `55ce19f`, `169b7fb` |
-| Q10 | Eased keyframes by default | | `vbie-editor-core` keyframe commands | todo | |
+| Q3 | Sharper reference for the model | | `editor/src/core/agent-reference.ts`, gateway | done | `55ce19f`, `169b7fb`, `5f7a0c2` |
+| Q10 | Eased keyframes by default | | `vbie-editor-core` keyframe commands | doing (Gemini) | |
 | Q17 | Reference analysis up front | | `editor/src/app/agent-draft.ts`, gateway | todo | |
 | Q4 | Prefer vectors for flat art | Q17 | instructions + editor | todo | |
 | Q5 | Warn on undersized references | Q1 | `vbie-editor-core` import + editor | todo | |
@@ -90,3 +90,4 @@ Hard rules that bite here:
 - 2026-12-21 · Gemini · Ruling (Q3): `STILL_FRAME_SIDE = 1024`, `MAX_IMAGE_LENGTH = 450_000`, `MAX_DEEPSEEK_BODY = 2 MiB`, `MAX_PROVIDER_REQUEST = 4 MiB` (keeping `MAX_PROVIDER_RESPONSE = 2 MiB`). `lock-closed.png` is 110 KB (~147k b64) and `lock-open.png` is 34 KB (~45k b64), fitting comfortably. Model image tries PNG when smaller than JPEG q=0.9, stepping JPEG quality 0.9 → 0.82 → 0.72 only when over the cap.
 - 2026-12-21 · Gemini · Q3 implemented: `editor/src/core/reference-crop.ts`, cropped `image` + `source` in `agent-reference.ts`, `subjectSize` recorded for Q5, PNG+JPEG validation and `referenceImageData` in gateway (`deepseek.ts`, `cli-planner.ts`, `providers.ts`). Caught and fixed a bug in `croppedSourcePng` where `if (scale === 1) break` skipped 768/512 fallback when 1024 PNG exceeded 4 MiB. Tests green (12 editor, 38 gateway). Next: independent review.
 - 2026-12-21 · Gemini · Q3 review fixes: never fall back to uncropped `sourcePng` when `crop.cropped` is true, raised `MAX_DEEPSEEK_BODY` to `2_600_000` so 5 max-size frames fit, kept `/mcp` capped at 1 MiB, guarded null canvas context & PNG magic prefix & integer crop dimensions, strengthened tests (4-quadrant crop parity, JPEG quality step-down, edge clamping). Q3 done.
+- 2026-12-21 · Gemini · Started Q10 (eased keyframes by default in agent tools).
