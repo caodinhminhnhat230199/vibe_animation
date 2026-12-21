@@ -197,6 +197,42 @@ fn fidelity_compares_draft_palette_to_attached_reference() {
         "empty={empty_report}"
     );
     assert_eq!(empty_report["fidelity"]["distance"], 441.7);
+
+    // Semi-transparent-only pixels (alpha < ALPHA_CUTOFF=128) also yield max distance instead of error.
+    let mut faint = Editor::new();
+    apply(
+        &mut faint,
+        json!([
+            { "op": "create", "object": { "type": "Shape", "id": 10, "parentId": 1, "props": { "name": "Faint", "x": 250.0, "y": 250.0 }, "children": [
+                { "type": "Rect", "props": { "width": 300.0, "height": 300.0 } },
+                { "type": "Fill", "children": [{ "type": "SolidColor", "props": { "color": "#64FF0000" } }] }
+            ] } }
+        ]),
+    );
+    let faint_report = quality_with_ref(&mut faint, json!({ "width": 64, "height": 64 }), &red_ref);
+    assert_eq!(
+        faint_report["fidelity"]["passed"], false,
+        "faint={faint_report}"
+    );
+    assert_eq!(faint_report["fidelity"]["distance"], 441.7);
+
+    // Full-bleed solid red canvas strips to empty foreground, then falls back to opaque frame0.
+    let mut full = Editor::new();
+    apply(
+        &mut full,
+        json!([
+            { "op": "create", "object": { "type": "Shape", "id": 10, "parentId": 1, "props": { "name": "Full", "x": 250.0, "y": 250.0 }, "children": [
+                { "type": "Rect", "props": { "width": 1000.0, "height": 1000.0 } },
+                { "type": "Fill", "children": [{ "type": "SolidColor", "props": { "color": "#FF0000" } }] }
+            ] } }
+        ]),
+    );
+    let full_report = quality_with_ref(&mut full, json!({ "width": 64, "height": 64 }), &red_ref);
+    assert_eq!(
+        full_report["fidelity"]["passed"], true,
+        "full={full_report}"
+    );
+    assert!(full_report["fidelity"]["distance"].as_f64().unwrap() < 5.0);
 }
 
 #[test]

@@ -8,6 +8,18 @@ use crate::{EditError, raster_analysis, raster_parts};
 pub(crate) const ALIASING_EDGE_MAG: f32 = 40.0;
 pub(crate) const ALIASING_MAX_SCORE: f32 = 0.03;
 pub(crate) const FIDELITY_MAX_DISTANCE: f32 = 45.0;
+const MAX_PALETTE_DISTANCE: f64 = 441.7;
+
+fn failed_fidelity() -> (Json, bool) {
+    (
+        json!({
+            "distance": MAX_PALETTE_DISTANCE,
+            "threshold": FIDELITY_MAX_DISTANCE,
+            "passed": false,
+        }),
+        false,
+    )
+}
 
 fn luma(px: [u8; 4]) -> f32 {
     0.299 * f32::from(px[0]) + 0.587 * f32::from(px[1]) + 0.114 * f32::from(px[2])
@@ -154,7 +166,7 @@ fn weighted_palette_dist(src: &[([f32; 3], f64)], dst: &[([f32; 3], f64)]) -> f6
     if weight_sum > 0.0 {
         dist_sum / weight_sum
     } else {
-        441.7
+        MAX_PALETTE_DISTANCE
     }
 }
 
@@ -171,27 +183,13 @@ pub(crate) fn fidelity_metric(
         frame0
     };
     if !draft_pix.pixels().iter().any(|p| p.alpha() >= 128) {
-        return Ok((
-            json!({
-                "distance": 441.7,
-                "threshold": FIDELITY_MAX_DISTANCE,
-                "passed": false,
-            }),
-            false,
-        ));
+        return Ok(failed_fidelity());
     }
     let draft_report = raster_analysis::analyze_pixmap(draft_pix, 8)?;
     let ref_pal = extract_palette(&ref_report);
     let draft_pal = extract_palette(&draft_report);
     if ref_pal.is_empty() || draft_pal.is_empty() {
-        return Ok((
-            json!({
-                "distance": 441.7,
-                "threshold": FIDELITY_MAX_DISTANCE,
-                "passed": false,
-            }),
-            false,
-        ));
+        return Ok(failed_fidelity());
     }
     let forward = weighted_palette_dist(&ref_pal, &draft_pal);
     let reverse = weighted_palette_dist(&draft_pal, &ref_pal);

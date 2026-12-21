@@ -81,7 +81,7 @@
         <tr><td>Q13</td><td>Công cụ <code>quality_report</code> đo chất lượng tự động</td><td class="ok">Xong</td></tr>
         <tr><td>Q11</td><td>Các công thức chuyển động nhân vật trong <code>animate_preset</code></td><td class="ok">Xong</td></tr>
         <tr><td>Q15</td><td>Chế độ chất lượng hai lượt (điều phối model theo giai đoạn)</td><td class="ok">Xong</td></tr>
-        <tr><td>Q16</td><td>Bộ đánh giá chất lượng tự động kèm kiểm tra tụt điểm</td><td>Chưa làm</td></tr>
+        <tr><td>Q16</td><td>Bộ đánh giá chất lượng tự động kèm kiểm tra tụt điểm</td><td class="ok">Xong</td></tr>
       </tbody>
     </table>
 
@@ -108,6 +108,11 @@
     <p>Thêm tùy chọn <strong>Quality mode</strong> (mặc định tắt) trong AI Settings và <code>TwoPassCliPlanner</code> trong gateway:
       chạy lượt 1 bằng model người dùng chọn, tự động gọi <code>quality_report</code>, rồi chạy lượt 2 rà soát/sửa lỗi bằng model mạnh nhất của cùng tài khoản ở mức <code>high</code> (chung một <code>runId</code> và MCP endpoint).
       Review độc lập phát hiện 2 lỗi quan trọng về dọn thư mục tạm khi hủy và tranh chấp trạng thái <code>dispatched</code>/<code>quality_report</code> — đã sửa triệt để cùng kiểm tra chặt sự kiện <code>stage</code>.</p>
+    <h2>21/12/2026 · Q16: Bộ đánh giá chất lượng tự động</h2>
+    <p>Thêm suite 4 bài trong <code>packages/agent-gateway/eval/quality-suite.json</code> (<code>pink-character</code> dùng ảnh placeholder tô bóng không phẳng có thể ghi đè qua <code>VBIE_EVAL_PINK_CHARACTER</code>, <code>padlock</code>, <code>neon-button</code> và <code>svg-logo</code>),
+      runner <code>eval/quality.ts</code> đo điểm qua <code>quality_report</code> + cảnh báo chuyển động <code>validate</code> + checklist, xuất <code>eval-quality.json</code> / <code>eval-quality.md</code> và báo mọi chỉ số tụt quá 10% so với <code>baseline-quality.json</code> (mốc sàn offline, sẽ thay sau lượt chạy thật đầu tiên).
+      Sửa luôn lỗi <code>fidelity_metric</code> ném ngoại lệ trên draft rỗng hoặc bán trong suốt (<code>alpha &lt; 128</code>) trong <code>tools/quality_metrics.rs</code>.</p>
+    <p>Review độc lập phát hiện lỗi nghiêm trọng: <code>withLiveCliPlanner</code> import nhầm <code>handleMcp</code> không tồn tại (và <code>tsconfig.json</code> chỉ kiểm tra <code>src/</code>). Đã chuyển sang <code>mcpReply</code> + <code>body</code>/<code>HttpError</code>/<code>json</code> có kiểm tra <code>POST</code>, xử lý lỗi đầy đủ và thêm test round-trip HTTP MCP thật với fake agent. Lượt chạy CLI thật (<code>VBIE_EVAL_LIVE</code>) giữ opt-in và chưa chạy để không tốn quota.</p>
   </main>
 </body>
 </html>
