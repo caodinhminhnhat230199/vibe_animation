@@ -20,7 +20,7 @@ import { scoreBrief, type BriefCase, type CheckResult } from './brief-score.js';
 
 const root = new URL('../../../', import.meta.url);
 const wasm = new URL('editor/src/wasm/vbie_editor_wasm_bg.wasm', root);
-const REFERENCE_TOOLS = new Set(['trace_reference', 'import_reference_parts', 'analyze_reference', 'import_reference_svg']);
+const REFERENCE_TOOLS = new Set(['trace_reference', 'import_reference_parts', 'rig_character', 'analyze_reference', 'import_reference_svg']);
 const MAX_MCP_BODY = 1024 * 1024;
 const SVG_PLACEHOLDER_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 export const QUALITY_STEP_LIMIT = 128;

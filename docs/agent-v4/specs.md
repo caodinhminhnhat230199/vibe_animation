@@ -386,8 +386,8 @@ model still guesses each part's trajectory.
   the result.
 
 **Steps.**
-- [ ] Compose the pipeline; test.
-- [ ] Schema, exports, instructions; test.
+- [x] Compose the pipeline; test.
+- [x] Schema, exports, instructions; test.
 - [ ] Live check with the owner; tracker done.
 
 ## Q15 · Model routing per stage

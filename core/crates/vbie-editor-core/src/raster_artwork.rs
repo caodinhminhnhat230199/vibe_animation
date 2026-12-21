@@ -87,7 +87,7 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Pixmap, EditError> {
         .ok_or_else(|| bad("could not decode the raster source within four megapixels"))
 }
 
-fn asset_budget(document: &vbie_format::Document) -> usize {
+pub(crate) fn asset_budget(document: &vbie_format::Document) -> usize {
     document
         .objects
         .iter()
@@ -259,53 +259,7 @@ impl Editor {
             .find(|object| object.type_key == types::ARTBOARD)
             .ok_or(EditError::NoArtboard)?;
         let artboard_id = artboard.id();
-        let (image, width, height, unit_scale, upscale, warning) = match fit {
-            None => {
-                let fitted = fit_raster_smooth(decode(bytes)?, 768)?;
-                let background = raster_parts::flat_background(&fitted);
-                let mut image = raster_parts::foreground(fitted);
-                if let Some(background) = background {
-                    crate::raster_matte::soften(&mut image, background);
-                }
-                let (w, h) = (image.width(), image.height());
-                (image, w, h, [1.0, 1.0], None, None)
-            }
-            Some(fit) => {
-                let (fit_w, fit_h) = resolve_fit(fit, artboard)?;
-                let decoded = decode(bytes)?;
-                let (src_w, src_h) = (decoded.width(), decoded.height());
-                let scale = (fit_w / src_w as f32).min(fit_h / src_h as f32);
-                let display_w = src_w as f32 * scale;
-                let display_h = src_h as f32 * scale;
-                let background = raster_parts::flat_background(&decoded);
-                let mut image = raster_parts::foreground(decoded);
-                if let Some(background) = background {
-                    crate::raster_matte::soften(&mut image, background);
-                }
-                let dst_w = ((display_w * 2.0).floor() as u32).clamp(1, src_w);
-                let dst_h = ((display_h * 2.0).floor() as u32).clamp(1, src_h);
-                let image = resample_smooth(image, dst_w, dst_h)?;
-                let unit_scale = [
-                    display_w / image.width() as f32,
-                    display_h / image.height() as f32,
-                ];
-                let warning = (scale > 1.25)
-                    .then(|| "reference is smaller than its display size; expect blur".to_owned());
-                (
-                    image,
-                    display_w.round().max(1.0) as u32,
-                    display_h.round().max(1.0) as u32,
-                    unit_scale,
-                    Some(scale),
-                    warning,
-                )
-            }
-        };
-        let parts = if regions.is_empty() {
-            raster_parts::components(image)?
-        } else {
-            raster_parts::outlined(&image, regions)?
-        };
+        let prepared = prepare_raster_parts(bytes, fit, artboard, regions)?;
         let root_id = self
             .document()
             .objects
@@ -315,18 +269,97 @@ impl Editor {
             .unwrap_or_default()
             .checked_add(1)
             .ok_or_else(|| bad("object IDs exhausted"))?;
-        let (commands, parts) =
-            part_commands(parts, root_id, artboard_id, name, at, budget, unit_scale)?;
+        let (commands, parts) = part_commands(
+            prepared.parts,
+            root_id,
+            artboard_id,
+            name,
+            at,
+            budget,
+            prepared.unit_scale,
+        )?;
         self.apply(&commands)?;
         Ok(RasterImport {
             id: root_id,
-            width,
-            height,
+            width: prepared.width,
+            height: prepared.height,
             parts,
-            upscale,
-            warning,
+            upscale: prepared.upscale,
+            warning: prepared.warning,
         })
     }
+}
+
+pub(crate) struct PreparedParts {
+    pub parts: Vec<Part>,
+    pub width: u32,
+    pub height: u32,
+    pub unit_scale: [f32; 2],
+    pub upscale: Option<f32>,
+    pub warning: Option<String>,
+}
+
+pub(crate) fn prepare_raster_parts(
+    bytes: &[u8],
+    fit: Option<RasterFit>,
+    artboard: &vbie_format::Object,
+    regions: &[RasterRegion],
+) -> Result<PreparedParts, EditError> {
+    let (image, width, height, unit_scale, upscale, warning) = match fit {
+        None => {
+            let fitted = fit_raster_smooth(decode(bytes)?, 768)?;
+            let background = raster_parts::flat_background(&fitted);
+            let mut image = raster_parts::foreground(fitted);
+            if let Some(background) = background {
+                crate::raster_matte::soften(&mut image, background);
+            }
+            let (w, h) = (image.width(), image.height());
+            (image, w, h, [1.0, 1.0], None, None)
+        }
+        Some(fit) => {
+            let (fit_w, fit_h) = resolve_fit(fit, artboard)?;
+            let decoded = decode(bytes)?;
+            let (src_w, src_h) = (decoded.width(), decoded.height());
+            let scale = (fit_w / src_w as f32).min(fit_h / src_h as f32);
+            let display_w = src_w as f32 * scale;
+            let display_h = src_h as f32 * scale;
+            let background = raster_parts::flat_background(&decoded);
+            let mut image = raster_parts::foreground(decoded);
+            if let Some(background) = background {
+                crate::raster_matte::soften(&mut image, background);
+            }
+            let dst_w = ((display_w * 2.0).floor() as u32).clamp(1, src_w);
+            let dst_h = ((display_h * 2.0).floor() as u32).clamp(1, src_h);
+            let image = resample_smooth(image, dst_w, dst_h)?;
+            let unit_scale = [
+                display_w / image.width() as f32,
+                display_h / image.height() as f32,
+            ];
+            let warning = (scale > 1.25)
+                .then(|| "reference is smaller than its display size; expect blur".to_owned());
+            (
+                image,
+                display_w.round().max(1.0) as u32,
+                display_h.round().max(1.0) as u32,
+                unit_scale,
+                Some(scale),
+                warning,
+            )
+        }
+    };
+    let parts = if regions.is_empty() {
+        raster_parts::components(image)?
+    } else {
+        raster_parts::outlined(&image, regions)?
+    };
+    Ok(PreparedParts {
+        parts,
+        width,
+        height,
+        unit_scale,
+        upscale,
+        warning,
+    })
 }
 
 fn resolve_fit(fit: RasterFit, artboard: &vbie_format::Object) -> Result<(f32, f32), EditError> {

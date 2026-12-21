@@ -44,6 +44,7 @@ mod raster_trace;
 mod render;
 mod resolve;
 mod rig;
+mod rig_character;
 mod rig_query;
 mod schema;
 mod size;
@@ -78,6 +79,9 @@ pub use preview::{DIRTY_ASSETS, DIRTY_DRAW, DIRTY_PROPS, DIRTY_TREE};
 pub use query::{Query, parse_query};
 pub use raster_artwork::{
     RasterFit, RasterFitBox, RasterFitPreset, RasterImport, RasterLayer, RasterRegion,
+};
+pub use rig_character::{
+    CharacterRigReport, PartParent, RigBoneSummary, RigMeshMode, RigPart, SkippedMesh,
 };
 pub use schema::command_schema;
 pub use svg::{ImportReport, svg_commands};

@@ -54,6 +54,7 @@ fn read_and_check_tools_share_core_queries() {
             "trace_reference",
             "analyze_reference",
             "import_reference_parts",
+            "rig_character",
             "import_reference_svg",
             "clone_subtree",
             "measure_text",

@@ -253,6 +253,36 @@ pub fn tool_definitions() -> Json {
             &["referenceIndex", "name", "regions"],
         ),
         def(
+            "rig_character",
+            "Primary one-call tool for illustrated characters, mascots, or creatures from an attached still reference. Runs in ONE atomic undo step: fitted import (at up to 2x display size, group stays at scale 1), edge matte, ownership + underpaint, automatic joint pivot snapping, seam feathering, and automatic 2-bone bend chains + format 1.7 skinned meshes on elongated parts (aspect ratio > 2.5) or parts named like limbs, arms, legs, tails, ears, hair, wings, ribbons, or capes (unless mesh is \"none\"). parent accepts either a zero-based index or an earlier part's name. Returns the root group ID, bone tree (including bendBoneIds for meshed parts), mesh summaries, skippedMeshes, and any upscale warning. Keep import_reference_parts for non-character or custom layouts.",
+            json!({
+                "referenceIndex": reference,
+                "name": {"type": "string"},
+                "at": at,
+                "fit": {"oneOf": [
+                    {"type": "string", "const": "artboard"},
+                    {"type": "object", "additionalProperties": false, "required": ["width", "height"], "properties": {
+                        "width": {"type": "number", "minimum": 1, "maximum": 8192},
+                        "height": {"type": "number", "minimum": 1, "maximum": 8192}
+                    }}
+                ]},
+                "mesh": {"enum": ["auto", "none"]},
+                "parts": {"type": "array", "minItems": 1, "maxItems": crate::raster_parts::MAX_PARTS, "items": {
+                    "type": "object", "additionalProperties": false, "required": ["name", "outline"],
+                    "properties": {
+                        "name": {"type": "string", "maxLength": 128},
+                        "outline": {"type": "array", "items": point, "minItems": 3, "maxItems": crate::raster_parts::MAX_POINTS},
+                        "pivot": point,
+                        "parent": {"oneOf": [
+                            {"type": "integer", "minimum": 0, "maximum": 15},
+                            {"type": "string", "maxLength": 128}
+                        ]}
+                    }
+                }}
+            }),
+            &["referenceIndex", "name", "fit", "parts"],
+        ),
+        def(
             "import_reference_svg",
             "Import an attached SVG reference by zero-based index exactly, as editable vector groups and paths on the first artboard. Always prefer this over trace_reference, import_reference_parts or redrawing when the reference is an SVG file; then animate the imported groups. Returns the root group ID and import report",
             json!({"referenceIndex":reference,"name":{"type":"string"},"at":at}),

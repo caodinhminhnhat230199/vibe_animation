@@ -1,14 +1,18 @@
 //! The browser host selects a local reference. The model supplies only geometry and names.
 
 use super::{MAX_TOOL_ARG_BYTES, ToolResult, args, bounded};
-use crate::{EditError, Editor, RasterFit, RasterRegion};
+use crate::{EditError, Editor, RasterFit, RasterRegion, RigMeshMode, RigPart};
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
 
 pub fn is_reference_tool(name: &str) -> bool {
     matches!(
         name,
-        "trace_reference" | "import_reference_parts" | "analyze_reference" | "import_reference_svg"
+        "trace_reference"
+            | "import_reference_parts"
+            | "rig_character"
+            | "analyze_reference"
+            | "import_reference_svg"
     )
 }
 
@@ -45,6 +49,18 @@ struct Parts {
     #[serde(default)]
     fit: Option<RasterFit>,
     regions: Vec<RasterRegion>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RigCharacterArgs {
+    name: String,
+    #[serde(default)]
+    at: [f32; 2],
+    fit: RasterFit,
+    parts: Vec<RigPart>,
+    #[serde(default)]
+    mesh: RigMeshMode,
 }
 
 #[derive(Deserialize)]
@@ -94,6 +110,17 @@ pub fn call_reference_tool(
                 input.at,
                 &input.regions,
                 input.fit
+            )?)))
+        }
+        "rig_character" => {
+            let input: RigCharacterArgs = args(value)?;
+            Ok(ToolResult::Json(json!(editor.rig_character(
+                source,
+                &input.name,
+                input.at,
+                input.fit,
+                &input.parts,
+                input.mesh
             )?)))
         }
         "import_reference_svg" => {

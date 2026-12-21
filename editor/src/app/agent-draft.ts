@@ -55,10 +55,11 @@ const EDITS: Record<string, string> = {
   sheen: 'Sheen',
   trace_reference: 'Trace reference',
   import_reference_parts: 'Import reference parts',
+  rig_character: 'Rig character',
   import_reference_svg: 'Import reference SVG',
   mesh_image_part: 'Mesh image part',
 };
-const REFERENCE_TOOLS = new Set(['trace_reference', 'import_reference_parts', 'analyze_reference', 'import_reference_svg']);
+const REFERENCE_TOOLS = new Set(['trace_reference', 'import_reference_parts', 'rig_character', 'analyze_reference', 'import_reference_svg']);
 const MAX_REFERENCE_EDITS = 4;
 
 /** The bytes a reference tool reads: the SVG file itself for `import_reference_svg`, else the sharp raster copy. */
@@ -96,6 +97,7 @@ function stepLabel(name: string, args: Record<string, unknown>): string {
   if (name === 'layout_nodes' && typeof args.mode === 'string') return `layout_nodes (${args.mode})`;
   if (name === 'render_state_machine' && Array.isArray(args.steps)) return `render_state_machine (${args.steps.length} steps)`;
   if (name === 'animate_preset' && typeof args.preset === 'string') return `animate_preset (${args.preset})`;
+  if (name === 'rig_character' && Array.isArray(args.parts)) return `rig_character (${args.parts.length} parts)`;
   return name;
 }
 

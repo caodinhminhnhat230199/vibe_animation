@@ -476,6 +476,8 @@ it('includes upfront reference analysis in the DeepSeek prompt and tells the mod
   expect(String(requests[0]?.body.instructions)).toContain('Fix every motion warning reported by validate before you stop.');
   expect(String(requests[0]?.body.instructions)).toContain('run quality_report before validate');
   expect(String(requests[0]?.body.instructions)).toContain('CHARACTER PRESETS:');
+  expect(String(requests[0]?.body.instructions)).toContain('mesh_image_part');
+  expect(String(requests[0]?.body.instructions)).toContain('rig_character');
   expect(requests[0]?.body.input).toMatchObject([{
     role: 'user',
     content: [
