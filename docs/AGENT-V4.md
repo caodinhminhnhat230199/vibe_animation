@@ -50,8 +50,8 @@ Hard rules that bite here:
 | Q3 | Sharper reference for the model | | `editor/src/core/agent-reference.ts`, gateway | done | `55ce19f`, `169b7fb`, `5f7a0c2` |
 | Q10 | Eased keyframes by default | | `vbie-editor-core` keyframe commands | done | `dcdefc8`, `d784f47`, `2585df0` |
 | Q17 | Reference analysis up front | | `editor/src/app/agent-draft.ts`, gateway | done | `4627a5e`, `f2bcdaf`, `63c81e9` |
-| Q4 | Prefer vectors for flat art | Q17 | instructions + editor | done | `401d1a3`, `4ac0b31` |
-| Q5 | Warn on undersized references | Q1 | `vbie-editor-core` import + editor | todo | |
+| Q4 | Prefer vectors for flat art | Q17 | instructions + editor | done | `401d1a3`, `4ac0b31`, `3d12ff5` |
+| Q5 | Warn on undersized references | Q1 | `vbie-editor-core` import + editor | doing (Gemini) | |
 
 ## Phase B: correct rigs and self-review
 
@@ -100,3 +100,4 @@ Hard rules that bite here:
 - 2026-12-21 · Gemini · Ruling (Q4): `median_cut` spent palette slots on AA fringes (lock-closed 84.3%, lock-open 83.7%, painted sphere 100%). Switched `is_flat_art` to greedy 5-bit RGB dominant-color clustering (≤ 8 clusters, radius 20), requiring ≥ 97% foreground within 24 RGB and ≤ 15% off-swatch by > 8 RGB. Measured: `lock-closed.png` 99.2% / 6.9% (flat), `lock-open.png` 97.4% / 7.1% (flat), `painted-sphere` 31.8% off-swatch (not flat), `painted-character` 91.4% / 40.5% off-swatch (not flat).
 - 2026-12-21 · Gemini · Q4 implemented: `is_flat_art` in `raster_analysis.rs` (`"flatArt"` in `analyze_reference`), `kind: 'flat'` through editor/gateway/CLI, `FLAT ART RULE` in `providers.ts`, `analyzeReference` wired `App` → `InspectorTabs` → `AgentPanel`, SVG hint in `AgentComposer`. Tests green (24 Rust, 42 editor, 39 gateway). Next: independent review.
 - 2026-12-21 · Gemini · Q4 review fixes: wrapped `analyzeReference(frame.source ?? base64Bytes(frame.image))` in `try/catch` in `AgentPanel.tsx` so errors never abort attaching a batch; added video-frame negative assertions in `agent-reference-hints.test.tsx` and `providers.test.ts`. Q4 done.
+- 2026-12-21 · Gemini · Started Q5 (warn on undersized references).
