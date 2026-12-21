@@ -32,11 +32,11 @@ fn solid_png(w: u32, h: u32, rgba: [u8; 4]) -> Vec<u8> {
     pix.encode_png().unwrap()
 }
 
-fn checkerboard_png(w: u32, h: u32) -> Vec<u8> {
+fn stripes_png(w: u32, h: u32) -> Vec<u8> {
     let mut pix = Pixmap::new(w, h).unwrap();
     for (i, px) in pix.data_mut().as_chunks_mut::<4>().0.iter_mut().enumerate() {
-        let (x, y) = (i as u32 % w, i as u32 / w);
-        *px = if (x + y) % 2 == 0 {
+        let x = i as u32 % w;
+        *px = if x.is_multiple_of(2) {
             [0, 0, 0, 255]
         } else {
             [255, 255, 255, 255]
@@ -143,15 +143,15 @@ fn aliasing_separates_clean_vector_from_high_frequency_downscaled_raster() {
     let good = quality(&mut clean, json!({ "width": 128, "height": 128 }));
     assert_eq!(good["aliasing"]["passed"], true, "good={good}");
 
-    // High-frequency 1px checkerboard raster drawn far smaller than its pixel size -> strong aliasing.
+    // At about 74% scale the stripe raster has not reached its first mip level.
     let mut aliased = Editor::new();
-    let checker = checkerboard_png(256, 256);
-    let bytes_b64 = base64_encode(&checker);
+    let stripes = stripes_png(52, 52);
+    let bytes_b64 = base64_encode(&stripes);
     apply(
         &mut aliased,
         json!([
             { "op": "create", "object": { "type": "ImageAsset", "id": 10, "props": { "mime": "png", "bytes": bytes_b64 } } },
-            { "op": "create", "object": { "type": "Image", "id": 11, "parentId": 1, "props": { "name": "Checker", "assetId": 10, "x": 250.0, "y": 250.0, "width": 120.0, "height": 120.0 } } }
+            { "op": "create", "object": { "type": "Image", "id": 11, "parentId": 1, "props": { "name": "Stripes", "assetId": 10, "x": 250.0, "y": 250.0, "width": 120.0, "height": 120.0 } } }
         ]),
     );
     let bad = quality(&mut aliased, json!({ "width": 128, "height": 128 }));
@@ -162,6 +162,17 @@ fn aliasing_separates_clean_vector_from_high_frequency_downscaled_raster() {
         good["aliasing"]["score"]
     );
     assert_eq!(bad["aliasing"]["passed"], false, "bad={bad}");
+
+    // At 12 px in the 1× render, both renders select mips and the edges are pixel-aligned.
+    apply(
+        &mut aliased,
+        json!([
+            { "op": "set", "id": 11, "key": "width", "value": 37.5 },
+            { "op": "set", "id": 11, "key": "height", "value": 37.5 }
+        ]),
+    );
+    let filtered = quality(&mut aliased, json!({ "width": 128, "height": 128 }));
+    assert_eq!(filtered["aliasing"]["passed"], true, "filtered={filtered}");
 }
 
 #[test]
