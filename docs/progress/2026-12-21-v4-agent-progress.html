@@ -69,7 +69,25 @@
       <li><code>vbie-editor-core</code>: <strong>93,07%</strong> (≥ 90%)</li>
       <li><code>vbie-runtime</code>: <strong>92,53%</strong> (≥ 90%)</li>
     </ul>
-    <p>Tiếp theo: Giai đoạn B, bắt đầu từ <strong>Q8</strong> (tự động dò khớp và pivot).</p>
+    <p>Tiếp theo: Giai đoạn B.</p>
+
+    <h2>Trạng thái Giai đoạn B (khớp nối, tự rà soát và chuyển động nhân vật)</h2>
+    <table>
+      <thead><tr><th>Mục</th><th>Nội dung</th><th>Trạng thái</th></tr></thead>
+      <tbody>
+        <tr><td>Q8</td><td>Tự động dò điểm khớp và bám pivot vào vùng tiếp xúc</td><td class="ok">Xong</td></tr>
+        <tr><td>Q6</td><td>Làm mềm mép nối giữa bộ phận con và cha</td><td>Chưa làm</td></tr>
+        <tr><td>Q9</td><td>Kiểm tra chất lượng chuyển động trong <code>validate</code></td><td>Chưa làm</td></tr>
+        <tr><td>Q13</td><td>Công cụ <code>quality_report</code> đo chất lượng tự động</td><td>Chưa làm</td></tr>
+        <tr><td>Q11</td><td>Các công thức chuyển động nhân vật trong <code>animate_preset</code></td><td>Chưa làm</td></tr>
+        <tr><td>Q15</td><td>Chế độ chất lượng hai lượt (điều phối model theo giai đoạn)</td><td>Chưa làm</td></tr>
+        <tr><td>Q16</td><td>Bộ đánh giá chất lượng tự động kèm kiểm tra tụt điểm</td><td>Chưa làm</td></tr>
+      </tbody>
+    </table>
+
+    <h2>21/12/2026 · Q8: Tự động dò khớp và pivot</h2>
+    <p>Thêm <code>joint_contact</code> trong <code>raster_joints.rs</code>: tìm tâm các pixel bộ phận con tiếp xúc 8 hướng với bộ phận cha (nếu tách rời thì dùng BFS 8 hướng có giới hạn <code>512 px</code> để lấy mép gần nhất của con).
+      Nếu pivot model đưa ra nằm trong 12% kích thước bộ phận con, importer tự bám pivot về tâm khớp trước khi tô lót <code>underpaint</code> và trả <code>pivotSource: "joint"</code>; ngược lại giữ nguyên pivot model và báo <code>pivotDistance</code>.</p>
   </main>
 </body>
 </html>

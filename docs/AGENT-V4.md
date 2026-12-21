@@ -57,7 +57,7 @@ Hard rules that bite here:
 
 | ID | Item | Needs | Main area | Status | Commits |
 |---|---|---|---|---|---|
-| Q8 | Automatic joints and pivots | | `vbie-editor-core` raster parts | doing (Gemini) | |
+| Q8 | Automatic joints and pivots | | `vbie-editor-core` raster parts | done | `1b6f339`, `45fad0c` |
 | Q6 | Soft seams between parts | Q8 | `vbie-editor-core` raster joints | todo | |
 | Q9 | Motion lint in `validate` | Q10 | `vbie-editor-core` validate | todo | |
 | Q13 | Measured self-review loop | Q9 | `vbie-editor-core` render + gateway | todo | |
@@ -105,3 +105,5 @@ Hard rules that bite here:
 - 2026-12-21 · Gemini · Q5 review clean (0 Critical, 0 Important). Added video-frame and missing-`subjectSize` negative assertions in `agent-reference-hints.test.tsx`. Q5 done — Phase A complete!
 - 2026-12-21 · Gemini · Started Q8 (automatic joints and pivots).
 - 2026-12-21 · Gemini · Q8 implemented: `joint_contact` in `raster_joints.rs` (8-neighbor contact centroid with bounded multi-source BFS fallback), pivot resolution before underpaint in `raster_parts.rs`, `pivotSource`/`pivotDistance` on `RasterLayer` in `raster_artwork.rs` (scaled by `ux.max(uy)`), updated `import_reference_parts` schema description, regenerated exports and WASM. Tests green (`raster_joints` unit test + 26 `raster_artwork` tests). Next: independent review.
+- 2026-12-21 · Gemini · Ruling (Q8): `joint_contact` uses the centroid of the closest *child* pixels (better bone anchor than the gap midpoint) and 8-connectivity in both direct contact and fallback BFS (`dist: Vec<u16>`, capped at `MAX_GAP_PX = 512`). On `body_and_arm()`, the arm is enclosed on 3 sides by the body, so its contact centroid is the 3-sided seam; `shoulder_and_arm_scaled(10)` tests a projecting arm with an exact shoulder line contact centroid.
+- 2026-12-21 · Gemini · Q8 review fixes: switched fallback BFS to 8-connected `u16` distances capped at 512, stored `pivot_delta: Option<[f32; 2]>` for exact anisotropic `pivotDistance` scaling, documented units in `tools/schema.rs`, added `body_and_arm()` `pivot: None` and fitted JSON camelCase test assertions. Q8 done.

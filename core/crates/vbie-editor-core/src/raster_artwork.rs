@@ -422,7 +422,7 @@ fn part_commands(
             image_id,
             bone_id,
             pivot_source: part.pivot_source,
-            pivot_distance: part.pivot_distance.map(|d| d * ux.max(uy)),
+            pivot_distance: part.pivot_delta.map(|[dx, dy]| (dx * ux).hypot(dy * uy)),
         });
         pivots.push([px, py]);
     }

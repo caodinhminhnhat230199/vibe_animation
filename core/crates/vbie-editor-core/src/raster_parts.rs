@@ -16,7 +16,7 @@ pub(crate) struct Part {
     pub pivot: [f32; 2],
     pub parent: Option<usize>,
     pub pivot_source: &'static str,
-    pub pivot_distance: Option<f32>,
+    pub pivot_delta: Option<[f32; 2]>,
 }
 
 #[derive(Clone, Copy)]
@@ -189,7 +189,7 @@ pub(crate) fn components(image: Pixmap) -> Result<Vec<Part>, EditError> {
                 pivot: center,
                 parent: None,
                 pivot_source: "model",
-                pivot_distance: None,
+                pivot_delta: None,
             })
         })
         .collect()
@@ -250,7 +250,7 @@ pub(crate) fn outlined(image: &Pixmap, regions: &[RasterRegion]) -> Result<Vec<P
     struct ResolvedPivot {
         point: Option<[f32; 2]>,
         source: &'static str,
-        distance: Option<f32>,
+        delta: Option<[f32; 2]>,
     }
     let resolved_pivots: Vec<ResolvedPivot> = regions
         .iter()
@@ -261,7 +261,7 @@ pub(crate) fn outlined(image: &Pixmap, regions: &[RasterRegion]) -> Result<Vec<P
                 return ResolvedPivot {
                     point: model_pivot,
                     source: "model",
-                    distance: None,
+                    delta: None,
                 };
             };
             let Some(contact) = raster_joints::joint_contact(
@@ -274,30 +274,31 @@ pub(crate) fn outlined(image: &Pixmap, regions: &[RasterRegion]) -> Result<Vec<P
                 return ResolvedPivot {
                     point: model_pivot,
                     source: "model",
-                    distance: None,
+                    delta: None,
                 };
             };
             let Some(model) = model_pivot else {
                 return ResolvedPivot {
                     point: Some(contact),
                     source: "joint",
-                    distance: None,
+                    delta: None,
                 };
             };
             let child_size =
                 part_boxes[index].map_or(0.0, |b| (b.right - b.left).max(b.bottom - b.top) as f32);
-            let distance = (model[0] - contact[0]).hypot(model[1] - contact[1]);
+            let delta = [model[0] - contact[0], model[1] - contact[1]];
+            let distance = delta[0].hypot(delta[1]);
             if distance <= child_size * 0.12 {
                 ResolvedPivot {
                     point: Some(contact),
                     source: "joint",
-                    distance: None,
+                    delta: None,
                 }
             } else {
                 ResolvedPivot {
                     point: Some(model),
                     source: "model",
-                    distance: Some(distance),
+                    delta: Some(delta),
                 }
             }
         })
@@ -348,7 +349,7 @@ pub(crate) fn outlined(image: &Pixmap, regions: &[RasterRegion]) -> Result<Vec<P
                 pivot: resolved.point.unwrap_or(center),
                 parent: region.parent,
                 pivot_source: resolved.source,
-                pivot_distance: resolved.distance,
+                pivot_delta: resolved.delta,
             })
         })
         .collect()

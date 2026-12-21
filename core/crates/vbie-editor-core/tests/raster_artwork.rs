@@ -1539,4 +1539,28 @@ fn child_pivot_snaps_to_joint_contact_within_threshold_and_keeps_far_pivot() {
         (arm_world[0] - 280.5).abs() <= 0.5 && (arm_world[1] - 110.0).abs() <= 0.5,
         "expected model pivot kept at (280.5, 110.0), got {arm_world:?}"
     );
+
+    // Also cover `body_and_arm()` with `pivot: None` (auto-joint) and fitted JSON output.
+    use serde_json::json;
+    use vbie_editor_core::tools::{ToolResult, call_reference_tool};
+    let mut editor_auto = Editor::new();
+    let ToolResult::Json(auto_report) = call_reference_tool(
+        &mut editor_auto,
+        "import_reference_parts",
+        &json!({
+            "name": "DollAuto",
+            "fit": { "width": 200.0, "height": 100.0 },
+            "regions": [
+                { "name": "Body", "outline": [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]] },
+                { "name": "Arm", "outline": [[0.6, 0.4], [0.9, 0.4], [0.9, 0.7], [0.6, 0.7]], "parent": 0 }
+            ]
+        }),
+        &body_and_arm(),
+    )
+    .unwrap() else {
+        panic!("expected json");
+    };
+    assert_eq!(auto_report["parts"][0]["pivotSource"], "model");
+    assert_eq!(auto_report["parts"][1]["pivotSource"], "joint");
+    assert!(auto_report["parts"][1].get("pivotDistance").is_none());
 }

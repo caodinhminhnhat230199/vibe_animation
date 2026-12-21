@@ -216,8 +216,8 @@ fn enclosed(owner: &[u8], part: u8, w: usize, h: usize) -> Vec<bool> {
 /// Finds the joint contact centroid (pixel coordinates) where `child` meets `parent`.
 ///
 /// Prefers child pixels 8-adjacent to parent pixels. If the two parts do not touch, falls back to the centroid of
-/// the closest child pixels reached by a bounded multi-source BFS from `parent`. Returns `None` if either part has
-/// no pixels.
+/// the closest child pixels reached by a bounded 8-connected multi-source BFS from `parent` (capped at `MAX_GAP_PX`).
+/// Returns `None` if either part has no pixels, `child == parent`, or they are separated beyond `MAX_GAP_PX`.
 pub(crate) fn joint_contact(
     owner: &[u8],
     width: u32,
@@ -225,6 +225,10 @@ pub(crate) fn joint_contact(
     child: u8,
     parent: u8,
 ) -> Option<[f32; 2]> {
+    const MAX_GAP_PX: u16 = 512;
+    if child == parent {
+        return None;
+    }
     let (w, h) = (width as usize, height as usize);
     let len = w.checked_mul(h)?;
     if owner.len() < len || w == 0 || h == 0 {
@@ -256,7 +260,7 @@ pub(crate) fn joint_contact(
     if !has_child || !has_parent {
         return None;
     }
-    let mut dist = vec![u32::MAX; len];
+    let mut dist = vec![u16::MAX; len];
     let mut queue = VecDeque::new();
     for (index, &part) in owner[..len].iter().enumerate() {
         if part == parent {
@@ -264,7 +268,7 @@ pub(crate) fn joint_contact(
             queue.push_back(index);
         }
     }
-    let mut min_dist = u32::MAX;
+    let mut min_dist = MAX_GAP_PX;
     while let Some(index) = queue.pop_front() {
         let d = dist[index];
         if d > min_dist {
@@ -278,15 +282,11 @@ pub(crate) fn joint_contact(
             continue;
         }
         let next_d = d.saturating_add(1);
-        let (x, y) = (index % w, index / w);
-        let adj = [
-            (x > 0).then(|| index - 1),
-            (x + 1 < w).then(|| index + 1),
-            (y > 0).then(|| index - w),
-            (y + 1 < h).then(|| index + w),
-        ];
-        for next in adj.into_iter().flatten() {
-            if dist[next] == u32::MAX && next_d <= min_dist {
+        if next_d > min_dist {
+            continue;
+        }
+        for next in neighbors(index, w, h) {
+            if dist[next] == u16::MAX {
                 dist[next] = next_d;
                 queue.push_back(next);
             }
