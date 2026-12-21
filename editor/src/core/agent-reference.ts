@@ -14,6 +14,8 @@ export interface ReferenceFrame {
   timing?: string;
   vector?: string;
   format?: 'svg';
+  /** Set when `analyze_reference` classifies a still raster frame as flat art. */
+  kind?: 'flat';
   /** Compact upfront `analyze_reference` summary (≤ 600 chars) sent to the gateway. */
   analysis?: string;
   /** Original subject dimensions [width, height] in source pixels (not sent to gateway). */

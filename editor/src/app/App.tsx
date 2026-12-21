@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import type { AgentModel } from '../core/agent-reference';
+import { analyzeReferenceFrame } from '../core/reference-analysis';
 import {
   loadAgentSettings,
   resetAgentPreferences,
@@ -884,6 +885,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
           }
         }}
         onScopedPrompt={scopedPromptRequested ? acknowledgeScopedPrompt : undefined}
+        analyzeReference={(source) => analyzeReferenceFrame(core, { image: '', source })}
         referenceOverlay={referenceOverlay}
         onReferenceOverlayChange={(next) => ui.set({ referenceOverlay: next })}
         onUndoSteps={onUndoSteps}

@@ -29,8 +29,8 @@
         <tr><td>Q3</td><td>Cắt sát vật thể và gửi ảnh nét hơn cho model (tối đa 1024 px)</td><td class="ok">Xong</td></tr>
         <tr><td>Q10</td><td>Mặc định keyframe easing cubic cho tool của agent</td><td class="ok">Xong</td></tr>
         <tr><td>Q17</td><td>Tự phân tích bảng màu và vùng ảnh trước lượt gọi đầu tiên</td><td class="ok">Xong</td></tr>
-        <tr><td>Q4</td><td>Nhận diện ảnh phẳng để ưu tiên vector / gợi ý đính kèm SVG</td><td class="wip">Đang làm</td></tr>
-        <tr><td>Q5</td><td>Cảnh báo khi ảnh tham chiếu nhỏ hơn kích thước hiển thị</td><td>Chờ</td></tr>
+        <tr><td>Q4</td><td>Nhận diện ảnh phẳng để ưu tiên vector / gợi ý đính kèm SVG</td><td class="ok">Xong</td></tr>
+        <tr><td>Q5</td><td>Cảnh báo khi ảnh tham chiếu nhỏ hơn kích thước hiển thị</td><td class="wip">Đang làm</td></tr>
       </tbody>
     </table>
 
@@ -53,6 +53,11 @@
     <p>Khi bắt đầu tạo bản nháp với ảnh tĩnh raster, editor tự chạy <code>analyze_reference</code> (8 màu) và tóm tắt tối đa 600 ký tự
       (top 8 màu hex + tỷ lệ, khung bao vật thể chuẩn hóa, tối đa 8 vùng lớn nhất) rồi gắn vào nhãn ảnh trên gateway cho cả DeepSeek và CLI agent.
       Model cũng được dặn không lặp lại <code>analyze_reference</code> trừ khi cần so sánh trạng thái hoặc đổi số màu.</p>
+    <h2>21/12/2026 · Q4: Ưu tiên vector cho ảnh phẳng</h2>
+    <p>Thêm bộ phân loại <code>is_flat_art</code> trong <code>raster_analysis.rs</code> dùng gom cụm tham lam 5-bit (tối đa 8 màu chủ đạo, bán kính 20 RGB)
+      thay vì median-cut (vì median-cut tốn ô màu cho viền AA làm hai ảnh ổ khóa tụt xuống 84%).
+      Đo thực tế: <code>lock-closed.png</code> đạt 99,2% / 6,9% lệch màu, <code>lock-open.png</code> 97,4% / 7,1%, trong khi cầu tô bóng và nhân vật vẽ tay lệch 31,8%–40,5%.
+      Ảnh phẳng được gắn nhãn <code>flat art: prefer trace_reference</code> cho model và hiện gợi ý đính kèm SVG trong composer.</p>
   </main>
 </body>
 </html>

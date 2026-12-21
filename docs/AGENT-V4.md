@@ -50,7 +50,7 @@ Hard rules that bite here:
 | Q3 | Sharper reference for the model | | `editor/src/core/agent-reference.ts`, gateway | done | `55ce19f`, `169b7fb`, `5f7a0c2` |
 | Q10 | Eased keyframes by default | | `vbie-editor-core` keyframe commands | done | `dcdefc8`, `d784f47`, `2585df0` |
 | Q17 | Reference analysis up front | | `editor/src/app/agent-draft.ts`, gateway | done | `4627a5e`, `f2bcdaf`, `63c81e9` |
-| Q4 | Prefer vectors for flat art | Q17 | instructions + editor | doing (Gemini) | |
+| Q4 | Prefer vectors for flat art | Q17 | instructions + editor | doing (Gemini) | `401d1a3` |
 | Q5 | Warn on undersized references | Q1 | `vbie-editor-core` import + editor | todo | |
 
 ## Phase B: correct rigs and self-review
@@ -97,3 +97,5 @@ Hard rules that bite here:
 - 2026-12-21 · Gemini · Q17 implemented: `editor/src/core/reference-analysis.ts` (`summarizeReferenceAnalysis` ≤ 600 chars + `analyzeReferenceFrame`), wired into `agent-draft.ts` and `agent-client.ts`, validated and appended in gateway `deepseek.ts` `referenceLabel` (shared by DeepSeek and CLI agents), instruction line in `providers.ts`. Tests green (editor `reference-analysis` + end-to-end `agent-panel` WASM test, gateway `providers` + `cli`, `tsc`, build). Next: independent review.
 - 2026-12-21 · Gemini · Q17 review fixes: updated `recipes.ts` `PARTS:` so it aligns with upfront analysis instead of contradicting it; tightened `summarizeReferenceAnalysis` type/finiteness/bounds clamping and changed region delimiter to `, ` (avoiding `CliPlanner`'s `; ` frame separator); added post-`await fontReady` abort guard in `agent-draft.ts`; added malformed-input tests. Q17 done.
 - 2026-12-21 · Gemini · Started Q4 (prefer vectors for flat art).
+- 2026-12-21 · Gemini · Ruling (Q4): `median_cut` spent palette slots on AA fringes (lock-closed 84.3%, lock-open 83.7%, painted sphere 100%). Switched `is_flat_art` to greedy 5-bit RGB dominant-color clustering (≤ 8 clusters, radius 20), requiring ≥ 97% foreground within 24 RGB and ≤ 15% off-swatch by > 8 RGB. Measured: `lock-closed.png` 99.2% / 6.9% (flat), `lock-open.png` 97.4% / 7.1% (flat), `painted-sphere` 31.8% off-swatch (not flat), `painted-character` 91.4% / 40.5% off-swatch (not flat).
+- 2026-12-21 · Gemini · Q4 implemented: `is_flat_art` in `raster_analysis.rs` (`"flatArt"` in `analyze_reference`), `kind: 'flat'` through editor/gateway/CLI, `FLAT ART RULE` in `providers.ts`, `analyzeReference` wired `App` → `InspectorTabs` → `AgentPanel`, SVG hint in `AgentComposer`. Tests green (24 Rust, 42 editor, 39 gateway). Next: independent review.

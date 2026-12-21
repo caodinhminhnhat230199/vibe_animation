@@ -456,6 +456,10 @@ it('labels a video frame with its timing line and bounds that line', async () =>
   expect(validReferenceFrames([{ image, analysis: 'a'.repeat(600) }])).toBe(true);
   expect(validReferenceFrames([{ image, analysis: 'a'.repeat(601) }])).toBe(false);
   expect(validReferenceFrames([{ image, analysis: 42 }])).toBe(false);
+  expect(referenceLabel({ image, kind: 'flat' }, 3)).toBe('Reference image (index 3, flat art: prefer trace_reference)');
+  expect(referenceLabel({ image, format: 'svg', kind: 'flat' }, 3)).toBe('SVG reference (index 3): import it exactly with import_reference_svg');
+  expect(validReferenceFrames([{ image, kind: 'flat' }])).toBe(true);
+  expect(validReferenceFrames([{ image, kind: 'photo' }])).toBe(false);
 });
 
 it('includes upfront reference analysis in the DeepSeek prompt and tells the model not to repeat it', async () => {
@@ -467,6 +471,7 @@ it('includes upfront reference analysis in the DeepSeek prompt and tells the mod
   });
   await planner.next('Animate the mascot', [], new AbortController().signal);
   expect(String(requests[0]?.body.instructions)).toContain('already include an upfront palette');
+  expect(String(requests[0]?.body.instructions)).toContain('FLAT ART RULE:');
   expect(requests[0]?.body.input).toMatchObject([{
     role: 'user',
     content: [

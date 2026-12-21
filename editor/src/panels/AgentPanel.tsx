@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState, type ClipboardEvent, type DragEvent
 import type { useAgentDraft } from '../app/agent-draft';
 import { pngBase64 } from '../core/agent-client';
 import { clearChatHistory, loadChatHistory, saveChatHistory, toConversationContext, type ChatTurn } from '../core/agent-history';
-import { prepareReference, type AgentModel, type AgentReference } from '../core/agent-reference';
+import { base64Bytes, prepareReference, type AgentModel, type AgentReference } from '../core/agent-reference';
 import { isLocalModel, type AgentSettings } from '../core/agent-settings';
 import { fetchLocalAgents, loadLocalModels, saveLocalModel, type LocalAgentState, type LocalPick } from '../core/local-agents';
 import type { ReferenceOverlay } from '../store/ui';
@@ -48,6 +48,7 @@ export interface AgentPanelProps {
   selectedNodes: ReadonlyArray<{ id: number; name: string }>;
   /** The open document in a sentence or two, for prompt enhancement. */
   describeDocument?: () => string;
+  analyzeReference?: (source: Uint8Array) => { analysis?: string; flatArt?: boolean };
   onScopedPrompt?: () => void;
   referenceOverlay: ReferenceOverlay | null;
   onReferenceOverlayChange?: (next: ReferenceOverlay | null) => void;
@@ -59,7 +60,7 @@ const EFFORT_LABEL = { none: 'Off', low: 'Low', high: 'High', max: 'Max' } as co
 
 export function AgentPanel({
   agent, settings, settingsOpen, onOpenSettings, onModelChange, onApiKeyDraft, onApiKeyCommit, onAutoApplyChange,
-  selectedNodes, describeDocument, onScopedPrompt, referenceOverlay, onReferenceOverlayChange, onUndoSteps, chatKey,
+  selectedNodes, describeDocument, analyzeReference, onScopedPrompt, referenceOverlay, onReferenceOverlayChange, onUndoSteps, chatKey,
 }: AgentPanelProps) {
   const [prompt, setPrompt] = useState('');
   const [scopeSelection, setScopeSelection] = useState(false);
@@ -183,7 +184,21 @@ export function AgentPanel({
     setPreparing(true);
     try {
       const ready: AgentReference[] = [];
-      for (const file of files) ready.push(await prepareReference(file, next.signal));
+      for (const file of files) {
+        const prepared = await prepareReference(file, next.signal);
+        if (analyzeReference) {
+          prepared.frames = prepared.frames.map((frame) => {
+            if (frame.time !== undefined || frame.format === 'svg') return frame;
+            const { analysis, flatArt } = analyzeReference(frame.source ?? base64Bytes(frame.image));
+            return {
+              ...frame,
+              ...(analysis ? { analysis } : {}),
+              ...(flatArt ? { kind: 'flat' as const } : {}),
+            };
+          });
+        }
+        ready.push(prepared);
+      }
       if (!next.signal.aborted) {
         let exceeded = false;
         setReferences((current) => {

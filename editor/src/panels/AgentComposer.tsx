@@ -58,6 +58,8 @@ export function AgentComposer({
 }: AgentComposerProps) {
   const picker = useRef<HTMLInputElement>(null);
   const totalFrames = references.reduce((sum, ref) => sum + ref.frames.length, 0);
+  const hasFlatArt = references.some((ref) => ref.frames.some((frame) =>
+    frame.time === undefined && frame.format !== 'svg' && frame.kind === 'flat'));
   const applyLabel = autoApply && references.length > 0 ? 'Generate & apply' : 'Generate draft';
   return <form
     className="agent-prompt"
@@ -108,6 +110,7 @@ export function AgentComposer({
             Auto-apply result with references
           </label>}
         </div>
+        {hasFlatArt && <div className="agent-notice" role="status">Have the SVG? Attach it for a sharp result.</div>}
       </div>}
       {referenceOverlay && onReferenceOverlayChange && (
         <div className="agent-overlay-bar" aria-label="Canvas reference overlay controls">

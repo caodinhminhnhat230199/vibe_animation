@@ -28,6 +28,7 @@ interface InspectorTabsProps {
   selectedNodes?: ReadonlyArray<{ id: number; name: string }>;
   /** The open document in a sentence or two, for prompt enhancement. */
   describeDocument?: () => string;
+  analyzeReference?: (source: Uint8Array) => { analysis?: string; flatArt?: boolean };
   onScopedPrompt?: () => void;
   referenceOverlay?: ReferenceOverlay | null;
   onReferenceOverlayChange?: (next: ReferenceOverlay | null) => void;
@@ -39,7 +40,7 @@ interface InspectorTabsProps {
 export function InspectorTabs({
   inspector, handoff, agent, preview, tab: controlledTab, onTabChange, onResizeStart, onResizeReset,
   settings, settingsOpen = false, onOpenSettings, onModelChange, onApiKeyDraft, onApiKeyCommit, onAutoApplyChange,
-  selectedNodes = [], describeDocument, onScopedPrompt, referenceOverlay = null, onReferenceOverlayChange, onUndoSteps, chatKey = '',
+  selectedNodes = [], describeDocument, analyzeReference, onScopedPrompt, referenceOverlay = null, onReferenceOverlayChange, onUndoSteps, chatKey = '',
 }: InspectorTabsProps) {
   const [internalTab, setInternalTab] = useState(0);
   const tabs = handoff ? [...TABS, 'Code'] : [...TABS];
@@ -109,6 +110,7 @@ export function InspectorTabs({
           onAutoApplyChange={onAutoApplyChange}
           selectedNodes={selectedNodes}
           describeDocument={describeDocument}
+          analyzeReference={analyzeReference}
           onScopedPrompt={onScopedPrompt}
           referenceOverlay={referenceOverlay}
           onReferenceOverlayChange={onReferenceOverlayChange}

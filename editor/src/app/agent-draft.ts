@@ -274,9 +274,14 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
           const preparedDeepseek = deepseek ? {
             ...deepseek,
             references: deepseek.references.map((frame) => {
-              if (frame.time !== undefined || frame.format === 'svg' || frame.analysis !== undefined) return frame;
-              const { analysis } = analyzeReferenceFrame(core, frame);
-              return analysis ? { ...frame, analysis } : frame;
+              if (frame.time !== undefined || frame.format === 'svg') return frame;
+              if (frame.analysis !== undefined && frame.kind !== undefined) return frame;
+              const analyzed = analyzeReferenceFrame(core, frame);
+              return {
+                ...frame,
+                ...(frame.analysis === undefined && analyzed.analysis ? { analysis: analyzed.analysis } : {}),
+                ...(frame.kind === undefined && analyzed.flatArt ? { kind: 'flat' as const } : {}),
+              };
             }),
           } : undefined;
           const hasStill = preparedDeepseek?.references.some(({ time }) => time === undefined);

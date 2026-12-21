@@ -109,10 +109,10 @@ describe('CliPlanner', () => {
     let shown: unknown;
     const { planner: p, launches } = planner(async (_launch, self) => {
       shown = await self().mcp.call('get_reference', { index: 0 });
-    }, [{ image: pngRef, analysis }]);
+    }, [{ image: pngRef, kind: 'flat', analysis }]);
     expect(await p.next('Copy PNG', [], signal)).toBeNull();
     expect(shown).toEqual({ content: [{ type: 'image', data: 'iVBORw0KGgoAAAA', mimeType: 'image/png' }] });
-    expect(launches[0]!.prompt).toContain(`Reference image (index 0). ${analysis}`);
+    expect(launches[0]!.prompt).toContain(`Reference image (index 0, flat art: prefer trace_reference). ${analysis}`);
     p.close();
   });
 

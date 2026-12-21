@@ -197,6 +197,7 @@ fn reference_analysis_reports_dominant_colors_and_connected_bounds_without_editi
         report,
         json!({
             "width": 24, "height": 12,
+            "flatArt": true,
             "palette": [{"color":"#0000FF","pixels":72}, {"color":"#FF0000","pixels":56}],
             "regions": [
                 {"color":"#0000FF","pixels":72,"bounds":[13,2,9,8]},
@@ -1193,4 +1194,126 @@ fn fitted_import_bounds_artboard_preset_dimensions() {
         .is_err()
     );
     assert_eq!(editor.document(), &before);
+}
+
+#[test]
+fn reference_analysis_classifies_padlocks_as_flat_and_painted_art_as_not_flat() {
+    use serde_json::json;
+    use vbie_editor_core::tools::{ToolResult, call_reference_tool};
+
+    let mut editor = Editor::new();
+    for (name, bytes) in [
+        (
+            "lock-closed",
+            include_bytes!("../../../../docs/agent-v3/lock-closed.png").as_slice(),
+        ),
+        (
+            "lock-open",
+            include_bytes!("../../../../docs/agent-v3/lock-open.png").as_slice(),
+        ),
+    ] {
+        let ToolResult::Json(report) = call_reference_tool(
+            &mut editor,
+            "analyze_reference",
+            &json!({ "colors": 8 }),
+            bytes,
+        )
+        .unwrap() else {
+            panic!("expected json");
+        };
+        assert_eq!(report["flatArt"], true, "{name} should be flat art");
+    }
+
+    // Radial-shaded sphere on white background.
+    let mut sphere = Pixmap::new(256, 256).unwrap();
+    for (idx, px) in sphere
+        .data_mut()
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .enumerate()
+    {
+        let (x, y) = ((idx % 256) as f32, (idx / 256) as f32);
+        let (dx, dy) = (x - 128.0, y - 128.0);
+        *px = if dx.hypot(dy) < 85.0 {
+            let shade =
+                (1.0 - ((dx + 30.0) / 85.0).hypot((dy + 35.0) / 85.0) * 0.65).clamp(0.25, 1.0);
+            [
+                (245.0 * shade) as u8,
+                (135.0 * shade + 30.0 * (1.0 - shade)) as u8,
+                (175.0 * shade + 40.0 * (1.0 - shade)) as u8,
+                255,
+            ]
+        } else {
+            [255, 255, 255, 255]
+        };
+    }
+    let ToolResult::Json(sphere_report) = call_reference_tool(
+        &mut editor,
+        "analyze_reference",
+        &json!({ "colors": 8 }),
+        &sphere.encode_png().unwrap(),
+    )
+    .unwrap() else {
+        panic!("expected json");
+    };
+    assert_eq!(
+        sphere_report["flatArt"], false,
+        "shaded sphere is not flat art"
+    );
+
+    // Multi-color painted character (body + ear + tail + smooth shading).
+    let mut painted = Pixmap::new(256, 256).unwrap();
+    for (idx, px) in painted
+        .data_mut()
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .enumerate()
+    {
+        let (x, y) = ((idx % 256) as f32, (idx / 256) as f32);
+        let (dx, dy) = (x - 128.0, y - 140.0);
+        let (ex, ey) = (x - 100.0, y - 70.0);
+        let (tx, ty) = (x - 180.0, y - 160.0);
+        *px = if dx.hypot(dy) < 70.0 {
+            let sh = (1.0 - ((dx + 25.0) / 70.0).hypot((dy + 25.0) / 70.0) * 0.65).clamp(0.3, 1.0);
+            [
+                (245.0 * sh) as u8,
+                (130.0 * sh + 20.0 * (1.0 - sh)) as u8,
+                (170.0 * sh + 30.0 * (1.0 - sh)) as u8,
+                255,
+            ]
+        } else if ex.hypot(ey) < 32.0 {
+            let sh = (1.0 - ((ex + 10.0) / 32.0).hypot((ey + 10.0) / 32.0) * 0.6).clamp(0.3, 1.0);
+            [
+                (130.0 * sh + 20.0) as u8,
+                (80.0 * sh + 10.0) as u8,
+                (210.0 * sh + 20.0) as u8,
+                255,
+            ]
+        } else if tx.hypot(ty) < 38.0 {
+            let sh = (1.0 - ((tx - 10.0) / 38.0).hypot((ty + 10.0) / 38.0) * 0.65).clamp(0.3, 1.0);
+            [
+                (255.0 * sh) as u8,
+                (205.0 * sh) as u8,
+                (60.0 * sh + 30.0) as u8,
+                255,
+            ]
+        } else {
+            [255, 255, 255, 255]
+        };
+    }
+    let ToolResult::Json(char_report) = call_reference_tool(
+        &mut editor,
+        "analyze_reference",
+        &json!({ "colors": 8 }),
+        &painted.encode_png().unwrap(),
+    )
+    .unwrap() else {
+        panic!("expected json");
+    };
+    assert_eq!(
+        char_report["flatArt"], false,
+        "painted character is not flat art"
+    );
 }

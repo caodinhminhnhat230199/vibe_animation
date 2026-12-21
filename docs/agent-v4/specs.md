@@ -129,10 +129,10 @@ curves (B1), but the model does not always choose it.
 - The hint shows for flat art only.
 
 **Steps.**
-- [ ] Classifier in the core (reuse `raster_analysis`), with a test.
-- [ ] Label through the frame's `format`-like field (`kind: 'flat'`); gateway validation and the label.
-- [ ] Instruction rule, test, composer hint, test.
-- [ ] Tracker done.
+- [x] Classifier in the core (reuse `raster_analysis`), with a test.
+- [x] Label through the frame's `format`-like field (`kind: 'flat'`); gateway validation and the label.
+- [x] Instruction rule, test, composer hint, test.
+- [x] Tracker done.
 
 ## Q5 · Warn on undersized references
 
