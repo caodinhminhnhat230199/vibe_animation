@@ -156,6 +156,7 @@ it('teaches DeepSeek the part, easing, keyframe-ref, toggle and loop-layer recip
   expect(instructions).toContain('a bool condition takes no value');
   expect(instructions).toContain('"op":"staggerKeyframes"');
   expect(instructions).toContain('never scale the imported group below 0.5');
+  expect(instructions).toContain('default to cubic ease-in-out (0.42, 0, 0.58, 1)');
 });
 
 it('requests a corrected DeepSeek turn instead of running queued calls after a tool error', async () => {

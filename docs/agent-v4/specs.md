@@ -279,9 +279,9 @@ is the main cause of the "mechanical" feel.
 - The instructions mention the default.
 
 **Steps.**
-- [ ] Failing test in `tests/ai_tools.rs`.
-- [ ] Default in the tool layer, not in core commands.
-- [ ] Instruction line; tracker done.
+- [x] Failing test in `tests/ai_tools.rs`.
+- [x] Default in the tool layer, not in core commands.
+- [x] Instruction line; tracker done.
 
 ## Q11 · Character motion recipes
 

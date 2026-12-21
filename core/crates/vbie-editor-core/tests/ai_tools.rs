@@ -1337,3 +1337,73 @@ fn reference_svg_imports_exact_vectors_inside_the_draft() {
     .unwrap_err();
     assert!(error.to_string().contains("not UTF-8"), "{error}");
 }
+
+#[test]
+fn agent_keyframe_tools_default_to_cubic_ease_in_out_while_editor_apply_stays_linear() {
+    let mut editor = Editor::new();
+    let board = editor.active_artboard().unwrap();
+    let created = data(
+        &mut editor,
+        "apply_commands",
+        json!({
+            "commands": [
+                { "op": "addAnimation", "ref": "$anim", "name": "Move", "duration": 1.0 },
+                { "op": "create", "ref": "$shape", "object": { "type": "Shape", "parentId": board } },
+                { "op": "setKeyframe", "animationId": "$anim", "id": "$shape", "key": "x", "time": 0.0, "value": 0.0 },
+                { "op": "setKeyframe", "animationId": "$anim", "id": "$shape", "key": "x", "time": 0.5, "value": 40.0, "interpolation": { "type": "linear" } },
+                { "op": "keyed", "animationId": "$anim", "time": 0.75, "commands": [
+                    { "op": "setKeyframe", "animationId": "$anim", "id": "$shape", "key": "y", "time": 0.75, "value": 20.0 }
+                ]}
+            ]
+        }),
+        &[],
+    );
+    let anim_id = created["refs"]["$anim"].as_u64().unwrap() as u32;
+    let shape_id = created["refs"]["$shape"].as_u64().unwrap() as u32;
+    data(
+        &mut editor,
+        "add_keyframes",
+        json!({
+            "animationId": anim_id,
+            "keyframes": [
+                { "id": shape_id, "key": "rotation", "time": 0.0, "value": 0.0 },
+                { "id": shape_id, "key": "rotation", "time": 0.5, "value": 1.0, "interpolation": { "type": "linear" } }
+            ]
+        }),
+        &[],
+    );
+    // Direct editor command (UI path) keeps Linear default.
+    editor
+        .apply(&[vbie_editor_core::Command::SetKeyframe {
+            animation_id: anim_id,
+            id: shape_id,
+            key: vbie_editor_core::Key::Name("opacity".into()),
+            time: 0.0,
+            value: json!(1.0),
+            interpolation: None,
+        }])
+        .unwrap();
+
+    let anim = data(&mut editor, "get_animation", json!({ "id": anim_id }), &[]);
+    let find_interp = |key: &str, time: f64| {
+        anim["properties"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["key"] == key)
+            .unwrap()["keyframes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|k| (k["time"].as_f64().unwrap() - time).abs() < 1e-4)
+            .unwrap()["interpolation"]
+            .clone()
+    };
+    let default_cubic = json!({ "type": "cubic", "x1": 0.42, "y1": 0.0, "x2": 0.58, "y2": 1.0 });
+    assert_eq!(find_interp("x", 0.0), default_cubic);
+    assert_eq!(find_interp("x", 0.5), json!({ "type": "linear" }));
+    assert_eq!(find_interp("y", 0.75), default_cubic);
+    assert_eq!(find_interp("rotation", 0.0), default_cubic);
+    assert_eq!(find_interp("rotation", 0.5), json!({ "type": "linear" }));
+    assert_eq!(find_interp("opacity", 0.0), json!({ "type": "linear" }));
+}

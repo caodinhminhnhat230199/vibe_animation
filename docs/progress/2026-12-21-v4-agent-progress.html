@@ -27,8 +27,8 @@
       <tbody>
         <tr><td>Q1</td><td>Nhập các bộ phận đúng kích thước hiển thị (<code>fit</code>, tối đa 2× retina)</td><td class="ok">Xong</td></tr>
         <tr><td>Q3</td><td>Cắt sát vật thể và gửi ảnh nét hơn cho model (tối đa 1024 px)</td><td class="ok">Xong</td></tr>
-        <tr><td>Q10</td><td>Mặc định keyframe easing cubic cho tool của agent</td><td class="wip">Đang làm</td></tr>
-        <tr><td>Q17</td><td>Tự phân tích bảng màu và vùng ảnh trước lượt gọi đầu tiên</td><td>Chờ</td></tr>
+        <tr><td>Q10</td><td>Mặc định keyframe easing cubic cho tool của agent</td><td class="ok">Xong</td></tr>
+        <tr><td>Q17</td><td>Tự phân tích bảng màu và vùng ảnh trước lượt gọi đầu tiên</td><td class="wip">Đang làm</td></tr>
         <tr><td>Q4</td><td>Nhận diện ảnh phẳng để ưu tiên vector / gợi ý đính kèm SVG</td><td>Chờ</td></tr>
         <tr><td>Q5</td><td>Cảnh báo khi ảnh tham chiếu nhỏ hơn kích thước hiển thị</td><td>Chờ</td></tr>
       </tbody>
@@ -45,6 +45,10 @@
       Cả ảnh gửi model (<code>image</code>, tối đa 1024 px, chọn PNG nếu nhỏ hơn JPEG q=0.9) và ảnh gốc cho tool (<code>source</code>) đều cắt chung một khung tọa độ chuẩn hóa.
       Gateway chấp nhận cả JPEG và PNG tới 450.000 ký tự và nâng giới hạn body lên 2.600.000 byte (vẫn giữ <code>/mcp</code> ở 1 MiB).</p>
     <p>Review độc lập phát hiện 2 lỗi quan trọng (có thể ghép <code>image</code> đã cắt với <code>source</code> chưa cắt khi fallback, và 5 ảnh tối đa vượt body 2 MiB), đã sửa và xác minh bằng test.</p>
+    <h2>21/12/2026 · Q10: Mặc định keyframe easing cubic cho tool của agent</h2>
+    <p>Thêm hằng <code>DEFAULT_TOOL_INTERPOLATION</code> (cubic ease-in-out <code>0.42, 0, 0.58, 1</code>) chỉ ở tầng tool của agent
+      (<code>add_keyframes</code>, <code>apply_commands</code> <code>setKeyframe</code> kể cả bên trong <code>keyed</code>, và <code>animate_preset</code>).
+      Đường UI của editor (<code>Editor::apply</code>) vẫn giữ mặc định tuyến tính, và truyền <code>{"type":"linear"}</code> tường minh vẫn tạo keyframe tuyến tính.</p>
   </main>
 </body>
 </html>

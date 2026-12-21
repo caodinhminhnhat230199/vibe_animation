@@ -140,14 +140,20 @@ pub fn tool_definitions() -> Json {
             json!({"id":id,"key":key,"value":{}}),
             &["id", "key", "value"],
         ),
-        def(
-            "add_keyframes",
-            "Set up to 256 animation keyframes as one batch",
-            json!({"animationId":id,"keyframes":{"type":"array","maxItems":256,"items":{
-                "type":"object","properties":{"id":id,"key":key,"time":{"type":"number"},"value":{}},
-                "required":["id","key","time","value"],"additionalProperties":false}}}),
-            &["animationId", "keyframes"],
-        ),
+        {
+            let mut tool = def(
+                "add_keyframes",
+                "Set up to 256 animation keyframes as one batch. Omitted interpolation defaults to cubic ease-in-out (0.42, 0, 0.58, 1); pass {\"type\":\"linear\"} explicitly for linear motion.",
+                json!({"animationId":id,"keyframes":{"type":"array","maxItems":256,"items":{
+                    "type":"object","properties":{"id":id,"key":key,"time":{"type":"number"},"value":{},"interpolation":interpolation.clone()},
+                    "required":["id","key","time","value"],"additionalProperties":false}}}),
+                &["animationId", "keyframes"],
+            );
+            if let Some(ref defs) = interpolation_defs {
+                tool["inputSchema"]["$defs"] = defs.clone();
+            }
+            tool
+        },
         {
             let mut tool = def(
                 "set_interpolation",

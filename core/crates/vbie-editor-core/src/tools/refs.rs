@@ -369,6 +369,20 @@ fn enrich_error(doc: &EditDocument, op_index: usize, op: String, err: EditError)
     }
 }
 
+fn default_tool_keyframe_easing(cmd: &mut Command) {
+    match cmd {
+        Command::SetKeyframe { interpolation, .. } if interpolation.is_none() => {
+            *interpolation = Some(super::DEFAULT_TOOL_INTERPOLATION);
+        }
+        Command::Keyed { commands, .. } => {
+            for child in commands {
+                default_tool_keyframe_easing(child);
+            }
+        }
+        _ => {}
+    }
+}
+
 /// Parses and executes `apply_commands` with symbolic `$ref` resolution and structured error
 /// diagnostics while preserving single-step atomic rollback.
 pub(super) fn apply_commands_with_refs(
@@ -423,8 +437,10 @@ pub(super) fn apply_commands_with_refs(
                     doc,
                     true,
                 )?;
-                serde_json::from_value::<Command>(item)
-                    .map_err(|e| EditError::BadQuery(e.to_string()))
+                let mut cmd = serde_json::from_value::<Command>(item)
+                    .map_err(|e| EditError::BadQuery(e.to_string()))?;
+                default_tool_keyframe_easing(&mut cmd);
+                Ok(cmd)
             },
             |s, _i, step_created| {
                 if let Some(ref_name) = s.pending_top_ref.take() {

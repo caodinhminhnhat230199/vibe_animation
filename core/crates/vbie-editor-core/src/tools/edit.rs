@@ -68,6 +68,8 @@ struct KeyframeArg {
     key: Key,
     time: f32,
     value: Json,
+    #[serde(default)]
+    interpolation: Option<Interpolation>,
 }
 
 #[derive(Deserialize)]
@@ -142,7 +144,11 @@ pub(super) fn call(editor: &mut Editor, name: &str, value: &Json) -> Result<Tool
                     key: keyframe.key,
                     time: keyframe.time,
                     value: keyframe.value,
-                    interpolation: None,
+                    interpolation: Some(
+                        keyframe
+                            .interpolation
+                            .unwrap_or(super::DEFAULT_TOOL_INTERPOLATION),
+                    ),
                 })
                 .collect();
             apply(editor, &commands)

@@ -22,7 +22,14 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value as Json, json};
 use std::collections::HashSet;
 
-use crate::{EditError, Editor, Query};
+use crate::{EditError, Editor, Interpolation, Query};
+
+pub(super) const DEFAULT_TOOL_INTERPOLATION: Interpolation = Interpolation::Cubic {
+    x1: 0.42,
+    y1: 0.0,
+    x2: 0.58,
+    y2: 1.0,
+};
 
 pub use reference::{call_reference_tool, is_reference_tool};
 pub use schema::tool_definitions;

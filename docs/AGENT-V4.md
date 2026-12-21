@@ -48,7 +48,7 @@ Hard rules that bite here:
 |---|---|---|---|---|---|
 | Q1 | Import parts at display size | | `vbie-editor-core` raster import + tool schema | done | `525d9cb`, `d94eb3d`, `52e25de` |
 | Q3 | Sharper reference for the model | | `editor/src/core/agent-reference.ts`, gateway | done | `55ce19f`, `169b7fb`, `5f7a0c2` |
-| Q10 | Eased keyframes by default | | `vbie-editor-core` keyframe commands | doing (Gemini) | |
+| Q10 | Eased keyframes by default | | `vbie-editor-core` keyframe commands | done | `dcdefc8` |
 | Q17 | Reference analysis up front | | `editor/src/app/agent-draft.ts`, gateway | todo | |
 | Q4 | Prefer vectors for flat art | Q17 | instructions + editor | todo | |
 | Q5 | Warn on undersized references | Q1 | `vbie-editor-core` import + editor | todo | |
@@ -91,3 +91,4 @@ Hard rules that bite here:
 - 2026-12-21 · Gemini · Q3 implemented: `editor/src/core/reference-crop.ts`, cropped `image` + `source` in `agent-reference.ts`, `subjectSize` recorded for Q5, PNG+JPEG validation and `referenceImageData` in gateway (`deepseek.ts`, `cli-planner.ts`, `providers.ts`). Caught and fixed a bug in `croppedSourcePng` where `if (scale === 1) break` skipped 768/512 fallback when 1024 PNG exceeded 4 MiB. Tests green (12 editor, 38 gateway). Next: independent review.
 - 2026-12-21 · Gemini · Q3 review fixes: never fall back to uncropped `sourcePng` when `crop.cropped` is true, raised `MAX_DEEPSEEK_BODY` to `2_600_000` so 5 max-size frames fit, kept `/mcp` capped at 1 MiB, guarded null canvas context & PNG magic prefix & integer crop dimensions, strengthened tests (4-quadrant crop parity, JPEG quality step-down, edge clamping). Q3 done.
 - 2026-12-21 · Gemini · Started Q10 (eased keyframes by default in agent tools).
+- 2026-12-21 · Gemini · Q10 implemented: `DEFAULT_TOOL_INTERPOLATION` (cubic `0.42, 0, 0.58, 1`) in `tools/mod.rs`, applied in `tools/edit.rs` (`add_keyframes` with optional `interpolation`), `tools/refs.rs` (`apply_commands` `SetKeyframe` + nested `Keyed`), and `tools/motion.rs` (`push_key`). Direct `Editor::apply` and core commands remain linear. Schema/exports/WASM/recipes updated. Next: independent review.
