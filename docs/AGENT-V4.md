@@ -70,8 +70,8 @@ Hard rules that bite here:
 | ID | Item | Needs | Main area | Status | Commits |
 |---|---|---|---|---|---|
 | Q7 | Mesh deformation for image parts | Q8 | `vbie-editor-core` (format 1.7 Mesh + Skin) | done | `33ccc12`, `9a8e402`, `3f68504` |
-| Q14 | `rig_character` tool | Q1, Q7, Q8 | `vbie-editor-core` tools | done | `13ffbaf`, `1c84881`, follow-up |
-| Q12 | Motion from reference video | Q11 | `editor/src/core/motion-timing.ts` + core | todo | |
+| Q14 | `rig_character` tool | Q1, Q7, Q8 | `vbie-editor-core` tools | done | `13ffbaf`, `1c84881`, `3106b11` |
+| Q12 | Motion from reference video | Q11 | `editor/src/core/motion-timing.ts` + core | doing (Gemini) | |
 
 ## Phase D: renderer filtering (format/runtime contract; ADR and all three runtimes)
 
@@ -134,3 +134,4 @@ Hard rules that bite here:
 - 2026-12-21 · Gemini · Ruling (Q14): No owner-supplied pink character image is in the repo yet, so the live owner-image run remains open; offline end-to-end verification covers both a constructed 4-part character and `packages/agent-gateway/eval/fixtures/pink-character.png`.
 - 2026-12-21 · Gemini · Q14 implemented: extracted `prepare_raster_parts` in `raster_artwork.rs`, added `rig_character.rs` (one atomic undo step: Q1 fit, matte, Q8 joint pivots, Q6 seam feathering, underpaint, auto 2-bone bend chain `[base, tip]` + Q7 mesh for parts with aspect ratio > 2.5 or limb/tail/ear/hair keywords, `skippedMeshes` fallback, `parent` by index or name, `mesh: "auto" | "none"`). Wired into `tools/reference.rs`, `tools/schema.rs` (tool count 39 → 40, MCP non-ref stays 37), exports, WASM, `agent-draft.ts`, `providers.ts` (primary path for illustrated characters), `eval/quality.ts`, and `tests/rig_character.rs`. Next: independent review.
 - 2026-12-21 · Gemini · Q14 review fixes (0 Critical, 5 Important): validated `1..=MAX_PARTS` before `resolve_regions`, replaced raw substring keyword matching with camelCase/non-alphanumeric word token matching (`"heart"`/`"armchair"` no longer false-positive while `"earLeft"` matches), rejected duplicate earlier `parent` names, documented root `boneId` child attachment in `tools/schema.rs`, aligned `FLAT ART RULE` and rig instructions in `providers.ts` with `rig_character`-first, switched to `f64::from(angle).sin_cos()`, and added edge tests in `tests/rig_character.rs`. Owner real-image live check remains open per Ruling (Q14). Q14 done.
+- 2026-12-21 · Gemini · Started Q12 (motion trajectories from reference video).
