@@ -437,4 +437,7 @@ it('labels a video frame with its timing line and bounds that line', async () =>
   expect(validReferenceFrames([{ image, time: 0, timing }])).toBe(true);
   expect(validReferenceFrames([{ image, time: 0, timing: 'x'.repeat(2001) }])).toBe(false);
   expect(validReferenceFrames([{ image, time: 0, timing: 3 }])).toBe(false);
+  expect(referenceLabel({ image, format: 'svg' }, 2)).toBe('SVG reference (index 2): import it exactly with import_reference_svg');
+  expect(validReferenceFrames([{ image, format: 'svg' }])).toBe(true);
+  expect(validReferenceFrames([{ image, format: 'pdf' }])).toBe(false);
 });

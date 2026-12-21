@@ -229,6 +229,12 @@ pub fn tool_definitions() -> Json {
             &["referenceIndex", "name", "regions"],
         ),
         def(
+            "import_reference_svg",
+            "Import an attached SVG reference by zero-based index exactly, as editable vector groups and paths on the first artboard. Always prefer this over trace_reference, import_reference_parts or redrawing when the reference is an SVG file; then animate the imported groups. Returns the root group ID and import report",
+            json!({"referenceIndex":reference,"name":{"type":"string"},"at":at}),
+            &["referenceIndex", "name"],
+        ),
+        def(
             "clone_subtree",
             "Clone an existing node subtree 1..=32 times (max 1024 created objects) in one atomic undo step with per-clone overrides (name, x, y, scaleX, scaleY, rotation, opacity, text, fillColor, strokeColor, effectColor, byName). Ideal for repeated UI buttons, cards, or particles.",
             json!({

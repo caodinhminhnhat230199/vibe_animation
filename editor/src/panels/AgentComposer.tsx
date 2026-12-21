@@ -136,7 +136,7 @@ export function AgentComposer({
       />
       <div className="agent-composer-bar">
         <input ref={picker} aria-label="Reference image or video" type="file" hidden multiple
-          accept="image/jpeg,image/png,video/*" onChange={(event) => {
+          accept="image/jpeg,image/png,image/svg+xml,.svg,video/*" onChange={(event) => {
             const files = Array.from(event.currentTarget.files ?? []);
             event.currentTarget.value = '';
             if (files.length) onAttach(files);

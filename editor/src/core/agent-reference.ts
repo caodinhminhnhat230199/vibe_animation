@@ -1,7 +1,13 @@
 import { motionTiming, type LumaSample } from './motion-timing';
 import { checkImageDimensions, checkVideoDimensions } from './reference-dimensions';
 
-export interface ReferenceFrame { image: string; time?: number; source?: Uint8Array; timing?: string }
+/**
+ * `image` is what the model sees (a 512 px JPEG). `source` is the sharper copy the editor's reference tools read,
+ * and `vector` is an attached SVG file's text (`format: 'svg'`), which `import_reference_svg` imports exactly.
+ */
+export interface ReferenceFrame {
+  image: string; time?: number; source?: Uint8Array; timing?: string; vector?: string; format?: 'svg';
+}
 export interface AgentReference { name: string; frames: ReferenceFrame[] }
 export type AgentModel =
   | 'mock'
@@ -25,9 +31,10 @@ const IMAGE_TYPES = ['image/jpeg', 'image/png'];
 // The native decoder can outlive the panel that started it.
 let decodingImage = false;
 
-function snapshot(source: CanvasImageSource, width: number, height: number): ReferenceFrame {
+/** `upscale`: a vector source renders at full size however small its own size is. */
+function snapshot(source: CanvasImageSource, width: number, height: number, upscale = false): ReferenceFrame {
   if (width < 1 || height < 1) throw new Error('The reference has no visible frames.');
-  const scale = Math.min(1, FRAME_SIDE / Math.max(width, height));
+  const scale = upscale ? FRAME_SIDE / Math.max(width, height) : Math.min(1, FRAME_SIDE / Math.max(width, height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(width * scale));
   canvas.height = Math.max(1, Math.round(height * scale));
@@ -58,13 +65,8 @@ async function sourcePng(file: File, width: number, height: number, signal: Abor
     }) : await createImageBitmap(file);
     try {
       signal.throwIfAborted();
-      const canvas = document.createElement('canvas');
-      canvas.width = bitmap.width;
-      canvas.height = bitmap.height;
-      canvas.getContext('2d')?.drawImage(bitmap, 0, 0);
-      const png = canvas.toDataURL('image/png');
-      const bytes = png.startsWith('data:image/png;base64,') ? base64Bytes(png) : undefined;
-      if (bytes && bytes.length <= MAX_SOURCE_BYTES) return bytes;
+      const bytes = canvasPng(bitmap, bitmap.width, bitmap.height);
+      if (bytes) return bytes;
     } finally {
       bitmap.close();
     }
@@ -171,11 +173,50 @@ async function videoFrames(file: File, signal: AbortSignal): Promise<ReferenceFr
   }
 }
 
+/** `source` drawn at `width` × `height` as PNG bytes, or undefined past the core's limit. */
+function canvasPng(source: CanvasImageSource, width: number, height: number): Uint8Array | undefined {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  canvas.getContext('2d')?.drawImage(source, 0, 0, width, height);
+  const png = canvas.toDataURL('image/png');
+  const bytes = png.startsWith('data:image/png;base64,') ? base64Bytes(png) : undefined;
+  return bytes && bytes.length <= MAX_SOURCE_BYTES ? bytes : undefined;
+}
+
+const MAX_SVG_BYTES = 4 * 1024 * 1024;
+const isSvg = (file: File) => file.type === 'image/svg+xml' || /\.svg$/i.test(file.name);
+
+/** An SVG file: the model sees a 512 px rendering, the raster tools a 1024 px PNG, and `vector` keeps the file. */
+async function svgReference(file: File, signal: AbortSignal): Promise<AgentReference> {
+  if (file.size > MAX_SVG_BYTES) throw new Error('Choose an SVG under 4 MiB.');
+  const vector = await file.text();
+  signal.throwIfAborted();
+  // Drawn through an <img>, the SVG runs no scripts and loads nothing external.
+  const url = URL.createObjectURL(new Blob([vector], { type: 'image/svg+xml' }));
+  try {
+    const image = new Image();
+    image.src = url;
+    try { await image.decode(); } catch { throw new Error('Could not read the SVG.'); }
+    signal.throwIfAborted();
+    const [width, height] = image.naturalWidth > 0 && image.naturalHeight > 0
+      ? [image.naturalWidth, image.naturalHeight] : [FRAME_SIDE, FRAME_SIDE];
+    const frame = snapshot(image, width, height, true);
+    const source = SOURCE_SIDES.map((side) => side / Math.max(width, height))
+      .reduce<Uint8Array | undefined>((found, scale) => found
+        ?? canvasPng(image, Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))), undefined);
+    return { name: file.name, frames: [{ ...frame, format: 'svg', vector, ...(source && { source }) }] };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 export async function prepareReference(file: File, cancel: AbortSignal): Promise<AgentReference> {
   if (file.size === 0 || file.size > MAX_FILE_BYTES) throw new Error('Choose a reference under 50 MiB.');
   const signal = AbortSignal.any([cancel, AbortSignal.timeout(15_000)]);
+  if (isSvg(file)) return svgReference(file, signal);
   if (file.type.startsWith('video/')) return { name: file.name, frames: await videoFrames(file, signal) };
-  if (!IMAGE_TYPES.includes(file.type)) throw new Error('Choose a JPEG, PNG or browser-supported video.');
+  if (!IMAGE_TYPES.includes(file.type)) throw new Error('Choose a JPEG, PNG, SVG or browser-supported video.');
   const [width, height] = await checkImageDimensions(file);
   signal.throwIfAborted();
   if (decodingImage) throw new Error('An image is already being prepared. Try again shortly.');

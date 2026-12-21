@@ -1,4 +1,5 @@
-export interface ReferenceFrame { image: string; time?: number; timing?: string }
+/** `format: 'svg'`: a rendering of an attached SVG file, which `import_reference_svg` imports exactly. */
+export interface ReferenceFrame { image: string; time?: number; timing?: string; format?: 'svg' }
 export interface ChatHistoryItem { role: 'user' | 'assistant'; text: string }
 export type DeepSeekReasoningEffort = 'none' | 'low' | 'high' | 'max';
 export const MAX_DEEPSEEK_BODY = 1024 * 1024;
@@ -18,6 +19,7 @@ export function validReferenceFrames(value: unknown): value is ReferenceFrame[] 
       || frame.image.length > 180_000 || !frame.image.startsWith(REFERENCE_DATA_PREFIX + '/9j/')
       || !/^[A-Za-z0-9+/]+={0,2}$/.test(frame.image.slice(REFERENCE_DATA_PREFIX.length))) return false;
     if ('timing' in frame && (typeof frame.timing !== 'string' || frame.timing.length > 2000)) return false;
+    if ('format' in frame && frame.format !== 'svg') return false;
     return !('time' in frame) || (typeof frame.time === 'number'
       && Number.isFinite(frame.time) && frame.time >= 0 && frame.time <= 300);
   });
@@ -54,8 +56,9 @@ export function deepseekOptions(input: Record<string, unknown>) {
   };
 }
 
-export function referenceLabel({ time, timing }: ReferenceFrame, index: number): string {
-  const label = time === undefined ? `Reference image (index ${index})` : `Video frame at ${time.toFixed(2)} s`;
+export function referenceLabel({ time, timing, format }: ReferenceFrame, index: number): string {
+  const label = format === 'svg' ? `SVG reference (index ${index}): import it exactly with import_reference_svg`
+    : time === undefined ? `Reference image (index ${index})` : `Video frame at ${time.toFixed(2)} s`;
   return timing ? `${label}. ${timing}` : label;
 }
 

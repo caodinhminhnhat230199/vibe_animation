@@ -54,14 +54,20 @@ const EDITS: Record<string, string> = {
   sheen: 'Sheen',
   trace_reference: 'Trace reference',
   import_reference_parts: 'Import reference parts',
+  import_reference_svg: 'Import reference SVG',
 };
-const REFERENCE_TOOLS = new Set(['trace_reference', 'import_reference_parts', 'analyze_reference']);
+const REFERENCE_TOOLS = new Set(['trace_reference', 'import_reference_parts', 'analyze_reference', 'import_reference_svg']);
 const MAX_REFERENCE_EDITS = 4;
 
-function localReference(deepseek: DeepSeekRequest | undefined, index: unknown): Uint8Array {
+/** The bytes a reference tool reads: the SVG file itself for `import_reference_svg`, else the sharp raster copy. */
+function localReference(deepseek: DeepSeekRequest | undefined, index: unknown, tool: string): Uint8Array {
   const frame = typeof index === 'number' && Number.isInteger(index) ? deepseek?.references[index] : undefined;
   if (!frame || frame.time !== undefined) {
     throw new EditorError('badQuery', 'Choose the index of an attached still image.');
+  }
+  if (tool === 'import_reference_svg') {
+    if (frame.vector === undefined) throw new EditorError('badQuery', 'That reference is not an SVG file; use import_reference_parts or trace_reference.');
+    return new TextEncoder().encode(frame.vector);
   }
   return frame.source ?? base64Bytes(frame.image);
 }
@@ -263,10 +269,12 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
         try {
           if (fontReady) await fontReady.catch(() => null);
           const hasStill = deepseek?.references.some(({ time }) => time === undefined);
+          const hasSvg = deepseek?.references.some(({ vector }) => vector !== undefined);
           const outcome = await runAgent({
             url: gatewayUrl || DEFAULT_GATEWAY_URL,
             prompt: prompt.trim(), deepseek, signal: active.abort.signal,
-            tools: core.toolDefinitions().map(({ name }) => name).filter((name) => hasStill || !REFERENCE_TOOLS.has(name)),
+            tools: core.toolDefinitions().map(({ name }) => name)
+              .filter((name) => (hasStill || !REFERENCE_TOOLS.has(name)) && (hasSvg || name !== 'import_reference_svg')),
             onPlan: (text) => {
               if (session.current !== active) return;
               pushLog(active, { status: 'info', label: text });
@@ -319,7 +327,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
                     throw new EditorError('badCommand', 'This draft has reached its four reference edits. Continue with the existing layers.');
                   }
                   const { referenceIndex, ...options } = args;
-                  const source = localReference(deepseek, referenceIndex);
+                  const source = localReference(deepseek, referenceIndex, name);
                   if (name === 'analyze_reference') referenceAnalyses++;
                   else referenceEdits++;
                   result = core.referenceTool(name, options, source);

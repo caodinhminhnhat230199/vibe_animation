@@ -164,7 +164,7 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
       ...(deepseek && {
         model: deepseek.model, ...(!deepseek.local && { apiKey: deepseek.apiKey }),
         ...(deepseek.local && deepseek.effort && { effort: deepseek.effort }),
-        references: deepseek.references.map(({ image, time, timing }) => ({ image, time, ...(timing && { timing }) })),
+        references: deepseek.references.map(({ image, time, timing, format }) => ({ image, time, ...(timing && { timing }), ...(format && { format }) })),
         ...(deepseek.reasoningEffort !== undefined && { reasoningEffort: deepseek.reasoningEffort }),
         ...(deepseek.renderReview !== undefined && { renderReview: deepseek.renderReview }),
         ...(deepseek.history?.length && { history: deepseek.history }),

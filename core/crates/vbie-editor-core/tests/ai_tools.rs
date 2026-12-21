@@ -53,6 +53,7 @@ fn read_and_check_tools_share_core_queries() {
             "trace_reference",
             "analyze_reference",
             "import_reference_parts",
+            "import_reference_svg",
             "clone_subtree",
             "measure_text",
             "get_visual_bounds",
@@ -1292,4 +1293,47 @@ fn every_tool_schema_ref_resolves_within_its_own_schema() {
             );
         }
     }
+}
+
+#[test]
+fn reference_svg_imports_exact_vectors_inside_the_draft() {
+    use vbie_editor_core::tools::{call_reference_tool, is_reference_tool};
+
+    assert!(is_reference_tool("import_reference_svg"));
+    let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40">
+        <g id="face"><circle cx="20" cy="20" r="16" fill="#f4aad6"/><circle cx="14" cy="16" r="3" fill="#222"/></g>
+        <use href="#face" x="0" y="0"/></svg>"##;
+    let mut editor = Editor::new();
+    editor.begin().unwrap();
+    let imported = match call_reference_tool(
+        &mut editor,
+        "import_reference_svg",
+        &json!({ "name": "Mascot", "at": [10, 20] }),
+        svg,
+    )
+    .unwrap()
+    {
+        ToolResult::Json(v) => v,
+        ToolResult::Png(_) => panic!("expected json"),
+    };
+    // The user's own file may use <use>, unlike SVG the model writes into import_svg.
+    assert!(imported["report"]["paths"].as_u64().unwrap() >= 2);
+    assert_eq!(data(&mut editor, "validate", json!({}), &[])["valid"], true);
+    editor.rollback().unwrap();
+    assert!(
+        editor
+            .document()
+            .objects
+            .iter()
+            .all(|object| object.id() != imported["id"].as_u64().unwrap() as u32)
+    );
+
+    let error = call_reference_tool(
+        &mut editor,
+        "import_reference_svg",
+        &json!({ "name": "Bad" }),
+        &[0xff, 0xfe],
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("not UTF-8"), "{error}");
 }

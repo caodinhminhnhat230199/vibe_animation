@@ -302,3 +302,15 @@ describe('cli agents', () => {
     await expect(cliAgent('gemini', spawner).run(launch())).rejects.toMatchObject({ message: 'cliFailed', detail: 'Authentication required' });
   });
 });
+
+describe('SVG references', () => {
+  it('names an SVG reference and its import tool in the prompt', async () => {
+    const launches: CliLaunch[] = [];
+    const agent: CliAgent = { label: 'Test', run: async (launch) => { launches.push(launch); } };
+    const p = new CliPlanner(agent, [tool], { instructions: '', mcpUrl: (token) => token,
+      references: [{ image: jpeg, format: 'svg' }] });
+    expect(await p.next('Animate it', [], signal)).toBeNull();
+    expect(launches[0]!.prompt).toContain('SVG reference (index 0): import it exactly with import_reference_svg');
+    p.close();
+  });
+});

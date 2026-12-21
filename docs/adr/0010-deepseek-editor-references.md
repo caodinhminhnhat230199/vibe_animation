@@ -135,6 +135,18 @@ editor WASM expose local reference tools when a still image is attached:
     model's 512 px JPEG.
   - Runtime image filtering stays bilinear without mipmaps (ADR-0004), so the
     runtimes still match.
+- `import_reference_svg` (2026-12-21) imports an attached SVG file exactly, as
+  editable vector groups and paths, through the same importer as File → Import
+  SVG. That importer accepts `<use>`, which agent-written SVG may not contain.
+  - The browser keeps the file's text (`vector`, up to 4 MiB) and never sends it
+    to the gateway.
+  - The model sees a 512 px rendering, scaled up for small icons, labeled
+    `SVG reference (index N): import it exactly with import_reference_svg`
+    (`format: 'svg'` on the frame).
+  - The raster tools get a 1024 px PNG rendering.
+  - The SVG is decoded through an `<img>`, so it runs no scripts and loads
+    nothing external.
+  - The tool is offered only when an SVG is attached.
 
 DeepSeek draft commands cannot duplicate subtrees until shared copy expansion
 limits can be enforced over the whole browser transaction: `duplicate` is omitted

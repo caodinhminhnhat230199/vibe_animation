@@ -803,6 +803,7 @@ describe('AI draft in the editor', () => {
     const withoutStill = JSON.parse(String(fetcher.mock.calls[2]?.[1]?.body)) as { allowedTools: string[] };
     expect(withoutStill.allowedTools).not.toContain('trace_reference');
     expect(withoutStill.allowedTools).not.toContain('import_reference_parts');
+    expect(withoutStill.allowedTools).not.toContain('import_reference_svg');
 
     const makeSamplePng = () => {
       const size = 8;
@@ -871,6 +872,7 @@ describe('AI draft in the editor', () => {
       const withStill = JSON.parse(String(fetcher.mock.calls[4]?.[1]?.body)) as { allowedTools: string[] };
       expect(withStill.allowedTools).toContain('trace_reference');
       expect(withStill.allowedTools).toContain('import_reference_parts');
+      expect(withStill.allowedTools).not.toContain('import_reference_svg'); // a PNG is no SVG
 
       const uploadedBad = JSON.parse(String(fetcher.mock.calls[6]?.[1]?.body)) as { result: { value: { error?: { message: string } } } };
       expect(uploadedBad.result.value.error?.message).toContain('attached still image');
@@ -879,6 +881,35 @@ describe('AI draft in the editor', () => {
       expect(core.tree()?.children.some((node) => node.name === 'Cat')).toBe(true);
       expect(core.undo()).toBe(true);
       expect(core.tree()?.children.some((node) => node.name === 'Cat')).toBe(false);
+    } finally {
+      prepare.mockRestore();
+    }
+  });
+
+  it('imports an attached SVG reference exactly as vectors and offers the SVG tool only then', async () => {
+    const { core, fetcher } = await begin();
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
+    pickModel('deepseek-flash');
+    fireEvent.change(screen.getByLabelText('DeepSeek API key'), { target: { value: 'local-test-key' } });
+    const vector = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><circle cx="20" cy="20" r="16" fill="#f4aad6"/></svg>';
+    const prepare = vi.spyOn(references, 'prepareReference').mockResolvedValue({
+      name: 'logo.svg', frames: [{ image: 'data:image/jpeg;base64,/9j/AA==', format: 'svg', vector }],
+    });
+    const svgCall = { ...call, name: 'import_reference_svg', args: { referenceIndex: 0, name: 'Logo' } };
+    fetcher.mockResolvedValueOnce(new Response(encode(plan, svgCall, result, done)))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    try {
+      const prompt = screen.getByRole('textbox', { name: 'Describe an edit' });
+      fireEvent.paste(prompt, { clipboardData: { files: [new File([vector], 'logo.svg', { type: 'image/svg+xml' })], getData: () => '' } });
+      await screen.findByRole('button', { name: 'Remove logo.svg' });
+      fireEvent.change(prompt, { target: { value: 'Animate the logo' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Generate & apply' }));
+      await waitFor(() => expect(core.tree()?.children.some((node) => node.name === 'Logo')).toBe(true));
+      const body = JSON.parse(String(fetcher.mock.calls[2]?.[1]?.body)) as { allowedTools: string[]; references: unknown[] };
+      expect(body.allowedTools).toContain('import_reference_svg');
+      expect(body.references).toEqual([{ image: 'data:image/jpeg;base64,/9j/AA==', format: 'svg' }]); // the file stays here
+      const uploaded = JSON.parse(String(fetcher.mock.calls[3]?.[1]?.body)) as { result: { value: { report: { paths: number } } } };
+      expect(uploaded.result.value.report.paths).toBe(1);
     } finally {
       prepare.mockRestore();
     }

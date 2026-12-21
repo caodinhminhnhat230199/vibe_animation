@@ -8,8 +8,16 @@ use serde_json::{Value as Json, json};
 pub fn is_reference_tool(name: &str) -> bool {
     matches!(
         name,
-        "trace_reference" | "import_reference_parts" | "analyze_reference"
+        "trace_reference" | "import_reference_parts" | "analyze_reference" | "import_reference_svg"
     )
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SvgReference {
+    name: String,
+    #[serde(default)]
+    at: [f32; 2],
 }
 
 fn default_colors() -> u8 {
@@ -84,6 +92,14 @@ pub fn call_reference_tool(
                 input.at,
                 &input.regions
             )?)))
+        }
+        "import_reference_svg" => {
+            // The user's own SVG file, so the full importer runs (with <use>), unlike SVG the model writes.
+            let input: SvgReference = args(value)?;
+            let svg = std::str::from_utf8(source)
+                .map_err(|_| EditError::BadSvg("the reference is not UTF-8 SVG".into()))?;
+            let (id, report) = editor.apply_svg(svg, &input.name, input.at)?;
+            Ok(ToolResult::Json(json!({"id": id, "report": report})))
         }
         _ => Err(EditError::BadQuery(format!(
             "unknown reference tool {name}"
