@@ -69,8 +69,8 @@ Hard rules that bite here:
 
 | ID | Item | Needs | Main area | Status | Commits |
 |---|---|---|---|---|---|
-| Q7 | Mesh deformation for image parts | Q8 | `vbie-editor-core` (format 1.7 Mesh + Skin) | done | `33ccc12`, `9a8e402`, follow-up |
-| Q14 | `rig_character` tool | Q1, Q7, Q8 | `vbie-editor-core` tools | todo | |
+| Q7 | Mesh deformation for image parts | Q8 | `vbie-editor-core` (format 1.7 Mesh + Skin) | done | `33ccc12`, `9a8e402`, `3f68504` |
+| Q14 | `rig_character` tool | Q1, Q7, Q8 | `vbie-editor-core` tools | doing (Gemini) | |
 | Q12 | Motion from reference video | Q11 | `editor/src/core/motion-timing.ts` + core | todo | |
 
 ## Phase D: renderer filtering (format/runtime contract; ADR and all three runtimes)
@@ -130,3 +130,4 @@ Hard rules that bite here:
 - 2026-12-21 · Gemini · Started Q7 (mesh deformation for image parts).
 - 2026-12-21 · Gemini · Q7 implemented: `mesh_geom.rs` (alpha contour tracing, hole rejection, iterative DP, boundary subdivision, interior grid, ≤512 vertices), `mesh_triangulate.rs` (ear clipping, interior insertion, deterministic sorted edge-adjacency constrained Delaunay flips — 20.6s → 0.02s), `mesh_weights.rs` (inverse-distance squared falloff, ≤4 bones), `mesh_image.rs` (`build_image_mesh_commands` shared with Q14, `Editor::mesh_image_part` in 1 undo step), `tools/mesh.rs` (tool count 38 → 39, MCP non-ref 36 → 37). Built `fixtures/mesh-image-arm.vbie.json` + draw-list & image goldens (2-bone capsule arm bent 60°, joint midpoint alpha ≥ 250 across all 5 frames). Fixed real internal-seam AA bleed on textured `0x14 OP_VERTICES` triangles in `vbie-raster/src/mesh.rs` (`anti_alias: false`, vector meshes untouched so `mesh-rig` unchanged) and `runtimes/web/src/render/replay.ts` (`0.55` px clamped-miter outward normal clip expansion); Flutter passes at default 5‰ and Web has 0 interior seam px (`mesh-image-arm` override `maxBeyondPermille: 6` for 5.57‰ outer edge AA on `t0250`). Updated exports, WASM, tool counts, instructions, and ADR-0015 §3. Next: independent review.
 - 2026-12-21 · Gemini · Q7 review fixes (0 Critical, 4 Important): handled interior points on shared unconstrained diagonals (2→4 split + `bool` return so orphan vertices are popped), seeded grid spacing from bbox area with early exit on 512-vertex overflow, added finite/zero-area guards to Web `drawVerticesWeb` textured clip expansion, rejected pinched/bow-tie contours with duplicate corner visits, switched `in_circle` to scale-relative tolerance, validated bones before `decode_asset`, checked world matrix invertibility, updated ADR-0015 wording, and added edge tests (`bowtie`, diagonal insertion, zero-length/NaN weights, re-meshing/arg validation). Q7 done.
+- 2026-12-21 · Gemini · Started Q14 (`rig_character` tool composing Q1 + Q8 + Q6 + Q7 in one undo step).
