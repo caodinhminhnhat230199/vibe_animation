@@ -46,8 +46,8 @@ Hard rules that bite here:
 
 | ID | Item | Needs | Main area | Status | Commits |
 |---|---|---|---|---|---|
-| Q1 | Import parts at display size | | `vbie-editor-core` raster import + tool schema | done | `525d9cb`, `d94eb3d` |
-| Q3 | Sharper reference for the model | | `editor/src/core/agent-reference.ts`, gateway | todo | |
+| Q1 | Import parts at display size | | `vbie-editor-core` raster import + tool schema | done | `525d9cb`, `d94eb3d`, `52e25de` |
+| Q3 | Sharper reference for the model | | `editor/src/core/agent-reference.ts`, gateway | doing (Gemini) | |
 | Q10 | Eased keyframes by default | | `vbie-editor-core` keyframe commands | todo | |
 | Q17 | Reference analysis up front | | `editor/src/app/agent-draft.ts`, gateway | todo | |
 | Q4 | Prefer vectors for flat art | Q17 | instructions + editor | todo | |
@@ -86,3 +86,4 @@ Hard rules that bite here:
 - 2026-12-21 · Gemini · Ruling (Q1): `"artboard"` fits into the first artboard inset by 10% on each side (0.8 × width/height). Resampling floors `display * 2` (clamped to `1..=source`) so pixel-to-artboard ratio stays ≤ 2×.
 - 2026-12-21 · Gemini · Q1 implemented: `RasterFit`, `resample_smooth`, `import_raster_parts_fitted`, schema `fit`, tool exports, editor WASM, gateway instruction line, ADR-0010 note. Visual check on 1000×1000 AA circle fitted into 200×200 vs unfitted scaled to 0.26×: partial-alpha edge pixels 588 vs 276, mean alpha step 65.69 vs 77.20. Next: independent review.
 - 2026-12-21 · Gemini · Q1 review fixes: bounded artboard preset dimensions to `1..=8192`, widened `resample::span` to `u64`, deduplicated `average_sample`, added `"type":"string"` to `artboard` schema const, strengthened tests (2× band, never upscale, child center/boneLength, invalid height/extra field/tiny artboard). Q1 done.
+- 2026-12-21 · Gemini · Started Q3 (sharper reference for the model).
