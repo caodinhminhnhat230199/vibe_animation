@@ -106,7 +106,7 @@ pub(crate) fn put_frame(strip: &mut Pixmap, image: &Pixmap, index: usize) {
     }
 }
 
-fn frame_pixmap(
+pub(crate) fn frame_pixmap(
     doc: &EditDocument,
     preview: &mut Preview,
     (animation, time): (Option<u32>, f32),

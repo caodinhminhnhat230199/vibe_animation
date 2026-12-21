@@ -40,7 +40,7 @@ const reviewTool: ToolDefinition = {
 const READ_TOOLS = new Set([
   'get_document_summary', 'get_selection', 'query_nodes', 'get_animation', 'get_state_machines',
   'get_rig', 'render_frame', 'render_strip', 'render_state_machine', 'verify_motion', 'validate', 'perf_report',
-  'measure_text', 'get_visual_bounds', 'analyze_reference',
+  'quality_report', 'measure_text', 'get_visual_bounds', 'analyze_reference',
 ]);
 const text = (value: unknown, limit: number): value is string =>
   typeof value === 'string' && value.length <= limit && value.trim().length > 0;
@@ -52,6 +52,8 @@ export class DraftPlanning {
   private reviewed = false;
   private openMotionWarnings = 0;
   private sawMotionWarnings = false;
+  private failingQuality: string[] = [];
+  private sawQualityFailure = false;
 
   constructor(private readonly emit: (checklist: DraftChecklist) => void) {}
 
@@ -63,14 +65,31 @@ export class DraftPlanning {
     } else if (this.sawMotionWarnings) {
       checks.push({ label: 'Fix validate motion warnings', status: 'met' });
     }
+    if (this.failingQuality.length > 0) {
+      checks.push({ label: `Fix quality_report metrics (${this.failingQuality.join(', ')})`, status: 'unmet' });
+    } else if (this.sawQualityFailure) {
+      checks.push({ label: 'Fix quality_report metrics', status: 'met' });
+    }
     return { ...this.checklist, checks };
   }
 
   recordToolResult(name: string, result: unknown): void {
-    if (name !== 'validate') return;
     if (typeof result !== 'object' || result === null || (result as Record<string, unknown>).kind !== 'json') return;
     const value = (result as { value?: unknown }).value;
     if (typeof value !== 'object' || value === null || 'error' in value) return;
+    if (name === 'quality_report') {
+      const report = value as Record<string, unknown>;
+      const failing = ['jointGaps', 'aliasing', 'stillness', 'fidelity'].filter((metric) => {
+        const entry = report[metric];
+        return typeof entry === 'object' && entry !== null && (entry as { passed?: unknown }).passed === false;
+      });
+      const prev = this.failingQuality.join(',');
+      this.failingQuality = failing;
+      if (failing.length > 0) this.sawQualityFailure = true;
+      if (prev !== failing.join(',') && this.checklist) this.emit(this.snapshot()!);
+      return;
+    }
+    if (name !== 'validate') return;
     const motion = (value as { motion?: unknown }).motion;
     if (typeof motion !== 'object' || motion === null) return;
     const record = motion as { totalWarnings?: unknown; warnings?: unknown };
@@ -110,6 +129,9 @@ export class DraftPlanning {
       if (this.openMotionWarnings > 0) {
         return `Fix all motion warnings reported by validate (${this.openMotionWarnings} open) before calling review_draft.`;
       }
+      if (this.failingQuality.length > 0) {
+        return `Fix failing quality_report metrics (${this.failingQuality.join(', ')}) before calling review_draft.`;
+      }
       const { results } = args;
       if (!Array.isArray(results) || results.length !== this.checklist.checks.length || !results.every(status)) {
         return 'Supply one review status per check, in the original order.';
@@ -129,6 +151,6 @@ export class DraftPlanning {
   }
 
   hasPlan(): boolean { return this.checklist !== undefined; }
-  hasOpenIssues(): boolean { return this.openMotionWarnings > 0; }
+  hasOpenIssues(): boolean { return this.openMotionWarnings > 0 || this.failingQuality.length > 0; }
   complete(): boolean { return this.reviewed; }
 }

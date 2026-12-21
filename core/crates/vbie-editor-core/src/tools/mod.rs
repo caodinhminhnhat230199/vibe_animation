@@ -9,6 +9,7 @@ mod morph;
 mod motion;
 mod motion_fx;
 mod particles;
+mod quality;
 mod reference;
 mod refs;
 mod repeat;
@@ -308,6 +309,7 @@ pub fn call_tool(
         | "add_transition" => edit::call(editor, name, value),
         "validate" => query(editor, "validate", value),
         "perf_report" => query(editor, "perfReport", value),
+        "quality_report" => quality::call(editor, value, None),
         _ => Err(EditError::BadQuery(format!("unknown tool {name}"))),
     }
 }

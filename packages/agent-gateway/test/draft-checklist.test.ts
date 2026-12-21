@@ -95,3 +95,59 @@ it('treats open motion warnings from validate as unmet and blocks review_draft u
   });
   expect(replies).toEqual([]);
 });
+
+it('treats failing quality_report metrics as unmet and blocks review_draft until fixed', async () => {
+  const plan = { parts: 'Arm', timeline: 'Wave 1s', states: 'Static', checks: ['Clean joint'] };
+  const proposed = (call_id: string, name: string, args: unknown) => ({
+    output: [{ type: 'function_call', call_id, name, arguments: JSON.stringify(args) }],
+  });
+  const replies = [
+    proposed('plan', 'plan_draft', plan),
+    proposed('q1', 'quality_report', {}),
+    proposed('val', 'validate', {}),
+    proposed('review-blocked', 'review_draft', { results: ['met'] }),
+    proposed('q2', 'quality_report', {}),
+    proposed('review-ok', 'review_draft', { results: ['met'] }),
+    { output: [] },
+  ];
+  const requests: Array<Record<string, unknown>> = [];
+  const checklists: Array<{ checks: Array<{ label: string; status: string }> }> = [];
+  const planner = new ProviderPlanner('deepseek', [
+    { name: 'quality_report', description: 'quality_report', inputSchema: {} },
+    { name: 'validate', description: 'validate', inputSchema: {} },
+  ], {
+    key: 'fake-key', model: 'fake-model',
+    fetcher: async (_url, request) => {
+      requests.push(JSON.parse(String(request?.body)) as Record<string, unknown>);
+      return Response.json(replies.shift());
+    },
+    onChecklist: (checklist) => checklists.push(checklist),
+  });
+  const signal = new AbortController().signal;
+  const q1 = await planner.next('Wave', [], signal);
+  expect(q1?.name).toBe('quality_report');
+  const h1 = [{
+    ...q1!,
+    result: { kind: 'json', value: { passed: false, jointGaps: { passed: false }, aliasing: { passed: true }, stillness: { passed: true }, fidelity: null } },
+  }];
+  const val = await planner.next('Wave', h1, signal);
+  expect(val?.name).toBe('validate');
+  expect(checklists.at(-1)?.checks.at(-1)).toEqual({
+    label: 'Fix quality_report metrics (jointGaps)', status: 'unmet',
+  });
+  const h2 = [...h1, { ...val!, result: { kind: 'json', value: { valid: true, motion: { totalWarnings: 0, warnings: [] } } } }];
+  const q2 = await planner.next('Wave', h2, signal);
+  expect(q2?.name).toBe('quality_report');
+  expect(requests.at(-1)?.input).toContainEqual(expect.objectContaining({
+    call_id: 'review-blocked', output: expect.stringContaining('Fix failing quality_report metrics (jointGaps)'),
+  }));
+  const h3 = [...h2, {
+    ...q2!,
+    result: { kind: 'json', value: { passed: true, jointGaps: { passed: true }, aliasing: { passed: true }, stillness: { passed: true }, fidelity: null } },
+  }];
+  expect(await planner.next('Wave', h3, signal)).toBeNull();
+  expect(checklists.at(-1)?.checks.at(-1)).toEqual({
+    label: 'Fix quality_report metrics', status: 'met',
+  });
+  expect(replies).toEqual([]);
+});

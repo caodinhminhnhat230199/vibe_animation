@@ -72,6 +72,10 @@ pub(crate) fn prepared_reference(bytes: &[u8]) -> Result<vbie_raster::Pixmap, Ed
 
 pub(crate) fn analyze(bytes: &[u8], colors: u8) -> Result<Value, EditError> {
     let image = prepared_reference(bytes)?;
+    analyze_pixmap(&image, colors)
+}
+
+pub(crate) fn analyze_pixmap(image: &vbie_raster::Pixmap, colors: u8) -> Result<Value, EditError> {
     let (width, height) = (image.width(), image.height());
     let rgba: Vec<u8> = image
         .pixels()

@@ -358,10 +358,10 @@ model still guesses each part's trajectory.
 - The draft checklist shows failing metrics as unmet.
 
 **Steps.**
-- [ ] `jointGaps` with a test.
-- [ ] `aliasing` and `stillness` with tests.
-- [ ] `fidelity` through the editor reference path; test.
-- [ ] Schema, exports, instructions, checklist wiring; tracker done.
+- [x] `jointGaps` with a test.
+- [x] `aliasing` and `stillness` with tests.
+- [x] `fidelity` through the editor reference path; test.
+- [x] Schema, exports, instructions, checklist wiring; tracker done.
 
 ## Q14 · `rig_character` tool (Phase C)
 

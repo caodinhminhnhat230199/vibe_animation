@@ -104,6 +104,7 @@ pub fn call_reference_tool(
             let (id, report) = editor.apply_svg(svg, &input.name, input.at)?;
             Ok(ToolResult::Json(json!({"id": id, "report": report})))
         }
+        "quality_report" => super::quality::call(editor, value, Some(source)),
         _ => Err(EditError::BadQuery(format!(
             "unknown reference tool {name}"
         ))),

@@ -86,6 +86,21 @@ pub(super) fn call(editor: &mut Editor, value: &Json) -> Result<ToolResult, Edit
     }
 }
 
+pub(super) fn frame_diff_permille(a: &Pixmap, b: &Pixmap) -> u64 {
+    let left = a.data();
+    let right = b.data();
+    if left.is_empty() || left.len() != right.len() {
+        return 0;
+    }
+    let sum: u64 = left
+        .iter()
+        .zip(right)
+        .map(|(&x, &y)| u64::from(x.abs_diff(y)))
+        .sum();
+    let denominator = left.len() as u64 * 255;
+    (sum * 1000 + denominator / 2) / denominator
+}
+
 fn report(strip: &Pixmap, count: usize, width: u32, threshold: u16) -> Json {
     let width = width as usize * 4;
     let step = width + 4;

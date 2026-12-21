@@ -347,6 +347,17 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
                   if (name === 'analyze_reference') referenceAnalyses++;
                   else referenceEdits++;
                   result = core.referenceTool(name, options, source);
+                } else if (name === 'quality_report') {
+                  const { referenceIndex, ...options } = args;
+                  const chosen = typeof referenceIndex === 'number' ? referenceIndex : 0;
+                  const frame = deepseek?.references[chosen];
+                  const isStillRaster = frame && frame.time === undefined && frame.vector === undefined;
+                  if (isStillRaster) {
+                    const source = frame.source ?? base64Bytes(frame.image);
+                    result = core.referenceTool(name, options, source);
+                  } else {
+                    result = core.callTool(name, options, selection);
+                  }
                 } else {
                   result = core.callTool(name, args, selection);
                 }

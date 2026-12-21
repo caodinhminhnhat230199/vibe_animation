@@ -49,6 +49,7 @@ fn read_and_check_tools_share_core_queries() {
             "add_transition",
             "validate",
             "perf_report",
+            "quality_report",
             "import_svg",
             "trace_reference",
             "analyze_reference",

@@ -474,6 +474,7 @@ it('includes upfront reference analysis in the DeepSeek prompt and tells the mod
   expect(String(requests[0]?.body.instructions)).toContain('already include an upfront palette');
   expect(String(requests[0]?.body.instructions)).toContain('FLAT ART RULE:');
   expect(String(requests[0]?.body.instructions)).toContain('Fix every motion warning reported by validate before you stop.');
+  expect(String(requests[0]?.body.instructions)).toContain('run quality_report before validate');
   expect(requests[0]?.body.input).toMatchObject([{
     role: 'user',
     content: [

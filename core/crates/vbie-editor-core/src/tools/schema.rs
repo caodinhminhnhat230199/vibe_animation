@@ -193,6 +193,17 @@ pub fn tool_definitions() -> Json {
             &[],
         ),
         def(
+            "quality_report",
+            "Measure draft quality (at most 16 renders, each up to 512x512): jointGaps (minimum alpha at child bone joints across extreme frames), aliasing (1x vs 2x-downsampled edge discrepancy), stillness (frozen intervals across the animation), and fidelity (palette distance vs attached still reference when provided). Run before validate and fix failing metrics.",
+            json!({
+                "animation": id,
+                "width": {"type": "integer", "minimum": 16, "maximum": 512},
+                "height": {"type": "integer", "minimum": 16, "maximum": 512},
+                "referenceIndex": reference
+            }),
+            &[],
+        ),
+        def(
             "import_svg",
             "Import inline SVG as editable groups and paths on the first artboard; best for UI, geometric VFX, or vector art without an attached raster character reference. Returns the root ID and import report",
             json!({"svg":{"type":"string","maxLength":super::MAX_TOOL_SVG_BYTES},
