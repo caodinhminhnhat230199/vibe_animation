@@ -77,7 +77,7 @@ Hard rules that bite here:
 
 | ID | Item | Needs | Main area | Status | Commits |
 |---|---|---|---|---|---|
-| Q2 | Mipmapped image filtering | Q1 | ADR-0004, Web, Flutter, `vbie-raster`, goldens | todo | |
+| Q2 | Mipmapped image filtering | Q1 | ADR-0004, Web, Flutter, `vbie-raster`, goldens | doing (Codex) | |
 
 ## Log (append only)
 
@@ -139,3 +139,4 @@ Hard rules that bite here:
 - 2026-12-21 · Gemini · Q12 implemented: raised `TIMING_SIDE` 64 → 128 in `agent-reference.ts`, added `editor/src/core/motion-track.ts` (temporal-median centroid + up to 6 Shi–Tomasi corners via 7×7 SAD block matching with parabolic sub-pixel refinement, 3-tap smoothing, ≤12 samples, bounded formatter), wired into `motion-timing.ts` (strictly ≤2000 chars), updated `VIDEO:` instruction in `recipes.ts` + `providers.test.ts`, and added `editor/test/motion-track.test.ts`. Next: independent review.
 - 2026-12-21 · Codex · Q12 review fixes: recover near-uniform backdrops to disambiguate held positions, retain up to six trajectories by resampling under the 2,000-character budget, and share trajectory mapping guidance with both plain and two-pass CLI routes. Independent re-review approved. The focused editor motion and gateway provider/CLI tests passed, as did Q14’s three Rust rig tests and the generated tool check. Near-uniform backgrounds are covered by the hold regression; trajectories on textured backgrounds remain approximate.
 - 2026-12-21 · Codex · Chrome decoded the two-hold WebM into four thumbnails with a 518-character timing summary. Bound smoothing to 1.5% displacement per sample to preserve real pose cuts; tests hold both samples around a cut exactly.
+- 2026-12-21 · Codex · Started Q2 while the Q12 full verification reruns after the Flutter gallery fixture-count update. Measured plain Canvas2D high-quality sampling before selecting the implementation.
