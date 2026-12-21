@@ -394,3 +394,33 @@
 @media (prefers-reduced-motion: reduce) { .agent-panel .agent-enhance[data-busy] svg { animation: none; } }
 .agent-panel .agent-enhanced { display: flex; align-items: center; gap: 8px; }
 .agent-panel .agent-link { padding: 0; border: 0; background: none; color: var(--agent-accent); font-size: inherit; text-decoration: underline; cursor: pointer; }
+
+/* Full-size reference viewer. */
+.agent-panel .agent-ref-view {
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 0 !important; color: inherit !important;
+  cursor: zoom-in;
+}
+.agent-user-files button {
+  padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline dotted; cursor: zoom-in;
+}
+.agent-viewer {
+  /* Outside .agent-panel (a portal on the body), so it sets its own font. */
+  font-family: inherit;
+  position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24px;
+  background: rgb(0 0 0 / 72%);
+}
+.agent-viewer figure { display: grid; gap: 8px; max-width: 100%; max-height: 100%; margin: 0; }
+.agent-viewer img {
+  max-width: min(90vw, 1024px); max-height: calc(100vh - 110px); object-fit: contain; border-radius: 8px;
+  background: repeating-conic-gradient(#ddd 0 25%, #fff 0 50%) 0 0 / 16px 16px;
+}
+.agent-viewer figcaption {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #e8e9ee; font-size: 12px;
+}
+.agent-viewer figcaption > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-viewer-nav { display: inline-flex; align-items: center; gap: 6px; }
+.agent-viewer button {
+  min-width: 26px; min-height: 26px; border: 1px solid rgb(255 255 255 / 25%); border-radius: 6px; background: transparent;
+  color: #fff; font-size: 15px;
+}
+.agent-viewer button:disabled { opacity: 0.35; }

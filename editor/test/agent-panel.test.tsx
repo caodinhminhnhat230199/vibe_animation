@@ -171,6 +171,42 @@ describe('AI draft in the editor', () => {
     expect(prompt.value).toBe('bóng nảy');
   });
 
+  it('opens attached and sent references full size, with frame paging for videos', async () => {
+    const { fetcher } = await begin();
+    await screen.findByRole('button', { name: 'Accept' });
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    fireEvent.click(screen.getByRole('button', { name: 'AI model' }));
+    fireEvent.mouseEnter(await screen.findByRole('menuitem', { name: /^Claude/ }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Default model' }));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    const frames = [0, 0.5].map((time) => ({ image: `data:image/jpeg;base64,/9j/${time}`, time }));
+    const prepare = vi.spyOn(references, 'prepareReference').mockResolvedValue({ name: 'clip.mp4', frames });
+    try {
+      const prompt = screen.getByRole('textbox', { name: 'Describe an edit' });
+      fireEvent.paste(prompt, { clipboardData: { files: [new File(['v'], 'clip.mp4', { type: 'video/mp4' })], getData: () => '' } });
+      fireEvent.click(await screen.findByRole('button', { name: 'View clip.mp4' }));
+      const viewer = screen.getByRole('dialog', { name: 'Reference clip.mp4' });
+      expect(within(viewer).getByRole('img').getAttribute('src')).toBe('data:image/jpeg;base64,/9j/0');
+      fireEvent.keyDown(window, { key: 'ArrowRight' });
+      expect(within(viewer).getByRole('img').getAttribute('src')).toBe('data:image/jpeg;base64,/9j/0.5');
+      expect(viewer.textContent).toContain('2/2');
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(screen.queryByRole('dialog', { name: 'Reference clip.mp4' })).toBeNull();
+      expect(screen.getByRole('textbox', { name: 'Describe an edit' })).toBeDefined(); // Escape did not cancel anything else
+
+      fireEvent.change(prompt, { target: { value: 'Match this motion' } });
+      fetcher.mockResolvedValueOnce(new Response(encode(plan, call, result, done)))
+        .mockResolvedValueOnce(new Response(null, { status: 204 }));
+      fireEvent.click(screen.getByRole('button', { name: /^Generate/ }));
+      fireEvent.click(await screen.findByRole('button', { name: 'View clip.mp4' }));
+      expect(screen.getByRole('dialog', { name: 'Reference clip.mp4' })).toBeDefined();
+      fireEvent.click(screen.getByRole('button', { name: 'Close preview' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+    } finally {
+      prepare.mockRestore();
+    }
+  });
+
   it('remembers a DeepSeek key locally and uses the selected model to generate a draft', async () => {
     const { app, fetcher } = await begin();
     await screen.findByRole('button', { name: 'Accept' });

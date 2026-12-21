@@ -8,6 +8,7 @@ import { isLocalModel, type AgentSettings } from '../core/agent-settings';
 import { fetchLocalAgents, loadLocalModels, saveLocalModel, type LocalAgentState, type LocalPick } from '../core/local-agents';
 import type { ReferenceOverlay } from '../store/ui';
 import { ChatTurnCard } from './AgentChatTurn';
+import { ReferenceViewer } from './ReferenceViewer';
 import { usePromptEnhance } from './use-prompt-enhance';
 import { AgentComposer, MAX_PROMPT_CHARS, type AttachedReference } from './AgentComposer';
 
@@ -83,6 +84,7 @@ export function AgentPanel({
   const [preparing, setPreparing] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [notice, setNotice] = useState('');
+  const [viewing, setViewing] = useState<AgentReference | null>(null);
   const media = useRef<AbortController | null>(null);
   const { draft } = agent;
   const { model, apiKey, autoApply, reasoningEffort, renderReview, gatewayUrl } = settings;
@@ -349,6 +351,8 @@ export function AgentPanel({
             onAccept={agent.accept}
             onCancel={agent.cancel}
             onRetry={agent.active ? undefined : () => retry(turn)}
+            onViewAttachment={turnReferences.current.has(turn.id)
+              ? (at) => { const kept = turnReferences.current.get(turn.id)?.[at]; if (kept) setViewing(kept); } : undefined}
             onRestore={canRestore ? () => {
               const steps = appliedStack.length - stackIdx;
               onUndoSteps?.(steps);
@@ -386,6 +390,7 @@ export function AgentPanel({
         localAgents={localAgents}
         references={references}
         onAttach={(files) => void attach(files)}
+        onViewReference={setViewing}
         onRemoveReference={(reference, pinned) => {
           if (pinned) onReferenceOverlayChange?.(null);
           setReferences((current) => current.filter((item) => item.id !== reference.id));
@@ -413,5 +418,6 @@ export function AgentPanel({
         enhance={enhancer}
       />
     </div>
+    {viewing && <ReferenceViewer reference={viewing} onClose={() => setViewing(null)} />}
   </section>;
 }

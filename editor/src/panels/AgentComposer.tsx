@@ -23,6 +23,7 @@ interface AgentComposerProps {
   references: readonly AttachedReference[];
   onAttach: (files: File[]) => void;
   onRemoveReference: (reference: AttachedReference, pinned: boolean) => void;
+  onViewReference: (reference: AttachedReference) => void;
   referenceOverlay: ReferenceOverlay | null;
   onReferenceOverlayChange?: (next: ReferenceOverlay | null) => void;
   selectedNodes: ReadonlyArray<{ id: number; name: string }>;
@@ -50,7 +51,7 @@ interface AgentComposerProps {
 
 /** Chat composer: attachments above an auto-growing prompt, tools and send/stop below. */
 export function AgentComposer({
-  id, promptRef, prompt, onPromptChange, model, onModelChange, localModels, localAgents, references, onAttach, onRemoveReference,
+  id, promptRef, prompt, onPromptChange, model, onModelChange, localModels, localAgents, references, onAttach, onRemoveReference, onViewReference,
   referenceOverlay, onReferenceOverlayChange, selectedNodes, scopeSelection, onScopeSelectionChange,
   autoApply, onAutoApplyChange, active, awaitingReview, preparing, dragging, onDraggingChange, onDrop, canGenerate, notice,
   onSubmit, onCancel, settingsSummary, onOpenSettings, onNewChat, enhance,
@@ -77,8 +78,11 @@ export function AgentComposer({
             const thumb = reference.frames[Math.floor(reference.frames.length / 2)]?.image ?? '';
             const pinned = Boolean(referenceOverlay && referenceOverlay.url === thumb);
             return <li key={reference.id}>
-              <img src={thumb} alt="" />
-              <span className="agent-ref-name" title={reference.name}>{reference.name}</span>
+              <button type="button" className="agent-ref-view" aria-label={`View ${reference.name}`} title="View full size"
+                onClick={() => onViewReference(reference)}>
+                <img src={thumb} alt="" />
+                <span className="agent-ref-name">{reference.name}</span>
+              </button>
               {reference.frames.length > 1 && <span className="agent-ref-meta">{reference.frames.length} frames</span>}
               {onReferenceOverlayChange && thumb && (
                 <button

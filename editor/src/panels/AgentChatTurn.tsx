@@ -39,6 +39,7 @@ export function ChatTurnCard({
   onCancel,
   onRetry,
   onRestore,
+  onViewAttachment,
 }: {
   turn: ChatTurn;
   isLatest: boolean;
@@ -48,6 +49,8 @@ export function ChatTurnCard({
   /** Sends this prompt again; absent while a draft runs. */
   onRetry?: () => void;
   onRestore?: () => void;
+  /** Opens attachment `index` full size; absent once the references are gone (after a reload). */
+  onViewAttachment?: (index: number) => void;
 }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -79,7 +82,10 @@ export function ChatTurnCard({
         <div>{turn.prompt}</div>
         {turn.attachments.length > 0 && (
           <ul className="agent-user-files" aria-label="Attached references">
-            {turn.attachments.map((name) => <li key={name}>{name}</li>)}
+            {turn.attachments.map((name, index) => <li key={name}>
+              {onViewAttachment ? <button type="button" aria-label={`View ${name}`} title="View full size"
+                onClick={() => onViewAttachment(index)}>{name}</button> : name}
+            </li>)}
           </ul>
         )}
       </div>
