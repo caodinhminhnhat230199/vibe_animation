@@ -4,9 +4,12 @@ export type LocalProvider = 'claude' | 'codex' | 'gemini';
 export type LocalJobKind = 'install' | 'login';
 export interface LocalJob { kind: LocalJobKind; state: 'running' | 'failed'; detail?: string }
 /** A model and the reasoning efforts it takes (none listed: the CLI decides). */
-export interface LocalModel { id: string; label: string; efforts?: string[]; defaultEffort?: string }
+export interface LocalModel { id: string; label: string; efforts?: string[]; defaultEffort?: string; older?: boolean; note?: string }
 export interface LocalAgentState {
-  provider: LocalProvider; installed: boolean; version?: string; loggedIn: boolean; models?: LocalModel[]; job?: LocalJob;
+  provider: LocalProvider; installed: boolean; version?: string; loggedIn: boolean; models?: LocalModel[];
+  /** The efforts the CLI's default model takes. */
+  defaultEfforts?: string[];
+  job?: LocalJob;
 }
 /** The model and effort picked per account; missing means the CLI's own default. */
 export interface LocalPick { model?: string; effort?: string }
@@ -28,16 +31,17 @@ const short = (value: unknown) => value === undefined || (typeof value === 'stri
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/[\]-]{0,127}$/;
 const EFFORT = /^[a-z]{1,12}$/;
 const effortOk = (value: unknown) => typeof value === 'string' && EFFORT.test(value);
+const effortsOk = (value: unknown) => value === undefined || (Array.isArray(value) && value.length <= 8 && value.every(effortOk));
 const validModels = (value: unknown) => value === undefined || (Array.isArray(value) && value.length <= 50
   && value.every((model) => object(model) && typeof model.id === 'string' && MODEL_ID.test(model.id)
     && typeof model.label === 'string' && model.label.length <= 80
-    && (model.efforts === undefined || (Array.isArray(model.efforts) && model.efforts.length <= 8 && model.efforts.every(effortOk)))
-    && (model.defaultEffort === undefined || effortOk(model.defaultEffort))));
+    && effortsOk(model.efforts) && (model.defaultEffort === undefined || effortOk(model.defaultEffort))
+    && (model.older === undefined || typeof model.older === 'boolean') && short(model.note)));
 
 function validState(value: unknown, index: number): value is LocalAgentState {
   if (!object(value) || value.provider !== LOCAL_PROVIDERS[index]
     || typeof value.installed !== 'boolean' || typeof value.loggedIn !== 'boolean' || !short(value.version)
-    || !validModels(value.models)) return false;
+    || !validModels(value.models) || !effortsOk(value.defaultEfforts)) return false;
   const { job } = value;
   return job === undefined || (object(job) && (job.kind === 'install' || job.kind === 'login')
     && (job.state === 'running' || job.state === 'failed') && short(job.detail));

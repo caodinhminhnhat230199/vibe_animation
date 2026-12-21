@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AgentSetup, type CommandResult, type Runner } from '../src/setup.js';
 
 const efforts = ['low', 'medium', 'high', 'xhigh', 'max'];
-const claudeModels = [['fable', 'Fable'], ['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']].map(([id, label]) => ({ id, label, efforts }));
+const claudeModel = (id: string, label: string, extra = {}) => ({ id, label, efforts, ...extra });
 
 function runner(answers: Record<string, CommandResult | (() => Promise<CommandResult>)>) {
   const calls: string[] = [];
@@ -25,9 +25,13 @@ describe('AgentSetup', () => {
       'codex --version': { code: 0, output: 'codex-cli 0.154.0\n' },
       'codex login status': { code: 1, output: '\nNot logged in\n' },
     });
-    expect(await new AgentSetup(run).state()).toEqual([
-      { provider: 'claude', installed: true, version: '2.1.346 (Claude Code)', loggedIn: true,
-        models: claudeModels },
+    const [claude, ...rest] = await new AgentSetup(run).state();
+    expect(claude).toMatchObject({ provider: 'claude', installed: true, version: '2.1.346 (Claude Code)', loggedIn: true, defaultEfforts: efforts });
+    expect(claude!.models!.slice(0, 5)).toEqual([claudeModel('claude-opus-5-5', 'Opus 5.5'), claudeModel('claude-sonnet-5-5', 'Sonnet 5.5'),
+      claudeModel('claude-fable-5-2', 'Fable 5.2', { note: 'Requires usage credits' }), claudeModel('claude-haiku-5-5', 'Haiku 5.5'),
+      claudeModel('claude-fable-5-1', 'Fable 5.1', { note: 'Requires usage credits', older: true })]);
+    expect(claude!.models).toHaveLength(15);
+    expect(rest).toEqual([
       { provider: 'codex', installed: true, version: 'codex-cli 0.154.0', loggedIn: false },
       { provider: 'gemini', installed: false, loggedIn: false },
     ]);
@@ -96,10 +100,9 @@ describe('AgentSetup models', () => {
         + 'gemini-helium-low\tGemini Helium (Low)\ngemini-flash\tGemini Flash\n' },
     });
     const setup = new AgentSetup(run);
-    expect((await setup.state()).map(({ models }) => models)).toEqual([
-      claudeModels,
+    expect((await setup.state()).slice(1).map(({ models }) => models)).toEqual([
       [{ id: 'gpt-6-astra', label: 'GPT-6-Astra', efforts: ['low', 'ultra'], defaultEffort: 'low' },
-        { id: 'gpt-reserve', label: 'GPT-Reserve', efforts: ['low', 'medium'], defaultEffort: 'medium' }],
+        { id: 'gpt-reserve', label: 'GPT-Reserve', older: true, efforts: ['low', 'medium'], defaultEffort: 'medium' }],
       [{ id: 'gemini-4-neon', label: 'Gemini Neon', efforts: ['high', 'low'] }, { id: 'gemini-helium', label: 'Gemini Helium', efforts: ['low'] },
         { id: 'gemini-flash', label: 'Gemini Flash' }],
     ]);

@@ -11,12 +11,17 @@ export interface CommandResult { code: number; output: string; stdout?: string }
 export type Runner = (command: string, args: readonly string[], timeoutMs: number) => Promise<CommandResult>;
 export type JobKind = 'install' | 'login';
 export interface Job { kind: JobKind; state: 'running' | 'failed'; detail?: string }
-/** A model and the reasoning efforts it takes; the CLI picks the effort when none is given. */
-export interface AgentModel { id: string; label: string; efforts?: string[]; defaultEffort?: string }
+/**
+ * A model and the reasoning efforts it takes; the CLI picks the effort when none is given. `older` models go under
+ * "More models"; `note` says what the account needs to use one.
+ */
+export interface AgentModel { id: string; label: string; efforts?: string[]; defaultEffort?: string; older?: boolean; note?: string }
 export interface AgentState {
   provider: CliProvider; installed: boolean; version?: string; loggedIn: boolean;
   /** The models the signed-in account offers; the CLI's default is used when none is picked. */
   models?: AgentModel[];
+  /** The efforts the CLI's default model takes. */
+  defaultEfforts?: string[];
   job?: Job;
 }
 
@@ -28,10 +33,20 @@ const MODELS_MS = 10 * 60_000;
 const MAX_MODELS = 50;
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/[\]-]{0,127}$/;
 export const EFFORT = /^[a-z]{1,12}$/;
-/** Claude Code lists no models: these are its aliases for the newest model of each family, and its `--effort` levels. */
+/**
+ * Claude Code lists no models: this is the Claude app's list (2026-12-21), each checked through Claude Code on a
+ * Pro account. Fable needs usage credits on Pro; the CLI's refusal says so when they are missing.
+ */
 const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
-const CLAUDE_MODELS: AgentModel[] = [['fable', 'Fable'], ['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']]
-  .map(([id, label]) => ({ id: id!, label: label!, efforts: CLAUDE_EFFORTS }));
+const CREDITS = 'Requires usage credits';
+const CLAUDE_MODELS: AgentModel[] = ([
+  ['claude-opus-5-5', 'Opus 5.5'], ['claude-sonnet-5-5', 'Sonnet 5.5'], ['claude-fable-5-2', 'Fable 5.2', CREDITS],
+  ['claude-haiku-5-5', 'Haiku 5.5'],
+  ['claude-fable-5-1', 'Fable 5.1', CREDITS, true], ['claude-haiku-4-5', 'Haiku 4.5', '', true], ['claude-sonnet-5', 'Sonnet 5', '', true],
+  ['claude-opus-5', 'Opus 5', '', true], ['claude-fable-5', 'Fable 5', CREDITS, true], ['claude-opus-4-8', 'Opus 4.8', '', true],
+  ['claude-opus-4-7', 'Opus 4.7', '', true], ['claude-opus-4-6', 'Opus 4.6', '', true], ['claude-sonnet-4-6', 'Sonnet 4.6', '', true],
+  ['claude-mythos-5-2', 'Mythos 5.2', '', true], ['claude-mythos-5-1', 'Mythos 5.1', '', true],
+] as const).map(([id, label, note, older]) => ({ id, label, efforts: CLAUDE_EFFORTS, ...(note ? { note } : {}), ...(older ? { older } : {}) }));
 /** Antigravity names one model per effort (`gemini-4-neon-high`): they are grouped back into one model. */
 const AGY_EFFORT = /^(.+)-(low|medium|high|xhigh|max)$/;
 const JOB_MS: Record<JobKind, number> = { install: 10 * 60_000, login: 5 * 60_000 };
@@ -89,6 +104,7 @@ async function listModels(provider: CliProvider, run: Runner): Promise<AgentMode
         const levels = Array.isArray(model.supported_reasoning_levels) ? model.supported_reasoning_levels : [];
         const efforts = levels.flatMap((level: unknown) => (object(level) && typeof level.effort === 'string' ? [level.effort] : []));
         return [{ id: model.slug, label: typeof model.display_name === 'string' ? model.display_name : model.slug,
+          ...(model.visibility === 'list' ? {} : { older: true }),
           ...(efforts.length ? { efforts } : {}),
           ...(typeof model.default_reasoning_level === 'string' ? { defaultEffort: model.default_reasoning_level } : {}) }];
       });
@@ -104,8 +120,8 @@ async function listModels(provider: CliProvider, run: Runner): Promise<AgentMode
     }
     found = [...grouped.values()].map(({ efforts, ...model }) => (efforts?.length ? { ...model, efforts } : model));
   }
-  return found.filter(({ id }) => MODEL_ID.test(id)).slice(0, MAX_MODELS).map(({ label, efforts, defaultEffort, ...model }) => ({
-    ...model, label: label.slice(0, 80) || model.id,
+  return found.filter(({ id }) => MODEL_ID.test(id)).slice(0, MAX_MODELS).map(({ label, efforts, defaultEffort, note, ...model }) => ({
+    ...model, label: label.slice(0, 80) || model.id, ...(note ? { note: note.slice(0, 80) } : {}),
     ...(efforts ? { efforts: efforts.filter((effort) => EFFORT.test(effort)).slice(0, 8) } : {}),
     ...(defaultEffort && EFFORT.test(defaultEffort) ? { defaultEffort } : {}),
   }));
@@ -142,6 +158,7 @@ export class AgentSetup {
         ...(installed ? { version: lastLine(version.output) } : {}),
         loggedIn,
         ...(models.length ? { models } : {}),
+        ...(loggedIn && provider === 'claude' ? { defaultEfforts: CLAUDE_EFFORTS } : {}),
       };
     }));
   }

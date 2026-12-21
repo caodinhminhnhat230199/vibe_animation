@@ -65,8 +65,10 @@ question or a quota notice; the editor then shows the model's words.
   any running or failed job. It needs the editor's `Origin`, so a page without CORS cannot probe or flood it.
   One check, up to six short processes, runs at a time and is reused for 2 s.
   For a signed-in CLI it also lists `models`, each with the reasoning `efforts` it takes:
-  - Claude Code lists none, so the gateway offers its aliases (`fable`, `opus`, `sonnet`, `haiku`) and its
-    `--effort` levels.
+  - Claude Code lists none, so the gateway carries the Claude app's list (2026-12-21) by full model ID. Each
+    one was checked through Claude Code on the owner's Pro account. Opus, Sonnet and Haiku 5.5 and Fable 5.2 come
+    first; older versions go under "More models". Fable needs usage credits on Pro and is tagged so. All take
+    `--effort`, and so does the default model.
   - Codex's come from `codex debug models`, listed ones first, then the ones it hides from its own picker, which
     ChatGPT accounts can still use. Its own reviewer, `codex-auto-review`, is left out. Their efforts come from
     `supported_reasoning_levels`.

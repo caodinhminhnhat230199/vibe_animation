@@ -52,7 +52,8 @@ describe('AI draft in the editor', () => {
     for (let index = 0; index < responses; index++) fetcher.mockResolvedValueOnce(new Response(null, { status: 204 }));
     // AI Settings asks the gateway about the agent apps on this computer; that goes apart from the run queue above.
     const localAgents = vi.fn<typeof fetch>(async () => Response.json({ agents: [
-      { provider: 'claude', installed: true, loggedIn: true, models: [{ id: 'opus', label: 'Opus', efforts: ['low', 'high'] }, { id: 'sonnet', label: 'Sonnet' }] },
+      { provider: 'claude', installed: true, loggedIn: true, defaultEfforts: ['low', 'max'], models: [{ id: 'opus', label: 'Opus', efforts: ['low', 'high'] },
+        { id: 'sonnet', label: 'Sonnet' }, { id: 'claude-opus-4-8', label: 'Opus 4.8', older: true, note: 'Requires usage credits' }] },
       { provider: 'codex', installed: true, loggedIn: true, models: [{ id: 'gpt-6-astra', label: 'GPT-6-Astra' }] },
       { provider: 'gemini', installed: false, loggedIn: false },
     ] }));
@@ -121,7 +122,11 @@ describe('AI draft in the editor', () => {
     expect([...screen.getByRole('menu', { name: 'Accounts' }).querySelectorAll('button')].map((row) => row.textContent))
       .toEqual(['Claude›', 'ChatGPT›', 'DeepSeek›', 'Offline demo', 'Manage accounts…']);
     fireEvent.mouseEnter(screen.getByRole('menuitem', { name: /^Claude/ }));
-    expect(screen.getByRole('menu', { name: 'Claude models' }).textContent).toBe('Default modelOpusSonnet');
+    expect(screen.getByRole('menu', { name: 'Claude models' }).textContent).toBe('Default modelOpusSonnetMore models›');
+    fireEvent.click(screen.getByRole('menuitem', { name: /More models/ }));
+    expect(screen.getByRole('menuitemradio', { name: /^Opus 4.8\s*Requires usage credits$/ })).toBeDefined();
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Default model' }));
+    expect(within(screen.getByRole('group', { name: 'Effort' })).getAllByRole('button').map((button) => button.textContent)).toEqual(['Low', 'Max']);
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Opus' }));
     fireEvent.click(within(screen.getByRole('group', { name: 'Effort' })).getByRole('button', { name: 'High' }));
     expect(screen.queryByRole('menu', { name: 'Claude models' })).toBeNull();

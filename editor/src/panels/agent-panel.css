@@ -362,7 +362,7 @@
   box-shadow: 0 12px 32px rgb(0 0 0 / 45%);
 }
 .agent-panel .agent-model-accounts { display: grid; align-content: start; gap: 1px; width: 128px; flex: none; }
-.agent-panel .agent-model-list { display: flex; flex-direction: column; width: 184px; min-width: 0; padding-left: 4px; border-left: 1px solid var(--agent-line); }
+.agent-panel .agent-model-list { display: flex; flex-direction: column; width: 230px; min-width: 0; padding-left: 4px; border-left: 1px solid var(--agent-line); }
 .agent-panel .agent-model-options { display: grid; gap: 1px; max-height: 240px; overflow-y: auto; }
 .agent-panel .agent-model-popover [role^='menuitem'] {
   display: flex; justify-content: space-between; gap: 12px; padding: 6px 8px; border: 0; border-radius: 6px;
@@ -380,3 +380,7 @@
   color: var(--agent-muted); font-size: 11px;
 }
 .agent-panel .agent-effort button[aria-pressed='true'] { border-color: var(--agent-accent); color: var(--agent-accent); }
+.agent-panel .agent-model-note {
+  flex: none; padding: 1px 6px; border-radius: 999px; background: var(--agent-raised); color: var(--agent-faint); font-size: 10px;
+}
+.agent-panel .agent-model-more { color: var(--agent-faint) !important; }

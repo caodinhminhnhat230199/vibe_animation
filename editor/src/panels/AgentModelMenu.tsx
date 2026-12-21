@@ -27,6 +27,7 @@ export function AgentModelMenu({ model, localModels, agents, disabled, onChange,
 }) {
   const [open, setOpen] = useState(false);
   const [group, setGroup] = useState<Group | null>(null);
+  const [more, setMore] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -43,8 +44,11 @@ export function AgentModelMenu({ model, localModels, agents, disabled, onChange,
   const signedIn = LOCAL_PROVIDERS.filter((provider) => agents?.find((agent) => agent.provider === provider)?.loggedIn);
   // DeepSeek runs on an API key rather than a sign-in: its row stays, and picking it asks for the key.
   const groups: Group[] = [...signedIn, 'deepseek'];
-  const modelsOf = (key: Group): LocalModel[] => (key === 'deepseek' ? DEEPSEEK
-    : [{ id: '', label: 'Default model' }, ...(agents?.find((agent) => agent.provider === key)?.models ?? [])]);
+  const modelsOf = (key: Group): LocalModel[] => {
+    if (key === 'deepseek') return DEEPSEEK;
+    const agent = agents?.find((item) => item.provider === key);
+    return [{ id: '', label: 'Default model', ...(agent?.defaultEfforts ? { efforts: agent.defaultEfforts } : {}) }, ...(agent?.models ?? [])];
+  };
   const pick = isLocalModel(model) ? localModels[model] ?? {} : {};
   const current = isLocalModel(model) ? modelsOf(model).find(({ id }) => id === (pick.model ?? '')) : undefined;
   const summary = isLocalModel(model)
@@ -53,6 +57,17 @@ export function AgentModelMenu({ model, localModels, agents, disabled, onChange,
     : MODEL_LABELS[model];
   const shown = group ?? (isLocalModel(model) ? model : model.startsWith('deepseek') ? 'deepseek' : null);
   const label = (key: Group) => (key === 'deepseek' ? 'DeepSeek' : LOCAL_AGENTS[key].label);
+  const showGroup = (key: Group | null) => {
+    if (key !== shown) setMore(false);
+    setGroup(key);
+  };
+  const entry = (key: Group, item: LocalModel) => {
+    const checked = key === 'deepseek' ? model === item.id : model === key && (pick.model ?? '') === item.id;
+    return <button key={item.id || 'default'} type="button" role="menuitemradio" aria-checked={checked}
+      onClick={() => choose(key, item)}>
+      <span>{item.label}</span>{item.note && <span className="agent-model-note">{item.note}</span>}
+    </button>;
+  };
 
   function choose(key: Group, entry: LocalModel) {
     if (key === 'deepseek') {
@@ -68,7 +83,7 @@ export function AgentModelMenu({ model, localModels, agents, disabled, onChange,
   return (
     <div className="agent-model-menu" ref={root}>
       <button type="button" className="agent-model-trigger" aria-label="AI model" aria-haspopup="menu" aria-expanded={open}
-        title={summary} disabled={disabled} onClick={() => { setGroup(null); setOpen((value) => !value); }}>
+        title={summary} disabled={disabled} onClick={() => { setGroup(null); setMore(Boolean(current?.older)); setOpen((value) => !value); }}>
         <span>{summary}</span>
         <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
       </button>
@@ -77,22 +92,23 @@ export function AgentModelMenu({ model, localModels, agents, disabled, onChange,
           {groups.map((key) => (
             <button key={key} type="button" role="menuitem" aria-haspopup="menu" aria-expanded={shown === key}
               className={shown === key ? 'active' : undefined}
-              onMouseEnter={() => setGroup(key)} onFocus={() => setGroup(key)} onClick={() => setGroup(key)}>
+              onMouseEnter={() => showGroup(key)} onFocus={() => showGroup(key)} onClick={() => showGroup(key)}>
               <span>{label(key)}</span><span aria-hidden="true">›</span>
             </button>
           ))}
-          <button type="button" role="menuitemradio" aria-checked={model === 'mock'} onMouseEnter={() => setGroup(null)}
+          <button type="button" role="menuitemradio" aria-checked={model === 'mock'} onMouseEnter={() => showGroup(null)}
             onClick={() => { onChange('mock'); setOpen(false); }}>Offline demo</button>
           <button type="button" role="menuitem" className="agent-model-manage"
             onClick={() => { setOpen(false); onOpenSettings(); }}>{signedIn.length ? 'Manage accounts…' : 'Connect an account…'}</button>
         </div>
         {shown && <div role="menu" aria-label={`${label(shown)} models`} className="agent-model-list">
           <div className="agent-model-options">
-            {modelsOf(shown).map((entry) => {
-              const checked = shown === 'deepseek' ? model === entry.id : model === shown && (pick.model ?? '') === entry.id;
-              return <button key={entry.id || 'default'} type="button" role="menuitemradio" aria-checked={checked}
-                onClick={() => choose(shown, entry)}>{entry.label}</button>;
-            })}
+            {modelsOf(shown).filter(({ older }) => !older).map((item) => entry(shown, item))}
+            {modelsOf(shown).some(({ older }) => older) && <button type="button" role="menuitem" aria-expanded={more}
+              className="agent-model-more" onClick={() => setMore((value) => !value)}>
+              <span>More models</span><span aria-hidden="true">{more ? '⌄' : '›'}</span>
+            </button>}
+            {more && modelsOf(shown).filter(({ older }) => older).map((item) => entry(shown, item))}
           </div>
           {shown !== 'deepseek' && model === shown && current?.efforts?.length ? <div className="agent-effort" role="group" aria-label="Effort">
             <span>Effort</span>
