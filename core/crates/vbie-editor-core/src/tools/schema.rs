@@ -218,7 +218,7 @@ pub fn tool_definitions() -> Json {
         ),
         def(
             "import_reference_parts",
-            "Primary tool for attached illustrated characters, mascots, or painted artwork: removes edge background and slices the still image into faithful transparent PNG layers on pivot bones. Supply named clockwise or counterclockwise polygon outlines and pivots in normalized image coordinates, putting a parent region before its children (or pass an empty regions array for automatic silhouette split). Returns the root group ID, source width/height, and created bone/image IDs.",
+            "Primary tool for attached illustrated characters, mascots, or painted artwork: removes edge background and slices the still image into faithful transparent PNG layers on pivot bones. Supply named clockwise or counterclockwise polygon outlines and pivots in normalized image coordinates, putting a parent region before its children (or pass an empty regions array for automatic silhouette split). Each drawing pixel goes to exactly one part: a child's outline may run a few pixels wide (pixels near its edge are split at the color edge), and every parent keeps underpaint beneath its children, so put each child's pivot on its joint with the parent. Returns the root group ID, source width/height, and created bone/image IDs.",
             json!({"referenceIndex":reference,"name":{"type":"string"},"at":at,
             "regions":{"type":"array","maxItems":crate::raster_parts::MAX_PARTS,"items":{
                 "type":"object","additionalProperties":false,"required":["name","outline"],

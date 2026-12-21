@@ -2,6 +2,7 @@
 
 use crate::EditError;
 use crate::raster_artwork::{RasterRegion, bad};
+use crate::raster_joints;
 use vbie_raster::Pixmap;
 
 pub(crate) const MAX_PARTS: usize = 16;
@@ -194,105 +195,86 @@ fn normalized([x, y]: [f32; 2]) -> bool {
     (0.0..=1.0).contains(&x) && (0.0..=1.0).contains(&y)
 }
 
+/// One layer per outlined region. Each drawing pixel goes to one region, and parents keep underpaint beneath
+/// their children (`raster_joints`), so parts neither repeat details nor open gaps when they turn.
 pub(crate) fn outlined(image: &Pixmap, regions: &[RasterRegion]) -> Result<Vec<Part>, EditError> {
     if regions.len() > MAX_PARTS {
         return Err(bad("provide at most 16 raster parts"));
     }
     let (w, h) = (image.width() as f32, image.height() as f32);
     let scaled = |[x, y]: [f32; 2]| [x * w, y * h];
+    let mut outlines = Vec::with_capacity(regions.len());
+    for (index, region) in regions.iter().enumerate() {
+        if region.name.trim().is_empty()
+            || region.name.len() > 128
+            || !(3..=MAX_POINTS).contains(&region.outline.len())
+            || !region.outline.iter().copied().all(normalized)
+            || region.pivot.is_some_and(|pivot| !normalized(pivot))
+            || region.parent.is_some_and(|parent| parent >= index)
+        {
+            return Err(bad("invalid raster part name, outline, pivot or parent"));
+        }
+        outlines.push(
+            region
+                .outline
+                .iter()
+                .copied()
+                .map(scaled)
+                .collect::<Vec<_>>(),
+        );
+    }
+    let owner = raster_joints::owners(image, &outlines);
+    let centroid = |outline: &[[f32; 2]]| {
+        let n = outline.len() as f32;
+        outline
+            .iter()
+            .fold([0.0, 0.0], |[x, y], [px, py]| [x + px / n, y + py / n])
+    };
+    let pixels = image.data().as_chunks::<4>().0;
+    let width = image.width() as usize;
     let mut remaining = MAX_LAYER_PIXELS;
     regions
         .iter()
         .enumerate()
         .map(|(index, region)| {
-            if region.name.trim().is_empty()
-                || region.name.len() > 128
-                || !(3..=MAX_POINTS).contains(&region.outline.len())
-                || !region.outline.iter().copied().all(normalized)
-                || region.pivot.is_some_and(|pivot| !normalized(pivot))
-                || region.parent.is_some_and(|parent| parent >= index)
-            {
-                return Err(bad("invalid raster part name, outline, pivot or parent"));
-            }
-            let outline: Vec<_> = region.outline.iter().copied().map(scaled).collect();
-            let (left, top, right, bottom) = outline
+            let children: Vec<(usize, [f32; 2])> = regions
                 .iter()
-                .copied()
-                .fold((w, h, 0.0f32, 0.0f32), |b, [x, y]| {
-                    (b.0.min(x), b.1.min(y), b.2.max(x), b.3.max(y))
-                });
-            let bbox = Box2 {
-                left: left.floor() as usize,
-                top: top.floor() as usize,
-                right: right.ceil() as usize,
-                bottom: bottom.ceil() as usize,
-            };
+                .enumerate()
+                .filter(|(_, child)| child.parent == Some(index))
+                .map(|(child, r)| {
+                    (
+                        child,
+                        r.pivot.map_or_else(|| centroid(&outlines[child]), scaled),
+                    )
+                })
+                .collect();
+            let mut layer: Vec<(usize, [u8; 4])> = (0..pixels.len())
+                .filter(|&at| owner[at] == index as u8)
+                .map(|at| (at, pixels[at]))
+                .collect();
+            layer.extend(raster_joints::underpaint(image, &owner, index, &children));
+            let mut cells = layer.iter().map(|&(at, _)| (at % width, at / width));
+            let (x, y) = cells
+                .next()
+                .ok_or_else(|| bad("raster part contains no visible pixels"))?;
+            let bbox = cells.fold(Box2::pixel(x, y), |mut bbox, (x, y)| {
+                bbox.include(x, y);
+                bbox
+            });
             let mut cropped = bbox.allocate(&mut remaining)?;
-            fill_polygon(image, &mut cropped, bbox, &outline);
-            let (pixels, bounds) =
-                trim(&cropped).ok_or_else(|| bad("raster part contains no visible pixels"))?;
-            let center = [
-                bbox.left as f32 + bounds.center()[0],
-                bbox.top as f32 + bounds.center()[1],
-            ];
+            let cropped_width = cropped.width() as usize;
+            let target = cropped.data_mut().as_chunks_mut::<4>().0;
+            for (at, color) in layer {
+                target[(at / width - bbox.top) * cropped_width + at % width - bbox.left] = color;
+            }
+            let center = bbox.center();
             Ok(Part {
                 name: region.name.clone(),
-                image: pixels,
+                image: cropped,
                 center,
                 pivot: region.pivot.map_or(center, scaled),
                 parent: region.parent,
             })
         })
         .collect()
-}
-
-fn fill_polygon(source: &Pixmap, target: &mut Pixmap, bbox: Box2, outline: &[[f32; 2]]) {
-    let source_width = source.width() as usize;
-    let width = target.width() as usize;
-    let source = source.data().as_chunks::<4>().0;
-    let mut crossings = Vec::with_capacity(outline.len());
-    for (row, pixels) in target
-        .data_mut()
-        .as_chunks_mut::<4>()
-        .0
-        .chunks_exact_mut(width)
-        .enumerate()
-    {
-        let y = (row + bbox.top) as f32 + 0.5;
-        crossings.clear();
-        for (&[ax, ay], &[bx, by]) in outline.iter().zip(outline.iter().cycle().skip(1)) {
-            if (ay > y) != (by > y) {
-                crossings.push(ax + (y - ay) / (by - ay) * (bx - ax));
-            }
-        }
-        crossings.sort_unstable_by(f32::total_cmp);
-        for &[left, right] in crossings.as_chunks::<2>().0 {
-            let from = ((left - 0.5).ceil() as usize).clamp(bbox.left, bbox.right);
-            let to = ((right - 0.5).ceil() as usize).clamp(bbox.left, bbox.right);
-            let line = (row + bbox.top) * source_width;
-            pixels[from - bbox.left..to - bbox.left]
-                .copy_from_slice(&source[line + from..line + to]);
-        }
-    }
-}
-
-fn trim(image: &Pixmap) -> Option<(Pixmap, Box2)> {
-    let width = image.width() as usize;
-    let mut visible = image
-        .pixels()
-        .iter()
-        .enumerate()
-        .filter(|(_, pixel)| pixel.alpha() != 0);
-    let (first, _) = visible.next()?;
-    let mut bbox = Box2::pixel(first % width, first / width);
-    for (index, _) in visible {
-        bbox.include(index % width, index / width);
-    }
-    let rect = vbie_raster::IntRect::from_xywh(
-        bbox.left as i32,
-        bbox.top as i32,
-        (bbox.right - bbox.left) as u32,
-        (bbox.bottom - bbox.top) as u32,
-    )?;
-    Some((image.clone_rect(rect)?, bbox))
 }

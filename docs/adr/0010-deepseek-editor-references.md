@@ -135,6 +135,28 @@ editor WASM expose local reference tools when a still image is attached:
     model's 512 px JPEG.
   - Runtime image filtering stays bilinear without mipmaps (ADR-0004), so the
     runtimes still match.
+  Update (2026-12-21), after parts overlapped each other and opened gaps at
+  their joints:
+  - Each drawing pixel now goes to exactly one part (`raster_joints::owners`).
+    - A pixel one outline holds belongs to that part.
+    - Where outlines overlap, a pixel deep inside the last of them belongs to
+      that part. The edge band counts as contested: a quarter of the
+      outline's thinner side, at most 6 px.
+    - Contested pixels, and pixels no outline holds, go to whichever settled
+      part reaches them across the smallest color change (a seeded
+      watershed).
+    - So a generous child outline gives back the parent-colored strip it
+      caught, and nothing is duplicated or dropped.
+  - A parent keeps underpaint beneath each child. It fills the joint disc,
+    half the child's thinner side with a radius of 4 to 48 px. It also fills
+    every child pixel with parent pixels on both sides in its row or column.
+    The fill continues the parent's colors inward, so a turning child shows
+    the parent, not a hole. Model outlines run wider than the drawing, so they
+    do not bound the underpaint.
+  - The soft rim now takes the interior color that best matches each pixel's
+    blend direction, and leaves a pixel alone when none is within 0.95 cosine.
+    Taking the nearest one turned a red rim beside a blue part half
+    transparent.
 - `import_reference_svg` (2026-12-21) imports an attached SVG file exactly, as
   editable vector groups and paths, through the same importer as File → Import
   SVG. That importer accepts `<use>`, which agent-written SVG may not contain.

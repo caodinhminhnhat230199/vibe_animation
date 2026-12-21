@@ -9,6 +9,8 @@ use vbie_raster::Pixmap;
 const RIM: u8 = 2;
 /// How far inward to look for the drawing color a rim pixel blends with.
 const REACH: usize = 4;
+/// The least cosine between a rim pixel's and its drawing color's offsets from the background.
+const MIN_ALIGNMENT: f32 = 0.95;
 
 /// Softens the rim left by clearing `background` (straight RGB). Pixmap data is premultiplied RGBA.
 pub(crate) fn soften(image: &mut Pixmap, background: [u8; 3]) {
@@ -20,7 +22,7 @@ pub(crate) fn soften(image: &mut Pixmap, background: [u8; 3]) {
         if !(1..=RIM).contains(&distance[index]) || source[index][3] != 255 {
             continue;
         }
-        let Some(inside) = interior(&source, &distance, index, w, h) else {
+        let Some(inside) = interior(&source, &distance, index, w, h, background) else {
             continue;
         };
         pixels[index] = blend_out(source[index], inside, background);
@@ -73,28 +75,50 @@ fn distances(image: &Pixmap, w: usize, h: usize) -> Vec<u8> {
     distance
 }
 
-/// The nearest opaque pixel past the rim, searched in growing squares around `index`.
+/// The drawing color a rim pixel blends with: among the opaque pixels past the rim within `REACH`, the one whose
+/// color lies most nearly in the pixel's direction from the background (nearest first on ties). Taking simply the
+/// nearest one read a red rim beside a blue part as half transparent.
 fn interior(
     source: &[[u8; 4]],
     distance: &[u8],
     index: usize,
     w: usize,
     h: usize,
+    background: [u8; 3],
 ) -> Option<[u8; 4]> {
     let (x, y) = ((index % w) as isize, (index / w) as isize);
-    (1..=REACH as isize).find_map(|r| {
-        (-r..=r)
+    let offset = |color: [u8; 4]| -> [f32; 3] {
+        std::array::from_fn(|c| f32::from(color[c]) - f32::from(background[c]))
+    };
+    let pixel = offset(source[index]);
+    let mut best: Option<(f32, [u8; 4])> = None;
+    for r in 1..=REACH as isize {
+        for (dx, dy) in (-r..=r)
             .flat_map(|dy| (-r..=r).map(move |dx| (dx, dy)))
             .filter(|&(dx, dy)| dx.abs() == r || dy.abs() == r)
-            .find_map(|(dx, dy)| {
-                let (nx, ny) = (x + dx, y + dy);
-                if nx < 0 || ny < 0 || nx >= w as isize || ny >= h as isize {
-                    return None;
-                }
-                let at = ny as usize * w + nx as usize;
-                (distance[at] > RIM && source[at][3] == 255).then_some(source[at])
-            })
-    })
+        {
+            let (nx, ny) = (x + dx, y + dy);
+            if nx < 0 || ny < 0 || nx >= w as isize || ny >= h as isize {
+                continue;
+            }
+            let at = ny as usize * w + nx as usize;
+            if distance[at] <= RIM || source[at][3] != 255 {
+                continue;
+            }
+            let candidate = offset(source[at]);
+            let dot: f32 = pixel.iter().zip(candidate).map(|(p, c)| p * c).sum();
+            let norm = pixel.iter().map(|v| v * v).sum::<f32>().sqrt()
+                * candidate.iter().map(|v| v * v).sum::<f32>().sqrt();
+            let alignment = if norm > 0.0 { dot / norm } else { -1.0 };
+            if best.is_none_or(|(score, _)| alignment > score + 1e-3) {
+                best = Some((alignment, source[at]));
+            }
+        }
+    }
+    // A true blend lies exactly on the line from the background to its drawing color; a pixel far off every
+    // candidate's line is detail, not blend, and stays as it is.
+    best.filter(|&(alignment, _)| alignment >= MIN_ALIGNMENT)
+        .map(|(_, color)| color)
 }
 
 /// `pixel` as the share of `inside` it holds over `background`, premultiplied, without the background.

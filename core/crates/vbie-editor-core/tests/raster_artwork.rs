@@ -666,3 +666,153 @@ fn downscaled_sources_average_their_pixels() {
         [128, 0, 128, 255]
     );
 }
+
+/// Every imported part as (name, x, y, pixmap): the image's offset from the group, decoded.
+fn parts_of(editor: &Editor) -> Vec<(String, Pixmap)> {
+    let objects = &editor.document().objects;
+    objects
+        .iter()
+        .filter(|o| o.type_key == types::IMAGE)
+        .map(|image| {
+            let Some(vbie_format::Value::Id(asset)) = image.get(props::ASSET_ID) else {
+                panic!("asset id")
+            };
+            let asset = objects.iter().find(|o| o.id() == *asset).unwrap();
+            let Some(vbie_format::Value::Bytes(bytes)) = asset.get(props::BYTES) else {
+                panic!("bytes")
+            };
+            let Some(vbie_format::Value::String(name)) = image.get(props::NAME) else {
+                panic!("name")
+            };
+            (
+                name.clone(),
+                vbie_raster::decode_image(vbie_draw::ImageMime::Png, bytes, 1024 * 1024).unwrap(),
+            )
+        })
+        .collect()
+}
+
+fn opaque(image: &Pixmap) -> usize {
+    image
+        .pixels()
+        .iter()
+        .filter(|pixel| pixel.alpha() > 0)
+        .count()
+}
+
+/// A red body (x 4..36) with a blue arm drawn over it (x 24..36, y 8..14), on white, 40 × 20.
+fn body_and_arm() -> Vec<u8> {
+    let mut image = Pixmap::new(40, 20).unwrap();
+    for (index, pixel) in image
+        .data_mut()
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .enumerate()
+    {
+        let (x, y) = (index % 40, index / 40);
+        *pixel = match (x, y) {
+            (24..36, 8..14) => [0, 0, 255, 255],
+            (4..36, 4..16) => [255, 0, 0, 255],
+            _ => [255, 255, 255, 255],
+        };
+    }
+    image.encode_png().unwrap()
+}
+
+#[test]
+fn overlapping_outlines_give_each_pixel_to_one_part_and_gaps_to_the_nearest() {
+    // The body's outline also covers the arm, and neither outline covers columns 20..22: before, the arm was
+    // duplicated into the body and those columns were lost.
+    let at = |x: f32, y: f32| [x / 40.0, y / 20.0];
+    let mut editor = Editor::new();
+    editor
+        .import_raster_parts(
+            &body_and_arm(),
+            "Doll",
+            [0.0, 0.0],
+            &[
+                RasterRegion {
+                    name: "Body".into(),
+                    outline: vec![at(0.0, 0.0), at(20.0, 0.0), at(20.0, 20.0), at(0.0, 20.0)],
+                    pivot: Some(at(20.0, 10.0)),
+                    parent: None,
+                },
+                RasterRegion {
+                    name: "Right".into(),
+                    outline: vec![at(22.0, 0.0), at(40.0, 0.0), at(40.0, 20.0), at(22.0, 20.0)],
+                    pivot: Some(at(22.0, 10.0)),
+                    parent: Some(0),
+                },
+            ],
+        )
+        .unwrap();
+    let parts = parts_of(&editor);
+    let (body, right) = (&parts[0].1, &parts[1].1);
+    let count = |image: &Pixmap, rgb: [u8; 3]| {
+        image
+            .pixels()
+            .iter()
+            .filter(|p| p.alpha() == 255 && [p.red(), p.green(), p.blue()] == rgb)
+            .count()
+    };
+    assert_eq!(
+        count(right, [0, 0, 255]),
+        72,
+        "the arm stays whole in its own part"
+    );
+    assert_eq!(
+        count(body, [0, 0, 255]),
+        0,
+        "the arm is not duplicated into the body"
+    );
+    // Columns 20 and 21 belong to no outline: column 20 joins the body and 21 the right part, so all 12 rows
+    // of both survive (the body may also hold red underpaint beneath its child).
+    let column = |image: &Pixmap, x: u32| {
+        (0..image.height())
+            .filter(|&y| image.pixels()[(y * image.width() + x) as usize].alpha() > 0)
+            .count()
+    };
+    assert_eq!(column(body, 20 - 4), 12);
+    assert_eq!(column(right, 0), 12);
+}
+
+#[test]
+fn parents_hold_underpaint_where_a_child_joins_or_covers_them() {
+    // The arm is a child of the body; the body's outline covers the whole drawing, so the body continues beneath
+    // the arm: turning the arm shows red body, not a hole.
+    let at = |x: f32, y: f32| [x / 40.0, y / 20.0];
+    let mut editor = Editor::new();
+    editor
+        .import_raster_parts(
+            &body_and_arm(),
+            "Doll",
+            [0.0, 0.0],
+            &[
+                RasterRegion {
+                    name: "Body".into(),
+                    outline: vec![at(0.0, 0.0), at(40.0, 0.0), at(40.0, 20.0), at(0.0, 20.0)],
+                    pivot: Some(at(20.0, 10.0)),
+                    parent: None,
+                },
+                RasterRegion {
+                    name: "Arm".into(),
+                    outline: vec![at(23.0, 7.0), at(37.0, 7.0), at(37.0, 15.0), at(23.0, 15.0)],
+                    pivot: Some(at(24.0, 11.0)),
+                    parent: Some(0),
+                },
+            ],
+        )
+        .unwrap();
+    let parts = parts_of(&editor);
+    let (body, arm) = (&parts[0].1, &parts[1].1);
+    assert_eq!((body.width(), body.height()), (32, 12));
+    assert_eq!(opaque(body), 384, "the body is whole beneath the arm");
+    let under = body.pixels()[(11 - 4) * 32 + (30 - 4)];
+    assert_eq!(
+        [under.red(), under.green(), under.blue(), under.alpha()],
+        [255, 0, 0, 255],
+        "filled with the body's red"
+    );
+    assert_eq!(opaque(arm), 72);
+}
