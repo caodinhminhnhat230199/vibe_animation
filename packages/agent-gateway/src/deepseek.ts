@@ -2,9 +2,18 @@
 export interface ReferenceFrame { image: string; time?: number; timing?: string; format?: 'svg' }
 export interface ChatHistoryItem { role: 'user' | 'assistant'; text: string }
 export type DeepSeekReasoningEffort = 'none' | 'low' | 'high' | 'max';
-export const MAX_DEEPSEEK_BODY = 1024 * 1024;
+export const MAX_DEEPSEEK_BODY = 2 * 1024 * 1024;
+export const MAX_REFERENCE_IMAGE_LENGTH = 450_000;
 export const REFERENCE_DATA_PREFIX = 'data:image/jpeg;base64,';
+export const REFERENCE_PNG_PREFIX = 'data:image/png;base64,';
 const REASONING_EFFORTS = new Set<DeepSeekReasoningEffort>(['none', 'low', 'high', 'max']);
+
+export function referenceImageData(image: string): { mimeType: 'image/jpeg' | 'image/png'; data: string } {
+  if (image.startsWith(REFERENCE_PNG_PREFIX)) {
+    return { mimeType: 'image/png', data: image.slice(REFERENCE_PNG_PREFIX.length) };
+  }
+  return { mimeType: 'image/jpeg', data: image.slice(REFERENCE_DATA_PREFIX.length) };
+}
 
 export function expansionAllowed(commands: unknown): boolean {
   if (!Array.isArray(commands)) return true;
@@ -13,11 +22,21 @@ export function expansionAllowed(commands: unknown): boolean {
       || command.commands.every((child: { op?: unknown } | null) => child?.op !== 'duplicate')));
 }
 
+function validReferenceImage(image: string): boolean {
+  if (image.length > MAX_REFERENCE_IMAGE_LENGTH) return false;
+  if (image.startsWith(`${REFERENCE_DATA_PREFIX}/9j/`)) {
+    return /^[A-Za-z0-9+/]+={0,2}$/.test(image.slice(REFERENCE_DATA_PREFIX.length));
+  }
+  if (image.startsWith(`${REFERENCE_PNG_PREFIX}iVBORw0KGgo`)) {
+    return /^[A-Za-z0-9+/]+={0,2}$/.test(image.slice(REFERENCE_PNG_PREFIX.length));
+  }
+  return false;
+}
+
 export function validReferenceFrames(value: unknown): value is ReferenceFrame[] {
   return Array.isArray(value) && value.length <= 5 && value.every((frame: unknown) => {
     if (!frame || typeof frame !== 'object' || !('image' in frame) || typeof frame.image !== 'string'
-      || frame.image.length > 180_000 || !frame.image.startsWith(REFERENCE_DATA_PREFIX + '/9j/')
-      || !/^[A-Za-z0-9+/]+={0,2}$/.test(frame.image.slice(REFERENCE_DATA_PREFIX.length))) return false;
+      || !validReferenceImage(frame.image)) return false;
     if ('timing' in frame && (typeof frame.timing !== 'string' || frame.timing.length > 2000)) return false;
     if ('format' in frame && frame.format !== 'svg') return false;
     return !('time' in frame) || (typeof frame.time === 'number'

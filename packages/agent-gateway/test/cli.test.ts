@@ -103,6 +103,17 @@ describe('CliPlanner', () => {
     p.close();
   });
 
+  it('serves PNG reference frames with image/png mimeType', async () => {
+    const pngRef = 'data:image/png;base64,iVBORw0KGgoAAAA';
+    let shown: unknown;
+    const { planner: p } = planner(async (_launch, self) => {
+      shown = await self().mcp.call('get_reference', { index: 0 });
+    }, [{ image: pngRef }]);
+    expect(await p.next('Copy PNG', [], signal)).toBeNull();
+    expect(shown).toEqual({ content: [{ type: 'image', data: 'iVBORw0KGgoAAAA', mimeType: 'image/png' }] });
+    p.close();
+  });
+
   it('passes on a CLI failure and answers a dispatched call when closed', async () => {
     const failing = planner(async () => { throw new ProviderError('cliFailed', 'Not logged in'); });
     await expect(failing.planner.next('Draw', [], signal)).rejects.toMatchObject({ message: 'cliFailed', detail: 'Not logged in' });

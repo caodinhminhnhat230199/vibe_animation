@@ -1,12 +1,21 @@
 import { motionTiming, type LumaSample } from './motion-timing';
+import { subjectCropBox, type CropBox } from './reference-crop';
 import { checkImageDimensions, checkVideoDimensions } from './reference-dimensions';
 
 /**
- * `image` is what the model sees (a 512 px JPEG). `source` is the sharper copy the editor's reference tools read,
- * and `vector` is an attached SVG file's text (`format: 'svg'`), which `import_reference_svg` imports exactly.
+ * `image` is what the model sees (up to 1024 px JPEG/PNG for cropped stills, 512 px JPEG for video/SVG).
+ * `source` is the sharper lossless PNG the editor's reference tools read, cropped to the same normalized box.
+ * `vector` is an attached SVG file's text (`format: 'svg'`), which `import_reference_svg` imports exactly.
  */
 export interface ReferenceFrame {
-  image: string; time?: number; source?: Uint8Array; timing?: string; vector?: string; format?: 'svg';
+  image: string;
+  time?: number;
+  source?: Uint8Array;
+  timing?: string;
+  vector?: string;
+  format?: 'svg';
+  /** Original subject dimensions [width, height] in source pixels (not sent to gateway). */
+  subjectSize?: [number, number];
 }
 export interface AgentReference { name: string; frames: ReferenceFrame[] }
 export type AgentModel =
@@ -19,8 +28,11 @@ export type AgentModel =
   | 'gemini';
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
-const MAX_IMAGE_LENGTH = 180_000;
+const MAX_IMAGE_LENGTH = 450_000;
 const FRAME_SIDE = 512;
+const STILL_FRAME_SIDE = 1024;
+const MAX_FULL_DECODE_SIDE = 2048;
+const MAX_FULL_DECODE_PIXELS = 4 * 1024 * 1024;
 /** The editor's own reference tools (parts, trace) read a sharper copy than the model sees; the core reads ≤ 4 MiB. */
 const SOURCE_SIDES = [1024, 768, FRAME_SIDE];
 const MAX_SOURCE_BYTES = 4 * 1024 * 1024;
@@ -28,6 +40,7 @@ const MAX_SOURCE_BYTES = 4 * 1024 * 1024;
 const TIMING_SIDE = 64;
 const TIMING_SAMPLES = 48;
 const IMAGE_TYPES = ['image/jpeg', 'image/png'];
+const JPEG_QUALITIES = [0.9, 0.82, 0.72] as const;
 // The native decoder can outlive the panel that started it.
 let decodingImage = false;
 
@@ -49,6 +62,66 @@ function snapshot(source: CanvasImageSource, width: number, height: number, upsc
     throw new Error('The reference frame is too large to attach.');
   }
   return { image };
+}
+
+function croppedModelImage(source: CanvasImageSource, box: CropBox): string {
+  const scale = Math.min(1, STILL_FRAME_SIDE / Math.max(box.width, box.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(box.width * scale));
+  canvas.height = Math.max(1, Math.round(box.height * scale));
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Could not prepare the reference image.');
+  context.drawImage(source, box.x, box.y, box.width, box.height, 0, 0, canvas.width, canvas.height);
+  context.globalCompositeOperation = 'destination-over';
+  context.fillStyle = '#fff';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  const png = canvas.toDataURL('image/png');
+  const validPng = png.startsWith('data:image/png;base64,') ? png : undefined;
+  const firstJpeg = canvas.toDataURL('image/jpeg', JPEG_QUALITIES[0]);
+  if (validPng && (!firstJpeg.startsWith('data:image/jpeg;base64,') || validPng.length < firstJpeg.length)
+    && validPng.length <= MAX_IMAGE_LENGTH) {
+    return validPng;
+  }
+  for (const quality of JPEG_QUALITIES) {
+    const jpeg = quality === JPEG_QUALITIES[0] ? firstJpeg : canvas.toDataURL('image/jpeg', quality);
+    if (jpeg.startsWith('data:image/jpeg;base64,') && jpeg.length <= MAX_IMAGE_LENGTH) {
+      return jpeg;
+    }
+  }
+  throw new Error('The reference frame is too large to attach.');
+}
+
+function croppedSourcePng(source: CanvasImageSource, box: CropBox): Uint8Array | undefined {
+  let prev = '';
+  for (const side of SOURCE_SIDES) {
+    const scale = Math.min(1, side / Math.max(box.width, box.height));
+    const width = Math.max(1, Math.round(box.width * scale));
+    const height = Math.max(1, Math.round(box.height * scale));
+    const key = `${width}x${height}`;
+    if (key === prev) continue;
+    prev = key;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext('2d')?.drawImage(source, box.x, box.y, box.width, box.height, 0, 0, width, height);
+    const png = canvas.toDataURL('image/png');
+    const bytes = png.startsWith('data:image/png;base64,') ? base64Bytes(png) : undefined;
+    if (bytes && bytes.length <= MAX_SOURCE_BYTES) return bytes;
+  }
+  return undefined;
+}
+
+function detectCrop(source: CanvasImageSource, width: number, height: number) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  if (!context || typeof context.getImageData !== 'function') {
+    return { box: { x: 0, y: 0, width, height }, subjectWidth: width, subjectHeight: height, cropped: false };
+  }
+  context.drawImage(source, 0, 0, width, height);
+  const { data } = context.getImageData(0, 0, width, height);
+  return subjectCropBox(data, width, height);
 }
 
 /**
@@ -223,8 +296,9 @@ export async function prepareReference(file: File, cancel: AbortSignal): Promise
   decodingImage = true;
   let bitmap: ImageBitmap | undefined;
   try {
-    const scale = FRAME_SIDE / Math.max(width, height);
-    bitmap = Math.max(width, height) <= FRAME_SIDE ? await createImageBitmap(file)
+    const canDecodeFull = Math.max(width, height) <= MAX_FULL_DECODE_SIDE && width * height <= MAX_FULL_DECODE_PIXELS;
+    const scale = STILL_FRAME_SIDE / Math.max(width, height);
+    bitmap = canDecodeFull ? await createImageBitmap(file)
       : await createImageBitmap(file, {
         resizeWidth: Math.max(1, Math.round(width * scale)),
         resizeHeight: Math.max(1, Math.round(height * scale)),
@@ -236,8 +310,14 @@ export async function prepareReference(file: File, cancel: AbortSignal): Promise
       ? new Uint8Array(await file.arrayBuffer()) : undefined;
     signal.throwIfAborted();
     const original = bytes && originalPng(bytes) ? bytes : undefined;
-    const frame = snapshot(bitmap, bitmap.width, bitmap.height);
-    const source = original ?? await sourcePng(file, width, height, signal);
+    const crop = detectCrop(bitmap, bitmap.width, bitmap.height);
+    const subjectSize: [number, number] = [
+      Math.max(1, Math.round(crop.subjectWidth * (width / bitmap.width))),
+      Math.max(1, Math.round(crop.subjectHeight * (height / bitmap.height))),
+    ];
+    const image = croppedModelImage(bitmap, crop.box);
+    const frame: ReferenceFrame = { image, subjectSize };
+    const source = !crop.cropped && original ? original : croppedSourcePng(bitmap, crop.box) ?? await sourcePng(file, width, height, signal);
     if (source) frame.source = source;
     return { name: file.name, frames: [frame] };
   } finally {

@@ -30,6 +30,7 @@ interface PendingCall { id: string; name: string; args?: Record<string, unknown>
 interface Proposal { id: string; proposal: ToolCall }
 
 const MAX_PROVIDER_RESPONSE = 2 * 1024 * 1024;
+const MAX_PROVIDER_REQUEST = 4 * 1024 * 1024;
 const MAX_MALFORMED_RETRIES = 2;
 const MAX_INCOMPLETE_RETRIES = 2;
 const MAX_SELF_CHECK_NUDGES = 2;
@@ -141,7 +142,7 @@ export async function postJson(url: string, keyHeader: Record<string, string>, p
   onUsage?: (usage: StepUsage) => void): Promise<Record<string, unknown>> {
   const startedAt = performance.now();
   const requestBody = JSON.stringify(payload);
-  if (Buffer.byteLength(requestBody) > MAX_PROVIDER_RESPONSE) throw new Error('providerContextTooLarge');
+  if (Buffer.byteLength(requestBody) > MAX_PROVIDER_REQUEST) throw new Error('providerContextTooLarge');
   let response: Response;
   try {
     response = await fetcher(url, { method: 'POST', headers: {

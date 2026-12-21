@@ -51,10 +51,10 @@ it('accepts large and tall screenshots up to 128 MP / 32,768 px and requests bou
   const decode = vi.fn().mockRejectedValue(new Error('decoder reached'));
   vi.stubGlobal('createImageBitmap', decode);
   const cases: Array<[number, number, number, number]> = [
-    [6000, 4000, 512, 341],
-    [8192, 8192, 512, 512],
-    [2000, 20000, 51, 512],
-    [10, 32768, 1, 512],
+    [6000, 4000, 1024, 683],
+    [8192, 8192, 1024, 1024],
+    [2000, 20000, 102, 1024],
+    [10, 32768, 1, 1024],
   ];
   for (const [width, height, resizeWidth, resizeHeight] of cases) {
     const file = new File([pngHeader(width, height)], `shot-${width}x${height}.png`, { type: 'image/png' });

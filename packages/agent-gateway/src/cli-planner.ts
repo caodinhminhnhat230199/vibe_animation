@@ -8,7 +8,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ChatHistoryItem, ReferenceFrame } from './deepseek.js';
-import { REFERENCE_DATA_PREFIX, referenceLabel } from './deepseek.js';
+import { referenceImageData, referenceLabel } from './deepseek.js';
 import type { McpContent, McpHandler, McpTool, McpToolResult } from './mcp.js';
 import type { Exchange, Planner, ToolCall } from './planner.js';
 import { previewPng, stripMotionDelta } from './png.js';
@@ -170,7 +170,8 @@ export class CliPlanner implements Planner {
   private reference(index: unknown): McpToolResult {
     const frame = Number.isInteger(index) ? this.options.references?.[index as number] : undefined;
     if (!frame) return text('No reference image has that index.', true);
-    return { content: [{ type: 'image', data: frame.image.slice(REFERENCE_DATA_PREFIX.length), mimeType: 'image/jpeg' }] };
+    const { mimeType, data } = referenceImageData(frame.image);
+    return { content: [{ type: 'image', data, mimeType }] };
   }
 
   /** The browser's result (or the gateway's policy error) as MCP content. */

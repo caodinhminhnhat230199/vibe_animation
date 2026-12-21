@@ -27,9 +27,95 @@ it('gives the reference tools a lossless copy up to 1024 px, smaller when it wou
   });
   const reference = await prepareReference(new File([header], 'photo.jpg', { type: 'image/jpeg' }), new AbortController().signal);
   expect(decode.mock.calls.map(([, options]) => options && [options.resizeWidth, options.resizeHeight]))
-    .toEqual([[512, 256], [1024, 512], [768, 384]]);
+    .toEqual([[1024, 512]]);
   expect(reference.frames[0]!.image).toBe('data:image/jpeg;base64,/9j/AA==');
   expect([...reference.frames[0]!.source!]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+});
+
+it('crops model image and tool source to the identical normalized subject box and picks smaller PNG', async () => {
+  const width = 200;
+  const height = 200;
+  const rgba = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      const inSubject = x >= 60 && x < 140 && y >= 60 && y < 140;
+      const color = !inSubject ? [255, 255, 255, 255] : x < 100 ? [20, 140, 240, 255] : [240, 90, 30, 255];
+      rgba.set(color, i);
+    }
+  }
+  const pngHeader = new Uint8Array(new ArrayBuffer(33));
+  pngHeader.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]);
+  const view = new DataView(pngHeader.buffer);
+  view.setUint32(16, width);
+  view.setUint32(20, height);
+  vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width, height, close: vi.fn() })));
+
+  const crops: number[][] = [];
+  const sampleBuffers = new WeakMap<HTMLCanvasElement, Uint8ClampedArray>();
+  const sampleAt = (u: number, v: number, buf: Uint8ClampedArray, w: number, h: number) => {
+    const x = Math.min(w - 1, Math.floor(u * w));
+    const y = Math.min(h - 1, Math.floor(v * h));
+    const i = (y * w + x) * 4;
+    return [buf[i], buf[i + 1], buf[i + 2]];
+  };
+
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+    const canvas = this;
+    return {
+      globalCompositeOperation: '',
+      fillStyle: '',
+      fillRect: vi.fn(),
+      getImageData: vi.fn(() => ({ data: rgba, width, height })),
+      drawImage: vi.fn((...args: unknown[]) => {
+        if (args.length === 9) {
+          const [, sx, sy, sw, sh, , , dw, dh] = args as [unknown, number, number, number, number, number, number, number, number];
+          crops.push([sx, sy, sw, sh, dw, dh]);
+          const out = new Uint8ClampedArray(dw * dh * 4);
+          for (let y = 0; y < dh; y++) {
+            for (let x = 0; x < dw; x++) {
+              const srcX = Math.min(width - 1, Math.floor(sx + (x / dw) * sw));
+              const srcY = Math.min(height - 1, Math.floor(sy + (y / dh) * sh));
+              const si = (srcY * width + srcX) * 4;
+              out.set(rgba.subarray(si, si + 4), (y * dw + x) * 4);
+            }
+          }
+          sampleBuffers.set(canvas, out);
+        }
+      }),
+    } as unknown as CanvasRenderingContext2D;
+  });
+
+  let modelBuf: Uint8ClampedArray | undefined;
+  let sourceBuf: Uint8ClampedArray | undefined;
+  let modelSize: [number, number] = [0, 0];
+  let sourceSize: [number, number] = [0, 0];
+  vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockImplementation(function (this: HTMLCanvasElement, type?: string) {
+    if (type === 'image/jpeg') return `data:image/jpeg;base64,/9j/${'A'.repeat(40)}`;
+    if (this.width === 90 && this.height === 90) {
+      if (!modelBuf) {
+        modelBuf = sampleBuffers.get(this);
+        modelSize = [this.width, this.height];
+      } else {
+        sourceBuf = sampleBuffers.get(this);
+        sourceSize = [this.width, this.height];
+      }
+    }
+    return 'data:image/png;base64,iVBORw0KGgoAAA==';
+  });
+
+  const reference = await prepareReference(new File([pngHeader], 'char.png', { type: 'image/png' }), new AbortController().signal);
+  const [frame] = reference.frames;
+  expect(frame?.image).toBe('data:image/png;base64,iVBORw0KGgoAAA==');
+  expect(frame?.subjectSize).toEqual([80, 80]);
+  expect(crops).toEqual([
+    [55, 55, 90, 90, 90, 90],
+    [55, 55, 90, 90, 90, 90],
+  ]);
+  expect(sampleAt(0.25, 0.5, modelBuf!, modelSize[0], modelSize[1]))
+    .toEqual(sampleAt(0.25, 0.5, sourceBuf!, sourceSize[0], sourceSize[1]));
+  expect(sampleAt(0.75, 0.5, modelBuf!, modelSize[0], modelSize[1]))
+    .toEqual(sampleAt(0.75, 0.5, sourceBuf!, sourceSize[0], sourceSize[1]));
 });
 
 it('prepares an SVG: a rendering for the model, a sharp PNG for the raster tools, the file for exact import', async () => {

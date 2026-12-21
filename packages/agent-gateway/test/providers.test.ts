@@ -441,4 +441,11 @@ it('labels a video frame with its timing line and bounds that line', async () =>
   expect(referenceLabel({ image, format: 'svg' }, 2)).toBe('SVG reference (index 2): import it exactly with import_reference_svg');
   expect(validReferenceFrames([{ image, format: 'svg' }])).toBe(true);
   expect(validReferenceFrames([{ image, format: 'pdf' }])).toBe(false);
+  const pngPrefix = 'data:image/png;base64,iVBORw0KGgo';
+  const { MAX_REFERENCE_IMAGE_LENGTH, MAX_DEEPSEEK_BODY } = await import('../src/deepseek.js');
+  expect(MAX_DEEPSEEK_BODY).toBe(2 * 1024 * 1024);
+  expect(validReferenceFrames([{ image: `${pngPrefix}AAAA` }])).toBe(true);
+  expect(validReferenceFrames([{ image: `${pngPrefix}${'A'.repeat(MAX_REFERENCE_IMAGE_LENGTH - pngPrefix.length)}` }])).toBe(true);
+  expect(validReferenceFrames([{ image: `${pngPrefix}${'A'.repeat(MAX_REFERENCE_IMAGE_LENGTH - pngPrefix.length + 1)}` }])).toBe(false);
+  expect(validReferenceFrames([{ image: 'data:image/gif;base64,R0lGODlh' }])).toBe(false);
 });
