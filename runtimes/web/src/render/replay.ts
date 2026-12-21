@@ -173,13 +173,45 @@ function drawVerticesWeb(
       const d = (dy2 * du1 - dy1 * du2) / det;
       const tx = x0 - a * u0 * iw - c * v0 * ih;
       const ty = y0 - b * u0 * iw - d * v0 * ih;
+      // Offset each clip edge ~0.55 px outward along its normal (clamped miter) so Canvas2D AA
+      // cannot bleed the background through shared internal triangle seams.
+      const cx = (x0 + x1 + x2) / 3;
+      const cy = (y0 + y1 + y2) / 3;
+      const outward = (ax: number, ay: number, bx: number, by: number): [number, number] => {
+        const ex = bx - ax;
+        const ey = by - ay;
+        const el = Math.hypot(ex, ey) || 1;
+        let nx = -ey / el;
+        let ny = ex / el;
+        if (nx * ((ax + bx) * 0.5 - cx) + ny * ((ay + by) * 0.5 - cy) < 0) {
+          nx = -nx;
+          ny = -ny;
+        }
+        return [nx, ny];
+      };
+      const n01 = outward(x0, y0, x1, y1);
+      const n12 = outward(x1, y1, x2, y2);
+      const n20 = outward(x2, y2, x0, y0);
+      const expand = (x: number, y: number, na: [number, number], nb: [number, number]): [number, number] => {
+        const bx = na[0] + nb[0];
+        const by = na[1] + nb[1];
+        const bl = Math.hypot(bx, by);
+        if (bl <= 1e-6) return [x + na[0] * 0.55, y + na[1] * 0.55];
+        const ux = bx / bl;
+        const uy = by / bl;
+        const step = Math.min(1.5, 0.55 / Math.max(0.35, ux * na[0] + uy * na[1]));
+        return [x + ux * step, y + uy * step];
+      };
+      const [px0, py0] = expand(x0, y0, n20, n01);
+      const [px1, py1] = expand(x1, y1, n01, n12);
+      const [px2, py2] = expand(x2, y2, n12, n20);
       ctx.save();
       try {
         ctx.globalAlpha *= opacity;
         ctx.beginPath();
-        ctx.moveTo(x0, y0);
-        ctx.lineTo(x1, y1);
-        ctx.lineTo(x2, y2);
+        ctx.moveTo(px0, py0);
+        ctx.lineTo(px1, py1);
+        ctx.lineTo(px2, py2);
         ctx.closePath();
         ctx.clip();
         ctx.transform(a, b, c, d, tx, ty);

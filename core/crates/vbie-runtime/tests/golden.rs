@@ -32,6 +32,7 @@ const FIXTURES: &[&str] = &[
     "rig-skin",
     "rig-ik",
     "mesh-rig",
+    "mesh-image-arm",
     "components-vm",
     "auto-layout",
     "lock-toggle",

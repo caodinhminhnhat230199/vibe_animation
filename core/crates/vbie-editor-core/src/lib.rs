@@ -23,6 +23,10 @@ mod keyframe;
 mod keyframe_edit;
 mod layout;
 mod measure;
+mod mesh_geom;
+mod mesh_image;
+mod mesh_triangulate;
+mod mesh_weights;
 mod motion_lint;
 mod place;
 mod play;
@@ -68,6 +72,8 @@ pub use figma_import::{
     FigmaImportReport, MAX_FIGMA_BYTES, MAX_FIGMA_DEPTH, MAX_FIGMA_NODES, figma_commands,
 };
 pub use keyframe::Interpolation;
+pub use mesh_geom::MeshDensity;
+pub use mesh_image::MeshSummary;
 pub use preview::{DIRTY_ASSETS, DIRTY_DRAW, DIRTY_PROPS, DIRTY_TREE};
 pub use query::{Query, parse_query};
 pub use raster_artwork::{

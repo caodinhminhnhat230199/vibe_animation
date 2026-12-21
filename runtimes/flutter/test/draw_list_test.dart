@@ -33,7 +33,7 @@ void main() {
         count++;
       }
     }
-    expect(count, 176);
+    expect(count, 184);
   });
 
   test('errors match rust', () {

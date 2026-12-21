@@ -5,6 +5,7 @@ mod edit;
 mod follow;
 mod interaction;
 mod layout;
+mod mesh;
 mod morph;
 mod motion;
 mod motion_char;
@@ -312,6 +313,7 @@ pub fn call_tool(
         "validate" => query(editor, "validate", value),
         "perf_report" => query(editor, "perfReport", value),
         "quality_report" => quality::call(editor, value, None),
+        "mesh_image_part" => mesh::call(editor, value),
         _ => Err(EditError::BadQuery(format!("unknown tool {name}"))),
     }
 }

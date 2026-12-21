@@ -11,8 +11,9 @@ describe.skipIf(!built && !process.env.CI)('agent tool bridge', () => {
     const core = await make();
     try {
       const names = core.toolDefinitions().map((d) => d.name);
-      expect(names).toHaveLength(38);
+      expect(names).toHaveLength(39);
       expect(names).toContain('quality_report');
+      expect(names).toContain('mesh_image_part');
       expect(names).toContain('verify_motion');
       expect(names).toContain('import_reference_svg');
       expect(names).toContain('analyze_reference');

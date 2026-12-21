@@ -205,11 +205,11 @@ smoothly. Format 1.7 already deforms Images through `Mesh` (610), `MeshVertex` (
 - Core coverage stays at or above 90%.
 
 **Steps.**
-- [ ] Contour, simplify and triangulate module with unit tests (convex, concave, with a hole: holes are refused).
-- [ ] Weights module with tests (one bone gives all 1; two bones give a smooth ramp).
-- [ ] The tool and its commands, plus a scenario test.
-- [ ] Fixture and goldens; runtime parity.
-- [ ] Instructions: when to mesh (limbs, tails, ears, hair), and how to drive the bones.
+- [x] Contour, simplify and triangulate module with unit tests (convex, concave, with a hole: holes are refused).
+- [x] Weights module with tests (one bone gives all 1; two bones give a smooth ramp).
+- [x] The tool and its commands, plus a scenario test.
+- [x] Fixture and goldens; runtime parity.
+- [x] Instructions: when to mesh (limbs, tails, ears, hair), and how to drive the bones.
 - [ ] Review; ADR-0015 note; tracker done.
 
 ## Q8 · Automatic joints and pivots

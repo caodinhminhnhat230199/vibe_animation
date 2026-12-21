@@ -56,6 +56,7 @@ const EDITS: Record<string, string> = {
   trace_reference: 'Trace reference',
   import_reference_parts: 'Import reference parts',
   import_reference_svg: 'Import reference SVG',
+  mesh_image_part: 'Mesh image part',
 };
 const REFERENCE_TOOLS = new Set(['trace_reference', 'import_reference_parts', 'analyze_reference', 'import_reference_svg']);
 const MAX_REFERENCE_EDITS = 4;

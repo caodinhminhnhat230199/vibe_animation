@@ -197,7 +197,7 @@ fn file_tools_only_use_the_paths_granted_at_launch() {
         .iter()
         .map(|tool| tool["name"].as_str().unwrap())
         .collect();
-    assert_eq!(names.len(), 36);
+    assert_eq!(names.len(), 37);
     assert!(names.contains(&"quality_report"));
     assert_eq!(
         &names[18..],
@@ -218,6 +218,7 @@ fn file_tools_only_use_the_paths_granted_at_launch() {
             "motion_blur",
             "sheen",
             "import_figma",
+            "mesh_image_part",
             "open_document",
             "save_document"
         ]

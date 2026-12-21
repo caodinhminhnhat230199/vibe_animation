@@ -42,7 +42,7 @@ const RENDER_TOOLS = new Set(['render_frame', 'render_strip', 'render_state_mach
 const EDIT_TOOL_NAMES = new Set([
   'create_shape', 'set_property', 'add_keyframes', 'set_interpolation',
   'create_state_machine', 'add_transition', 'apply_commands', 'import_svg',
-  'clone_subtree', 'layout_nodes', 'animate_preset', 'build_interaction', 'morph_path', 'repeat_node', 'particle_burst', 'follow_through', 'motion_blur', 'sheen', 'trace_reference', 'import_reference_parts', 'import_figma',
+  'clone_subtree', 'layout_nodes', 'animate_preset', 'build_interaction', 'morph_path', 'repeat_node', 'particle_burst', 'follow_through', 'motion_blur', 'sheen', 'trace_reference', 'import_reference_parts', 'import_figma', 'mesh_image_part',
 ]);
 
 function deepseekMaxOutputTokens(effort?: DeepSeekReasoningEffort, retry = 0): number {
@@ -91,7 +91,7 @@ export const DEEPSEEK_INSTRUCTIONS =
   ' With a flat-color icon/logo still image, use trace_reference when available to reproduce crisp editable vector paths for static art; when its parts must move separately, follow the PARTS recipe below.' +
   ' For rigged PNG parts from import_reference_parts, supply normalized polygon outlines (0..1) and joint pivots in clockwise/counterclockwise order, importing parent parts before children and animating the returned bone IDs smoothly with rotation/scale/x/y keyframes.' +
   ' Place originX/originY at each joint in local coordinates and compensate x/y to preserve the resting pose.' +
-  ' For smooth bending use a short Bone chain and Skin on a PointsPath. Inspect get_rig and blend weights across neighboring bones.' +
+  ' For smooth bending use a short Bone chain and Skin on a PointsPath, or call mesh_image_part on flexible Image parts (limbs, tails, ears, hair, ribbons) and animate the bone chain smoothly. Inspect get_rig and blend weights across neighboring bones.' +
   ' Ease moves with cubic interpolation, use spring for settling, and delay secondary motion along a chain for follow-through.' +
   ' Match the starting and ending poses of loops and use an intermediate pose to show the motion clearly.' +
   ' If a tool returns error, the call was rejected. Inspect the affected objects, correct the arguments, and retry before finishing.' +

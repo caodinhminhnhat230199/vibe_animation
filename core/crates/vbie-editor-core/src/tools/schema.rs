@@ -475,5 +475,16 @@ pub fn tool_definitions() -> Json {
             }),
             &["json", "name"],
         ),
+        def(
+            "mesh_image_part",
+            "Build a skinned format 1.7 triangle Mesh under an Image node from its alpha silhouette in one undo step, enabling smooth bending for limbs, tails, ears, hair, ribbons, and capes instead of rigid rotation. Limits: 1..=4 unique Bone IDs, at most 512 vertices, solid silhouette without interior holes. density controls interior grid spacing (low 24 px, medium 16 px, high 10 px); falloff sets smooth inverse-distance weight spread across joints.",
+            json!({
+                "imageId": id,
+                "boneIds": {"type": "array", "minItems": 1, "maxItems": crate::mesh_weights::MAX_MESH_BONES, "items": id},
+                "density": {"enum": ["low", "medium", "high"]},
+                "falloff": {"type": "number", "exclusiveMinimum": 0}
+            }),
+            &["imageId", "boneIds"],
+        ),
     ])
 }

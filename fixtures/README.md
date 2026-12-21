@@ -22,6 +22,7 @@ Both galleries (`examples/web-gallery`, `examples/flutter-gallery`) list every `
 | `loading-success.vbie.json`, `loading-success.vbie` | `LoadingSuccess` | 200 × 200 |
 | `masks.vbie.json` | `Masks` | 320 × 240 |
 | `mesh-rig.vbie.json` | `Main` | 320 × 240 |
+| `mesh-image-arm.vbie.json` | `Main` | 240 × 160 |
 | `paint.vbie.json` | `Paint` | 320 × 320 |
 | `rig-ik.vbie.json` | `Main` | 360 × 240 |
 | `layer-effects.vbie.json` | `Layer effects` | 320 × 200 |
@@ -108,3 +109,4 @@ Per-dir overrides live in `golden-img/overrides.json` as `{"<dir>": {"maxChannel
 - `lock-toggle`: maxBeyondPermille 8 (maxChannelDiff stays 8). Anti-aliased edge coverage along many small curved edges (stars, the shockwave ring, trimmed round-capped pop lines, the cubic shackle); worst Web scenario frames 03/04 at 5.6 and 6.0 permille. Not checked pixel by pixel.
 - `rig-skin`: maxBeyondPermille 7 (maxChannelDiff stays 8). Anti-aliased edge coverage only along the stroked cubic SkinnedLimb and HandBadge outlines; no interior pixel differs (worst frame t0250: 6.37 permille Web, 6.28 permille Flutter). Dropping the gradient fillLinear fails (`a_missing_skinned_fill_fails_the_rig_skin_tolerance` / `a missing fillLinear fails the rig-skin tolerance`).
 - `rig-ik`: maxBeyondPermille 6 (maxChannelDiff stays 8). Anti-aliased edge coverage only along the cubic GuidePath stroke and curved ArmSkin/FABRIK outlines; no interior pixel differs (worst frame t0500: 5.63 permille Web, 5.57 permille Flutter). Dropping the gradient fillLinear fails (`a_missing_ik_arm_fill_fails_the_rig_ik_tolerance` / `a missing fillLinear fails the rig-ik tolerance`).
+- `mesh-image-arm`: maxBeyondPermille 6 (maxChannelDiff stays 8). Outer silhouette edge coverage only: Canvas2D (@napi-rs/canvas) expands each textured triangle clip 0.55 px outward along its edge normals (clamped miter) to seal internal seams seamlessly (0 interior pixels differ), versus tiny-skia `anti_alias: false` and Flutter `drawVertices`. Worst frame t0250: 5.57 permille (214 edge px, 0 interior px) on Web; Flutter passes at default 5 permille.

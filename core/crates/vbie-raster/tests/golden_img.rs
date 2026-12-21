@@ -29,6 +29,7 @@ const SIZES: &[(&str, u32, u32)] = &[
     ("lock-toggle", 320, 320),
     ("masks", 320, 240),
     ("mesh-rig", 320, 240),
+    ("mesh-image-arm", 240, 160),
     ("paint", 320, 320),
     ("rig-ik", 360, 240),
     ("rig-skin", 360, 240),

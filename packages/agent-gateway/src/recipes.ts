@@ -49,7 +49,8 @@ export const MOTION_RECIPES = [
   + ' keep count at 33 or fewer and put different particle kinds in separate bursts.',
   // Follow-through.
   'FOLLOW-THROUGH: tails, antennae, ears, hair, straps and hanging tags trail the part they hang from with follow_through {animationId, driverId, followerId};'
-  + ' key the driver first; the follower is usually its child (inherit true) and swings past and settles after the driver stops (damping 6-10 swings, 20+ settles quietly).',
+  + ' key the driver first; the follower is usually its child (inherit true) and swings past and settles after the driver stops (damping 6-10 swings, 20+ settles quietly).'
+  + ' For imported PNG limbs, tails, ears, and hair that should bend smoothly instead of turning rigidly, call mesh_image_part {imageId, boneIds, density} and drive the bound bones.',
   // Character motion presets.
   'CHARACTER PRESETS: for rigged characters, prefer animate_preset with breathe (chest/body 2.4 s), blink (eyes 120 ms, seeded 3-4 s), idleSway (root +/-2 deg, 3 s), tailWag (ordered bone chain with ~60 ms spring overlap), earFlick, hop, nod, and wave (ordered arm chain with spring overlap). All loop seamlessly.',
   // Surface effects.

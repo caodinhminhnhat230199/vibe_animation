@@ -108,7 +108,7 @@ pub(crate) fn draw_vertices(
                     opacity,
                     uv_xf,
                 ),
-                anti_alias: true,
+                anti_alias: false,
                 ..Default::default()
             };
             target.fill_path(&path, &skia_paint, FillRule::Winding, ctm, clip);
@@ -199,5 +199,57 @@ mod tests {
             (tp.red(), tp.green(), tp.blue(), tp.alpha()),
             (0, 255, 0, 255)
         );
+    }
+
+    #[test]
+    fn textured_quad_has_no_internal_diagonal_seam() {
+        let quad = [
+            MeshVertex {
+                x: 2.0,
+                y: 2.0,
+                u: 0.0,
+                v: 0.0,
+            },
+            MeshVertex {
+                x: 22.0,
+                y: 2.0,
+                u: 1.0,
+                v: 0.0,
+            },
+            MeshVertex {
+                x: 22.0,
+                y: 22.0,
+                u: 1.0,
+                v: 1.0,
+            },
+            MeshVertex {
+                x: 2.0,
+                y: 22.0,
+                u: 0.0,
+                v: 1.0,
+            },
+        ];
+        let mut tex = Pixmap::new(4, 4).unwrap();
+        tex.fill(tiny_skia::Color::from_rgba8(240, 180, 140, 255));
+        let mut out = Pixmap::new(24, 24).unwrap();
+        out.fill(tiny_skia::Color::from_rgba8(15, 23, 42, 255));
+        draw_vertices(
+            &mut out,
+            &quad,
+            &[0, 1, 2, 0, 2, 3],
+            &Paint::Solid(0xffffffff),
+            Some(&tex),
+            Transform::identity(),
+            None,
+        );
+        // Every pixel along the shared diagonal x == y inside the quad must be exact texture color.
+        for i in 4..20 {
+            let p = out.pixel(i, i).unwrap();
+            assert_eq!(
+                (p.red(), p.green(), p.blue(), p.alpha()),
+                (240, 180, 140, 255),
+                "seam bleed at ({i}, {i})"
+            );
+        }
     }
 }

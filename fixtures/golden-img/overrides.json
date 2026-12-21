@@ -48,5 +48,10 @@
     "maxChannelDiff": 8,
     "maxBeyondPermille": 8,
     "reason": "Anti-aliased edge coverage along many small curved edges (five 4-point stars, the shockwave ring, round-capped trimmed pop lines and the cubic shackle): Skia (@napi-rs/canvas) and tiny-skia quantize edge coverage differently. Worst scenario frames 03 and 04 on Web: 5.6 and 6.0 permille against the default 5. Not checked pixel by pixel; a blank or missing-shape frame scores far higher."
+  },
+  "mesh-image-arm": {
+    "maxChannelDiff": 8,
+    "maxBeyondPermille": 6,
+    "reason": "Outer silhouette edge coverage only: Canvas2D (@napi-rs/canvas) expands each textured triangle clip 0.55 px outward along its edge normals to seal internal seams seamlessly (0 interior pixels differ), versus tiny-skia anti_alias: false and Flutter drawVertices. Worst frame t0250: 5.57 permille (214 edge px, 0 interior px) on Web; Flutter passes at default 5 permille."
   }
 }
