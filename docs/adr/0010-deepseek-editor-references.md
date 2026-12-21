@@ -122,6 +122,19 @@ editor WASM expose local reference tools when a still image is attached:
   browser (never uploaded to the gateway), reference edits are capped at four
   per draft within an `8 MiB` document asset budget, and `vbie mcp` omits
   host-reference tools.
+  Update (2026-12-21), after imported characters looked jagged:
+  - Imports downscale by area averaging (`fit_raster_smooth`) instead of
+    picking one source pixel. Tracing keeps the point sample, since it wants
+    the source's flat colors.
+  - After the flat background is cleared, a 2 px rim gets fractional alpha
+    from where each pixel lies between the background and the drawing color
+    just inside it, and the background's share is removed from its color
+    (`raster_matte`). The cut-out no longer has stair steps or a white fringe.
+  - The browser hands the reference tools a lossless PNG of up to 1024 px
+    (768 or 512 px if 1024 px would pass the 4 MiB limit). Before, they got the
+    model's 512 px JPEG.
+  - Runtime image filtering stays bilinear without mipmaps (ADR-0004), so the
+    runtimes still match.
 
 DeepSeek draft commands cannot duplicate subtrees until shared copy expansion
 limits can be enforced over the whole browser transaction: `duplicate` is omitted

@@ -1,0 +1,28 @@
+// @vitest-environment jsdom
+import { afterEach, expect, it, vi } from 'vitest';
+import { prepareReference } from '../src/core/agent-reference';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+it('gives the reference tools a lossless copy up to 1024 px, smaller when it would pass 4 MiB', async () => {
+  const header = new Uint8Array(24);
+  header.set([0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 0x08, 0, 0x10, 0]); // a 4096 × 2048 JPEG
+  const decode = vi.fn(async (_file: File, options?: { resizeWidth: number; resizeHeight: number }) =>
+    ({ width: options?.resizeWidth ?? 4096, height: options?.resizeHeight ?? 2048, close: vi.fn() }));
+  vi.stubGlobal('createImageBitmap', decode);
+  const context = { drawImage: vi.fn(), fillRect: vi.fn(), globalCompositeOperation: '', fillStyle: '' };
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as unknown as CanvasRenderingContext2D);
+  const big = `data:image/png;base64,${btoa('x'.repeat(4 * 1024 * 1024 + 3))}`;
+  vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockImplementation(function (this: HTMLCanvasElement, type?: string) {
+    if (type === 'image/jpeg') return 'data:image/jpeg;base64,/9j/AA==';
+    return this.width === 1024 ? big : 'data:image/png;base64,iVBORw==';
+  });
+  const reference = await prepareReference(new File([header], 'photo.jpg', { type: 'image/jpeg' }), new AbortController().signal);
+  expect(decode.mock.calls.map(([, options]) => options && [options.resizeWidth, options.resizeHeight]))
+    .toEqual([[512, 256], [1024, 512], [768, 384]]);
+  expect(reference.frames[0]!.image).toBe('data:image/jpeg;base64,/9j/AA==');
+  expect([...reference.frames[0]!.source!]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+});

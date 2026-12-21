@@ -69,22 +69,33 @@ fn neighbors(index: usize, width: usize, size: usize) -> impl Iterator<Item = us
     .flatten()
 }
 
+/// The flat opaque color all four corners share, which `foreground` clears.
+pub(crate) fn flat_background(image: &Pixmap) -> Option<[u8; 3]> {
+    let w = image.width() as usize;
+    let h = image.height() as usize;
+    let rgba = |index: usize| {
+        let pixel = image.pixels()[index];
+        [pixel.red(), pixel.green(), pixel.blue(), pixel.alpha()]
+    };
+    let background = rgba(0);
+    [0, w - 1, (h - 1) * w, w * h - 1]
+        .into_iter()
+        .all(|index| near(rgba(index), background))
+        .then_some([background[0], background[1], background[2]])
+}
+
+fn near(p: [u8; 4], background: [u8; 4]) -> bool {
+    p[3] == 255 && (0..3).all(|channel| p[channel].abs_diff(background[channel]) <= 22)
+}
+
 /// Remove a near-uniform opaque border background connected to the image edge.
 pub(crate) fn foreground(mut image: Pixmap) -> Pixmap {
     let w = image.width() as usize;
     let h = image.height() as usize;
-    let corners = [0, w - 1, (h - 1) * w, w * h - 1];
-    let rgb = |index: usize| {
-        let pixel = image.pixels()[index];
-        [pixel.red(), pixel.green(), pixel.blue(), pixel.alpha()]
-    };
-    let background = rgb(0);
-    let same = |p: [u8; 4]| {
-        p[3] == 255 && (0..3).all(|channel| p[channel].abs_diff(background[channel]) <= 22)
-    };
-    if !corners.into_iter().all(|index| same(rgb(index))) {
+    let Some([r, g, b]) = flat_background(&image) else {
         return image;
-    }
+    };
+    let same = |p: [u8; 4]| near(p, [r, g, b, 255]);
     let mut queue = Vec::new();
     let pixels = image.data_mut().as_chunks_mut::<4>().0;
     let mut clear = |index: usize, queue: &mut Vec<usize>| {

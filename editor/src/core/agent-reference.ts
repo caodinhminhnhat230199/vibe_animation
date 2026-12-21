@@ -15,6 +15,9 @@ export type AgentModel =
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_IMAGE_LENGTH = 180_000;
 const FRAME_SIDE = 512;
+/** The editor's own reference tools (parts, trace) read a sharper copy than the model sees; the core reads ≤ 4 MiB. */
+const SOURCE_SIDES = [1024, 768, FRAME_SIDE];
+const MAX_SOURCE_BYTES = 4 * 1024 * 1024;
 /** Timing samples: small grayscale frames at up to 12 per second, at most 48. */
 const TIMING_SIDE = 64;
 const TIMING_SAMPLES = 48;
@@ -22,7 +25,7 @@ const IMAGE_TYPES = ['image/jpeg', 'image/png'];
 // The native decoder can outlive the panel that started it.
 let decodingImage = false;
 
-function snapshot(source: CanvasImageSource, width: number, height: number, keepAlpha = false): ReferenceFrame {
+function snapshot(source: CanvasImageSource, width: number, height: number): ReferenceFrame {
   if (width < 1 || height < 1) throw new Error('The reference has no visible frames.');
   const scale = Math.min(1, FRAME_SIDE / Math.max(width, height));
   const canvas = document.createElement('canvas');
@@ -31,7 +34,6 @@ function snapshot(source: CanvasImageSource, width: number, height: number, keep
   const context = canvas.getContext('2d');
   if (!context) throw new Error('Could not prepare the reference image.');
   context.drawImage(source, 0, 0, canvas.width, canvas.height);
-  const png = keepAlpha ? canvas.toDataURL('image/png') : undefined;
   context.globalCompositeOperation = 'destination-over';
   context.fillStyle = '#fff';
   context.fillRect(0, 0, canvas.width, canvas.height);
@@ -39,8 +41,36 @@ function snapshot(source: CanvasImageSource, width: number, height: number, keep
   if (image.length > MAX_IMAGE_LENGTH || !image.startsWith('data:image/jpeg;base64,')) {
     throw new Error('The reference frame is too large to attach.');
   }
-  const rgba = png?.startsWith('data:image/png;base64,') ? base64Bytes(png) : undefined;
-  return rgba ? { image, source: rgba } : { image };
+  return { image };
+}
+
+/**
+ * A lossless PNG of the image for the editor's reference tools, at the largest of `SOURCE_SIDES` that fits the
+ * core's 4 MiB limit. The model's copy is a 512 px JPEG: cutting parts from it gave blurry, blocky artwork.
+ */
+async function sourcePng(file: File, width: number, height: number, signal: AbortSignal): Promise<Uint8Array | undefined> {
+  for (const side of SOURCE_SIDES) {
+    const scale = Math.min(1, side / Math.max(width, height));
+    const bitmap = scale < 1 ? await createImageBitmap(file, {
+      resizeWidth: Math.max(1, Math.round(width * scale)),
+      resizeHeight: Math.max(1, Math.round(height * scale)),
+      resizeQuality: 'high',
+    }) : await createImageBitmap(file);
+    try {
+      signal.throwIfAborted();
+      const canvas = document.createElement('canvas');
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      canvas.getContext('2d')?.drawImage(bitmap, 0, 0);
+      const png = canvas.toDataURL('image/png');
+      const bytes = png.startsWith('data:image/png;base64,') ? base64Bytes(png) : undefined;
+      if (bytes && bytes.length <= MAX_SOURCE_BYTES) return bytes;
+    } finally {
+      bitmap.close();
+    }
+    if (scale === 1) break;
+  }
+  return undefined;
 }
 
 export function base64Bytes(image: string): Uint8Array {
@@ -165,8 +195,9 @@ export async function prepareReference(file: File, cancel: AbortSignal): Promise
       ? new Uint8Array(await file.arrayBuffer()) : undefined;
     signal.throwIfAborted();
     const original = bytes && originalPng(bytes) ? bytes : undefined;
-    const frame = snapshot(bitmap, bitmap.width, bitmap.height, png && !original);
-    if (original) frame.source = original;
+    const frame = snapshot(bitmap, bitmap.width, bitmap.height);
+    const source = original ?? await sourcePng(file, width, height, signal);
+    if (source) frame.source = source;
     return { name: file.name, frames: [frame] };
   } finally {
     bitmap?.close();

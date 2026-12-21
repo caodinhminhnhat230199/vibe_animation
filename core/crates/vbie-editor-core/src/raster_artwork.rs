@@ -73,6 +73,32 @@ fn asset_budget(document: &vbie_format::Document) -> usize {
 }
 
 pub(crate) fn fit_raster(image: Pixmap, max_side: u32) -> Result<Pixmap, EditError> {
+    fit(image, max_side, |src, src_w, rows, columns| {
+        // Tracing wants the source's own flat colors: one source pixel per output pixel, no blends.
+        src[(rows.start + rows.len() / 2) * src_w + columns.start + columns.len() / 2]
+    })
+}
+
+/// Like `fit_raster`, but each output pixel averages the source pixels it covers (premultiplied, so alpha edges stay
+/// clean): artwork imported as images keeps smooth edges instead of aliased steps.
+pub(crate) fn fit_raster_smooth(image: Pixmap, max_side: u32) -> Result<Pixmap, EditError> {
+    fit(image, max_side, |src, src_w, rows, columns| {
+        let mut sum = [0u32; 4];
+        for row in rows.clone() {
+            for pixel in &src[row * src_w + columns.start..row * src_w + columns.end] {
+                for (total, &channel) in sum.iter_mut().zip(pixel) {
+                    *total += u32::from(channel);
+                }
+            }
+        }
+        let count = (rows.len() * columns.len()) as u32;
+        sum.map(|total| ((total + count / 2) / count) as u8)
+    })
+}
+
+type Sample = fn(&[[u8; 4]], usize, std::ops::Range<usize>, std::ops::Range<usize>) -> [u8; 4];
+
+fn fit(image: Pixmap, max_side: u32, sample: Sample) -> Result<Pixmap, EditError> {
     let (src_w, src_h) = (image.width(), image.height());
     if src_w.max(src_h) <= max_side {
         return Ok(image);
@@ -83,11 +109,16 @@ pub(crate) fn fit_raster(image: Pixmap, max_side: u32) -> Result<Pixmap, EditErr
     let mut out = Pixmap::new(dst_w, dst_h).ok_or_else(|| bad("empty raster region"))?;
     let src = image.data().as_chunks::<4>().0;
     let dst = out.data_mut().as_chunks_mut::<4>().0;
+    // The source pixels output pixel `i` covers along one axis.
+    let span = |i: u32, src: u32, dst: u32| {
+        let start = (i * src / dst) as usize;
+        start..(((i + 1) * src / dst) as usize).max(start + 1)
+    };
     for y in 0..dst_h {
-        let sy = ((2 * y + 1) * src_h / (2 * dst_h)) as usize;
+        let rows = span(y, src_h, dst_h);
         for x in 0..dst_w {
-            let sx = ((2 * x + 1) * src_w / (2 * dst_w)) as usize;
-            dst[(y * dst_w + x) as usize] = src[sy * src_w as usize + sx];
+            dst[(y * dst_w + x) as usize] =
+                sample(src, src_w as usize, rows.clone(), span(x, src_w, dst_w));
         }
     }
     Ok(out)
@@ -162,8 +193,12 @@ impl Editor {
         if budget == 0 {
             return Err(bad("the document has reached its 8 MiB asset budget"));
         }
-        let fitted = fit_raster(decode(bytes)?, 768)?;
-        let image = raster_parts::foreground(fitted);
+        let fitted = fit_raster_smooth(decode(bytes)?, 768)?;
+        let background = raster_parts::flat_background(&fitted);
+        let mut image = raster_parts::foreground(fitted);
+        if let Some(background) = background {
+            crate::raster_matte::soften(&mut image, background);
+        }
         let (width, height) = (image.width(), image.height());
         let parts = if regions.is_empty() {
             raster_parts::components(image)?

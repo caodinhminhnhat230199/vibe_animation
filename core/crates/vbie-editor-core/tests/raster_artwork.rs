@@ -159,14 +159,21 @@ fn strips_solid_border_background_for_outlined_regions_and_reports_dimensions() 
     };
     let decoded = vbie_raster::decode_image(vbie_draw::ImageMime::Png, bytes, 1024 * 1024).unwrap();
     assert!(decoded.width() < 350 && decoded.height() < 250);
+    let inside = decoded.pixels()[5 * decoded.width() as usize + 5];
     assert_eq!(
-        [
-            decoded.pixels()[0].red(),
-            decoded.pixels()[0].green(),
-            decoded.pixels()[0].blue(),
-            decoded.pixels()[0].alpha(),
-        ],
+        [inside.red(), inside.green(), inside.blue(), inside.alpha()],
         [220, 40, 80, 255]
+    );
+    // The corner pixel is only partly covered after downscaling: it keeps the body color, none of the background.
+    let corner = decoded.pixels()[0].demultiply();
+    assert!(decoded.pixels()[0].alpha() < 255);
+    assert!(
+        [corner.red(), corner.green(), corner.blue()]
+            .iter()
+            .zip([220u8, 40, 80])
+            .all(|(&a, b)| a.abs_diff(b) <= 2),
+        "corner {:?}",
+        [corner.red(), corner.green(), corner.blue()]
     );
 }
 
@@ -560,4 +567,102 @@ fn curved_trace_and_analysis_stay_bounded_on_noise() {
         );
     }
     assert!(analysis.is_ok());
+}
+
+/// The PNG of the first imported part, decoded.
+fn first_part(editor: &Editor) -> Pixmap {
+    let asset = editor
+        .document()
+        .objects
+        .iter()
+        .find(|o| o.type_key == types::IMAGE_ASSET)
+        .unwrap();
+    let Some(vbie_format::Value::Bytes(bytes)) = asset.get(props::BYTES) else {
+        panic!("missing PNG asset bytes");
+    };
+    vbie_raster::decode_image(vbie_draw::ImageMime::Png, bytes, 1024 * 1024).unwrap()
+}
+
+#[test]
+fn imported_parts_get_soft_edges_without_a_background_fringe() {
+    // A red square on white whose right column is anti-aliased: half red, half white.
+    let mut image = Pixmap::new(40, 40).unwrap();
+    for (index, pixel) in image
+        .data_mut()
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .enumerate()
+    {
+        let (x, y) = (index % 40, index / 40);
+        *pixel = match (x, (10..30).contains(&y)) {
+            (10..20, true) => [255, 0, 0, 255],
+            (20, true) => [255, 128, 128, 255],
+            _ => [255, 255, 255, 255],
+        };
+    }
+    let mut editor = Editor::new();
+    editor
+        .import_raster_parts(&image.encode_png().unwrap(), "Square", [0.0, 0.0], &[])
+        .unwrap();
+    let part = first_part(&editor);
+    assert_eq!((part.width(), part.height()), (11, 20));
+    let solid = part.pixels()[5 * 11 + 4];
+    assert_eq!(
+        [solid.red(), solid.green(), solid.blue(), solid.alpha()],
+        [255, 0, 0, 255]
+    );
+    // The edge keeps half its coverage and none of the white: premultiplied red equals its alpha.
+    let edge = part.pixels()[5 * 11 + 10];
+    assert!(
+        (126..=129).contains(&edge.alpha()),
+        "edge alpha {}",
+        edge.alpha()
+    );
+    assert!(
+        edge.red().abs_diff(edge.alpha()) <= 1 && edge.green() <= 1 && edge.blue() <= 1,
+        "edge {:?}",
+        [edge.red(), edge.green(), edge.blue(), edge.alpha()]
+    );
+}
+
+#[test]
+fn downscaled_sources_average_their_pixels() {
+    // Alternating red and blue columns on white at twice the 768 px import size: each kept pixel covers one of each.
+    let mut image = Pixmap::new(1536, 16).unwrap();
+    for (index, pixel) in image
+        .data_mut()
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .enumerate()
+    {
+        let (x, y) = (index % 1536, index / 1536);
+        *pixel = match ((4..12).contains(&y), x % 2) {
+            (false, _) => [255, 255, 255, 255],
+            (true, 0) => [255, 0, 0, 255],
+            (true, _) => [0, 0, 255, 255],
+        };
+    }
+    let mut editor = Editor::new();
+    editor
+        .import_raster_parts(
+            &image.encode_png().unwrap(),
+            "Stripes",
+            [0.0, 0.0],
+            &[RasterRegion {
+                name: "All".into(),
+                outline: vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
+                pivot: None,
+                parent: None,
+            }],
+        )
+        .unwrap();
+    let part = first_part(&editor);
+    assert_eq!((part.width(), part.height()), (768, 4));
+    let pixel = part.pixels()[768 + 10];
+    assert_eq!(
+        [pixel.red(), pixel.green(), pixel.blue(), pixel.alpha()],
+        [128, 0, 128, 255]
+    );
 }
