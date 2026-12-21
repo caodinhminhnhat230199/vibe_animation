@@ -282,6 +282,56 @@ describe('cli agents', () => {
     expect(deltas).toEqual(['reasoning:Plan', 'assistant:Hi']);
   });
 
+  it('allows Antigravity call_mcp_tool requests only for run vbie tools and forwards usage', async () => {
+    const usages: unknown[] = [];
+    const seen: Array<Record<string, unknown>> = [];
+    const { spawner } = fakeSpawn((input, out) => {
+      const message = JSON.parse(input) as { id?: number | string; method?: string };
+      seen.push(message);
+      if (message.method === 'initialize') out({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: 1 } });
+      if (message.method === 'session/new') out({ jsonrpc: '2.0', id: message.id, result: { sessionId: 's1' } });
+      if (message.method === 'session/set_model') out({ jsonrpc: '2.0', id: message.id, result: {} });
+      if (message.method === 'session/prompt') {
+        const options = [{ optionId: 'allow', kind: 'allow_once' }, { optionId: 'deny', kind: 'reject_once' }];
+        const ask = (id: string, toolCall: unknown) => out({ jsonrpc: '2.0', id, method: 'session/request_permission', params: { sessionId: 's1', options, toolCall } });
+        ask('1', { name: 'call_mcp_tool', kind: 'execute', title: 'MCP Tool create_shape',
+          args: { ServerName: 'vbie', ToolName: 'create_shape', Arguments: {} },
+          rawInput: { ServerName: 'vbie', ToolName: 'create_shape', Arguments: {} } });
+        ask('2', { name: 'call_mcp_tool', kind: 'execute', title: 'MCP Tool create_shape',
+          rawInput: { ServerName: 'vbie', ToolName: 'create_shape', Arguments: {} } });
+        ask('3', { name: 'call_mcp_tool', kind: 'execute', title: 'MCP Tool create_shape',
+          args: { ServerName: 'other', ToolName: 'create_shape' } });
+        ask('4', { name: 'call_mcp_tool', kind: 'execute', title: 'MCP Tool rm_rf',
+          args: { ServerName: 'vbie', ToolName: 'rm_rf' } });
+        ask('5', { name: 'call_mcp_tool', kind: 'other', title: 'vbie/create_shape',
+          args: { ServerName: 'other', ToolName: 'create_shape' } });
+        ask('6', { name: 'call_mcp_tool', kind: 'execute', title: 'MCP Tool create_shape',
+          args: { ServerName: 'vbie', ToolName: 'rm_rf' },
+          rawInput: { ServerName: 'vbie', ToolName: 'create_shape' } });
+        ask('7', { name: 'run_command', kind: 'execute', title: 'MCP Tool create_shape',
+          args: { ServerName: 'vbie', ToolName: 'create_shape' } });
+        ask('8', { name: 'call_mcp_tool', kind: 'edit', title: 'MCP Tool create_shape',
+          args: { ServerName: 'vbie', ToolName: 'create_shape' } });
+        setTimeout(() => out({ jsonrpc: '2.0', id: message.id, result: { stopReason: 'end_turn',
+          usage: { inputTokens: 1000, outputTokens: 120, cachedReadTokens: 400, cachedWriteTokens: 50, thoughtTokens: 30 } } }), 5);
+      }
+    }, -1);
+    await cliAgent('gemini', spawner).run(launch([], usages));
+    const allow = { outcome: { outcome: 'selected', optionId: 'allow' } };
+    const deny = { outcome: { outcome: 'selected', optionId: 'deny' } };
+    expect(seen.filter((m) => typeof m.id === 'string').map((m) => [m.id, m.result])).toEqual([
+      ['1', allow],
+      ['2', allow],
+      ['3', deny],
+      ['4', deny],
+      ['5', deny],
+      ['6', deny],
+      ['7', deny],
+      ['8', deny],
+    ]);
+    expect(usages).toEqual([{ inputTokens: 1450, outputTokens: 150, cachedTokens: 400, elapsedMs: 0 }]);
+  });
+
   it('kills a CLI that ignores SIGTERM', async () => {
     vi.useFakeTimers();
     const signals: string[] = [];

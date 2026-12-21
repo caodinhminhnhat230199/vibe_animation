@@ -29,8 +29,7 @@ runs Claude Code, Codex or Antigravity through the local gateway, over a per-run
 9Router was removed. AI Settings shows the one Terminal command that installs the gateway, then Install,
 Sign in and Use buttons for each app. Design and security rules are in [ADR-0018](adr/0018-local-agent-clis.md).
 
-- Verified live on the owner's Mac: Claude and Codex runs, and the editor card and a Claude draft in the browser.
-- Antigravity's tool calls are covered by tests only. The owner's Antigravity quota was used up at the time.
+- Verified live on the owner's Mac: Claude, Codex and Antigravity (`agy` 1.6.1 MCP tool-call path) runs, and the editor card and a Claude draft in the browser.
 - Still open: run `install.sh` end to end on a clean Mac from a hosted editor, and test it in Safari. Windows is not supported.
 
 ## V3 agent capabilities

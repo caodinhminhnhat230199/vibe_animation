@@ -179,12 +179,23 @@ function codex(spawner: Spawner): CliAgent {
 }
 
 /**
- * Whether an ACP permission request is for one of this run's MCP tools: no kind (or `other`, as MCP calls
- * are) and a title that is exactly a tool name, optionally after a `vbie` server prefix. Anything else, such
- * as the CLI's own file, shell or fetch tools, is refused.
+ * Whether an ACP permission request is for one of this run's MCP tools: either Antigravity's structured
+ * `call_mcp_tool` targeting server `vbie` and an allowed tool name, or a generic ACP tool call with no
+ * kind (or `other`) whose title is an allowed tool name (optionally after a `vbie` server prefix).
+ * Anything else, such as the CLI's own file, shell or fetch tools, is refused.
  */
 function runTool(toolCall: unknown, tools: readonly string[]): boolean {
-  if (!object(toolCall) || (toolCall.kind !== undefined && toolCall.kind !== 'other') || typeof toolCall.title !== 'string') return false;
+  if (!object(toolCall)) return false;
+  if (toolCall.name === 'call_mcp_tool') {
+    if (toolCall.kind !== undefined && toolCall.kind !== 'other' && toolCall.kind !== 'execute') return false;
+    const args = object(toolCall.args) ? toolCall.args : undefined;
+    const raw = object(toolCall.rawInput) ? toolCall.rawInput : undefined;
+    const input = args ?? raw;
+    if (!input) return false;
+    if (args && raw && (args.ServerName !== raw.ServerName || args.ToolName !== raw.ToolName)) return false;
+    return input.ServerName === 'vbie' && typeof input.ToolName === 'string' && tools.includes(input.ToolName);
+  }
+  if ((toolCall.kind !== undefined && toolCall.kind !== 'other') || typeof toolCall.title !== 'string') return false;
   const name = toolCall.title.trim().replace(/^(mcp[_:]+)?vbie(__|[_:/.]|\s*[:/]\s*)/, '');
   return tools.includes(name);
 }
@@ -215,6 +226,16 @@ function antigravity(spawner: Spawner): CliAgent {
         if (model) await request('session/set_model', { sessionId, modelId: model });
         const done = await request('session/prompt', { sessionId,
           prompt: [{ type: 'text', text: `${launch.instructions}\n\n---\n\n${launch.prompt}` }] });
+        if (object(done) && object(done.usage)) {
+          const { usage } = done;
+          const cached = tokens(usage.cachedReadTokens);
+          launch.onUsage({
+            inputTokens: tokens(usage.inputTokens) + cached + tokens(usage.cachedWriteTokens),
+            outputTokens: tokens(usage.outputTokens) + tokens(usage.thoughtTokens),
+            cachedTokens: cached,
+            elapsedMs: 0,
+          });
+        }
         if (object(done) && done.stopReason === 'refusal') throw new ProviderError('cliFailed', 'The model refused the request.');
       };
       launch.signal.addEventListener('abort', () => {

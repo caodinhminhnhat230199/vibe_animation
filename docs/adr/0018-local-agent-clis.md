@@ -42,9 +42,11 @@ per-run MCP flag, so Antigravity is driven over ACP, where `session/new` takes t
 - Codex: `--disable shell_tool --disable unified_exec` (no shell at all), `-s read-only`, `--ignore-user-config`,
   `--ignore-rules`, `--ephemeral`, `approval_policy="never"` and `default_tools_approval_mode="approve"` for the
   vbie server only.
-- Antigravity: the gateway answers every ACP permission request. A request is allowed only when its `kind` is
-  absent or `other` and its title is exactly one of the run's tool names, optionally after a `vbie` server
-  prefix. Searching the serialized request for "vbie" was rejected in review: the run folder
+- Antigravity: the gateway answers every ACP permission request. A request is allowed only when it is
+  Antigravity's structured `call_mcp_tool` call targeting server `vbie` and an allowed tool name (`kind` absent,
+  `other`, or `execute`, with `args` and `rawInput` agreeing when both are present), or a generic ACP request
+  whose `kind` is absent or `other` and whose title is exactly one of the run's tool names, optionally after a
+  `vbie` server prefix. Searching the serialized request for "vbie" was rejected in review: the run folder
   (`vbie-agent-*`) or any model-written text would match. Requests the client does not serve (`fs/*`,
   `terminal/*`) get JSON-RPC `-32601` so the session does not stall. The prompt, references and history are all
   model input, so no CLI gets a shell or file tools.
@@ -113,10 +115,11 @@ question or a quota notice; the editor then shows the model's words.
   offered to outside users this way.
 - CLI output formats can change between versions; the drivers read only a few fields and fail with the CLI's
   own words.
-- Claude Code and Codex report the run's token use (Claude's from its `result` event, with cache reads and writes
-  counted as input; Codex's from `turn.completed`); Antigravity's ACP gives none. Not done: DeepSeek's
-  `plan_draft` checklist for CLI runs. Antigravity's tool-call
-  path is covered by tests but not yet by a live run, because the owner's quota was used up.
+- Claude Code, Codex and Antigravity report the run's token use (Claude's from its `result` event, with cache
+  reads and writes counted as input; Codex's from `turn.completed`; Antigravity's from `session/prompt`, with
+  `cachedReadTokens` and `cachedWriteTokens` counted as input and `thoughtTokens` counted as output). Not done:
+  DeepSeek's `plan_draft` checklist for CLI runs. Antigravity's live MCP tool-call path has been verified on
+  `agy` 1.6.1.
 
 ## Prompt enhancement (2026-12-21)
 

@@ -35,7 +35,7 @@ export interface CliLaunch {
   /** An empty folder of its own; removed after the run. */
   cwd: string;
   onDelta: (delta: StreamDelta) => void;
-  /** Token use the CLI reports for the run, when it does (Claude Code, Codex). */
+  /** Token use the CLI reports for the run, when it does (Claude Code, Codex, Antigravity). */
   onUsage: (usage: StepUsage) => void;
   signal: AbortSignal;
 }
