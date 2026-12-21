@@ -46,7 +46,7 @@ Hard rules that bite here:
 
 | ID | Item | Needs | Main area | Status | Commits |
 |---|---|---|---|---|---|
-| Q1 | Import parts at display size | | `vbie-editor-core` raster import + tool schema | todo | |
+| Q1 | Import parts at display size | | `vbie-editor-core` raster import + tool schema | doing (Gemini) | |
 | Q3 | Sharper reference for the model | | `editor/src/core/agent-reference.ts`, gateway | todo | |
 | Q10 | Eased keyframes by default | | `vbie-editor-core` keyframe commands | todo | |
 | Q17 | Reference analysis up front | | `editor/src/app/agent-draft.ts`, gateway | todo | |
@@ -82,3 +82,4 @@ Hard rules that bite here:
 ## Log (append only)
 
 - 2026-12-21 · Claude · Tracker and specs written from the quality review in this session (17 items, Q1–Q17, numbered as in that review). Start with Q1.
+- 2026-12-21 · Gemini · Started Q1 (import parts at display size).
