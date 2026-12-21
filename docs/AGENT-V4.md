@@ -1,0 +1,84 @@
+# V4: output quality of the AI Agent
+
+**Goal.** Drafts from the AI Agent look as sharp as the references and move naturally. On 2026-12-21 the owner
+reported three kinds of failure on characters built from references:
+- blurry, broken or jagged images;
+- parts that overlap or leave gaps at joints;
+- stiff, mechanical motion.
+
+V4 fixes the causes in the engine, the tools, the instructions and the review loop. Each item has a full spec in
+[`docs/agent-v4/specs.md`](agent-v4/specs.md). Read the spec before you start an item.
+
+## How to work on V4 (any model, any session)
+
+1. Read `RULES.md`, then this file, then the item's spec. Run `git pull --no-rebase` and `git status`. Never discard
+   work you did not create.
+2. **Pick.** Take the first `todo` row of the earliest phase whose `Needs` are all `done`.
+3. **Claim.** Set the row to `doing (<your name>)`. Add a log line saying you started. Commit only this file
+   (`docs(v4): claim Qn`) **before** you touch code. This lets the next session see the item is taken.
+4. **Track every step.** Each spec ends with a step checklist. After each step:
+   - tick its box in `specs.md`;
+   - add one log line: what changed, which files, and what is next;
+   - commit the code and the docs together.
+
+   A step is no larger than you can finish and commit in about 30 minutes. If your quota or context is about to run
+   out, stop at the next green point, commit, and write a log line that starts with `PAUSED:`. That line names the
+   next step, any uncommitted file, and anything you found out.
+5. **Finish.** When every acceptance item holds:
+   - `scripts/check-all.sh --quick` passes (the full `check-all.sh` for Phase D);
+   - an independent review is done (RULES §5);
+   - the row is `done` with its commit hashes, and a final log line is written.
+6. **Blocked?** Set `blocked`, write the reason and what would unblock it in the log, and move to the next row.
+7. Rulings (choices the spec leaves open) go in the log as `Ruling (Qn): ...`. A ruling that changes the format or a
+   public contract also goes into an ADR.
+
+Hard rules that bite here:
+- goldens change only on purpose, through their tools;
+- registry changes go through codegen;
+- `#![forbid(unsafe_code)]`, and no `unwrap` outside tests;
+- core coverage stays at or above 90%;
+- files stay under about 400 lines;
+- live runs spend the owner's quota, so keep them small and say when you made them.
+
+**Statuses:** `todo` · `doing (<name>)` (maybe half done: read the log) · `done` · `blocked` (reason in the log).
+
+## Phase A: sharp images and eased motion (no format change)
+
+| ID | Item | Needs | Main area | Status | Commits |
+|---|---|---|---|---|---|
+| Q1 | Import parts at display size | | `vbie-editor-core` raster import + tool schema | todo | |
+| Q3 | Sharper reference for the model | | `editor/src/core/agent-reference.ts`, gateway | todo | |
+| Q10 | Eased keyframes by default | | `vbie-editor-core` keyframe commands | todo | |
+| Q17 | Reference analysis up front | | `editor/src/app/agent-draft.ts`, gateway | todo | |
+| Q4 | Prefer vectors for flat art | Q17 | instructions + editor | todo | |
+| Q5 | Warn on undersized references | Q1 | `vbie-editor-core` import + editor | todo | |
+
+## Phase B: correct rigs and self-review
+
+| ID | Item | Needs | Main area | Status | Commits |
+|---|---|---|---|---|---|
+| Q8 | Automatic joints and pivots | | `vbie-editor-core` raster parts | todo | |
+| Q6 | Soft seams between parts | Q8 | `vbie-editor-core` raster joints | todo | |
+| Q9 | Motion lint in `validate` | Q10 | `vbie-editor-core` validate | todo | |
+| Q13 | Measured self-review loop | Q9 | `vbie-editor-core` render + gateway | todo | |
+| Q11 | Character motion recipes | Q10 | `vbie-editor-core` motion tools | todo | |
+| Q15 | Model routing per stage | | gateway + editor settings | todo | |
+| Q16 | Quality evaluation suite | Q13 | `packages/agent-gateway/eval` | todo | |
+
+## Phase C: natural character motion
+
+| ID | Item | Needs | Main area | Status | Commits |
+|---|---|---|---|---|---|
+| Q7 | Mesh deformation for image parts | Q8 | `vbie-editor-core` (format 1.7 Mesh + Skin) | todo | |
+| Q14 | `rig_character` tool | Q1, Q7, Q8 | `vbie-editor-core` tools | todo | |
+| Q12 | Motion from reference video | Q11 | `editor/src/core/motion-timing.ts` + core | todo | |
+
+## Phase D: renderer filtering (format/runtime contract; ADR and all three runtimes)
+
+| ID | Item | Needs | Main area | Status | Commits |
+|---|---|---|---|---|---|
+| Q2 | Mipmapped image filtering | Q1 | ADR-0004, Web, Flutter, `vbie-raster`, goldens | todo | |
+
+## Log (append only)
+
+- 2026-12-21 · Claude · Tracker and specs written from the quality review in this session (17 items, Q1–Q17, numbered as in that review). Start with Q1.

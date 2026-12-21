@@ -14,6 +14,12 @@ vbie is a cross-platform interactive animation system, in the spirit of Rive.
 
 Full roadmap with done criteria for every phase: `docs/ROADMAP.md`; open items: `docs/BACKLOG.md`. Architecture and the original roadmap: `docs/superpowers/specs/2026-11-30-vbie-architecture-design.html`.
 
+## Next work: V4 output quality (2026-12-21)
+
+[`docs/AGENT-V4.md`](AGENT-V4.md) tracks 17 items (Q1–Q17) that make the AI Agent's drafts sharper, better rigged and
+more natural, with a full spec for each in [`docs/agent-v4/specs.md`](agent-v4/specs.md). Any model resumes there: claim
+a row, tick each step and log it as you go, and write a `PAUSED:` line before your quota runs out. Start with Q1.
+
 ## Current work: local agent CLIs (2026-12-20)
 
 The AI Agent can now use the Claude, ChatGPT or Gemini account a member is signed in to on their computer. It
