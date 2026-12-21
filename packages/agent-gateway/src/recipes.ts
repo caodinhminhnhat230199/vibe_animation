@@ -2,6 +2,10 @@
  * Motion and interaction recipes appended to the DeepSeek instructions. The command shapes here are exercised as
  * written by core/crates/vbie-editor-core/tests/agent_recipes.rs; change both together.
  */
+export const VIDEO_MOTION_GUIDANCE =
+  'VIDEO: a reference video comes with a "Video timing" line (motion window, bursts, progress per tenth, closest easing, where the change is, and "Trajectories (norm x,y)" for centroid and tracked corners);'
+  + ' match the main move\'s duration and easing, map the normalized trajectories onto moving node/bone x/y keyframes with add_keyframes or apply_commands, turn later small bursts into overshoot or settle keys, and place the moving parts where the change happens.';
+
 export const MOTION_RECIPES = [
   // Parts and pivots.
   'PARTS: when the prompt names parts that move separately (for example shackle, body, keyhole, highlight, pop lines, sparkles),'
@@ -56,9 +60,7 @@ export const MOTION_RECIPES = [
   // Surface effects.
   'POLISH: fast slides, throws and swipes read smoother with motion_blur on the moving node (it keys a LayerBlur from speed and clears at rest);'
   + ' a glossy unlock, success or reveal gets one sheen pass across the main shape (startTime at the settle, duration about 0.6 s). Use both sparingly.',
-  // Video timing.
-  'VIDEO: a reference video comes with a "Video timing" line (motion window, bursts, progress per tenth, closest easing, where the change is, and "Trajectories (norm x,y)" for centroid and tracked corners);'
-  + ' match the main move\'s duration and easing, map the normalized trajectories onto moving node/bone x/y keyframes with add_keyframes or apply_commands, turn later small bursts into overshoot or settle keys, and place the moving parts where the change happens.',
+  VIDEO_MOTION_GUIDANCE,
   // Component clocks.
   'COMPONENTS: repeated elements built from one component artboard can run out of phase or slower with timeOffset (seconds, a head start) and timeScale on each ComponentInstance (format 1.9).',
   // Shape morphs.

@@ -12,7 +12,17 @@ import { referenceImageData, referenceLabel } from './deepseek.js';
 import type { McpContent, McpHandler, McpTool, McpToolResult } from './mcp.js';
 import type { Exchange, Planner, ToolCall } from './planner.js';
 import { previewPng, stripMotionDelta } from './png.js';
+import { VIDEO_MOTION_GUIDANCE } from './recipes.js';
 import type { StepUsage, StreamDelta } from './stream.js';
+
+export function cliReferencePrompt(references: readonly ReferenceFrame[]): string[] {
+  if (!references.length) return [];
+  const intro = `The user attached ${references.length} reference image(s): `
+    + `${references.map((frame, index) => referenceLabel(frame, index)).join('; ')}. View them with get_reference.`;
+  return references.some((frame) => frame.timing?.includes('Trajectories (norm x,y):'))
+    ? [intro, VIDEO_MOTION_GUIDANCE, '']
+    : [intro, ''];
+}
 
 export interface CliLaunch {
   mcpUrl: string;
@@ -158,11 +168,7 @@ export class CliPlanner implements Planner {
     if (history.length) {
       parts.push('Earlier in this chat:', ...history.map(({ role, text: said }) => `${role === 'user' ? 'User' : 'You'}: ${said}`), '');
     }
-    const references = this.options.references ?? [];
-    if (references.length) {
-      parts.push(`The user attached ${references.length} reference image(s): `
-        + `${references.map((frame, index) => referenceLabel(frame, index)).join('; ')}. View them with get_reference.`, '');
-    }
+    parts.push(...cliReferencePrompt(this.options.references ?? []));
     parts.push(prompt);
     return parts.join('\n');
   }

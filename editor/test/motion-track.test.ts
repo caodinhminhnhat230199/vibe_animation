@@ -83,3 +83,26 @@ describe('Q12 video motion tracking', () => {
     expect(formatTrajectories(trackMotion(samples, w, h), 10)).toBe('');
   });
 });
+
+it('tracks both held poses instead of treating the vacated position as foreground', () => {
+  const side = 128;
+  const samples = Array.from({ length: 12 }, (_, i) => {
+    const luma = new Uint8Array(side * side).fill(245);
+    drawRect(luma, side, side, i < 6 ? 24 : 104, 64, 5, 25);
+    return { time: i / 12, luma };
+  });
+  const centroid = trackMotion(samples, side, side).find(({ label }) => label === 'centroid')!;
+  expect(centroid.points.at(0)).toEqual({ t: 0, x: 24.5 / side, y: 64.5 / side });
+  expect(centroid.points.at(-1)).toEqual({ t: 11 / 12, x: 104.5 / side, y: 64.5 / side });
+});
+
+it('resamples to keep all six summaries when the full sample density exceeds the text budget', () => {
+  const tracks = Array.from({ length: 7 }, (_, i) => ({
+    label: `point-${i}`,
+    points: Array.from({ length: 12 }, (_, t) => ({ t, x: i / 10, y: t / 12 })),
+  }));
+  const formatted = formatTrajectories(tracks, 800);
+  expect(formatted).toContain('point-5');
+  expect(formatted).not.toContain('point-6');
+  expect(formatted.length).toBeLessThanOrEqual(800);
+});

@@ -132,7 +132,7 @@
       <tbody>
         <tr><td>Q7</td><td>Biến dạng lưới <code>Mesh</code> + <code>Skin</code> cho bộ phận ảnh (<code>mesh_image_part</code>)</td><td class="ok">Xong</td></tr>
         <tr><td>Q14</td><td>Công cụ <code>rig_character</code> ghép toàn bộ pipeline nhân vật</td><td class="ok">Xong</td></tr>
-        <tr><td>Q12</td><td>Trích xuất quỹ đạo chuyển động từ video tham chiếu</td><td>Chưa làm</td></tr>
+        <tr><td>Q12</td><td>Trích xuất quỹ đạo chuyển động từ video tham chiếu</td><td>Đã qua review</td></tr>
       </tbody>
     </table>
 
@@ -141,6 +141,14 @@
     <p>Phát hiện và sửa luôn lỗi thực tế lộ đường ghép tam giác trên mesh có texture ở <code>vbie-raster/src/mesh.rs</code> (<code>anti_alias: false</code> riêng nhánh texture, giữ nguyên <code>mesh-rig</code>) và <code>runtimes/web/src/render/replay.ts</code> (mở rộng clip <code>0,55</code> theo pháp tuyến ngoài có chặn miter). Fixture mới <code>fixtures/mesh-image-arm.vbie.json</code> gập tay 60° giữ alpha tâm khớp ≥ 250 cả 5 khung, Flutter qua ngưỡng mặc định <code>5‰</code> và Web còn <code>0</code> pixel lỗi bên trong (<code>maxBeyondPermille: 6</code> chỉ cho biên ngoài <code>t0250</code> ở <code>5,57‰</code>).</p>
     <h2>21/12/2026 · Q14: Công cụ <code>rig_character</code> ghép trọn pipeline nhân vật</h2>
     <p>Thêm công cụ tham chiếu <code>rig_character</code> (tổng số tool 39 → 40, MCP không-tham-chiếu giữ 37) gói gọn trong đúng 1 bước Undo: fit 2× (Q1), tách nền + matte, dò khớp &amp; pivot (Q8), làm mềm mép nối (Q6), underpaint, và tự động gắn chuỗi 2 xương <code>[base, tip]</code> + lưới biến dạng Q7 cho bộ phận thon dài (tỷ lệ &gt; 2,5) hoặc tên khớp từ khóa tách từ (<code>limb</code>, <code>arm</code>, <code>leg</code>, <code>tail</code>, <code>ear</code>, <code>hair</code>…). Review độc lập phát hiện 5 điểm quan trọng (thiếu chặn <code>parts: []</code>, khớp chuỗi con nhầm <code>heart</code>/<code>armchair</code>, trùng tên <code>parent</code>, tài liệu gắn con ở <code>boneId</code> gốc, và câu hướng dẫn mâu thuẫn trong <code>providers.ts</code>) — đã sửa toàn bộ và kiểm chứng cả offline trên <code>eval/fixtures/pink-character.png</code>; lượt chạy live với ảnh nhân vật hồng thật của bạn vẫn chờ bạn gửi ảnh.</p>
+    <h2>21/12/2026 · Q12: Quỹ đạo từ video tham chiếu</h2>
+    <p>Editor lấy tối đa 48 mẫu luma ở cạnh dài 128 px. Tối đa sáu quỹ đạo dùng chung
+      giới hạn 2.000 ký tự. Test tổng hợp xác nhận sai số dưới 3% kích thước khung.
+      Review phát hiện sai lệch khi video giữ tư thế đầu và cuối. Bản sửa khôi phục
+      hai vị trí trên nền gần đồng nhất. DeepSeek, CLI thường và cả hai lượt của chế độ
+      chất lượng đều nhận hướng dẫn dựng keyframe từ quỹ đạo.</p>
+    <p>10 test theo dõi và timing, 43 test provider/CLI và ba test <code>rig_character</code>
+      đã qua. Quỹ đạo trên nền nhiều họa tiết là ước lượng.</p>
   </main>
 </body>
 </html>

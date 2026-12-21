@@ -11,6 +11,7 @@ export interface Trajectory { label: string; points: TrackPoint[] }
 const NOISE = 10;
 const MAX_CORNERS = 6;
 const MAX_SAMPLES = 12;
+const MAX_SUMMARY_POINTS = 6;
 const PATCH_HALF = 3; // 7x7 SAD block
 const MIN_CORNER_DIST = 6;
 const MIN_CORNER_SCORE = 400;
@@ -38,6 +39,22 @@ function medianBackground(samples: readonly LumaSample[], pixels: number): Uint8
     bg[p] = vals[mid]!;
   }
   return bg;
+}
+
+function flatBackdrop(background: Uint8Array, width: number, height: number): number | undefined {
+  const edge = new Uint32Array(256);
+  const perimeter = 2 * (width + height - 2);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (x === 0 || y === 0 || x === width - 1 || y === height - 1) edge[background[y * width + x]!]++;
+    }
+  }
+  const luma = edge.indexOf(Math.max(...edge));
+  let edgeHits = 0;
+  for (let v = Math.max(0, luma - NOISE); v <= Math.min(255, luma + NOISE); v++) edgeHits += edge[v]!;
+  if (edgeHits < 0.9 * perimeter) return undefined;
+  const areaHits = background.reduce((hits, v) => hits + Number(Math.abs(v - luma) <= NOISE), 0);
+  return areaHits >= 0.8 * background.length ? luma : undefined;
 }
 
 interface Bbox { minX: number; minY: number; maxX: number; maxY: number; count: number }
@@ -249,13 +266,17 @@ export function trackMotion(samples: readonly LumaSample[], width: number, heigh
   if (samples.length < 3 || width < 8 || height < 8) return [];
   const pixels = width * height;
   const bg = medianBackground(samples, pixels);
+  // Long holds can paint the subject into the temporal median. A nearly
+  // uniform backdrop can be recovered from the border without that ghost.
+  const flat = flatBackdrop(bg, width, height);
+  if (flat !== undefined) bg.fill(flat);
   const centroidRaw: TrackPoint[] = [];
   let cornerStart = -1;
   let cornerBbox: Bbox | undefined;
 
   for (let i = 0; i < samples.length; i++) {
     let region = movingRegion(samples[i]!.luma, bg, width, height);
-    if (!region && i > 0) region = movingRegion(samples[i]!.luma, samples[i - 1]!.luma, width, height);
+    if (!region && flat === undefined && i > 0) region = movingRegion(samples[i]!.luma, samples[i - 1]!.luma, width, height);
     if (!region) continue;
     centroidRaw.push({ t: samples[i]!.time, x: region.cx / width, y: region.cy / height });
     if (cornerStart < 0 && region.bbox.count >= 4) {
@@ -308,17 +329,19 @@ function resample(points: readonly TrackPoint[], maxPoints: number): TrackPoint[
 export function formatTrajectories(trajectories: readonly Trajectory[], maxChars: number): string {
   if (trajectories.length === 0 || maxChars < 40) return '';
   const prefix = 'Trajectories (norm x,y): ';
+  const tracks = trajectories.slice(0, MAX_SUMMARY_POINTS);
+  let best: string[] = [];
   for (const sampleCap of [12, 8, 6, 4]) {
     const parts: string[] = [];
-    for (const traj of trajectories) {
+    for (const traj of tracks) {
       const pts = resample(traj.points, sampleCap);
       const entry = `${traj.label} (${pts.map((p) => `${p.t.toFixed(2)}:${f2(p.x)},${f2(p.y)}`).join('->')})`;
       const candidate = prefix + [...parts, entry].join('; ');
       if (candidate.length <= maxChars) parts.push(entry);
-      else if (parts.length === 0) break;
       else break;
     }
-    if (parts.length > 0) return prefix + parts.join('; ');
+    if (parts.length === tracks.length) return prefix + parts.join('; ');
+    if (parts.length > best.length) best = parts;
   }
-  return '';
+  return best.length ? prefix + best.join('; ') : '';
 }

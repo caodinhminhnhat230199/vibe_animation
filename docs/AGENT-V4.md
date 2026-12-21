@@ -71,7 +71,7 @@ Hard rules that bite here:
 |---|---|---|---|---|---|
 | Q7 | Mesh deformation for image parts | Q8 | `vbie-editor-core` (format 1.7 Mesh + Skin) | done | `33ccc12`, `9a8e402`, `3f68504` |
 | Q14 | `rig_character` tool | Q1, Q7, Q8 | `vbie-editor-core` tools | done | `13ffbaf`, `1c84881`, `3106b11` |
-| Q12 | Motion from reference video | Q11 | `editor/src/core/motion-timing.ts` + core | doing (Gemini) | |
+| Q12 | Motion from reference video | Q11 | `editor/src/core/motion-timing.ts` + core | doing (Codex, full gate running) | `83160dd`, `e368c01` |
 
 ## Phase D: renderer filtering (format/runtime contract; ADR and all three runtimes)
 
@@ -137,3 +137,4 @@ Hard rules that bite here:
 - 2026-12-21 · Gemini · Started Q12 (motion trajectories from reference video).
 - 2026-12-21 · Gemini · Ruling (Q12): Chose instruction-only trajectory mapping (reusing `add_keyframes`/`apply_commands` with Q10 easing) instead of a separate `apply_trajectory` tool, because normalized video trajectories need semantic scale/offset/rotation mapping onto rigged bones.
 - 2026-12-21 · Gemini · Q12 implemented: raised `TIMING_SIDE` 64 → 128 in `agent-reference.ts`, added `editor/src/core/motion-track.ts` (temporal-median centroid + up to 6 Shi–Tomasi corners via 7×7 SAD block matching with parabolic sub-pixel refinement, 3-tap smoothing, ≤12 samples, bounded formatter), wired into `motion-timing.ts` (strictly ≤2000 chars), updated `VIDEO:` instruction in `recipes.ts` + `providers.test.ts`, and added `editor/test/motion-track.test.ts`. Next: independent review.
+- 2026-12-21 · Codex · Q12 review fixes: recover near-uniform backdrops to disambiguate held positions, retain up to six trajectories by resampling under the 2,000-character budget, and share trajectory mapping guidance with both plain and two-pass CLI routes. Independent re-review approved. The focused editor motion and gateway provider/CLI tests passed, as did Q14’s three Rust rig tests and the generated tool check. Near-uniform backgrounds are covered by the hold regression; trajectories on textured backgrounds remain approximate.

@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import { existsSync } from 'node:fs';
 import { PassThrough } from 'node:stream';
 import type { ChildProcess } from 'node:child_process';
+import type { ReferenceFrame } from '../src/deepseek.js';
 import { describe, expect, it, vi } from 'vitest';
 import { cliAgent, type Spawner } from '../src/cli-agents.js';
 import { CliPlanner, type CliAgent, type CliLaunch } from '../src/cli-planner.js';
@@ -42,7 +43,7 @@ describe('mcp', () => {
 });
 
 describe('CliPlanner', () => {
-  function planner(run: (launch: CliLaunch, self: () => CliPlanner) => Promise<void>, references = [] as { image: string }[]) {
+  function planner(run: (launch: CliLaunch, self: () => CliPlanner) => Promise<void>, references: ReferenceFrame[] = []) {
     const holder: { planner?: CliPlanner } = {};
     const launches: CliLaunch[] = [];
     const agent: CliAgent = { label: 'Test', run: (launch) => { launches.push(launch); return run(launch, () => holder.planner!); } };
@@ -101,6 +102,14 @@ describe('CliPlanner', () => {
     expect(shown).toEqual({ content: [{ type: 'image', data: `/9j/${'A'.repeat(8)}`, mimeType: 'image/jpeg' }] });
     expect(launches[0]!.prompt).toContain('The user attached 1 reference image(s): Reference image (index 0). View them with get_reference.');
     p.close();
+  });
+
+  it('tells CLI agents to map tracked video coordinates onto keyframes', async () => {
+    const timing = 'Trajectories (norm x,y): centroid (0.00:0.10,0.50->1.00:0.70,0.50)';
+    const { planner: driver, launches } = planner(async () => {}, [{ image: jpeg, time: 0, timing }]);
+    await driver.next('Animate this reference', [], signal);
+    expect(launches[0]!.prompt).toContain(timing);
+    expect(launches[0]!.prompt).toContain('map the normalized trajectories onto moving node/bone x/y keyframes');
   });
 
   it('serves PNG reference frames with image/png mimeType', async () => {

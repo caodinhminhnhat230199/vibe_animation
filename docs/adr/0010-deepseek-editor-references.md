@@ -217,6 +217,17 @@ select `none`, `low`, `high` or `max` per-request from **AI Settings** (or an
 operator can configure a fallback with `VBIE_DEEPSEEK_REASONING_EFFORT`), and
 the existing stateless transcript replays reasoning items alongside tool calls.
 
+## Video motion trajectories (Q12)
+
+The editor reuses up to 48 grayscale samples at 128 pixels on the longest
+side to estimate motion. Up to six normalized trajectories, at most 12
+samples each, share the existing 2,000-character timing field. The editor
+reduces sample density before dropping lower-priority tracks. DeepSeek and
+both CLI modes receive guidance to map trajectories onto node or bone
+keyframes. Held poses on near-uniform backgrounds use the border luma to
+avoid treating a previous position as foreground. Estimates on textured
+backgrounds may be affected by low contrast, camera motion, or occlusion.
+
 ## Consequences
 
 Video supplies visual samples and timing context. Audio and frames between

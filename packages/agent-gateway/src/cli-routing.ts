@@ -8,8 +8,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { CliProvider } from './cli-agents.js';
-import type { CliAgent, CliPlannerOptions } from './cli-planner.js';
-import { referenceImageData, referenceLabel } from './deepseek.js';
+import { cliReferencePrompt, type CliAgent, type CliPlannerOptions } from './cli-planner.js';
+import { referenceImageData } from './deepseek.js';
 import type { McpHandler, McpTool, McpToolResult } from './mcp.js';
 import type { Exchange, Planner, ToolCall } from './planner.js';
 import { previewPng, stripMotionDelta } from './png.js';
@@ -280,11 +280,7 @@ export class TwoPassCliPlanner implements Planner {
     if (history.length) {
       parts.push('Earlier in this chat:', ...history.map(({ role, text }) => `${role === 'user' ? 'User' : 'You'}: ${text}`), '');
     }
-    const references = this.options.references ?? [];
-    if (references.length) {
-      parts.push(`The user attached ${references.length} reference image(s): `
-        + `${references.map((frame, index) => referenceLabel(frame, index)).join('; ')}. View them with get_reference.`, '');
-    }
+    parts.push(...cliReferencePrompt(this.options.references ?? []));
     parts.push(prompt);
     return parts.join('\n');
   }
@@ -294,6 +290,7 @@ export class TwoPassCliPlanner implements Planner {
       'REVIEW AND FIX PASS: A previous build pass already edited the document for the request below.',
       'Inspect the current draft, fix every failing quality_report metric, validate motion warning, or visual defect, then run quality_report and validate again before finishing.',
       '',
+      ...cliReferencePrompt(this.options.references ?? []),
       'Original request:',
       prompt,
     ];

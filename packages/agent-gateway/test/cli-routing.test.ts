@@ -45,6 +45,7 @@ describe('Q15 model routing per stage', () => {
 
   it('runs build pass, quality_report, and review pass under one runId with stage events', async () => {
     const launches: CliLaunch[] = [];
+    const timing = 'Trajectories (norm x,y): centroid (0.00:0.10,0.50->1.00:0.70,0.50)';
     const fakeAgent: CliAgent = {
       label: 'Claude',
       run: async (launch) => {
@@ -78,6 +79,7 @@ describe('Q15 model routing per stage', () => {
         effort: 'medium',
         qualityMode: true,
         prompt: 'Animate a waving mascot',
+        references: [{ image: 'data:image/jpeg;base64,/9j/AAAAAAAA', time: 0, timing }],
         allowedTools: ['quality_report', 'validate'],
       }),
     });
@@ -113,6 +115,10 @@ describe('Q15 model routing per stage', () => {
     }
 
     expect(launches).toHaveLength(2);
+    for (const launch of launches) {
+      expect(launch.prompt).toContain(timing);
+      expect(launch.prompt).toContain('map the normalized trajectories onto moving node/bone x/y keyframes');
+    }
     expect(launches[0]?.model).toBe('claude-sonnet-5-5');
     expect(launches[0]?.effort).toBe('medium');
     expect(launches[1]?.model).toBe('claude-opus-5-5');
