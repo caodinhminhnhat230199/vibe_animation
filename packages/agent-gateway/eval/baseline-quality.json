@@ -1,0 +1,36 @@
+{
+  "cases": {
+    "pink-character": {
+      "checklistScore": 0.3333,
+      "jointMinAlpha": 255,
+      "aliasingScore": 0,
+      "stillnessRatio": 0,
+      "fidelityDistance": 441.7,
+      "motionWarnings": 0
+    },
+    "padlock": {
+      "checklistScore": 0.1429,
+      "jointMinAlpha": 255,
+      "aliasingScore": 0,
+      "stillnessRatio": 0,
+      "fidelityDistance": 441.7,
+      "motionWarnings": 0
+    },
+    "neon-button": {
+      "checklistScore": 0.1429,
+      "jointMinAlpha": 255,
+      "aliasingScore": 0,
+      "stillnessRatio": 0,
+      "fidelityDistance": null,
+      "motionWarnings": 0
+    },
+    "svg-logo": {
+      "checklistScore": 0.3333,
+      "jointMinAlpha": 255,
+      "aliasingScore": 0,
+      "stillnessRatio": 0,
+      "fidelityDistance": null,
+      "motionWarnings": 0
+    }
+  }
+}

@@ -62,7 +62,7 @@ Hard rules that bite here:
 | Q9 | Motion lint in `validate` | Q10 | `vbie-editor-core` validate | done | `fc6b358`, `b4180ce`, `ae299db` |
 | Q13 | Measured self-review loop | Q9 | `vbie-editor-core` render + gateway | done | `959cfe8`, `b5a799b`, `f189e1c` |
 | Q11 | Character motion recipes | Q10 | `vbie-editor-core` motion tools | done | `e9f8fb8`, `2684484`, `c3e91df` |
-| Q15 | Model routing per stage | | gateway + editor settings | done | `4456408`, `be8ae3d` |
+| Q15 | Model routing per stage | | gateway + editor settings | done | `4456408`, `be8ae3d`, `e0f9e8d` |
 | Q16 | Quality evaluation suite | Q13 | `packages/agent-gateway/eval` | doing (Gemini) | |
 
 ## Phase C: natural character motion
@@ -124,3 +124,4 @@ Hard rules that bite here:
 - 2026-12-21 · Gemini · Q15 review fixes: fixed temp-dir leak on abort in `startBuildPass` via `handedOff` + `finally` (Critical), separated `qualityReportPending`/`qualityReportDispatched` so build-pass `dispatched` tool calls are never skipped (Critical), guarded client disconnect after `await setup.state()` in `gateway.ts`, omitted `effort` from `selectStrongestModel` when model lists no efforts, and tightened `stage` payload validation in `agent-client.ts` to fail closed via `invalid()`. Q15 done.
 - 2026-12-21 · Gemini · Started Q16 (quality evaluation suite).
 - 2026-12-21 · Gemini · Ruling (Q16): No owner-supplied pink character image is in the repo yet, so `packages/agent-gateway/eval/fixtures/pink-character.png` is a deterministic shaded multi-tone illustrated placeholder (non-flat art, `flatArt: false`); `VBIE_EVAL_PINK_CHARACTER` overrides it when the owner supplies the real image.
+- 2026-12-21 · Gemini · Q16 implemented: added `eval/fixtures/pink-character.png`, `eval/fixtures/logo.svg`, `eval/quality-suite.json` (4 cases: `pink-character`, `padlock`, `neon-button`, `svg-logo`), `eval/quality.ts` (`loadQualitySuite`, `loadQualityBaseline`, `qualityReferences`, `runQualityCase`, `compareToBaseline`, `writeQualityReport`, opt-in `withLiveCliPlanner`), `eval/baseline-quality.json`, and `test/quality-eval.test.ts`. Fixed empty-draft `fidelity_metric` in `tools/quality_metrics.rs` (guard `alpha >= 128` before `analyze_pixmap`, returning `distance: 441.7, passed: false` instead of throwing) with empty-draft assertion in `tests/quality_report.rs`. Verified: 6 `quality_report` tests, clippy `-D warnings`, editor WASM rebuild, 127 gateway tests (2 live tests skipped), gateway `tsc --noEmit`. Live CLI eval (`VBIE_EVAL_LIVE`) was not run. Next: independent review.

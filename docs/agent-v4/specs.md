@@ -431,9 +431,9 @@ planning and reviewing.
 - The report flags any metric that regressed by more than 10% against the baseline.
 
 **Steps.**
-- [ ] Case format and fake-planner test.
-- [ ] Live runner for the CLI agents (opt-in).
-- [ ] Baseline file and regression check; tracker done.
+- [x] Case format and fake-planner test.
+- [x] Live runner for the CLI agents (opt-in).
+- [x] Baseline file and regression check; tracker done.
 
 ## Q17 · Reference analysis up front
 

@@ -1,0 +1,50 @@
+[
+  {
+    "id": "pink-character",
+    "prompt": "Rig the attached pink character with separate body, head, ears, arms, and tail parts using import_reference_parts with fit \"artboard\", then add seamless breathe, blink, idleSway, and tailWag animations.",
+    "references": ["packages/agent-gateway/eval/fixtures/pink-character.png"],
+    "checks": [
+      { "kind": "valid" },
+      { "kind": "animations", "min": 1 },
+      { "kind": "loop" }
+    ]
+  },
+  {
+    "id": "padlock",
+    "promptFile": "docs/agent-v3/lock-brief.md",
+    "references": ["docs/agent-v3/lock-closed.jpg", "docs/agent-v3/lock-open.jpg"],
+    "checks": [
+      { "kind": "valid" },
+      { "kind": "parts", "names": ["shackle", "body", "keyhole", "highlight", "spark"] },
+      { "kind": "animations", "min": 2 },
+      { "kind": "loop" },
+      { "kind": "trim" },
+      { "kind": "toggle" },
+      { "kind": "smooth" }
+    ]
+  },
+  {
+    "id": "neon-button",
+    "prompt": "Build a neon pill button labelled PLAY: dark background, cyan glowing border with an orbiting light along the border, the glow pulses gently while idle, grows on hover and squishes on press with a spring back. Hover and press must reverse smoothly if the pointer leaves half-way.",
+    "references": [],
+    "checks": [
+      { "kind": "valid" },
+      { "kind": "parts", "names": ["PLAY"] },
+      { "kind": "animations", "min": 2 },
+      { "kind": "loop" },
+      { "kind": "trim" },
+      { "kind": "interactive" },
+      { "kind": "smooth" }
+    ]
+  },
+  {
+    "id": "svg-logo",
+    "prompt": "Import the attached SVG logo exactly with import_reference_svg and add a gentle looping pulse and entrance animation.",
+    "references": ["packages/agent-gateway/eval/fixtures/logo.svg"],
+    "checks": [
+      { "kind": "valid" },
+      { "kind": "animations", "min": 1 },
+      { "kind": "loop" }
+    ]
+  }
+]

@@ -189,6 +189,14 @@ fn fidelity_compares_draft_palette_to_attached_reference() {
     );
     assert_eq!(bad["fidelity"]["passed"], false, "bad={bad}");
     assert!(bad["fidelity"]["distance"].as_f64().unwrap() > 100.0);
+
+    let mut empty = Editor::new();
+    let empty_report = quality_with_ref(&mut empty, json!({ "width": 64, "height": 64 }), &red_ref);
+    assert_eq!(
+        empty_report["fidelity"]["passed"], false,
+        "empty={empty_report}"
+    );
+    assert_eq!(empty_report["fidelity"]["distance"], 441.7);
 }
 
 #[test]

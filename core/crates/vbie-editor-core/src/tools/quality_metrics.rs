@@ -170,6 +170,16 @@ pub(crate) fn fidelity_metric(
     } else {
         frame0
     };
+    if !draft_pix.pixels().iter().any(|p| p.alpha() >= 128) {
+        return Ok((
+            json!({
+                "distance": 441.7,
+                "threshold": FIDELITY_MAX_DISTANCE,
+                "passed": false,
+            }),
+            false,
+        ));
+    }
     let draft_report = raster_analysis::analyze_pixmap(draft_pix, 8)?;
     let ref_pal = extract_palette(&ref_report);
     let draft_pal = extract_palette(&draft_report);
