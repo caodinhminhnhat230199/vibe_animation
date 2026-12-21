@@ -7,6 +7,7 @@ mod interaction;
 mod layout;
 mod morph;
 mod motion;
+mod motion_char;
 mod motion_fx;
 mod particles;
 mod quality;

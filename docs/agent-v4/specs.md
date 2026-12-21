@@ -307,9 +307,9 @@ is the main cause of the "mechanical" feel.
 - The instructions list the presets for characters.
 
 **Steps.**
-- [ ] Table and the first three presets, with tests.
-- [ ] The remaining presets, with tests.
-- [ ] Schema, exports, instructions; tracker done.
+- [x] Table and the first three presets, with tests.
+- [x] The remaining presets, with tests.
+- [x] Schema, exports, instructions; tracker done.
 
 ## Q12 · Motion from reference video (Phase C)
 

@@ -8,6 +8,7 @@ use vbie_schema::{props, types};
 use crate::doc::float_or_default;
 use crate::{Command, EditDocument, EditError, Editor, Interpolation, Key};
 
+use super::motion_char::{self, CharArgs, CharPreset};
 use super::motion_fx::{self, FxPreset, FxTarget};
 use super::{ToolResult, args};
 
@@ -23,6 +24,8 @@ enum MotionPreset {
     HoverLift,
     PressSquish,
     BorderSweep,
+    #[serde(untagged)]
+    Char(CharPreset),
     #[serde(untagged)]
     Fx(FxPreset),
 }
@@ -126,10 +129,15 @@ pub(super) fn call(
         ));
     }
     let intensity = input.intensity.unwrap_or(1.0);
-    if !intensity.is_finite() || !(0.1..=3.0).contains(&intensity) {
-        return Err(EditError::BadQuery(
-            "intensity must be finite and within 0.1..=3.0".into(),
-        ));
+    let min_intensity = if matches!(input.preset, MotionPreset::Char(_)) {
+        0.0
+    } else {
+        0.1
+    };
+    if !intensity.is_finite() || !(min_intensity..=3.0).contains(&intensity) {
+        return Err(EditError::BadQuery(format!(
+            "intensity must be finite and within {min_intensity}..=3.0"
+        )));
     }
     let anim = editor
         .doc
@@ -137,6 +145,26 @@ pub(super) fn call(
         .ok_or(EditError::NotAnimation(input.animation_id))?;
     if anim.type_key != types::ANIMATION {
         return Err(EditError::NotAnimation(input.animation_id));
+    }
+
+    if let MotionPreset::Char(preset) = input.preset {
+        let created = motion_char::apply(
+            editor,
+            preset,
+            &CharArgs {
+                animation_id: input.animation_id,
+                targets: &input.targets,
+                start_time: input.start_time,
+                duration: input.duration,
+                stagger: input.stagger,
+                intensity,
+                seed: input.seed,
+            },
+        )?;
+        return Ok(ToolResult::Json(json!({
+            "createdKeyframes": created,
+            "animationId": input.animation_id,
+        })));
     }
 
     let mut key_cmds: Vec<Command> = Vec::new();
@@ -450,6 +478,9 @@ pub(super) fn call(
                     );
                     easing_plan.push((trim_id, "offset", t0, ease_in_out()));
                 }
+            }
+            MotionPreset::Char(_) => {
+                return Err(EditError::BadQuery("unexpected character preset".into()));
             }
         }
     }

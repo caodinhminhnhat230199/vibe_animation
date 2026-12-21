@@ -104,6 +104,47 @@ pub(super) fn float_key(name: &str, type_key: u16) -> Result<u16, EditError> {
         .ok_or_else(|| EditError::BadQuery(format!("{name} is not an animatable number here")))
 }
 
+/// Integrates a damped spring chasing `driven` (linear between samples spaced by `step` seconds).
+/// When `cyclic` is true, runs one warmup pass to reach periodic steady-state and matches `last == first`
+/// by linearly removing the tiny residual drift.
+pub(super) fn simulate_spring(driven: &[f32], step: f32, k: f32, c: f32, cyclic: bool) -> Vec<f32> {
+    if driven.is_empty() {
+        return Vec::new();
+    }
+    let rate = SUBSTEP_RATE.max(2.0 * k.sqrt()).max(2.0 * c);
+    let substeps = (step * rate).ceil().max(1.0) as usize;
+    let h = step / substeps as f32;
+    let (mut s, mut v) = (driven[0], 0.0_f32);
+    if cyclic {
+        for w in driven.windows(2) {
+            for j in 1..=substeps {
+                let target = w[0] + (w[1] - w[0]) * j as f32 / substeps as f32;
+                v += (k * (target - s) - c * v) * h;
+                s += v * h;
+            }
+        }
+    }
+    let mut values = Vec::with_capacity(driven.len());
+    values.push(s);
+    for w in driven.windows(2) {
+        for j in 1..=substeps {
+            let target = w[0] + (w[1] - w[0]) * j as f32 / substeps as f32;
+            v += (k * (target - s) - c * v) * h;
+            s += v * h;
+        }
+        values.push(s);
+    }
+    if cyclic && values.len() >= 2 {
+        let last = values.len() - 1;
+        let drift = values[last] - values[0];
+        for (i, val) in values.iter_mut().enumerate() {
+            *val -= drift * (i as f32 / last as f32);
+        }
+        values[last] = values[0];
+    }
+    values
+}
+
 pub(super) fn call(editor: &mut Editor, value: &Json) -> Result<ToolResult, EditError> {
     let input: FollowArgs = args(value)?;
     let anim = animation(&editor.doc, input.animation_id)?;
@@ -157,19 +198,7 @@ pub(super) fn call(editor: &mut Editor, value: &Json) -> Result<ToolResult, Edit
     )?;
 
     // The spring starts at rest on the driver and chases it (driver linear between samples).
-    let rate = SUBSTEP_RATE.max(2.0 * k.sqrt()).max(2.0 * c);
-    let substeps = (step * rate).ceil().max(1.0) as usize;
-    let h = step / substeps as f32;
-    let (mut s, mut v) = (driven[0], 0.0_f32);
-    let mut values = vec![driven[0]];
-    for w in driven.windows(2) {
-        for j in 1..=substeps {
-            let target = w[0] + (w[1] - w[0]) * j as f32 / substeps as f32;
-            v += (k * (target - s) - c * v) * h;
-            s += v * h;
-        }
-        values.push(s);
-    }
+    let values = simulate_spring(&driven, step, k, c, false);
     let reference = |i: usize| if input.inherit { driven[i] } else { driven[0] };
     if !values.iter().all(|v| v.is_finite()) || !base.is_finite() {
         return Err(EditError::BadQuery(
