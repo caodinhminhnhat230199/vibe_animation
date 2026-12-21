@@ -71,7 +71,7 @@ Hard rules that bite here:
 |---|---|---|---|---|---|
 | Q7 | Mesh deformation for image parts | Q8 | `vbie-editor-core` (format 1.7 Mesh + Skin) | done | `33ccc12`, `9a8e402`, `3f68504` |
 | Q14 | `rig_character` tool | Q1, Q7, Q8 | `vbie-editor-core` tools | done | `13ffbaf`, `1c84881`, `3106b11` |
-| Q12 | Motion from reference video | Q11 | `editor/src/core/motion-timing.ts` + core | doing (Codex, full gate running) | `83160dd`, `e368c01` |
+| Q12 | Motion from reference video | Q11 | `editor/src/core/motion-timing.ts` + core | done | `83160dd`, `e368c01`, `cc71419`, `f77f1f1` |
 
 ## Phase D: renderer filtering (format/runtime contract; ADR and all three runtimes)
 
@@ -140,3 +140,4 @@ Hard rules that bite here:
 - 2026-12-21 · Codex · Q12 review fixes: recover near-uniform backdrops to disambiguate held positions, retain up to six trajectories by resampling under the 2,000-character budget, and share trajectory mapping guidance with both plain and two-pass CLI routes. Independent re-review approved. The focused editor motion and gateway provider/CLI tests passed, as did Q14’s three Rust rig tests and the generated tool check. Near-uniform backgrounds are covered by the hold regression; trajectories on textured backgrounds remain approximate.
 - 2026-12-21 · Codex · Chrome decoded the two-hold WebM into four thumbnails with a 518-character timing summary. Bound smoothing to 1.5% displacement per sample to preserve real pose cuts; tests hold both samples around a cut exactly.
 - 2026-12-21 · Codex · Started Q2 while the Q12 full verification reruns after the Flutter gallery fixture-count update. Measured plain Canvas2D high-quality sampling before selecting the implementation.
+- 2026-12-21 · Codex · Q12 and Phase C done after independent re-review and full `scripts/check-all.sh`. The gallery fixture count was corrected in `536f31c`. Core line coverage: 93.80% aggregate, 92.99% editor core, and 92.61% runtime. The gate left existing goldens untouched.

@@ -333,7 +333,7 @@ model still guesses each part's trajectory.
 - [x] Point tracker on luma samples, with a test.
 - [x] Trajectory summary in the timing text, with a test.
 - [x] Optional `apply_trajectory` tool, or an instruction-only mapping. Record the choice as a ruling.
-- [ ] Tracker done.
+- [x] Tracker done.
 
 ## Q13 · Measured self-review loop
 
