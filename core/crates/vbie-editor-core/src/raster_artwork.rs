@@ -102,32 +102,32 @@ pub(crate) fn fit_raster(image: Pixmap, max_side: u32) -> Result<Pixmap, EditErr
 /// Like `fit_raster`, but each output pixel averages the source pixels it covers (premultiplied, so alpha edges stay
 /// clean): artwork imported as images keeps smooth edges instead of aliased steps.
 pub(crate) fn fit_raster_smooth(image: Pixmap, max_side: u32) -> Result<Pixmap, EditError> {
-    let (src_w, src_h) = (image.width(), image.height());
-    if src_w.max(src_h) <= max_side {
-        return Ok(image);
-    }
-    let scale = max_side as f32 / src_w.max(src_h) as f32;
-    let dst_w = ((src_w as f32 * scale).round() as u32).max(1);
-    let dst_h = ((src_h as f32 * scale).round() as u32).max(1);
-    resample_smooth(image, dst_w, dst_h)
+    fit(image, max_side, average_sample)
 }
 
 pub(crate) fn resample_smooth(image: Pixmap, dst_w: u32, dst_h: u32) -> Result<Pixmap, EditError> {
     if dst_w == image.width() && dst_h == image.height() {
         return Ok(image);
     }
-    resample(image, dst_w, dst_h, |src, src_w, rows, columns| {
-        let mut sum = [0u32; 4];
-        for row in rows.clone() {
-            for pixel in &src[row * src_w + columns.start..row * src_w + columns.end] {
-                for (total, &channel) in sum.iter_mut().zip(pixel) {
-                    *total += u32::from(channel);
-                }
+    resample(image, dst_w, dst_h, average_sample)
+}
+
+fn average_sample(
+    src: &[[u8; 4]],
+    src_w: usize,
+    rows: std::ops::Range<usize>,
+    columns: std::ops::Range<usize>,
+) -> [u8; 4] {
+    let mut sum = [0u32; 4];
+    for row in rows.clone() {
+        for pixel in &src[row * src_w + columns.start..row * src_w + columns.end] {
+            for (total, &channel) in sum.iter_mut().zip(pixel) {
+                *total += u32::from(channel);
             }
         }
-        let count = (rows.len() * columns.len()) as u32;
-        sum.map(|total| ((total + count / 2) / count) as u8)
-    })
+    }
+    let count = (rows.len() * columns.len()) as u32;
+    sum.map(|total| ((total + count / 2) / count) as u8)
 }
 
 type Sample = fn(&[[u8; 4]], usize, std::ops::Range<usize>, std::ops::Range<usize>) -> [u8; 4];
@@ -150,8 +150,9 @@ fn resample(image: Pixmap, dst_w: u32, dst_h: u32, sample: Sample) -> Result<Pix
     let dst = out.data_mut().as_chunks_mut::<4>().0;
     // The source pixels output pixel `i` covers along one axis.
     let span = |i: u32, src: u32, dst: u32| {
-        let start = (i * src / dst) as usize;
-        start..(((i + 1) * src / dst) as usize).max(start + 1)
+        let start = (u64::from(i) * u64::from(src) / u64::from(dst)) as usize;
+        let end = (u64::from(i + 1) * u64::from(src) / u64::from(dst)) as usize;
+        start..end.max(start + 1)
     };
     for y in 0..dst_h {
         let rows = span(y, src_h, dst_h);
@@ -316,26 +317,21 @@ impl Editor {
 }
 
 fn resolve_fit(fit: RasterFit, artboard: &vbie_format::Object) -> Result<(f32, f32), EditError> {
-    match fit {
-        RasterFit::Preset(RasterFitPreset::Artboard) => {
-            let w = crate::doc::float_or_default(artboard, props::WIDTH);
-            let h = crate::doc::float_or_default(artboard, props::HEIGHT);
-            if !w.is_finite() || !h.is_finite() || w <= 0.0 || h <= 0.0 {
-                return Err(bad("artboard dimensions must be finite and positive"));
-            }
-            Ok((w * 0.8, h * 0.8))
-        }
-        RasterFit::Box(RasterFitBox { width, height }) => {
-            if !width.is_finite()
-                || !height.is_finite()
-                || !(1.0..=8192.0).contains(&width)
-                || !(1.0..=8192.0).contains(&height)
-            {
-                return Err(bad("fit width and height must be within 1..=8192"));
-            }
-            Ok((width, height))
-        }
+    let (w, h) = match fit {
+        RasterFit::Preset(RasterFitPreset::Artboard) => (
+            crate::doc::float_or_default(artboard, props::WIDTH) * 0.8,
+            crate::doc::float_or_default(artboard, props::HEIGHT) * 0.8,
+        ),
+        RasterFit::Box(RasterFitBox { width, height }) => (width, height),
+    };
+    if !w.is_finite()
+        || !h.is_finite()
+        || !(1.0..=8192.0).contains(&w)
+        || !(1.0..=8192.0).contains(&h)
+    {
+        return Err(bad("fit width and height must be within 1..=8192"));
     }
+    Ok((w, h))
 }
 
 fn part_commands(

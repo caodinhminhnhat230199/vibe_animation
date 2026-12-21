@@ -890,20 +890,74 @@ fn fitted_import_resamples_to_at_most_2x_display_size_with_scale_one_and_one_und
             panic!("missing image height");
         };
         assert!(
-            decoded.width() as f32 <= display_w * 2.0 + 1e-3,
-            "width ratio too high: {} px / {} units",
+            decoded.width() as f32 <= display_w * 2.0 + 1e-3
+                && decoded.width() as f32 >= display_w * 1.9,
+            "width ratio out of expected ~2x band: {} px / {} units",
             decoded.width(),
             display_w
         );
         assert!(
-            decoded.height() as f32 <= display_h * 2.0 + 1e-3,
-            "height ratio too high: {} px / {} units",
+            decoded.height() as f32 <= display_h * 2.0 + 1e-3
+                && decoded.height() as f32 >= display_h * 1.9,
+            "height ratio out of expected ~2x band: {} px / {} units",
             decoded.height(),
             display_h
         );
     }
     assert!(editor.undo().unwrap());
     assert_eq!(editor.document(), &before);
+}
+
+#[test]
+fn fitted_import_never_upscales_above_source_resolution() {
+    use serde_json::json;
+    use vbie_editor_core::tools::{ToolResult, call_reference_tool};
+
+    let mut image = Pixmap::new(100, 100).unwrap();
+    for (index, pixel) in image
+        .data_mut()
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .enumerate()
+    {
+        let (x, y) = (index % 100, index / 100);
+        *pixel = if (20..80).contains(&x) && (20..80).contains(&y) {
+            [255, 100, 50, 255]
+        } else {
+            [255, 255, 255, 255]
+        };
+    }
+    let mut editor = Editor::new();
+    let ToolResult::Json(report) = call_reference_tool(
+        &mut editor,
+        "import_reference_parts",
+        &json!({ "name": "Small", "fit": { "width": 400.0, "height": 400.0 }, "regions": [] }),
+        &image.encode_png().unwrap(),
+    )
+    .unwrap() else {
+        panic!("expected json");
+    };
+    assert_eq!(
+        (report["width"].as_u64(), report["height"].as_u64()),
+        (Some(400), Some(400))
+    );
+    let part = first_part(&editor);
+    assert_eq!((part.width(), part.height()), (60, 60));
+    let image_obj = editor
+        .document()
+        .objects
+        .iter()
+        .find(|o| o.type_key == types::IMAGE)
+        .unwrap();
+    assert_eq!(
+        image_obj.get(props::WIDTH),
+        Some(&vbie_format::Value::Float(240.0))
+    );
+    assert_eq!(
+        image_obj.get(props::HEIGHT),
+        Some(&vbie_format::Value::Float(240.0))
+    );
 }
 
 #[test]
@@ -1041,6 +1095,46 @@ fn fitted_import_keeps_normalized_pivots_centers_and_supports_artboard_preset() 
         (ucx - fcx).abs() < 0.01 && (ucy - fcy).abs() < 0.01,
         "center offset mismatch: ({ucx},{ucy}) vs ({fcx},{fcy})"
     );
+    let (ucx2, ucy2) = norm_img_pos(
+        &unfitted,
+        unfit_report["parts"][1]["imageId"].as_u64().unwrap() as u32,
+        768.0,
+        384.0,
+    );
+    let (fcx2, fcy2) = norm_img_pos(
+        &fitted,
+        fit_report["parts"][1]["imageId"].as_u64().unwrap() as u32,
+        320.0,
+        160.0,
+    );
+    assert!(
+        (ucx2 - fcx2).abs() < 0.01 && (ucy2 - fcy2).abs() < 0.01,
+        "child center offset mismatch: ({ucx2},{ucy2}) vs ({fcx2},{fcy2})"
+    );
+    let f_body_len = fitted
+        .document()
+        .objects
+        .iter()
+        .find(|o| o.id() == f_body_bone)
+        .unwrap()
+        .get(props::BONE_LENGTH);
+    let u_body_len = unfitted
+        .document()
+        .objects
+        .iter()
+        .find(|o| o.id() == u_body_bone)
+        .unwrap()
+        .get(props::BONE_LENGTH);
+    if let (Some(vbie_format::Value::Float(fl)), Some(vbie_format::Value::Float(ul))) =
+        (f_body_len, u_body_len)
+    {
+        assert!(
+            ((fl / 320.0) - (ul / 768.0)).abs() < 0.01,
+            "boneLength mismatch: {fl} vs {ul}"
+        );
+    } else {
+        panic!("missing boneLength");
+    }
 }
 
 #[test]
@@ -1053,8 +1147,10 @@ fn fitted_import_rejects_invalid_fit_atomically() {
     let png = artwork();
     for bad_fit in [
         json!({ "width": 0.0, "height": 100.0 }),
+        json!({ "width": 100.0, "height": 0.0 }),
         json!({ "width": -50.0, "height": 100.0 }),
         json!({ "width": 9000.0, "height": 100.0 }),
+        json!({ "width": 100.0, "height": 100.0, "extra": true }),
         json!("invalid"),
     ] {
         assert!(
@@ -1068,5 +1164,33 @@ fn fitted_import_rejects_invalid_fit_atomically() {
             "should reject fit {bad_fit}"
         );
     }
+    assert_eq!(editor.document(), &before);
+}
+
+#[test]
+fn fitted_import_bounds_artboard_preset_dimensions() {
+    use serde_json::json;
+    use vbie_editor_core::tools::call_reference_tool;
+
+    let mut editor = Editor::new();
+    let ab = editor.active_artboard().unwrap();
+    editor
+        .apply(
+            &vbie_editor_core::parse_commands(&format!(
+                r#"[{{"op":"set","id":{ab},"key":"width","value":0.5}}]"#
+            ))
+            .unwrap(),
+        )
+        .unwrap();
+    let before = editor.document().clone();
+    assert!(
+        call_reference_tool(
+            &mut editor,
+            "import_reference_parts",
+            &json!({ "name": "TinyBoard", "fit": "artboard", "regions": [] }),
+            &artwork(),
+        )
+        .is_err()
+    );
     assert_eq!(editor.document(), &before);
 }

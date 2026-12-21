@@ -25,8 +25,8 @@
     <table>
       <thead><tr><th>Mục</th><th>Nội dung</th><th>Trạng thái</th></tr></thead>
       <tbody>
-        <tr><td>Q1</td><td>Nhập các bộ phận đúng kích thước hiển thị (<code>fit</code>, tối đa 2× retina)</td><td class="wip">Đang làm</td></tr>
-        <tr><td>Q3</td><td>Cắt sát vật thể và gửi ảnh nét hơn cho model (tối đa 1024 px)</td><td>Chờ</td></tr>
+        <tr><td>Q1</td><td>Nhập các bộ phận đúng kích thước hiển thị (<code>fit</code>, tối đa 2× retina)</td><td class="ok">Xong</td></tr>
+        <tr><td>Q3</td><td>Cắt sát vật thể và gửi ảnh nét hơn cho model (tối đa 1024 px)</td><td class="wip">Đang làm</td></tr>
         <tr><td>Q10</td><td>Mặc định keyframe easing cubic cho tool của agent</td><td>Chờ</td></tr>
         <tr><td>Q17</td><td>Tự phân tích bảng màu và vùng ảnh trước lượt gọi đầu tiên</td><td>Chờ</td></tr>
         <tr><td>Q4</td><td>Nhận diện ảnh phẳng để ưu tiên vector / gợi ý đính kèm SVG</td><td>Chờ</td></tr>
@@ -38,7 +38,8 @@
     <p>Thêm tham số <code>fit</code> cho <code>import_reference_parts</code> (<code>"artboard"</code> = chừa lề 10% mỗi cạnh của artboard đầu tiên, hoặc <code>{"width": w, "height": h}</code>).
       Ảnh được tách nền, làm mịn biên rồi thu nhỏ bằng trung bình vùng (<code>resample_smooth</code>) về tối đa 2× kích thước hiển thị (không phóng lớn quá ảnh gốc), sau đó mới cắt thành các lớp PNG.
       Kích thước ảnh, tâm và pivot đều xuất theo đơn vị artboard nên group giữ <code>scale = 1</code>, tránh răng cưa khi runtime thu nhỏ quá 2:1.</p>
-    <p>Kiểm tra trực quan trên hình tròn chống răng cưa 1000×1000 thu về 200×200: số pixel bán trong suốt mượt ở viền tăng từ <code>276</code> lên <code>588</code>, độ nhảy alpha trung bình giảm từ <code>77.20</code> xuống <code>65.69</code>.</p>
+    <p>Kiểm tra trực quan trên hình tròn chống răng cưa 1000×1000 thu về 200×200: số pixel bán trong suốt mượt ở viền tăng từ <code>276</code> lên <code>588</code>, độ nhảy alpha trung bình giảm từ <code>77.20</code> xuống <code>65.69</code>.
+      Review độc lập phát hiện 2 điểm quan trọng (chưa giới hạn kích thước artboard preset và test cần chặt hơn), đã sửa và xác minh qua 23 test <code>raster_artwork</code>.</p>
   </main>
 </body>
 </html>
