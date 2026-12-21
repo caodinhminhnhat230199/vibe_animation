@@ -59,6 +59,10 @@ pub struct RasterImport {
     pub width: u32,
     pub height: u32,
     pub parts: Vec<RasterLayer>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub upscale: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warning: Option<String>,
 }
 
 pub(crate) fn bad(message: &str) -> EditError {
@@ -252,7 +256,7 @@ impl Editor {
             .find(|object| object.type_key == types::ARTBOARD)
             .ok_or(EditError::NoArtboard)?;
         let artboard_id = artboard.id();
-        let (image, width, height, unit_scale) = match fit {
+        let (image, width, height, unit_scale, upscale, warning) = match fit {
             None => {
                 let fitted = fit_raster_smooth(decode(bytes)?, 768)?;
                 let background = raster_parts::flat_background(&fitted);
@@ -261,7 +265,7 @@ impl Editor {
                     crate::raster_matte::soften(&mut image, background);
                 }
                 let (w, h) = (image.width(), image.height());
-                (image, w, h, [1.0, 1.0])
+                (image, w, h, [1.0, 1.0], None, None)
             }
             Some(fit) => {
                 let (fit_w, fit_h) = resolve_fit(fit, artboard)?;
@@ -282,11 +286,15 @@ impl Editor {
                     display_w / image.width() as f32,
                     display_h / image.height() as f32,
                 ];
+                let warning = (scale > 1.25)
+                    .then(|| "reference is smaller than its display size; expect blur".to_owned());
                 (
                     image,
                     display_w.round().max(1.0) as u32,
                     display_h.round().max(1.0) as u32,
                     unit_scale,
+                    Some(scale),
+                    warning,
                 )
             }
         };
@@ -312,6 +320,8 @@ impl Editor {
             width,
             height,
             parts,
+            upscale,
+            warning,
         })
     }
 }

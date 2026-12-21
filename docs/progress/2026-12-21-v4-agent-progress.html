@@ -30,7 +30,7 @@
         <tr><td>Q10</td><td>Mặc định keyframe easing cubic cho tool của agent</td><td class="ok">Xong</td></tr>
         <tr><td>Q17</td><td>Tự phân tích bảng màu và vùng ảnh trước lượt gọi đầu tiên</td><td class="ok">Xong</td></tr>
         <tr><td>Q4</td><td>Nhận diện ảnh phẳng để ưu tiên vector / gợi ý đính kèm SVG</td><td class="ok">Xong</td></tr>
-        <tr><td>Q5</td><td>Cảnh báo khi ảnh tham chiếu nhỏ hơn kích thước hiển thị</td><td class="wip">Đang làm</td></tr>
+        <tr><td>Q5</td><td>Cảnh báo khi ảnh tham chiếu nhỏ hơn kích thước hiển thị</td><td class="ok">Xong</td></tr>
       </tbody>
     </table>
 
@@ -58,6 +58,9 @@
       thay vì median-cut (vì median-cut tốn ô màu cho viền AA làm hai ảnh ổ khóa tụt xuống 84%).
       Đo thực tế: <code>lock-closed.png</code> đạt 99,2% / 6,9% lệch màu, <code>lock-open.png</code> 97,4% / 7,1%, trong khi cầu tô bóng và nhân vật vẽ tay lệch 31,8%–40,5%.
       Ảnh phẳng được gắn nhãn <code>flat art: prefer trace_reference</code> cho model và hiện gợi ý đính kèm SVG trong composer.</p>
+    <h2>21/12/2026 · Q5: Cảnh báo khi ảnh tham chiếu nhỏ</h2>
+    <p>Khi nhập ảnh có <code>fit</code>, kết quả trả thêm tỷ lệ phóng <code>upscale</code> và cảnh báo nếu <code>upscale &gt; 1.25</code>.
+      Editor hiển thị cảnh báo đó với trạng thái <code>warn</code> trong nhật ký bước của agent và báo ngay trên composer khi chủ thể ảnh tĩnh nhỏ hơn 512 px.</p>
   </main>
 </body>
 </html>

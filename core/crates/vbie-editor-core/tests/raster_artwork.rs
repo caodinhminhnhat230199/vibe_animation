@@ -1317,3 +1317,79 @@ fn reference_analysis_classifies_padlocks_as_flat_and_painted_art_as_not_flat() 
         "painted character is not flat art"
     );
 }
+
+#[test]
+fn fitted_import_reports_upscale_ratio_and_warns_above_1_25x() {
+    use serde_json::json;
+    use vbie_editor_core::tools::{ToolResult, call_reference_tool};
+
+    let mut image = Pixmap::new(300, 300).unwrap();
+    for (idx, px) in image
+        .data_mut()
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .enumerate()
+    {
+        let (x, y) = (idx % 300, idx / 300);
+        *px = if (50..250).contains(&x) && (50..250).contains(&y) {
+            [200, 60, 100, 255]
+        } else {
+            [255, 255, 255, 255]
+        };
+    }
+    let png = image.encode_png().unwrap();
+    let mut editor = Editor::new();
+
+    let ToolResult::Json(warned) = call_reference_tool(
+        &mut editor,
+        "import_reference_parts",
+        &json!({ "name": "Upscaled", "fit": { "width": 400.0, "height": 400.0 }, "regions": [] }),
+        &png,
+    )
+    .unwrap() else {
+        panic!("expected json");
+    };
+    let upscale = warned["upscale"].as_f64().unwrap();
+    assert!((upscale - 400.0 / 300.0).abs() < 1e-4, "upscale={upscale}");
+    assert_eq!(
+        warned["warning"],
+        "reference is smaller than its display size; expect blur"
+    );
+
+    let ToolResult::Json(ok) = call_reference_tool(
+        &mut editor,
+        "import_reference_parts",
+        &json!({ "name": "Safe", "fit": { "width": 360.0, "height": 360.0 }, "regions": [] }),
+        &png,
+    )
+    .unwrap() else {
+        panic!("expected json");
+    };
+    assert!((ok["upscale"].as_f64().unwrap() - 1.2).abs() < 1e-4);
+    assert!(ok.get("warning").is_none());
+
+    let ToolResult::Json(downscaled) = call_reference_tool(
+        &mut editor,
+        "import_reference_parts",
+        &json!({ "name": "Down", "fit": { "width": 200.0, "height": 200.0 }, "regions": [] }),
+        &png,
+    )
+    .unwrap() else {
+        panic!("expected json");
+    };
+    assert!((downscaled["upscale"].as_f64().unwrap() - 200.0 / 300.0).abs() < 1e-4);
+    assert!(downscaled.get("warning").is_none());
+
+    let ToolResult::Json(unfitted) = call_reference_tool(
+        &mut editor,
+        "import_reference_parts",
+        &json!({ "name": "Raw", "regions": [] }),
+        &png,
+    )
+    .unwrap() else {
+        panic!("expected json");
+    };
+    assert!(unfitted.get("upscale").is_none());
+    assert!(unfitted.get("warning").is_none());
+}

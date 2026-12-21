@@ -399,6 +399,10 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
                 } else {
                   pushLog(active, { step, status: 'ok', label, detail: 'valid' });
                 }
+              } else if (result.kind === 'json' && typeof result.value === 'object' && result.value !== null
+                && typeof (result.value as { warning?: unknown }).warning === 'string'
+                && (result.value as { warning: string }).warning.trim().length > 0) {
+                pushLog(active, { step, status: 'warn', label, detail: (result.value as { warning: string }).warning });
               } else {
                 pushLog(active, { step, status: 'ok', label });
               }

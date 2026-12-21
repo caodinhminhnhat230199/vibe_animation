@@ -149,9 +149,9 @@ curves (B1), but the model does not always choose it.
 - The composer notice shows for a small image and not for a large one (tested).
 
 **Steps.**
-- [ ] Core result fields and test.
-- [ ] Editor notice on attach and in the log; tests.
-- [ ] Tracker done.
+- [x] Core result fields and test.
+- [x] Editor notice on attach and in the log; tests.
+- [x] Tracker done.
 
 ## Q6 · Soft seams between parts
 

@@ -955,6 +955,74 @@ describe('AI draft in the editor', () => {
     }
   });
 
+  it('logs an import_reference_parts upscale warning as a warn step entry', async () => {
+    const { fetcher } = await begin();
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
+    pickModel('deepseek-flash');
+    fireEvent.change(screen.getByLabelText('DeepSeek API key'), { target: { value: 'local-test-key' } });
+    const size = 8;
+    const raw = new Uint8Array(size * (1 + size * 4));
+    for (let y = 2; y < 6; y++) {
+      for (let x = 2; x < 6; x++) {
+        const at = y * (1 + size * 4) + 1 + x * 4;
+        raw[at] = 255; raw[at + 1] = 51; raw[at + 3] = 255;
+      }
+    }
+    const chunk = (type: string, data: Uint8Array) => {
+      const buf = new Uint8Array(12 + data.length);
+      const view = new DataView(buf.buffer);
+      view.setUint32(0, data.length);
+      for (let i = 0; i < 4; i++) buf[4 + i] = type.charCodeAt(i);
+      buf.set(data, 8);
+      let crc = 0xffffffff;
+      for (let i = 4; i < 8 + data.length; i++) {
+        crc ^= buf[i]!;
+        for (let b = 0; b < 8; b++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+      }
+      view.setUint32(8 + data.length, (crc ^ 0xffffffff) >>> 0);
+      return buf;
+    };
+    const ihdr = new Uint8Array(13);
+    const ihdrView = new DataView(ihdr.buffer);
+    ihdrView.setUint32(0, size);
+    ihdrView.setUint32(4, size);
+    ihdr[8] = 8; ihdr[9] = 6;
+    const pngParts = [
+      Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10),
+      chunk('IHDR', ihdr),
+      chunk('IDAT', deflateSync(raw)),
+      chunk('IEND', new Uint8Array(0)),
+    ];
+    const samplePng = new Uint8Array(pngParts.reduce((n, p) => n + p.length, 0));
+    let offset = 0;
+    for (const p of pngParts) { samplePng.set(p, offset); offset += p.length; }
+    const prepare = vi.spyOn(references, 'prepareReference').mockResolvedValue({
+      name: 'tiny.png',
+      frames: [{ image: 'data:image/jpeg;base64,/9j/AA==', source: samplePng, subjectSize: [300, 300] }],
+    });
+    const importCall = {
+      ...call,
+      name: 'import_reference_parts',
+      args: { referenceIndex: 0, name: 'Tiny', fit: { width: 400, height: 400 }, regions: [] },
+    };
+    fetcher.mockResolvedValueOnce(new Response(encode(plan, importCall, result, done)))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    try {
+      const prompt = screen.getByRole('textbox', { name: 'Describe an edit' });
+      fireEvent.paste(prompt, { clipboardData: { files: [new File([samplePng], 'tiny.png', { type: 'image/png' })], getData: () => '' } });
+      await screen.findByRole('button', { name: 'Remove tiny.png' });
+      expect(screen.getByText('Small reference (under 512 px): scaling it up may look blurry.')).toBeTruthy();
+
+      fireEvent.change(prompt, { target: { value: 'Rig it' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Generate & apply' }));
+      await screen.findByText('reference is smaller than its display size; expect blur');
+      const warnRow = screen.getByText('reference is smaller than its display size; expect blur').closest('li');
+      expect(warnRow?.getAttribute('data-status')).toBe('warn');
+    } finally {
+      prepare.mockRestore();
+    }
+  });
+
   it('imports an attached SVG reference exactly as vectors and offers the SVG tool only then', async () => {
     const { core, fetcher } = await begin();
     fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
