@@ -252,7 +252,6 @@ impl Editor {
             .reference(props::ASSET_ID)
             .ok_or_else(|| bad("image has no assetId"))?;
         let image_size = [float(img_obj, props::WIDTH), float(img_obj, props::HEIGHT)];
-        let pixmap = decode_asset(&self.doc, asset_id)?;
 
         let old_meshes: Vec<u32> = self
             .document()
@@ -276,6 +275,8 @@ impl Editor {
             })
             .collect::<Result<Vec<_>, EditError>>()?;
 
+        let pixmap = decode_asset(&self.doc, asset_id)?;
+
         let inst = self.preview.instance(self.doc.document(), Pose::BASE);
         let nodes = inst.as_deref().map(Instance::nodes).unwrap_or_default();
         let find_world = |id: u32, kind: &str| -> Result<Mat2D, EditError> {
@@ -285,6 +286,10 @@ impl Editor {
                 .ok_or_else(|| bad(format!("{kind} {id} has no posed world transform")))?;
             if !view.world.0.iter().all(|v| v.is_finite()) {
                 return Err(EditError::NonFinite { key: "world" });
+            }
+            let [a, b, c, d, _, _] = view.world.0;
+            if (f64::from(a) * f64::from(d) - f64::from(b) * f64::from(c)).abs() <= 1e-12 {
+                return Err(bad(format!("{kind} {id} has a singular world transform")));
             }
             Ok(view.world)
         };

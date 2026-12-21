@@ -210,7 +210,7 @@ smoothly. Format 1.7 already deforms Images through `Mesh` (610), `MeshVertex` (
 - [x] The tool and its commands, plus a scenario test.
 - [x] Fixture and goldens; runtime parity.
 - [x] Instructions: when to mesh (limbs, tails, ears, hair), and how to drive the bones.
-- [ ] Review; ADR-0015 note; tracker done.
+- [x] Review; ADR-0015 note; tracker done.
 
 ## Q8 · Automatic joints and pivots
 

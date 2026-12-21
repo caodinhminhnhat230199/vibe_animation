@@ -222,3 +222,64 @@ fn mesh_image_arm_bends_without_joint_gap_and_matches_fixture() {
         );
     }
 }
+
+#[test]
+fn mesh_image_part_validates_args_and_replaces_existing_mesh() {
+    let (mut ed, img_id, upper_id, lower_id, _) = build_arm(false);
+    // Reject invalid boneIds and falloff before decoding.
+    assert!(
+        call_tool(
+            &mut ed,
+            "mesh_image_part",
+            &json!({ "imageId": img_id, "boneIds": [] }),
+            &[]
+        )
+        .is_err()
+    );
+    assert!(
+        call_tool(
+            &mut ed,
+            "mesh_image_part",
+            &json!({ "imageId": img_id, "boneIds": [1, 2, 3, 4, 5] }),
+            &[]
+        )
+        .is_err()
+    );
+    assert!(
+        call_tool(
+            &mut ed,
+            "mesh_image_part",
+            &json!({ "imageId": img_id, "boneIds": [upper_id], "falloff": 0.0 }),
+            &[]
+        )
+        .is_err()
+    );
+    assert!(
+        call_tool(
+            &mut ed,
+            "mesh_image_part",
+            &json!({ "imageId": upper_id, "boneIds": [upper_id] }),
+            &[]
+        )
+        .is_err()
+    );
+
+    let first = call(
+        &mut ed,
+        "mesh_image_part",
+        json!({ "imageId": img_id, "boneIds": [upper_id], "density": "low" }),
+    );
+    let second = call(
+        &mut ed,
+        "mesh_image_part",
+        json!({ "imageId": img_id, "boneIds": [upper_id, lower_id], "density": "high" }),
+    );
+    assert_ne!(first["meshId"], second["meshId"]);
+    let meshes = ed
+        .document()
+        .objects
+        .iter()
+        .filter(|o| o.type_key == vbie_schema::types::MESH)
+        .count();
+    assert_eq!(meshes, 1);
+}

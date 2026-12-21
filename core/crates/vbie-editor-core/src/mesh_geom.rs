@@ -289,6 +289,7 @@ pub(crate) fn build_mesh_from_pixmap(
             "image contour contains a hole; mesh_image_part requires a solid silhouette without holes",
         ));
     }
+    // Pick the single largest solid silhouette; smaller detached specks are ignored.
     let Some(outer) = loops
         .into_iter()
         .filter(|r| signed_area(r) >= MIN_AREA)
@@ -296,6 +297,13 @@ pub(crate) fn build_mesh_from_pixmap(
     else {
         return Err(bad("degenerate image contour"));
     };
+    // Refuse pinched/bow-tie silhouettes where one loop visits the same corner twice.
+    let mut visited = HashSet::with_capacity(outer.len());
+    for &[x, y] in &outer {
+        if !visited.insert((x as i64, y as i64)) {
+            return Err(bad("image contour is pinched or self-touching"));
+        }
+    }
     let (mut min_x, mut min_y, mut max_x, mut max_y) = (
         f64::INFINITY,
         f64::INFINITY,
@@ -332,7 +340,9 @@ pub(crate) fn build_mesh_from_pixmap(
     let Some(mut contour) = contour else {
         return Err(bad("image contour is too complex or degenerate to mesh"));
     };
-    let mut spacing = density.spacing();
+    let area_spacing =
+        (((max_x - min_x) * (max_y - min_y)) / MAX_MESH_PART_VERTICES as f64).sqrt() * 0.7;
+    let mut spacing = density.spacing().max(area_spacing);
     // Subdivide long straight boundary edges so limbs and ribbons bend smoothly instead of pinching.
     let mut subdivided = Vec::with_capacity(contour.len());
     let n = contour.len();
@@ -359,46 +369,51 @@ pub(crate) fn build_mesh_from_pixmap(
         .map(|i| edge_key(i as u16, ((i + 1) % boundary_n) as u16))
         .collect();
 
-    let mut interior = Vec::new();
-    for _ in 0..20 {
-        interior.clear();
-        let margin = spacing * 0.35;
-        let mut y = min_y + spacing * 0.5;
-        while y < max_y - margin * 0.5 {
-            let mut x = min_x + spacing * 0.5;
-            while x < max_x - margin * 0.5 {
-                let p = [x, y];
-                if point_in_polygon(p, &verts[..boundary_n]) {
-                    let min_d = (0..boundary_n)
-                        .map(|i| dist_to_segment(p, verts[i], verts[(i + 1) % boundary_n]))
-                        .fold(f64::INFINITY, f64::min);
-                    if min_d >= margin {
-                        interior.push(p);
-                    }
-                }
-                x += spacing;
-            }
-            y += spacing;
-        }
-        if boundary_n + interior.len() <= MAX_MESH_PART_VERTICES {
-            break;
-        }
-        spacing *= 1.25;
-    }
     let room = MAX_MESH_PART_VERTICES.saturating_sub(boundary_n);
-    if interior.len() > room && room > 0 {
-        let step = interior.len() as f64 / room as f64;
-        interior = (0..room)
-            .map(|i| interior[(i as f64 * step) as usize])
-            .collect();
-    } else if room == 0 {
-        interior.clear();
+    let mut interior = Vec::new();
+    if room > 0 {
+        for _ in 0..20 {
+            interior.clear();
+            let mut overflowed = false;
+            let margin = spacing * 0.35;
+            let mut y = min_y + spacing * 0.5;
+            'grid: while y < max_y - margin * 0.5 {
+                let mut x = min_x + spacing * 0.5;
+                while x < max_x - margin * 0.5 {
+                    let p = [x, y];
+                    if point_in_polygon(p, &verts[..boundary_n]) {
+                        let min_d = (0..boundary_n)
+                            .map(|i| dist_to_segment(p, verts[i], verts[(i + 1) % boundary_n]))
+                            .fold(f64::INFINITY, f64::min);
+                        if min_d >= margin {
+                            interior.push(p);
+                            if interior.len() > room {
+                                overflowed = true;
+                                break 'grid;
+                            }
+                        }
+                    }
+                    x += spacing;
+                }
+                y += spacing;
+            }
+            if !overflowed {
+                break;
+            }
+            spacing *= 1.25;
+        }
+        if interior.len() > room {
+            let len = interior.len();
+            interior = (0..room).map(|i| interior[i * len / room]).collect();
+        }
     }
 
     for p in interior {
         let idx = verts.len() as u16;
         verts.push(p);
-        insert_interior_point(&verts, &mut tris, idx);
+        if !insert_interior_point(&verts, &mut tris, &constrained, idx) {
+            verts.pop();
+        }
     }
     flip_delaunay(&verts, &mut tris, &constrained);
     tris.retain(|&[a, b, c]| cross(verts[a as usize], verts[b as usize], verts[c as usize]) > 1e-6);
@@ -479,5 +494,30 @@ mod tests {
         let m = build_mesh_from_pixmap(&large, MeshDensity::High).unwrap();
         assert!(m.vertices.len() <= MAX_MESH_PART_VERTICES);
         assert!(m.triangles.len() <= MAX_MESH_TRIANGLES);
+    }
+
+    #[test]
+    fn refuses_pinched_bowtie_and_inserts_diagonal_interior_points() {
+        // Two squares touching at one diagonal corner (16, 16) form a pinched figure-8 contour.
+        let bowtie = pixmap_from(32, 32, |x, y| {
+            ((4..16).contains(&x) && (4..16).contains(&y))
+                || ((16..28).contains(&x) && (16..28).contains(&y))
+        });
+        let err = build_mesh_from_pixmap(&bowtie, MeshDensity::Medium).unwrap_err();
+        assert!(err.to_string().contains("pinched"), "got: {err}");
+
+        // Direct diagonal insertion test: point (10, 10) lies right on the diagonal of [0,0]-[20,20].
+        let verts = vec![
+            [0.0, 0.0],
+            [20.0, 0.0],
+            [20.0, 20.0],
+            [0.0, 20.0],
+            [10.0, 10.0],
+        ];
+        let mut tris = vec![[0, 1, 2], [0, 2, 3]];
+        let constrained: HashSet<(u16, u16)> =
+            [(0, 1), (1, 2), (2, 3), (0, 3)].into_iter().collect();
+        assert!(insert_interior_point(&verts, &mut tris, &constrained, 4));
+        assert_eq!(tris.len(), 4);
     }
 }

@@ -99,4 +99,19 @@ mod tests {
             prev_w2 = cur_w2;
         }
     }
+
+    #[test]
+    fn handles_zero_length_bones_non_finite_falloff_and_four_bone_cap() {
+        let segs = [
+            (1, [0.0, 0.0], [0.0, 0.0]),
+            (2, [20.0, 0.0], [20.0, 0.0]),
+            (3, [40.0, 0.0], [40.0, 0.0]),
+            (4, [60.0, 0.0], [60.0, 0.0]),
+            (5, [80.0, 0.0], [80.0, 0.0]),
+        ];
+        let ws = compute_weights([30.0, 0.0], &segs, Some(f32::NAN));
+        assert!(ws.len() <= MAX_MESH_BONES);
+        let sum: f32 = ws.iter().map(|e| e.1).sum();
+        assert!((sum - 1.0).abs() < 1e-4, "sum={sum}");
+    }
 }

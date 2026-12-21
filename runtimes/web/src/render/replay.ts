@@ -167,13 +167,16 @@ function drawVerticesWeb(
       const dy1 = y1 - y0;
       const dx2 = x2 - x0;
       const dy2 = y2 - y0;
+      const area2 = dx1 * dy2 - dy1 * dx2;
+      if (!Number.isFinite(area2) || area2 === 0) continue;
       const a = (dx1 * dv2 - dx2 * dv1) / det;
       const b = (dy1 * dv2 - dy2 * dv1) / det;
       const c = (dx2 * du1 - dx1 * du2) / det;
       const d = (dy2 * du1 - dy1 * du2) / det;
       const tx = x0 - a * u0 * iw - c * v0 * ih;
       const ty = y0 - b * u0 * iw - d * v0 * ih;
-      // Offset each clip edge ~0.55 px outward along its normal (clamped miter) so Canvas2D AA
+      if (!finite(a, b, c, d, tx, ty)) continue;
+      // Offset each clip edge ~0.55 local units outward along its normal (clamped miter) so Canvas2D AA
       // cannot bleed the background through shared internal triangle seams.
       const cx = (x0 + x1 + x2) / 3;
       const cy = (y0 + y1 + y2) / 3;
@@ -205,6 +208,7 @@ function drawVerticesWeb(
       const [px0, py0] = expand(x0, y0, n20, n01);
       const [px1, py1] = expand(x1, y1, n01, n12);
       const [px2, py2] = expand(x2, y2, n12, n20);
+      if (!finite(px0, py0, px1, py1, px2, py2)) continue;
       ctx.save();
       try {
         ctx.globalAlpha *= opacity;

@@ -71,7 +71,12 @@ fn in_circle(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]) -> f64 {
     al * (bx * cy - by * cx) - bl * (ax * cy - ay * cx) + cl * (ax * by - ay * bx)
 }
 
-pub(crate) fn insert_interior_point(verts: &[[f64; 2]], tris: &mut Vec<[u16; 3]>, p_idx: u16) {
+pub(crate) fn insert_interior_point(
+    verts: &[[f64; 2]],
+    tris: &mut Vec<[u16; 3]>,
+    constrained: &HashSet<(u16, u16)>,
+    p_idx: u16,
+) -> bool {
     let p = verts[p_idx as usize];
     for t_idx in 0..tris.len() {
         let [a, b, c] = tris[t_idx];
@@ -81,9 +86,45 @@ pub(crate) fn insert_interior_point(verts: &[[f64; 2]], tris: &mut Vec<[u16; 3]>
             tris[t_idx] = [a, b, p_idx];
             tris.push([b, c, p_idx]);
             tris.push([c, a, p_idx]);
-            return;
+            return true;
+        }
+        // Handle a grid point landing squarely on a shared unconstrained internal edge (2 -> 4 split).
+        let edges = [
+            (a, b, c, c0, c1, c2),
+            (b, c, a, c1, c2, c0),
+            (c, a, b, c2, c0, c1),
+        ];
+        for (ea, eb, ec, ce, c_next, c_prev) in edges {
+            if ce.abs() <= 1e-6
+                && c_next > 1e-6
+                && c_prev > 1e-6
+                && !constrained.contains(&edge_key(ea, eb))
+            {
+                let adj = tris.iter().enumerate().find_map(|(j, &[x, y, z])| {
+                    if j == t_idx {
+                        return None;
+                    }
+                    if x == eb && y == ea {
+                        Some((j, z))
+                    } else if y == eb && z == ea {
+                        Some((j, x))
+                    } else if z == eb && x == ea {
+                        Some((j, y))
+                    } else {
+                        None
+                    }
+                });
+                if let Some((tj, ed)) = adj {
+                    tris[t_idx] = [ea, p_idx, ec];
+                    tris[tj] = [eb, p_idx, ed];
+                    tris.push([p_idx, eb, ec]);
+                    tris.push([p_idx, ea, ed]);
+                    return true;
+                }
+            }
         }
     }
+    false
 }
 
 pub(crate) fn flip_delaunay(
@@ -122,14 +163,22 @@ pub(crate) fn flip_delaunay(
         if ti == tj || d == c {
             continue;
         }
-        if in_circle(
+        let (pa, pb, pc, pd) = (
             verts[a as usize],
             verts[b as usize],
             verts[c as usize],
             verts[d as usize],
-        ) <= 1e-6
-            || cross(verts[c as usize], verts[d as usize], verts[b as usize]) <= 1e-6
-            || cross(verts[d as usize], verts[c as usize], verts[a as usize]) <= 1e-6
+        );
+        let span = (pb[0] - pa[0])
+            .abs()
+            .max((pb[1] - pa[1]).abs())
+            .max((pc[0] - pd[0]).abs())
+            .max((pc[1] - pd[1]).abs())
+            .max(1.0);
+        let tol = 1e-9 * span * span * span * span;
+        if in_circle(pa, pb, pc, pd) <= tol
+            || cross(pc, pd, pb) <= 1e-6
+            || cross(pd, pc, pa) <= 1e-6
         {
             continue;
         }

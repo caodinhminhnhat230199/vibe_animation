@@ -125,6 +125,20 @@
       <li>Khác: codegen đồng bộ, layer sạch, FFI keep-alive, forward-compat, cả hai WASM, eslint/tsc/clippy/fmt sạch, và toàn bộ goldens giữ nguyên byte-for-byte.</li>
     </ul>
     <p>Tiếp theo: Giai đoạn C (Q7, Q14, Q12).</p>
+
+    <h2>Trạng thái Giai đoạn C (chuyển động nhân vật tự nhiên)</h2>
+    <table>
+      <thead><tr><th>Mục</th><th>Nội dung</th><th>Trạng thái</th></tr></thead>
+      <tbody>
+        <tr><td>Q7</td><td>Biến dạng lưới <code>Mesh</code> + <code>Skin</code> cho bộ phận ảnh (<code>mesh_image_part</code>)</td><td class="ok">Xong</td></tr>
+        <tr><td>Q14</td><td>Công cụ <code>rig_character</code> ghép toàn bộ pipeline nhân vật</td><td>Chưa làm</td></tr>
+        <tr><td>Q12</td><td>Trích xuất quỹ đạo chuyển động từ video tham chiếu</td><td>Chưa làm</td></tr>
+      </tbody>
+    </table>
+
+    <h2>21/12/2026 · Q7: Biến dạng lưới cho bộ phận ảnh</h2>
+    <p>Thêm công cụ <code>mesh_image_part</code> (tổng số tool 38 → 39, không đổi registry/format <code>1.7</code>): dò biên alpha (từ chối lỗ rỗng và hình thắt nút), đơn giản hóa Douglas–Peucker, chia nhỏ cạnh thẳng để không bóp méo khuỷu tay, lưới điểm trong (<code>24/16/10 px</code>, giới hạn <code>512</code> đỉnh), tam giác hóa Delaunay ràng buộc tất định (đã tối ưu bằng bảng cạnh từ <code>20,6 s</code> xuống <code>0,02 s</code>) và tính trọng số LBS mượt (≤ 4 xương) trong đúng 1 bước Undo.</p>
+    <p>Phát hiện và sửa luôn lỗi thực tế lộ đường ghép tam giác trên mesh có texture ở <code>vbie-raster/src/mesh.rs</code> (<code>anti_alias: false</code> riêng nhánh texture, giữ nguyên <code>mesh-rig</code>) và <code>runtimes/web/src/render/replay.ts</code> (mở rộng clip <code>0,55</code> theo pháp tuyến ngoài có chặn miter). Fixture mới <code>fixtures/mesh-image-arm.vbie.json</code> gập tay 60° giữ alpha tâm khớp ≥ 250 cả 5 khung, Flutter qua ngưỡng mặc định <code>5‰</code> và Web còn <code>0</code> pixel lỗi bên trong (<code>maxBeyondPermille: 6</code> chỉ cho biên ngoài <code>t0250</code> ở <code>5,57‰</code>).</p>
   </main>
 </body>
 </html>
