@@ -197,9 +197,10 @@ fn file_tools_only_use_the_paths_granted_at_launch() {
         .iter()
         .map(|tool| tool["name"].as_str().unwrap())
         .collect();
-    assert_eq!(names.len(), 35);
+    assert_eq!(names.len(), 36);
+    assert!(names.contains(&"quality_report"));
     assert_eq!(
-        &names[17..],
+        &names[18..],
         [
             "import_svg",
             "clone_subtree",

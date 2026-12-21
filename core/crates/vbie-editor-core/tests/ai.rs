@@ -168,14 +168,34 @@ fn agent_queries_report_nodes_validation_and_draw_cost() {
     let valid = q(&mut e, json!({"query":"validate"}));
     assert_eq!(
         valid,
-        json!({"valid":true,"minRuntime":{"major":1,"minor":0},"objectCount":13,"artboardCount":1,"issues":[]})
+        json!({
+            "valid": true,
+            "minRuntime": {"major": 1, "minor": 0},
+            "objectCount": 13,
+            "artboardCount": 1,
+            "issues": [],
+            "motion": {
+                "totalWarnings": 1,
+                "warnings": [{
+                    "animation": "Bounce",
+                    "animationId": 6,
+                    "fix": "Replace linear keyframes with cubic ease-in-out or spring interpolation.",
+                    "kind": "linear",
+                    "message": "1/1 segments on Box.rotation use linear interpolation",
+                    "object": "Box",
+                    "objectId": 2,
+                    "property": "rotation"
+                }]
+            }
+        })
     );
     let rig_valid = q(&mut open("rig-ik"), json!({"query":"validate"}));
-    assert_eq!(
-        rig_valid,
-        json!({"valid":true,"minRuntime":{"major":1,"minor":4},
-        "objectCount":94,"artboardCount":1,"issues":[]})
-    );
+    assert_eq!(rig_valid["valid"], true);
+    assert_eq!(rig_valid["minRuntime"], json!({"major": 1, "minor": 4}));
+    assert_eq!(rig_valid["objectCount"], 94);
+    assert_eq!(rig_valid["artboardCount"], 1);
+    assert_eq!(rig_valid["issues"], json!([]));
+    assert!(rig_valid["motion"]["warnings"].is_array());
     let perf = q(
         &mut e,
         json!({"query":"perfReport","animation":6,"time":0.5}),
