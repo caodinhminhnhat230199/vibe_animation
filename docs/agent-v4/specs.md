@@ -257,9 +257,9 @@ then slides or opens gaps.
 - The gateway draft checklist treats open motion warnings as unmet.
 
 **Steps.**
-- [ ] Lint module in the core, with one test per rule.
-- [ ] Wire it into `validate`; update the schema description; regenerate the exports.
-- [ ] Instruction line and checklist integration in the gateway; tests.
+- [x] Lint module in the core, with one test per rule.
+- [x] Wire it into `validate`; update the schema description; regenerate the exports.
+- [x] Instruction line and checklist integration in the gateway; tests.
 - [ ] Tracker done.
 
 ## Q10 · Eased keyframes by default

@@ -23,6 +23,7 @@ mod keyframe;
 mod keyframe_edit;
 mod layout;
 mod measure;
+mod motion_lint;
 mod place;
 mod play;
 mod preview;

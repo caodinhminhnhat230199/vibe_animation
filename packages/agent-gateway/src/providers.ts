@@ -96,7 +96,7 @@ export const DEEPSEEK_INSTRUCTIONS =
   ' Match the starting and ending poses of loops and use an intermediate pose to show the motion clearly.' +
   ' If a tool returns error, the call was rejected. Inspect the affected objects, correct the arguments, and retry before finishing.' +
   ' Use animate_preset (fadeIn/popIn/slideUp/overshoot/pulseGlow/hoverLift/pressSquish/squashStretch/anticipation/shake/twinkle/wiggle/flicker/radialBurst/suckIn/shockwave/drawOn/borderSweep) with stagger for expressive cubic/spring motion instead of timid tiny linear deltas; place burst targets at their final positions and pass center. When a StateMachine exists, verify Hover/Pressed transitions with render_state_machine before stopping.' +
-  ' Mandatory workflow before stopping: review with render_frame (320x320) and render_strip (180x180) or render_state_machine, compare against the prompt and references, fix flaws, run perf_report if available, and run validate as final check.'
+  ' Mandatory workflow before stopping: review with render_frame (320x320) and render_strip (180x180) or render_state_machine, compare against the prompt and references, fix flaws, run perf_report if available, and run validate as final check. Fix every motion warning reported by validate before you stop.'
   + ` ${MOTION_RECIPES}`;
 
 function object(value: unknown): value is Record<string, unknown> {
@@ -197,6 +197,7 @@ export class ProviderPlanner implements Planner {
       const exchange = history.at(-1);
       if (!exchange || exchange.name !== this.pending.name) throw new Error('providerHistoryMismatch');
       this.appendResult(this.pending, exchange.result);
+      this.planning?.recordToolResult(this.pending.name, exchange.result);
       if (object(exchange.result) && exchange.result.kind === 'json'
         && object(exchange.result.value) && 'error' in exchange.result.value) {
         for (const { id, proposal } of this.queued) {

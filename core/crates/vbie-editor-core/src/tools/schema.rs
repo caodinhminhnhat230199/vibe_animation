@@ -182,7 +182,7 @@ pub fn tool_definitions() -> Json {
         ),
         def(
             "validate",
-            "Check document structure and minimum runtime",
+            "Check document structure, minimum runtime, and motion lint warnings (linear, abrupt, loopSeam, tiny, noSecondary; capped at 32 warnings plus totalWarnings)",
             empty,
             &[],
         ),

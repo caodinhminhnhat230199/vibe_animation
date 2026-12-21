@@ -109,6 +109,7 @@ pub(crate) fn validate_document(doc: &EditDocument) -> Json {
         "minRuntime": {"major": min.major, "minor": min.minor},
         "objectCount": count, "artboardCount": boards,
         "issues": issues,
+        "motion": crate::motion_lint::lint(doc),
     })
 }
 

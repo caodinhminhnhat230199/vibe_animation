@@ -50,8 +50,38 @@ const status = (value: unknown): value is ReviewStatus =>
 export class DraftPlanning {
   private checklist?: DraftChecklist;
   private reviewed = false;
+  private openMotionWarnings = 0;
+  private sawMotionWarnings = false;
 
   constructor(private readonly emit: (checklist: DraftChecklist) => void) {}
+
+  private snapshot(): DraftChecklist | undefined {
+    if (!this.checklist) return undefined;
+    const checks = [...this.checklist.checks];
+    if (this.openMotionWarnings > 0) {
+      checks.push({ label: `Fix validate motion warnings (${this.openMotionWarnings} open)`, status: 'unmet' });
+    } else if (this.sawMotionWarnings) {
+      checks.push({ label: 'Fix validate motion warnings', status: 'met' });
+    }
+    return { ...this.checklist, checks };
+  }
+
+  recordToolResult(name: string, result: unknown): void {
+    if (name !== 'validate') return;
+    if (typeof result !== 'object' || result === null || (result as Record<string, unknown>).kind !== 'json') return;
+    const value = (result as { value?: unknown }).value;
+    if (typeof value !== 'object' || value === null || 'error' in value) return;
+    const motion = (value as { motion?: unknown }).motion;
+    if (typeof motion !== 'object' || motion === null) return;
+    const record = motion as { totalWarnings?: unknown; warnings?: unknown };
+    const count = typeof record.totalWarnings === 'number' && Number.isFinite(record.totalWarnings) && record.totalWarnings >= 0
+      ? Math.floor(record.totalWarnings)
+      : (Array.isArray(record.warnings) ? record.warnings.length : 0);
+    const prev = this.openMotionWarnings;
+    this.openMotionWarnings = count;
+    if (count > 0) this.sawMotionWarnings = true;
+    if (prev !== count && this.checklist) this.emit(this.snapshot()!);
+  }
 
   tools(): ToolDefinition[] {
     if (this.reviewed) return [];
@@ -61,7 +91,7 @@ export class DraftPlanning {
   instruction(): string {
     if (this.reviewed) return ' The checklist is reviewed. Finish the draft.';
     return this.checklist
-      ? ' After edits and successful validation, call review_draft before finishing. Check each original item against evidence; use unverified when you lack evidence.'
+      ? ' After edits and successful validation (with zero motion warnings), call review_draft before finishing. Check each original item against evidence; use unverified when you lack evidence.'
       : ' Before making any edits, call plan_draft with parts and pivots, timeline, states (or static), and a checklist derived from the prompt.';
   }
 
@@ -76,6 +106,9 @@ export class DraftPlanning {
       this.checklist = { parts, timeline, states, checks: checks.map((label: string) => ({ label, status: 'pending' })) };
     } else if (name === REVIEW) {
       if (!this.checklist || this.reviewed || !validated) return 'Record one review after a successful validate call.';
+      if (this.openMotionWarnings > 0) {
+        return `Fix all motion warnings reported by validate (${this.openMotionWarnings} open) before calling review_draft.`;
+      }
       const { results } = args;
       if (!Array.isArray(results) || results.length !== this.checklist.checks.length || !results.every(status)) {
         return 'Supply one review status per check, in the original order.';
@@ -90,7 +123,7 @@ export class DraftPlanning {
       if (this.reviewed) return 'The review is complete. Finish without further edits.';
       return undefined;
     }
-    this.emit(this.checklist);
+    this.emit(this.snapshot()!);
     return true;
   }
 

@@ -58,7 +58,7 @@ Hard rules that bite here:
 | ID | Item | Needs | Main area | Status | Commits |
 |---|---|---|---|---|---|
 | Q8 | Automatic joints and pivots | | `vbie-editor-core` raster parts | done | `1b6f339`, `45fad0c`, `0f9d578` |
-| Q6 | Soft seams between parts | Q8 | `vbie-editor-core` raster joints | done | `7f02534`, `21ae556` |
+| Q6 | Soft seams between parts | Q8 | `vbie-editor-core` raster joints | done | `7f02534`, `21ae556`, `6ff2602` |
 | Q9 | Motion lint in `validate` | Q10 | `vbie-editor-core` validate | doing (Gemini) | |
 | Q13 | Measured self-review loop | Q9 | `vbie-editor-core` render + gateway | todo | |
 | Q11 | Character motion recipes | Q10 | `vbie-editor-core` motion tools | todo | |
@@ -111,3 +111,4 @@ Hard rules that bite here:
 - 2026-12-21 · Gemini · Q6 implemented: `feather_seam` in `raster_joints.rs` (O(layer pixels), premultiplied-safe 0.45/0.80 alpha ramp only on child pixels bordering parent, leaving silhouette pixels untouched), called in `raster_parts.rs` before cropping. Throwaway check on 200×100 `body_and_arm` rotated 35° (rendered at 500×500): `arm_row15_alphas=[115, 204, 255, 255, 255]`, `blended_px=359`, `joint_holes=0`. Tests green (27 `raster_artwork`). Next: independent review.
 - 2026-12-21 · Gemini · Q6 review fixes: guarded entire `feather_seam` loop with 8-connected silhouette check (matching `raster_matte`), added `child == parent` guard, removed redundant `(x, y)`/neighbor recomputation and unreachable `a == 0`, tightened test to exact alphas (`115`, `204`) and corner silhouette pixels `(11, 0)`/`(11, 5)`, added `feather_seam` unit test. Q6 done.
 - 2026-12-21 · Gemini · Started Q9 (motion lint in `validate`).
+- 2026-12-21 · Gemini · Q9 implemented: `motion_lint.rs` (`linear`, `abrupt`, `loopSeam`, `tiny`, `noSecondary`, capped at 32 warnings + `totalWarnings`, never flips `valid`), wired into `inspect_ai::validate_document`, schema/exports/WASM updated, gateway `DraftPlanning.recordToolResult` marks open motion warnings unmet and blocks `review_draft` + instruction line. Tests green (6 `motion_lint`, 120 gateway). Next: independent review.

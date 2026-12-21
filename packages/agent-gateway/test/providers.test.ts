@@ -473,6 +473,7 @@ it('includes upfront reference analysis in the DeepSeek prompt and tells the mod
   await planner.next('Animate the mascot', [], new AbortController().signal);
   expect(String(requests[0]?.body.instructions)).toContain('already include an upfront palette');
   expect(String(requests[0]?.body.instructions)).toContain('FLAT ART RULE:');
+  expect(String(requests[0]?.body.instructions)).toContain('Fix every motion warning reported by validate before you stop.');
   expect(requests[0]?.body.input).toMatchObject([{
     role: 'user',
     content: [
