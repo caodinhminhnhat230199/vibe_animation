@@ -1,5 +1,9 @@
+import { formatTrajectories, trackMotion } from './motion-track';
+
 /** A grayscale video sample: `luma` is one byte per pixel, the same size for every sample. */
 export interface LumaSample { time: number; luma: Uint8Array }
+
+const MAX_TIMING_CHARS = 2000;
 
 /** Pixel changes at or below this are compression noise. */
 const NOISE = 10;
@@ -92,5 +96,7 @@ export function motionTiming(samples: LumaSample[], width: number, height: numbe
       + ' small ones after the main move suggest overshoot, bounce or settle.');
   }
   parts.push(`Change happens within x ${f2(minX / width)}-${f2((maxX + 1) / width)}, y ${f2(minY / height)}-${f2((maxY + 1) / height)} of the frame.`);
-  return parts.join(' ');
+  const base = parts.join(' ');
+  const traj = formatTrajectories(trackMotion(samples, width, height), MAX_TIMING_CHARS - base.length - 1);
+  return (traj ? `${base} ${traj}` : base).slice(0, MAX_TIMING_CHARS);
 }

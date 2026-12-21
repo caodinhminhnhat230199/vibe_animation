@@ -41,7 +41,7 @@ const MAX_FULL_DECODE_PIXELS = 4 * 1024 * 1024;
 const SOURCE_SIDES = [1024, 768, FRAME_SIDE];
 const MAX_SOURCE_BYTES = 4 * 1024 * 1024;
 /** Timing samples: small grayscale frames at up to 12 per second, at most 48. */
-const TIMING_SIDE = 64;
+const TIMING_SIDE = 128;
 const TIMING_SAMPLES = 48;
 const IMAGE_TYPES = ['image/jpeg', 'image/png'];
 const JPEG_QUALITIES = [0.9, 0.82, 0.72] as const;

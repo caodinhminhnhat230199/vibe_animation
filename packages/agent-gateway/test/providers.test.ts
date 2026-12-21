@@ -478,6 +478,7 @@ it('includes upfront reference analysis in the DeepSeek prompt and tells the mod
   expect(String(requests[0]?.body.instructions)).toContain('CHARACTER PRESETS:');
   expect(String(requests[0]?.body.instructions)).toContain('mesh_image_part');
   expect(String(requests[0]?.body.instructions)).toContain('rig_character');
+  expect(String(requests[0]?.body.instructions)).toContain('Trajectories (norm x,y)');
   expect(requests[0]?.body.input).toMatchObject([{
     role: 'user',
     content: [

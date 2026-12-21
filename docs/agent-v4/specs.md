@@ -330,9 +330,9 @@ model still guesses each part's trajectory.
 - The output fits in the existing 2000-character `timing` limit.
 
 **Steps.**
-- [ ] Point tracker on luma samples, with a test.
-- [ ] Trajectory summary in the timing text, with a test.
-- [ ] Optional `apply_trajectory` tool, or an instruction-only mapping. Record the choice as a ruling.
+- [x] Point tracker on luma samples, with a test.
+- [x] Trajectory summary in the timing text, with a test.
+- [x] Optional `apply_trajectory` tool, or an instruction-only mapping. Record the choice as a ruling.
 - [ ] Tracker done.
 
 ## Q13 · Measured self-review loop
