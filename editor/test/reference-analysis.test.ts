@@ -19,7 +19,7 @@ describe('reference analysis summary', () => {
     };
     const summary = summarizeReferenceAnalysis(report);
     expect(summary).toBe(
-      'Palette: #FC7F41 60%, #7D78AA 40%, #112233 <1%. Subject: [0.1,0.1,0.7,0.7]. Regions: #FC7F41 [0.1,0.2,0.5,0.6]; #7D78AA [0.5,0.1,0.3,0.4]',
+      'Palette: #FC7F41 60%, #7D78AA 40%, #112233 <1%. Subject: [0.1,0.1,0.7,0.7]. Regions: #FC7F41 [0.1,0.2,0.5,0.6], #7D78AA [0.5,0.1,0.3,0.4]',
     );
     expect(summary!.length).toBeLessThanOrEqual(MAX_REFERENCE_ANALYSIS_CHARS);
   });
@@ -43,6 +43,19 @@ describe('reference analysis summary', () => {
     expect(summary!.length).toBeLessThanOrEqual(MAX_REFERENCE_ANALYSIS_CHARS);
     expect(summary).toContain('Palette:');
     expect(summary).toContain('Subject:');
+  });
+
+  it('rejects malformed dimensions and non-finite pixel counts cleanly', () => {
+    expect(summarizeReferenceAnalysis(null)).toBeUndefined();
+    expect(summarizeReferenceAnalysis({ width: 0, height: 10, palette: [{ color: '#000000', pixels: 1 }] })).toBeUndefined();
+    expect(summarizeReferenceAnalysis({ width: true, height: 10, palette: [{ color: '#000000', pixels: 1 }] })).toBeUndefined();
+    expect(summarizeReferenceAnalysis({ width: 10, height: 10, palette: [{ color: '#000000', pixels: Number.POSITIVE_INFINITY }] })).toBeUndefined();
+    expect(summarizeReferenceAnalysis({
+      width: 100,
+      height: 100,
+      palette: [{ color: '#FF0000', pixels: 10 }],
+      regions: [{ color: '#FF0000', pixels: 10, bounds: [-20, 10, 150, 20] }],
+    })).toContain('Subject: [0,0.1,1,0.2].');
   });
 
   it('returns empty object gracefully on video, SVG, or core error', () => {

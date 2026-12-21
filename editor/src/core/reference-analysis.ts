@@ -24,15 +24,16 @@ function normBounds([x, y, w, h]: [number, number, number, number], width: numbe
  */
 export function summarizeReferenceAnalysis(report: unknown): string | undefined {
   if (!isRecord(report)) return undefined;
-  const width = Number(report.width);
-  const height = Number(report.height);
+  if (typeof report.width !== 'number' || typeof report.height !== 'number') return undefined;
+  const { width, height } = report;
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return undefined;
   if (!Array.isArray(report.palette)) return undefined;
 
   const palette: PaletteEntry[] = [];
   let totalPixels = 0;
   for (const item of report.palette) {
-    if (isRecord(item) && typeof item.color === 'string' && typeof item.pixels === 'number' && item.pixels > 0) {
+    if (isRecord(item) && typeof item.color === 'string' && typeof item.pixels === 'number'
+      && Number.isFinite(item.pixels) && item.pixels > 0) {
       palette.push({ color: item.color, pixels: item.pixels });
       totalPixels += item.pixels;
     }
@@ -48,8 +49,10 @@ export function summarizeReferenceAnalysis(report: unknown): string | undefined 
   if (Array.isArray(report.regions)) {
     for (const item of report.regions) {
       if (isRecord(item) && typeof item.color === 'string' && typeof item.pixels === 'number'
+        && Number.isFinite(item.pixels) && item.pixels > 0
         && Array.isArray(item.bounds) && item.bounds.length === 4
-        && item.bounds.every((n) => typeof n === 'number' && Number.isFinite(n))) {
+        && item.bounds.every((n) => typeof n === 'number' && Number.isFinite(n))
+        && item.bounds[2]! > 0 && item.bounds[3]! > 0) {
         regions.push({
           color: item.color,
           pixels: item.pixels,
@@ -66,12 +69,14 @@ export function summarizeReferenceAnalysis(report: unknown): string | undefined 
     let maxX = 0;
     let maxY = 0;
     for (const { bounds: [rx, ry, rw, rh] } of regions) {
-      minX = Math.min(minX, rx);
-      minY = Math.min(minY, ry);
-      maxX = Math.max(maxX, rx + rw);
-      maxY = Math.max(maxY, ry + rh);
+      minX = Math.min(minX, Math.max(0, rx));
+      minY = Math.min(minY, Math.max(0, ry));
+      maxX = Math.max(maxX, Math.min(width, rx + rw));
+      maxY = Math.max(maxY, Math.min(height, ry + rh));
     }
-    subjectPart = ` Subject: ${normBounds([minX, minY, Math.max(0, maxX - minX), Math.max(0, maxY - minY)], width, height)}.`;
+    if (maxX > minX && maxY > minY) {
+      subjectPart = ` Subject: ${normBounds([minX, minY, maxX - minX, maxY - minY], width, height)}.`;
+    }
   }
 
   const base = `Palette: ${colors.join(', ')}.${subjectPart}`;
@@ -82,11 +87,11 @@ export function summarizeReferenceAnalysis(report: unknown): string | undefined 
   const kept: string[] = [];
   for (const entry of topRegions) {
     const next = [...kept, entry];
-    const candidate = `${base} Regions: ${next.join('; ')}`;
+    const candidate = `${base} Regions: ${next.join(', ')}`;
     if (candidate.length > MAX_REFERENCE_ANALYSIS_CHARS) break;
     kept.push(entry);
   }
-  return kept.length > 0 ? `${base} Regions: ${kept.join('; ')}` : base;
+  return kept.length > 0 ? `${base} Regions: ${kept.join(', ')}` : base;
 }
 
 export function analyzeReferenceFrame(

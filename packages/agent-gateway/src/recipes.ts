@@ -5,7 +5,7 @@
 export const MOTION_RECIPES = [
   // Parts and pivots.
   'PARTS: when the prompt names parts that move separately (for example shackle, body, keyhole, highlight, pop lines, sparkles),'
-  + ' use analyze_reference to measure colors and bounds. Pass measured colors and normalized pivots as named parts to trace_reference, or build each part as its own named Shape or Group.'
+  + ' use the upfront palette and region bounds already included in the reference label (call analyze_reference only when comparing states with compareTo or changing the color count). Pass measured colors and normalized pivots as named parts to trace_reference, or build each part as its own named Shape or Group.'
   + ' To compare attached states, analyze the second image with compareTo set to the first report and parts listing the first report\'s swatches of each named part (nearby colors match),'
   + ' and set originX/originY at the part\'s hinge or center before keying rotation or scale (a shackle hinges at its base, a body squashes from its bottom center).',
   // Named easings.

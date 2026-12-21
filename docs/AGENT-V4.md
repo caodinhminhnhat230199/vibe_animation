@@ -49,7 +49,7 @@ Hard rules that bite here:
 | Q1 | Import parts at display size | | `vbie-editor-core` raster import + tool schema | done | `525d9cb`, `d94eb3d`, `52e25de` |
 | Q3 | Sharper reference for the model | | `editor/src/core/agent-reference.ts`, gateway | done | `55ce19f`, `169b7fb`, `5f7a0c2` |
 | Q10 | Eased keyframes by default | | `vbie-editor-core` keyframe commands | done | `dcdefc8`, `d784f47`, `2585df0` |
-| Q17 | Reference analysis up front | | `editor/src/app/agent-draft.ts`, gateway | doing (Gemini) | `4627a5e` |
+| Q17 | Reference analysis up front | | `editor/src/app/agent-draft.ts`, gateway | done | `4627a5e`, `f2bcdaf` |
 | Q4 | Prefer vectors for flat art | Q17 | instructions + editor | todo | |
 | Q5 | Warn on undersized references | Q1 | `vbie-editor-core` import + editor | todo | |
 
@@ -95,3 +95,4 @@ Hard rules that bite here:
 - 2026-12-21 · Gemini · Q10 review fixes: added `tools::keyframe_exists` so updating an existing keyframe with omitted `interpolation` preserves its current easing instead of overwriting it, and reverted `motion.rs` `push_key` to avoid throwaway interpolator churn (`easing_plan` already eases all active segments). Added preservation test in `tests/ai_tools.rs`. Q10 done.
 - 2026-12-21 · Gemini · Started Q17 (reference analysis up front).
 - 2026-12-21 · Gemini · Q17 implemented: `editor/src/core/reference-analysis.ts` (`summarizeReferenceAnalysis` ≤ 600 chars + `analyzeReferenceFrame`), wired into `agent-draft.ts` and `agent-client.ts`, validated and appended in gateway `deepseek.ts` `referenceLabel` (shared by DeepSeek and CLI agents), instruction line in `providers.ts`. Tests green (editor `reference-analysis` + end-to-end `agent-panel` WASM test, gateway `providers` + `cli`, `tsc`, build). Next: independent review.
+- 2026-12-21 · Gemini · Q17 review fixes: updated `recipes.ts` `PARTS:` so it aligns with upfront analysis instead of contradicting it; tightened `summarizeReferenceAnalysis` type/finiteness/bounds clamping and changed region delimiter to `, ` (avoiding `CliPlanner`'s `; ` frame separator); added post-`await fontReady` abort guard in `agent-draft.ts`; added malformed-input tests. Q17 done.

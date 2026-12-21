@@ -269,6 +269,8 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
       const run = async () => {
         try {
           if (fontReady) await fontReady.catch(() => null);
+          if (session.current !== active) return;
+          active.abort.signal.throwIfAborted();
           const preparedDeepseek = deepseek ? {
             ...deepseek,
             references: deepseek.references.map((frame) => {
