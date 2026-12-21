@@ -63,7 +63,7 @@ Hard rules that bite here:
 | Q13 | Measured self-review loop | Q9 | `vbie-editor-core` render + gateway | done | `959cfe8`, `b5a799b`, `f189e1c` |
 | Q11 | Character motion recipes | Q10 | `vbie-editor-core` motion tools | done | `e9f8fb8`, `2684484`, `c3e91df` |
 | Q15 | Model routing per stage | | gateway + editor settings | done | `4456408`, `be8ae3d` |
-| Q16 | Quality evaluation suite | Q13 | `packages/agent-gateway/eval` | todo | |
+| Q16 | Quality evaluation suite | Q13 | `packages/agent-gateway/eval` | doing (Gemini) | |
 
 ## Phase C: natural character motion
 
@@ -122,3 +122,5 @@ Hard rules that bite here:
 - 2026-12-21 · Gemini · Started Q15 (model routing per stage).
 - 2026-12-21 · Gemini · Q15 implemented: `qualityMode` setting/persistence/checkbox in editor (`agent-settings.ts`, `AgentSettingsDialog.tsx`, `App.tsx`, `AgentPanel.tsx`, `agent-client.ts`, `agent-draft.ts`), `parseCliOptions` validation in `provider-config.ts`, `STRONGEST_MODELS`/`selectStrongestModel`/`TwoPassCliPlanner` in `cli-routing.ts` (build pass → automatic `quality_report` → review-and-fix pass under one `runId` and one MCP endpoint), `stage` events logged in turn step log. Tests green (124 gateway, 509 editor, both `tsc --noEmit`). Next: independent review.
 - 2026-12-21 · Gemini · Q15 review fixes: fixed temp-dir leak on abort in `startBuildPass` via `handedOff` + `finally` (Critical), separated `qualityReportPending`/`qualityReportDispatched` so build-pass `dispatched` tool calls are never skipped (Critical), guarded client disconnect after `await setup.state()` in `gateway.ts`, omitted `effort` from `selectStrongestModel` when model lists no efforts, and tightened `stage` payload validation in `agent-client.ts` to fail closed via `invalid()`. Q15 done.
+- 2026-12-21 · Gemini · Started Q16 (quality evaluation suite).
+- 2026-12-21 · Gemini · Ruling (Q16): No owner-supplied pink character image is in the repo yet, so `packages/agent-gateway/eval/fixtures/pink-character.png` is a deterministic shaded multi-tone illustrated placeholder (non-flat art, `flatArt: false`); `VBIE_EVAL_PINK_CHARACTER` overrides it when the owner supplies the real image.
