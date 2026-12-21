@@ -79,7 +79,7 @@
         <tr><td>Q6</td><td>Làm mềm mép nối giữa bộ phận con và cha</td><td class="ok">Xong</td></tr>
         <tr><td>Q9</td><td>Kiểm tra chất lượng chuyển động trong <code>validate</code></td><td class="ok">Xong</td></tr>
         <tr><td>Q13</td><td>Công cụ <code>quality_report</code> đo chất lượng tự động</td><td class="ok">Xong</td></tr>
-        <tr><td>Q11</td><td>Các công thức chuyển động nhân vật trong <code>animate_preset</code></td><td>Chưa làm</td></tr>
+        <tr><td>Q11</td><td>Các công thức chuyển động nhân vật trong <code>animate_preset</code></td><td class="ok">Xong</td></tr>
         <tr><td>Q15</td><td>Chế độ chất lượng hai lượt (điều phối model theo giai đoạn)</td><td>Chưa làm</td></tr>
         <tr><td>Q16</td><td>Bộ đánh giá chất lượng tự động kèm kiểm tra tụt điểm</td><td>Chưa làm</td></tr>
       </tbody>
@@ -100,6 +100,10 @@
     <p>Thêm công cụ <code>quality_report</code> (tổng số tool 37 → 38, tách thành <code>tools/quality.rs</code> và <code>tools/quality_metrics.rs</code>, giới hạn tối đa 16 lần render / 512×512):
       đo <code>jointGaps</code> (alpha tối thiểu ở khớp xương con tại các khung cực trị), <code>aliasing</code> (sai lệch viền 1× so với 2× thu nhỏ; hiệu chỉnh ngưỡng <code>0.03</code> giữa vector sạch <code>0.0</code> và bàn cờ 1 px <code>0.0548</code>),
       <code>stillness</code> (tỷ lệ khung đứng yên) và <code>fidelity</code> (khoảng cách bảng màu đối xứng với ảnh tham chiếu tĩnh qua editor). Gateway đánh dấu chưa đạt và chặn <code>review_draft</code> khi còn chỉ số lỗi.</p>
+    <h2>21/12/2026 · Q11: Các công thức chuyển động nhân vật</h2>
+    <p>Mở rộng <code>animate_preset</code> với 8 preset nhân vật trong <code>tools/motion_char.rs</code>:
+      <code>breathe</code>, <code>blink</code>, <code>idleSway</code>, <code>tailWag</code>, <code>earFlick</code>, <code>hop</code>, <code>nod</code> và <code>wave</code>.
+      Tất cả dùng cubic ease-in-out mặc định, tái sử dụng <code>follow::simulate_spring(..., cyclic)</code> cho chuỗi xương (<code>tailWag</code>, <code>wave</code>) và vượt qua kiểm tra <code>loopSeam</code>, <code>abrupt</code>, <code>linear</code> của Q9 (kể cả mắt lật âm <code>scaleY &lt; 0</code>).</p>
   </main>
 </body>
 </html>

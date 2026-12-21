@@ -60,8 +60,8 @@ Hard rules that bite here:
 | Q8 | Automatic joints and pivots | | `vbie-editor-core` raster parts | done | `1b6f339`, `45fad0c`, `0f9d578` |
 | Q6 | Soft seams between parts | Q8 | `vbie-editor-core` raster joints | done | `7f02534`, `21ae556`, `6ff2602` |
 | Q9 | Motion lint in `validate` | Q10 | `vbie-editor-core` validate | done | `fc6b358`, `b4180ce`, `ae299db` |
-| Q13 | Measured self-review loop | Q9 | `vbie-editor-core` render + gateway | done | `959cfe8`, `b5a799b` |
-| Q11 | Character motion recipes | Q10 | `vbie-editor-core` motion tools | doing (Gemini) | |
+| Q13 | Measured self-review loop | Q9 | `vbie-editor-core` render + gateway | done | `959cfe8`, `b5a799b`, `f189e1c` |
+| Q11 | Character motion recipes | Q10 | `vbie-editor-core` motion tools | done | `e9f8fb8`, `2684484` |
 | Q15 | Model routing per stage | | gateway + editor settings | todo | |
 | Q16 | Quality evaluation suite | Q13 | `packages/agent-gateway/eval` | todo | |
 
@@ -118,3 +118,4 @@ Hard rules that bite here:
 - 2026-12-21 · Gemini · Q13 review fixes: split `quality.rs` into `quality.rs` + `quality_metrics.rs`, made `fidelity` symmetric and stripped flat background on `frame0`, validated explicit `referenceIndex` via `localReference` in `agent-draft.ts`, guarded non-finite `duration`/bone transforms and empty `KEYED_PROPERTY`, reported `totalJoints`/`truncated` and `measuredWidth`/`measuredHeight`, prevented top-level `passed: false` from clearing checklist failures, and added edge-case tests. Q13 done.
 - 2026-12-21 · Gemini · Started Q11 (character motion recipes).
 - 2026-12-21 · Gemini · Q11 implemented: extracted `follow::simulate_spring(..., cyclic)` in `tools/follow.rs`, added `tools/motion_char.rs` (documented timing table + 8 seamless cubic-eased presets `breathe`, `blink`, `idleSway`, `tailWag`, `earFlick`, `hop`, `nod`, `wave`), wired into `tools/motion.rs` and `tools/schema.rs` (`intensity >= 0.0` for character presets), regenerated exports/WASM, added preset lists in `providers.ts` and `recipes.ts`. Tests green (2 `character_presets` covering all 8 presets + zero `loopSeam` + chain lag, 20 `ai_tools`, 121 gateway). Next: independent review.
+- 2026-12-21 · Gemini · Q11 review fixes: adjusted `blink` close to `85 ms`, `earFlick` settle to `0.33`, and `nod` lift to `0.70` so all 8 presets clear Q9 `loopSeam`, `abrupt`, and `linear` lints; fixed negative `scaleY` in `blink`, tightened `CharPreset` intensity to `0.0..=1.0`, added finiteness guard in `push_key`, raised `blink` loop cap to 64, deduplicated `simulate_spring` warmup pass, and expanded `character_presets` assertions. Q11 done.

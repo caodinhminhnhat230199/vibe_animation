@@ -129,14 +129,14 @@ pub(super) fn call(
         ));
     }
     let intensity = input.intensity.unwrap_or(1.0);
-    let min_intensity = if matches!(input.preset, MotionPreset::Char(_)) {
-        0.0
+    let (min_intensity, max_intensity) = if matches!(input.preset, MotionPreset::Char(_)) {
+        (0.0, 1.0)
     } else {
-        0.1
+        (0.1, 3.0)
     };
-    if !intensity.is_finite() || !(min_intensity..=3.0).contains(&intensity) {
+    if !intensity.is_finite() || !(min_intensity..=max_intensity).contains(&intensity) {
         return Err(EditError::BadQuery(format!(
-            "intensity must be finite and within {min_intensity}..=3.0"
+            "intensity must be finite and within {min_intensity}..={max_intensity}"
         )));
     }
     let anim = editor

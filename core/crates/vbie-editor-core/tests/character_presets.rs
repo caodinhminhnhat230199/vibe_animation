@@ -63,13 +63,13 @@ fn assert_no_loop_seam(editor: &mut Editor, preset: &str) {
     let ToolResult::Json(report) = call_tool(editor, "validate", &json!({}), &[]).unwrap() else {
         panic!("expected JSON");
     };
-    let seams: Vec<_> = report["motion"]["warnings"]
+    let bad: Vec<_> = report["motion"]["warnings"]
         .as_array()
         .unwrap()
         .iter()
-        .filter(|w| w["kind"] == "loopSeam")
+        .filter(|w| matches!(w["kind"].as_str(), Some("loopSeam" | "abrupt" | "linear")))
         .collect();
-    assert!(seams.is_empty(), "preset {preset} had loopSeam: {seams:?}");
+    assert!(bad.is_empty(), "preset {preset} had lint warnings: {bad:?}");
 }
 
 #[test]
@@ -155,29 +155,66 @@ fn ear_flick_hop_nod_tail_wag_and_wave_loop_seamlessly_with_chain_overlap() {
         if preset == "tailWag" || preset == "wave" {
             let root = keys_for(&editor, anim, 10, "rotation");
             let child = keys_for(&editor, anim, 11, "rotation");
-            assert_eq!(root.len(), 9);
-            assert_eq!(child.len(), 9);
-            assert_ne!(root[2].1, child[2].1, "child must lag parent in {preset}");
+            let tip = keys_for(&editor, anim, 12, "rotation");
+            assert_eq!(root.len(), 4);
+            assert_eq!(child.len(), 4);
+            assert_eq!(tip.len(), 4);
+            assert!(
+                child[1].0 > root[1].0,
+                "child peak {} must lag root peak {} in {preset}",
+                child[1].0,
+                root[1].0
+            );
+            assert!(
+                tip[1].0 > child[1].0,
+                "tip peak {} must lag child peak {} in {preset}",
+                tip[1].0,
+                child[1].0
+            );
         }
         if preset == "hop" {
             let y = keys_for(&editor, anim, 10, "y");
+            let sx = keys_for(&editor, anim, 10, "scaleX");
+            let sy = keys_for(&editor, anim, 10, "scaleY");
             assert_eq!(y.len(), 5);
             assert!((y[1].1 - 206.0).abs() < 1e-3);
             assert!((y[2].1 - 164.0).abs() < 1e-3);
             assert!((y[3].1 - 208.0).abs() < 1e-3);
             assert!((y[4].1 - 200.0).abs() < 1e-3);
+            assert!((sx[1].1 - 1.12).abs() < 1e-4 && (sy[1].1 - 0.88).abs() < 1e-4);
+            assert!((sx[3].1 - 1.16).abs() < 1e-4 && (sy[3].1 - 0.84).abs() < 1e-4);
         }
         if preset == "earFlick" {
             let r = keys_for(&editor, anim, 10, "rotation");
             assert_eq!(r.len(), 5);
             assert!((r[1].1 - 18.0_f32.to_radians()).abs() < 1e-4);
             assert!((r[2].1 + 6.0_f32.to_radians()).abs() < 1e-4);
+            assert!((r[3].0 - 1.2 * 0.33).abs() < 1e-4 && r[3].1.abs() < 1e-4);
+            assert!(r[4].1.abs() < 1e-4);
         }
         if preset == "nod" {
             let r = keys_for(&editor, anim, 10, "rotation");
             assert_eq!(r.len(), 4);
             assert!((r[1].1 - 12.0_f32.to_radians()).abs() < 1e-4);
-            assert!((r[2].1 + 4.0_f32.to_radians()).abs() < 1e-4);
+            assert!((r[2].0 - 0.70).abs() < 1e-4 && (r[2].1 + 4.0_f32.to_radians()).abs() < 1e-4);
+            assert!(r[3].1.abs() < 1e-4);
         }
     }
+
+    // Mirrored eye (negative scaleY) closes toward zero instead of flipping.
+    let (mut e_neg, a_neg) = setup_rig(4.0);
+    apply(
+        &mut e_neg,
+        json!([{ "op": "set", "id": 10, "key": "scaleY", "value": -1.0 }]),
+    );
+    call_tool(
+        &mut e_neg,
+        "animate_preset",
+        &json!({ "animationId": a_neg, "targets": [10], "preset": "blink", "duration": 4.0, "intensity": 1.0, "seed": 7 }),
+        &[],
+    )
+    .unwrap();
+    let sy_neg = keys_for(&e_neg, a_neg, 10, "scaleY");
+    assert!(sy_neg.iter().any(|&(_, v)| (v + 0.1).abs() < 1e-4));
+    assert!((sy_neg[0].1 + 1.0).abs() < 1e-4 && (sy_neg.last().unwrap().1 + 1.0).abs() < 1e-4);
 }

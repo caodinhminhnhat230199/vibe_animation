@@ -115,24 +115,22 @@ pub(super) fn simulate_spring(driven: &[f32], step: f32, k: f32, c: f32, cyclic:
     let substeps = (step * rate).ceil().max(1.0) as usize;
     let h = step / substeps as f32;
     let (mut s, mut v) = (driven[0], 0.0_f32);
-    if cyclic {
+    let mut values = Vec::with_capacity(driven.len());
+    for pass in 0..=usize::from(cyclic) {
+        let record = pass == usize::from(cyclic);
+        if record {
+            values.push(s);
+        }
         for w in driven.windows(2) {
             for j in 1..=substeps {
                 let target = w[0] + (w[1] - w[0]) * j as f32 / substeps as f32;
                 v += (k * (target - s) - c * v) * h;
                 s += v * h;
             }
+            if record {
+                values.push(s);
+            }
         }
-    }
-    let mut values = Vec::with_capacity(driven.len());
-    values.push(s);
-    for w in driven.windows(2) {
-        for j in 1..=substeps {
-            let target = w[0] + (w[1] - w[0]) * j as f32 / substeps as f32;
-            v += (k * (target - s) - c * v) * h;
-            s += v * h;
-        }
-        values.push(s);
     }
     if cyclic && values.len() >= 2 {
         let last = values.len() - 1;
