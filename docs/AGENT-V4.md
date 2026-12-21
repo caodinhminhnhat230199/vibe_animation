@@ -60,7 +60,7 @@ Hard rules that bite here:
 | Q8 | Automatic joints and pivots | | `vbie-editor-core` raster parts | done | `1b6f339`, `45fad0c`, `0f9d578` |
 | Q6 | Soft seams between parts | Q8 | `vbie-editor-core` raster joints | done | `7f02534`, `21ae556`, `6ff2602` |
 | Q9 | Motion lint in `validate` | Q10 | `vbie-editor-core` validate | done | `fc6b358`, `b4180ce` |
-| Q13 | Measured self-review loop | Q9 | `vbie-editor-core` render + gateway | todo | |
+| Q13 | Measured self-review loop | Q9 | `vbie-editor-core` render + gateway | doing (Gemini) | |
 | Q11 | Character motion recipes | Q10 | `vbie-editor-core` motion tools | todo | |
 | Q15 | Model routing per stage | | gateway + editor settings | todo | |
 | Q16 | Quality evaluation suite | Q13 | `packages/agent-gateway/eval` | todo | |
@@ -113,3 +113,4 @@ Hard rules that bite here:
 - 2026-12-21 · Gemini · Started Q9 (motion lint in `validate`).
 - 2026-12-21 · Gemini · Q9 implemented: `motion_lint.rs` (`linear`, `abrupt`, `loopSeam`, `tiny`, `noSecondary`, capped at 32 warnings + `totalWarnings`, never flips `valid`), wired into `inspect_ai::validate_document`, schema/exports/WASM updated, gateway `DraftPlanning.recordToolResult` marks open motion warnings unmet and blocks `review_draft` + instruction line. Tests green (6 `motion_lint`, 120 gateway). Next: independent review.
 - 2026-12-21 · Gemini · Q9 review fixes: raised editor `isDraftChecklist` cap from 12 to 16 so synthetic system checks never abort the stream (Critical), blocked retry-exhaustion early exit when `hasOpenIssues()` is true, stopped counting flat/zero-dt segments in `linear`, handled `Hold`/duplicate-time jumps/overflow in `abrupt`, expanded `is_pixel_prop`, added units to `tiny` message, and stopped coercing missing `motion` fields to 0. Q9 done.
+- 2026-12-21 · Gemini · Started Q13 (measured self-review loop `quality_report`).
