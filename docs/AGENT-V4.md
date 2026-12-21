@@ -57,7 +57,7 @@ Hard rules that bite here:
 
 | ID | Item | Needs | Main area | Status | Commits |
 |---|---|---|---|---|---|
-| Q8 | Automatic joints and pivots | | `vbie-editor-core` raster parts | todo | |
+| Q8 | Automatic joints and pivots | | `vbie-editor-core` raster parts | doing (Gemini) | |
 | Q6 | Soft seams between parts | Q8 | `vbie-editor-core` raster joints | todo | |
 | Q9 | Motion lint in `validate` | Q10 | `vbie-editor-core` validate | todo | |
 | Q13 | Measured self-review loop | Q9 | `vbie-editor-core` render + gateway | todo | |
@@ -103,3 +103,4 @@ Hard rules that bite here:
 - 2026-12-21 · Gemini · Started Q5 (warn on undersized references).
 - 2026-12-21 · Gemini · Q5 implemented: `upscale` and `warning` on `RasterImport` (warning when `scale > 1.25` on fitted import, omitted when unfitted), step-log `status: 'warn'` surfacing in `agent-draft.ts`, `< 512 px` subject notice in `AgentComposer.tsx`. Tests green (25 `raster_artwork`, `clippy`, WASM rebuild, `agent-reference-hints` + end-to-end `agent-panel` upscale warning, `tsc`). Next: independent review.
 - 2026-12-21 · Gemini · Q5 review clean (0 Critical, 0 Important). Added video-frame and missing-`subjectSize` negative assertions in `agent-reference-hints.test.tsx`. Q5 done — Phase A complete!
+- 2026-12-21 · Gemini · Started Q8 (automatic joints and pivots).
