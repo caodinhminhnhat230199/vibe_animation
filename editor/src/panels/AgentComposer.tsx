@@ -45,6 +45,7 @@ interface AgentComposerProps {
   onOpenSettings: () => void;
   /** Starts a new chat; absent while the thread is empty or a draft runs. */
   onNewChat?: () => void;
+  enhance?: { enhancing: boolean; unavailable: string; enhance: () => void; cancel: () => void; undo?: () => void };
 }
 
 /** Chat composer: attachments above an auto-growing prompt, tools and send/stop below. */
@@ -52,7 +53,7 @@ export function AgentComposer({
   id, promptRef, prompt, onPromptChange, model, onModelChange, localModels, localAgents, references, onAttach, onRemoveReference,
   referenceOverlay, onReferenceOverlayChange, selectedNodes, scopeSelection, onScopeSelectionChange,
   autoApply, onAutoApplyChange, active, awaitingReview, preparing, dragging, onDraggingChange, onDrop, canGenerate, notice,
-  onSubmit, onCancel, settingsSummary, onOpenSettings, onNewChat,
+  onSubmit, onCancel, settingsSummary, onOpenSettings, onNewChat, enhance,
 }: AgentComposerProps) {
   const picker = useRef<HTMLInputElement>(null);
   const totalFrames = references.reduce((sum, ref) => sum + ref.frames.length, 0);
@@ -65,6 +66,10 @@ export function AgentComposer({
     onDrop={onDrop}
   >
     {notice && <div className="agent-notice" role="status">{notice}</div>}
+    {enhance?.undo && !enhance.enhancing && !active && <div className="agent-notice agent-enhanced" role="status">
+      Prompt enhanced. Review it, edit anything, then send.
+      <button type="button" className="agent-link" aria-label="Undo enhance" onClick={enhance.undo}>Undo</button>
+    </div>}
     <div className={dragging ? 'agent-composer dragging' : 'agent-composer'} data-active={active}>
       {references.length > 0 && <div className="agent-attachments">
         <ul className="agent-references" aria-label="References">
@@ -126,7 +131,7 @@ export function AgentComposer({
         maxLength={MAX_PROMPT_INPUT}
         placeholder={awaitingReview ? 'Accept or reject the draft to continue' : active ? 'Working on the draft…' : 'Describe an animation or edit…'}
         value={prompt}
-        readOnly={active}
+        readOnly={active || enhance?.enhancing}
         onChange={(event) => onPromptChange(event.target.value)}
         onKeyDown={(event: KeyboardEvent<HTMLTextAreaElement>) => {
           if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
@@ -148,6 +153,18 @@ export function AgentComposer({
             <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
           </svg>
         </button>
+        {enhance && <button type="button" className="agent-icon-button agent-enhance" data-busy={enhance.enhancing || undefined}
+          aria-label={enhance.enhancing ? 'Stop enhancing' : 'Enhance prompt'}
+          title={enhance.enhancing ? 'Stop enhancing'
+            : enhance.unavailable || 'Rewrite the prompt into a detailed brief with the selected model, to review before sending'}
+          disabled={active || preparing || (!enhance.enhancing && (!prompt.trim() || Boolean(enhance.unavailable)))}
+          onClick={enhance.enhancing ? enhance.cancel : enhance.enhance}>
+          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+            <path d="M6.5 2.5 7.6 5.4 10.5 6.5 7.6 7.6 6.5 10.5 5.4 7.6 2.5 6.5 5.4 5.4ZM11.5 8.5l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6Z"
+              fill="currentColor" />
+          </svg>
+          {enhance.enhancing && <span>Enhancing…</span>}
+        </button>}
         <AgentModelMenu model={model} localModels={localModels} agents={localAgents}
           disabled={active || preparing} onChange={onModelChange} onOpenSettings={onOpenSettings} />
         <button type="button" className="agent-settings-chip" onClick={onOpenSettings}

@@ -8,6 +8,7 @@ import { isLocalModel, type AgentSettings } from '../core/agent-settings';
 import { fetchLocalAgents, loadLocalModels, saveLocalModel, type LocalAgentState, type LocalPick } from '../core/local-agents';
 import type { ReferenceOverlay } from '../store/ui';
 import { ChatTurnCard } from './AgentChatTurn';
+import { usePromptEnhance } from './use-prompt-enhance';
 import { AgentComposer, MAX_PROMPT_CHARS, type AttachedReference } from './AgentComposer';
 
 const MAX_REFERENCE_FRAMES = 5;
@@ -44,6 +45,8 @@ export interface AgentPanelProps {
   onApiKeyCommit: (value: string) => string;
   onAutoApplyChange: (value: boolean) => void;
   selectedNodes: ReadonlyArray<{ id: number; name: string }>;
+  /** The open document in a sentence or two, for prompt enhancement. */
+  describeDocument?: () => string;
   onScopedPrompt?: () => void;
   referenceOverlay: ReferenceOverlay | null;
   onReferenceOverlayChange?: (next: ReferenceOverlay | null) => void;
@@ -55,7 +58,7 @@ const EFFORT_LABEL = { none: 'Off', low: 'Low', high: 'High', max: 'Max' } as co
 
 export function AgentPanel({
   agent, settings, settingsOpen, onOpenSettings, onModelChange, onApiKeyDraft, onApiKeyCommit, onAutoApplyChange,
-  selectedNodes, onScopedPrompt, referenceOverlay, onReferenceOverlayChange, onUndoSteps, chatKey,
+  selectedNodes, describeDocument, onScopedPrompt, referenceOverlay, onReferenceOverlayChange, onUndoSteps, chatKey,
 }: AgentPanelProps) {
   const [prompt, setPrompt] = useState('');
   const [scopeSelection, setScopeSelection] = useState(false);
@@ -214,8 +217,19 @@ export function AgentPanel({
 
   const canResend = !preparing && keyReady;
 
+  const enhancer = usePromptEnhance({
+    prompt, setPrompt, setNotice, model, localModels, apiKey, gatewayUrl,
+    context: () => [
+      describeDocument?.() ?? '',
+      references.length ? `Attached references: ${references.map(({ name, frames }) =>
+        (frames[0]?.format === 'svg' ? `${name} (SVG)` : name)).join(', ')}.` : '',
+      scopeSelection && selectedNodes.length ? `Edit only the selected layers: ${selectedNodes.map(({ name }) => name).join(', ')}.` : '',
+    ].filter(Boolean).join(' '),
+  });
+
   function submitDraft() {
-    if (!canGenerate || agent.active) return;
+    if (!canGenerate || agent.active || enhancer.enhancing) return;
+    enhancer.sent();
     send(prompt.trim(), references);
     // Like a chat: the sent message and its attachments move into the thread.
     setPrompt('');
@@ -396,6 +410,7 @@ export function AgentPanel({
         settingsSummary={effortSummary}
         onOpenSettings={onOpenSettings}
         onNewChat={hasThread && !agent.active ? clearHistory : undefined}
+        enhance={enhancer}
       />
     </div>
   </section>;

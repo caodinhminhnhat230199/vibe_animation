@@ -117,3 +117,18 @@ question or a quota notice; the editor then shows the model's words.
   counted as input; Codex's from `turn.completed`); Antigravity's ACP gives none. Not done: DeepSeek's
   `plan_draft` checklist for CLI runs. Antigravity's tool-call
   path is covered by tests but not yet by a live run, because the owner's quota was used up.
+
+## Prompt enhancement (2026-12-21)
+
+The composer's Enhance button turns a draft prompt into a complete brief, which the user reviews before sending.
+Undo brings the draft back until the prompt is sent.
+- The rewrite runs on the model the user picked, through `POST /v1/agent/enhance`, for the editor origin only:
+  - a local CLI gets an MCP server with no tools, an empty run folder, and `ENHANCE_INSTRUCTIONS` as its
+    instructions;
+  - DeepSeek gets one Responses call without tools.
+- The editor sends the artboard size, the top layer names, the attachments and the scoped selection as context.
+- The instructions ask for goal, elements, motion, states, references, quality and done-when checks, in the
+  request's language. They also say to keep every explicit requirement, read unaccented Vietnamese by meaning,
+  and never invent an artboard size.
+- At most two rewrites run at once, each within 3 minutes. The offline demo has no rewrite.
+

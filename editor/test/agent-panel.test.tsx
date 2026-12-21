@@ -143,6 +143,34 @@ describe('AI draft in the editor', () => {
     expect(body).not.toHaveProperty('apiKey');
   });
 
+  it('enhances a draft prompt with the chosen account, lets the user undo it, and reports a failure', async () => {
+    const { fetcher } = await begin();
+    await screen.findByRole('button', { name: 'Accept' });
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    const prompt = screen.getByRole('textbox', { name: 'Describe an edit' }) as HTMLTextAreaElement;
+    fireEvent.change(prompt, { target: { value: 'bóng nảy' } });
+    expect((screen.getByRole('button', { name: 'Enhance prompt' }) as HTMLButtonElement).disabled).toBe(true); // offline demo
+    fireEvent.click(screen.getByRole('button', { name: 'AI model' }));
+    fireEvent.mouseEnter(await screen.findByRole('menuitem', { name: /^Claude/ }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Opus' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Effort' })).getByRole('button', { name: 'High' }));
+
+    fetcher.mockResolvedValueOnce(Response.json({ prompt: '## Goal\n- A red ball bounces' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enhance prompt' }));
+    await waitFor(() => expect(prompt.value).toBe('## Goal\n- A red ball bounces'));
+    const call = fetcher.mock.calls.at(-1)!;
+    expect(String(call[0])).toBe('http://127.0.0.1:8787/v1/agent/enhance');
+    expect(JSON.parse(String(call[1]?.body))).toEqual({ provider: 'claude', model: 'opus', effort: 'high', prompt: 'bóng nảy',
+      context: 'Artboard 400×400. The artboard is empty.' });
+    fireEvent.click(screen.getByRole('button', { name: 'Undo enhance' }));
+    expect(prompt.value).toBe('bóng nảy');
+
+    fetcher.mockResolvedValueOnce(Response.json({ error: 'cliFailed', detail: 'Not logged in' }, { status: 502 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enhance prompt' }));
+    expect((await screen.findByText(/Not logged in/)).textContent).toBe('The agent app stopped with an error. Not logged in');
+    expect(prompt.value).toBe('bóng nảy');
+  });
+
   it('remembers a DeepSeek key locally and uses the selected model to generate a draft', async () => {
     const { app, fetcher } = await begin();
     await screen.findByRole('button', { name: 'Accept' });

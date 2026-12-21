@@ -26,6 +26,8 @@ interface InspectorTabsProps {
   onApiKeyCommit: (value: string) => string;
   onAutoApplyChange: (value: boolean) => void;
   selectedNodes?: ReadonlyArray<{ id: number; name: string }>;
+  /** The open document in a sentence or two, for prompt enhancement. */
+  describeDocument?: () => string;
   onScopedPrompt?: () => void;
   referenceOverlay?: ReferenceOverlay | null;
   onReferenceOverlayChange?: (next: ReferenceOverlay | null) => void;
@@ -37,7 +39,7 @@ interface InspectorTabsProps {
 export function InspectorTabs({
   inspector, handoff, agent, preview, tab: controlledTab, onTabChange, onResizeStart, onResizeReset,
   settings, settingsOpen = false, onOpenSettings, onModelChange, onApiKeyDraft, onApiKeyCommit, onAutoApplyChange,
-  selectedNodes = [], onScopedPrompt, referenceOverlay = null, onReferenceOverlayChange, onUndoSteps, chatKey = '',
+  selectedNodes = [], describeDocument, onScopedPrompt, referenceOverlay = null, onReferenceOverlayChange, onUndoSteps, chatKey = '',
 }: InspectorTabsProps) {
   const [internalTab, setInternalTab] = useState(0);
   const tabs = handoff ? [...TABS, 'Code'] : [...TABS];
@@ -106,6 +108,7 @@ export function InspectorTabs({
           onApiKeyCommit={onApiKeyCommit}
           onAutoApplyChange={onAutoApplyChange}
           selectedNodes={selectedNodes}
+          describeDocument={describeDocument}
           onScopedPrompt={onScopedPrompt}
           referenceOverlay={referenceOverlay}
           onReferenceOverlayChange={onReferenceOverlayChange}

@@ -384,3 +384,13 @@
   flex: none; padding: 1px 6px; border-radius: 999px; background: var(--agent-raised); color: var(--agent-faint); font-size: 10px;
 }
 .agent-panel .agent-model-more { color: var(--agent-faint) !important; }
+
+/* Enhance prompt: a sparkle that shows its progress while the model rewrites the draft. */
+.agent-panel .agent-enhance { display: inline-flex; align-items: center; gap: 4px; width: auto; padding: 0 6px; }
+.agent-panel .agent-enhance[data-busy] { color: var(--agent-accent); }
+.agent-panel .agent-enhance[data-busy] svg { animation: agent-enhance-pulse 1s ease-in-out infinite alternate; }
+.agent-panel .agent-enhance > span { font-size: 11.5px; }
+@keyframes agent-enhance-pulse { from { opacity: 0.35; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .agent-panel .agent-enhance[data-busy] svg { animation: none; } }
+.agent-panel .agent-enhanced { display: flex; align-items: center; gap: 8px; }
+.agent-panel .agent-link { padding: 0; border: 0; background: none; color: var(--agent-accent); font-size: inherit; text-decoration: underline; cursor: pointer; }

@@ -136,7 +136,7 @@ function resultText(value: unknown): string {
   return raw.length <= 65_536 ? raw : JSON.stringify({ truncated: true, byteLength: Buffer.byteLength(raw) });
 }
 
-async function postJson(url: string, keyHeader: Record<string, string>, payload: unknown,
+export async function postJson(url: string, keyHeader: Record<string, string>, payload: unknown,
   signal: AbortSignal, fetcher: typeof fetch, onDelta?: (delta: StreamDelta) => void,
   onUsage?: (usage: StepUsage) => void): Promise<Record<string, unknown>> {
   const startedAt = performance.now();

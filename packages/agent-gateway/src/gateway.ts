@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { cliAgent, type CliProvider } from './cli-agents.js';
 import { CliPlanner, type CliAgent } from './cli-planner.js';
 import { body, HttpError, json, object } from './http.js';
+import { enhanceRoute } from './enhance.js';
 import { localRoute } from './local-routes.js';
 import { deepseekPolicyError, imageAllowed } from './policy.js';
 import type { McpHandler } from './mcp.js';
@@ -206,6 +207,10 @@ export function createGateway(
   /** The MCP endpoints of the running CLI agents, by token. */
   const mcpSessions = new Map<string, McpHandler>();
   const setup = options.setup ?? new AgentSetup();
+  const enhance = enhanceRoute({
+    cliAgent: options.cliAgent ?? cliAgent, fetcher: options.providerFetch, mcpSessions,
+    mcpUrl: (token) => `http://127.0.0.1:${(server.address() as AddressInfo).port}/mcp/${token}`,
+  });
   const resultReaders = new Set<Pending>();
   let activeSlots = 0;
   let admissionWindow = Date.now();
@@ -250,6 +255,10 @@ export function createGateway(
         if (mediaType !== 'application/json') throw new HttpError(415, 'jsonRequired');
       }
       if (await localRoute(request, response, { trustedOrigin, mcpSessions, setup })) return;
+      if (request.url === '/v1/agent/enhance' && (options.providerEnv ?? process.env).VBIE_AI_LIVE_ENABLED === '0') {
+        throw new HttpError(403, 'liveDisabled');
+      }
+      if (await enhance(request, response, trustedOrigin)) return;
       const deepseek = request.url === '/v1/agent/deepseek';
       const byok = request.url === '/v1/agent/byok';
       if (request.method === 'POST' && (request.url === '/v1/agent/run' || deepseek || byok)) {

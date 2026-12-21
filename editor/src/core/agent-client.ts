@@ -143,7 +143,19 @@ const ERROR_TEXT: Record<string, string> = {
   cliMissing: 'The agent app is not installed on this computer. Install it in AI Settings.',
   cliFailed: 'The agent app stopped with an error.',
   cliMcpFailed: 'The agent app could not connect to the editor tools. Restart the gateway and try again.',
+  enhanceEmpty: 'The model returned no prompt. Try again.',
+  tooManyEnhancements: 'Another prompt is being enhanced. Try again in a moment.',
 };
+
+/** The sentence for a gateway error code, followed by the provider's own words when it gave any. */
+export function gatewayError(code: unknown, detail: unknown, fallback: string): string {
+  const known = typeof code === 'string' ? code : '';
+  const shown = known && /^[A-Za-z0-9_-]{1,64}$/.test(known) ? ` (${known})` : '';
+  const text = Object.hasOwn(ERROR_TEXT, known) ? ERROR_TEXT[known] : `${fallback}${shown}.`;
+  // The provider's own words, when it gave any, say what to change.
+  const said = typeof detail === 'string' ? detail.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
+  return said ? `${text} ${said}` : text;
+}
 
 export async function runAgent({ url, prompt, tools, signal: cancel, execute, onPlan, onChecklist, onDelta, onUsage, deepseek, fetcher = fetch }: AgentRequest) {
   const gateway = new URL(url);
@@ -196,12 +208,7 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
     }
     if (event.runId !== runId) invalid();
     if (event.type === 'error') {
-      const code = typeof event.code === 'string' ? event.code : '';
-      const detail = code && /^[A-Za-z0-9_-]{1,64}$/.test(code) ? ` (${code})` : '';
-      const text = Object.hasOwn(ERROR_TEXT, code) ? ERROR_TEXT[code] : `The AI gateway could not complete the draft${detail}.`;
-      // The provider's own words, when it gave any, say what to change.
-      const said = typeof event.detail === 'string' ? event.detail.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
-      throw new Error(said ? `${text} ${said}` : text);
+      throw new Error(gatewayError(event.code, event.detail, 'The AI gateway could not complete the draft'));
     }
     if (event.type === 'done') {
       // A live model may answer without editing (a question, a refusal, a quota notice).

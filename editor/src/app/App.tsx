@@ -872,6 +872,17 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
         onApiKeyCommit={onSaveApiKey}
         onAutoApplyChange={onAutoApplyChange}
         selectedNodes={selectedLabels}
+        describeDocument={() => {
+          try {
+            const boards = core.artboards();
+            const board = boards.find(({ active }) => active) ?? boards[0];
+            const layers = (core.tree()?.children ?? []).slice(0, 20).map(({ name }) => name);
+            return [board ? `Artboard ${board.width}×${board.height}.` : '',
+              layers.length ? `Existing top layers: ${layers.join(', ')}.` : 'The artboard is empty.'].filter(Boolean).join(' ');
+          } catch {
+            return '';
+          }
+        }}
         onScopedPrompt={scopedPromptRequested ? acknowledgeScopedPrompt : undefined}
         referenceOverlay={referenceOverlay}
         onReferenceOverlayChange={(next) => ui.set({ referenceOverlay: next })}
