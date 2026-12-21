@@ -65,7 +65,6 @@ it('crops model image and tool source to the identical normalized subject box an
   };
 
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
-    const canvas = this;
     return {
       globalCompositeOperation: '',
       fillStyle: '',
@@ -84,7 +83,7 @@ it('crops model image and tool source to the identical normalized subject box an
               out.set(rgba.subarray(si, si + 4), (y * dw + x) * 4);
             }
           }
-          sampleBuffers.set(canvas, out);
+          sampleBuffers.set(this, out);
         }
       }),
     } as unknown as CanvasRenderingContext2D;
