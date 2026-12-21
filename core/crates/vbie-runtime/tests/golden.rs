@@ -20,6 +20,7 @@ const FIXTURES: &[&str] = &[
     "paint",
     "clip",
     "images",
+    "image-minification",
     "effects",
     "layer-effects",
     "multi-effects",

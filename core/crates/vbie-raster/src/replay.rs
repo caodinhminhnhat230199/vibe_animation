@@ -177,7 +177,7 @@ impl Replay {
                         ctm,
                         clip,
                     );
-                } else if let Some(tex) = self.images.get(image_id).and_then(Image::pixmap) {
+                } else if let Some(tex) = self.images.get(image_id).and_then(Image::texture) {
                     let (ctm, clip) = (self.state.ctm, self.state.clip.as_deref());
                     crate::mesh::draw_vertices(
                         &mut self.target,

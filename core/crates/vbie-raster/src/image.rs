@@ -4,6 +4,7 @@
 use tiny_skia::{BlendMode, FilterQuality, IntSize, Mask, Pixmap, PixmapPaint, Transform};
 use vbie_draw::ImageMime;
 
+use crate::mip::Texture;
 use crate::paint::unit;
 
 /// Largest decoded width or height. Bigger images are decode failures,
@@ -14,7 +15,7 @@ pub(crate) struct Image {
     /// Kept so an identical DEFINE_IMAGE is a no-op.
     bytes: Vec<u8>,
     /// `None` = decode failure: IMAGE is skipped.
-    pixmap: Option<Pixmap>,
+    texture: Option<Texture>,
 }
 
 impl Image {
@@ -23,15 +24,14 @@ impl Image {
         if held.is_some_and(|i| i.bytes == bytes) {
             return None;
         }
-        let pixmap = decode_image(mime, bytes, MAX_IMAGE_SIDE * MAX_IMAGE_SIDE);
+        let texture = decode_image(mime, bytes, MAX_IMAGE_SIDE * MAX_IMAGE_SIDE).map(Texture::new);
         Some(Image {
             bytes: bytes.to_vec(),
-            pixmap,
+            texture,
         })
     }
 
-    /// Stretches the whole image to `[x, y, w, h]` in `ctm` space: bilinear,
-    /// clamp-to-edge (tiny-skia pads), no mipmaps.
+    /// Stretch the selected image level to `[x, y, w, h]` in `ctm` space.
     pub(crate) fn draw(
         &self,
         target: &mut Pixmap,
@@ -40,12 +40,15 @@ impl Image {
         ctm: Transform,
         clip: Option<&Mask>,
     ) {
-        let Some(img) = &self.pixmap else { return };
+        let Some(texture) = &self.texture else { return };
         if !(w > 0.0 && h > 0.0) {
             return;
         }
-        let (iw, ih) = (img.width() as f32, img.height() as f32);
+        let base = texture.base();
+        let (iw, ih) = (base.width() as f32, base.height() as f32);
         let ts = ctm.pre_concat(Transform::from_row(w / iw, 0.0, 0.0, h / ih, x, y));
+        let img = texture.sample(ts);
+        let ts = ts.pre_scale(iw / img.width() as f32, ih / img.height() as f32);
         let paint = PixmapPaint {
             opacity: unit(opacity),
             blend_mode: BlendMode::SourceOver,
@@ -54,8 +57,8 @@ impl Image {
         target.draw_pixmap(0, 0, img.as_ref(), &paint, ts, clip);
     }
 
-    pub(crate) fn pixmap(&self) -> Option<&Pixmap> {
-        self.pixmap.as_ref()
+    pub(crate) fn texture(&self) -> Option<&Texture> {
+        self.texture.as_ref()
     }
 }
 
@@ -103,4 +106,38 @@ fn jpeg(b: &[u8], max_pixels: u32) -> Option<Pixmap> {
         _ => return None,
     };
     Pixmap::from_vec(rgba, IntSize::from_wh(w, h)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quarter_scale_averages_stripes_that_bilinear_sampling_misses() {
+        let mut source = Pixmap::new(64, 64).unwrap();
+        for (i, pixel) in source
+            .data_mut()
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .enumerate()
+        {
+            let luma = if i.is_multiple_of(4) { 255 } else { 0 };
+            *pixel = [luma, luma, luma, 255];
+        }
+        let image = Image::define(None, ImageMime::Png, &source.encode_png().unwrap()).unwrap();
+        let mut output = Pixmap::new(16, 16).unwrap();
+        image.draw(
+            &mut output,
+            [0.0, 0.0, 16.0, 16.0],
+            1.0,
+            Transform::identity(),
+            None,
+        );
+        let center = output.pixel(8, 8).unwrap();
+        assert_eq!(
+            (center.red(), center.green(), center.blue(), center.alpha()),
+            (64, 64, 64, 255)
+        );
+    }
 }

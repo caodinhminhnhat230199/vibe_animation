@@ -61,11 +61,12 @@ without mipmaps aliases above a 2:1 reduction, which shows as jagged, shimmering
 bilinear without mipmaps (ADR-0004).
 
 **Design.**
-- Change the contract to "trilinear (mipmapped) when the image is drawn smaller than its size, bilinear otherwise".
-- Web: `imageSmoothingQuality = 'high'` in `runtimes/web/src/render/replay.ts` (both image paths).
-- Flutter: `FilterQuality.medium` in `runtimes/flutter/lib/src/render/replay_painter.dart`.
-- `vbie-raster`: build a mip chain, or use tiny-skia's `FilterQuality::Bicubic` / downsample-then-draw, whichever
-  matches the platforms within the conformance tolerance.
+- Use a cached premultiplied mip level at half scale and below. The original continuous trilinear
+  proposal is superseded by the one-level selection ruling in ADR-0004.
+- Web: high smoothing preference for both minification paths, using cached half steps.
+- Flutter: `FilterQuality.medium` while the selected mip is generated. Choose the level in physical pixels for
+  ordinary images and textured triangles.
+- `vbie-raster`: build a reference mip chain and sample the selected level bilinearly.
 - Write the ADR first. Expect image goldens to change, and update them only through their tools.
 
 **Acceptance.**
@@ -77,10 +78,10 @@ bilinear without mipmaps (ADR-0004).
   pattern; Web via the gallery perf HUD).
 
 **Steps.**
-- [ ] ADR draft with the measured before and after on the new fixture.
-- [ ] Web change and test (`runtimes/web/test/replay.test.ts` expects `'low'` today).
-- [ ] Flutter change and test (`runtimes/flutter/test/replay_painter_test.dart` expects `FilterQuality.low`).
-- [ ] `vbie-raster` change, then regenerate the image goldens on purpose.
+- [x] ADR draft with the measured before and after on the new fixture.
+- [x] Web change and test (`runtimes/web/test/replay.test.ts` expects `'low'` today).
+- [x] Flutter change and test (`runtimes/flutter/test/replay_painter_test.dart` expects `FilterQuality.low`).
+- [x] `vbie-raster` change, then regenerate the image goldens on purpose.
 - [ ] Full check-all; review; tracker done.
 
 ## Q3 · Sharper reference for the model

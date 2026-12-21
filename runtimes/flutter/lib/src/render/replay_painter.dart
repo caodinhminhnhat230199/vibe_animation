@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'draw_list.dart';
 import 'effects.dart';
 import 'image_cache.dart';
+import 'mesh_sampling.dart';
 import 'path_cache.dart';
 
 /// Open layers beyond this make LAYER_BEGIN act as SAVE (ADR-0004).
@@ -44,6 +45,7 @@ void replay(
   PathCache paths,
   VbieImageCache images, {
   Size? viewport,
+  double devicePixelRatio = 1,
 }) {
   final bounds = viewport == null
       ? null
@@ -51,7 +53,7 @@ void replay(
           Matrix4.fromFloat64List(canvas.getTransform()),
           Offset.zero & viewport,
         );
-  final sink = _ReplaySink(canvas, paths, images, bounds);
+  final sink = _ReplaySink(canvas, paths, images, bounds, devicePixelRatio);
   try {
     walkDrawList(drawList, sink);
   } on FormatException {
@@ -64,10 +66,26 @@ void replay(
 final _defaultLayerPaint = Paint();
 final _lumaLayerPaint = Paint()
   ..colorFilter = const ColorFilter.matrix([
-    0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0,
-    0.2126, 0.7152, 0.0722, 0, 0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0.2126,
+    0.7152,
+    0.0722,
+    0,
+    0,
   ]);
 final _srcInPaint = Paint()..blendMode = BlendMode.srcIn;
 final _srcOutPaint = Paint()..blendMode = BlendMode.srcOut;
@@ -75,11 +93,12 @@ final _srcOutPaint = Paint()..blendMode = BlendMode.srcOut;
 enum _Kind { save, layer, effect, maskPhase, maskContent, cappedMaskBegin, cappedMaskContent }
 
 final class _ReplaySink implements DrawListSink {
-  _ReplaySink(this.canvas, this.paths, this.images, this.viewport);
+  _ReplaySink(this.canvas, this.paths, this.images, this.viewport, this.devicePixelRatio);
   Canvas canvas;
   final PathCache paths;
   final VbieImageCache images;
   final Rect? viewport;
+  final double devicePixelRatio;
   final _paint = Paint();
   final _layerPaint = Paint();
   final _m = Float64List(16)
@@ -89,6 +108,9 @@ final class _ReplaySink implements DrawListSink {
   /// Unified stack for SAVE, LAYER_BEGIN, and MASK_* blocks; tuple stores (_Kind, mode).
   final _stack = <(_Kind, int)>[];
   final _effects = <EffectLayer>[];
+
+  // Effect layers rasterize their intermediate picture at one pixel per canvas unit.
+  double get _samplingPixelRatio => _effects.isEmpty ? devicePixelRatio : 1;
   var _layers = 0;
 
   /// Opacity and blend of the collapsed one-draw layer being drawn, else 1 and srcOver.
@@ -269,13 +291,7 @@ final class _ReplaySink implements DrawListSink {
   void effectStackBegin(double opacity, int blend, List<EffectStackEntry> effects) {
     if (_layers >= _maxLayerDepth) return save();
     final bounds = _effects.isEmpty ? viewport : Offset.zero & _effects.last.bounds.size;
-    final layer = EffectLayer.openStack(
-      canvas,
-      bounds,
-      _unit(opacity),
-      _blend[blend],
-      effects,
-    );
+    final layer = EffectLayer.openStack(canvas, bounds, _unit(opacity), _blend[blend], effects);
     if (layer == null) return layerBegin(opacity, blend, false);
     _effects.add(layer);
     _push(_Kind.effect);
@@ -331,9 +347,17 @@ final class _ReplaySink implements DrawListSink {
 
   @override
   void image(int id, double x, double y, double width, double height, double opacity) {
-    final img = images[id];
-    if (img == null || !(width > 0 && height > 0)) return;
-    if (!(x.isFinite && y.isFinite && width.isFinite && height.isFinite)) return;
+    if (!(width > 0 && height > 0 && x.isFinite && y.isFinite && width.isFinite && height.isFinite)) {
+      return;
+    }
+    final transform = canvas.getTransform();
+    double length(double a, double b) => math.sqrt(a * a + b * b);
+    final projectedWidth = width * length(transform[0], transform[1]) * _samplingPixelRatio;
+    final projectedHeight = height * length(transform[4], transform[5]) * _samplingPixelRatio;
+    final img = images.sample(id, projectedWidth, projectedHeight);
+    final base = images[id];
+    if (img == null || base == null) return;
+    final minified = projectedWidth < base.width || projectedHeight < base.height;
     canvas.drawImageRect(
       img,
       Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
@@ -341,7 +365,9 @@ final class _ReplaySink implements DrawListSink {
       _paint
         ..shader = null
         ..style = PaintingStyle.fill
-        ..filterQuality = FilterQuality.low
+        ..filterQuality = minified && identical(img, base)
+            ? FilterQuality.medium
+            : FilterQuality.low
         ..blendMode = _blendMode
         ..color = Color.fromRGBO(0, 0, 0, _unit(opacity) * _alpha),
     );
@@ -423,32 +449,22 @@ final class _ReplaySink implements DrawListSink {
     if (imageId > 0) {
       final img = images[imageId];
       if (img == null) return;
-      final iw = img.width.toDouble();
-      final ih = img.height.toDouble();
-      final texCoords = Float32List(nv * 2);
-      for (var i = 0; i < nv; i++) {
-        texCoords[i * 2] = xyuv[i * 4 + 2] * iw;
-        texCoords[i * 2 + 1] = xyuv[i * 4 + 3] * ih;
-      }
       final a = paint.kind == 0 ? ((paint.argb >> 24) & 0xff) / 255.0 : 1.0;
       _paint
-        ..shader = ui.ImageShader(
-          img,
-          TileMode.clamp,
-          TileMode.clamp,
-          Matrix4.identity().storage,
-          filterQuality: FilterQuality.low,
-        )
         ..style = PaintingStyle.fill
         ..blendMode = _blendMode
         ..color = Color.fromRGBO(0, 0, 0, _unit(a) * _alpha);
-      final v = ui.Vertices.raw(
-        ui.VertexMode.triangles,
+      drawTexturedMesh(
+        canvas,
+        _paint,
+        images,
+        imageId,
+        img,
+        xyuv,
         positions,
-        textureCoordinates: texCoords,
-        indices: indices,
+        indices,
+        _samplingPixelRatio,
       );
-      canvas.drawVertices(v, BlendMode.modulate, _paint);
       return;
     }
     if (!_source(paint)) return;
@@ -474,15 +490,23 @@ class ReplayPainter extends CustomPainter {
     required this.paths,
     required this.images,
     required super.repaint,
+    this.devicePixelRatio = 1,
   });
 
+  final double devicePixelRatio;
   final Uint8List Function(Size size) drawList;
   final PathCache paths;
   final VbieImageCache images;
 
   @override
-  void paint(Canvas canvas, Size size) =>
-      replay(canvas, drawList(size), paths, images, viewport: size);
+  void paint(Canvas canvas, Size size) => replay(
+    canvas,
+    drawList(size),
+    paths,
+    images,
+    viewport: size,
+    devicePixelRatio: devicePixelRatio,
+  );
 
   @override
   bool shouldRepaint(ReplayPainter oldDelegate) => true;

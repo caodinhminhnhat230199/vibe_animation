@@ -21,6 +21,7 @@ const SIZES: &[(&str, u32, u32)] = &[
     ("effects", 400, 400),
     ("groups", 400, 400),
     ("images", 320, 160),
+    ("image-minification", 96, 80),
     ("kitchen-sink", 400, 400),
     ("kitchen-sink-B", 200, 200),
     ("layer-effects", 320, 200),

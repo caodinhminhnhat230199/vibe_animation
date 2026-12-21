@@ -4,6 +4,7 @@ import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vbie_flutter/src/render/image_cache.dart';
+import 'package:vbie_flutter/src/render/mesh_sampling.dart';
 import 'package:vbie_flutter/src/render/path_cache.dart';
 import 'package:vbie_flutter/src/render/replay_painter.dart';
 
@@ -17,6 +18,9 @@ class _SpyCanvas implements Canvas {
   @override
   dynamic noSuchMethod(Invocation invocation) {
     invocations.add(invocation);
+    if (invocation.memberName == #getTransform) {
+      return Float64List.fromList([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+    }
     return invocation.memberName == #getSaveCount ? 5 : null;
   }
 }
@@ -101,6 +105,7 @@ class Bytes {
     u32(id);
     [x, y, w, h, 1.0].forEach(f32);
   }
+
   void maskBegin(int mode) => this
     ..u8(0x10)
     ..u8(mode);
@@ -491,7 +496,7 @@ void main() {
     expect(path.fillType, PathFillType.evenOdd);
   });
 
-  test('image skipped until decoded then drawn with FilterQuality.low', () async {
+  test('image skipped until decoded then magnified with FilterQuality.low', () async {
     final recorder = PictureRecorder();
     Canvas(recorder)
       ..drawRect(const Rect.fromLTWH(0, 0, 1, 1), Paint()..color = const Color(0xffff0000))
@@ -518,6 +523,71 @@ void main() {
     final left = (5 * 40 + 5) * 4;
     expect(px[left], greaterThan(px[left + 2]));
     expect(decoded, 1);
+  });
+
+  test('image mip selection uses physical pixels', () async {
+    final recorder = PictureRecorder();
+    Canvas(recorder).drawColor(const Color(0xffffffff), BlendMode.src);
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(64, 64);
+    picture.dispose();
+    final images = VbieImageCache(decode: (_) async => image);
+    addTearDown(images.dispose);
+    images.define(1, 0, Uint8List.fromList([1]));
+    await images.ready;
+
+    final list = bytes((b) => b.image(1, 32, 32));
+    replay(_SpyCanvas(), list, PathCache(), images);
+    await images.ready;
+    final logical = _SpyCanvas();
+    final retina = _SpyCanvas();
+    replay(logical, list, PathCache(), images);
+    replay(retina, list, PathCache(), images, devicePixelRatio: 3);
+    expect((logical.call(#drawImageRect).positionalArguments[0] as Image).width, 32);
+    expect((retina.call(#drawImageRect).positionalArguments[0] as Image).width, 64);
+  });
+
+  test('mixed mesh mip runs preserve the triangles in index order', () async {
+    final source = PictureRecorder();
+    Canvas(source).drawColor(const Color(0xffffffff), BlendMode.src);
+    final picture = source.endRecording();
+    final texture = await picture.toImage(16, 16);
+    picture.dispose();
+    final images = VbieImageCache(decode: (_) async => texture);
+    addTearDown(images.dispose);
+    images.define(1, 0, Uint8List.fromList([1]));
+    await images.ready;
+    images.sample(1, 4, 4);
+    await images.ready;
+
+    final positions = Float32List.fromList([
+      0, 0, 4, 0, 0, 4,
+      5, 0, 21, 0, 5, 16,
+      22, 0, 26, 0, 22, 4,
+    ]);
+    final xyuv = Float32List(18 * 2);
+    const uv = [0.0, 0.0, 1.0, 0.0, 0.0, 1.0];
+    for (var i = 0; i < positions.length; i += 2) {
+      xyuv.setRange(i * 2, i * 2 + 2, positions, i);
+      xyuv.setRange(i * 2 + 2, i * 2 + 4, uv, i % uv.length);
+    }
+    final indices = Uint16List.fromList([6, 7, 8, 3, 4, 5, 0, 1, 2]);
+    void draw(Canvas canvas) =>
+        drawTexturedMesh(canvas, Paint(), images, 1, texture, xyuv, positions, indices, 1);
+
+    final spyCanvas = _SpyCanvas();
+    draw(spyCanvas);
+    expect(spyCanvas.calls.where((call) => call == #drawVertices), hasLength(3));
+    final recorder = PictureRecorder();
+    draw(Canvas(recorder));
+    final result = recorder.endRecording();
+    final image = await result.toImage(26, 16);
+    result.dispose();
+    final pixels = (await image.toByteData())!.buffer.asUint8List();
+    image.dispose();
+    for (final x in [1, 7, 23]) {
+      expect(pixels[(26 + x) * 4 + 3], 255, reason: 'triangle at x=$x');
+    }
   });
 
   test('identical DEFINE_IMAGE does not re-decode', () async {

@@ -243,6 +243,7 @@ class _VbieViewState extends State<VbieView> with SingleTickerProviderStateMixin
               paths: _cache,
               images: _images,
               repaint: _frame,
+              devicePixelRatio: View.of(context).devicePixelRatio,
             ),
           ),
         ),

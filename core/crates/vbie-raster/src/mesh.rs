@@ -6,6 +6,7 @@ use tiny_skia::{
 };
 use vbie_draw::{MAX_MESH_TRIANGLES, MAX_MESH_VERTICES, MeshVertex, Paint};
 
+use crate::mip::Texture;
 use crate::paint::shader;
 
 fn tri_path(a: MeshVertex, b: MeshVertex, c: MeshVertex) -> Option<tiny_skia::Path> {
@@ -70,7 +71,7 @@ pub(crate) fn draw_vertices(
     vertices: &[MeshVertex],
     indices: &[u16],
     paint_def: &Paint,
-    texture: Option<&Pixmap>,
+    texture: Option<&Texture>,
     ctm: Transform,
     clip: Option<&Mask>,
 ) {
@@ -85,7 +86,7 @@ pub(crate) fn draw_vertices(
         if opacity <= 0.0 {
             return;
         }
-        let (iw, ih) = (tex.width() as f32, tex.height() as f32);
+        let (iw, ih) = (tex.base().width() as f32, tex.base().height() as f32);
         for tri in indices[..max_idx].as_chunks::<3>().0 {
             let (Some(&a), Some(&b), Some(&c)) = (
                 vertices.get(tri[0] as usize),
@@ -100,9 +101,11 @@ pub(crate) fn draw_vertices(
             let Some(uv_xf) = affine_uv_transform(a, b, c, iw, ih) else {
                 continue;
             };
+            let sample = tex.sample(ctm.pre_concat(uv_xf));
+            let uv_xf = uv_xf.pre_scale(iw / sample.width() as f32, ih / sample.height() as f32);
             let skia_paint = SkiaPaint {
                 shader: Pattern::new(
-                    tex.as_ref(),
+                    sample.as_ref(),
                     SpreadMode::Pad,
                     FilterQuality::Bilinear,
                     opacity,
@@ -144,7 +147,7 @@ mod tests {
     use tiny_skia::{Pixmap, Transform};
     use vbie_draw::{MeshVertex, Paint};
 
-    use super::draw_vertices;
+    use super::{Texture, draw_vertices};
 
     #[test]
     fn draws_solid_mesh_and_textured_mesh() {
@@ -190,7 +193,7 @@ mod tests {
             &verts,
             &[0, 1, 2],
             &Paint::Solid(0xffffffff),
-            Some(&tex),
+            Some(&Texture::new(tex)),
             Transform::identity(),
             None,
         );
@@ -238,7 +241,7 @@ mod tests {
             &quad,
             &[0, 1, 2, 0, 2, 3],
             &Paint::Solid(0xffffffff),
-            Some(&tex),
+            Some(&Texture::new(tex)),
             Transform::identity(),
             None,
         );

@@ -179,6 +179,21 @@ describe('Replayer', () => {
     expect(host.decodeImage).toHaveBeenCalledTimes(1);
   });
 
+  it('requests high smoothing for device-space minification', async () => {
+    const img = { width: 64, height: 64 } as CanvasImageSource;
+    const { host } = fakeHost(async () => img);
+    const replayer = new Replayer(host);
+    const frame: Command[] = [
+      { op: 'defineImage', id: 1, mime: 0, bytes: Uint8Array.of(1) },
+      { op: 'image', id: 1, x: 0, y: 0, width: 8, height: 8, opacity: 1 },
+    ];
+    replayer.replay(recorder().ctx, frame);
+    await replayer.imagesReady();
+    const dest = recorder();
+    replayer.replay(dest.ctx, frame);
+    expect(dest.calls).toContainEqual(['set', 'imageSmoothingQuality', 'high']);
+  });
+
   it('identical_define_image_does_not_redecode', async () => {
     const { host } = fakeHost();
     const replayer = new Replayer(host);

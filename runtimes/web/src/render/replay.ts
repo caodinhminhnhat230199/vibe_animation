@@ -1,4 +1,5 @@
 import type { Command, Paint, Stop } from './decode';
+import { ImageMipmaps, imageSize, projectedPixelScale } from './image-mips';
 import { EffectCache, DEFAULT_EFFECT_CACHE_BYTES, scanEffectSubtree } from './effect_cache';
 import { applyEffect, applyEffectGpu, applyEffectStack } from './effects';
 import { LayerPool } from './layer_pool';
@@ -140,12 +141,11 @@ function drawVerticesWeb(
   paint: Paint,
   img: CanvasImageSource | null,
   fold: number,
+  sample?: (scale: number) => CanvasImageSource,
 ): void {
   if (verts.length < 12 || indices.length < 3) return;
   if (img) {
-    const src = img as { naturalWidth?: number; naturalHeight?: number; width: number; height: number };
-    const iw = Number(src.naturalWidth || src.width);
-    const ih = Number(src.naturalHeight || src.height);
+    const [iw, ih] = imageSize(img);
     if (!(iw > 0 && ih > 0)) return;
     const opacity = unit(paint.kind === 'solid' ? ((paint.argb >>> 24) & 0xff) / 255 : 1) * fold;
     if (opacity <= 0) return;
@@ -219,7 +219,10 @@ function drawVerticesWeb(
         ctx.closePath();
         ctx.clip();
         ctx.transform(a, b, c, d, tx, ty);
-        ctx.drawImage(img, 0, 0, iw, ih);
+        const scale = projectedPixelScale(ctx.getTransform());
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = scale < 1 ? 'high' : 'low';
+        ctx.drawImage(sample?.(scale) ?? img, 0, 0, iw, ih);
       } finally {
         ctx.restore();
       }
@@ -254,6 +257,7 @@ interface HeldImage {
   bytes: Uint8Array;
   /** `null` while decoding or after a failure: IMAGE is skipped. */
   img: CanvasImageSource | null;
+  mips?: ImageMipmaps;
 }
 
 /** Replays draw list v1 on Canvas2D (ADR-0004 replay rules); keeps paths, images and layers across frames. */
@@ -275,6 +279,12 @@ export class Replayer {
     effectCacheMaxBytes = DEFAULT_EFFECT_CACHE_BYTES,
   ) {
     this.effectCache = new EffectCache(effectCacheMaxBytes);
+  }
+
+  private sampleImage(held: HeldImage, image: CanvasImageSource, scale: number): CanvasImageSource {
+    if (!(scale > 0 && scale <= 0.5)) return image;
+    held.mips ??= new ImageMipmaps(image, (width, height) => this.host.createLayer(width, height));
+    return held.mips.sample(scale);
   }
 
   /** Closes entries still open at the end; never pops the host's own state. */
@@ -468,27 +478,35 @@ export class Replayer {
             this.defineImage(c.id, c.mime, c.bytes);
             break;
           case 'image': {
-            const img = this.images.get(c.id)?.img;
-            if (!img || !(c.width > 0 && c.height > 0) || !finite(c.x, c.y, c.width, c.height)) break;
+            const image = this.images.get(c.id);
+            const img = image?.img;
+            if (!image || !img || !(c.width > 0 && c.height > 0) || !finite(c.x, c.y, c.width, c.height)) break;
             target.save();
             try {
               target.globalAlpha = unit(c.opacity) * fold;
               target.imageSmoothingEnabled = true;
-              target.imageSmoothingQuality = 'low';
-              target.drawImage(img, c.x, c.y, c.width, c.height);
+              const [iw, ih] = imageSize(img);
+              const scale = iw > 0 && ih > 0
+                ? projectedPixelScale(target.getTransform(), c.width / iw, c.height / ih)
+                : 1;
+              target.imageSmoothingQuality = scale < 1 ? 'high' : 'low';
+              target.drawImage(this.sampleImage(image, img, scale), c.x, c.y, c.width, c.height);
             } finally {
               target.restore();
             }
             break;
           }
           case 'vertices': {
+            const image = c.imageId > 0 ? this.images.get(c.imageId) : undefined;
+            const img = image?.img ?? null;
             drawVerticesWeb(
               target,
               c.vertices,
               c.indices,
               c.paint,
-              c.imageId > 0 ? this.images.get(c.imageId)?.img ?? null : null,
+              img,
               fold,
+              image && img ? (scale) => this.sampleImage(image, img, scale) : undefined,
             );
             break;
           }

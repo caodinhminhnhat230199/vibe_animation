@@ -104,7 +104,7 @@ Replay rules (normative; every platform implements them the same way):
 
 - **State stack**: `SAVE` and `LAYER_BEGIN` push onto one stack; `RESTORE` and `LAYER_END` each pop the top entry whatever its kind. Popping a layer restores the transform and clip of its `LAYER_BEGIN`, then composites. Popping an empty stack is a no-op (never the host's state). Entries still open at the end are popped in order.
 - **Paths**: `DEFINE_PATH` on a known id replaces its geometry. `UPDATE_PATH` on an unknown id acts as `DEFINE_PATH`. `FREE_PATH` on an unknown id is a no-op. `FILL_*`, `STROKE` or `CLIP_PATH` referencing an unknown or freed id is skipped. A path whose first verb is not `MOVE` starts at (0, 0). `CLIP_PATH` on a known id whose geometry is empty (nothing drawable) clips everything.
-- **Images**: decoding is asynchronous; until an image is decoded, `IMAGE` for its id is skipped (it draws on a later frame). A decode failure, or `IMAGE` with an unknown id, is skipped. `DEFINE_IMAGE` on a known id replaces it. `IMAGE` stretches the full image to its rect. Sampling is bilinear, clamp-to-edge, without mipmaps. `DEFINE_IMAGE` with bytes identical to the held image is a no-op (no re-decode). JPEG EXIF orientation is never applied: the core removes APP1 `Exif` segments (also when preceded by `0xFF` fill bytes) at load from every asset whose bytes are a JPEG, whatever its declared mime, so no platform sees it.
+- **Images**: decoding is asynchronous; until an image is decoded, `IMAGE` for its id is skipped (it draws on a later frame). A decode failure, or `IMAGE` with an unknown id, is skipped. `DEFINE_IMAGE` on a known id replaces it. `IMAGE` stretches the full image to its rect. Sampling is clamp-to-edge with the filtering rule in [Q2](#q2--sampling-minified-images). `DEFINE_IMAGE` with bytes identical to the held image is a no-op (no re-decode). JPEG EXIF orientation is never applied: the core removes APP1 `Exif` segments (also when preceded by `0xFF` fill bytes) at load from every asset whose bytes are a JPEG, whatever its declared mime, so no platform sees it.
 - **Gradients**: spread is pad. Colors interpolate in unpremultiplied sRGB. Radial gradients have inner radius 0 and the focal point at the center. Gradient geometry is in the space of the current transform. Stops are stable-sorted by their clamped position. A linear gradient whose length (start to end, f32) is <= 1/32768 and a radial one with radius <= 1/32768 draw a solid of the last stop. Non-finite geometry (a NaN or infinite point or radius) skips the paint.
 - **Layers**: `LAYER_BEGIN` starts a transparent offscreen layer that inherits the current transform and clip. `LAYER_END` composites it with its opacity and blend mode (W3C Compositing and Blending separable formulas, source-over) through the clip that was active at `LAYER_BEGIN`. At most 32 layers are open at once (`MAX_LAYER_DEPTH`): a `LAYER_BEGIN` while 32 are open acts as `SAVE` (its opacity and blend are ignored) and the entry it pushes pops like a `SAVE`, so its `LAYER_END` acts as `RESTORE`. This bounds offscreen memory on hand-made buffers; the core nests far fewer. **Layer collapse**: a `LAYER_BEGIN` (under the depth limit) whose next command is one `FILL_SOLID`, `FILL_LINEAR`, `FILL_RADIAL`, `STROKE` or `IMAGE` and whose command after that is its `LAYER_END` may be replayed without an offscreen: SAVE, that draw with the layer opacity multiplied into its alpha and the layer blend as its blend mode, RESTORE. Any other command in between (SAVE, RESTORE, TRANSFORM, CLIP_PATH, a path or image definition, a nested layer, a second draw) keeps the offscreen layer. One draw composited through one layer equals that draw blended directly; the Web and Flutter replays collapse (one-command lookahead), the reference renderer does not.
 - **Clips**: anti-aliased. `CLIP_PATH` intersects with the current clip; `RESTORE` (or `LAYER_END`) restores it.
@@ -153,3 +153,39 @@ Replay rules (normative; every platform implements them the same way):
 
 - P1c implements one replay per platform against the contract golden and the fixture goldens above.
 - The draw list is versioned with the format; new opcodes need a new entry here.
+
+## Q2 — sampling minified images
+
+Images keep bilinear sampling at native size and above. At scale `s` of
+one half or smaller, the backends select level `floor(log2(1 / s))` from a
+premultiplied area-filtered mip chain, clamped to its available levels.
+The scale is the smaller projected length of the source pixel axes. For a
+textured triangle it includes the triangle's UV-to-position transform.
+Flutter includes the view's device pixel ratio when projecting onto a
+`CustomPaint` canvas. The draw list and file format are unchanged.
+
+The explicit mip path samples one level per draw or triangle. The V4 spec
+originally called for continuous trilinear blending. Canvas2D's high
+smoothing preference alone lost the stripe pattern at 25% and took 133.6 ms
+in the scrub below. Flutter's medium-quality sampler returned 95/255 instead
+of 64/255 at a quarter-pixel translation. Explicit area levels give both
+backends the same stripe average and keep one texture draw per image. Images
+can change sharpness at level boundaries. Canvas2D uses high smoothing at
+minification. Flutter uses medium while a requested level is unavailable
+and bilinear sampling on cached levels. It requests a repaint after levels
+are ready and disposes them when the asset is replaced.
+[HTML Canvas interpolation](https://html.spec.whatwg.org/multipage/canvas.html)
+[Flutter FilterQuality](https://api.flutter.dev/flutter/dart-ui/FilterQuality.html)
+
+The quarter-scale fixture covers a textured mesh and an independently
+translated image. Its quarter-scale image interior is 64/255 gray, up from
+0 with the previous reference filter. The four fixture frames pass the
+default image tolerance on Web and Flutter. Existing goldens are unchanged.
+
+In a warmed 60-frame desktop Chrome scrub of a 1,024 px source varying
+between 244 and 268 px, the median readback-inclusive draw time was 84.9 ms
+with the previous bilinear sampler and 67.3 ms with cached levels. A cold
+4,096 px square built its two cached levels in 0.5 ms before readback,
+compared with 255.2 ms in the explicit readback-and-average prototype.
+The Web backend uses a native bilinear blit at exact half steps and
+area-weighted readback when a source dimension is odd.

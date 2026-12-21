@@ -1,0 +1,23 @@
+{
+  "format": "vbie",
+  "version": { "major": 1, "minor": 7 },
+  "minRuntime": { "major": 1, "minor": 7 },
+  "objects": [
+    { "type": "Artboard", "id": 1, "name": "Image minification", "width": 96, "height": 80 },
+    { "type": "ImageAsset", "id": 2, "mime": "png", "bytes": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAABHNCSVQICAgIfAhkiAAAAAFzUkdCAK7OHOkAAAChSURBVHic7dCxEcAwDAMxK/vvLFeZAYUfHTvez+7uzJzf7p6X9nceVwB9QCuAPqAVQB/QCqAPaAXQB7QC6ANaAfQBrQD6gFYAfUArgD6gFUAf0AqgD2gF0Ae0AugDWgH0Aa0A+oBWAH1AK4A+oBVAH9AKoA9oBdAHtALoA1oB9AGtAPqAVgB9QCuAPqAVQB/QCqAPaAXQB7QC6ANaAfQB7QIjXjF/05m1/wAAAABJRU5ErkJggg==" },
+    { "type": "Image", "id": 3, "parentId": 1, "name": "Source at 100%", "assetId": 2, "x": 36, "y": 40, "width": 64, "height": 64 },
+    { "type": "Image", "id": 4, "parentId": 1, "name": "Source at 25%", "assetId": 2, "x": 83, "y": 40, "width": 16, "height": 16 },
+    { "type": "Animation", "id": 5, "name": "Scrub", "duration": 1, "loop": "oneShot" },
+    { "type": "KeyedProperty", "id": 6, "parentId": 5, "objectId": 4, "property": "x" },
+    { "type": "Keyframe", "id": 7, "parentId": 6, "time": 0, "value": 83 },
+    { "type": "Keyframe", "id": 8, "parentId": 6, "time": 1, "value": 84 },
+    { "type": "Image", "id": 9, "parentId": 1, "name": "Textured mesh at 25%", "assetId": 2, "x": 83, "y": 62, "width": 16, "height": 16 },
+    { "type": "Mesh", "id": 10, "parentId": 9 },
+    { "type": "MeshVertex", "id": 11, "parentId": 10, "x": -8, "y": -8, "u": 0, "v": 0 },
+    { "type": "MeshVertex", "id": 12, "parentId": 10, "x": 8, "y": -8, "u": 1, "v": 0 },
+    { "type": "MeshVertex", "id": 13, "parentId": 10, "x": 8, "y": 8, "u": 1, "v": 1 },
+    { "type": "MeshVertex", "id": 14, "parentId": 10, "x": -8, "y": 8, "u": 0, "v": 1 },
+    { "type": "MeshTriangle", "id": 15, "parentId": 10, "i0": 0, "i1": 1, "i2": 2 },
+    { "type": "MeshTriangle", "id": 16, "parentId": 10, "i0": 0, "i1": 2, "i2": 3 }
+  ]
+}
