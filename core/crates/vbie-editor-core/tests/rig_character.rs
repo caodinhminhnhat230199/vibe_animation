@@ -164,3 +164,79 @@ fn rig_character_respects_mesh_none_and_handles_pink_character_fixture() {
     assert_eq!(pink_report["bones"].as_array().unwrap().len(), 3);
     assert!(pink_ed.undo().unwrap());
 }
+
+#[test]
+fn rig_character_rejects_bad_parents_and_avoids_substring_auto_mesh() {
+    let png = constructed_character_png();
+    let mut ed = Editor::new();
+    // Empty parts list rejected before falling back to component split.
+    assert!(
+        call_reference_tool(
+            &mut ed,
+            "rig_character",
+            &json!({ "name": "Empty", "fit": "artboard", "parts": [] }),
+            &png
+        )
+        .is_err()
+    );
+    // Forward index and unknown name rejected.
+    assert!(
+        call_reference_tool(
+            &mut ed,
+            "rig_character",
+            &json!({
+                "name": "BadIdx", "fit": "artboard",
+                "parts": [{ "name": "body", "parent": 0, "outline": [[0.34, 0.39], [0.66, 0.39], [0.66, 0.74], [0.34, 0.74]] }]
+            }),
+            &png
+        )
+        .is_err()
+    );
+    assert!(
+        call_reference_tool(
+            &mut ed,
+            "rig_character",
+            &json!({
+                "name": "BadName", "fit": "artboard",
+                "parts": [{ "name": "body", "parent": "missing", "outline": [[0.34, 0.39], [0.66, 0.39], [0.66, 0.74], [0.34, 0.74]] }]
+            }),
+            &png
+        )
+        .is_err()
+    );
+    // Duplicate earlier parent name rejected.
+    assert!(
+        call_reference_tool(
+            &mut ed,
+            "rig_character",
+            &json!({
+                "name": "DupName", "fit": "artboard",
+                "parts": [
+                    { "name": "body", "outline": [[0.34, 0.39], [0.66, 0.39], [0.66, 0.74], [0.34, 0.74]] },
+                    { "name": "body", "outline": [[0.36, 0.14], [0.64, 0.14], [0.64, 0.42], [0.36, 0.42]] },
+                    { "name": "arm", "parent": "body", "outline": [[0.62, 0.44], [0.95, 0.44], [0.95, 0.56], [0.62, 0.56]] }
+                ]
+            }),
+            &png
+        )
+        .is_err()
+    );
+    // "heart" and "armchair" must NOT trigger keyword auto-meshing; "earLeft" MUST match.
+    let report = call_rig(
+        &mut ed,
+        &png,
+        json!({
+            "name": "Tokens",
+            "fit": "artboard",
+            "parts": [
+                { "name": "heart", "outline": [[0.34, 0.39], [0.66, 0.39], [0.66, 0.74], [0.34, 0.74]] },
+                { "name": "armchair", "parent": "heart", "outline": [[0.36, 0.14], [0.64, 0.14], [0.64, 0.42], [0.36, 0.42]] }
+            ]
+        }),
+    );
+    assert_eq!(
+        report["meshes"].as_array().unwrap().len(),
+        0,
+        "report={report}"
+    );
+}

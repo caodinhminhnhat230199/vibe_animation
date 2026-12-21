@@ -88,13 +88,38 @@ pub struct CharacterRigReport {
     pub warning: Option<String>,
 }
 
+fn word_tokens(name: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut cur = String::new();
+    let mut prev_lower = false;
+    for ch in name.chars() {
+        if !ch.is_ascii_alphanumeric() {
+            if !cur.is_empty() {
+                tokens.push(std::mem::take(&mut cur));
+            }
+            prev_lower = false;
+            continue;
+        }
+        if ch.is_ascii_uppercase() && prev_lower && !cur.is_empty() {
+            tokens.push(std::mem::take(&mut cur));
+        }
+        cur.push(ch.to_ascii_lowercase());
+        prev_lower = ch.is_ascii_lowercase() || ch.is_ascii_digit();
+    }
+    if !cur.is_empty() {
+        tokens.push(cur);
+    }
+    tokens
+}
+
 fn should_auto_mesh(name: &str, w: f32, h: f32) -> bool {
     let aspect = w.max(h) / w.min(h).max(1.0);
     if aspect > AUTO_MESH_ASPECT {
         return true;
     }
-    let lower = name.to_ascii_lowercase();
-    BEND_KEYWORDS.iter().any(|kw| lower.contains(kw))
+    word_tokens(name)
+        .iter()
+        .any(|tok| BEND_KEYWORDS.contains(&tok.as_str()))
 }
 
 fn farthest_opaque_axis(
@@ -126,7 +151,7 @@ fn farthest_opaque_axis(
             }
         }
     }
-    let reach = best_d2.max(0.0).sqrt().max(4.0);
+    let reach = best[0].hypot(best[1]).max(4.0);
     let angle = best[1].atan2(best[0]) as f32;
     (angle, reach)
 }
@@ -155,16 +180,24 @@ fn resolve_regions(parts: &[RigPart]) -> Result<Vec<RasterRegion>, EditError> {
             }
             Some(PartParent::Name(name)) => {
                 let target = name.trim();
-                let found = parts[..index]
+                let mut matches = parts[..index]
                     .iter()
-                    .position(|p| p.name.trim() == target)
-                    .ok_or_else(|| {
-                        bad(&format!(
-                            "part '{}' parent '{target}' must match an earlier part name",
-                            part.name
-                        ))
-                    })?;
-                Some(found)
+                    .enumerate()
+                    .filter(|(_, p)| p.name.trim() == target)
+                    .map(|(i, _)| i);
+                let first = matches.next().ok_or_else(|| {
+                    bad(&format!(
+                        "part '{}' parent '{target}' must match an earlier part name",
+                        part.name
+                    ))
+                })?;
+                if matches.next().is_some() {
+                    return Err(bad(&format!(
+                        "part '{}' parent '{target}' matches multiple earlier parts; pass a numeric index or unique name",
+                        part.name
+                    )));
+                }
+                Some(first)
             }
         };
         out.push(RasterRegion {
@@ -191,6 +224,12 @@ impl Editor {
     ) -> Result<CharacterRigReport, EditError> {
         if !at.iter().all(|c| c.is_finite()) {
             return Err(EditError::NonFinite { key: "at" });
+        }
+        if parts.is_empty() || parts.len() > crate::raster_parts::MAX_PARTS {
+            return Err(bad(&format!(
+                "rig_character requires 1..={} parts",
+                crate::raster_parts::MAX_PARTS
+            )));
         }
         let budget = asset_budget(self.document());
         if budget == 0 {
@@ -303,7 +342,8 @@ impl Editor {
                 let (angle, reach) =
                     farthest_opaque_axis(&part.image, part.center, part.pivot, prepared.unit_scale);
                 let half = (reach * 0.5).max(2.0);
-                let (sin_a, cos_a) = (angle.sin(), angle.cos());
+                let (sin_a, cos_a) = f64::from(angle).sin_cos();
+                let (sin_a, cos_a) = (sin_a as f32, cos_a as f32);
                 let base_world = Mat2D([cos_a, sin_a, -sin_a, cos_a, at[0] + px, at[1] + py]);
                 let tip_world = Mat2D([
                     cos_a,
