@@ -14,6 +14,26 @@ pub(crate) const MAX_SOURCE_BYTES: usize = 4 * 1024 * 1024;
 const MAX_SOURCE_PIXELS: u32 = 4 * 1024 * 1024;
 const MAX_DOCUMENT_ASSET_BYTES: usize = 8 * 1024 * 1024;
 
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RasterFitPreset {
+    Artboard,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RasterFitBox {
+    pub width: f32,
+    pub height: f32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(untagged)]
+pub enum RasterFit {
+    Preset(RasterFitPreset),
+    Box(RasterFitBox),
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RasterRegion {
@@ -82,7 +102,21 @@ pub(crate) fn fit_raster(image: Pixmap, max_side: u32) -> Result<Pixmap, EditErr
 /// Like `fit_raster`, but each output pixel averages the source pixels it covers (premultiplied, so alpha edges stay
 /// clean): artwork imported as images keeps smooth edges instead of aliased steps.
 pub(crate) fn fit_raster_smooth(image: Pixmap, max_side: u32) -> Result<Pixmap, EditError> {
-    fit(image, max_side, |src, src_w, rows, columns| {
+    let (src_w, src_h) = (image.width(), image.height());
+    if src_w.max(src_h) <= max_side {
+        return Ok(image);
+    }
+    let scale = max_side as f32 / src_w.max(src_h) as f32;
+    let dst_w = ((src_w as f32 * scale).round() as u32).max(1);
+    let dst_h = ((src_h as f32 * scale).round() as u32).max(1);
+    resample_smooth(image, dst_w, dst_h)
+}
+
+pub(crate) fn resample_smooth(image: Pixmap, dst_w: u32, dst_h: u32) -> Result<Pixmap, EditError> {
+    if dst_w == image.width() && dst_h == image.height() {
+        return Ok(image);
+    }
+    resample(image, dst_w, dst_h, |src, src_w, rows, columns| {
         let mut sum = [0u32; 4];
         for row in rows.clone() {
             for pixel in &src[row * src_w + columns.start..row * src_w + columns.end] {
@@ -106,6 +140,11 @@ fn fit(image: Pixmap, max_side: u32, sample: Sample) -> Result<Pixmap, EditError
     let scale = max_side as f32 / src_w.max(src_h) as f32;
     let dst_w = ((src_w as f32 * scale).round() as u32).max(1);
     let dst_h = ((src_h as f32 * scale).round() as u32).max(1);
+    resample(image, dst_w, dst_h, sample)
+}
+
+fn resample(image: Pixmap, dst_w: u32, dst_h: u32, sample: Sample) -> Result<Pixmap, EditError> {
+    let (src_w, src_h) = (image.width(), image.height());
     let mut out = Pixmap::new(dst_w, dst_h).ok_or_else(|| bad("empty raster region"))?;
     let src = image.data().as_chunks::<4>().0;
     let dst = out.data_mut().as_chunks_mut::<4>().0;
@@ -189,29 +228,72 @@ impl Editor {
         at: [f32; 2],
         regions: &[RasterRegion],
     ) -> Result<RasterImport, EditError> {
+        self.import_raster_parts_fitted(bytes, name, at, regions, None)
+    }
+
+    /// Like `import_raster_parts`, optionally resampling to fit an artboard box (at up to 2× retina resolution).
+    pub fn import_raster_parts_fitted(
+        &mut self,
+        bytes: &[u8],
+        name: &str,
+        at: [f32; 2],
+        regions: &[RasterRegion],
+        fit: Option<RasterFit>,
+    ) -> Result<RasterImport, EditError> {
         let budget = asset_budget(self.document());
         if budget == 0 {
             return Err(bad("the document has reached its 8 MiB asset budget"));
         }
-        let fitted = fit_raster_smooth(decode(bytes)?, 768)?;
-        let background = raster_parts::flat_background(&fitted);
-        let mut image = raster_parts::foreground(fitted);
-        if let Some(background) = background {
-            crate::raster_matte::soften(&mut image, background);
-        }
-        let (width, height) = (image.width(), image.height());
-        let parts = if regions.is_empty() {
-            raster_parts::components(image)?
-        } else {
-            raster_parts::outlined(&image, regions)?
-        };
         let artboard = self
             .document()
             .objects
             .iter()
             .find(|object| object.type_key == types::ARTBOARD)
-            .ok_or(EditError::NoArtboard)?
-            .id();
+            .ok_or(EditError::NoArtboard)?;
+        let artboard_id = artboard.id();
+        let (image, width, height, unit_scale) = match fit {
+            None => {
+                let fitted = fit_raster_smooth(decode(bytes)?, 768)?;
+                let background = raster_parts::flat_background(&fitted);
+                let mut image = raster_parts::foreground(fitted);
+                if let Some(background) = background {
+                    crate::raster_matte::soften(&mut image, background);
+                }
+                let (w, h) = (image.width(), image.height());
+                (image, w, h, [1.0, 1.0])
+            }
+            Some(fit) => {
+                let (fit_w, fit_h) = resolve_fit(fit, artboard)?;
+                let decoded = decode(bytes)?;
+                let (src_w, src_h) = (decoded.width(), decoded.height());
+                let scale = (fit_w / src_w as f32).min(fit_h / src_h as f32);
+                let display_w = src_w as f32 * scale;
+                let display_h = src_h as f32 * scale;
+                let background = raster_parts::flat_background(&decoded);
+                let mut image = raster_parts::foreground(decoded);
+                if let Some(background) = background {
+                    crate::raster_matte::soften(&mut image, background);
+                }
+                let dst_w = ((display_w * 2.0).floor() as u32).clamp(1, src_w);
+                let dst_h = ((display_h * 2.0).floor() as u32).clamp(1, src_h);
+                let image = resample_smooth(image, dst_w, dst_h)?;
+                let unit_scale = [
+                    display_w / image.width() as f32,
+                    display_h / image.height() as f32,
+                ];
+                (
+                    image,
+                    display_w.round().max(1.0) as u32,
+                    display_h.round().max(1.0) as u32,
+                    unit_scale,
+                )
+            }
+        };
+        let parts = if regions.is_empty() {
+            raster_parts::components(image)?
+        } else {
+            raster_parts::outlined(&image, regions)?
+        };
         let root_id = self
             .document()
             .objects
@@ -221,7 +303,8 @@ impl Editor {
             .unwrap_or_default()
             .checked_add(1)
             .ok_or_else(|| bad("object IDs exhausted"))?;
-        let (commands, parts) = part_commands(parts, root_id, artboard, name, at, budget)?;
+        let (commands, parts) =
+            part_commands(parts, root_id, artboard_id, name, at, budget, unit_scale)?;
         self.apply(&commands)?;
         Ok(RasterImport {
             id: root_id,
@@ -232,6 +315,29 @@ impl Editor {
     }
 }
 
+fn resolve_fit(fit: RasterFit, artboard: &vbie_format::Object) -> Result<(f32, f32), EditError> {
+    match fit {
+        RasterFit::Preset(RasterFitPreset::Artboard) => {
+            let w = crate::doc::float_or_default(artboard, props::WIDTH);
+            let h = crate::doc::float_or_default(artboard, props::HEIGHT);
+            if !w.is_finite() || !h.is_finite() || w <= 0.0 || h <= 0.0 {
+                return Err(bad("artboard dimensions must be finite and positive"));
+            }
+            Ok((w * 0.8, h * 0.8))
+        }
+        RasterFit::Box(RasterFitBox { width, height }) => {
+            if !width.is_finite()
+                || !height.is_finite()
+                || !(1.0..=8192.0).contains(&width)
+                || !(1.0..=8192.0).contains(&height)
+            {
+                return Err(bad("fit width and height must be within 1..=8192"));
+            }
+            Ok((width, height))
+        }
+    }
+}
+
 fn part_commands(
     parts: Vec<Part>,
     root_id: u32,
@@ -239,6 +345,7 @@ fn part_commands(
     name: &str,
     at: [f32; 2],
     budget: usize,
+    unit_scale: [f32; 2],
 ) -> Result<(Vec<Command>, Vec<RasterLayer>), EditError> {
     if !at.iter().all(|coordinate| coordinate.is_finite()) {
         return Err(EditError::NonFinite { key: "at" });
@@ -274,16 +381,17 @@ fn part_commands(
         let image_id = asset_id + 2;
         let parent = part.parent.map_or(root_id, |parent| layers[parent].bone_id);
         let parent_pivot = part.parent.map_or([0.0; 2], |parent| pivots[parent]);
-        let [px, py] = part.pivot;
-        let [cx, cy] = part.center;
-        let w = part.image.width();
-        let h = part.image.height();
+        let [ux, uy] = unit_scale;
+        let [px, py] = [part.pivot[0] * ux, part.pivot[1] * uy];
+        let [cx, cy] = [part.center[0] * ux, part.center[1] * uy];
+        let w = part.image.width() as f32 * ux;
+        let h = part.image.height() as f32 * uy;
         let mut asset = node("ImageAsset", json!({"mime":"png","bytes":bytes}), vec![]);
         asset.id = Some(asset_id);
         let mut bone = node(
             "Bone",
             json!({"name":format!("{} bone", part.name),
-            "x":px-parent_pivot[0],"y":py-parent_pivot[1],"boneLength":(w.min(h) as f32 / 3.0).max(1.0)}),
+            "x":px-parent_pivot[0],"y":py-parent_pivot[1],"boneLength":(w.min(h) / 3.0).max(1.0)}),
             vec![],
         );
         bone.id = Some(bone_id);
@@ -305,7 +413,7 @@ fn part_commands(
             image_id,
             bone_id,
         });
-        pivots.push(part.pivot);
+        pivots.push([px, py]);
     }
     Ok((commands, layers))
 }

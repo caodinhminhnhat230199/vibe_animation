@@ -816,3 +816,257 @@ fn parents_hold_underpaint_where_a_child_joins_or_covers_them() {
     );
     assert_eq!(opaque(arm), 72);
 }
+
+#[test]
+fn fitted_import_resamples_to_at_most_2x_display_size_with_scale_one_and_one_undo() {
+    use serde_json::json;
+    use vbie_editor_core::tools::{ToolResult, call_reference_tool};
+
+    let mut image = Pixmap::new(1000, 1000).unwrap();
+    for (index, pixel) in image
+        .data_mut()
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .enumerate()
+    {
+        let (x, y) = (index % 1000, index / 1000);
+        *pixel = match (x, y) {
+            (100..450, 200..800) => [255, 40, 80, 255],
+            (450..900, 350..650) => [40, 80, 255, 255],
+            _ => [255, 255, 255, 255],
+        };
+    }
+    let png = image.encode_png().unwrap();
+    let mut editor = Editor::new();
+    let before = editor.document().clone();
+    let ToolResult::Json(report) = call_reference_tool(
+        &mut editor,
+        "import_reference_parts",
+        &json!({
+            "name": "Hero",
+            "at": [10.0, 20.0],
+            "fit": { "width": 200.0, "height": 200.0 },
+            "regions": [
+                {
+                    "name": "Body",
+                    "outline": [[0.08, 0.18], [0.46, 0.18], [0.46, 0.82], [0.08, 0.82]],
+                    "pivot": [0.45, 0.5]
+                },
+                {
+                    "name": "Arm",
+                    "outline": [[0.44, 0.33], [0.92, 0.33], [0.92, 0.67], [0.44, 0.67]],
+                    "pivot": [0.45, 0.5],
+                    "parent": 0
+                }
+            ]
+        }),
+        &png,
+    )
+    .unwrap() else {
+        panic!("expected json");
+    };
+    assert_eq!(report["width"], 200);
+    assert_eq!(report["height"], 200);
+    let root_id = report["id"].as_u64().unwrap() as u32;
+    let objects = &editor.document().objects;
+    let group = objects.iter().find(|o| o.id() == root_id).unwrap();
+    assert_eq!(group.get(props::SCALE_X), None);
+    assert_eq!(group.get(props::SCALE_Y), None);
+    for image_obj in objects.iter().filter(|o| o.type_key == types::IMAGE) {
+        let Some(vbie_format::Value::Id(asset_id)) = image_obj.get(props::ASSET_ID) else {
+            panic!("missing asset id");
+        };
+        let asset = objects.iter().find(|o| o.id() == *asset_id).unwrap();
+        let Some(vbie_format::Value::Bytes(bytes)) = asset.get(props::BYTES) else {
+            panic!("missing asset bytes");
+        };
+        let decoded =
+            vbie_raster::decode_image(vbie_draw::ImageMime::Png, bytes, 1024 * 1024).unwrap();
+        let Some(vbie_format::Value::Float(display_w)) = image_obj.get(props::WIDTH) else {
+            panic!("missing image width");
+        };
+        let Some(vbie_format::Value::Float(display_h)) = image_obj.get(props::HEIGHT) else {
+            panic!("missing image height");
+        };
+        assert!(
+            decoded.width() as f32 <= display_w * 2.0 + 1e-3,
+            "width ratio too high: {} px / {} units",
+            decoded.width(),
+            display_w
+        );
+        assert!(
+            decoded.height() as f32 <= display_h * 2.0 + 1e-3,
+            "height ratio too high: {} px / {} units",
+            decoded.height(),
+            display_h
+        );
+    }
+    assert!(editor.undo().unwrap());
+    assert_eq!(editor.document(), &before);
+}
+
+#[test]
+fn fitted_import_keeps_normalized_pivots_centers_and_supports_artboard_preset() {
+    use serde_json::json;
+    use vbie_editor_core::tools::{ToolResult, call_reference_tool};
+
+    let mut image = Pixmap::new(1000, 500).unwrap();
+    for (index, pixel) in image
+        .data_mut()
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .enumerate()
+    {
+        let (x, y) = (index % 1000, index / 1000);
+        *pixel = match (x, y) {
+            (100..500, 100..400) => [220, 40, 80, 255],
+            (500..900, 150..350) => [40, 120, 240, 255],
+            _ => [255, 255, 255, 255],
+        };
+    }
+    let png = image.encode_png().unwrap();
+    let regions = json!([
+        {
+            "name": "Body",
+            "outline": [[0.08, 0.15], [0.52, 0.15], [0.52, 0.85], [0.08, 0.85]],
+            "pivot": [0.3, 0.5]
+        },
+        {
+            "name": "Tail",
+            "outline": [[0.48, 0.25], [0.92, 0.25], [0.92, 0.75], [0.48, 0.75]],
+            "pivot": [0.5, 0.5],
+            "parent": 0
+        }
+    ]);
+    let mut unfitted = Editor::new();
+    let ToolResult::Json(unfit_report) = call_reference_tool(
+        &mut unfitted,
+        "import_reference_parts",
+        &json!({ "name": "Fox", "regions": regions }),
+        &png,
+    )
+    .unwrap() else {
+        panic!("expected json");
+    };
+    let mut fitted = Editor::new();
+    let ToolResult::Json(fit_report) = call_reference_tool(
+        &mut fitted,
+        "import_reference_parts",
+        &json!({ "name": "Fox", "fit": "artboard", "regions": regions }),
+        &png,
+    )
+    .unwrap() else {
+        panic!("expected json");
+    };
+    // Default artboard is 400x400 -> 10% inset on each side = 320x320 -> 1000x500 fits into 320x160.
+    assert_eq!(
+        (
+            unfit_report["width"].as_u64(),
+            unfit_report["height"].as_u64()
+        ),
+        (Some(768), Some(384))
+    );
+    assert_eq!(
+        (fit_report["width"].as_u64(), fit_report["height"].as_u64()),
+        (Some(320), Some(160))
+    );
+
+    let norm_pivot = |ed: &Editor, bone_id: u32, w: f32, h: f32| {
+        let b = ed
+            .document()
+            .objects
+            .iter()
+            .find(|o| o.id() == bone_id)
+            .unwrap();
+        let x = match b.get(props::X) {
+            Some(vbie_format::Value::Float(v)) => *v,
+            _ => 0.0,
+        };
+        let y = match b.get(props::Y) {
+            Some(vbie_format::Value::Float(v)) => *v,
+            _ => 0.0,
+        };
+        (x / w, y / h)
+    };
+    let u_body_bone = unfit_report["parts"][0]["boneId"].as_u64().unwrap() as u32;
+    let f_body_bone = fit_report["parts"][0]["boneId"].as_u64().unwrap() as u32;
+    let (ux, uy) = norm_pivot(&unfitted, u_body_bone, 768.0, 384.0);
+    let (fx, fy) = norm_pivot(&fitted, f_body_bone, 320.0, 160.0);
+    assert!(
+        (ux - fx).abs() < 0.01 && (uy - fy).abs() < 0.01,
+        "pivot mismatch: ({ux},{uy}) vs ({fx},{fy})"
+    );
+
+    let u_tail_bone = unfit_report["parts"][1]["boneId"].as_u64().unwrap() as u32;
+    let f_tail_bone = fit_report["parts"][1]["boneId"].as_u64().unwrap() as u32;
+    let (ux2, uy2) = norm_pivot(&unfitted, u_tail_bone, 768.0, 384.0);
+    let (fx2, fy2) = norm_pivot(&fitted, f_tail_bone, 320.0, 160.0);
+    assert!(
+        (ux2 - fx2).abs() < 0.01 && (uy2 - fy2).abs() < 0.01,
+        "child pivot mismatch: ({ux2},{uy2}) vs ({fx2},{fy2})"
+    );
+
+    let norm_img_pos = |ed: &Editor, img_id: u32, w: f32, h: f32| {
+        let img = ed
+            .document()
+            .objects
+            .iter()
+            .find(|o| o.id() == img_id)
+            .unwrap();
+        let x = match img.get(props::X) {
+            Some(vbie_format::Value::Float(v)) => *v,
+            _ => 0.0,
+        };
+        let y = match img.get(props::Y) {
+            Some(vbie_format::Value::Float(v)) => *v,
+            _ => 0.0,
+        };
+        (x / w, y / h)
+    };
+    let (ucx, ucy) = norm_img_pos(
+        &unfitted,
+        unfit_report["parts"][0]["imageId"].as_u64().unwrap() as u32,
+        768.0,
+        384.0,
+    );
+    let (fcx, fcy) = norm_img_pos(
+        &fitted,
+        fit_report["parts"][0]["imageId"].as_u64().unwrap() as u32,
+        320.0,
+        160.0,
+    );
+    assert!(
+        (ucx - fcx).abs() < 0.01 && (ucy - fcy).abs() < 0.01,
+        "center offset mismatch: ({ucx},{ucy}) vs ({fcx},{fcy})"
+    );
+}
+
+#[test]
+fn fitted_import_rejects_invalid_fit_atomically() {
+    use serde_json::json;
+    use vbie_editor_core::tools::call_reference_tool;
+
+    let mut editor = Editor::new();
+    let before = editor.document().clone();
+    let png = artwork();
+    for bad_fit in [
+        json!({ "width": 0.0, "height": 100.0 }),
+        json!({ "width": -50.0, "height": 100.0 }),
+        json!({ "width": 9000.0, "height": 100.0 }),
+        json!("invalid"),
+    ] {
+        assert!(
+            call_reference_tool(
+                &mut editor,
+                "import_reference_parts",
+                &json!({ "name": "Bad", "fit": bad_fit, "regions": [] }),
+                &png,
+            )
+            .is_err(),
+            "should reject fit {bad_fit}"
+        );
+    }
+    assert_eq!(editor.document(), &before);
+}

@@ -135,6 +135,15 @@ editor WASM expose local reference tools when a still image is attached:
     model's 512 px JPEG.
   - Runtime image filtering stays bilinear without mipmaps (ADR-0004), so the
     runtimes still match.
+  Update (2026-12-21, V4 Q1), display-size fitting on import:
+  - `import_reference_parts` accepts optional `fit` (`"artboard"` for the first
+    artboard inset by 10% on each side, or `{"width": w, "height": h}` in
+    artboard units).
+  - The cut-out is smoothed with `resample_smooth` to at most `2×` its display
+    size (never upscaling past the source), then sliced; Image sizes, centers,
+    and bone pivots are emitted in artboard units so the group stays at scale 1
+    and avoids >2:1 bilinear downscaling aliasing.
+  - Omitting `fit` keeps the previous 768 px pixel-unit behavior.
   Update (2026-12-21), after parts overlapped each other and opened gaps at
   their joints:
   - Each drawing pixel now goes to exactly one part (`raster_joints::owners`).

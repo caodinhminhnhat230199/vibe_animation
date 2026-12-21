@@ -69,6 +69,8 @@ pub use figma_import::{
 pub use keyframe::Interpolation;
 pub use preview::{DIRTY_ASSETS, DIRTY_DRAW, DIRTY_PROPS, DIRTY_TREE};
 pub use query::{Query, parse_query};
-pub use raster_artwork::{RasterImport, RasterLayer, RasterRegion};
+pub use raster_artwork::{
+    RasterFit, RasterFitBox, RasterFitPreset, RasterImport, RasterLayer, RasterRegion,
+};
 pub use schema::command_schema;
 pub use svg::{ImportReport, svg_commands};

@@ -1,7 +1,7 @@
 //! The browser host selects a local reference. The model supplies only geometry and names.
 
 use super::{MAX_TOOL_ARG_BYTES, ToolResult, args, bounded};
-use crate::{EditError, Editor, RasterRegion};
+use crate::{EditError, Editor, RasterFit, RasterRegion};
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
 
@@ -42,6 +42,8 @@ struct Parts {
     name: String,
     #[serde(default)]
     at: [f32; 2],
+    #[serde(default)]
+    fit: Option<RasterFit>,
     regions: Vec<RasterRegion>,
 }
 
@@ -86,11 +88,12 @@ pub fn call_reference_tool(
         }
         "import_reference_parts" => {
             let input: Parts = args(value)?;
-            Ok(ToolResult::Json(json!(editor.import_raster_parts(
+            Ok(ToolResult::Json(json!(editor.import_raster_parts_fitted(
                 source,
                 &input.name,
                 input.at,
-                &input.regions
+                &input.regions,
+                input.fit
             )?)))
         }
         "import_reference_svg" => {

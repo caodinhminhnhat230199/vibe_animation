@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tiến độ V4 · vbie</title>
+  <style>
+    img { max-width: 100%; height: auto; }
+    body { max-width: 48rem; margin: 3rem auto; padding: 0 1.25rem; font: 1rem/1.6 system-ui, sans-serif; color: #1a1a1a; }
+    h1, h2 { line-height: 1.2; }
+    table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: 0.95rem; }
+    th, td { text-align: left; padding: 0.45rem 0.6rem; border-bottom: 1px solid #e2e2e2; }
+    code { background: #f4f4f5; padding: 0.1rem 0.3rem; border-radius: 3px; font-size: 0.9em; }
+    .ok { color: #15803d; font-weight: 600; }
+    .wip { color: #b45309; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>V4 · Nâng chất lượng đầu ra của AI Agent (Giai đoạn A)</h1>
+    <p>Mục tiêu giai đoạn A: ảnh sắc nét hơn khi đưa vào artboard và cho model xem, chuyển động có easing mặc định mượt hơn, tự phân tích ảnh ngay khi bắt đầu và cảnh báo sớm khi ảnh phẳng hoặc quá nhỏ.
+      Xem <a href="../AGENT-V4.md">bảng theo dõi V4</a> và <a href="../agent-v4/specs.md">chi tiết từng mục</a>.</p>
+
+    <h2>Trạng thái Giai đoạn A</h2>
+    <table>
+      <thead><tr><th>Mục</th><th>Nội dung</th><th>Trạng thái</th></tr></thead>
+      <tbody>
+        <tr><td>Q1</td><td>Nhập các bộ phận đúng kích thước hiển thị (<code>fit</code>, tối đa 2× retina)</td><td class="wip">Đang làm</td></tr>
+        <tr><td>Q3</td><td>Cắt sát vật thể và gửi ảnh nét hơn cho model (tối đa 1024 px)</td><td>Chờ</td></tr>
+        <tr><td>Q10</td><td>Mặc định keyframe easing cubic cho tool của agent</td><td>Chờ</td></tr>
+        <tr><td>Q17</td><td>Tự phân tích bảng màu và vùng ảnh trước lượt gọi đầu tiên</td><td>Chờ</td></tr>
+        <tr><td>Q4</td><td>Nhận diện ảnh phẳng để ưu tiên vector / gợi ý đính kèm SVG</td><td>Chờ</td></tr>
+        <tr><td>Q5</td><td>Cảnh báo khi ảnh tham chiếu nhỏ hơn kích thước hiển thị</td><td>Chờ</td></tr>
+      </tbody>
+    </table>
+
+    <h2>21/12/2026 · Q1: Nhập bộ phận đúng kích thước hiển thị</h2>
+    <p>Thêm tham số <code>fit</code> cho <code>import_reference_parts</code> (<code>"artboard"</code> = chừa lề 10% mỗi cạnh của artboard đầu tiên, hoặc <code>{"width": w, "height": h}</code>).
+      Ảnh được tách nền, làm mịn biên rồi thu nhỏ bằng trung bình vùng (<code>resample_smooth</code>) về tối đa 2× kích thước hiển thị (không phóng lớn quá ảnh gốc), sau đó mới cắt thành các lớp PNG.
+      Kích thước ảnh, tâm và pivot đều xuất theo đơn vị artboard nên group giữ <code>scale = 1</code>, tránh răng cưa khi runtime thu nhỏ quá 2:1.</p>
+    <p>Kiểm tra trực quan trên hình tròn chống răng cưa 1000×1000 thu về 200×200: số pixel bán trong suốt mượt ở viền tăng từ <code>276</code> lên <code>588</code>, độ nhảy alpha trung bình giảm từ <code>77.20</code> xuống <code>65.69</code>.</p>
+  </main>
+</body>
+</html>

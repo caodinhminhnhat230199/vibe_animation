@@ -83,3 +83,5 @@ Hard rules that bite here:
 
 - 2026-12-21 · Claude · Tracker and specs written from the quality review in this session (17 items, Q1–Q17, numbered as in that review). Start with Q1.
 - 2026-12-21 · Gemini · Started Q1 (import parts at display size).
+- 2026-12-21 · Gemini · Ruling (Q1): `"artboard"` fits into the first artboard inset by 10% on each side (0.8 × width/height). Resampling floors `display * 2` (clamped to `1..=source`) so pixel-to-artboard ratio stays ≤ 2×.
+- 2026-12-21 · Gemini · Q1 implemented: `RasterFit`, `resample_smooth`, `import_raster_parts_fitted`, schema `fit`, tool exports, editor WASM, gateway instruction line, ADR-0010 note. Visual check on 1000×1000 AA circle fitted into 200×200 vs unfitted scaled to 0.26×: partial-alpha edge pixels 588 vs 276, mean alpha step 65.69 vs 77.20. Next: independent review.

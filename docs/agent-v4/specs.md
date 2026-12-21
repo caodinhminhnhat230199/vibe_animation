@@ -49,11 +49,11 @@ without mipmaps aliases above a 2:1 reduction, which shows as jagged, shimmering
 - A visual check (throwaway test) of a fitted import rendered at 1× shows no stair-stepping on curved edges.
 
 **Steps.**
-- [ ] Failing tests in `tests/raster_artwork.rs`: the size ratio, the pivot positions, and no `fit` means unchanged.
-- [ ] Resample before slicing; scale centers and pivots; set Image `width`/`height` in artboard units.
-- [ ] Add the schema `fit`; regenerate the tool exports; rebuild the WASM; update the tool-count tests if needed.
-- [ ] Add the instruction line, plus the gateway test that asserts it is present.
-- [ ] Visual check; ADR-0010 note; tracker done.
+- [x] Failing tests in `tests/raster_artwork.rs`: the size ratio, the pivot positions, and no `fit` means unchanged.
+- [x] Resample before slicing; scale centers and pivots; set Image `width`/`height` in artboard units.
+- [x] Add the schema `fit`; regenerate the tool exports; rebuild the WASM; update the tool-count tests if needed.
+- [x] Add the instruction line, plus the gateway test that asserts it is present.
+- [x] Visual check; ADR-0010 note; tracker done.
 
 ## Q2 · Mipmapped image filtering (Phase D)
 
