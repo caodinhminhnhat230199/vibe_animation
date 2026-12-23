@@ -2,7 +2,7 @@
 
 use crate::EditError;
 use crate::raster_artwork::{RasterRegion, bad};
-use crate::{raster_ink, raster_joints};
+use crate::{raster_ink, raster_joints, raster_underpaint};
 use vbie_raster::Pixmap;
 
 pub(crate) const MAX_PARTS: usize = 16;
@@ -200,7 +200,7 @@ fn normalized([x, y]: [f32; 2]) -> bool {
 }
 
 /// One layer per outlined region. Each drawing pixel goes to one region, and parents keep underpaint beneath
-/// their children (`raster_joints`), so parts neither repeat details nor open gaps when they turn.
+/// their children (`raster_joints`, `raster_underpaint`), so parts neither repeat details nor open gaps when they turn.
 pub(crate) fn outlined(image: &Pixmap, regions: &[RasterRegion]) -> Result<Vec<Part>, EditError> {
     if regions.len() > MAX_PARTS {
         return Err(bad("provide at most 16 raster parts"));
@@ -341,7 +341,9 @@ pub(crate) fn outlined(image: &Pixmap, regions: &[RasterRegion]) -> Result<Vec<P
                     *color = pixels[*at];
                 }
             }
-            layer.extend(raster_joints::underpaint(image, &owner, index, &children));
+            layer.extend(raster_underpaint::underpaint(
+                image, &owner, index, &children, &parents,
+            ));
             let mut cells = layer.iter().map(|&(at, _)| (at % width, at / width));
             let (x, y) = cells
                 .next()

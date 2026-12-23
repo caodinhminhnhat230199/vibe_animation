@@ -42,6 +42,7 @@ mod raster_matte;
 mod raster_parts;
 mod raster_semantics;
 mod raster_trace;
+mod raster_underpaint;
 mod render;
 mod resolve;
 mod rig;

@@ -29,7 +29,7 @@ enum Seen {
     Outer(usize),
 }
 
-fn is_ink([r, g, b, a]: [u8; 4]) -> bool {
+pub(crate) fn is_ink([r, g, b, a]: [u8; 4]) -> bool {
     // Premultiplied, so compare against the alpha-scaled limit.
     a >= 128
         && (299 * u32::from(r) + 587 * u32::from(g) + 114 * u32::from(b)) / 1000 * 255

@@ -162,6 +162,14 @@ editor WASM expose local reference tools when a still image is attached:
     The fill continues the parent's colors inward, so a turning child shows
     the parent, not a hole. Model outlines run wider than the drawing, so they
     do not bound the underpaint.
+  - Update (2026-12-23): the fill is a smooth blend of the parent's main colors
+    within 6 px of the hidden area (`raster_underpaint`), and also covers parts
+    that hang from the child. It used to draw the nearest pixels on inward, so
+    a stroke end or a scrap of background became a streak across the area.
+    Outlines, their blended edges and colors on under a twelfth of that band
+    are left out; a parent that is over three quarters dark there keeps its
+    dark color. The hidden drawing itself stays unknown: a pattern or a color
+    border beneath a child comes out as a soft gradient.
   - Update (2026-12-23): a part takes its drawn outline with it
     (`raster_ink::claim_outlines`). The rough model outline and the color
     watershed both cut through a dark stroke, so most of it stayed on the

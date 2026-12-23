@@ -1,10 +1,8 @@
-//! Which part owns each pixel of outlined artwork, and the underpaint a parent needs beneath its children.
+//! Which part owns each pixel of outlined artwork, and where a child joins its parent.
 //!
 //! Outlines from the model overlap and leave gaps, so slicing each one on its own duplicated details into two
 //! layers and dropped others. Here each drawing pixel goes to exactly one part (see `owners`).
-//! A parent also gets underpaint beneath each child where it joins or covers the parent: near the joint, and
-//! wherever the parent's own pixels lie on both sides of the child. The underpaint continues the parent's colors
-//! inward, so a turning child shows the parent beneath it instead of a hole or a seam.
+//! What a parent shows beneath a child is `raster_underpaint`.
 
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, VecDeque};
@@ -121,96 +119,6 @@ fn depth(holds: &[bool], w: usize, h: usize, cap: usize) -> Vec<usize> {
         }
     }
     distance.into_iter().map(|d| d.min(cap)).collect()
-}
-
-/// The underpaint `parent` needs beneath its `children` (part index and joint pivot, pixel coordinates):
-/// pixel index and premultiplied color, continuing the parent's own pixels inward.
-pub(crate) fn underpaint(
-    image: &Pixmap,
-    owner: &[u8],
-    parent: usize,
-    children: &[(usize, [f32; 2])],
-) -> Vec<(usize, [u8; 4])> {
-    let (w, h) = (image.width() as usize, image.height() as usize);
-    let between = enclosed(owner, parent as u8, w, h);
-    let mut target = vec![false; w * h];
-    for &(child, [px, py]) in children {
-        let radius = joint_radius(owner, child as u8, w);
-        for index in (0..w * h).filter(|&index| owner[index] == child as u8) {
-            let (x, y) = ((index % w) as f32 + 0.5, (index / w) as f32 + 0.5);
-            target[index] = between[index] || (x - px).hypot(y - py) <= radius;
-        }
-    }
-    // Fill outward from the parent's pixels: each target pixel takes the mean of its filled neighbors.
-    let source = image.data().as_chunks::<4>().0;
-    let mut color: Vec<Option<[u8; 4]>> = (0..w * h)
-        .map(|index| (owner[index] == parent as u8).then_some(source[index]))
-        .collect();
-    let mut queue: VecDeque<usize> = (0..w * h)
-        .filter(|&index| target[index] && neighbors(index, w, h).any(|next| color[next].is_some()))
-        .collect();
-    let mut queued = vec![false; w * h];
-    queue.iter().for_each(|&index| queued[index] = true);
-    let mut painted = Vec::new();
-    while let Some(index) = queue.pop_front() {
-        let mut sum = [0u32; 4];
-        let mut count = 0;
-        for next in neighbors(index, w, h) {
-            if let Some(known) = color[next] {
-                sum.iter_mut()
-                    .zip(known)
-                    .for_each(|(total, channel)| *total += u32::from(channel));
-                count += 1;
-            }
-        }
-        let filled = sum.map(|total| ((total + count / 2) / count.max(1)) as u8);
-        color[index] = Some(filled);
-        painted.push((index, filled));
-        for next in neighbors(index, w, h) {
-            if target[next] && !queued[next] && color[next].is_none() {
-                queued[next] = true;
-                queue.push_back(next);
-            }
-        }
-    }
-    painted
-}
-
-/// How far from its pivot a child keeps underpaint: half its thinner side, 4..=48 px.
-fn joint_radius(owner: &[u8], child: u8, w: usize) -> f32 {
-    let mut bounds = (usize::MAX, usize::MAX, 0, 0);
-    for (index, _) in owner.iter().enumerate().filter(|&(_, &part)| part == child) {
-        let (x, y) = (index % w, index / w);
-        bounds = (
-            bounds.0.min(x),
-            bounds.1.min(y),
-            bounds.2.max(x + 1),
-            bounds.3.max(y + 1),
-        );
-    }
-    let thinner = bounds
-        .2
-        .saturating_sub(bounds.0)
-        .min(bounds.3.saturating_sub(bounds.1));
-    (thinner as f32 / 2.0).clamp(4.0, 48.0)
-}
-
-/// Pixels with `part`'s pixels on both sides in their row or in their column: where the part's silhouette
-/// continues beneath whatever covers it. A model outline can run wider than the drawing, so it is no guide here.
-fn enclosed(owner: &[u8], part: u8, w: usize, h: usize) -> Vec<bool> {
-    let mut rows = vec![(usize::MAX, 0); h];
-    let mut columns = vec![(usize::MAX, 0); w];
-    for (index, _) in owner.iter().enumerate().filter(|&(_, &o)| o == part) {
-        let (x, y) = (index % w, index / w);
-        rows[y] = (rows[y].0.min(x), rows[y].1.max(x));
-        columns[x] = (columns[x].0.min(y), columns[x].1.max(y));
-    }
-    (0..w * h)
-        .map(|index| {
-            let (x, y) = (index % w, index / w);
-            (rows[y].0 < x && x < rows[y].1) || (columns[x].0 < y && y < columns[x].1)
-        })
-        .collect()
 }
 
 /// Finds the joint contact centroid (pixel coordinates) where `child` meets `parent`.
