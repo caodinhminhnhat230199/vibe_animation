@@ -597,6 +597,121 @@ describe('AI draft in the editor', () => {
     expect(screen.getByRole('button', { name: 'Accept' })).toBeDefined();
   });
 
+  /** A run on the button file that made one edit and is still going; `more` sends its next events. */
+  async function running(state: Partial<UiState> = {}) {
+    let stream!: ReadableStreamDefaultController<Uint8Array>;
+    const app = await begin(new ReadableStream({ start(c) { stream = c; c.enqueue(encode(plan, call, result)); } }), button, state);
+    const count = () => app.core.tree()?.children.length ?? 0;
+    await waitFor(() => expect(count()).toBe(3)); // the button has two layers of its own
+    app.fetcher.mockResolvedValue(new Response(null, { status: 204 }));
+    const second = '99141f71-0b7e-4c21-8cfd-9f0e8f8ce774';
+    const more = async (...events: object[]) => {
+      stream.enqueue(encode({ ...call, callId: second }, { ...result, callId: second }, ...events));
+      await waitFor(() => expect(count()).toBe(4));
+    };
+    return { ...app, more, end: () => stream.close(), rollback: vi.spyOn(app.core, 'rollback') };
+  }
+
+  it('keeps a running draft through Animate, Design and the inspector tabs', async () => {
+    const { ui, more, rollback } = await running();
+    fireEvent.click(screen.getByRole('button', { name: 'Animate' }));
+    expect(ui.get().mode).toBe('animate');
+    fireEvent.click(screen.getByRole('tab', { name: 'Design' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Design' }));
+    expect(ui.get().mode).toBe('design');
+    await more({ ...done, steps: 2 });
+    fireEvent.click(screen.getByRole('tab', { name: /AI Agent/ }));
+    expect(await screen.findByRole('button', { name: 'Accept' })).toBeDefined();
+    expect(rollback).not.toHaveBeenCalled();
+  });
+
+  it('opens Animate during a run without adding an animation of its own', async () => {
+    let stream!: ReadableStreamDefaultController<Uint8Array>;
+    const { core, ui } = await begin(new ReadableStream({ start(c) { stream = c; c.enqueue(encode(plan, call, result)); } }),
+      undefined, {}, 2);
+    await waitFor(() => expect(core.tree()?.children).toHaveLength(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Animate' }));
+    expect(ui.get().mode).toBe('animate');
+    expect(core.animations()).toEqual([]);
+    const second = '99141f71-0b7e-4c21-8cfd-9f0e8f8ce774';
+    stream.enqueue(encode({ ...call, callId: second }, { ...result, callId: second }));
+    await waitFor(() => expect(core.tree()?.children).toHaveLength(2));
+    expect(ui.get().mode).toBe('animate');
+    stream.enqueue(encode({ ...done, steps: 2 }));
+    stream.close();
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
+    expect(ui.get().mode).toBe('design'); // the accepted draft has no animation
+  });
+
+  it('keeps the draft when chat text is copied or a held Escape leaves Preview', async () => {
+    const { core, ui, rollback } = await running();
+    fireEvent.copy(document.body, { clipboardData: { setData: vi.fn() } });
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    expect(core.playing).toBe(true);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(ui.get().preview).toBe(false);
+    fireEvent.keyDown(window, { key: 'Escape', repeat: true });
+    expect(rollback).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(rollback).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays in the mode the user opened when a run is stopped', async () => {
+    const { ui } = await running();
+    fireEvent.click(screen.getByRole('button', { name: 'Animate' }));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(ui.get().mode).toBe('animate');
+  });
+
+  it('previews a running draft, restarts the preview on each edit and keeps the chat in view', async () => {
+    const { core, ui, more, end, rollback } = await running();
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    expect(core.playing).toBe(true);
+    expect(screen.getByRole('tab', { name: /AI Agent/ }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'State Machine', hidden: true }).closest('.bottom-panel')?.hasAttribute('inert')).toBe(false);
+    await more();
+    expect(ui.get().preview).toBe(true);
+    expect(core.playing).toBe(true);
+    end();
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    expect(ui.get().preview).toBe(false);
+    expect(rollback).toHaveBeenCalledTimes(0);
+  });
+
+  it('applies a run that finishes during Preview and records it in the chat', async () => {
+    const { core, ui, fetcher } = await begin(undefined, button);
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
+    pickModel('deepseek-flash');
+    fireEvent.change(screen.getByLabelText('DeepSeek API key'), { target: { value: 'local-test-key' } });
+    const prepare = vi.spyOn(references, 'prepareReference').mockResolvedValue({
+      name: 'reference.png', frames: [{ image: 'data:image/jpeg;base64,/9j/AA==' }],
+    });
+    let stream!: ReadableStreamDefaultController<Uint8Array>;
+    fetcher.mockResolvedValueOnce(new Response(new ReadableStream({ start(c) { stream = c; c.enqueue(encode(plan)); } })))
+      .mockResolvedValue(new Response(null, { status: 204 }));
+    try {
+      const prompt = screen.getByRole('textbox', { name: 'Describe an edit' });
+      const image = new File(['image'], 'reference.png', { type: 'image/png' });
+      fireEvent.paste(prompt, { clipboardData: { files: [image], getData: () => 'Draw a box' } });
+      await screen.findByRole('button', { name: 'Remove reference.png' });
+      fireEvent.click(screen.getByRole('button', { name: 'Generate & apply' }));
+      await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(3));
+      fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+      stream.enqueue(encode(call, result, done));
+      stream.close();
+      await waitFor(() => expect(core.tree()?.children).toHaveLength(4));
+      await waitFor(() => expect(screen.getByRole('tab', { name: 'Design' }).getAttribute('aria-selected')).toBe('true'));
+      expect(ui.get().preview).toBe(true);
+      expect(core.playing).toBe(true);
+      fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+      expect(screen.getByText('Animation applied. Undo to revert.')).toBeDefined();
+      act(() => { core.undo(); });
+      expect(core.tree()?.children).toHaveLength(3);
+    } finally {
+      prepare.mockRestore();
+    }
+  });
+
   it('cancels a draft on Escape while the prompt still has focus', async () => {
     const { core } = await begin();
     await screen.findByRole('button', { name: 'Accept' });

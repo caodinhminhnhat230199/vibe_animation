@@ -46,11 +46,13 @@ export function InspectorTabs({
   const tabs = handoff ? [...TABS, 'Code'] : [...TABS];
   const rawTab = controlledTab ?? internalTab;
   // Preview locks the agent: its tab shows Design until Preview ends, rather than a chat nothing can be clicked in.
-  const tab = rawTab < tabs.length && !(preview && rawTab === 1) ? rawTab : 0;
+  // A running agent stays in view: its steps go on and Stop works.
+  const agentLocked = preview && agent.draft.phase !== 'running';
+  const tab = rawTab < tabs.length && !(agentLocked && rawTab === 1) ? rawTab : 0;
   const setTab = onTabChange ?? setInternalTab;
   const id = useId();
   const select = (index: number) => {
-    if (preview && index === 1) return;
+    if (agentLocked && index === 1) return;
     setTab(index);
   };
   const showHandoff = Boolean(handoff) && tab === 2;
@@ -70,7 +72,7 @@ export function InspectorTabs({
     <div className="bottom-tabs inspector-tabs" role="tablist" aria-label="Inspector">
       {tabs.map((label, index) => <button
         type="button" key={label} id={`${id}-tab-${index}`} role="tab" aria-selected={tab === index}
-        aria-controls={`${id}-panel-${index}`} tabIndex={tab === index ? 0 : -1} disabled={preview && index === 1} onClick={() => select(index)}
+        aria-controls={`${id}-panel-${index}`} tabIndex={tab === index ? 0 : -1} disabled={agentLocked && index === 1} onClick={() => select(index)}
         onKeyDown={(event) => {
           if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
           event.preventDefault();
@@ -79,7 +81,7 @@ export function InspectorTabs({
           if (event.key === 'Home') next = 0;
           else if (event.key === 'End') next = tabs.length - 1;
           else next = (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
-          if (preview && next === 1) next = event.key === 'ArrowRight' ? (next + 1) % tabs.length : 0;
+          if (agentLocked && next === 1) next = event.key === 'ArrowRight' ? (next + 1) % tabs.length : 0;
           select(next);
           document.getElementById(`${id}-tab-${next}`)?.focus();
         }}
@@ -98,8 +100,9 @@ export function InspectorTabs({
       <div id={`${id}-panel-1`} role="tabpanel" hidden={!showAgent}
         className="agent-tabpanel"
         aria-labelledby={`${id}-tab-1`}
-        inert={preview || undefined}>
-        {(showAgent || agent.active) && <AgentPanel
+        inert={agentLocked || undefined}>
+        {/* Mounted since the first run, so the chat also records a run that ends while hidden. */}
+        {(showAgent || agent.draft.runId > 0) && <AgentPanel
           agent={agent}
           settings={settings}
           settingsOpen={settingsOpen}

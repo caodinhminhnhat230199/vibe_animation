@@ -8,7 +8,7 @@ import type { DraftChecklist } from '../core/draft-checklist';
 import type { EditorCore } from '../core/editor-core';
 import { EditorError, type AgentToolResult } from '../core/types';
 import type { Store } from '../store/store';
-import type { Mode, UiState } from '../store/ui';
+import type { UiState } from '../store/ui';
 import type { Edit } from './edit';
 
 export interface DraftLogEntry {
@@ -22,7 +22,9 @@ export interface DraftLogEntry {
 type TimelineState = Pick<UiState, 'mode' | 'animation' | 'time' | 'tab' | 'keys'>;
 export type DraftOutcome = 'idle' | 'running' | 'ready' | 'applied' | 'discarded' | 'error';
 interface Session {
-  runId: number; abort: AbortController; generation: number; mode: Mode; ready: boolean; timeline: TimelineState;
+  runId: number; abort: AbortController; generation: number; ready: boolean; timeline: TimelineState;
+  /** The agent opened the timeline to show its motion. */
+  moved: boolean;
   startedAt: number; nextLogId: number; log: DraftLogEntry[]; edits: string[];
 }
 export interface DraftUsage {
@@ -144,9 +146,15 @@ function changes(name: string, args: Record<string, unknown>): string[] {
   });
 }
 
+/** Back to the timeline of before the run; a mode or tab the user opened since stays. */
+function restoreTimeline(ui: Store<UiState>, { timeline, moved }: Session): void {
+  const now = ui.get();
+  const { mode, tab } = moved && now.mode === 'animate' && now.tab === 'timeline' ? timeline : now;
+  ui.set({ ...timeline, mode, tab });
+}
+
 export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) {
   const session = useRef<Session | null>(null);
-  const runningTool = useRef(false);
   const nextRunId = useRef(1);
   const [draft, setDraft] = useState(IDLE);
   const locked = useCallback(() => session.current !== null, []);
@@ -157,7 +165,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
     active.abort.abort();
     if (core.generation === active.generation) {
       core.rollback();
-      ui.set(active.timeline);
+      restoreTimeline(ui, active);
     }
   }, [core, ui]);
   const cancel = useCallback(() => {
@@ -179,50 +187,37 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
       const active = session.current;
       if (active && core.generation !== active.generation) cancel();
     });
-    const stopUi = ui.subscribe(() => {
-      const active = session.current;
-      if (!active) return;
-      const state = ui.get();
-      if (active.ready) return;
-      if (state.preview || state.playing) {
-        cancel();
-        return;
-      }
-      if (state.mode !== active.mode) {
-        if (runningTool.current) {
-          active.mode = state.mode;
-          return;
-        }
-        cancel();
-      }
-    });
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || !locked() || ui.get().preview) return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      cancel();
+      // The repeat of a held Escape that just left Preview must not discard the draft.
+      if (!event.repeat) cancel();
     };
     window.addEventListener('keydown', escape, true);
     return () => {
       window.removeEventListener('keydown', escape, true);
       stop();
-      stopUi();
       discard();
     };
   }, [core, ui, cancel, discard, locked]);
 
   function commit(active: Session, completed: Draft) {
-    edit(() => {
+    const apply = () => {
       if (session.current !== active) return;
-      session.current = null;
       try {
-        core.commit();
+        core.commit(); // still locked: a Preview of the draft goes on playing the committed document
+        session.current = null;
         setDraft(completed);
       } catch (error) {
-        ui.set(active.timeline);
+        session.current = null;
+        restoreTimeline(ui, active);
         setDraft({ ...IDLE, runId: active.runId, phase: 'error', outcome: 'error', message: message(error) });
       }
-    });
+    };
+    // `edit` refuses in Preview, where no other edit can be open.
+    if (ui.get().preview) apply();
+    else edit(apply);
   }
 
   const start = (prompt: string, deepseek?: DeepSeekRequest, autoApply = false, gatewayUrl = DEFAULT_GATEWAY_URL) => {
@@ -238,7 +233,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
       const { mode, animation, time, tab, keys } = ui.get();
       const active: Session = {
         runId, abort: new AbortController(), generation: core.generation,
-        mode, ready: false, timeline: { mode, animation, time, tab, keys },
+        ready: false, moved: false, timeline: { mode, animation, time, tab, keys },
         startedAt: performance.now(), nextLogId: 1, log: [], edits: [],
       };
       session.current = active;
@@ -254,8 +249,9 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
       let motion: ReturnType<EditorCore['animations']>[number] | undefined;
       const selectMotion = (next: typeof motion) => {
         if (next && next.id !== motion?.id) {
-          active.mode = 'animate';
-          ui.set({ mode: 'animate', animation: next.id, time: 0, tab: 'timeline', keys: [] });
+          // Leaving Preview restores the mode and tab it was entered from.
+          if (!ui.get().preview) active.moved = true;
+          ui.set({ animation: next.id, time: 0, keys: [], ...(!ui.get().preview && { mode: 'animate', tab: 'timeline' }) });
         }
         motion = next;
       };
@@ -326,7 +322,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
               setDraft((old) => ({ ...old, usage }));
             },
             execute: (name, args) => {
-              if (session.current !== active || core.generation !== active.generation || ui.get().preview) {
+              if (session.current !== active || core.generation !== active.generation) {
                 throw new Error('The draft closed before the tool ran.');
               }
               stepCount++;
@@ -335,7 +331,6 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
               const isEditTool = name === 'apply_commands' || Object.hasOwn(EDITS, name);
               let result: AgentToolResult;
               try {
-                runningTool.current = true;
                 if (deepseek && needsDefaultFont(name, args) && core.fonts().length === 0) {
                   try {
                     core.callTool('apply_commands', {
@@ -390,8 +385,6 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
                   setDraft((old) => ({ ...old, log: [...active.log] }));
                 }
                 return { kind: 'json', value: { error: { code: error.code, message: reason, ...(hint ? { hint } : {}) } } };
-              } finally {
-                runningTool.current = false;
               }
               active.abort.signal.throwIfAborted();
               const applied = changes(name, args);

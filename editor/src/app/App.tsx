@@ -198,11 +198,11 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
   // Every UI document change outside the canvas tools goes through `edit` (it closes a pen session first).
   const prepareEdit = useMemo(() => makeEdit(ui, () => tools[ui.get().tool]?.finish?.(), () => core.animations()), [core, ui, tools]);
   const agent = useAgentDraft(core, ui, prepareEdit);
-  const cancelDraft = agent.cancel;
+  const { cancel: cancelDraft, locked: agentLocked } = agent;
   const edit = useMemo<Edit>(() => (run, own) => { cancelDraft(); prepareEdit(run, own); }, [cancelDraft, prepareEdit]);
   // Errors outside `edit` (a clipboard or drop handler) go to the status line: nothing throws out of an event handler.
   const report = useMemo(() => (e: unknown) => ui.set({ status: e instanceof Error ? e.message : String(e) }), [ui]);
-  const { preview, exitPreview, togglePreview, liveInputs, activeStates, layerDebugStates, onForceState, onPreviewPointer } = usePreviewController(
+  const { preview, exitPreview, restartPreview, togglePreview, liveInputs, activeStates, layerDebugStates, onForceState, onPreviewPointer } = usePreviewController(
     core, ui, prepareEdit, report, revision,
   );
   useEffect(() => {
@@ -210,10 +210,14 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
     let lastDocRev = core.docRevision;
     const unsubUi = ui.subscribe(sync);
     const unsubCore = core.subscribe(() => {
-      if (ui.get().preview && !core.playing) exitPreview('Preview stopped');
+      if (ui.get().preview && !core.playing) {
+        // A running agent edits the document under the preview: play the new version.
+        if (agentLocked()) restartPreview();
+        else exitPreview('Preview stopped');
+      }
       if (core.docRevision !== lastDocRev) {
         lastDocRev = core.docRevision;
-        pruneAnimation(ui, core.animations());
+        pruneAnimation(ui, core.animations(), agentLocked());
         pruneMachine(ui, core.stateMachines());
       }
       sync();
@@ -225,7 +229,11 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
       unsubUi();
       unsubCore();
     };
-  }, [core, ui, exitPreview]);
+  }, [core, ui, exitPreview, restartPreview, agentLocked]);
+  // Once a draft or a preview ends, Animate needs an animation again.
+  useEffect(() => {
+    if (!agent.active && !preview) pruneAnimation(ui, core.animations());
+  }, [core, ui, agent.active, preview]);
   const selected = useMemo(() => () => core.animations().find((a) => a.id === ui.get().animation), [core, ui]);
   useEffect(() => (playing ? startPlayback(ui, selected) : undefined), [ui, playing, selected]);
   const toastTimer = useRef(0);
@@ -400,9 +408,8 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
    */
   const onMode = (next: Mode) => {
     if (ui.get().preview) exitPreview(); // Design and Animate sit beside Preview: picking one leaves it
-    if (ui.get().mode !== next) cancelDraft();
     pause(ui, () => core.animations());
-    if (next === 'animate' && core.animations().length === 0) {
+    if (next === 'animate' && core.animations().length === 0 && !agent.locked()) {
       edit(() => {
         const [id] = core.apply([{ op: 'addAnimation', duration: 1 }]);
         ui.set({ animation: id });
@@ -416,7 +423,8 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
   useEffect(() => {
     const ac = new AbortController();
     window.addEventListener('copy', (e) => {
-      if (ui.get().preview || editable(e.target) || !e.clipboardData) return;
+      // `edit` would discard an open draft, and the text copied then is the chat's.
+      if (ui.get().preview || agentLocked() || editable(e.target) || !e.clipboardData) return;
       try {
         edit(() => {
           const s = ui.get();
@@ -476,7 +484,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
       }
     }, { signal: ac.signal });
     return () => ac.abort();
-  }, [core, ui, edit, importText, report]);
+  }, [core, ui, edit, importText, report, agentLocked]);
   const drop = (files: File[], at: Pt2) => {
     for (const f of files) {
       if (f.size > MAX_SVG_BYTES) toast(TOO_BIG); // checked before the file is read
@@ -555,10 +563,6 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
     });
   };
   const showBottom = mode === 'animate' || preview;
-  const onPreview = () => {
-    if (agent.draft.phase === 'running') cancelDraft();
-    togglePreview();
-  };
   const [leftTab, setLeftTab] = useState<'layers' | 'assets'>('layers');
   const [inspectorTab, setInspectorTab] = useState(0);
   const codeTabOpen = inspectorTab === 2;
@@ -675,7 +679,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
       viewOptions,
       onTool: (nextTool) => ui.set({ tool: nextTool }),
       onMode,
-      onPreview,
+      onPreview: togglePreview,
       onUndo: () => actions.undo?.(),
       onRedo: () => actions.redo?.(),
       onOpen: () => files.open(),
@@ -747,14 +751,14 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
   return (
     <div
       className={showBottom ? 'app animate' : 'app'}
-      style={inspectorTab === 1 && !preview ? ({ '--inspector-w': `${agentWidth}px` } as CSSProperties) : undefined}
+      style={inspectorTab === 1 && (!preview || agent.draft.phase === 'running') ? ({ '--inspector-w': `${agentWidth}px` } as CSSProperties) : undefined}
     >
       <Toolbar
         ui={ui}
         files={files}
         onMode={onMode}
         hasMachines={machines.length > 0}
-        onPreview={onPreview}
+        onPreview={togglePreview}
         onOpenSettings={() => setSettingsOpen(true)}
         canUndo={core.canUndo}
         canRedo={core.canRedo}
@@ -854,7 +858,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
           core={core}
           ui={ui}
           tool={tool === 'select' && editing !== null ? vertex : tools[tool] ?? null}
-          actions={{ ...actions, preview: onPreview, exitPreview: () => exitPreview() }}
+          actions={{ ...actions, preview: togglePreview, exitPreview: () => exitPreview() }}
           onDropFiles={drop}
           draftLocked={agent.locked}
           preview={preview ? onPreviewPointer : undefined}
@@ -933,7 +937,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
           events={events}
           tree={tree}
           preview={preview}
-          draftLocked={agent.draft.phase === 'running'}
+          draftLocked={agent.draft.phase === 'running' && !preview}
           liveInputs={liveInputs}
           activeStates={activeStates}
           layerDebugStates={layerDebugStates}

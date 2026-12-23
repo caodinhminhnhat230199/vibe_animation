@@ -102,6 +102,17 @@ export function usePreviewController(
 
   useEffect(() => (preview ? startPreview(core, ui, () => exitPreview('Preview stopped')) : undefined), [core, ui, preview, exitPreview]);
 
+  /** Plays the document again from the start after it changed; ends the preview when its machine went away. */
+  const restartPreview = useCallback(() => {
+    const { machine } = ui.get();
+    try {
+      if (machine === null) throw new EditorError('notStateMachine', 'Preview stopped');
+      core.playStart(machine);
+    } catch {
+      exitPreview('Preview stopped');
+    }
+  }, [core, ui, exitPreview]);
+
   const togglePreview = useCallback(() => {
     if (ui.get().preview) return exitPreview();
     const ms = core.stateMachines();
@@ -180,5 +191,5 @@ export function usePreviewController(
     });
   }, [core, ui, runPlay]);
 
-  return { preview, exitPreview, togglePreview, liveInputs, activeStates, layerDebugStates, onForceState, onPreviewPointer };
+  return { preview, exitPreview, restartPreview, togglePreview, liveInputs, activeStates, layerDebugStates, onForceState, onPreviewPointer };
 }

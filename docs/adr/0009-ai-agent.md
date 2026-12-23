@@ -33,7 +33,7 @@ unknown or incorrectly typed scripted inputs.
 
 ### Keep the browser in charge of the draft
 
-The AI Agent panel opens a single Rust transaction through the editor's edit path. The canvas and timeline show changes during the draft, and the panel displays rendered previews and a change list. Accept commits one undo step. Reject rolls it back. Escape, leaving the tab, file replacement, Undo/Redo, conflicting modes and unmount cancel the draft. Manual edits are locked while it is open.
+The AI Agent panel opens a single Rust transaction through the editor's edit path. The canvas and timeline show changes during the draft, and the panel displays rendered previews and a change list. Accept commits one undo step. Reject rolls it back. Escape, file replacement, Undo/Redo and unmount cancel the draft; switching tabs, modes or Preview does not, whether the agent is still working or done (changed 2026-12-23: a running draft used to be lost). Manual edits are locked while it is open.
 
 The browser receives tool proposals over HTTP with NDJSON events. It executes the tools against its own WASM document and posts bounded result envelopes to the matching run and call. The gateway has no document editor or arbitrary filesystem tool.
 
