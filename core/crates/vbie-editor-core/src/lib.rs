@@ -36,6 +36,7 @@ mod query;
 mod raster_analysis;
 mod raster_artwork;
 mod raster_curves;
+mod raster_ink;
 mod raster_joints;
 mod raster_matte;
 mod raster_parts;

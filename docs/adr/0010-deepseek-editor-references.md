@@ -162,6 +162,19 @@ editor WASM expose local reference tools when a still image is attached:
     The fill continues the parent's colors inward, so a turning child shows
     the parent, not a hole. Model outlines run wider than the drawing, so they
     do not bound the underpaint.
+  - Update (2026-12-23): a part takes its drawn outline with it
+    (`raster_ink::claim_outlines`). The rough model outline and the color
+    watershed both cut through a dark stroke, so most of it stayed on the
+    parent and the part moved without its outline. After `owners`, each part
+    takes the ink around it from its ancestors, up to the stroke's usual
+    width, also when the outline stops up to 10 px short. It must
+    line three fifths of the part's edge, may not run on past the stroke, and
+    may not leave an ancestor empty or be cut from an ancestor that is mostly
+    ink. So an unlined part leaves the lines it touches, and a pupil or a
+    collar keeps the ink around a shine or a bell. Siblings and unrelated parts give nothing up. A part
+    half covered by dark surroundings, or whose outline is far off
+    on one side, may still miss some of its stroke.
+    That ink skips seam feathering.
   - The soft rim now takes the interior color that best matches each pixel's
     blend direction, and leaves a pixel alone when none is within 0.95 cosine.
     Taking the nearest one turned a red rim beside a blue part half

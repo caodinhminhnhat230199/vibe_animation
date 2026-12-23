@@ -2,7 +2,7 @@
 
 use crate::EditError;
 use crate::raster_artwork::{RasterRegion, bad};
-use crate::raster_joints;
+use crate::{raster_ink, raster_joints};
 use vbie_raster::Pixmap;
 
 pub(crate) const MAX_PARTS: usize = 16;
@@ -227,7 +227,9 @@ pub(crate) fn outlined(image: &Pixmap, regions: &[RasterRegion]) -> Result<Vec<P
                 .collect::<Vec<_>>(),
         );
     }
-    let owner = raster_joints::owners(image, &outlines);
+    let mut owner = raster_joints::owners(image, &outlines);
+    let parents: Vec<_> = regions.iter().map(|region| region.parent).collect();
+    let stroke = raster_ink::claim_outlines(image, &mut owner, &parents);
     let centroid = |outline: &[[f32; 2]]| {
         let n = outline.len() as f32;
         outline
@@ -334,6 +336,10 @@ pub(crate) fn outlined(image: &Pixmap, regions: &[RasterRegion]) -> Result<Vec<P
                     index as u8,
                     parent as u8,
                 );
+                // A drawn stroke is already a clean edge: feathering would only thin it.
+                for (at, color) in layer.iter_mut().filter(|(at, _)| stroke[*at]) {
+                    *color = pixels[*at];
+                }
             }
             layer.extend(raster_joints::underpaint(image, &owner, index, &children));
             let mut cells = layer.iter().map(|&(at, _)| (at % width, at / width));

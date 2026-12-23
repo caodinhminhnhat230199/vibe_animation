@@ -362,7 +362,7 @@ pub(crate) fn feather_seam(
 }
 
 /// The 8-connected neighbors of `index`.
-fn neighbors(index: usize, w: usize, h: usize) -> impl Iterator<Item = usize> {
+pub(crate) fn neighbors(index: usize, w: usize, h: usize) -> impl Iterator<Item = usize> {
     let (x, y) = ((index % w) as isize, (index / w) as isize);
     (-1..=1)
         .flat_map(move |dy| (-1..=1).map(move |dx| (x + dx, y + dy)))
