@@ -159,6 +159,25 @@ it('teaches DeepSeek the part, easing, keyframe-ref, toggle and loop-layer recip
   expect(instructions).toContain('default to cubic ease-in-out (0.42, 0, 0.58, 1)');
 });
 
+it('teaches DeepSeek when to use each easing, how long moves take, and that the brief wins', async () => {
+  const { fetcher, requests } = responder([{ output: [] }]);
+  const planner = new ProviderPlanner('deepseek', tools, { key: 'test-key', model: 'deepseek-flash', fetcher });
+  await planner.next('Make a success card', [], new AbortController().signal);
+  const instructions = String(requests[0]?.body.instructions);
+  for (const rule of [
+    'TIMING (one-shot moves): timing and easing given by the prompt or a reference video always win',
+    'entering = easeOut, leaving = easeIn',
+    'let animate_preset keep its own easing',
+    'press or toggle feedback 0.1-0.2 s per direction',
+    'the last one starts within 0.5 s of the first',
+    'looping ripples follow REPEAT instead',
+    'STYLE (one-shot moves): pick one motion style',
+    'The TIMING range sets the duration and the style picks within it',
+  ]) {
+    expect(instructions).toContain(rule);
+  }
+});
+
 it('requests a corrected DeepSeek turn instead of running queued calls after a tool error', async () => {
   const [reject, stale] = ['reject', 'stale'].map((call_id) => ({
     type: 'function_call', call_id, name: 'create_shape', arguments: '{}',

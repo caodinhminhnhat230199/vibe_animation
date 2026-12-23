@@ -22,6 +22,14 @@ export const MOTION_RECIPES = [
   + ' {"op":"setKeyframe","animationId":"$open","id":"$shackle","key":"rotation","time":0.12,"value":0,"ref":"$k0"} then'
   + ' {"op":"setInterpolation","ids":["$k0"],"interpolation":{...}}, or pass "interpolation" on the setKeyframe itself. Agent keyframe tools (add_keyframes, apply_commands setKeyframe) default to cubic ease-in-out (0.42, 0, 0.58, 1) when interpolation is omitted; pass {"type":"linear"} explicitly if linear motion is needed. The easing applies to the segment that starts at that keyframe.'
   + ' To play one motion in sequence across objects (stars, dots, letters), key them all at the same times, then {"op":"staggerKeyframes","animationId":"$burst","ids":["$s1","$s2","$s3"],"delay":0.06}.',
+  // Timing and style, condensed from LottieFiles/motion-design-skill (MIT).
+  'TIMING (one-shot moves): timing and easing given by the prompt or a reference video always win; use these defaults for hand-keyed moves they leave open, and let animate_preset keep its own easing.'
+  + ' Pick easing by role instead of leaving every move on the default: entering = easeOut, leaving = easeIn, moving while staying on screen = easeInOut.'
+  + ' Durations: press or toggle feedback 0.1-0.2 s per direction, icon change 0.15-0.25 s, card 0.2-0.35 s, dialog 0.3-0.4 s, large reveal 0.6-1.2 s;'
+  + ' longer travel takes longer, and an exit takes about 70% of its entrance. Stagger sibling entrances by 0.02-0.1 s so that the last one starts within 0.5 s of the first; looping ripples follow REPEAT instead.',
+  'STYLE (one-shot moves): pick one motion style that fits the brief and keep it across the file: playful (short end of the TIMING range, overshoot 10-20%), premium (long end, no overshoot),'
+  + ' corporate (middle, almost no overshoot; the default for UI) or energetic (short end, overshoot 15-30%). The TIMING range sets the duration and the style picks within it; the style also decides whether a move ends in overshoot or spring.'
+  + ' Let one main element lead; add secondary motion only when it supports that element.',
   // Squash and stretch.
   'SQUASH/STRETCH: keep area roughly constant (scaleY 0.92 with scaleX 1.06; scaleY 1.08 with scaleX 0.95) with the origin at the contact edge, and return to 1 with a spring.',
   // Toggle machine.
