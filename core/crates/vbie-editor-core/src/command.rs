@@ -307,6 +307,7 @@ pub enum Command {
         to_id: u32,
         #[serde(default)]
         duration: Option<f32>,
+        /// Fraction of the source animation's duration, not seconds: 1 leaves when the animation ends, 0.5 half-way, above 1 only counts passes of a loop. Omit or 0 for no wait.
         #[serde(rename = "exitTime", default)]
         exit_time: Option<f32>,
         #[serde(default)]

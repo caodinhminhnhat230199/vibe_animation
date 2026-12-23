@@ -248,7 +248,9 @@ then slides or opens gaps.
     segments;
   - `loopSeam`: a loop whose last and first values differ by more than 2% of the property's range;
   - `tiny`: total travel under 2 px or 2° for a property the animation names;
-  - `noSecondary`: a character rig (at least 3 bones) whose children never move after their parents.
+  - `noSecondary`: a character rig (at least 3 bones) whose children never move after their parents;
+  - `exitTime` (added 2026-12-23): a transition out of a one-shot with `exitTime` above 1, which usually means it was
+    written in seconds instead of as a fraction of the duration.
 - Each warning names the object, the property and a one-line fix.
 - The instructions say: fix every motion warning before you stop.
 

@@ -258,3 +258,118 @@ fn motion_lint_caps_warnings_at_32_and_keeps_valid_true() {
     assert_eq!(ws.len(), 32);
     assert!(r["motion"]["totalWarnings"].as_u64().unwrap() > 32);
 }
+
+/// An Intro state (2.4 s) that moves on to a second state through one transition with `exit_time`.
+fn machine_with_exit(loop_mode: &str, exit_time: f32) -> Editor {
+    let mut editor = setup_shape_and_anim(loop_mode, 2.4);
+    let a = anim_id(&editor);
+    apply(
+        &mut editor,
+        json!([{ "op": "addStateMachine", "name": "Main" }]),
+    );
+    let layer = editor
+        .document()
+        .objects
+        .iter()
+        .find(|o| o.type_key == vbie_schema::types::STATE_MACHINE_LAYER)
+        .expect("layer")
+        .id();
+    let state = json!({ "op": "addState", "layerId": layer, "kind": "animation", "x": 0, "y": 0, "animationId": a });
+    apply(&mut editor, json!([state, state]));
+    let states: Vec<u32> = editor
+        .document()
+        .objects
+        .iter()
+        .filter(|o| o.type_key == vbie_schema::types::ANIMATION_STATE)
+        .map(vbie_format::Object::id)
+        .collect();
+    apply(
+        &mut editor,
+        json!([{ "op": "addTransition", "fromId": states[0], "toId": states[1], "exitTime": exit_time }]),
+    );
+    editor
+}
+
+#[test]
+fn exit_time_in_seconds_warns_on_a_one_shot_and_stays_quiet_for_fractions_and_loops() {
+    // 2.4 meant as seconds waits 2.4 x 2.4 s and freezes on the last pose.
+    let mut bad = machine_with_exit("oneShot", 2.4);
+    let transition = bad
+        .document()
+        .objects
+        .iter()
+        .find(|o| o.type_key == vbie_schema::types::STATE_TRANSITION)
+        .expect("transition")
+        .id();
+    let r = validate(&mut bad);
+    assert_eq!(r["valid"], true);
+    assert_eq!(r["motion"]["totalWarnings"], 1);
+    let ws = warnings_of(&r, "exitTime");
+    assert_eq!(ws.len(), 1);
+    assert_eq!(ws[0]["objectId"], transition);
+    assert_eq!(ws[0]["animation"], "Move");
+    assert_eq!(ws[0]["property"], "exitTime");
+    assert_eq!(
+        ws[0]["message"],
+        "exitTime 2.4 is a multiple of the 2.4 s one-shot Move, not seconds: it holds until 5.76 s of animation time, 3.36 s past its end"
+    );
+
+    for (loop_mode, exit_time) in [
+        ("oneShot", 1.0),
+        ("oneShot", 0.5),
+        ("oneShot", 0.0),
+        ("loop", 2.4),
+        ("pingPong", 2.4),
+    ] {
+        let r = validate(&mut machine_with_exit(loop_mode, exit_time));
+        assert!(
+            warnings_of(&r, "exitTime").is_empty(),
+            "{loop_mode} {exit_time}"
+        );
+    }
+}
+
+#[test]
+fn exit_time_warning_follows_the_runtime_speed_gate() {
+    for (state_speed, anim_speed, expected) in [
+        (2.0, 1.0, 1),
+        (-1.0, -1.0, 1),
+        (0.0, 1.0, 0),
+        (-1.0, 1.0, 0),
+        (1.0, 0.0, 0),
+    ] {
+        let mut editor = machine_with_exit("oneShot", 2.4);
+        let a = anim_id(&editor);
+        let state = editor
+            .document()
+            .objects
+            .iter()
+            .find(|o| o.type_key == vbie_schema::types::ANIMATION_STATE)
+            .expect("state")
+            .id();
+        apply(
+            &mut editor,
+            json!([
+                { "op": "set", "id": state, "key": "speed", "value": state_speed },
+                { "op": "set", "id": a, "key": "speed", "value": anim_speed }
+            ]),
+        );
+        let r = validate(&mut editor);
+        assert_eq!(
+            warnings_of(&r, "exitTime").len(),
+            expected,
+            "state {state_speed}, animation {anim_speed}"
+        );
+    }
+}
+
+#[test]
+fn agent_tools_say_that_exit_time_is_a_fraction() {
+    let tools = vbie_editor_core::tools::tool_definitions().to_string();
+    assert_eq!(
+        tools
+            .matches("not seconds: 1 leaves when the animation ends")
+            .count(),
+        2
+    );
+}

@@ -10,6 +10,8 @@ use crate::EditDocument;
 use crate::doc::float_or_default as float;
 use crate::keyframe::{Interpolation, interpolation_of};
 
+mod exit_time;
+
 pub const MAX_MOTION_WARNINGS: usize = 32;
 
 const LOOP_MODE_LOOP: u32 = 1;
@@ -115,6 +117,7 @@ fn is_descendant_bone(doc: &EditDocument, ancestor: u32, mut node_id: u32) -> bo
 
 pub(crate) fn lint(doc: &EditDocument) -> Json {
     let mut warnings = Warnings::new();
+    exit_time::lint(doc, &mut warnings);
     let doc_bones: Vec<u32> = doc
         .document()
         .objects
