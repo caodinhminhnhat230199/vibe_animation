@@ -22,7 +22,7 @@ export interface StageEvent {
 }
 
 export const STRONGEST_MODELS: Record<CliProvider, readonly string[]> = {
-  claude: ['claude-opus-5-5', 'claude-opus-5', 'claude-opus-4-8', 'claude-opus-4-7', 'claude-opus-4-6', 'claude-sonnet-5-5'],
+  claude: ['claude-opus-5-6', 'claude-opus-5-5', 'claude-opus-5', 'claude-opus-4-8', 'claude-opus-4-7', 'claude-opus-4-6', 'claude-sonnet-5-6', 'claude-sonnet-5-5'],
   codex: ['gpt-5.4', 'gpt-5.3-codex', 'gpt-5.2-codex', 'o3', 'gpt-5'],
   gemini: ['gemini-4-neon', 'gemini-3-pro', 'gemini-2.5-pro'],
 };

@@ -34,14 +34,15 @@ const MAX_MODELS = 50;
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/[\]-]{0,127}$/;
 export const EFFORT = /^[a-z]{1,12}$/;
 /**
- * Claude Code lists no models: this is the Claude app's list (2026-12-21), each checked through Claude Code on a
+ * Claude Code lists no models: this is the Claude app's list (2026-12-24), each checked through Claude Code on a
  * Pro account. Fable needs usage credits on Pro; the CLI's refusal says so when they are missing.
  */
 const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const CREDITS = 'Requires usage credits';
 const CLAUDE_MODELS: AgentModel[] = ([
-  ['claude-opus-5-5', 'Opus 5.5'], ['claude-sonnet-5-5', 'Sonnet 5.5'], ['claude-fable-5-2', 'Fable 5.2', CREDITS],
+  ['claude-opus-5-6', 'Opus 5.6'], ['claude-sonnet-5-6', 'Sonnet 5.6'], ['claude-fable-5-2', 'Fable 5.2', CREDITS],
   ['claude-haiku-5-5', 'Haiku 5.5'],
+  ['claude-opus-5-5', 'Opus 5.5', '', true], ['claude-sonnet-5-5', 'Sonnet 5.5', '', true],
   ['claude-fable-5-1', 'Fable 5.1', CREDITS, true], ['claude-haiku-4-5', 'Haiku 4.5', '', true], ['claude-sonnet-5', 'Sonnet 5', '', true],
   ['claude-opus-5', 'Opus 5', '', true], ['claude-fable-5', 'Fable 5', CREDITS, true], ['claude-opus-4-8', 'Opus 4.8', '', true],
   ['claude-opus-4-7', 'Opus 4.7', '', true], ['claude-opus-4-6', 'Opus 4.6', '', true], ['claude-sonnet-4-6', 'Sonnet 4.6', '', true],

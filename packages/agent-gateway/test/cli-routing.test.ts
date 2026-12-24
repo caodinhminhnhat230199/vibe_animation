@@ -121,7 +121,7 @@ describe('Q15 model routing per stage', () => {
     }
     expect(launches[0]?.model).toBe('claude-sonnet-5-5');
     expect(launches[0]?.effort).toBe('medium');
-    expect(launches[1]?.model).toBe('claude-opus-5-5');
+    expect(launches[1]?.model).toBe('claude-opus-5-6');
     expect(launches[1]?.effort).toBe('high');
     expect(launches[1]?.prompt).toContain('Built arm rig with 2 bones.');
     expect(launches[1]?.prompt).toContain('"minAlpha":40');
@@ -130,7 +130,7 @@ describe('Q15 model routing per stage', () => {
     const stages = events.filter((e) => e.type === 'stage');
     expect(stages).toEqual([
       { type: 'stage', runId, stage: 'build', model: 'claude-sonnet-5-5', effort: 'medium' },
-      { type: 'stage', runId, stage: 'review', model: 'claude-opus-5-5', effort: 'high' },
+      { type: 'stage', runId, stage: 'review', model: 'claude-opus-5-6', effort: 'high' },
     ]);
     expect(events.every((e) => e.runId === runId)).toBe(true);
     expect(events.at(-1)).toMatchObject({ type: 'done', runId, steps: 1 });

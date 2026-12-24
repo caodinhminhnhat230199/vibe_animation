@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AgentSetup, type CommandResult, type Runner } from '../src/setup.js';
+import { selectStrongestModel } from '../src/cli-routing.js';
 
 const efforts = ['low', 'medium', 'high', 'xhigh', 'max'];
 const claudeModel = (id: string, label: string, extra = {}) => ({ id, label, efforts, ...extra });
@@ -27,10 +28,11 @@ describe('AgentSetup', () => {
     });
     const [claude, ...rest] = await new AgentSetup(run).state();
     expect(claude).toMatchObject({ provider: 'claude', installed: true, version: '2.1.346 (Claude Code)', loggedIn: true, defaultEfforts: efforts });
-    expect(claude!.models!.slice(0, 5)).toEqual([claudeModel('claude-opus-5-5', 'Opus 5.5'), claudeModel('claude-sonnet-5-5', 'Sonnet 5.5'),
+    expect(claude!.models!.slice(0, 5)).toEqual([claudeModel('claude-opus-5-6', 'Opus 5.6'), claudeModel('claude-sonnet-5-6', 'Sonnet 5.6'),
       claudeModel('claude-fable-5-2', 'Fable 5.2', { note: 'Requires usage credits' }), claudeModel('claude-haiku-5-5', 'Haiku 5.5'),
-      claudeModel('claude-fable-5-1', 'Fable 5.1', { note: 'Requires usage credits', older: true })]);
-    expect(claude!.models).toHaveLength(15);
+      claudeModel('claude-opus-5-5', 'Opus 5.5', { older: true })]);
+    expect(selectStrongestModel('claude', claude!.models, '').model).toBe('claude-opus-5-6');
+    expect(claude!.models).toHaveLength(17);
     expect(rest).toEqual([
       { provider: 'codex', installed: true, version: 'codex-cli 0.154.0', loggedIn: false },
       { provider: 'gemini', installed: false, loggedIn: false },
