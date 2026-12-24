@@ -28,6 +28,7 @@ export interface CommandContext {
   onSave: () => void;
   onExport: () => void;
   onShare?: () => void;
+  onTemplates?: () => void;
   onImportSvg: () => void;
   onImportFigma?: () => void;
   onImportPsd?: () => void;
@@ -176,6 +177,9 @@ export function buildEditorActions(ctx: CommandContext): EditorAction[] {
     })),
     { id: 'history.undo', label: 'Undo', category: 'History', shortcut: '⌘Z', enabled: canEdit && ctx.canUndo, run: ctx.onUndo },
     { id: 'history.redo', label: 'Redo', category: 'History', shortcut: '⇧⌘Z', enabled: canEdit && ctx.canRedo, run: ctx.onRedo },
+    ...(ctx.onTemplates
+      ? [{ id: 'file.templates', label: 'New from Template', category: 'File', keywords: ['start', 'example', 'gallery', 'button', 'loading', 'mascot'], enabled: canEdit, run: ctx.onTemplates }]
+      : []),
     { id: 'file.open', label: 'Open File', category: 'File', shortcut: '⌘O', enabled: canEdit, run: ctx.onOpen },
     { id: 'file.save', label: 'Save File', category: 'File', shortcut: '⌘S', enabled: canEdit, run: ctx.onSave },
     { id: 'file.export', label: 'Export .vbie', category: 'File', shortcut: '⇧⌘E', enabled: canEdit, run: ctx.onExport },

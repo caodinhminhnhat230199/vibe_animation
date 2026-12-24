@@ -6,6 +6,8 @@ import type { Session, SessionStore } from '../io/session';
 import { savedView, viewBlock } from '../io/view';
 import { createStore, useStore, type Store } from '../store/store';
 import { initialUi, type UiState } from '../store/ui';
+import { TemplateDialog } from '../panels/TemplateDialog';
+import { loadTemplate, type Template } from '../templates';
 import { App } from './App';
 
 /** `chatKey` names the tab's own AI chat; the first tab of a fresh start keeps the chat saved before tabs had one. */
@@ -161,6 +163,28 @@ export function Workspace({ first, initial, session }: { first: EditorCore; init
     setProjects((list) => [...list, { id, core, chatKey: newChatKey(), ui: createStore({ ...initialUi, fileName: untitled(list) }) }]);
     setActiveId(id);
   };
+  const [choosing, setChoosing] = useState(false);
+  /** Opens a template in a tab of its own; a blank tab that was never touched makes way for it. */
+  const openTemplate = async (template: Template) => {
+    const bytes = await loadTemplate(template.id);
+    const core = await EditorCore.create();
+    try {
+      core.open(bytes);
+    } catch (e) {
+      core.free();
+      throw e;
+    }
+    const id = nextId.current++;
+    const current = projectsRef.current.find((p) => p.id === activeRef.current);
+    const blank = current && !isDirty(current) && !current.ui.get().fileHandle && (current.core.tree()?.children.length ?? 0) === 0;
+    if (blank) clearChatHistory(current.chatKey);
+    setProjects((list) => [
+      ...list.filter((p) => !blank || p !== current),
+      { id, core, chatKey: newChatKey(), ui: createStore({ ...initialUi, fileName: template.title }) },
+    ]);
+    setActiveId(id);
+    setChoosing(false);
+  };
   const close = (id: number) => {
     const list = projectsRef.current;
     const project = list.find((p) => p.id === id);
@@ -207,11 +231,16 @@ export function Workspace({ first, initial, session }: { first: EditorCore; init
     </div>
   );
   return (
-    <App
-      key={active.id}
-      core={active.core}
-      ui={active.ui}
-      project={{ tabs, chatKey: active.chatKey, onNew: () => void newProject(), onClose: () => close(active.id) }}
-    />
+    <>
+      <App
+        key={active.id}
+        core={active.core}
+        ui={active.ui}
+        project={{
+          tabs, chatKey: active.chatKey, onNew: () => void newProject(), onClose: () => close(active.id), onTemplates: () => setChoosing(true),
+        }}
+      />
+      {choosing && <TemplateDialog onPick={openTemplate} onClose={() => setChoosing(false)} />}
+    </>
   );
 }

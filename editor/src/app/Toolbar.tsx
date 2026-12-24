@@ -130,6 +130,7 @@ export function Toolbar({
   projectTabs,
   onNewProject,
   onCloseProject,
+  onTemplates,
   onOpenPalette,
   onOpenAgent,
   onShare,
@@ -150,6 +151,7 @@ export function Toolbar({
   projectTabs?: ReactNode;
   onNewProject?: () => void;
   onCloseProject?: () => void;
+  onTemplates?: () => void;
   onOpenPalette?: () => void;
   onOpenAgent?: () => void;
   /** Opens the dialog that makes a video, GIF, web page or link. */
@@ -172,12 +174,13 @@ export function Toolbar({
   const menus: Menu[] = [
     { label: 'File', items: [
       ...item('New project', onNewProject, { disabled: preview }),
+      ...item('New from template…', onTemplates, { disabled: preview }),
       { label: 'Open…', shortcut: '⌘O', onSelect: files.open, disabled: preview },
       'separator',
       { label: 'Save', shortcut: '⌘S', onSelect: files.save, disabled: preview },
       ...item('Save as…', files.saveAs, { disabled: preview }),
       { label: 'Export .vbie…', shortcut: '⇧⌘E', onSelect: files.export, disabled: preview },
-      ...item('Share as video, GIF or web page…', onShare, { disabled: preview }),
+      ...item('Share as video or GIF…', onShare, { disabled: preview }),
       ...(onCloseProject ? ['separator' as const, { label: 'Close project', onSelect: onCloseProject }] : []),
     ] },
     { label: 'Edit', items: [

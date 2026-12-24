@@ -410,3 +410,6 @@ button.chevron.closed::before { content: '▸'; }
 .vm-block { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 8px; background: var(--bg-canvas); }
 .vm-prop-row { display: flex; align-items: center; gap: 6px; }
 .vm-prop-row > * { min-width: 0; }
+
+/* An empty artboard: the way in for someone who does not want to draw from nothing. */
+.canvas-start { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 8px 14px; }

@@ -75,6 +75,7 @@ export interface ProjectControls {
   chatKey: string;
   onNew: () => void;
   onClose: () => void;
+  onTemplates?: () => void;
 }
 
 export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState>; project?: ProjectControls }) {
@@ -263,7 +264,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
   }, []);
   const paletteActions = usePalette(core, ui, {
     edit, files, actions, layers, live, preview, hasMachines: machines.length > 0, viewOptions,
-    onMode, onPreview: togglePreview, onOpenAgent: openAgent, onAskAiToEditSelection: agent.active ? undefined : askAi, onOpenSettings: openSettings, onShare: openShare,
+    onMode, onPreview: togglePreview, onOpenAgent: openAgent, onAskAiToEditSelection: agent.active ? undefined : askAi, onOpenSettings: openSettings, onShare: openShare, onTemplates: project?.onTemplates,
   });
 
   return (
@@ -286,6 +287,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
         projectTabs={project?.tabs}
         onNewProject={project?.onNew}
         onCloseProject={project?.onClose}
+        onTemplates={project?.onTemplates}
         onOpenPalette={() => setPaletteOpen(true)}
         onOpenAgent={() => setInspectorTab(1)}
         onShare={openShare}
@@ -316,6 +318,9 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
           onFrame={viewOptions.showPerfHud ? recordFrame : undefined}
         />
         <PerfHud core={core} docRevision={docRevision} visible={Boolean(viewOptions.showPerfHud)} frameSource={fpsMeter} />
+        {project?.onTemplates && tree?.children.length === 0 && !preview && !agent.active && (
+          <button type="button" className="canvas-start" onClick={project.onTemplates}>Start from a template</button>
+        )}
         <Toast ui={ui} />
       </div>
       <InspectorTabs

@@ -21,6 +21,10 @@ export function createBuilder() {
   };
   const ease = (name) => {
     if (name === 'linear') return undefined;
+    if (name === 'hold') {
+      if (!eases.has(name)) eases.set(name, add('HoldInterpolator', 0));
+      return eases.get(name);
+    }
     if (!eases.has(name)) {
       const [x1, y1, x2, y2] = EASE[name];
       eases.set(name, add('CubicInterpolator', 0, { x1, y1, x2, y2 }));
@@ -78,8 +82,9 @@ export function createBuilder() {
    * `str` is a string, or runs: strings and `{ bind, size, thin, ...binding props }`, whose binding ids go to `counts`.
    */
   const text = (font) => (parent, x, y, width, str, fontSize, color, { align = 'center', bold = false, counts = [], lines, ...props } = {}) => {
-    const g = group(parent, { x, y, ...props });
     const runs = [str].flat().map((r) => (typeof r === 'string' ? { text: r } : r));
+    const words = runs.map((r) => r.text ?? `{${r.bind}}`).join('').replace(/\s+/g, ' ').slice(0, 40);
+    const g = group(parent, { name: words, x, y, ...props });
     const height = (lines ?? runs.map((r) => r.text ?? '').join('').split('\n').length) * fontSize * 1.2;
     for (const dx of bold ? [-0.02, 0, 0.02] : [0]) {
       const t = add('Text', g, { x: dx * fontSize, width, height, align, lineHeight: 1.2 });

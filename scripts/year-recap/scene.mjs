@@ -22,13 +22,13 @@ export function buildScene(b, fontBytes) {
   rect(art, W / 2, H / 2, W, H, { fill: C.red });
 
   // --- Page 1: the year's receipt ---
-  const p1 = group(art);
+  const p1 = group(art, { name: 'Page 1' });
   const p1Title = title(p1, ['Năm ', { bind: 'year' }, '\ncủa ', { bind: 'name' }], C.white);
-  const paperClip = group(p1);
+  const paperClip = group(p1, { name: 'Paper slot' });
   const mouth = rect(paperClip, W / 2, 504, W, 600);
   const paperMask = group(paperClip);
   clip(paperMask, mouth);
-  const paper = group(paperMask, { x: 180, y: -134 });
+  const paper = group(paperMask, { name: 'Receipt', x: 180, y: -134 });
   const zig = Array.from({ length: 17 }, (_, i) => [126 - (i * 252) / 16, i % 2 ? 330 : 320]);
   path(paper, [[-126, 0], [126, 0], ...zig], { fill: C.white });
   text(paper, 0, 40, 216, 'Hoá đơn cả năm', 20, C.ink, { align: 'left', bold: true });
@@ -46,11 +46,11 @@ export function buildScene(b, fontBytes) {
     rect(paper, x + w / 2, 282, w, 40, { fill: C.ink });
     return x + w + 7.6;
   }, -108);
-  const stamp = group(paper, { x: 66, y: 308, rotation: -14, opacity: 0, scaleX: 2.4, scaleY: 2.4 });
+  const stamp = group(paper, { name: 'Stamp', x: 66, y: 308, rotation: -14, opacity: 0, scaleX: 2.4, scaleY: 2.4 });
   ellipse(stamp, 0, 0, 116, 116, { fill: C.mint, stroke: C.ink, thickness: 4 });
   text(stamp, 0, -10, 110, ['Top ', { bind: 'savingRank' }, '%'], 26, C.ink, { bold: true });
   text(stamp, 0, 18, 110, 'tiết kiệm giỏi', 14, C.ink);
-  const printer = group(p1, { x: 180, y: 204 });
+  const printer = group(p1, { name: 'Printer', x: 180, y: 204 });
   rect(printer, 0, -8, 312, 76, { fill: C.ink, radius: 20 });
   rect(printer, 0, 10, 268, 10, { fill: C.none, stroke: '#FF4A3F73', radius: 5, thickness: 3 });
   const led = ellipse(printer, 132, -26, 12, 12, { fill: C.mint });
@@ -59,12 +59,12 @@ export function buildScene(b, fontBytes) {
 
   // --- Page 2: where the money went ---
   const wipe2 = wipe(C.yellow);
-  const p2 = group(art, { opacity: 0 });
+  const p2 = group(art, { name: 'Page 2', opacity: 0 });
   const ask = title(p2, 'Bạn chi nhiều\nnhất vào đâu?', C.ink);
   const hintAsk = text(p2, 180, 592, 320, 'Chạm một món để đoán', 18, C.ink);
   // `sizes` grow each bubble from the neutral 1 it has while guessing to its share of the money.
   const token = (x, y, color, label, prop, art2) => {
-    const pop = group(p2, { x, y, scaleX: 0, scaleY: 0 });
+    const pop = group(p2, { name: 'Choice', x, y, scaleX: 0, scaleY: 0 });
     const g = group(pop);
     const sizes = ['scaleX', 'scaleY'].map((s) => b.bind(g, `${prop}Size`, s, { fromValue: 1, progress: 0 }));
     ellipse(g, 0, 0, 150, 150, { fill: color });
@@ -93,7 +93,7 @@ export function buildScene(b, fontBytes) {
   const wrong = title(p2, ['Chưa đúng,\nlà ', { bind: 'topCategory' }, ' cơ!'], C.ink);
   for (const g of [right, wrong]) b.objects[g - 1].opacity = 0;
 
-  const cupTitle = group(p2, { opacity: 0 });
+  const cupTitle = group(p2, { name: 'Cup title', opacity: 0 });
   const cups = [];
   text(cupTitle, 184, 84, 320, [{ bind: 'cups', groupSeparator: '.', progress: 0, size: 64 }, { text: ' cốc cà phê', size: 24, thin: true }], 64, C.ink,
     { align: 'left', bold: true, counts: cups });
@@ -103,13 +103,13 @@ export function buildScene(b, fontBytes) {
     ['Tổng cộng ', { bind: 'liters' }, ' lít,\nkhoảng ', { bind: 'bottles' }, ' bình nước lớn.'],
     ['Uống nhiều nhất vào ', { bind: 'coffeeDay' }, '.\nKhông ai bất ngờ.'],
   ].map((t) => text(p2, 184, 156, 320, t, 18, C.ink, { align: 'left', opacity: 0 }));
-  const cup = group(p2, { x: 180, y: 860 });
+  const cup = group(p2, { name: 'Cup', x: 180, y: 860 });
   const straw = path(cup, [[20, 100], [78, -186]], { stroke: C.red, thickness: 12, closed: false });
   const glass = [[-92, -130], [92, -130], [68, 130], [-68, 130]];
   path(cup, glass, { fill: '#66FFFFFF' });
   const inside = group(cup);
   clip(inside, path(cup, glass));
-  const liquid = group(inside, { y: 0 });
+  const liquid = group(inside, { name: 'Coffee', y: 0 });
   rect(liquid, 0, 60, 260, 320, { fill: C.coffee });
   const surface = ellipse(liquid, 0, -100, 240, 18, { fill: '#FF8A4F2D' });
   const ice = [[-34, -84, 12], [28, -72, -18], [-4, -44, 30]].map(([x, y, rotation]) =>
@@ -119,7 +119,7 @@ export function buildScene(b, fontBytes) {
 
   // --- Page 3: who you are ---
   const wipe3 = wipe(C.indigo);
-  const p3 = group(art, { opacity: 0 });
+  const p3 = group(art, { name: 'Page 3', opacity: 0 });
   const pick = title(p3, 'Rút một lá\nxem bạn là ai', C.white);
   const cards = [70, 180, 290].map((x, i) => {
     const g = group(p3, { x, y: 780, rotation: (i - 1) * 9 });
@@ -129,7 +129,7 @@ export function buildScene(b, fontBytes) {
   });
   const hintPick = text(p3, 180, 592, 320, 'Chạm một lá để lật', 18, C.white);
   const drawOwl = (parent, y) => {
-    const owl = group(parent, { y });
+    const owl = group(parent, { name: 'Owl', y });
     const fur = '#FF7A5CF0';
     path(owl, [[-52, -30], [-56, -84], [-16, -58], [16, -58], [56, -84], [52, -30]], { fill: fur });
     ellipse(owl, 0, 10, 124, 150, { fill: fur });
@@ -151,7 +151,7 @@ export function buildScene(b, fontBytes) {
     path(owl, [[-8, -8], [8, -8], [0, 8]], { fill: C.red });
     return { owl, wings, lids, pupils };
   };
-  const front = group(p3, { x: 180, y: 330, scaleX: 0.001, opacity: 0 });
+  const front = group(p3, { name: 'Card front', x: 180, y: 330, scaleX: 0.001, opacity: 0 });
   rect(front, 0, 0, 280, 392, { fill: C.white, radius: 24 });
   const night = group(front);
   const pane = rect(night, 0, -58, 256, 252, { fill: C.ink, radius: 16 });
@@ -184,7 +184,7 @@ export function buildScene(b, fontBytes) {
     const s = rect(g, 52, 0, 104, 5, { radius: 2.5 });
     return { g, color: add('SolidColor', add('Fill', s), { color: C.ink }) };
   });
-  const cta = group(art, { x: 180, y: 588, opacity: 0 });
+  const cta = group(art, { name: 'Button', x: 180, y: 588, opacity: 0 });
   const ctaPress = group(cta);
   const pill = rect(ctaPress, 0, 0, 312, 56, { radius: 28 });
   const ctaColor = add('SolidColor', add('Fill', pill), { color: C.ink });

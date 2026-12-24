@@ -15,6 +15,7 @@ describe('Workspace', () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it('opens projects in tabs, keeps each document and its unsaved state, and confirms closing unsaved work', async () => {
@@ -148,5 +149,21 @@ describe('Workspace', () => {
     expect(await restoreProjects(first, { active: 0, projects: [{ fileName: 'Broken', json: 'not json', dirty: false }] })).toBeNull();
     expect(first.tree()!.children).toEqual([]);
   });
-});
 
+  it('opens a template in place of an untouched blank tab, and beside a tab with work in it', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
+    render(<Workspace first={await EditorCore.create(wasm)} />);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null); // the cards draw in e2e, not here
+    fireEvent.click(screen.getByRole('button', { name: 'Start from a template' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Spinner/ }));
+    await waitFor(() => expect(tabNames()).toEqual(['Spinner']));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Start from a template' })).toBeNull();
+    expect(screen.getByText('Arc')).toBeDefined();
+
+    chooseMenu('File', 'New from template');
+    fireEvent.click(screen.getByRole('button', { name: /^Cat/ }));
+    await waitFor(() => expect(tabNames()).toEqual(['Spinner', 'Cat']));
+  });
+});

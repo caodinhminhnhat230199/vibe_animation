@@ -1,6 +1,7 @@
-import { browserHost, decode, Replayer } from '@vbie/web/render';
+import { browserHost, decode, Replayer, type Command } from '@vbie/web/render';
 import { advance, type Clock } from '../app/playback';
 import { EditorCore } from '../core/editor-core';
+import { POINTER } from '../core/types';
 
 /** What plays: an index into `animations()` or `stateMachines()` of the artboard. */
 export interface ClipSource { kind: 'animation' | 'machine'; index: number }
@@ -9,6 +10,8 @@ export interface ClipSource { kind: 'animation' | 'machine'; index: number }
 export class ClipPlayer {
   private replayer = new Replayer(browserHost);
   private clock: Clock = { time: 0, dir: 1 };
+  /** Draw lists only define what changed, so one that was never painted leaves its definitions here. */
+  private unpainted: Command[] = [];
 
   private constructor(private core: EditorCore, private source: ClipSource, readonly width: number, readonly height: number) {
     const animation = this.animation();
@@ -21,7 +24,8 @@ export class ClipPlayer {
     } else if (!animation) throw new Error('This animation is no longer in the document');
   }
 
-  static async open(bytes: Uint8Array, artboard: number, source: ClipSource): Promise<ClipPlayer> {
+  /** `source` defaults to what a player starts: the first state machine, else the first animation. */
+  static async open(bytes: Uint8Array, artboard: number, source?: ClipSource): Promise<ClipPlayer> {
     const core = await EditorCore.create();
     try {
       core.open(bytes);
@@ -29,7 +33,8 @@ export class ClipPlayer {
       if (artboard > 0 && board) core.setActiveArtboard(board.id);
       const size = core.artboard();
       if (!size || !(size.width > 0 && size.height > 0)) throw new Error('The artboard has no size');
-      return new ClipPlayer(core, source, size.width, size.height);
+      const plays = source ?? { kind: core.stateMachines().length > 0 ? 'machine' as const : 'animation' as const, index: 0 };
+      return new ClipPlayer(core, plays, size.width, size.height);
     } catch (e) {
       core.free();
       throw e;
@@ -43,9 +48,10 @@ export class ClipPlayer {
   /** Paints the current frame over white, `width × height` pixels, once its images have decoded. */
   async draw(ctx: CanvasRenderingContext2D, width: number, height: number): Promise<void> {
     const animation = this.animation();
-    const cmds = decode(animation
+    const cmds = [...this.unpainted, ...decode(animation
       ? this.core.drawListAt({ animation: animation.id, time: this.clock.time })
-      : this.core.drawList());
+      : this.core.drawList())];
+    this.unpainted = [];
     const paint = () => {
       ctx.setTransform(width / this.width, 0, 0, height / this.height, 0, 0);
       ctx.fillStyle = '#ffffff';
@@ -65,6 +71,14 @@ export class ClipPlayer {
     const animation = this.animation();
     if (animation) this.clock = advance(this.clock, dt, animation);
     else this.core.playAdvance(dt);
+  }
+
+  /** Presses and releases at a point of the artboard; only a state machine reacts. */
+  tap(x: number, y: number): void {
+    if (this.source.kind !== 'machine') return;
+    // Hit tests read the shapes of the last draw.
+    this.unpainted.push(...decode(this.core.drawList()).filter((c) => ['definePath', 'updatePath', 'freePath', 'defineImage'].includes(c.op)));
+    for (const kind of [POINTER.move, POINTER.down, POINTER.up]) this.core.playPointer(kind, x, y);
   }
 
   close(): void {

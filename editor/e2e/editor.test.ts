@@ -229,4 +229,16 @@ describe('editor in Chrome', () => {
     await viewer.goto(`${link.slice(0, link.indexOf('d='))}d=broken`);
     await expect.poll(() => viewer.locator('#message').textContent()).toContain('damaged');
   });
+
+  it('starts_from_a_template_that_the_picker_draws', async () => {
+    await button('Start from a template').click();
+    const card = page.getByRole('button', { name: /^Cat/ });
+    const colours = () => card.locator('canvas').evaluate((el: HTMLCanvasElement) => (el.width === 0 ? 0
+      : new Set(new Uint32Array(el.getContext('2d')!.getImageData(0, 0, el.width, el.height).data.buffer)).size));
+    await expect.poll(colours).toBeGreaterThan(20);
+    await card.click();
+    await expect.poll(() => page.getByRole('tab', { name: 'Cat' }).count()).toBe(1);
+    await expect.poll(() => page.getByRole('treeitem', { name: /Heart/ }).count()).toBe(1);
+    expect(await button('Preview').isEnabled()).toBe(true);
+  });
 });

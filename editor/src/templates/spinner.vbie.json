@@ -1,0 +1,26 @@
+{
+  "format": "vbie",
+  "version": { "major": 1, "minor": 10 },
+  "minRuntime": { "major": 1, "minor": 10 },
+  "objects": [
+    {"type":"Artboard","id":1,"name":"Spinner","width":200,"height":200},
+    {"type":"Shape","id":2,"parentId":1,"x":100,"y":100,"name":"Track"},
+    {"type":"Ellipse","id":3,"parentId":2,"width":108,"height":108},
+    {"type":"Stroke","id":4,"parentId":2,"thickness":14,"cap":"round","join":"round"},
+    {"type":"SolidColor","id":5,"parentId":4,"color":"#FFE4E1EC"},
+    {"type":"Shape","id":6,"parentId":1,"x":100,"y":100,"name":"Arc"},
+    {"type":"Ellipse","id":7,"parentId":6,"width":108,"height":108},
+    {"type":"Stroke","id":8,"parentId":6,"thickness":14,"cap":"round","join":"round"},
+    {"type":"SolidColor","id":9,"parentId":8,"color":"#FF3A2BD6"},
+    {"type":"TrimPath","id":10,"parentId":8,"end":0.12},
+    {"type":"Animation","id":11,"name":"Spin","duration":1.6,"loop":"loop"},
+    {"type":"KeyedProperty","id":12,"parentId":11,"objectId":6,"property":"rotation"},
+    {"type":"Keyframe","id":13,"parentId":12,"time":0,"value":0},
+    {"type":"Keyframe","id":14,"parentId":12,"time":1.6,"value":12.566370614359172},
+    {"type":"KeyedProperty","id":15,"parentId":11,"objectId":10,"property":"end"},
+    {"type":"CubicInterpolator","id":16,"x1":0.65,"y1":0,"x2":0.35,"y2":1},
+    {"type":"Keyframe","id":17,"parentId":15,"time":0,"interp":16,"value":0.12},
+    {"type":"Keyframe","id":18,"parentId":15,"time":0.8,"interp":16,"value":0.72},
+    {"type":"Keyframe","id":19,"parentId":15,"time":1.6,"value":0.12}
+  ]
+}

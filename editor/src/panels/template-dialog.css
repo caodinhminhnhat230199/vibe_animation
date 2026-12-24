@@ -1,0 +1,15 @@
+.template-dialog { width: min(860px, 100%); }
+.template-group { margin: 4px 0 8px; font-size: 13px; font-weight: 650; }
+.template-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.ai-settings-dialog .template-card {
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  gap: 2px;
+  padding: 0 0 10px;
+  border-radius: 9px;
+  text-align: left;
+  overflow: hidden;
+}
+.template-card strong { padding: 8px 10px 0; font-weight: 600; }
+.template-about { padding: 0 10px; color: var(--agent-muted); font-size: 11.5px; }
+.template-stage { display: grid; place-items: center; height: 148px; background: #fff; color: #6a6480; }
