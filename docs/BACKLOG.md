@@ -97,6 +97,7 @@ Open V2 acceptance findings remain in the active [enhancement tracker](ENHANCEME
 - P1 — **Choose a live provider and deployment policy before hosted use.** Agree on provider, authentication, cost and document-data handling. Run a separate live evaluation with the chosen model. (ADR-0009)
 - Later — **`edit/mod.rs` coverage is 84%** (debug-assert branches). The delete survivor scan and `set_parent` assume ordering. (ledger P2a)
 - Later — **`new`/`seek` setup is duplicated.** (ledger P2a T1)
+- P2 — **Agent drawings land on the first artboard, not the active one.** `apply_svg` (used by `import_svg`, `draw_pixels` and `brush_stroke`) targets the first artboard because animations only key objects there; `import_figma` uses the active one. Follow the active artboard once animations can. (ADR-0019 review)
 
 ## 8. Testing / CI / tooling
 - P1 — **ADR-0002 is still "Proposed".** Update it once device numbers exist. (ADR-0002)

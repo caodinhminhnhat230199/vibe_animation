@@ -3,7 +3,7 @@ import { referenceInput, type ChatHistoryItem, type DeepSeekReasoningEffort, typ
 import { DraftPlanning, type DraftChecklist } from './draft-checklist.js';
 import type { Exchange, Planner, ToolCall } from './planner.js';
 import { previewPng, stripMotionDelta } from './png.js';
-import { MOTION_RECIPES } from './recipes.js';
+import { ART_STYLES, MOTION_RECIPES } from './recipes.js';
 import { selectReasoningEffort } from './routing.js';
 import { extractUsage, readProviderResponse, type StepUsage, type StreamDelta } from './stream.js';
 
@@ -43,6 +43,7 @@ const EDIT_TOOL_NAMES = new Set([
   'create_shape', 'set_property', 'add_keyframes', 'set_interpolation',
   'create_state_machine', 'add_transition', 'apply_commands', 'import_svg',
   'clone_subtree', 'layout_nodes', 'animate_preset', 'build_interaction', 'morph_path', 'repeat_node', 'particle_burst', 'follow_through', 'motion_blur', 'sheen', 'trace_reference', 'import_reference_parts', 'rig_character', 'import_figma', 'mesh_image_part',
+  'draw_pixels', 'brush_stroke',
 ]);
 
 function deepseekMaxOutputTokens(effort?: DeepSeekReasoningEffort, retry = 0): number {
@@ -97,7 +98,7 @@ export const DEEPSEEK_INSTRUCTIONS =
   ' If a tool returns error, the call was rejected. Inspect the affected objects, correct the arguments, and retry before finishing.' +
   ' Use animate_preset (fadeIn/popIn/slideUp/overshoot/pulseGlow/hoverLift/pressSquish/squashStretch/anticipation/shake/twinkle/wiggle/flicker/radialBurst/suckIn/shockwave/drawOn/borderSweep, plus character presets breathe/blink/idleSway/tailWag/earFlick/hop/nod/wave) with stagger for expressive cubic/spring motion instead of timid tiny linear deltas; place burst targets at their final positions and pass center. When a StateMachine exists, verify Hover/Pressed transitions with render_state_machine before stopping.' +
   ' Mandatory workflow before stopping: review with render_frame (320x320) and render_strip (180x180) or render_state_machine, compare against the prompt and references, fix flaws, run quality_report before validate (fix whatever fails and run it again), run perf_report if available, and run validate as final check. Fix every motion warning reported by validate before you stop.'
-  + ` ${MOTION_RECIPES}`;
+  + ` ${ART_STYLES} ${MOTION_RECIPES}`;
 
 function object(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

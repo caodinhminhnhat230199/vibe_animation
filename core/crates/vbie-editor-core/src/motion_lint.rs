@@ -295,10 +295,16 @@ pub(crate) fn lint(doc: &EditDocument) -> Json {
                 );
             }
 
-            // 3. Loop seam mismatch >2% of property range.
+            // 3. Loop seam mismatch >2% of property range. A track that only holds may cut by one of its own steps.
+            let step = match keys.iter().all(|k| matches!(k.2, Interpolation::Hold)) {
+                true => keys
+                    .windows(2)
+                    .fold(0.0, |m: f32, p| m.max((p[1].1 - p[0].1).abs())),
+                false => 0.0,
+            };
             if is_loop && range > MIN_RANGE_EPS {
                 let seam = (keys[keys.len() - 1].1 - keys[0].1).abs();
-                if seam > range * LOOP_SEAM_FRACTION {
+                if seam > (range * LOOP_SEAM_FRACTION).max(step) {
                     warnings.push(
                         "loopSeam",
                         anim_ctx,

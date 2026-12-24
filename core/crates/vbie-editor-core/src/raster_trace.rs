@@ -142,7 +142,12 @@ fn assign(rgba: &[u8], palette: &[Color]) -> Vec<u8> {
 
 // The four bits at a grid vertex represent outgoing east, south, west and north
 // edges. Each edge keeps foreground on its right.
-fn boundaries<T: Copy + PartialEq>(labels: &[T], width: usize, height: usize, layer: T) -> Vec<u8> {
+pub(crate) fn boundaries<T: Copy + PartialEq>(
+    labels: &[T],
+    width: usize,
+    height: usize,
+    layer: T,
+) -> Vec<u8> {
     let stride = width + 1;
     let mut edges = vec![0; stride * (height + 1)];
     for (index, &label) in labels.iter().enumerate() {
@@ -167,7 +172,7 @@ fn boundaries<T: Copy + PartialEq>(labels: &[T], width: usize, height: usize, la
     edges
 }
 
-fn contours(
+pub(crate) fn contours(
     edges: &mut [u8],
     stride: usize,
     segments: &mut usize,

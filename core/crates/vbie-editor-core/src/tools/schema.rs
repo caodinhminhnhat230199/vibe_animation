@@ -517,5 +517,49 @@ pub fn tool_definitions() -> Json {
             }),
             &["imageId", "boneIds"],
         ),
+        def(
+            "draw_pixels",
+            "Draw pixel art or a sprite animation from rows of characters in one undo step. palette maps one character to #RRGGBB; \".\" and space are transparent; every row of a frame has the same length (1..=64 cells per side). at is the sprite's center and pixelSize the side of one cell in artboard units (use a whole number so cells land on pixels). mirror true draws only the left half: the right half is its mirror image, the easy way to a symmetric face, character or gem. Pass frames instead of rows for sprite animation (up to 16, all the same size): they flip at fps with hold keys in a new looping animation, or in animationId until it ends. Edges stay sharp at any scale. Returns id, size, and with frames frameIds and animationId. Draw parts that move on their own as separate sprites.",
+            json!({
+                "name": {"type": "string", "minLength": 1, "maxLength": 256},
+                "at": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+                "pixelSize": {"type": "number", "minimum": 0.01, "maximum": 1000},
+                "palette": {"type": "object", "additionalProperties": {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$"}, "minProperties": 1, "maxProperties": 32},
+                "rows": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 64},
+                "frames": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 64}},
+                "mirror": {"type": "boolean"},
+                "fps": {"type": "number", "minimum": 0.5, "maximum": 60},
+                "animationId": id
+            }),
+            &["name", "at", "pixelSize", "palette"],
+        ),
+        def(
+            "brush_stroke",
+            "Draw up to 64 hand-drawn strokes in one undo step; each becomes a filled outline whose width follows pressure and a seeded wobble. Points are [x, y] or [x, y, pressure 0..1] in artboard units and are joined by a smooth curve (repeat a corner point to keep it tight). brush: ink (tapered, for line art), marker (even width, blunt ends), pencil (two thin passes) or dry (separate bristles, for painted texture). wobble 0..1 (default 0.4) is how unsteady the hand is. closed joins the ends, and fill paints the inside slightly off the line. Give a stroke a name to find its group and animate it. boil {frames, fps, animationId?} redraws every stroke 2..6 times and flips through them so the line shimmers like hand-drawn animation. Strokes paint in order, so list back to front. Returns id, and with boil frameIds and animationId.",
+            json!({
+                "name": {"type": "string", "minLength": 1, "maxLength": 256},
+                "strokes": {"type": "array", "minItems": 1, "maxItems": 64, "items": {
+                    "type": "object", "additionalProperties": false, "required": ["points", "width", "color"],
+                    "properties": {
+                        "name": {"type": "string", "minLength": 1, "maxLength": 256},
+                        "points": {"type": "array", "minItems": 2, "maxItems": 128,
+                            "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 3}},
+                        "width": {"type": "number", "minimum": 0.1, "maximum": 1000},
+                        "color": {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$"},
+                        "closed": {"type": "boolean"},
+                        "fill": {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$"}
+                    }
+                }},
+                "brush": {"enum": ["ink", "marker", "pencil", "dry"]},
+                "wobble": {"type": "number", "minimum": 0, "maximum": 1},
+                "seed": {"type": "integer", "minimum": 0},
+                "boil": {"type": "object", "additionalProperties": false, "properties": {
+                    "frames": {"type": "integer", "minimum": 2, "maximum": 6},
+                    "fps": {"type": "number", "minimum": 1, "maximum": 24},
+                    "animationId": id
+                }}
+            }),
+            &["name", "strokes"],
+        ),
     ])
 }

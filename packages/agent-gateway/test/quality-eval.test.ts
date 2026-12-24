@@ -18,10 +18,11 @@ import {
 
 const suite = loadQualitySuite();
 const baseline = loadQualityBaseline();
+const CASES = ['pink-character', 'padlock', 'neon-button', 'svg-logo', 'style-pixel', 'style-hand-drawn', 'style-vector'];
 
 describe('Q16 quality evaluation suite', () => {
-  it('loads all four reference cases including the non-flat pink character and SVG logo', () => {
-    expect(suite.map((c) => c.id)).toEqual(['pink-character', 'padlock', 'neon-button', 'svg-logo']);
+  it('loads every case including the non-flat pink character and SVG logo', () => {
+    expect(suite.map((c) => c.id)).toEqual(CASES);
     const pinkRefs = qualityReferences(suite[0]!);
     expect(pinkRefs).toHaveLength(1);
     expect(pinkRefs[0]!.isSvg).toBe(false);
@@ -44,11 +45,11 @@ describe('Q16 quality evaluation suite', () => {
     }
   });
 
-  it('runs offline with fake planners across all 4 cases including SVG import and fidelity', async () => {
+  it('runs offline with fake planners across every case including SVG import and fidelity', async () => {
     const idlePlanner: Planner = { describe: () => 'idle', next: async () => null };
     const results = [];
     for (const test of suite) results.push(await runQualityCase(test, idlePlanner));
-    expect(results.map((r) => r.id)).toEqual(['pink-character', 'padlock', 'neon-button', 'svg-logo']);
+    expect(results.map((r) => r.id)).toEqual(CASES);
     expect(results[0]!.metrics.fidelityDistance).not.toBeNull();
     expect(results[2]!.metrics.fidelityDistance).toBeNull();
     expect(results[3]!.metrics.fidelityDistance).toBeNull();
@@ -148,7 +149,7 @@ describe('Q16 quality evaluation suite', () => {
       fakeAgent,
     );
     expect(result.steps).toBe(1);
-    expect(observed).toEqual({ init: 200, tools: 41, badToken: 404, badMethod: 405, callOk: true });
+    expect(observed).toEqual({ init: 200, tools: 43, badToken: 404, badMethod: 405, callOk: true });
   });
 
   it('flags regressions >10%, null/non-finite transitions, escapes markdown, and shows errors', () => {

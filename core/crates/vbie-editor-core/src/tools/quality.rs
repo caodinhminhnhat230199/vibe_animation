@@ -8,7 +8,7 @@ use vbie_runtime::Instance;
 use vbie_schema::{props, types};
 
 use crate::doc::float_or_default as float;
-use crate::keyframe::animation as find_animation;
+use crate::keyframe::{Interpolation, animation as find_animation, interpolation_of, is_keyframe};
 use crate::tools::quality_metrics::{aliasing_metric, fidelity_metric};
 use crate::tools::verify_motion::frame_diff_permille;
 use crate::{EditError, Editor, render};
@@ -211,6 +211,16 @@ fn joint_gaps_metric(
     ))
 }
 
+/// Whether every keyframe of `animation` holds: a flipbook, not a motion.
+fn only_holds(doc: &crate::doc::EditDocument, animation: u32) -> bool {
+    doc.children(Some(animation))
+        .into_iter()
+        .flat_map(|track| doc.children(Some(track)))
+        .filter_map(|key| doc.get(key))
+        .filter(|key| is_keyframe(key))
+        .all(|key| matches!(interpolation_of(doc, key), Interpolation::Hold))
+}
+
 pub(super) fn call(
     editor: &mut Editor,
     value: &Json,
@@ -269,10 +279,12 @@ pub(super) fn call(
         && has_keys
     {
         let mut prev = frame0.clone();
+        let mut changed = false;
         let mut deltas = Vec::with_capacity(5);
         for step in 1..=5 {
             let t = duration * (step as f32 / 5.0);
             let cur = budget.render(editor, (Some(aid), t), w, h)?;
+            changed |= prev.data() != cur.data();
             deltas.push(frame_diff_permille(&prev, &cur));
             prev = cur;
         }
@@ -281,7 +293,12 @@ pub(super) fn call(
             .filter(|&&d| d <= STILLNESS_EPSILON_PERMILLE)
             .count();
         let max_delta = deltas.iter().copied().max().unwrap_or(0);
-        let ok = max_delta > STILLNESS_EPSILON_PERMILLE && still_frames * 2 <= deltas.len();
+        // Drawings that flip on hold keys rest between flips, and a small sprite changes few pixels.
+        let ok = if only_holds(&editor.doc, aid) {
+            changed
+        } else {
+            max_delta > STILLNESS_EPSILON_PERMILLE && still_frames * 2 <= deltas.len()
+        };
         (
             json!({
                 "stillFrames": still_frames,

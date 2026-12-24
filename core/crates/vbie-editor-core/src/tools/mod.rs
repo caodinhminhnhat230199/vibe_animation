@@ -1,7 +1,9 @@
 //! Shared agent tool execution. Each operation delegates to the validated Editor API.
 
+mod brush;
 mod clone;
 mod edit;
+mod flipbook;
 mod follow;
 mod interaction;
 mod layout;
@@ -11,6 +13,7 @@ mod motion;
 mod motion_char;
 mod motion_fx;
 mod particles;
+mod pixels;
 mod quality;
 mod quality_metrics;
 mod reference;
@@ -314,6 +317,8 @@ pub fn call_tool(
         "perf_report" => query(editor, "perfReport", value),
         "quality_report" => quality::call(editor, value, None),
         "mesh_image_part" => mesh::call(editor, value),
+        "draw_pixels" => pixels::call(editor, value),
+        "brush_stroke" => brush::call(editor, value),
         _ => Err(EditError::BadQuery(format!("unknown tool {name}"))),
     }
 }

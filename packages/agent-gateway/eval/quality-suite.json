@@ -46,5 +46,35 @@
       { "kind": "animations", "min": 1 },
       { "kind": "loop" }
     ]
+  },
+  {
+    "id": "style-pixel",
+    "prompt": "Draw a pixel art knight, about 24 cells tall with a sword and a small shield, on a dark dungeon floor. Give it a looping idle and make the torch behind it flicker.",
+    "references": [],
+    "checks": [
+      { "kind": "valid" },
+      { "kind": "animations", "min": 1 },
+      { "kind": "loop" }
+    ]
+  },
+  {
+    "id": "style-hand-drawn",
+    "prompt": "Draw a sleepy cat in hand-drawn ink on paper, with uneven lines and a loose color fill. Its belly breathes, its tail curls slowly, and the lines shimmer like hand-drawn animation.",
+    "references": [],
+    "checks": [
+      { "kind": "valid" },
+      { "kind": "animations", "min": 1 },
+      { "kind": "loop" }
+    ]
+  },
+  {
+    "id": "style-vector",
+    "prompt": "Illustrate a mountain lake at sunset as vector art: layered ridges, a pine silhouette, a sailboat with shade and highlight shapes. The boat bobs and the reflections drift in a seamless loop.",
+    "references": [],
+    "checks": [
+      { "kind": "valid" },
+      { "kind": "animations", "min": 1 },
+      { "kind": "loop" }
+    ]
   }
 ]

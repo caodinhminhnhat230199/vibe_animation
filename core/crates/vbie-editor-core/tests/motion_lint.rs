@@ -167,6 +167,30 @@ fn loop_seam_warning_only_fires_on_mismatched_looping_animations() {
 }
 
 #[test]
+fn loop_seam_lets_hold_keys_cut_by_one_step_but_not_snap_back() {
+    let seams = |values: &[f32]| {
+        let mut editor = setup_shape_and_anim("loop", 1.0);
+        let a = anim_id(&editor);
+        let keys: Vec<Json> = values
+            .iter()
+            .enumerate()
+            .map(|(i, value)| {
+                json!({ "op": "setKeyframe", "animationId": a, "id": 10, "key": "x",
+                    "time": i as f32 * 0.2, "value": value, "interpolation": { "type": "hold" } })
+            })
+            .collect();
+        apply(&mut editor, Json::Array(keys));
+        warnings_of(&validate(&mut editor), "loopSeam").len()
+    };
+    assert_eq!(seams(&[0.0, 100.0]), 0, "two drawings flip");
+    assert_eq!(
+        seams(&[0.0, 20.0, 40.0, 60.0]),
+        1,
+        "a slide on twos snaps back"
+    );
+}
+
+#[test]
 fn tiny_warning_checks_pixels_and_degrees_but_ignores_unitless_ratios() {
     let cubic = json!({ "type": "cubic", "x1": 0.42, "y1": 0.0, "x2": 0.58, "y2": 1.0 });
     let mut bad = setup_shape_and_anim("oneShot", 1.0);

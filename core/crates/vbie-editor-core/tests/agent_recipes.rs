@@ -312,3 +312,34 @@ fn named_easings_store_cubics_and_a_settling_spring_needs_format_1_9() {
         "{summary}"
     );
 }
+
+#[test]
+fn art_style_examples_draw_as_written() {
+    let recipes =
+        include_str!("../../../../packages/agent-gateway/src/recipes.ts").replace("'\n  + '", "");
+    for (tool, frames) in [("draw_pixels", 2), ("brush_stroke", 3)] {
+        let start = recipes.find(&format!("{tool} {{\"name\"")).unwrap() + tool.len() + 1;
+        let args: Value = serde_json::Deserializer::from_str(&recipes[start..])
+            .into_iter()
+            .next()
+            .unwrap()
+            .unwrap();
+        let mut editor = Editor::new();
+        let ToolResult::Json(out) = call_tool(&mut editor, tool, &args, &[]).unwrap() else {
+            panic!("expected JSON")
+        };
+        assert_eq!(out["frameIds"].as_array().unwrap().len(), frames);
+        let ToolResult::Json(report) = call_tool(&mut editor, "validate", &json!({}), &[]).unwrap()
+        else {
+            panic!("expected JSON")
+        };
+        assert_eq!(report["valid"], true);
+        assert_eq!(report["motion"]["totalWarnings"], 0, "{tool}: {report}");
+        let ToolResult::Json(quality) =
+            call_tool(&mut editor, "quality_report", &json!({}), &[]).unwrap()
+        else {
+            panic!("expected JSON")
+        };
+        assert_eq!(quality["stillness"]["passed"], true, "{tool}: {quality}");
+    }
+}

@@ -21,7 +21,7 @@ export const ENHANCE_INSTRUCTIONS = [
   'Read informal or unaccented text (for example Vietnamese without diacritics) carefully and keep its meaning; where a word could mean two things, take the reading that fits an animation request, such as a pressed button sinking rather than spinning.',
   'Use the artboard size and layer names the context gives; never invent a size.',
   'Where the request leaves something open, make a concrete choice that serves it instead of asking. Cover, under short headings with bullets:',
-  '1. Goal: what is made and where it is used.',
+  '1. Goal: what is made, where it is used, and the art style (flat vector, pixel art, hand-drawn ink, ...) when the request names or implies one.',
   '2. Elements: each visible element with a name, shape and style, colors as #RRGGBB, size and position on the artboard.',
   '3. Motion: per element what changes, from and to values, duration in seconds, easing (ease-out, spring, ...), delays or stagger, loop or one-shot.',
   '4. States and interactions, only when the request implies them: state names, inputs or triggers, transitions and their timing.',

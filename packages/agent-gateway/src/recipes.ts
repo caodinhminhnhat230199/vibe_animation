@@ -78,3 +78,22 @@ export const MOTION_RECIPES = [
   'SPEED: a 0.5x/1x control is the host player\'s speed setting (VbiePlayer.speed, the React speed prop, VbieController.speed); mention it in your summary.'
   + ' To let the file itself slow down or speed up a state, add a number input and set the AnimationState\'s speedInputId to it (state speed x input value).',
 ].join(' ');
+
+/** How to draw in a style, next to how to move (MOTION_RECIPES). The tool calls are run as written by agent_recipes.rs. */
+export const ART_STYLES = [
+  'ART STYLE: settle the look before drawing and keep it in every part: one palette of 5 to 8 colors (shadows darker and cooler, highlights lighter and warmer, not black and white over the base color),'
+  + ' one line treatment, one light direction. Match the art already in the document unless the prompt asks for another style.',
+  'VECTOR ART (flat or gradient illustration, icons, logos): draw silhouettes with real curves (import_svg paths with C/S segments, or PointsPath), not stacks of Rects and Ellipses.'
+  + ' Give each form three values: base, a shade shape and a highlight shape that follow the form. Use soft gradients only on big forms, overlap parts so joints show no gap, and use either no outlines or one constant outline width.',
+  'PIXEL ART: always draw_pixels, never one Rect per pixel. 16 to 32 cells per side for an item or a character, up to 64 for scenery, the same whole-number pixelSize for every sprite.'
+  + ' 4 to 8 colors per sprite, a dark outline, light from one side, clusters of pixels rather than single stray ones; mirror true for symmetric sprites. No gradients, blur, glow, rotation or non-integer scale.'
+  + ' Animate with frames (idle 2 to 4 at 4 to 6 fps, walk 4 to 6 at 8 to 10 fps) and move sprites in whole pixelSize steps with hold keys. Example:'
+  + ' draw_pixels {"name":"slime","at":[200,200],"pixelSize":8,"mirror":true,"fps":4,"palette":{"k":"#1B1B2F","g":"#4CC46B","l":"#A6F0A0"},'
+  + '"frames":[["..kk",".kll","kggg","kkkk"],["....","kkkk","klgg","kkkk"]]}.',
+  'HAND-DRAWN: brush_stroke for every visible line. ink for line art (outer contour 5 to 8 wide, inner detail 2 to 4), pencil for a sketch, marker for a bold doodle, dry for shading, hatching and painted swashes under the lines.'
+  + ' Close body shapes and give them fill; curves with 5 to 12 points look more natural than many; wobble 0.3 to 0.6; muted colors on an off-white ground.'
+  + ' One brush_stroke call per part that moves by itself, then set its pivot and key the group. boil {"frames":3,"fps":8} on living things makes the line shimmer; animate the rest on twos (hold keys 1/12 s apart) or with small slow moves. Example:'
+  + ' brush_stroke {"name":"leaf","brush":"ink","wobble":0.4,"seed":1,"strokes":[{"name":"blade","points":[[150,220],[190,150],[250,140],[230,200]],"closed":true,"width":6,"color":"#2B2118","fill":"#8DB37A"},'
+  + '{"name":"vein","points":[[158,214],[195,178],[240,150,0.4]],"width":3,"color":"#2B2118"}],"boil":{"frames":3,"fps":8}}.',
+  'Watercolor and oil painting need a painted image, which no tool makes: say so, and offer hand-drawn with dry brush instead.',
+].join(' ');

@@ -71,7 +71,9 @@ fn read_and_check_tools_share_core_queries() {
             "motion_blur",
             "sheen",
             "import_figma",
-            "mesh_image_part"
+            "mesh_image_part",
+            "draw_pixels",
+            "brush_stroke"
         ]
     );
     assert!(

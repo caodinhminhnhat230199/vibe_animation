@@ -197,7 +197,7 @@ fn file_tools_only_use_the_paths_granted_at_launch() {
         .iter()
         .map(|tool| tool["name"].as_str().unwrap())
         .collect();
-    assert_eq!(names.len(), 37);
+    assert_eq!(names.len(), 39);
     assert!(names.contains(&"quality_report"));
     assert_eq!(
         &names[18..],
@@ -219,6 +219,8 @@ fn file_tools_only_use_the_paths_granted_at_launch() {
             "sheen",
             "import_figma",
             "mesh_image_part",
+            "draw_pixels",
+            "brush_stroke",
             "open_document",
             "save_document"
         ]
