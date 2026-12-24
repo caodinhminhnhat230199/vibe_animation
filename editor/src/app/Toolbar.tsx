@@ -134,6 +134,7 @@ export function Toolbar({
   onOpenPalette,
   onOpenAgent,
   onShortcuts,
+  onStyle,
   onGuide,
   onShare,
 }: {
@@ -157,6 +158,7 @@ export function Toolbar({
   onOpenPalette?: () => void;
   onOpenAgent?: () => void;
   onShortcuts?: () => void;
+  onStyle?: () => void;
   onGuide?: () => void;
   /** Opens the dialog that makes a video, GIF, web page or link. */
   onShare?: () => void;
@@ -191,6 +193,7 @@ export function Toolbar({
       { label: 'Undo', shortcut: '⌘Z', onSelect: () => onUndo?.(), disabled: !canUndo || !onUndo },
       { label: 'Redo', shortcut: '⇧⌘Z', onSelect: () => onRedo?.(), disabled: !canRedo || !onRedo },
       ...(onOpenPalette ? ['separator' as const, { label: 'Command palette…', shortcut: '⌘K', onSelect: onOpenPalette }] : []),
+      ...item('My style…', onStyle, { disabled: preview }),
     ] },
     { label: 'View', items: [
       { label: 'Zoom to fit', shortcut: '⇧1', onSelect: () => zoomTo('fit') },

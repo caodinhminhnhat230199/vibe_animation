@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Phase } from '../core/live';
+import { myStyle } from '../core/my-style';
+import { useStore } from '../store/store';
 import { NumberField } from './NumberField';
 import { alphaOf, hexOf, parseHex, toArgb, withHex } from './paint';
+
+/** The id of the `<datalist>` with the colors of the user's style; App renders it. */
+export const STYLE_COLORS = 'my-style-colors';
 
 type OnChange = (argb: string, phase: Phase) => void;
 
@@ -13,6 +18,7 @@ type OnChange = (argb: string, phase: Phase) => void;
  */
 export function ColorField({ color, onChange, onCancel }: { color: string; onChange: OnChange; onCancel(): void }) {
   const swatch = useRef<HTMLInputElement>(null);
+  const swatches = useStore(myStyle, (s) => s.colors.length > 0);
   // The native listeners outlive renders: read the latest props through a ref.
   const props = useRef({ color, onChange, onCancel });
   props.current = { color, onChange, onCancel };
@@ -70,7 +76,7 @@ export function ColorField({ color, onChange, onCancel }: { color: string; onCha
 
   return (
     <div className="color-field">
-      <input ref={swatch} type="color" aria-label="Color" defaultValue={hexOf(color)} />
+      <input ref={swatch} type="color" list={swatches ? STYLE_COLORS : undefined} aria-label="Color" defaultValue={hexOf(color)} />
       <HexInput color={color} onCommit={(argb) => onChange(argb, 'commit')} />
       <NumberField
         label="Alpha" value={alphaOf(color)} min={0} max={100} suffix="%" onCancel={onCancel}

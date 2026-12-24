@@ -28,6 +28,7 @@ interface PaletteContext {
   onOpenAgent: () => void;
   onAskAiToEditSelection?: () => void;
   onOpenSettings: () => void;
+  onStyle?: () => void;
   onShare?: () => void;
   onTemplates?: () => void;
 }
@@ -35,7 +36,7 @@ interface PaletteContext {
 /** The command palette's entries for the current selection and document. */
 export function usePalette(core: EditorCore, ui: Store<UiState>, {
   edit, files, actions, layers, live, preview, hasMachines, viewOptions,
-  onMode, onPreview, onOpenAgent, onAskAiToEditSelection, onOpenSettings, onShare, onTemplates,
+  onMode, onPreview, onOpenAgent, onAskAiToEditSelection, onOpenSettings, onShare, onTemplates, onStyle,
 }: PaletteContext): EditorAction[] {
   const { canUndo, canRedo } = core; // a commit changes these without a new revision
   return useMemo(() => {
@@ -105,9 +106,10 @@ export function usePalette(core: EditorCore, ui: Store<UiState>, {
       onOpenAgent,
       onAskAiToEditSelection,
       onOpenSettings,
+      onStyle,
     });
   }, [
     core, ui, edit, files, actions, layers, live, canUndo, canRedo, preview, hasMachines, viewOptions,
-    onMode, onPreview, onOpenAgent, onAskAiToEditSelection, onOpenSettings, onShare, onTemplates,
+    onMode, onPreview, onOpenAgent, onAskAiToEditSelection, onOpenSettings, onShare, onTemplates, onStyle,
   ]);
 }

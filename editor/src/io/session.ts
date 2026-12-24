@@ -50,32 +50,41 @@ export function parseSession(value: unknown): Session | null {
   return { projects, active: Math.min(Math.max(0, v.active!), projects.length - 1) };
 }
 
-/** IndexedDB in this browser profile; without it (private mode, tests) nothing is kept. */
-export const browserSession: SessionStore = {
-  async load() {
+/** One value per key in IndexedDB of this browser profile; without it (private mode, tests) nothing is kept. */
+export const browserValue = {
+  async load(key: string): Promise<unknown> {
     try {
       const db = await openDb();
-      const value = await request(db.transaction(STORE).objectStore(STORE).get(KEY));
+      const value = await request<unknown>(db.transaction(STORE).objectStore(STORE).get(key));
       db.close();
-      return parseSession(value);
+      return value;
     } catch {
       return null;
     }
   },
-  async save(session) {
-    const size = session.projects.reduce((sum, p) => sum + p.json.length + p.fileName.length, 0);
-    if (size > MAX_SESSION_BYTES) return;
+  async save(key: string, value: unknown): Promise<void> {
     try {
       const db = await openDb();
       const tx = db.transaction(STORE, 'readwrite');
-      tx.objectStore(STORE).put(session, KEY);
+      tx.objectStore(STORE).put(value, key);
       await new Promise<void>((resolve, reject) => {
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
       });
       db.close();
     } catch {
-      // Quota or a blocked database: the last good snapshot stays.
+      // Quota or a blocked database: the last good value stays.
     }
+  },
+};
+
+export const browserSession: SessionStore = {
+  async load() {
+    return parseSession(await browserValue.load(KEY));
+  },
+  async save(session) {
+    const size = session.projects.reduce((sum, p) => sum + p.json.length + p.fileName.length, 0);
+    if (size > MAX_SESSION_BYTES) return;
+    await browserValue.save(KEY, session);
   },
 };

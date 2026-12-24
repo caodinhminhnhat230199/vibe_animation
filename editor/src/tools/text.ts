@@ -1,4 +1,5 @@
 import { defaultRobotoBase64, preloadDefaultFont } from '../core/default-font';
+import { myStyle } from '../core/my-style';
 import type { EditorCore } from '../core/editor-core';
 import type { Pt2, Rect } from '../core/types';
 import type { Store } from '../store/store';
@@ -92,7 +93,7 @@ export class TextTool implements Tool {
     try {
       const fontId = existingFonts.length > 0
         ? existingFonts[0].id
-        : this.#core.apply([{ op: 'addFont', name: 'Roboto', bytes: this.#defaultFont() }])[0];
+        : this.#core.apply([{ op: 'addFont', ...(myStyle.get().font ?? { name: 'Roboto', bytes: this.#defaultFont() }) }])[0];
       created = this.#core.apply([{ op: 'addText', parentId: g.parentId, rect, fontId }])[0];
       this.#core.commit();
     } catch (e) {

@@ -439,6 +439,13 @@ button.chevron.closed::before { content: '▸'; }
 .shortcuts-groups dt { color: var(--agent-muted); }
 .shortcuts-groups dd { display: flex; flex: none; gap: 4px; margin: 0; }
 .shortcuts-groups kbd { padding: 1px 6px; border: 1px solid var(--agent-line); border-radius: 4px; background: var(--agent-raised); font: inherit; font-size: 11px; }
+.style-colors { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.style-colors span { display: inline-flex; }
+.style-colors input[type='color'] { width: 32px; height: 32px; padding: 2px; border: 1px solid var(--agent-line); border-radius: 7px 0 0 7px; background: var(--agent-raised); cursor: pointer; }
+.style-colors span button { min-width: 24px; padding: 0; border-left: 0; border-radius: 0 7px 7px 0; }
+.style-font { flex: none; }
+.style-agent { display: flex; align-items: center; gap: 8px; }
+.style-dialog textarea { box-sizing: border-box; width: 100%; padding: 8px; border: 1px solid var(--agent-line); border-radius: 7px; background: var(--agent-raised); color: inherit; font: inherit; resize: vertical; }
 @media (max-width: 640px) { .shortcuts-groups { columns: 1; } }
 .canvas-start { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 8px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-panel); color: var(--text); font: inherit; cursor: pointer; white-space: nowrap; }
 .canvas-start:hover { background: var(--bg-hover); }

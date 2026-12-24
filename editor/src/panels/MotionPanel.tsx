@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
 import type { Edit } from '../app/edit';
 import { topmost } from '../app/selection';
-import type { Store } from '../store/store';
+import { myStyle, TEMPOS } from '../core/my-style';
+import { useStore, type Store } from '../store/store';
 import type { UiState } from '../store/ui';
-import { applyMotion, misfit, MOTIONS, type MotionCore, type MotionSettings } from './motion-presets';
+import { fmt } from './design';
+import { applyMotion, misfit, MOTIONS, type Motion, type MotionCore, type MotionSettings } from './motion-presets';
 import { NumberField } from './NumberField';
 
 const GROUPS = [...new Set(MOTIONS.map((m) => m.group))];
@@ -13,7 +15,11 @@ const none = () => {};
 export function MotionPanel({ core, ui, selection, revision, edit }: {
   core: MotionCore; ui: Store<UiState>; selection: number[]; revision: number; edit: Edit;
 }) {
-  const [settings, setSettings] = useState<MotionSettings>({ duration: null, strength: 1, stagger: 0.08 });
+  const tempo = useStore(myStyle, (s) => s.tempo);
+  const { time, strength } = tempo ? TEMPOS[tempo] : { time: 1, strength: 1 };
+  const [settings, setSettings] = useState<Record<'duration' | 'strength', number | null> & { stagger: number }>({ duration: null, strength: null, stagger: 0.08 });
+  const settingsFor = (m: Motion): MotionSettings =>
+    ({ ...settings, duration: settings.duration ?? m.duration * time, strength: settings.strength ?? strength });
   const reasons = useMemo(() => {
     void revision; // the document may have gained a stroke or keys
     const ids = topmost(core.tree(), selection);
@@ -36,8 +42,8 @@ export function MotionPanel({ core, ui, selection, revision, edit }: {
             {MOTIONS.filter((m) => m.group === group).map((m) => {
               const reason = reasons.get(m.id) ?? null;
               return (
-                <button key={m.id} type="button" disabled={reason !== null} title={reason ?? m.hint ?? `${m.label}, ${settings.duration ?? m.duration} s`}
-                  onClick={() => edit(() => applyMotion(core, ui, selection, m, settings))}>{m.label}</button>
+                <button key={m.id} type="button" disabled={reason !== null} title={reason ?? m.hint ?? `${m.label}, ${fmt(settingsFor(m).duration)} s`}
+                  onClick={() => edit(() => applyMotion(core, ui, selection, m, settingsFor(m)))}>{m.label}</button>
               );
             })}
           </div>
@@ -45,7 +51,7 @@ export function MotionPanel({ core, ui, selection, revision, edit }: {
       ))}
       <div className="motion-settings">
         <NumberField label="Time" ariaLabel="Motion time" value={settings.duration} min={0.05} max={60} step={0.05} suffix="s" onCancel={none} onChange={set('duration')} />
-        <NumberField label="Strength" ariaLabel="Motion strength" value={settings.strength} min={0.1} max={3} step={0.05} onCancel={none} onChange={set('strength')} />
+        <NumberField label="Strength" ariaLabel="Motion strength" value={settings.strength ?? strength} min={0.1} max={3} step={0.05} onCancel={none} onChange={set('strength')} />
         {selection.length > 1 && (
           <NumberField label="Stagger" ariaLabel="Motion stagger" value={settings.stagger} min={0} max={5} step={0.01} suffix="s" onCancel={none} onChange={set('stagger')} />
         )}

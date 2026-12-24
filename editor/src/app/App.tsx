@@ -8,6 +8,9 @@ import { InspectorTabs } from '../panels/InspectorTabs';
 import { AgentSettingsDialog } from '../panels/AgentSettingsDialog';
 import { MotionPanel } from '../panels/MotionPanel';
 import { ShareDialog } from '../panels/ShareDialog';
+import { StyleDialog } from '../panels/StyleDialog';
+import { STYLE_COLORS } from '../panels/ColorField';
+import { colorsOf, myStyle } from '../core/my-style';
 import { ShortcutsDialog } from '../panels/ShortcutsDialog';
 import { GuideCard, reopenGuide } from '../panels/GuideCard';
 import { DesignPanel } from '../panels/DesignPanel';
@@ -265,13 +268,16 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
   const [sharing, setSharing] = useState(false);
   // Both would end an open agent draft, so neither is offered while there is one.
   const openShare = useCallback(() => edit(() => setSharing(true)), [edit]);
+  const [styling, setStyling] = useState(false);
+  const openStyle = useCallback(() => edit(() => setStyling(true)), [edit]);
+  const styleColors = useStore(myStyle, (s) => s.colors);
   const askAi = useCallback(() => {
     setScopedPromptRequested(true);
     setInspectorTab(1);
   }, []);
   const paletteActions = usePalette(core, ui, {
     edit, files, actions, layers, live, preview, hasMachines: machines.length > 0, viewOptions,
-    onMode, onPreview: togglePreview, onOpenAgent: openAgent, onAskAiToEditSelection: agent.active ? undefined : askAi, onOpenSettings: openSettings, onShare: agent.active ? undefined : openShare, onTemplates: agent.active ? undefined : project?.onTemplates,
+    onMode, onPreview: togglePreview, onOpenAgent: openAgent, onAskAiToEditSelection: agent.active ? undefined : askAi, onOpenSettings: openSettings, onShare: agent.active ? undefined : openShare, onTemplates: agent.active ? undefined : project?.onTemplates, onStyle: agent.active ? undefined : openStyle,
   });
 
   return (
@@ -298,6 +304,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
         onOpenPalette={() => setPaletteOpen(true)}
         onOpenAgent={() => setInspectorTab(1)}
         onShortcuts={() => setShortcutsOpen(true)}
+        onStyle={agent.active ? undefined : openStyle}
         onGuide={() => { reopenGuide(); setGuide((n) => n + 1); }}
         onShare={agent.active ? undefined : openShare}
         onZoomPreset={(preset) => {
@@ -398,6 +405,17 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
         onGatewayUrlChange={onGatewayUrlChange}
         onReset={onResetSettings}
       />
+      <datalist id={STYLE_COLORS}>{styleColors.map((c) => <option key={c} value={c.toLowerCase()} />)}</datalist>
+      {styling && (
+        <StyleDialog
+          fileColors={() => colorsOf(core.summary())}
+          checkFont={(font) => {
+            core.begin();
+            try { core.apply([{ op: 'addFont', ...font }]); } finally { core.rollback(); }
+          }}
+          onClose={() => setStyling(false)}
+        />
+      )}
       {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
       {sharing && <ShareDialog core={core} fileName={fileName} animation={animation} onClose={() => setSharing(false)} />}
       {showBottom && (

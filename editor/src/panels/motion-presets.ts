@@ -14,8 +14,7 @@ export interface Motion {
   max?: number;
   hint?: string;
 }
-/** `duration` null: the motion's own. */
-export interface MotionSettings { duration: number | null; strength: number; stagger: number }
+export interface MotionSettings { duration: number; strength: number; stagger: number }
 export type MotionCore = Pick<EditorCore, 'tree' | 'shape' | 'animations' | 'apply' | 'begin' | 'commit' | 'rollback' | 'callTool'>;
 
 const MAX_LAYERS = 32;
@@ -108,7 +107,7 @@ export function applyMotion(core: MotionCore, ui: Store<UiState>, selection: num
   if (reason) throw new EditorError('badQuery', reason);
   const s = ui.get();
   const anim = target(core, ui);
-  const duration = settings.duration ?? motion.duration;
+  const { duration } = settings;
   const span = duration + settings.stagger * (motion.needs === 'any' || motion.needs === 'stroke' ? ids.length - 1 : 0);
   // As when playing: the end of a finished one-shot means its start.
   const startTime = anim && s.mode === 'animate' && s.time < anim.duration ? s.time : 0;

@@ -24,12 +24,12 @@ afterEach(() => {
 const board = () => core.tree()!.id;
 const addRect = (x = 100) => core.apply([{ op: 'addShape', parentId: board(), kind: 'rect', rect: [x, 100, 80, 60] }])[0]!;
 const motion = (id: string) => MOTIONS.find((m) => m.id === id)!;
-const settings = { duration: null, strength: 1, stagger: 0 };
+const settings = (id: string) => ({ duration: motion(id).duration, strength: 1, stagger: 0 });
 
 it('makes an animation for the preset, selects it and undoes both in one step', () => {
   const id = addRect();
   const before = core.exportBinary().join();
-  applyMotion(core, ui, [id], motion('popIn'), settings);
+  applyMotion(core, ui, [id], motion('popIn'), settings('popIn'));
   const [anim] = core.animations();
   expect(anim).toMatchObject({ name: 'Animation 1', duration: 1, loop: 'oneShot' });
   expect(new Set(anim!.properties.map((p) => p.objectId))).toEqual(new Set([id]));
@@ -42,7 +42,7 @@ it('starts at the playhead and lengthens an animation that is too short', () => 
   const id = addRect();
   const [anim] = core.apply([{ op: 'addAnimation', duration: 1 }]);
   ui.set({ mode: 'animate', animation: anim!, time: 0.8 });
-  applyMotion(core, ui, [id], motion('shake'), { ...settings, duration: 0.5 });
+  applyMotion(core, ui, [id], motion('shake'), { ...settings('shake'), duration: 0.5 });
   const [after] = core.animations();
   expect(after!.duration).toBeCloseTo(1.3, 5);
   const times = after!.properties.flatMap((p) => p.keyframes.map((k) => k.time));
@@ -51,7 +51,7 @@ it('starts at the playhead and lengthens an animation that is too short', () => 
 });
 
 it('loops a new animation for a preset that repeats', () => {
-  applyMotion(core, ui, [addRect()], motion('breathe'), settings);
+  applyMotion(core, ui, [addRect()], motion('breathe'), settings('breathe'));
   expect(core.animations()[0]).toMatchObject({ loop: 'loop', duration: 2.4 });
 });
 
@@ -59,7 +59,7 @@ it('leaves the document alone when a preset does not fit the layer', () => {
   const [rect] = core.apply([{ op: 'addShape', parentId: board(), kind: 'rect', rect: [0, 0, 10, 10] }]);
   const before = core.exportBinary().join();
   // A rectangle without a stroke has no line to draw on.
-  expect(() => applyMotion(core, ui, [rect!], motion('drawOn'), settings)).toThrow('Add a stroke');
+  expect(() => applyMotion(core, ui, [rect!], motion('drawOn'), settings('drawOn'))).toThrow('Add a stroke');
   expect(core.exportBinary().join()).toBe(before);
   expect(core.animations()).toEqual([]);
 });
@@ -72,11 +72,11 @@ it('runs every preset on a layer or a pair that fits it', () => {
   for (const m of MOTIONS) {
     const ids = m.needs === 'paths' ? [pen(100, 3), pen(100, 5)] : m.needs === 'pair' ? [addRect(), addRect(200)] : [addRect()];
     if (m.needs === 'stroke') core.apply([{ op: 'create', object: { type: 'Stroke', parentId: ids[0]!, children: [{ type: 'SolidColor', props: { color: '#FF000000' } }] } }]);
-    if (m.needs === 'pair') applyMotion(core, ui, [ids[0]!], motion('shake'), settings);
+    if (m.needs === 'pair') applyMotion(core, ui, [ids[0]!], motion('shake'), settings('shake'));
     else ui.set({ animation: null });
     const keys = () => core.animations().flatMap((a) => a.properties.flatMap((p) => p.keyframes)).length;
     const before = keys();
-    applyMotion(core, ui, ids, m, settings);
+    applyMotion(core, ui, ids, m, settings(m.id));
     expect(keys(), m.id).toBeGreaterThan(before);
   }
 });

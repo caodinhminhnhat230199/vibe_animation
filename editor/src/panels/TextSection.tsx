@@ -11,7 +11,7 @@ import { liveChange, Select } from './PaintSection';
 
 export type TextCore = Pick<EditorCore, 'fonts' | 'apply' | 'begin' | 'commit' | 'rollback'>;
 
-const MAX_FONT_BYTES = 16 * 1024 * 1024;
+export const MAX_FONT_BYTES = 16 * 1024 * 1024;
 const ALIGNS: [string, string][] = [['left', 'Left'], ['center', 'Center'], ['right', 'Right']];
 const WRAPS: [string, string][] = [['noWrap', 'No wrap'], ['wrap', 'Wrap']];
 const OVERFLOWS: [string, string][] = [['visible', 'Visible'], ['clip', 'Clip']];

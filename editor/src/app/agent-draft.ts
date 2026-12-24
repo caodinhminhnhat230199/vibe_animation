@@ -3,6 +3,7 @@ import { ANSWER_TIMEOUT_MS, runAgent, type DeepSeekRequest } from '../core/agent
 import { base64Bytes } from '../core/agent-reference';
 import { analyzeReferenceFrame } from '../core/reference-analysis';
 import { defaultRobotoBase64, preloadDefaultFont } from '../core/default-font';
+import { myStyle } from '../core/my-style';
 import { DEFAULT_GATEWAY_URL, MODEL_LABELS } from '../core/agent-settings';
 import type { DraftChecklist } from '../core/draft-checklist';
 import type { EditorCore } from '../core/editor-core';
@@ -364,8 +365,9 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
               try {
                 if (deepseek && needsDefaultFont(name, args) && core.fonts().length === 0) {
                   try {
+                    const font = myStyle.get().font ?? { name: 'Roboto Regular', bytes: defaultRobotoBase64() };
                     const addFont = () => core.callTool('apply_commands', {
-                      commands: [{ op: 'addFont', name: 'Roboto Regular', bytes: defaultRobotoBase64() }],
+                      commands: [{ op: 'addFont', ...font }],
                     }, selection);
                     addFont();
                     active.replay.push(addFont);

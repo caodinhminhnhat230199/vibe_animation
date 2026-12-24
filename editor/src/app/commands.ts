@@ -45,6 +45,7 @@ export interface CommandContext {
   onOpenAgent: () => void;
   onAskAiToEditSelection?: () => void;
   onOpenSettings: () => void;
+  onStyle?: () => void;
 }
 
 function scoreText(q: string, text: string): number {
@@ -241,6 +242,7 @@ export function buildEditorActions(ctx: CommandContext): EditorAction[] {
       keywords: ['prompt', 'scope', 'selected layers'], enabled: canEdit && ctx.selection.length > 0,
       run: ctx.onAskAiToEditSelection,
     }] : []),
+    ...(ctx.onStyle ? [{ id: 'edit.style', label: 'My Style', category: 'Edit', keywords: ['brand', 'colors', 'palette', 'font', 'theme'], enabled: canEdit, run: ctx.onStyle }] : []),
     { id: 'ai.settings', label: 'Open AI Settings', category: 'AI Agent', keywords: ['model', 'key', 'provider'], enabled: canEdit, run: ctx.onOpenSettings },
   ];
 

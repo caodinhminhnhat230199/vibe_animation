@@ -6,6 +6,8 @@ import { clearChatHistory, loadChatHistory, saveChatHistory, toConversationConte
 import { base64Bytes, prepareReference, type AgentModel, type AgentReference } from '../core/agent-reference';
 import { isLocalModel, type AgentSettings } from '../core/agent-settings';
 import { fetchLocalAgents, loadLocalModels, saveLocalModel, type LocalAgentState, type LocalPick } from '../core/local-agents';
+import { myStyle, styleForAgent } from '../core/my-style';
+import { useStore } from '../store/store';
 import type { ReferenceOverlay } from '../store/ui';
 import { ChatTurnCard } from './AgentChatTurn';
 import { ReferenceViewer } from './ReferenceViewer';
@@ -245,7 +247,9 @@ export function AgentPanel({
   }
 
   const referenceMismatch = model === 'deepseek-v4-pro' && references.length > 0;
-  const tooLong = prompt.length > MAX_PROMPT_CHARS;
+  const style = useStore(myStyle, styleForAgent);
+  const limit = MAX_PROMPT_CHARS - (model === 'mock' ? 0 : style.length);
+  const tooLong = prompt.length > limit;
   const local = isLocalModel(model);
   const keyReady = model === 'mock' || local || !!apiKey.trim();
   const canAnswer = agent.asking && !!prompt.trim() && !tooLong;
@@ -258,6 +262,7 @@ export function AgentPanel({
     prompt, setPrompt, setNotice, model, localModels, apiKey, gatewayUrl,
     context: () => [
       describeDocument?.() ?? '',
+      style.trim(),
       references.length ? `Attached references: ${references.map(({ name, frames }) =>
         (frames[0]?.format === 'svg' ? `${name} (SVG)` : name)).join(', ')}.` : '',
       scopeSelection && selectedNodes.length ? `Edit only the selected layers: ${selectedNodes.map(({ name }) => name).join(', ')}.` : '',
@@ -319,7 +324,7 @@ export function AgentPanel({
       log: [],
       createdAt: Date.now(),
     }]);
-    agent.start(scopedPrompt, model === 'mock' ? undefined : local ? {
+    agent.start(model === 'mock' ? scopedPrompt : style + scopedPrompt, model === 'mock' ? undefined : local ? {
       local: model, model: localModels[model]?.model ?? '', effort: localModels[model]?.effort,
       ...(qualityMode && { qualityMode: true }), apiKey: '',
       references: references.flatMap(({ frames }) => frames),
@@ -382,7 +387,7 @@ export function AgentPanel({
     : `${EFFORT_LABEL[reasoningEffort]}${model === 'deepseek-flash' ? ` · ${review}` : ''}`;
   const blocker = preparing ? 'Preparing reference…'
     : referenceMismatch ? 'Select DeepSeek Flash to use the attached references.'
-    : tooLong ? `The prompt is ${prompt.length.toLocaleString('en-US')} characters; the limit is ${MAX_PROMPT_CHARS.toLocaleString('en-US')}. Shorten it to send.`
+    : tooLong ? `The prompt is ${prompt.length.toLocaleString('en-US')} characters; the limit is ${limit.toLocaleString('en-US')}. Shorten it to send.`
     : notice;
   return <section className="agent-panel" aria-label="AI draft" onPaste={pasteReference}>
     <div ref={threadRef} className={hasThread ? 'agent-thread' : 'agent-thread empty'}>
