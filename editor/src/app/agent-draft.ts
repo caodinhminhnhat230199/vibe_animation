@@ -18,6 +18,8 @@ export interface DraftLogEntry {
   step?: number;
   status: 'info' | 'ok' | 'warn' | 'error';
   label: string;
+  /** The label is what the agent said between its steps. */
+  said?: boolean;
   detail?: string;
   elapsedMs: number;
 }
@@ -62,6 +64,7 @@ export interface Draft {
   variant?: number;
 }
 const MAX_LOG_ENTRIES = 512;
+const MAX_WORDS = 400;
 const MAX_VARIANTS = 3;
 const IDLE: Draft = { runId: 0, phase: 'idle', outcome: 'idle', message: '', edits: [], log: [] };
 const REFERENCE_TOOLS = new Set(['trace_reference', 'import_reference_parts', 'rig_character', 'analyze_reference', 'import_reference_svg']);
@@ -207,8 +210,8 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
       };
       const edits = active.edits;
       let image: Uint8Array | undefined;
-      let streamText = '';
-      let said = ''; // the agent's words since its last tool call
+      let thinking = ''; // since its last tool call, like `said`
+      let said = '';
       const questions: DraftQuestion[] = [];
       let usage: DraftUsage | undefined;
       let rejected: { name: string; reason: string } | undefined;
@@ -221,6 +224,13 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
         count: 3, width: 128, height: 128 }) : image ?? core.renderFrame(128, 128));
       const keepVariant = () => {
         active.variants.push({ title: title ?? 'Variant', image: snapshot(), edits: [...edits], motion: motion?.id, replay: active.replay });
+      };
+      /** Moves what the agent said before this step into the log. */
+      const logWords = () => {
+        const words = said.trim();
+        if (words) pushLog(active, { status: 'info', said: true, label: words.slice(0, MAX_WORDS) });
+        said = thinking = '';
+        setDraft((old) => ({ ...old, log: [...active.log], streamText: '' }));
       };
       /** Hands the waiting notes to the agent as `userMessage` in a tool result that stays in its context. */
       const withNotes = (name: string, result: AgentToolResult): AgentToolResult => {
@@ -273,11 +283,8 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
             prompt: prompt.trim(), deepseek: preparedDeepseek, signal: active.abort.signal,
             tools: core.toolDefinitions().map(({ name }) => name)
               .filter((name) => (hasStill || !REFERENCE_TOOLS.has(name)) && (hasSvg || name !== 'import_reference_svg')),
-            onPlan: (text) => {
-              if (session.current !== active) return;
-              pushLog(active, { status: 'info', label: text });
-              setDraft((old) => ({ ...old, message: text, log: [...active.log] }));
-            },
+            // The plan only repeats the prompt; from here on the live progress speaks.
+            onPlan: () => { if (session.current === active) setDraft((old) => ({ ...old, message: '' })); },
             onChecklist: (value) => {
               if (session.current !== active) return;
               checklist = value;
@@ -286,11 +293,12 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
             onDelta: (channel, text) => {
               if (session.current !== active) return;
               if (channel === 'assistant') said = (said + text).slice(-8000);
-              streamText = (streamText + text).slice(-2000);
+              else thinking = (thinking + text).slice(-2000);
+              const streamText = (said.trim() || thinking).slice(-2000);
               setDraft((old) => ({ ...old, streamText }));
             },
             onAsk: (question, options) => new Promise((resolve) => {
-              said = '';
+              logWords();
               const { signal } = active.abort;
               const show = (answer?: string | null) => {
                 questions[at] = { question, options, ...(answer !== undefined && { answer }) };
@@ -314,7 +322,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
               if (session.current !== active || active.stopped || core.generation !== active.generation) {
                 throw new Error('The draft closed before the tool ran.');
               }
-              said = '';
+              logWords();
               const refuse = (reason: string): AgentToolResult => ({ kind: 'json', value: { error: { code: 'badVariant', message: reason } } });
               if (edits.length === 0 && title !== undefined) return refuse('Draw the variant you started before starting another.');
               if (edits.length > 0) {
@@ -337,7 +345,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
             })()),
             onStage: ({ stage, model, effort }) => {
               if (session.current !== active) return;
-              said = '';
+              logWords();
               const name = stage === 'build' ? 'Build pass' : 'Review pass';
               pushLog(active, { status: 'info', label: `${name} · ${model}${effort ? ` (${effort})` : ''}` });
               setDraft((old) => ({ ...old, log: [...active.log] }));
@@ -356,7 +364,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
               if (session.current !== active || active.stopped || core.generation !== active.generation) {
                 throw new Error('The draft closed before the tool ran.');
               }
-              said = '';
+              logWords();
               stepCount++;
               const step = stepCount;
               const label = stepLabel(name, args);
@@ -456,7 +464,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
               } else {
                 pushLog(active, { step, status: 'ok', label });
               }
-              setDraft((old) => ({ ...old, image, edits: [...edits], log: [...active.log], streamText, usage }));
+              setDraft((old) => ({ ...old, image, edits: [...edits], log: [...active.log], usage }));
               return result;
             })()),
           });
@@ -478,9 +486,9 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
           }
           if (edits.length === 0) {
             // The last of the model's thinking may say why.
-            const said = streamText.replace(/\s+/g, ' ').trim().slice(-300);
+            const last = (said || thinking).replace(/\s+/g, ' ').trim().slice(-300);
             throw new Error(rejected ? `The agent could not complete the draft. ${rejected.reason}`
-              : said ? `The agent did not propose any edits. ${said}` : 'The agent did not propose any edits.');
+              : last ? `The agent did not propose any edits. ${last}` : 'The agent did not propose any edits.');
           }
           const preview = snapshot();
           const unchecked = checklist?.checks.some(({ status }) => status !== 'met');
@@ -488,7 +496,6 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
             pushLog(active, {
               status: 'warn',
               label: 'Draft ready with warnings',
-              detail: `${stepCount} step(s), ${edits.length} change(s)`,
             });
             active.ready = true;
             setDraft({ runId: active.runId, phase: 'ready', outcome: 'ready', message: rejected
@@ -502,7 +509,6 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
             pushLog(active, {
               status: 'ok',
               label: 'Animation applied',
-              detail: `${stepCount} step(s), ${edits.length} change(s)`,
             });
             commit(active, {
               runId: active.runId, phase: 'idle', outcome: 'applied', message: 'Animation applied. Undo to revert.',
@@ -513,7 +519,6 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
           pushLog(active, {
             status: 'ok',
             label: 'Draft ready to review',
-            detail: `${stepCount} step(s), ${edits.length} change(s)`,
           });
           active.ready = true;
           setDraft({

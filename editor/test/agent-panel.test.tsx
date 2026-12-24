@@ -865,6 +865,40 @@ describe('AI draft in the editor', () => {
     }
   });
 
+  it('streams what the agent says and does, and lists no raw changes afterwards', async () => {
+    const { fetcher } = await begin();
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
+    pickModel('deepseek-flash');
+    fireEvent.change(screen.getByLabelText('DeepSeek API key'), { target: { value: 'local-test-key' } });
+    let stream!: ReadableStreamDefaultController<Uint8Array>;
+    fetcher.mockResolvedValueOnce(new Response(new ReadableStream({ start(c) { stream = c; c.enqueue(encode(plan)); } })))
+      .mockResolvedValue(new Response(null, { status: 204 }));
+    const says = (channel: string, text: string) => stream.enqueue(encode({ type: 'delta', runId, channel, text }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Describe an edit' }), { target: { value: 'Draw a fox' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Generate draft' }));
+
+    const live = await screen.findByLabelText('Live progress');
+    expect(live.textContent).toContain('Working…');
+    says('reasoning', 'A fox needs a tail.');
+    await waitFor(() => expect(live.textContent).toContain('A fox needs a tail.'));
+    says('assistant', 'Giờ vẽ ');
+    says('assistant', 'cái đuôi.');
+    await waitFor(() => expect(live.textContent).toContain('Giờ vẽ cái đuôi.'));
+    expect(live.textContent).not.toContain('needs a tail');
+
+    stream.enqueue(encode(call, result)); // the step takes the words into the history
+    const history = await screen.findByRole('list', { name: 'Step history' });
+    await waitFor(() => expect(history.textContent).toMatch(/Giờ vẽ cái đuôi\.#1Create shape/));
+    expect(live.textContent).toContain('Working…');
+
+    stream.enqueue(encode(done));
+    stream.close();
+    await screen.findByRole('button', { name: 'Accept' });
+    expect(screen.queryByLabelText('Live progress')).toBeNull();
+    expect(screen.queryByText(/^\d+ changes?$/)).toBeNull();
+    expect(screen.getAllByText('Giờ vẽ cái đuôi.')).toHaveLength(1);
+  });
+
   it('shows a live Step history log directly and preserves it after failure until cleared', async () => {
     const { core, fetcher } = await begin();
     fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
@@ -894,9 +928,9 @@ describe('AI draft in the editor', () => {
     const history = screen.getByRole('list', { name: 'Step history' });
     expect(history.closest('details')).toBeNull();
     expect(history.textContent).toContain('#1');
-    expect(history.textContent).toContain('create_shape');
+    expect(history.textContent).toContain('Create shape');
     expect(history.textContent).toContain('#2');
-    expect(history.textContent).toContain('set_property');
+    expect(history.textContent).toContain('Set property');
     expect(history.textContent).toContain('Shape has no property "height"');
     expect(history.textContent).toContain('Run failed');
     expect(history.textContent).not.toContain('The planner took too long. Try again.');

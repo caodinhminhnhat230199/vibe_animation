@@ -16,7 +16,7 @@ const CHECK_LABEL = { pending: 'Pending', met: 'Met', unmet: 'Unmet', unverified
 function StepItems({ entries, message }: { entries: readonly DraftLogEntry[]; message?: string }) {
   return (
     <>
-      {entries.map((entry) => (
+      {entries.map((entry) => entry.said ? <li key={entry.id} className="agent-said">{entry.label}</li> : (
         <li key={entry.id} data-status={entry.status}>
           <span className="agent-log-step">{entry.step !== undefined ? `#${entry.step}` : '•'}</span>
           <div className="agent-log-body">
@@ -29,6 +29,22 @@ function StepItems({ entries, message }: { entries: readonly DraftLogEntry[]; me
         </li>
       ))}
     </>
+  );
+}
+
+/** What the agent is saying or thinking right now, and how long it has worked. */
+function LiveLine({ text, since }: { text?: string; since: number }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <div className="agent-live" aria-label="Live progress">
+      <span className="agent-reply-dot" aria-hidden="true" />
+      <div className="agent-live-text"><div>{text?.trim() || 'Working…'}</div></div>
+      <span className="agent-log-time">{Math.max(0, Math.round((now - since) / 1000))}s</span>
+    </div>
   );
 }
 
@@ -144,9 +160,6 @@ export function ChatTurnCard({
         ))}
         {turn.notes?.map((note, index) => <div key={index} className="agent-user-bubble agent-note">{note}</div>)}
         {turn.reply && <p className="agent-answer">{turn.reply}</p>}
-        {live && !asking && turn.streamText && (
-          <pre className="agent-stream" aria-label="Live reasoning stream">{turn.streamText}</pre>
-        )}
         {turn.checklist && (
           <details className="agent-disclosure" open={isLatest}>
             <summary>Draft checklist</summary>
@@ -174,6 +187,7 @@ export function ChatTurnCard({
             </ol>
           </details>
         ))}
+        {live && !asking && <LiveLine text={turn.streamText} since={turn.createdAt} />}
         {turn.preview && (
           <figure className="agent-preview-wrap">
             <img
@@ -192,12 +206,6 @@ export function ChatTurnCard({
               </button>
             )}
           </figure>
-        )}
-        {turn.edits.length > 0 && (
-          <details className="agent-disclosure">
-            <summary>{turn.edits.length} {turn.edits.length === 1 ? 'change' : 'changes'}</summary>
-            <ul className="agent-edits">{turn.edits.map((edit, index) => <li key={index}>{edit}</li>)}</ul>
-          </details>
         )}
         {turn.usage && (
           <div className="agent-usage" aria-label="Token usage telemetry">

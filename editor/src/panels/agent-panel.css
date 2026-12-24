@@ -129,17 +129,10 @@
 .agent-variants button[aria-pressed='true'] { outline: 2px solid var(--agent-accent, #4c8dff); }
 /* The preview of a motion is a strip of three frames: show the middle one. */
 .agent-variants img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px; background: #fff; }
-.agent-stream {
-  margin: 0;
-  max-height: 88px;
-  overflow-y: auto;
-  padding-left: 10px;
-  border-left: 2px solid var(--agent-line);
-  color: var(--agent-faint);
-  font: italic 11.5px/1.45 system-ui, sans-serif;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
+.agent-live { display: grid; grid-template-columns: 7px minmax(0, 1fr) auto; gap: 8px; align-items: end; color: var(--agent-muted); font-size: 12px; }
+.agent-live .agent-reply-dot { margin-bottom: 6px; }
+/* Bottom-up: long text shows its newest lines. */
+.agent-live-text { display: flex; flex-direction: column-reverse; max-height: 74px; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Tool steps: one compact line each, like a terminal transcript. */
 .agent-log {
@@ -148,17 +141,18 @@
   list-style: none;
   display: grid;
   gap: 3px;
-  max-height: 220px;
+  max-height: 320px;
   overflow-y: auto;
 }
 .agent-log li { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 6px; align-items: start; font-size: 11.5px; }
+.agent-log li.agent-said { display: block; margin: 5px 0 1px; font-size: 12.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .agent-log-step { color: var(--agent-faint); font: 10.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; text-align: right; }
 .agent-log li[data-status='ok'] .agent-log-step { color: var(--agent-ok); }
 .agent-log li[data-status='warn'] .agent-log-step { color: var(--agent-warn); }
 .agent-log li[data-status='error'] .agent-log-step { color: var(--agent-error); }
 .agent-log-body { min-width: 0; }
 .agent-log-top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
-.agent-log-label { overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: #d6d9e3; }
+.agent-log-label { overflow-wrap: anywhere; color: var(--agent-muted); }
 .agent-log-time { flex: none; color: var(--agent-faint); font: 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; }
 .agent-log-detail { margin-top: 1px; color: var(--agent-muted); overflow-wrap: anywhere; font-size: 11px; }
 .agent-log li[data-status='warn'] .agent-log-detail { color: var(--agent-warn); }

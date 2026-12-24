@@ -59,3 +59,12 @@ are saved with the chat and sent as context for the next message.
 - Drawn art is made of many path points: a simple stroke is about 50 objects, a detailed sprite a few hundred. Large
   scenes should keep to fewer, bigger strokes.
 - A waiting question holds one of the gateway's eight run slots.
+
+## Live progress (2026-12-25)
+
+The chat used to list every edit command of a draft ("Set", "Set", "Create"), which told the user nothing.
+
+- The list is gone. While the agent works, the chat streams what it says, or its thinking when it says nothing, with the
+  time so far. Each step then takes those words into the step history, above the tool calls they belong to.
+- The agent is told to say in one short sentence, in the user's language, what it draws or fixes next.
+- Tool calls read in plain words (`app/agent-tool-text.ts`): "Draw · Animate" instead of `apply_commands (28 ops: …)`.

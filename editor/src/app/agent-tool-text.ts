@@ -23,29 +23,34 @@ export const EDITS: Record<string, string> = {
   brush_stroke: 'Draw brush strokes',
 };
 
+/** What a batch of edit commands does, by the start of the command's name; the first match counts. */
+const WORK: [RegExp, string][] = [
+  [/keyframe|animation|interpolation|^keyed|^addEventKey/i, 'Animate'],
+  [/^addStateMachine|^add(Layer|State|Input|Listener|Event|Transition|Condition)/, 'Add interaction'],
+  [/^addBone|^bindSkin|^setVertexWeights|^addConstraint/, 'Rig'],
+  [/^(create|add|duplicate|paste|boolean)/, 'Draw'],
+  [/^(move|transform|place|group|ungroup)/, 'Arrange'],
+  [/^delete/, 'Remove'],
+];
+const LOOKS: Record<string, string> = {
+  render_frame: 'Look at the drawing', render_strip: 'Watch the motion', render_state_machine: 'Try the interaction',
+  validate: 'Check the file', quality_report: 'Check the quality', analyze_reference: 'Study the reference',
+  get_document_summary: 'Read the document', query_nodes: 'Read the layers', get_state_machines: 'Read the interactions', get_rig: 'Read the rig',
+};
+
+/** A tool call in plain words, for the progress the user follows. */
 export function stepLabel(name: string, args: Record<string, unknown>): string {
   if (name === 'apply_commands' && Array.isArray(args.commands)) {
-    const ops: string[] = [];
-    for (const item of args.commands) {
-      if (typeof item === 'object' && item !== null && typeof (item as { op?: unknown }).op === 'string') {
-        const op = (item as { op: string }).op;
-        if (!ops.includes(op)) ops.push(op);
-      }
-    }
-    const preview = ops.slice(0, 3).join(', ') + (ops.length > 3 ? ', …' : '');
-    return ops.length ? `apply_commands (${args.commands.length} ops: ${preview})` : `apply_commands (${args.commands.length} ops)`;
+    const work = args.commands.map((command: unknown) => {
+      const op = typeof command === 'object' && command !== null ? String((command as { op?: unknown }).op) : '';
+      return WORK.find(([pattern]) => pattern.test(op))?.[1] ?? 'Adjust';
+    });
+    return [...new Set(work)].join(' · ') || 'Edit';
   }
-  if (name === 'create_shape' && typeof args.kind === 'string') return `create_shape (${args.kind})`;
-  if (name === 'set_property' && args.key !== undefined) return `set_property (id ${String(args.id ?? '?')} · ${String(args.key)})`;
-  if (name === 'add_keyframes' && Array.isArray(args.keyframes)) return `add_keyframes (${args.keyframes.length} keys)`;
-  if (name === 'render_frame' && args.width && args.height) return `render_frame (${String(args.width)}×${String(args.height)})`;
-  if (name === 'render_strip' && args.count) return `render_strip (${String(args.count)} frames)`;
-  if (name === 'clone_subtree' && args.count) return `clone_subtree (×${String(args.count)})`;
-  if (name === 'layout_nodes' && typeof args.mode === 'string') return `layout_nodes (${args.mode})`;
-  if (name === 'render_state_machine' && Array.isArray(args.steps)) return `render_state_machine (${args.steps.length} steps)`;
-  if (name === 'animate_preset' && typeof args.preset === 'string') return `animate_preset (${args.preset})`;
-  if (name === 'rig_character' && Array.isArray(args.parts)) return `rig_character (${args.parts.length} parts)`;
-  return name;
+  if (Object.hasOwn(EDITS, name)) return EDITS[name]!;
+  if (Object.hasOwn(LOOKS, name)) return LOOKS[name]!;
+  const words = name.replaceAll('_', ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 function hasDefaultFontlessText(command: unknown): boolean {
