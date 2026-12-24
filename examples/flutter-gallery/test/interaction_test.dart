@@ -7,6 +7,7 @@ void main() {
   test('stateMachineFor names the button machine only', () {
     expect(stateMachineFor('assets/fixtures/button.vbie'), 'Button');
     expect(stateMachineFor('assets/fixtures/button.vbie.json'), 'Button');
+    expect(stateMachineFor('assets/fixtures/year-recap.vbie.json'), 'Story');
     expect(stateMachineFor('assets/fixtures/bounce.vbie.json'), isNull);
   });
 

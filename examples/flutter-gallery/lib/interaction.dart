@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:vbie_flutter/vbie_flutter.dart';
 
-/// The state machine the gallery plays for [asset]: `Button` for the button fixtures, else
-/// null (play the first animation).
-String? stateMachineFor(String asset) =>
-    asset.split('/').last.startsWith('button') ? 'Button' : null;
+/// The state machine the gallery plays for [asset]: `Button` for the button fixtures,
+/// `Story` for the year recap, else null (play the first animation).
+String? stateMachineFor(String asset) {
+  final file = asset.split('/').last;
+  if (file.startsWith('button')) return 'Button';
+  return file.startsWith('year-recap') ? 'Story' : null;
+}
 
 /// [log] with `HH:MM:SS.mmm name payload` for [e] at [at] in front, at most 20 entries.
 List<String> appendEvent(List<String> log, VbieEvent e, DateTime at) {

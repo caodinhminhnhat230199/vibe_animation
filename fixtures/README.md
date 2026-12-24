@@ -30,6 +30,9 @@ Both galleries (`examples/web-gallery`, `examples/flutter-gallery`) list every `
 | `rig-skin.vbie.json` | `Main` | 360 × 240 |
 | `shapes.vbie.json` | `Shapes` | 320 × 320 |
 | `text.vbie.json` | `Main` | 360 × 240 |
+| `year-recap.vbie.json` | `YearRecap` (state machine `Story`) | 360 × 640 |
+
+`year-recap.vbie.json` is a demo story, not part of the golden sets. It is written by `node scripts/build-year-recap.mjs` from `scripts/year-recap/`.
 
 `lock-toggle.vbie.json` is built by agent tools only (`core/crates/vbie-editor-core/tests/lock_toggle.rs`, the V3 padlock brief); rewrite it with `VBIE_UPDATE_GOLDEN=1 cargo test -p vbie-editor-core --test lock_toggle`.
 

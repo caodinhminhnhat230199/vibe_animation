@@ -6,8 +6,11 @@ import { FIXTURES } from './fixtures';
 
 const COUNTS = [1, 10, 50] as const;
 
-/** `Button` for the button fixtures; empty plays the first animation. */
-const stateMachineFor = (fixture: string) => (fixture.startsWith('button') ? 'Button' : '');
+const isStory = (fixture: string) => fixture.startsWith('year-recap');
+
+/** `Button` for the button fixtures, `Story` for the year recap; empty plays the first animation. */
+const stateMachineFor = (fixture: string) =>
+  fixture.startsWith('button') ? 'Button' : isStory(fixture) ? 'Story' : '';
 
 const pad = (v: number, n = 2) => String(v).padStart(n, '0');
 const logLine = (e: VbieEvent, at: Date) =>
@@ -47,7 +50,7 @@ export function App() {
       src={url}
       stateMachine={machine || undefined}
       onEvent={benchmark ? undefined : onEvent}
-      style={{ width: '100%', height: benchmark ? '100%' : undefined, minWidth: 0, minHeight: 0, aspectRatio: benchmark ? undefined : '1', background: '#f1f3f5' }}
+      style={{ width: '100%', height: benchmark ? '100%' : undefined, minWidth: 0, minHeight: 0, aspectRatio: benchmark ? undefined : isStory(name) ? '9 / 16' : '1', background: '#f1f3f5' }}
     />
   ));
   if (benchmark) {
@@ -92,7 +95,7 @@ export function App() {
           <button onClick={() => handles.current.forEach((h) => h?.fireTrigger('success'))}>Fire success</button>
         )}
       </p>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 8 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${isStory(name) ? 'min(360px, 100%), 360px' : '120px, 1fr'}))`, gap: 8 }}>
         {players}
       </div>
       <EventLog lines={log} />
