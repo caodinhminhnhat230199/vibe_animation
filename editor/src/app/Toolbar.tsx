@@ -34,6 +34,7 @@ export interface FileActions {
   open(): void; save(): void; export(): void; importSvg(): void;
   saveAs?(): void;
   importFigma?(): void;
+  importPsd?(): void;
   importArtwork?(kind: 'trace' | 'parts'): void;
 }
 
@@ -191,6 +192,7 @@ export function Toolbar({
     { label: 'Insert', items: [
       { label: 'Import SVG…', shortcut: '⇧⌘K', onSelect: files.importSvg, disabled: preview },
       ...item('Import Figma JSON…', files.importFigma, { disabled: preview }),
+      ...item('Import PSD layers…', files.importPsd, { disabled: preview }),
       ...(files.importArtwork ? [
         { label: 'Trace image to vectors…', onSelect: () => files.importArtwork?.('trace'), disabled: preview },
         { label: 'Import rigged image parts…', onSelect: () => files.importArtwork?.('parts'), disabled: preview },

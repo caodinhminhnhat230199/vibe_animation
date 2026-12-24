@@ -4,6 +4,7 @@ import { EditorError, treeIds, type Pt2 } from '../core/types';
 import { importMessage, MAX_SVG_BYTES, TOO_BIG } from '../io/clipboard';
 import { exportName, FileTooLarge, isAbort, openFile, saveFile, saveName, SOURCE_TYPES } from '../io/files';
 import { FIGMA_TOO_BIG, figmaImportMessage, MAX_FIGMA_BYTES } from '../io/figma';
+import { MAX_PSD_BYTES, PSD_TOO_BIG, psdImportMessage } from '../io/psd';
 import { restoreView, viewBlock } from '../io/view';
 import { useStore, type Store } from '../store/store';
 import type { UiState } from '../store/ui';
@@ -154,6 +155,28 @@ export function useFiles(core: EditorCore, ui: Store<UiState>, { edit, toast, re
           throw e;
         }
         if (f) importFigmaText(new TextDecoder().decode(f.bytes), f.name.replace(/\.json$/i, ''));
+      }),
+      importPsd: guard(async () => {
+        const generation = core.generation;
+        let f: Awaited<ReturnType<typeof openFile>>;
+        try {
+          f = await openFile(undefined, 'psd', MAX_PSD_BYTES);
+        } catch (e) {
+          if (e instanceof FileTooLarge) return toast(PSD_TOO_BIG);
+          throw e;
+        }
+        if (!f || core.generation !== generation) return;
+        const { bytes, name } = f;
+        edit(() => {
+          try {
+            const { id, report } = core.importPsd(bytes, name.replace(/\.psd$/i, ''));
+            ui.set({ selection: [id] });
+            toast(psdImportMessage(report));
+          } catch (e) {
+            if (!(e instanceof EditorError)) throw e;
+            toast(e.message);
+          }
+        });
       }),
       importArtwork: (kind) => guard(async () => {
         const generation = core.generation;

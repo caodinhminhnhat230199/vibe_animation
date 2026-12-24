@@ -52,6 +52,11 @@ impl WasmEditor {
         Ok(serde_json::json!({ "id": id, "report": report }).to_string())
     }
 
+    fn import_psd_json(&mut self, bytes: &[u8], name: &str) -> Result<String, EditError> {
+        let (id, report) = self.0.import_psd(bytes, name)?;
+        Ok(serde_json::json!({ "id": id, "report": report }).to_string())
+    }
+
     fn import_svg_json(
         &mut self,
         svg: &str,
@@ -292,6 +297,12 @@ impl WasmEditor {
         y: f32,
     ) -> Result<String, JsError> {
         self.import_figma_json(json, name, x, y).map_err(js)
+    }
+
+    /// `{"id":2,"report":{"width":…,"height":…,"layers":[{"name":…,"imageId":…,"boneId":…}],"skipped":{…},"simplified":{…}}}`;
+    /// one undo step.
+    pub fn import_psd(&mut self, bytes: &[u8], name: &str) -> Result<String, JsError> {
+        self.import_psd_json(bytes, name).map_err(js)
     }
 
     /// `{"id":2,"report":{"width":…,"height":…,"paths":…,"skipped":{…}}}`; one undo step.
@@ -544,6 +555,12 @@ mod tests {
                 .code(),
             "badFigma"
         );
+    }
+
+    #[test]
+    fn import_psd_reports_bad_files() {
+        let error = WasmEditor::new().import_psd_json(b"nope", "Hero");
+        assert_eq!(error.unwrap_err().code(), "badPsd");
     }
 
     #[test]

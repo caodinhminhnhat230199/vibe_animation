@@ -82,3 +82,14 @@ These keep every gesture one undo step and keep panels from fighting tools. They
 ## V2 Figma JSON import
 
 The editor and shared `import_figma` tool place each import as an editable group on the active artboard, using the first artboard when no artboard is selected. The import uses the existing edit and undo scope. The Rust importer bounds JSON input to 8 MiB, 4,096 nodes and 64 levels and maps supported geometry, paints, text, effects and auto layout to existing format objects. Multiple vector contours and geometry entries remain open in the V2 tracker.
+
+## PSD layer import (2026-12-24)
+
+**Insert → Import PSD layers…** turns each visible layer of a PSD into an `Image` on its own `Bone`, in one Group on the active artboard and one undo step. It exists because separated artwork (from Photoshop, an artist, or a layer-decomposition model such as See-through) already holds the parts and hidden areas that `rig_character` has to guess from outlines. The format does not change: a PSD becomes existing `ImageAsset`, `Bone` and `Image` objects.
+
+- **Reader.** `psd.rs` in `vbie-editor-core` reads the layer records itself, with no new dependency: 8-bit RGB, raw or RLE channels, layer masks, Unicode names, folders. Folders are flattened, and their visibility and opacity pass down to the layers. PSB, other color modes or depths, and ZIP-compressed layers are refused with a message.
+- **Mask rectangles** are read as canvas coordinates whatever the "relative to layer" flag says, as GIMP and psd-tools do. A Photoshop file with an unlinked mask has not been checked.
+- **Placement.** Layers keep their stacking order and position, are cropped to their visible pixels on the canvas, and scale down (never up) to 80% of the artboard, at up to 2 pixels per unit.
+- **Bones are flat.** A child bone draws with its parent, so nesting back hair under the face would move it in front. Every bone therefore sits directly under the Group, at its layer's center: a PSD holds no joints. Bend a layer afterwards with `mesh_image_part`.
+- **Reported, not silent.** Hidden and empty layers are skipped. Blend modes (`Image` has none), clipping masks, layer effects, mask feather, folder masks and full resolution (when the image budget is short) are not applied. The toast counts each.
+- **Bounds.** 64 MiB file, 8192 px canvas side, 512 records, 64 imported layers, 16 megapixels per layer and 128 per file, and the document's 8 MiB image budget. Layers may shrink to 40% of their planned side to fit that budget; past that the import fails. A worst-case 8.7 MB file (eight opaque 4096 × 4096 layers) took 0.7 s in WASM on an M2 Pro.

@@ -57,6 +57,7 @@ export function usePalette(core: EditorCore, ui: Store<UiState>, {
       onExport: () => files.export(),
       onImportSvg: () => files.importSvg(),
       onImportFigma: () => files.importFigma?.(),
+      onImportPsd: () => files.importPsd?.(),
       onGroup: () => layers.onGroup(live),
       onUngroup: () => layers.onUngroup(live),
       onDuplicate: () => layers.onDuplicate(live),

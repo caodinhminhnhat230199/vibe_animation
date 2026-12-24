@@ -32,6 +32,8 @@ mod place;
 mod play;
 mod preview;
 mod props;
+mod psd;
+mod psd_import;
 mod query;
 mod raster_analysis;
 mod raster_artwork;
@@ -78,6 +80,8 @@ pub use keyframe::Interpolation;
 pub use mesh_geom::MeshDensity;
 pub use mesh_image::MeshSummary;
 pub use preview::{DIRTY_ASSETS, DIRTY_DRAW, DIRTY_PROPS, DIRTY_TREE};
+pub use psd::MAX_PSD_BYTES;
+pub use psd_import::{PsdImportReport, PsdLayer};
 pub use query::{Query, parse_query};
 pub use raster_artwork::{
     RasterFit, RasterFitBox, RasterFitPreset, RasterImport, RasterLayer, RasterRegion,

@@ -362,7 +362,10 @@ pub(crate) fn prepare_raster_parts(
     })
 }
 
-fn resolve_fit(fit: RasterFit, artboard: &vbie_format::Object) -> Result<(f32, f32), EditError> {
+pub(crate) fn resolve_fit(
+    fit: RasterFit,
+    artboard: &vbie_format::Object,
+) -> Result<(f32, f32), EditError> {
     let (w, h) = match fit {
         RasterFit::Preset(RasterFitPreset::Artboard) => (
             crate::doc::float_or_default(artboard, props::WIDTH) * 0.8,

@@ -156,6 +156,10 @@ export interface ShapeInfo {
 export interface VertexInfo { id: number; x: number; y: number; inX: number; inY: number; outX: number; outY: number; cubic: boolean }
 export interface ImportReport { width: number; height: number; paths: number; skipped: Record<string, number> }
 export interface FigmaImportReport { width: number; height: number; nodes: number; effects: number; layouts: number; skipped: Record<string, number> }
+export interface PsdImportReport {
+  width: number; height: number; layers: { name: string; imageId: number; boneId: number }[];
+  skipped: Record<string, number>; simplified: Record<string, number>;
+}
 export interface PathInfo { world: Matrix | null; paths: { id: number; closed: boolean; vertices: VertexInfo[] }[] }
 export interface FontInfo { id: number; name: string; byteLength: number }
 export type TextAlign = 'left' | 'center' | 'right';

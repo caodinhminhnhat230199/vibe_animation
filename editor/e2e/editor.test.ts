@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright-core';
@@ -81,6 +81,23 @@ describe('editor in Chrome', () => {
     await button('Undo').click();
     await expect.poll(() => layers().count()).toBe(0);
     expect(await button('Undo').isEnabled()).toBe(false);
+  });
+
+  it('imports_psd_layers_from_the_insert_menu', async () => {
+    const psd = readFileSync(join(root, '../core/crates/vbie-editor-core/tests/psd/character.psd')).toString('base64');
+    await page.evaluate(async (base64) => {
+      const handle = await (await navigator.storage.getDirectory()).getFileHandle('hero.psd', { create: true });
+      const writable = await handle.createWritable();
+      await writable.write(Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)));
+      await writable.close();
+      Object.assign(window, { showOpenFilePicker: async () => [handle] });
+    }, psd);
+    await page.getByRole('menuitem', { name: 'Insert', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Import PSD layers…' }).click();
+    await page.getByText('Imported 5 layers').waitFor();
+    if (process.env.VBIE_E2E_SHOT) await page.screenshot({ path: process.env.VBIE_E2E_SHOT });
+    await button('Undo').click();
+    await expect.poll(() => layers().count()).toBe(0);
   });
 
   // On a Mac, Chrome writes the user's own clipboard: opt in there with VBIE_E2E_CLIPBOARD=1.

@@ -29,6 +29,7 @@ export interface CommandContext {
   onExport: () => void;
   onImportSvg: () => void;
   onImportFigma?: () => void;
+  onImportPsd?: () => void;
   onGroup: () => void;
   onUngroup: () => void;
   onDuplicate: () => void;
@@ -180,6 +181,9 @@ export function buildEditorActions(ctx: CommandContext): EditorAction[] {
     { id: 'file.importSvg', label: 'Import SVG', category: 'File', shortcut: '⇧⌘K', enabled: canEdit, run: ctx.onImportSvg },
     ...(ctx.onImportFigma
       ? [{ id: 'file.importFigma', label: 'Import Figma JSON', category: 'File', keywords: ['figma', 'json', 'import'], enabled: canEdit, run: ctx.onImportFigma }]
+      : []),
+    ...(ctx.onImportPsd
+      ? [{ id: 'file.importPsd', label: 'Import PSD Layers', category: 'File', keywords: ['psd', 'photoshop', 'layers', 'import'], enabled: canEdit, run: ctx.onImportPsd }]
       : []),
     { id: 'struct.group', label: 'Group Selection', category: 'Structure', shortcut: '⌘G', enabled: canEdit && hasSel, run: ctx.onGroup },
     { id: 'struct.ungroup', label: 'Ungroup Selection', category: 'Structure', shortcut: '⇧⌘G', enabled: canEdit && hasSel, run: ctx.onUngroup },
