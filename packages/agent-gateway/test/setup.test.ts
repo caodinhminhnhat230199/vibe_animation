@@ -47,7 +47,7 @@ describe('AgentSetup', () => {
       'npm install -g @openai/codex': { code: 1, output: 'npm error code EACCES\nnpm error permission denied\n' },
       'agy login': { code: 0, output: 'Signed in' },
     });
-    const setup = new AgentSetup(run);
+    const setup = new AgentSetup(run, 'darwin');
     expect(setup.start('claude', 'install')).toBe(true);
     expect(setup.start('claude', 'login')).toBe(false);
     expect(setup.start('codex', 'install')).toBe(true);
@@ -68,7 +68,7 @@ describe('AgentSetup', () => {
 
   it('updates each CLI with its own updater, and Codex through whichever installed it', async () => {
     const brew = runner({ 'brew list --cask codex': { code: 0, output: 'codex' } });
-    const setup = new AgentSetup(brew.run);
+    const setup = new AgentSetup(brew.run, 'darwin');
     setup.start('claude', 'update');
     setup.start('gemini', 'update');
     setup.start('codex', 'update');
@@ -76,7 +76,7 @@ describe('AgentSetup', () => {
     await tick();
     expect(brew.calls).toEqual(['claude update', 'agy update', 'brew list --cask codex', 'brew upgrade --cask codex']);
     const npm = runner({});
-    new AgentSetup(npm.run).start('codex', 'update');
+    new AgentSetup(npm.run, 'darwin').start('codex', 'update');
     await tick();
     await tick();
     expect(npm.calls).toEqual(['brew list --cask codex', 'npm install -g @openai/codex@latest']);
@@ -84,16 +84,30 @@ describe('AgentSetup', () => {
 
   it('installs Codex with Homebrew without Node, and says what is missing without either', async () => {
     const brew = runner({ 'brew --version': { code: 0, output: 'Homebrew 5.0.0' } });
-    new AgentSetup(brew.run).start('codex', 'install');
+    new AgentSetup(brew.run, 'darwin').start('codex', 'install');
     await tick();
     await tick();
     expect(brew.calls).toEqual(['npm --version', 'brew --version', 'brew install --cask codex']);
 
-    const bare = new AgentSetup(runner({}).run);
+    const bare = new AgentSetup(runner({}).run, 'darwin');
     bare.start('codex', 'install');
     await tick();
     await tick();
     expect((await bare.state())[1]!.job).toEqual({ kind: 'install', state: 'failed', detail: 'Install Node.js or Homebrew first, then try again.' });
+  });
+  it('runs the vendors\' PowerShell installers on Windows, and updates Codex with its own', async () => {
+    const { run, calls } = runner({});
+    const setup = new AgentSetup(run, 'win32');
+    for (const provider of ['claude', 'codex', 'gemini'] as const) setup.start(provider, 'install');
+    await tick();
+    const install = (url: string) => 'powershell -NoProfile -ExecutionPolicy Bypass -Command '
+      + `try { irm ${url} | iex } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }`;
+    expect(calls).toEqual([install('https://claude.ai/install.ps1'), install('https://chatgpt.com/codex/install.ps1'),
+      install('https://antigravity.google/cli/install.ps1')]);
+    calls.length = 0;
+    for (const provider of ['claude', 'codex', 'gemini'] as const) setup.start(provider, 'update');
+    await tick();
+    expect(calls).toEqual(['claude update', install('https://chatgpt.com/codex/install.ps1'), 'agy update']);
   });
 });
 

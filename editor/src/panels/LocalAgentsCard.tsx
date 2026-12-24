@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { AgentModel } from '../core/agent-reference';
 import {
-  fetchLocalAgents, installCommand, LOCAL_AGENTS, startLocalAgentJob,
+  fetchLocalAgents, installCommand, LOCAL_AGENTS, onWindows, startLocalAgentJob,
   type LocalAgentState, type LocalJobKind, type LocalProvider,
 } from '../core/local-agents';
 
@@ -51,7 +51,8 @@ export function LocalAgentsCard({ id, gatewayUrl, model, disabled, onUse, fetche
   }
 
   const origin = window.location.origin;
-  const command = installCommand(origin);
+  const windows = onWindows();
+  const command = installCommand(origin, windows);
   const ready = agents?.some(({ loggedIn }) => loggedIn) ?? false;
   return (
     <section className="ai-settings-card" aria-labelledby={`${id}-local-heading`}>
@@ -65,9 +66,10 @@ export function LocalAgentsCard({ id, gatewayUrl, model, disabled, onUse, fetche
       {agents === undefined && <p className="ai-settings-help" role="status">Checking this computer…</p>}
       {agents === null && <div className="ai-local-connect">
         <ol>
-          <li>Open the Terminal app.</li>
+          <li>{windows ? 'Open PowerShell from the Start menu.' : 'Open the Terminal app.'}</li>
           {command ? <li>
-            Paste this command and press Return. It installs a small helper that starts with your Mac.
+            {windows ? 'Paste this command and press Enter. It installs a small helper that starts with Windows.'
+              : 'Paste this command and press Return. It installs a small helper that starts with your Mac.'}
             <div className="ai-settings-input-row">
               <code className="ai-local-command">{command}</code>
               <button type="button" onClick={() => {

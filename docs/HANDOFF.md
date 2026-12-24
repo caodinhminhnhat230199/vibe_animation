@@ -14,6 +14,14 @@ vbie is a cross-platform interactive animation system, in the spirit of Rive.
 
 Full roadmap with done criteria for every phase: `docs/ROADMAP.md`; open items: `docs/BACKLOG.md`. Architecture and the original roadmap: `docs/superpowers/specs/2026-11-30-vbie-architecture-design.html`.
 
+## Agent gateway on Windows (2026-12-25)
+
+- The editor shows Windows users a PowerShell command that installs the agent gateway (`install/install.ps1`), and the
+  gateway starts Claude Code, Codex and Antigravity there. Design: the Windows part of
+  [ADR-0018](adr/0018-local-agent-clis.md).
+- The `windows` CI job runs the installer. Nobody has signed in to an account or made a drawing on Windows yet.
+- Not covered: building the repo on Windows (use WSL, untried) and the Flutter plugin for Windows apps.
+
 ## Sharing, templates, personal numbers and variants (2026-12-25)
 
 - **Share.** The editor writes MP4, GIF, a one-file web page and a link, all in the browser. Design:
@@ -60,7 +68,7 @@ runs Claude Code, Codex or Antigravity through the local gateway, over a per-run
 Sign in and Use buttons for each app. Design and security rules are in [ADR-0018](adr/0018-local-agent-clis.md).
 
 - Verified live on the owner's Mac: Claude, Codex and Antigravity (`agy` 1.6.1 MCP tool-call path) runs, and the editor card and a Claude draft in the browser.
-- Still open: run `install.sh` end to end on a clean Mac from a hosted editor, and test it in Safari. Windows is not supported.
+- Still open: run `install.sh` end to end on a clean Mac from a hosted editor, and test it in Safari. Windows: see the section above.
 
 ## V3 agent capabilities
 

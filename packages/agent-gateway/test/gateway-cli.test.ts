@@ -104,7 +104,7 @@ describe('local agent CLI runs', () => {
       if (command === '/bin/bash') return new Promise(() => {}); // an install still running
       return command === 'claude' && args[0] === '--version' ? { code: 0, output: '2.1.346 (Claude Code)' } : { code: 1, output: '' };
     };
-    const url = await listen({ setup: new AgentSetup(runner) });
+    const url = await listen({ setup: new AgentSetup(runner, 'darwin') });
     expect((await fetch(`${url}/v1/agent/local`)).status).toBe(403);
     const status = await fetch(`${url}/v1/agent/local`, { headers: { Origin: origin } });
     expect(status.headers.get('access-control-allow-origin')).toBe(origin);

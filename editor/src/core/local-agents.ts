@@ -75,12 +75,17 @@ export async function startLocalAgentJob(gatewayUrl: string, provider: LocalProv
   }
 }
 
+export function onWindows(): boolean {
+  return /Windows NT/.test(navigator.userAgent);
+}
+
 /**
- * The one command a new user pastes into Terminal: it installs the gateway as a login item. Null for an editor
- * served over plain http from another host, which the installer refuses.
+ * The one command a new user pastes into Terminal, or PowerShell on Windows: it installs the gateway and starts it
+ * at every sign-in. Null for an editor served over plain http from another host, which the installer refuses.
  */
-export function installCommand(origin: string): string | null {
+export function installCommand(origin: string, windows = onWindows()): string | null {
   if (!/^(https:\/\/[A-Za-z0-9.-]+|http:\/\/(localhost|127\.0\.0\.1))(:\d+)?$/.test(origin)) return null;
+  if (windows) return `$env:VBIE_EDITOR='${origin}'; irm ${origin}/install.ps1 | iex`;
   return `curl -fsSL ${origin}/install.sh | VBIE_EDITOR=${origin} sh`;
 }
 

@@ -3,13 +3,16 @@
  * Gemini CLI for personal Google accounts) speaks the Agent Client Protocol on stdio. Each gets only this
  * run's MCP server and an empty working folder.
  */
-import { spawn as nodeSpawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { CliAgent, CliLaunch } from './cli-planner.js';
+import { spawnCommand, stopCommand, type Spawner } from './command.js';
 import { ProviderError } from './providers.js';
 
 export type CliProvider = 'claude' | 'codex' | 'gemini';
-export type Spawner = (command: string, args: readonly string[], options: SpawnOptions) => ChildProcess;
+export type { Spawner };
 
 const STDERR_TAIL = 4096;
 /** One stdout line (a JSON event) longer than this fails the run instead of filling memory. */
@@ -64,8 +67,8 @@ function runProcess(command: string, args: readonly string[], launch: CliLaunch,
     let killer: NodeJS.Timeout | undefined;
     const stop = () => {
       if (closed || killer) return;
-      child.kill('SIGTERM');
-      killer = setTimeout(() => { if (!closed) child.kill('SIGKILL'); }, KILL_AFTER_MS);
+      stopCommand(child, 'SIGTERM');
+      killer = setTimeout(() => { if (!closed) stopCommand(child, 'SIGKILL'); }, KILL_AFTER_MS);
     };
     const fail = (error: Error) => {
       failure ??= error;
@@ -110,37 +113,42 @@ function runProcess(command: string, args: readonly string[], launch: CliLaunch,
 function claude(spawner: Spawner): CliAgent {
   return {
     label: 'Claude',
-    run: (launch) => runProcess('claude', [
-      '-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
-      '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--no-session-persistence',
-      '--mcp-config', JSON.stringify({ mcpServers: { vbie: { type: 'http', url: launch.mcpUrl } } }),
-      '--allowedTools', 'mcp__vbie', '--system-prompt', launch.instructions,
-      ...(launch.model ? ['--model', launch.model] : []),
-      ...(launch.effort ? ['--effort', launch.effort] : []),
-    ], launch, spawner, ({ child }) => child.stdin?.end(launch.prompt), (value) => {
-      if (!object(value)) return;
-      if (value.type === 'system' && value.subtype === 'init' && Array.isArray(value.mcp_servers)) {
-        const vbie = value.mcp_servers.find((server) => object(server) && server.name === 'vbie');
-        if (!object(vbie) || vbie.status !== 'connected') throw new ProviderError('cliMcpFailed');
-      }
-      if (value.type === 'stream_event' && object(value.event) && value.event.type === 'content_block_delta'
-        && object(value.event.delta)) {
-        const { delta } = value.event;
-        if (delta.type === 'text_delta' && typeof delta.text === 'string') launch.onDelta({ channel: 'assistant', text: delta.text });
-        else if (delta.type === 'thinking_delta' && typeof delta.thinking === 'string') launch.onDelta({ channel: 'reasoning', text: delta.thinking });
-        else launch.onDelta({ channel: 'assistant', text: '' }); // progress only: tool arguments are not shown
-      }
-      if (value.type === 'result' && object(value.usage)) {
-        // input_tokens counts only the uncached part; the cache reads and writes are input too.
-        const { usage } = value;
-        const cached = tokens(usage.cache_read_input_tokens);
-        launch.onUsage({ inputTokens: tokens(usage.input_tokens) + cached + tokens(usage.cache_creation_input_tokens),
-          outputTokens: tokens(usage.output_tokens), cachedTokens: cached, elapsedMs: tokens(value.duration_ms) });
-      }
-      if (value.type === 'result' && (value.is_error === true || value.subtype !== 'success')) {
-        throw new ProviderError('cliFailed', line(message(value.result) || String(value.subtype)));
-      }
-    }),
+    run: async (launch) => {
+      // Too long for a Windows command line (32,767 characters) together with everything else on it.
+      const instructions = join(launch.cwd, 'instructions.md');
+      writeFileSync(instructions, launch.instructions);
+      return runProcess('claude', [
+        '-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
+        '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--no-session-persistence',
+        '--mcp-config', JSON.stringify({ mcpServers: { vbie: { type: 'http', url: launch.mcpUrl } } }),
+        '--allowedTools', 'mcp__vbie', '--system-prompt-file', instructions,
+        ...(launch.model ? ['--model', launch.model] : []),
+        ...(launch.effort ? ['--effort', launch.effort] : []),
+      ], launch, spawner, ({ child }) => child.stdin?.end(launch.prompt), (value) => {
+        if (!object(value)) return;
+        if (value.type === 'system' && value.subtype === 'init' && Array.isArray(value.mcp_servers)) {
+          const vbie = value.mcp_servers.find((server) => object(server) && server.name === 'vbie');
+          if (!object(vbie) || vbie.status !== 'connected') throw new ProviderError('cliMcpFailed');
+        }
+        if (value.type === 'stream_event' && object(value.event) && value.event.type === 'content_block_delta'
+          && object(value.event.delta)) {
+          const { delta } = value.event;
+          if (delta.type === 'text_delta' && typeof delta.text === 'string') launch.onDelta({ channel: 'assistant', text: delta.text });
+          else if (delta.type === 'thinking_delta' && typeof delta.thinking === 'string') launch.onDelta({ channel: 'reasoning', text: delta.thinking });
+          else launch.onDelta({ channel: 'assistant', text: '' }); // progress only: tool arguments are not shown
+        }
+        if (value.type === 'result' && object(value.usage)) {
+          // input_tokens counts only the uncached part; the cache reads and writes are input too.
+          const { usage } = value;
+          const cached = tokens(usage.cache_read_input_tokens);
+          launch.onUsage({ inputTokens: tokens(usage.input_tokens) + cached + tokens(usage.cache_creation_input_tokens),
+            outputTokens: tokens(usage.output_tokens), cachedTokens: cached, elapsedMs: tokens(value.duration_ms) });
+        }
+        if (value.type === 'result' && (value.is_error === true || value.subtype !== 'success')) {
+          throw new ProviderError('cliFailed', line(message(value.result) || String(value.subtype)));
+        }
+      });
+    },
   };
 }
 
@@ -280,6 +288,6 @@ function antigravity(spawner: Spawner): CliAgent {
   };
 }
 
-export function cliAgent(provider: CliProvider, spawner: Spawner = nodeSpawn): CliAgent {
+export function cliAgent(provider: CliProvider, spawner: Spawner = spawnCommand): CliAgent {
   return provider === 'claude' ? claude(spawner) : provider === 'codex' ? codex(spawner) : antigravity(spawner);
 }

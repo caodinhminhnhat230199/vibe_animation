@@ -63,8 +63,8 @@ MCP endpoint, `/mcp/<token>`, and each call reaches the browser as a normal `too
 - For a hosted editor, set `VBIE_AI_ORIGIN` to a comma-separated list of origins, for example
   `https://vbie.example.com,http://localhost:5173`.
 
-To deploy, build the editor, then run `scripts/package-agent-gateway.sh editor/dist`. It adds `install.sh` and
-`agent-gateway.tgz`. Each member then runs the command shown in **AI Settings**, once:
+To deploy, build the editor, then run `scripts/package-agent-gateway.sh editor/dist`. It adds `install.sh`, `install.ps1`
+and `agent-gateway.tgz`. Each member then runs the command shown in **AI Settings**, once:
 
 ```sh
 curl -fsSL https://vbie.example.com/install.sh | VBIE_EDITOR=https://vbie.example.com sh
@@ -72,6 +72,18 @@ curl -fsSL https://vbie.example.com/install.sh | VBIE_EDITOR=https://vbie.exampl
 
 It installs the gateway in `~/.vbie` as a launchd login item (macOS). To uninstall it:
 `launchctl bootout gui/$(id -u)/vn.vbie.agent-gateway; rm -rf ~/.vbie ~/Library/LaunchAgents/vn.vbie.agent-gateway.plist`.
+
+On Windows the command is for PowerShell, and needs no administrator:
+
+```powershell
+$env:VBIE_EDITOR='https://vbie.example.com'; irm https://vbie.example.com/install.ps1 | iex
+```
+
+It installs the gateway in `~\.vbie` and starts it at every sign-in. To uninstall it:
+
+```powershell
+$env:VBIE_UNINSTALL='1'; irm https://vbie.example.com/install.ps1 | iex
+```
 
 Live models receive the prompt and bounded tool result summaries, plus PNG draft previews for visual review unless
 review is off. The gateway sends six previews per run by default and keeps the latest two in context. Set

@@ -106,7 +106,7 @@ export async function enhancePrompt(request: EnhanceRequest, deps: EnhanceDeps, 
     });
   } finally {
     mcp.release();
-    await rm(dir, { recursive: true, force: true }).catch(() => {});
+    await rm(dir, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
   }
   return cleanBrief(text);
 }

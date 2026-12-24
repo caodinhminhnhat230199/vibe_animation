@@ -198,7 +198,7 @@ export class TwoPassCliPlanner implements Planner {
   private async cleanupDir(): Promise<void> {
     const dir = this.dir;
     this.dir = undefined;
-    if (dir) await rm(dir, { recursive: true, force: true }).catch(() => {});
+    if (dir) await rm(dir, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
   }
 
   private async startBuildPass(prompt: string): Promise<void> {

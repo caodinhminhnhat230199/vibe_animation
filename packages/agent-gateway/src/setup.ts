@@ -4,6 +4,7 @@
  */
 import { execFile } from 'node:child_process';
 import type { CliProvider } from './cli-agents.js';
+import { resolveCommand, stopCommand } from './command.js';
 
 export const CLI_PROVIDERS: readonly CliProvider[] = ['claude', 'codex', 'gemini'];
 /** `output` is stdout and stderr together, for messages; `stdout` alone, for parsing. */
@@ -57,11 +58,23 @@ const INSTALLERS: Partial<Record<CliProvider, string>> = {
   gemini: 'curl -fsSL https://antigravity.google/cli/install.sh | bash',
 };
 
+/** Each vendor's own PowerShell installer. An error leaves as one line, which the editor shows. */
+const windowsInstall = (url: string) => ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
+  `try { irm ${url} | iex } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }`];
+const WINDOWS_INSTALLERS: Record<CliProvider, string[]> = {
+  claude: windowsInstall('https://claude.ai/install.ps1'),
+  codex: windowsInstall('https://chatgpt.com/codex/install.ps1'),
+  gemini: windowsInstall('https://antigravity.google/cli/install.ps1'),
+};
+
 export const runCommand: Runner = (command, args, timeoutMs) => new Promise((resolve) => {
-  execFile(command, args, { timeout: timeoutMs, maxBuffer: 1024 * 1024, env: process.env }, (error, stdout, stderr) => {
+  const { file, args: first } = resolveCommand(command);
+  const child = execFile(file, [...first, ...args], { maxBuffer: 1024 * 1024, env: process.env, windowsHide: true }, (error, stdout, stderr) => {
+    clearTimeout(timer);
     const code = error ? (typeof error.code === 'number' ? error.code : -1) : 0;
     resolve({ code, output: `${stdout}\n${stderr}`, stdout });
   });
+  const timer = setTimeout(() => stopCommand(child, 'SIGTERM'), timeoutMs);
 });
 
 function lastLine(output: string): string {
@@ -135,7 +148,7 @@ export class AgentSetup {
   private checked?: { at: number; agents: AgentState[] };
   private readonly models = new Map<CliProvider, { at: number; models: AgentModel[] }>();
 
-  constructor(private readonly run: Runner = runCommand) {}
+  constructor(private readonly run: Runner = runCommand, private readonly platform: NodeJS.Platform = process.platform) {}
 
   async state(): Promise<AgentState[]> {
     if (!this.checked || Date.now() - this.checked.at >= CACHE_MS) {
@@ -191,6 +204,10 @@ export class AgentSetup {
     if (kind === 'login') {
       return provider === 'claude' ? this.run('claude', ['auth', 'login'], JOB_MS.login)
         : this.run(COMMANDS[provider], ['login'], JOB_MS.login);
+    }
+    // On Windows Codex is updated by its installer too, whichever way it got there.
+    if (this.platform === 'win32' && (kind === 'install' || provider === 'codex')) {
+      return this.run('powershell', WINDOWS_INSTALLERS[provider], JOB_MS.install);
     }
     if (kind === 'update') {
       // A CLI's newer releases can unlock models an old one is refused (Codex: model_not_in_accessible_catalog).

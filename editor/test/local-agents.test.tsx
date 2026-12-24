@@ -13,6 +13,7 @@ const agents = (list: LocalAgentState[]) => Response.json({ agents: list });
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe('local agents', () => {
@@ -59,6 +60,9 @@ describe('local agents', () => {
       .toBe('curl -fsSL https://vbie.example.com/install.sh | VBIE_EDITOR=https://vbie.example.com sh');
     expect(installCommand('http://localhost:5173')).toBe('curl -fsSL http://localhost:5173/install.sh | VBIE_EDITOR=http://localhost:5173 sh');
     expect(installCommand('http://vbie.example.com')).toBeNull(); // the installer refuses plain http
+    expect(installCommand('https://vbie.example.com', true))
+      .toBe("$env:VBIE_EDITOR='https://vbie.example.com'; irm https://vbie.example.com/install.ps1 | iex");
+    expect(installCommand('http://vbie.example.com', true)).toBeNull();
   });
 
   it('runs an agent app on this computer with no key, and accepts an answer without edits', async () => {
@@ -116,6 +120,15 @@ describe('LocalAgentsCard', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Update' })[1]!);
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(fetcher).toHaveBeenCalledWith(`${gateway}/v1/agent/local/update`, expect.objectContaining({ body: '{"provider":"codex"}' }));
+  });
+
+  it('shows the PowerShell command on Windows', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/143.0.0.0 Safari/537.36');
+    const fetcher = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('Failed to fetch'));
+    render(<LocalAgentsCard id="t" gatewayUrl={gateway} model="mock" disabled={false} onUse={vi.fn()} fetcher={fetcher} />);
+    expect(await screen.findByText('Open PowerShell from the Start menu.')).toBeDefined();
+    expect(screen.getByText(`$env:VBIE_EDITOR='${window.location.origin}'; irm ${window.location.origin}/install.ps1 | iex`)).toBeDefined();
+    expect(screen.queryByText(/Mac/)).toBeNull();
   });
 
   it('marks the agent in use and keeps polling while a job runs', async () => {

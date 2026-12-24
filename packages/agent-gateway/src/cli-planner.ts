@@ -151,7 +151,7 @@ export class CliPlanner implements Planner {
       if (!this.controller.signal.aborted) this.failure = error instanceof Error ? error : new Error('cliFailed');
     } finally {
       // Removed only after the CLI exited, so nothing can write into it again.
-      if (this.dir) await rm(this.dir, { recursive: true, force: true }).catch(() => {});
+      if (this.dir) await rm(this.dir, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
     }
     this.finished = true;
     this.notify();

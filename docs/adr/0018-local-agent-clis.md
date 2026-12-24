@@ -33,7 +33,7 @@ per-run MCP flag, so Antigravity is driven over ACP, where `session/new` takes t
   attached reference images from the gateway, and the prompt names them. Render results go back as images,
   at most 12 per run, with the strip motion note.
 - Instructions are DeepSeek's planner instructions plus the render-review rules: Claude gets them as
-  `--system-prompt`, and Codex and Antigravity get them ahead of the prompt. The CLI's default model is used
+  `--system-prompt-file` in the run folder, and Codex and Antigravity get them ahead of the prompt. The CLI's default model is used
   unless the request names one.
 
 **Lockdown of the CLI's own tools.** The CLI starts in an empty temp folder.
@@ -52,7 +52,7 @@ per-run MCP flag, so Antigravity is driven over ACP, where `session/new` takes t
   model input, so no CLI gets a shell or file tools.
 
 The MCP URL, with its token, is on the Claude and Codex command lines and so is visible to other local users
-in `ps`. This is accepted: the gateway is per user, on a single-user Mac.
+in `ps`. This is accepted: the gateway is per user, on a single-user computer.
 
 **Process limits.** A CLI still running 5 s after SIGTERM gets SIGKILL. The run folder is removed only after the CLI
 exits. A stdout event line over 8 MiB, finished or not, fails the run.
@@ -109,7 +109,7 @@ question or a quota notice; the editor then shows the model's words.
 
 - Members use their own plan and quota; nothing is billed per token, and nothing needs an API key.
 - Each member installs once (one Terminal command), then installs, signs in to and picks the CLI with buttons.
-  The setup is macOS-only for now. A page on `https` reaching `http://127.0.0.1` works in Chrome and Edge with
+  The setup covers macOS and Windows (below), not Linux. A page on `https` reaching `http://127.0.0.1` works in Chrome and Edge with
   the local-network prompt; Safari is untested.
 - This is for internal use: each member uses their own account on their own computer. The editor must not be
   offered to outside users this way.
@@ -120,6 +120,26 @@ question or a quota notice; the editor then shows the model's words.
   `cachedReadTokens` and `cachedWriteTokens` counted as input and `thoughtTokens` counted as output). Not done:
   DeepSeek's `plan_draft` checklist for CLI runs. Antigravity's live MCP tool-call path has been verified on
   `agy` 1.6.1.
+
+## Windows (2026-12-25)
+
+The editor shows a PowerShell command instead of the Terminal one when the browser runs on Windows.
+
+- **Installer.** `install/install.ps1` does what `install.sh` does, for one user and without administrator rights: Node
+  20+ or the official build in `~\.vbie\node`, the gateway in `~\.vbie\gateway`, and a start at sign-in. The same script
+  uninstalls when `VBIE_UNINSTALL` is `1`. It stops when another gateway holds the port.
+  It runs in Windows PowerShell 5.1 and PowerShell 7.
+- **Start at sign-in** is an `HKCU` Run entry that runs `~\.vbie\start.ps1` hidden. The script starts the gateway again
+  when it ends, which launchd does on macOS. A scheduled task was rejected: a sign-in trigger can need an administrator.
+- **Starting a CLI** (`src/command.ts`). npm installs a CLI as a `.cmd` file. Node refuses to start one without
+  `cmd.exe`, and `cmd.exe` would read quotes and `%` in arguments as its own syntax. The gateway finds the program behind
+  the file and starts that, so no argument passes through a shell. App aliases in `WindowsApps` are passed over: the
+  Claude Desktop app registers one named `claude`.
+- **Stopping a CLI** uses `taskkill /T`, because Windows has no signals and a CLI may have started processes of its own.
+- **Instructions go in a file** on every OS: a Windows command line holds 32,767 characters.
+- **Installing the CLIs** uses each vendor's PowerShell installer. Codex is updated by its installer too.
+- The `windows` CI job installs, restarts and uninstalls the gateway on a real Windows, and installs all three CLIs through
+  it. It has no accounts, so signing in and a full run on Windows need a person.
 
 ## Prompt enhancement (2026-12-21)
 

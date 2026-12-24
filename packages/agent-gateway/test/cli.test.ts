@@ -1,9 +1,11 @@
 import { EventEmitter } from 'node:events';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import type { ChildProcess } from 'node:child_process';
 import type { ReferenceFrame } from '../src/deepseek.js';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { cliAgent, type Spawner } from '../src/cli-agents.js';
 import { CliPlanner, type CliAgent, type CliLaunch } from '../src/cli-planner.js';
 import { mcpReply, type McpHandler } from '../src/mcp.js';
@@ -167,8 +169,11 @@ function fakeSpawn(script: (input: string, out: (value: unknown) => void, child:
   return { spawner, calls };
 }
 
+const folder = mkdtempSync(join(tmpdir(), 'vbie-test-'));
+afterAll(() => rmSync(folder, { recursive: true, force: true }));
+
 function launch(deltas: string[] = [], usages: unknown[] = []): CliLaunch {
-  return { onUsage: (usage) => usages.push(usage), mcpUrl: 'http://127.0.0.1:9/mcp/t', tools: ['create_shape'], instructions: 'Rules.', prompt: 'Draw', cwd: '/tmp/x', model: 'm1', effort: 'high', signal,
+  return { onUsage: (usage) => usages.push(usage), mcpUrl: 'http://127.0.0.1:9/mcp/t', tools: ['create_shape'], instructions: 'Rules.', prompt: 'Draw', cwd: folder, model: 'm1', effort: 'high', signal,
     onDelta: ({ channel, text }) => deltas.push(`${channel}:${text}`) };
 }
 
@@ -190,11 +195,12 @@ describe('cli agents', () => {
     await cliAgent('claude', spawner).run(launch(deltas, usages));
     expect(usages).toEqual([{ inputTokens: 4065, outputTokens: 333, cachedTokens: 1957, elapsedMs: 4200 }]);
     expect(prompt).toBe('Draw');
-    expect(calls[0]).toEqual({ command: 'claude', cwd: '/tmp/x', args: [
+    expect(calls[0]).toEqual({ command: 'claude', cwd: folder, args: [
       '-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
       '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--no-session-persistence',
       '--mcp-config', '{"mcpServers":{"vbie":{"type":"http","url":"http://127.0.0.1:9/mcp/t"}}}',
-      '--allowedTools', 'mcp__vbie', '--system-prompt', 'Rules.', '--model', 'm1', '--effort', 'high'] });
+      '--allowedTools', 'mcp__vbie', '--system-prompt-file', join(folder, 'instructions.md'), '--model', 'm1', '--effort', 'high'] });
+    expect(readFileSync(join(folder, 'instructions.md'), 'utf8')).toBe('Rules.');
     expect(deltas).toEqual(['reasoning:Hmm', 'assistant:', 'assistant:Done']);
   });
 
@@ -235,7 +241,7 @@ describe('cli agents', () => {
     expect(usages).toEqual([{ inputTokens: 46443, outputTokens: 101, cachedTokens: 42508, elapsedMs: 0 }]);
     expect(stdin).toBe('Rules.\n\n---\n\nDraw\n');
     expect(ok.calls[0]!.args).toEqual(['exec', '--json', '--ephemeral', '--skip-git-repo-check', '--ignore-user-config', '--ignore-rules',
-      '--disable', 'shell_tool', '--disable', 'unified_exec', '-s', 'read-only', '-C', '/tmp/x', '-c', 'approval_policy="never"', '-c', 'mcp_servers.vbie.url="http://127.0.0.1:9/mcp/t"',
+      '--disable', 'shell_tool', '--disable', 'unified_exec', '-s', 'read-only', '-C', folder, '-c', 'approval_policy="never"', '-c', 'mcp_servers.vbie.url="http://127.0.0.1:9/mcp/t"',
       '-c', 'mcp_servers.vbie.default_tools_approval_mode="approve"', '-c', 'mcp_servers.vbie.tool_timeout_sec=600', '-m', 'm1', '-c', 'model_reasoning_effort="high"', '-']);
     expect(deltas).toEqual(['assistant:', 'assistant:Made it\n']);
 
@@ -273,11 +279,11 @@ describe('cli agents', () => {
       }
     }, -1);
     await cliAgent('gemini', spawner).run(launch(deltas));
-    expect(calls[0]).toMatchObject({ command: 'agy', args: ['acp'], cwd: '/tmp/x' });
+    expect(calls[0]).toMatchObject({ command: 'agy', args: ['acp'], cwd: folder });
     const no = { outcome: { outcome: 'selected', optionId: 'no' } };
     expect(seen.map((message) => message.method ?? message.result ?? message.error)).toEqual(['initialize', 'session/new', 'session/set_model', 'session/prompt',
       { outcome: { outcome: 'selected', optionId: 'yes' } }, no, no, no, no, no, { code: -32601, message: 'Method not found' }]);
-    expect(seen[1]!.params).toEqual({ cwd: '/tmp/x', mcpServers: [{ type: 'http', name: 'vbie', url: 'http://127.0.0.1:9/mcp/t', headers: [] }] });
+    expect(seen[1]!.params).toEqual({ cwd: folder, mcpServers: [{ type: 'http', name: 'vbie', url: 'http://127.0.0.1:9/mcp/t', headers: [] }] });
     expect(seen[3]!.params).toEqual({ sessionId: 's1', prompt: [{ type: 'text', text: 'Rules.\n\n---\n\nDraw' }] });
     expect(deltas).toEqual(['reasoning:Plan', 'assistant:Hi']);
   });

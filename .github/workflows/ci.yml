@@ -118,6 +118,29 @@ jobs:
       - name: Editor in the runner's Chrome
         run: pnpm --filter @vbie/editor test:e2e
 
+  # The agent gateway's Windows installer, and starting the agent CLIs there.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.5.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter "@vbie/agent-gateway..."
+      - name: Gateway tests that touch processes, files or HTTP
+        run: pnpm --filter @vbie/agent-gateway exec vitest run test/command.test.ts test/cli.test.ts test/cli-routing.test.ts test/setup.test.ts test/gateway-cli.test.ts test/enhance.test.ts
+      - name: Package the gateway like a deployed editor
+        shell: bash
+        run: scripts/package-agent-gateway.sh site
+      - name: Install, run and uninstall it as a user does
+        shell: pwsh
+        run: packages/agent-gateway/install/test-install.ps1 -Site site -Vendors
+
   flutter:
     runs-on: macos-latest
     steps:

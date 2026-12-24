@@ -1,0 +1,2 @@
+# Shell scripts must keep LF on a Windows checkout, or Git Bash and WSL cannot run them.
+*.sh text eol=lf
