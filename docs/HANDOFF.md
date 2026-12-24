@@ -14,6 +14,18 @@ vbie is a cross-platform interactive animation system, in the spirit of Rive.
 
 Full roadmap with done criteria for every phase: `docs/ROADMAP.md`; open items: `docs/BACKLOG.md`. Architecture and the original roadmap: `docs/superpowers/specs/2026-11-30-vbie-architecture-design.html`.
 
+## Agent drawing styles and chat (2026-12-24)
+
+The AI Agent draws pixel art (`draw_pixels`) and hand-drawn lines (`brush_stroke`), its prompt teaches how to draw in
+each style, and it asks the user in the chat (`ask_user`) when a choice is theirs. An answer in words is shown as a
+reply instead of a failed run. Design: [ADR-0019](adr/0019-agent-drawing-styles-and-questions.md); pictures and open
+points: [results page](progress/2026-12-24-agent-styles-results.html).
+
+- Verified live in the editor with Claude Sonnet 5.6. DeepSeek, Codex and Antigravity are covered only by fake-model tests.
+- Watercolor and oil painting are deferred: they need an image model.
+- Every gate of `scripts/check-all.sh` passed. Line coverage is 93.98% aggregate, 93.34% in `vbie-editor-core`, 92.61% in
+  `vbie-runtime`. The three style briefs in the quality suite have not been run with a live model.
+
 ## Editor performance and structure (2026-12-24)
 
 Dragging and playback stay smooth at 1000 layers, a hidden layer keeps its opacity across reloads, `App.tsx` is

@@ -1,9 +1,9 @@
-import type { DraftLogEntry, DraftUsage } from '../app/agent-draft';
+import type { DraftLogEntry, DraftQuestion, DraftUsage } from '../app/agent-draft';
 import type { ChatHistoryItem } from './agent-client';
 import type { AgentModel } from './agent-reference';
 import { isDraftChecklist, type DraftChecklist } from './draft-checklist';
 
-export type ChatTurnStatus = 'running' | 'ready' | 'applied' | 'discarded' | 'error';
+export type ChatTurnStatus = 'running' | 'ready' | 'applied' | 'discarded' | 'answered' | 'error';
 
 export interface ChatTurn {
   id: string;
@@ -19,6 +19,9 @@ export interface ChatTurn {
   streamText?: string;
   usage?: DraftUsage;
   checklist?: DraftChecklist;
+  questions?: DraftQuestion[];
+  /** The agent's closing words. */
+  reply?: string;
   createdAt: number;
 }
 
@@ -50,6 +53,13 @@ function isLogEntry(value: unknown): value is DraftLogEntry {
     && typeof entry.elapsedMs === 'number';
 }
 
+function isQuestion(value: unknown): value is DraftQuestion {
+  if (!value || typeof value !== 'object') return false;
+  const { question, options, answer } = value as Partial<DraftQuestion>;
+  return typeof question === 'string' && Array.isArray(options) && options.every((option) => typeof option === 'string')
+    && (answer === undefined || answer === null || typeof answer === 'string');
+}
+
 function isModel(value: unknown): value is AgentModel {
   return value === 'mock' || value === 'deepseek-flash' || value === 'deepseek-v4-pro'
     || value === 'claude' || value === 'codex' || value === 'gemini';
@@ -57,7 +67,7 @@ function isModel(value: unknown): value is AgentModel {
 
 function normalizeStatus(value: unknown): ChatTurnStatus | null {
   if (value === 'running') return 'discarded';
-  if (value === 'ready' || value === 'applied' || value === 'discarded' || value === 'error') return value;
+  if (value === 'ready' || value === 'applied' || value === 'discarded' || value === 'answered' || value === 'error') return value;
   return null;
 }
 
@@ -85,6 +95,8 @@ export function loadChatHistory(chatKey = ''): ChatTurn[] {
         log: Array.isArray(turn.log) ? turn.log.filter(isLogEntry).slice(-MAX_STORED_LOG) : [],
         ...(turn.usage && typeof turn.usage.inputTokens === 'number' ? { usage: turn.usage } : {}),
         ...(isDraftChecklist(turn.checklist) ? { checklist: turn.checklist } : {}),
+        ...(Array.isArray(turn.questions) && turn.questions.every(isQuestion) ? { questions: turn.questions } : {}),
+        ...(typeof turn.reply === 'string' ? { reply: turn.reply } : {}),
         createdAt: typeof turn.createdAt === 'number' ? turn.createdAt : 0,
       });
     }
@@ -107,6 +119,8 @@ export function saveChatHistory(turns: readonly ChatTurn[], chatKey = ''): void 
     log: turn.log.slice(-MAX_STORED_LOG),
     ...(turn.usage ? { usage: turn.usage } : {}),
     ...(turn.checklist ? { checklist: turn.checklist } : {}),
+    ...(turn.questions ? { questions: turn.questions } : {}),
+    ...(turn.reply ? { reply: turn.reply } : {}),
     createdAt: turn.createdAt,
   }));
   try {
@@ -126,15 +140,20 @@ export function clearChatHistory(chatKey = ''): void {
 }
 
 function summarizeAssistantTurn(turn: ChatTurn): string {
-  const parts = [turn.status === 'applied' ? `Applied: ${turn.message}` : `${turn.status}: ${turn.message}`];
+  const parts = turn.status === 'answered' ? []
+    : [turn.status === 'applied' ? `Applied: ${turn.message}` : `${turn.status}: ${turn.message}`];
+  for (const { question, answer } of turn.questions ?? []) {
+    if (answer) parts.push(`You asked: ${question.slice(0, 160)} They chose: ${answer.slice(0, 160)}`);
+  }
   if (turn.edits.length > 0) parts.push(`Edits: ${turn.edits.slice(0, 6).join(', ')}`);
+  if (turn.reply) parts.push(turn.reply);
   return parts.join(' | ').trim().slice(0, MAX_CONTEXT_CHARS);
 }
 
 /** Builds bounded user/assistant context pairs for DeepSeek follow-up turns. */
 export function toConversationContext(turns: readonly ChatTurn[]): ChatHistoryItem[] {
   const eligible = turns.filter((turn) =>
-    turn.model !== 'mock' && (turn.status === 'applied' || turn.status === 'ready' || turn.status === 'error'));
+    turn.model !== 'mock' && (turn.status === 'applied' || turn.status === 'ready' || turn.status === 'answered' || turn.status === 'error'));
   const recent = eligible.slice(-MAX_CONTEXT_TURNS);
   const items: ChatHistoryItem[] = [];
   for (const turn of recent) {

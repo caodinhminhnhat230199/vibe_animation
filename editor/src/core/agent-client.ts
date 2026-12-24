@@ -10,6 +10,11 @@ const RUN_UPLOAD_BYTES = 32 * 1024 * 1024;
 const LINE_CHARS = 9 * 1024 * 1024;
 const STEPS = 12;
 const DEEPSEEK_STEPS = 128;
+/** The gateway tool that puts a question to the user instead of touching the document. */
+const ASK_USER = 'ask_user';
+/** How long a question waits for the user; the gateway and the agent apps wait a little longer. */
+export const ANSWER_TIMEOUT_MS = 4.5 * 60_000;
+const MAX_QUESTIONS = 3;
 const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/;
 
 export interface ChatHistoryItem { role: 'user' | 'assistant'; text: string }
@@ -49,6 +54,8 @@ export interface AgentRequest {
   deepseek?: DeepSeekRequest;
   signal: AbortSignal;
   execute(name: string, args: Record<string, unknown>): AgentToolResult;
+  /** Shows a live model's question and resolves with the user's answer, or null when none came. */
+  onAsk?(question: string, options: string[]): Promise<string | null>;
   onPlan?(text: string): void;
   onChecklist?(checklist: DraftChecklist): void;
   onDelta?(channel: 'reasoning' | 'assistant', text: string): void;
@@ -58,6 +65,12 @@ export interface AgentRequest {
 }
 
 function invalid(): never { throw new Error('Invalid agent response'); }
+
+function askedQuestion({ question, options = [] }: Record<string, unknown>): [string, string[]] {
+  if (typeof question !== 'string' || !question.trim() || question.length > 500 || !Array.isArray(options)
+    || options.length > 4 || !options.every((option) => typeof option === 'string' && option.length <= 120)) invalid();
+  return [question, options as string[]];
+}
 
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -165,12 +178,12 @@ export function gatewayError(code: unknown, detail: unknown, fallback: string): 
   return said ? `${text} ${said}` : text;
 }
 
-export async function runAgent({ url, prompt, tools, signal: cancel, execute, onPlan, onChecklist, onDelta, onUsage, onStage, deepseek, fetcher = fetch }: AgentRequest) {
+export async function runAgent({ url, prompt, tools, signal: cancel, execute, onAsk, onPlan, onChecklist, onDelta, onUsage, onStage, deepseek, fetcher = fetch }: AgentRequest) {
   const gateway = new URL(url);
   if (deepseek && (gateway.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(gateway.hostname)
     || gateway.username || gateway.password)) throw new Error('Live models require a local AI gateway.');
   // A hard brief takes many model turns; each turn has its own idle limit in the gateway.
-  const signal = AbortSignal.any([cancel, AbortSignal.timeout(deepseek ? 1_800_000 : 120_000)]);
+  const signal = AbortSignal.any([cancel, AbortSignal.timeout(deepseek ? 1_800_000 + (onAsk ? MAX_QUESTIONS * ANSWER_TIMEOUT_MS : 0) : 120_000)]);
   const post = (path: string, body: string) => fetcher(new URL(path, url).href, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal, redirect: 'error',
   });
@@ -181,6 +194,7 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
     response = await post(endpoint, JSON.stringify({
       provider, prompt, allowedTools: tools,
       ...(deepseek && !deepseek.local && onChecklist && { draftChecklist: true }),
+      ...(deepseek && onAsk && { askUser: true }),
       ...(deepseek && {
         model: deepseek.model, ...(!deepseek.local && { apiKey: deepseek.apiKey }),
         ...(deepseek.local && deepseek.effort && { effort: deepseek.effort }),
@@ -224,7 +238,8 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
     if (event.type === 'done') {
       // A live model may answer without editing (a question, a refusal, a quota notice).
       if (pending !== null || (seen.size === 0 && !deepseek) || event.steps !== seen.size) invalid();
-      return { stepLimitReached: event.stepLimitReached === true };
+      return { stepLimitReached: event.stepLimitReached === true,
+        ...(typeof event.reply === 'string' && { reply: event.reply.slice(0, 8000) }) };
     }
     if (event.type === 'delta') {
       if ((event.channel !== 'reasoning' && event.channel !== 'assistant') || typeof event.text !== 'string') invalid();
@@ -266,13 +281,17 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
       pending = null;
       continue;
     }
+    const asks = Boolean(deepseek && onAsk) && event.name === ASK_USER;
     if (event.type !== 'tool_call' || pending !== null || seen.size === (deepseek ? DEEPSEEK_STEPS : STEPS)
       || typeof event.callId !== 'string' || !UUID.test(event.callId) || seen.has(event.callId)
-      || typeof event.name !== 'string' || !tools.includes(event.name) || !record(event.args)) invalid();
+      || typeof event.name !== 'string' || !(asks || tools.includes(event.name)) || !record(event.args)) invalid();
     checkRender(event.name, event.args);
     pending = event.callId;
     seen.add(pending);
-    const result = execute(event.name, event.args);
+    const result: AgentToolResult = asks
+      ? { kind: 'json', value: { answer: await onAsk!(...askedQuestion(event.args)) } }
+      : execute(event.name, event.args);
+    signal.throwIfAborted();
     const payload = JSON.stringify({
       callId: pending, result: result.kind === 'png' ? { kind: 'png', base64: pngBase64(result.bytes) } : result,
     });

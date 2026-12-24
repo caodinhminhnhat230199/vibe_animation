@@ -28,6 +28,7 @@ function renderComposer(references: AttachedReference[]) {
       autoApply={false}
       onAutoApplyChange={vi.fn()}
       active={false}
+      asking={false}
       awaitingReview={false}
       preparing={false}
       dragging={false}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { runAgent, type DeepSeekRequest } from '../core/agent-client';
+import { ANSWER_TIMEOUT_MS, runAgent, type DeepSeekRequest } from '../core/agent-client';
 import { base64Bytes } from '../core/agent-reference';
 import { analyzeReferenceFrame } from '../core/reference-analysis';
 import { defaultRobotoBase64, preloadDefaultFont } from '../core/default-font';
@@ -10,6 +10,7 @@ import { EditorError, type AgentToolResult } from '../core/types';
 import type { Store } from '../store/store';
 import type { UiState } from '../store/ui';
 import type { Edit } from './edit';
+import { changes, EDITS, errorHint, needsDefaultFont, stepLabel } from './agent-tool-text';
 
 export interface DraftLogEntry {
   id: number;
@@ -20,12 +21,17 @@ export interface DraftLogEntry {
   elapsedMs: number;
 }
 type TimelineState = Pick<UiState, 'mode' | 'animation' | 'time' | 'tab' | 'keys'>;
-export type DraftOutcome = 'idle' | 'running' | 'ready' | 'applied' | 'discarded' | 'error';
+/** `answered`: the agent replied in words and changed nothing. */
+export type DraftOutcome = 'idle' | 'running' | 'ready' | 'applied' | 'discarded' | 'answered' | 'error';
+/** A question the agent asked; `answer` is absent while it waits and null when the user never replied. */
+export interface DraftQuestion { question: string; options: string[]; answer?: string | null }
 interface Session {
   runId: number; abort: AbortController; generation: number; ready: boolean; timeline: TimelineState;
   /** The agent opened the timeline to show its motion. */
   moved: boolean;
   startedAt: number; nextLogId: number; log: DraftLogEntry[]; edits: string[];
+  /** Settles the question the agent is waiting on. */
+  answer?: (text: string | null) => void;
 }
 export interface DraftUsage {
   inputTokens: number;
@@ -38,29 +44,12 @@ export interface Draft {
   message: string; edits: string[]; log: DraftLogEntry[]; image?: Uint8Array;
   beforeImage?: Uint8Array; streamText?: string; usage?: DraftUsage;
   checklist?: DraftChecklist;
+  questions?: DraftQuestion[];
+  /** The agent's closing words. */
+  reply?: string;
 }
 const MAX_LOG_ENTRIES = 512;
 const IDLE: Draft = { runId: 0, phase: 'idle', outcome: 'idle', message: '', edits: [], log: [] };
-const EDITS: Record<string, string> = {
-  create_shape: 'Create shape', set_property: 'Set property', add_keyframes: 'Add keyframes',
-  set_interpolation: 'Set easing', create_state_machine: 'Create state machine', add_transition: 'Add transition',
-  import_svg: 'Import SVG',
-  clone_subtree: 'Clone subtree',
-  layout_nodes: 'Layout nodes',
-  animate_preset: 'Animate preset',
-  build_interaction: 'Build interaction',
-  morph_path: 'Morph path',
-  repeat_node: 'Repeat node',
-  particle_burst: 'Particle burst',
-  follow_through: 'Follow through',
-  motion_blur: 'Motion blur',
-  sheen: 'Sheen',
-  trace_reference: 'Trace reference',
-  import_reference_parts: 'Import reference parts',
-  rig_character: 'Rig character',
-  import_reference_svg: 'Import reference SVG',
-  mesh_image_part: 'Mesh image part',
-};
 const REFERENCE_TOOLS = new Set(['trace_reference', 'import_reference_parts', 'rig_character', 'analyze_reference', 'import_reference_svg']);
 const MAX_REFERENCE_EDITS = 4;
 
@@ -78,71 +67,12 @@ function localReference(deepseek: DeepSeekRequest | undefined, index: unknown, t
 }
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
-function stepLabel(name: string, args: Record<string, unknown>): string {
-  if (name === 'apply_commands' && Array.isArray(args.commands)) {
-    const ops: string[] = [];
-    for (const item of args.commands) {
-      if (typeof item === 'object' && item !== null && typeof (item as { op?: unknown }).op === 'string') {
-        const op = (item as { op: string }).op;
-        if (!ops.includes(op)) ops.push(op);
-      }
-    }
-    const preview = ops.slice(0, 3).join(', ') + (ops.length > 3 ? ', …' : '');
-    return ops.length ? `apply_commands (${args.commands.length} ops: ${preview})` : `apply_commands (${args.commands.length} ops)`;
-  }
-  if (name === 'create_shape' && typeof args.kind === 'string') return `create_shape (${args.kind})`;
-  if (name === 'set_property' && args.key !== undefined) return `set_property (id ${String(args.id ?? '?')} · ${String(args.key)})`;
-  if (name === 'add_keyframes' && Array.isArray(args.keyframes)) return `add_keyframes (${args.keyframes.length} keys)`;
-  if (name === 'render_frame' && args.width && args.height) return `render_frame (${String(args.width)}×${String(args.height)})`;
-  if (name === 'render_strip' && args.count) return `render_strip (${String(args.count)} frames)`;
-  if (name === 'clone_subtree' && args.count) return `clone_subtree (×${String(args.count)})`;
-  if (name === 'layout_nodes' && typeof args.mode === 'string') return `layout_nodes (${args.mode})`;
-  if (name === 'render_state_machine' && Array.isArray(args.steps)) return `render_state_machine (${args.steps.length} steps)`;
-  if (name === 'animate_preset' && typeof args.preset === 'string') return `animate_preset (${args.preset})`;
-  if (name === 'rig_character' && Array.isArray(args.parts)) return `rig_character (${args.parts.length} parts)`;
-  return name;
-}
-
 function pushLog(active: Session, entry: Omit<DraftLogEntry, 'id' | 'elapsedMs'>): void {
   if (active.log.length >= MAX_LOG_ENTRIES) active.log.shift();
   active.log.push({
     ...entry,
     id: active.nextLogId++,
     elapsedMs: Math.max(0, Math.round(performance.now() - active.startedAt)),
-  });
-}
-
-function hasDefaultFontlessText(command: unknown): boolean {
-  if (typeof command !== 'object' || command === null) return false;
-  const item = command as { op?: unknown; fontId?: unknown; commands?: unknown };
-  if (item.op === 'addText' && item.fontId == null) return true;
-  return item.op === 'keyed' && Array.isArray(item.commands) && item.commands.some(hasDefaultFontlessText);
-}
-
-function needsDefaultFont(name: string, args: Record<string, unknown>): boolean {
-  return name === 'apply_commands' && Array.isArray(args.commands) && args.commands.some(hasDefaultFontlessText);
-}
-
-function errorHint(text: string): string | undefined {
-  if (/boolChange/i.test(text)) return 'Use "setTrue", "setFalse", or "toggle" for ListenerAction setBool change.';
-  if (/pointerEvent/i.test(text)) return 'Use "down", "up", "enter", "exit", or "move" for pointerEvent.';
-  if (/\b(op|operator)\b/i.test(text) && /enum/i.test(text)) {
-    return 'Use "equal", "notEqual", "less", "lessOrEqual", "greater", or "greaterOrEqual" for condition operator.';
-  }
-  if (/\bloop\b/i.test(text) && /enum/i.test(text)) return 'Use "oneShot", "loop", or "pingPong" for animation loop.';
-  if (/Shape has no property/i.test(text)) {
-    return 'Shape is a container; use setSize in apply_commands or set width/height/cornerRadius on its child geometry ID from get_document_summary.';
-  }
-  if (/expects a color/i.test(text)) return 'Colors must be #RRGGBB or #AARRGGBB (alpha first, e.g. #402EFF7B).';
-  return undefined;
-}
-
-function changes(name: string, args: Record<string, unknown>): string[] {
-  if (Object.hasOwn(EDITS, name)) return [EDITS[name]!];
-  if (name !== 'apply_commands' || !Array.isArray(args.commands)) return [];
-  return args.commands.map((command: { op: string }) => {
-    const label = command.op.replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`);
-    return label.charAt(0).toUpperCase() + label.slice(1);
   });
 }
 
@@ -188,7 +118,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
       if (active && core.generation !== active.generation) cancel();
     });
     const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || !locked() || ui.get().preview) return;
+      if (event.key !== 'Escape' || event.isComposing || !locked() || ui.get().preview) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       // The repeat of a held Escape that just left Preview must not discard the draft.
@@ -258,6 +188,8 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
       const edits = active.edits;
       let image: Uint8Array | undefined;
       let streamText = '';
+      let said = ''; // the agent's words since its last tool call
+      const questions: DraftQuestion[] = [];
       let usage: DraftUsage | undefined;
       let rejected: { name: string; reason: string } | undefined;
       let stepCount = 0;
@@ -300,13 +232,36 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
               checklist = value;
               setDraft((old) => ({ ...old, checklist }));
             },
-            onDelta: (_channel, text) => {
+            onDelta: (channel, text) => {
               if (session.current !== active) return;
+              if (channel === 'assistant') said = (said + text).slice(-8000);
               streamText = (streamText + text).slice(-2000);
               setDraft((old) => ({ ...old, streamText }));
             },
+            onAsk: (question, options) => new Promise((resolve) => {
+              said = '';
+              const { signal } = active.abort;
+              const show = (answer?: string | null) => {
+                questions[at] = { question, options, ...(answer !== undefined && { answer }) };
+                if (session.current === active) setDraft((old) => ({ ...old, questions: [...questions] }));
+              };
+              const at = questions.length;
+              const settle = (answer: string | null) => {
+                clearTimeout(timer);
+                signal.removeEventListener('abort', stop);
+                active.answer = undefined;
+                show(answer);
+                resolve(answer);
+              };
+              const stop = () => settle(null);
+              const timer = setTimeout(stop, ANSWER_TIMEOUT_MS);
+              signal.addEventListener('abort', stop, { once: true });
+              active.answer = settle;
+              show();
+            }),
             onStage: ({ stage, model, effort }) => {
               if (session.current !== active) return;
+              said = '';
               const name = stage === 'build' ? 'Build pass' : 'Review pass';
               pushLog(active, { status: 'info', label: `${name} · ${model}${effort ? ` (${effort})` : ''}` });
               setDraft((old) => ({ ...old, log: [...active.log] }));
@@ -325,6 +280,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
               if (session.current !== active || core.generation !== active.generation) {
                 throw new Error('The draft closed before the tool ran.');
               }
+              said = '';
               stepCount++;
               const step = stepCount;
               const label = stepLabel(name, args);
@@ -425,8 +381,15 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
           });
           if (session.current !== active) return;
           if (deepseek && !core.validate().valid) throw new Error('The agent produced an invalid draft.');
+          const reply = (outcome.reply ?? said).trim() || undefined;
+          if (edits.length === 0 && deepseek && reply && !rejected) {
+            const log = [...active.log];
+            discard();
+            setDraft({ ...IDLE, runId, outcome: 'answered', reply, log, usage, checklist });
+            return;
+          }
           if (edits.length === 0) {
-            // A live model that answered in words: its own words say why (a question, a quota notice).
+            // The last of the model's thinking may say why.
             const said = streamText.replace(/\s+/g, ' ').trim().slice(-300);
             throw new Error(rejected ? `The agent could not complete the draft. ${rejected.reason}`
               : said ? `The agent did not propose any edits. ${said}` : 'The agent did not propose any edits.');
@@ -445,7 +408,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
               ? `Draft ready with a warning: ${rejected.reason}. Review and Accept or Reject.`
               : outcome.stepLimitReached ? 'Reached the step limit. Review the draft on canvas and Accept or Reject.'
                 : 'Some draft checks still need review. Inspect the checklist and Accept or Reject.',
-              edits: [...edits], log: [...active.log], image: preview, beforeImage, usage, checklist });
+              edits: [...edits], log: [...active.log], image: preview, beforeImage, usage, checklist, reply });
             return;
           }
           if (autoApply) {
@@ -456,7 +419,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
             });
             commit(active, {
               runId: active.runId, phase: 'idle', outcome: 'applied', message: 'Animation applied. Undo to revert.',
-              edits: [...edits], log: [...active.log], image: preview, beforeImage, usage, checklist,
+              edits: [...edits], log: [...active.log], image: preview, beforeImage, usage, checklist, reply,
             });
             return;
           }
@@ -468,7 +431,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
           active.ready = true;
           setDraft({
             runId: active.runId, phase: 'ready', outcome: 'ready', message: 'Draft ready to review.',
-            edits: [...edits], log: [...active.log], image: preview, beforeImage, usage, checklist,
+            edits: [...edits], log: [...active.log], image: preview, beforeImage, usage, checklist, reply,
           });
         } catch (error) {
           if (session.current !== active) return;
@@ -491,5 +454,10 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
     pushLog(active, { status: 'ok', label: 'Draft accepted' });
     commit(active, { ...IDLE, runId: active.runId, outcome: 'applied', message: 'Draft accepted.', edits: [...active.edits], log: [...active.log] });
   };
-  return { draft, start, accept, cancel, clear, locked, active: draft.phase === 'running' || draft.phase === 'ready' };
+  /** Answers the question the agent is waiting on. */
+  const answer = (text: string) => { if (text.trim()) session.current?.answer?.(text.trim()); };
+  const asked = draft.questions?.at(-1);
+  return { draft, start, accept, cancel, clear, locked, answer,
+    asking: draft.phase === 'running' && asked !== undefined && asked.answer === undefined,
+    active: draft.phase === 'running' || draft.phase === 'ready' };
 }

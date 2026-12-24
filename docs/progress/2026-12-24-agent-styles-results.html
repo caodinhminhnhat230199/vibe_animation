@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent vẽ nhiều phong cách và biết hỏi lại · vbie</title>
+  <style>
+    body { max-width: 46rem; margin: 3rem auto; padding: 0 1.25rem; font: 1rem/1.65 system-ui, sans-serif; color: #1a1a1a; }
+    h1, h2 { line-height: 1.2; }
+    .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1.25rem; }
+    figure { margin: 0; }
+    img { display: block; max-width: 100%; height: auto; }
+    figcaption { margin-top: .4rem; color: #555; font-size: .9rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Agent vẽ nhiều phong cách và biết hỏi lại · 24/12/2026</h1>
+    <p>Agent vẽ được pixel art và nét vẽ tay, và hỏi lại trong khung chat khi có điều người dùng cần quyết.</p>
+
+    <h2>Hình Agent vẽ thật trong editor</h2>
+    <div class="pair">
+      <figure>
+        <img src="img/agent-style-pixel.jpg" alt="Hiệp sĩ pixel art cầm kiếm và khiên, đứng cạnh ngọn đuốc trước tường gạch" width="530" height="530">
+        <figcaption>“Vẽ pixel art một hiệp sĩ cầm kiếm đứng thở trong hầm ngục, có ngọn đuốc cháy phía sau”</figcaption>
+      </figure>
+      <figure>
+        <img src="img/agent-style-hand-drawn.jpg" alt="Mèo cam vẽ nét mực, cuộn tròn ngủ trên đệm xanh" width="395" height="395">
+        <figcaption>“Vẽ cho tao một con mèo đang ngủ, có chuyển động nhẹ”, sau đó chọn “Vẽ tay nét mực”</figcaption>
+      </figure>
+    </div>
+    <p>Cả hai do Claude Sonnet 5.6 vẽ, mỗi hình khoảng 75 giây, không sửa tay.</p>
+
+    <h2>Agent hỏi lại</h2>
+    <figure>
+      <img src="img/agent-asks.jpg" alt="Agent hỏi muốn con mèo theo phong cách nào, kèm ba nút trả lời" width="298" height="545">
+      <figcaption>Bấm một nút, hoặc gõ câu trả lời khác vào ô chat.</figcaption>
+    </figure>
+    <ul>
+      <li>Mỗi lượt hỏi tối đa 3 câu. Không trả lời thì Agent tự chọn rồi làm tiếp.</li>
+      <li>Hỏi chuyện không cần vẽ thì Agent trả lời bằng lời. Trước đây lượt đó bị báo lỗi.</li>
+      <li>Câu hỏi và câu trả lời được lưu cùng đoạn chat, nên lượt sau Agent vẫn nhớ.</li>
+    </ul>
+
+    <h2>Đã thêm</h2>
+    <ul>
+      <li><code>draw_pixels</code>: vẽ pixel art từ lưới ký tự và bảng màu, nhiều khung hình được. Phóng to vẫn sắc cạnh.</li>
+      <li><code>brush_stroke</code>: nét mực, bút dạ, bút chì, cọ khô. Nét có thanh đậm, và rung được như hoạt hình vẽ tay.</li>
+      <li>Hướng dẫn cách vẽ vector, pixel art và vẽ tay cho Agent, kèm ba đề mẫu để đo chất lượng.</li>
+      <li>Định dạng file không đổi, nên Web, React và Flutter phát được ngay.</li>
+    </ul>
+
+    <h2>Còn mở</h2>
+    <ul>
+      <li>Màu nước và sơn dầu để sau, vì cần nối model sinh ảnh.</li>
+      <li>Mới thử thật với Claude. DeepSeek, Codex và Antigravity mới chạy qua test với model giả.</li>
+      <li>Ba đề mẫu chưa chạy với model thật.</li>
+    </ul>
+    <p>Quyết định thiết kế: <a href="../adr/0019-agent-drawing-styles-and-questions.md">ADR-0019</a>.</p>
+  </main>
+</body>
+</html>

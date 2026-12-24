@@ -1345,4 +1345,83 @@ describe('AI draft in the editor', () => {
     expect((await screen.findByRole('alert')).textContent)
       .toBe("The model rejected the request (HTTP 400). Unsupported parameter: 'max_tokens'.");
   });
+
+  describe('conversation', () => {
+    const ask = { ...call, name: 'ask_user', args: { question: 'Which style?', options: ['Pixel art', 'Hand-drawn'] } };
+    const editCall = '99141f71-0b7e-4c21-8cfd-9f0e8f8ce774';
+    const edit = [{ ...call, callId: editCall }, { ...result, callId: editCall }];
+
+    async function send(events: object[], uploads: number) {
+      const started = await begin();
+      fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
+      pickModel('deepseek-flash');
+      fireEvent.change(screen.getByLabelText('DeepSeek API key'), { target: { value: 'local-test-key' } });
+      started.fetcher.mockResolvedValueOnce(new Response(encode(plan, ...events)));
+      for (let i = 0; i < uploads; i++) started.fetcher.mockResolvedValueOnce(new Response(null, { status: 204 }));
+      fireEvent.change(prompt(), { target: { value: 'Draw a cat' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Generate draft' }));
+      return started;
+    }
+    const prompt = () => screen.getByRole('textbox', { name: 'Describe an edit' }) as HTMLTextAreaElement;
+    const uploaded = (fetcher: ReturnType<typeof vi.fn<typeof fetch>>, index: number) =>
+      (JSON.parse(String(fetcher.mock.calls[index]?.[1]?.body)) as { result: unknown }).result;
+
+    it('asks in the chat, takes a suggested answer, and keeps both with the finished draft', async () => {
+      const { fetcher } = await send([ask, result, ...edit,
+        { type: 'delta', runId, channel: 'assistant', text: 'A pixel cat.' }, { ...done, steps: 2 }], 2);
+      const options = await screen.findByRole('group', { name: 'Suggested answers' });
+      expect(screen.getByText('Needs your answer')).toBeDefined();
+      expect(fetcher).toHaveBeenCalledTimes(3);
+      fireEvent.click(within(options).getByRole('button', { name: 'Pixel art' }));
+      expect(document.activeElement).toBe(prompt());
+      await screen.findByRole('button', { name: 'Accept' });
+      expect(uploaded(fetcher, 3)).toEqual({ kind: 'json', value: { answer: 'Pixel art' } });
+      const turn = screen.getByRole('region', { name: 'Draft review' });
+      expect(turn.textContent).toContain('Which style?Pixel art');
+      expect(turn.textContent).toContain('A pixel cat.');
+      expect(screen.queryByRole('group', { name: 'Suggested answers' })).toBeNull();
+    });
+
+    it('takes a typed answer with Enter, and locks the field again afterwards', async () => {
+      const { fetcher } = await send([ask, result, ...edit, { ...done, steps: 2 }], 2);
+      await screen.findByRole('group', { name: 'Suggested answers' });
+      expect(prompt().readOnly).toBe(false);
+      fireEvent.keyDown(prompt(), { key: 'Escape', isComposing: true });
+      expect((screen.getByRole('button', { name: 'Send answer' }) as HTMLButtonElement).disabled).toBe(true);
+      fireEvent.change(prompt(), { target: { value: '  Màu nước nhẹ  ' } });
+      fireEvent.keyDown(prompt(), { key: 'Enter' });
+      expect(prompt().value).toBe('');
+      expect(prompt().readOnly).toBe(true);
+      await screen.findByRole('button', { name: 'Accept' });
+      expect(uploaded(fetcher, 3)).toEqual({ kind: 'json', value: { answer: 'Màu nước nhẹ' } });
+    });
+
+    it('stops a run that waits for an answer', async () => {
+      const { core, fetcher } = await send([ask, result, ...edit, { ...done, steps: 2 }], 2);
+      await screen.findByRole('group', { name: 'Suggested answers' });
+      const document = core.saveJson(editorBlock);
+      fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+      expect(screen.getByText('Draft discarded.')).toBeDefined();
+      expect(screen.queryByRole('group', { name: 'Suggested answers' })).toBeNull();
+      await act(async () => {});
+      expect(fetcher).toHaveBeenCalledTimes(3);
+      expect(core.saveJson(editorBlock)).toEqual(document);
+    });
+
+    it('shows an answer in words as a reply, not a failure, and frees the editor', async () => {
+      const { core, fetcher } = await send([{ type: 'delta', runId, channel: 'reasoning', text: 'Hm.' },
+        { type: 'delta', runId, channel: 'assistant', text: 'The loop lasts 2 s.' }, { ...done, steps: 0 }], 0);
+      expect(await screen.findByText('The loop lasts 2 s.')).toBeDefined();
+      expect(screen.getByText('Replied')).toBeDefined();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(prompt().readOnly).toBe(false);
+      expect(core.tree()?.children).toHaveLength(1);
+      fetcher.mockResolvedValueOnce(new Response(encode(plan, { ...done, steps: 0, reply: 'Yes.' })));
+      fireEvent.change(prompt(), { target: { value: 'Does it repeat?' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Generate draft' }));
+      expect(await screen.findByText('Yes.')).toBeDefined();
+      expect(JSON.parse(String(fetcher.mock.calls.at(-1)?.[1]?.body))).toMatchObject({ history: [
+        { role: 'user', text: 'Draw a cat' }, { role: 'assistant', text: 'The loop lasts 2 s.' }] });
+    });
+  });
 });

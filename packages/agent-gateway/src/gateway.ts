@@ -8,6 +8,7 @@ import { CliPlanner, type CliAgent } from './cli-planner.js';
 import { selectStrongestModel, TwoPassCliPlanner, type StageEvent } from './cli-routing.js';
 import { body, HttpError, json, object } from './http.js';
 import { enhanceRoute } from './enhance.js';
+import { ASK_TIMEOUT_MS, ASK_USER, ASK_USER_INSTRUCTIONS, ASK_USER_TOOL, askRefusal } from './ask-user.js';
 import { localRoute } from './local-routes.js';
 import { deepseekPolicyError, imageAllowed } from './policy.js';
 import type { McpHandler } from './mcp.js';
@@ -45,6 +46,8 @@ interface Run {
   history: Exchange[]; dispatchedSteps: number; pending?: Pending; cancelled: boolean; resultBytes: number;
   controller: AbortController; provider: string; startedAt: number; outcome: 'done' | 'error' | 'cancelled';
   errorCode?: string; planSent?: boolean;
+  /** The editor can show questions; `asked` counts them. */
+  askUser: boolean; asked: number;
   /** When the provider last streamed anything for this run (ms). */
   activeAt?: number;
 }
@@ -125,10 +128,24 @@ async function execute(run: Run, planner: Planner, runs: Map<string, Run>, plann
       const proposal = await nextWithDeadline(run, planner, plannerTimeoutMs);
       if (run.cancelled) return;
       if (!proposal) {
-        event(run, { type: 'done', runId: run.id, steps: run.dispatchedSteps });
+        const reply = planner.reply?.();
+        event(run, { type: 'done', runId: run.id, steps: run.dispatchedSteps, ...(reply ? { reply } : {}) });
         return;
       }
-      if (liveModel(run) && run.allowed.size > 0) {
+      const asks = run.askUser && proposal.name === ASK_USER;
+      if (asks) {
+        const refusal = askRefusal(proposal.args, run.asked);
+        if (refusal) {
+          if (policyDenials++ >= MAX_POLICY_DENIALS) {
+            event(run, { type: 'error', runId: run.id, code: 'toolDenied' });
+            return;
+          }
+          run.history.push({ ...proposal, result: { kind: 'json', value: { error: { code: 'badQuestion', message: refusal } } } });
+          continue;
+        }
+        policyDenials = 0;
+        run.asked++;
+      } else if (liveModel(run) && run.allowed.size > 0) {
         const policyError = deepseekPolicyError(run.allowed, proposal);
         if (policyError) {
           if (policyDenials >= MAX_POLICY_DENIALS) {
@@ -157,7 +174,7 @@ async function execute(run: Run, planner: Planner, runs: Map<string, Run>, plann
       const callId = randomUUID();
       run.dispatchedSteps++;
       const result = await new Promise<unknown>((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error('resultTimeout')), RESULT_TIMEOUT_MS);
+        const timer = setTimeout(() => reject(new Error('resultTimeout')), asks ? ASK_TIMEOUT_MS : RESULT_TIMEOUT_MS);
         run.pending = { callId, resolve, reject, timer };
         event(run, { type: 'tool_call', runId: run.id, callId, name: proposal.name, args: proposal.args });
       });
@@ -296,7 +313,9 @@ export function createGateway(
         const run: Run = { id: randomUUID(), response, prompt: input.prompt,
           allowed, history: [], dispatchedSteps: 0, cancelled: false,
           resultBytes: 0, controller: new AbortController(), provider: providerName,
-          startedAt: performance.now(), outcome: 'cancelled' };
+          startedAt: performance.now(), outcome: 'cancelled',
+          askUser: (deepseek || byok) && input.askUser === true, asked: 0 };
+        const tools = [...[...allowed].flatMap((name) => CORE_TOOLS.get(name) ?? []), ...(run.askUser ? [ASK_USER_TOOL] : [])];
         const emitDelta = (delta: { channel: 'reasoning' | 'assistant'; text: string }) => {
           run.activeAt = Date.now();
           if (run.cancelled || !run.planSent || !delta.text) return;
@@ -317,10 +336,9 @@ export function createGateway(
         let mcpToken: string | undefined;
         if (cliSettings) {
           const { port } = server.address() as AddressInfo;
-          const tools = [...allowed].flatMap((name) => CORE_TOOLS.get(name) ?? [])
-            .map((tool) => ({ ...tool, inputSchema: deepseekToolSchema(tool) }));
+          const cliTools = tools.map((tool) => ({ ...tool, inputSchema: deepseekToolSchema(tool) }));
           const shared = {
-            instructions: `${DEEPSEEK_INSTRUCTIONS}${DRAFT_REVIEW_INSTRUCTIONS}`,
+            instructions: `${DEEPSEEK_INSTRUCTIONS}${DRAFT_REVIEW_INSTRUCTIONS}${run.askUser ? ASK_USER_INSTRUCTIONS : ''}`,
             mcpUrl: (token: string) => `http://127.0.0.1:${port}/mcp/${token}`,
             model: cliSettings.model, effort: cliSettings.effort, references: cliSettings.references, history: cliSettings.history,
             onDelta: emitDelta, onUsage: emitUsage,
@@ -333,7 +351,7 @@ export function createGateway(
             }
             const account = agents.find((agent) => agent.provider === cliSettings.provider);
             const strongest = selectStrongestModel(cliSettings.provider, account?.models, cliSettings.model);
-            const cli = new TwoPassCliPlanner((options.cliAgent ?? cliAgent)(cliSettings.provider), tools, {
+            const cli = new TwoPassCliPlanner((options.cliAgent ?? cliAgent)(cliSettings.provider), cliTools, {
               ...shared,
               reviewModel: strongest.model,
               reviewEffort: strongest.effort,
@@ -343,13 +361,13 @@ export function createGateway(
             mcpSessions.set(cli.token, cli.mcp);
             runPlanner = cli;
           } else {
-            const cli = new CliPlanner((options.cliAgent ?? cliAgent)(cliSettings.provider), tools, shared);
+            const cli = new CliPlanner((options.cliAgent ?? cliAgent)(cliSettings.provider), cliTools, shared);
             mcpToken = cli.token;
             mcpSessions.set(cli.token, cli.mcp);
             runPlanner = cli;
           }
         } else if (byokSettings) {
-          runPlanner = new ProviderPlanner(byokSettings.provider, [...allowed].flatMap((name) => CORE_TOOLS.get(name) ?? []), {
+          runPlanner = new ProviderPlanner(byokSettings.provider, tools, {
             key: byokSettings.key,
             model: byokSettings.model,
             references: byokSettings.references,
@@ -371,7 +389,7 @@ export function createGateway(
           const fallbackEffort = envEffort === 'low' || envEffort === 'high' || envEffort === 'max' ? envEffort : undefined;
           const reasoningEffort = minimumEffort(settings.reasoningEffort ?? fallbackEffort,
             { prompt: input.prompt, references: settings.references.length });
-          runPlanner = new ProviderPlanner('deepseek', [...allowed].flatMap((name) => CORE_TOOLS.get(name) ?? []),
+          runPlanner = new ProviderPlanner('deepseek', tools,
             { ...settings, reviewLimit,
               stepLimit: deepseekStepLimit, reasoningEffort, fetcher: options.providerFetch,
               stream: options.providerFetch === undefined, onDelta: emitDelta, onUsage: emitUsage, onChecklist });

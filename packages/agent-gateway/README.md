@@ -45,6 +45,11 @@ The offline planner matches supported phrases to fixed recipes. Text uses the re
 Live models are reached with the user's own DeepSeek key from the editor: `POST /v1/agent/deepseek`, or
 `POST /v1/agent/byok` with `provider: "deepseek"`.
 
+A live run can ask the user up to three questions when the request body has `askUser: true`: the gateway sends a
+`tool_call` named `ask_user` with `{question, options?}` and expects the result `{kind: "json", value: {answer}}`, where
+`answer` is null when nobody replied. A run that ends in words may carry them in `done.reply`
+([ADR-0019](../../docs/adr/0019-agent-drawing-styles-and-questions.md)).
+
 ## Claude, ChatGPT and Gemini accounts (local agent CLIs)
 
 `POST /v1/agent/byok` with `provider: "claude" | "codex" | "gemini"` and no key runs the agent CLI the user is

@@ -37,10 +37,11 @@ const reviewTool: ToolDefinition = {
   },
 };
 
-const READ_TOOLS = new Set([
+/** Tools that leave the document as it is. */
+export const READ_TOOLS: ReadonlySet<string> = new Set([
   'get_document_summary', 'get_selection', 'query_nodes', 'get_animation', 'get_state_machines',
   'get_rig', 'render_frame', 'render_strip', 'render_state_machine', 'verify_motion', 'validate', 'perf_report',
-  'quality_report', 'measure_text', 'get_visual_bounds', 'analyze_reference',
+  'ask_user', 'quality_report', 'measure_text', 'get_visual_bounds', 'analyze_reference',
 ]);
 const text = (value: unknown, limit: number): value is string =>
   typeof value === 'string' && value.length <= limit && value.trim().length > 0;

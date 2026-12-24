@@ -1,3 +1,4 @@
+import { ASK_USER, ASK_USER_INSTRUCTIONS } from './ask-user.js';
 import { compactTranscript } from './compaction.js';
 import { referenceInput, type ChatHistoryItem, type DeepSeekReasoningEffort, type ReferenceFrame } from './deepseek.js';
 import { DraftPlanning, type DraftChecklist } from './draft-checklist.js';
@@ -131,6 +132,13 @@ export function deepseekToolSchema(tool: ToolDefinition): Record<string, unknown
   };
 }
 
+/** The text of a turn's messages, for the chat. */
+function spoken(output: unknown[]): string {
+  return output.flatMap((item) => (object(item) && item.type === 'message' && Array.isArray(item.content) ? item.content : []))
+    .map((part: unknown) => (object(part) && part.type === 'output_text' && typeof part.text === 'string' ? part.text : ''))
+    .join('').trim().slice(0, 8000);
+}
+
 function resultText(value: unknown): string {
   if (object(value) && value.kind === 'png' && typeof value.base64 === 'string') {
     return JSON.stringify({ kind: 'png', base64Length: value.base64.length });
@@ -179,6 +187,9 @@ export class ProviderPlanner implements Planner {
   private selfCheckNudges = 0;
   private planning?: DraftPlanning;
   private checklistRetries = 0;
+  /** What the model said in the turn that ended without a tool call. */
+  private said = '';
+  private answered?: string;
 
   constructor(private readonly provider: ProviderName, private readonly tools: ToolDefinition[],
     private readonly options: ProviderOptions) {
@@ -186,6 +197,25 @@ export class ProviderPlanner implements Planner {
   }
 
   describe(): string { return `Plan with ${this.provider}`; }
+
+  reply(): string | undefined { return this.answered; }
+
+  private canAsk(): boolean { return this.tools.some(({ name }) => name === ASK_USER); }
+
+  /**
+   * Whether a turn in words alone ends the run: in a chat the user may only have asked something. The model gets
+   * one chance to act instead, in case it announced work and stopped.
+   */
+  private answersInWords(): boolean {
+    if (!this.canAsk() || this.hasEdited || this.planning?.hasPlan()) return false;
+    if (this.answered) return true;
+    if (!this.said) return false;
+    this.answered = this.said;
+    if (!this.planning) return true;
+    this.retryInstruction = 'You ended your turn in words. If they answer the user and nothing needs drawing or changing, reply only "ok".'
+      + ' Otherwise do the work now: call plan_draft, or ask_user first when a choice is the user\'s.';
+    return false;
+  }
 
   checklistPending(): boolean { return this.planning !== undefined && !this.planning.complete(); }
 
@@ -199,11 +229,13 @@ export class ProviderPlanner implements Planner {
       if (!exchange || exchange.name !== this.pending.name) throw new Error('providerHistoryMismatch');
       this.appendResult(this.pending, exchange.result);
       this.planning?.recordToolResult(this.pending.name, exchange.result);
-      if (object(exchange.result) && exchange.result.kind === 'json'
-        && object(exchange.result.value) && 'error' in exchange.result.value) {
+      const rejected = object(exchange.result) && exchange.result.kind === 'json'
+        && object(exchange.result.value) && 'error' in exchange.result.value;
+      if (rejected || this.pending.name === ASK_USER) {
         for (const { id, proposal } of this.queued) {
           this.appendResult({ id, name: proposal.name, args: proposal.args }, { kind: 'json',
-            value: { error: { code: 'skipped', message: 'Replan after the previous rejected tool call.' } } });
+            value: { error: { code: 'skipped', message: rejected ? 'Replan after the previous rejected tool call.'
+              : 'Written before the user answered. Call it again if it still fits the answer.' } } });
         }
         this.queued = [];
       }
@@ -223,11 +255,13 @@ export class ProviderPlanner implements Planner {
       const outcome = this.queued.shift() ?? this.readCall(await this.request(signal));
       if (outcome === 'retry') continue;
       if (!outcome) {
+        if (this.answersInWords()) return null;
         if (this.checklistPending() && this.checklistRetries++ < 4) continue;
         if (this.planning && !this.planning.hasPlan()) throw new Error('draftChecklistIncomplete');
         return null;
       }
       const { id, proposal } = outcome;
+      this.answered = undefined;
       const planned = this.planning?.process(proposal, this.validatedSinceEdit);
       if (planned !== undefined) {
         if (planned !== true && this.checklistRetries++ >= 4) {
@@ -244,7 +278,7 @@ export class ProviderPlanner implements Planner {
   }
 
   private deepseekInstructions(): string {
-    const instructions = DEEPSEEK_INSTRUCTIONS + this.reviewInstructions() + (this.planning?.instruction() ?? '')
+    const instructions = DEEPSEEK_INSTRUCTIONS + (this.canAsk() ? ASK_USER_INSTRUCTIONS : '') + this.reviewInstructions() + (this.planning?.instruction() ?? '')
       + (this.retryInstruction ? ` ${this.retryInstruction}` : '');
     if (this.options.stepLimit === undefined) return instructions;
     const remaining = this.options.stepLimit - this.processed;
@@ -361,6 +395,7 @@ export class ProviderPlanner implements Planner {
     }
     const output = array(response.output);
     const calls = output.filter((item) => object(item) && item.type === 'function_call');
+    this.said = calls.length ? '' : spoken(output);
     if (calls.length > 32) throw new Error('providerParallelCalls');
     const ids = new Set<string>();
     const parsed = calls.map((call) => {

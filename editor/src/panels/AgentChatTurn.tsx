@@ -8,6 +8,7 @@ const STATUS_LABEL = {
   ready: 'Draft ready',
   applied: 'Applied',
   discarded: 'Discarded',
+  answered: 'Replied',
   error: 'Failed',
 } as const;
 const CHECK_LABEL = { pending: 'Pending', met: 'Met', unmet: 'Unmet', unverified: 'Unverified' } as const;
@@ -37,6 +38,7 @@ export function ChatTurnCard({
   active,
   onAccept,
   onCancel,
+  onAnswer,
   onRetry,
   onRestore,
   onViewAttachment,
@@ -46,6 +48,8 @@ export function ChatTurnCard({
   active: boolean;
   onAccept: () => void;
   onCancel: () => void;
+  /** Answers the question the agent is waiting on. */
+  onAnswer: (text: string) => void;
   /** Sends this prompt again; absent while a draft runs. */
   onRetry?: () => void;
   onRestore?: () => void;
@@ -65,6 +69,8 @@ export function ChatTurnCard({
   const [showBefore, setShowBefore] = useState(false);
   const running = turn.status === 'running';
   const live = isLatest && running;
+  const asked = turn.questions?.at(-1);
+  const asking = live && asked !== undefined && asked.answer === undefined;
   useEffect(() => {
     if (live && logList.current) logList.current.scrollTop = logList.current.scrollHeight;
   }, [live, turn.log.length]);
@@ -109,7 +115,7 @@ export function ChatTurnCard({
       <section className="agent-reply" data-status={turn.status} aria-label={isLatest ? 'Draft review' : 'Past draft'}>
         <div className="agent-reply-head">
           <span className="agent-reply-dot" aria-hidden="true" />
-          <span className="agent-turn-badge">{STATUS_LABEL[turn.status]}</span>
+          <span className="agent-turn-badge">{asking ? 'Needs your answer' : STATUS_LABEL[turn.status]}</span>
           <span className="agent-turn-model">{MODEL_LABELS[turn.model] ?? turn.model}</span>
         </div>
         {turn.message && (
@@ -121,7 +127,20 @@ export function ChatTurnCard({
             {turn.message}
           </p>
         )}
-        {live && turn.streamText && (
+        {turn.questions?.map(({ question, options, answer }, index) => (
+          <div key={index} className="agent-question">
+            <p role={live ? 'status' : undefined}>{question}</p>
+            {answer !== undefined
+              ? <div className={answer === null ? 'agent-no-answer' : 'agent-user-bubble'}>{answer ?? 'No answer'}</div>
+              : live && options.length > 0 && <div className="agent-options" role="group" aria-label="Suggested answers">
+                {options.map((option) => (
+                  <button key={option} type="button" onClick={() => onAnswer(option)}>{option}</button>
+                ))}
+              </div>}
+          </div>
+        ))}
+        {turn.reply && <p className="agent-answer">{turn.reply}</p>}
+        {live && !asking && turn.streamText && (
           <pre className="agent-stream" aria-label="Live reasoning stream">{turn.streamText}</pre>
         )}
         {turn.checklist && (

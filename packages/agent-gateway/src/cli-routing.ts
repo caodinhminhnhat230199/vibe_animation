@@ -7,9 +7,11 @@ import { randomBytes } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { ASK_USER } from './ask-user.js';
 import type { CliProvider } from './cli-agents.js';
 import { cliReferencePrompt, type CliAgent, type CliPlannerOptions } from './cli-planner.js';
 import { referenceImageData } from './deepseek.js';
+import { READ_TOOLS } from './draft-checklist.js';
 import type { McpHandler, McpTool, McpToolResult } from './mcp.js';
 import type { Exchange, Planner, ToolCall } from './planner.js';
 import { previewPng, stripMotionDelta } from './png.js';
@@ -102,6 +104,8 @@ export class TwoPassCliPlanner implements Planner {
   private dir?: string;
   private readonly controller = new AbortController();
   private buildSummary = '';
+  /** A tool that may change the document ran. */
+  private edited = false;
   private readonly hasQualityTool: boolean;
 
   constructor(
@@ -163,6 +167,7 @@ export class TwoPassCliPlanner implements Planner {
       const item = this.queue.shift();
       if (item) {
         this.dispatched = item;
+        this.edited ||= !READ_TOOLS.has(item.call.name);
         return item.call;
       }
       if (this.qualityReportPending && !this.dispatched) {
@@ -221,6 +226,7 @@ export class TwoPassCliPlanner implements Planner {
         signal: this.controller.signal,
       });
       if (this.controller.signal.aborted) return;
+      if (!this.edited && this.mcp.tools.some(({ name }) => name === ASK_USER)) return; // The pass only talked.
       handedOff = true;
       if (this.hasQualityTool) {
         this.qualityReportPending = true;

@@ -130,9 +130,11 @@ export function AgentPanel({
         streamText: draft.streamText ?? old.streamText,
         usage: draft.usage ?? old.usage,
         checklist: draft.checklist ?? old.checklist,
+        questions: draft.questions ?? old.questions,
+        reply: draft.reply ?? old.reply,
       };
       const updated = [...current.slice(0, idx), nextTurn, ...current.slice(idx + 1)];
-      if (draft.outcome === 'applied' || draft.outcome === 'discarded' || draft.outcome === 'error') {
+      if (draft.outcome === 'applied' || draft.outcome === 'discarded' || draft.outcome === 'answered' || draft.outcome === 'error') {
         saveChatHistory(updated, chatKey);
       }
       return updated;
@@ -234,6 +236,7 @@ export function AgentPanel({
   const tooLong = prompt.length > MAX_PROMPT_CHARS;
   const local = isLocalModel(model);
   const keyReady = model === 'mock' || local || !!apiKey.trim();
+  const canAnswer = agent.asking && !!prompt.trim() && !tooLong;
   const canGenerate = !!prompt.trim() && !tooLong && !preparing && !referenceMismatch && keyReady;
 
   const canResend = !preparing && keyReady;
@@ -249,6 +252,11 @@ export function AgentPanel({
   });
 
   function submitDraft() {
+    if (canAnswer) {
+      agent.answer(prompt);
+      setPrompt('');
+      return;
+    }
     if (!canGenerate || agent.active || enhancer.enhancing) return;
     enhancer.sent();
     send(prompt.trim(), references);
@@ -370,6 +378,7 @@ export function AgentPanel({
             active={agent.active}
             onAccept={agent.accept}
             onCancel={agent.cancel}
+            onAnswer={(answer) => { agent.answer(answer); promptInput.current?.focus(); }}
             onRetry={agent.active ? undefined : () => retry(turn)}
             onViewAttachment={turnReferences.current.has(turn.id)
               ? (at) => { const kept = turnReferences.current.get(turn.id)?.[at]; if (kept) setViewing(kept); } : undefined}
@@ -428,7 +437,8 @@ export function AgentPanel({
         dragging={dragging}
         onDraggingChange={setDragging}
         onDrop={handleDrop}
-        canGenerate={canGenerate}
+        asking={agent.asking}
+        canGenerate={agent.asking ? canAnswer : canGenerate}
         notice={blocker}
         onSubmit={submitDraft}
         onCancel={agent.cancel}

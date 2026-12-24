@@ -64,6 +64,27 @@ describe('editor gateway client', () => {
     expect(execute).not.toHaveBeenCalled();
   });
 
+  it('hands a question to the editor and uploads the answer, and refuses one nobody asked for', async () => {
+    const question = { ...call, name: 'ask_user', args: { question: 'Which style?', options: ['Pixel art', 'Ink'] } };
+    const run = (events: object[], onAsk?: () => Promise<string | null>) => {
+      const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(stream(events)).mockResolvedValueOnce(new Response(null, { status: 204 }));
+      return { fetcher, outcome: runAgent({ url: 'http://localhost:8787', prompt: 'Draw a cat', tools: ['create_shape'],
+        deepseek: { model: 'deepseek-flash', apiKey: 'fake-key', references: [] },
+        signal: new AbortController().signal, fetcher, execute: vi.fn(), ...(onAsk && { onAsk }) }) };
+    };
+    const onAsk = vi.fn(async () => 'Ink');
+    const { fetcher, outcome } = run([plan, question, result, { ...done, reply: 'Here it is.' }], onAsk);
+    expect(await outcome).toEqual({ stepLimitReached: false, reply: 'Here it is.' });
+    expect(onAsk).toHaveBeenCalledExactlyOnceWith('Which style?', ['Pixel art', 'Ink']);
+    expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toMatchObject({ askUser: true, allowedTools: ['create_shape'] });
+    expect(JSON.parse(String(fetcher.mock.calls[1]?.[1]?.body))).toEqual({ callId, result: { kind: 'json', value: { answer: 'Ink' } } });
+
+    const silent = run([plan, question]);
+    await expect(silent.outcome).rejects.toThrow('Invalid agent response');
+    expect(JSON.parse(String(silent.fetcher.mock.calls[0]?.[1]?.body))).not.toHaveProperty('askUser');
+    await expect(run([plan, { ...question, args: { question: 'x'.repeat(501) } }], onAsk).outcome).rejects.toThrow('Invalid agent response');
+  });
+
   it('stops when a result upload is rejected', async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(stream([plan, call, result, done]))
       .mockResolvedValueOnce(new Response(null, { status: 409 }));

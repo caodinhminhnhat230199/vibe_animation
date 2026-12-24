@@ -32,6 +32,8 @@ interface AgentComposerProps {
   autoApply: boolean;
   onAutoApplyChange: (value: boolean) => void;
   active: boolean;
+  /** The agent waits for an answer: the field takes it while the draft stays open. */
+  asking: boolean;
   awaitingReview: boolean;
   preparing: boolean;
   dragging: boolean;
@@ -53,7 +55,7 @@ interface AgentComposerProps {
 export function AgentComposer({
   id, promptRef, prompt, onPromptChange, model, onModelChange, localModels, localAgents, references, onAttach, onRemoveReference, onViewReference,
   referenceOverlay, onReferenceOverlayChange, selectedNodes, scopeSelection, onScopeSelectionChange,
-  autoApply, onAutoApplyChange, active, awaitingReview, preparing, dragging, onDraggingChange, onDrop, canGenerate, notice,
+  autoApply, onAutoApplyChange, active, asking, awaitingReview, preparing, dragging, onDraggingChange, onDrop, canGenerate, notice,
   onSubmit, onCancel, settingsSummary, onOpenSettings, onNewChat, enhance,
 }: AgentComposerProps) {
   const picker = useRef<HTMLInputElement>(null);
@@ -63,7 +65,7 @@ export function AgentComposer({
   const hasSmallImage = references.some((ref) => ref.frames.some((frame) =>
     frame.time === undefined && frame.format !== 'svg'
     && frame.subjectSize !== undefined && Math.max(frame.subjectSize[0], frame.subjectSize[1]) < 512));
-  const applyLabel = autoApply && references.length > 0 ? 'Generate & apply' : 'Generate draft';
+  const sendLabel = asking ? 'Send answer' : autoApply && references.length > 0 ? 'Generate & apply' : 'Generate draft';
   return <form
     className="agent-prompt"
     onSubmit={(event) => { event.preventDefault(); onSubmit(); }}
@@ -140,9 +142,9 @@ export function AgentComposer({
         aria-label="Describe an edit"
         rows={2}
         maxLength={MAX_PROMPT_INPUT}
-        placeholder={awaitingReview ? 'Accept or reject the draft to continue' : active ? 'Working on the draft…' : 'Describe an animation or edit…'}
+        placeholder={asking ? 'Type your answer…' : awaitingReview ? 'Accept or reject the draft to continue' : active ? 'Working on the draft…' : 'Describe an animation or edit…'}
         value={prompt}
-        readOnly={active || enhance?.enhancing}
+        readOnly={(active && !asking) || enhance?.enhancing}
         onChange={(event) => onPromptChange(event.target.value)}
         onKeyDown={(event: KeyboardEvent<HTMLTextAreaElement>) => {
           if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
@@ -207,11 +209,12 @@ export function AgentComposer({
           </button>
         )}
         {active
-          ? <button type="button" className="agent-send stop" aria-label="Stop" title="Stop and discard the draft"
+          && <button type="button" className="agent-send stop" aria-label="Stop" title="Stop and discard the draft"
             onClick={onCancel}>
             <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="2" fill="currentColor" /></svg>
-          </button>
-          : <button type="submit" className="agent-send" aria-label={applyLabel} title={`${applyLabel} (Enter)`}
+          </button>}
+        {(!active || asking)
+          && <button type="submit" className="agent-send" aria-label={sendLabel} title={`${sendLabel} (Enter)`}
             disabled={!canGenerate}>
             <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
               <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.8"

@@ -78,4 +78,18 @@ describe('AI agent multi-turn chat history', () => {
       { role: 'assistant', text: 'error: Validation failed' },
     ]);
   });
+
+  it('keeps questions, answers and replies, and passes them on as context', () => {
+    const questions = [{ question: 'Which style?', options: ['Pixel art', 'Ink'], answer: 'Ink' }, { question: 'Loop it?', options: [], answer: null }];
+    saveChatHistory([makeTurn('a', { questions, reply: 'An ink cat.' }), makeTurn('b', { status: 'answered', message: '', edits: [], reply: 'It lasts 2 s.' })]);
+    const turns = loadChatHistory();
+    expect(turns[0]).toMatchObject({ questions, reply: 'An ink cat.' });
+    expect(toConversationContext(turns).filter(({ role }) => role === 'assistant').map(({ text }) => text)).toEqual([
+      'Applied: Animation applied. | You asked: Which style? They chose: Ink | Edits: Create shape | An ink cat.',
+      'It lasts 2 s.',
+    ]);
+    localStorage.setItem(CHAT_HISTORY_STORAGE, JSON.stringify([{ ...makeTurn('c'), questions: [{ question: 1 }], reply: 5 }]));
+    expect(loadChatHistory()[0]).not.toHaveProperty('questions');
+    expect(loadChatHistory()[0]).not.toHaveProperty('reply');
+  });
 });
