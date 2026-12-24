@@ -1,4 +1,4 @@
-# Handoff — vbie (state at 2026-12-24)
+# Handoff — vbie (state at 2026-12-25)
 
 ## What vbie is
 
@@ -13,6 +13,18 @@ vbie is a cross-platform interactive animation system, in the spirit of Rive.
   - The repo is on GitHub: `origin` = https://github.com/caodinhminhnhat230199/vibe_animation (public). Commit locally; push only when the owner asks. Commits use the personal noreply identity set in the repo's local git config, never a company email.
 
 Full roadmap with done criteria for every phase: `docs/ROADMAP.md`; open items: `docs/BACKLOG.md`. Architecture and the original roadmap: `docs/superpowers/specs/2026-11-30-vbie-architecture-design.html`.
+
+## Sharing, templates, personal numbers and variants (2026-12-25)
+
+- **Share.** The editor writes MP4, GIF, a one-file web page and a link, all in the browser. Design:
+  [ADR-0021](adr/0021-sharing-templates-and-variants.md).
+- **Templates.** 19 documents to start from (`node scripts/build-templates.mjs`).
+- **Personal numbers.** Format 1.10 counts text and float properties up to a ViewModel value, and every runtime exports
+  the current pose as a PNG. Design: [ADR-0020](adr/0020-counted-numbers-and-snapshots.md).
+- **Variants.** The AI Agent asks whether to make 1, 2 or 3 variants of something new; the user picks one in the chat.
+- Pictures and open points: [results page](progress/2026-12-25-share-templates-variants-results.html).
+- Variants were verified live with Claude Sonnet 5.6 only. Links reach other people only once the editor is hosted.
+- Line coverage is 94.10% aggregate, 93.34% in `vbie-editor-core`, 93.05% in `vbie-runtime`.
 
 ## Agent drawing styles and chat (2026-12-24)
 

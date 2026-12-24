@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chia sẻ, kho mẫu, số liệu riêng và phương án để chọn · vbie</title>
+  <style>
+    body { max-width: 46rem; margin: 3rem auto; padding: 0 1.25rem; font: 1rem/1.65 system-ui, sans-serif; color: #1a1a1a; }
+    h1, h2 { line-height: 1.2; }
+    figure { margin: 1rem 0; }
+    img { display: block; max-width: 100%; height: auto; }
+    figcaption { margin-top: .4rem; color: #555; font-size: .9rem; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { padding: .45rem .75rem .45rem 0; border-bottom: 1px solid #ddd; text-align: left; vertical-align: top; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Chia sẻ, kho mẫu, số liệu riêng và phương án để chọn · 25/12/2026</h1>
+    <p>Animation làm xong gửi đi được ngay, người mới có mẫu để bắt đầu, một file hiện số liệu riêng của từng người, và Agent hỏi muốn mấy phương án trước khi vẽ.</p>
+
+    <h2>Agent hỏi muốn 1, 2 hay 3 phương án</h2>
+    <figure>
+      <img src="img/agent-variants.jpg" alt="Ba phương án con cáo đặt cạnh nhau: vector phẳng, pixel art và vẽ tay nét mực" width="470" height="200">
+      <figcaption>“Vẽ cho tao một con cáo nhỏ vẫy đuôi”, chọn 3. Claude Sonnet 5.6 vẽ cả ba trong khoảng 2 phút, không sửa tay.</figcaption>
+    </figure>
+    <ul>
+      <li>Bấm một phương án thì canvas đổi sang bản đó. Chốt bằng một nút, và hoàn tác bằng một lần Undo.</li>
+      <li>Sửa hình đang có thì Agent không hỏi câu này.</li>
+      <li>Nếu lượt vẽ hỏng giữa chừng, các phương án đã xong vẫn còn để chọn.</li>
+    </ul>
+
+    <h2>Xuất và chia sẻ</h2>
+    <table>
+      <tr><th>Cách</th><th>Người nhận thấy gì</th></tr>
+      <tr><td>Video MP4</td><td>Tới 1080p, 60 khung hình/giây. Clip dọc 3 giây xuất trong khoảng 1 giây.</td></tr>
+      <tr><td>GIF</td><td>Lặp mãi, gửi được qua chat.</td></tr>
+      <tr><td>Trang web</td><td>Một file HTML, mở được khi không có mạng, vẫn bấm tương tác được.</td></tr>
+      <tr><td>Link</td><td>Cả animation nằm trong link, không cần máy chủ lưu file. Chỉ vừa với file nhỏ, không có chữ.</td></tr>
+    </table>
+    <p>Mọi thứ chạy trong trình duyệt, không tải gì lên mạng.</p>
+
+    <h2>Kho 19 mẫu</h2>
+    <figure>
+      <img src="img/editor-templates.jpg" alt="Hộp chọn mẫu trong editor với các mẫu phản hồi và nhân vật" width="1022" height="784">
+      <figcaption>Rê chuột vào mẫu nào thì mẫu đó chạy thử, kể cả thao tác bấm.</figcaption>
+    </figure>
+    <p>Mở từ menu File, bảng lệnh, hoặc nút trên canvas trống. Lớp nào cũng có tên, nên bảo Agent “đổi màu cái nút” là nó tìm ra.</p>
+
+    <h2>Số liệu riêng của từng người</h2>
+    <ul>
+      <li>Story cuối năm giờ nhận tên, số giao dịch, số tiền và danh mục từ app. Số cuộn chạy tới đúng giá trị thật, có dấu ngăn hàng nghìn.</li>
+      <li>Web, React và Flutter đều xuất được khung hình hiện tại thành ảnh PNG để chia sẻ.</li>
+      <li>Định dạng file lên bản 1.10. File cũ phát như trước.</li>
+    </ul>
+
+    <h2>Còn mở</h2>
+    <ul>
+      <li>Link chỉ mở được cho người khác khi editor được đưa lên một địa chỉ công khai. Hiện nó chạy ở localhost.</li>
+      <li>Video và GIF không ghi lại thao tác bấm.</li>
+      <li>Story luôn cho ra nhân vật “Cú đêm”, chưa đổi theo dữ liệu.</li>
+      <li>Phần phương án mới thử thật với Claude. DeepSeek, Codex và Antigravity mới qua test với model giả.</li>
+    </ul>
+    <p>Quyết định thiết kế: <a href="../adr/0020-counted-numbers-and-snapshots.md">ADR-0020</a>, <a href="../adr/0021-sharing-templates-and-variants.md">ADR-0021</a>.</p>
+  </main>
+</body>
+</html>

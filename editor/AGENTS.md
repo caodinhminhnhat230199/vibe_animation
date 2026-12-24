@@ -19,6 +19,9 @@ src/
   io/        file open/save/export (File System Access pickers, else input/download), editor-block view restore, clipboard (node clips, SVG text) and import messages
   app/       layout, theme.css, shortcuts, modes and playback (animate.ts, playback.ts), machine pruning (machine.ts), Preview controller (preview.ts)
              App.tsx wires these together: files and saved state (use-files.ts), clipboard (use-clipboard.ts), pose sync (use-pose-sync.ts), layer commands (layer-actions.ts), palette (use-palette.ts), AI settings (use-agent-settings.ts), left column (LeftSidebar.tsx)
+  export/    sharing without a server: MP4 (WebCodecs), GIF, one-file web page, link; ClipPlayer plays exported bytes in a second EditorCore
+  viewer/    the page a shared file or link opens (view.html), bundled into the editor by vite.config.ts
+  templates/ generated documents to start from; edit scripts/templates/*.mjs, then node scripts/build-templates.mjs
 ../e2e/      the production build driven in Chrome
 ```
 
