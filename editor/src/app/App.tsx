@@ -1,34 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import type { AgentModel } from '../core/agent-reference';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { analyzeReferenceFrame } from '../core/reference-analysis';
-import {
-  loadAgentSettings,
-  resetAgentPreferences,
-  saveApiKey,
-  saveAutoApply,
-  saveGatewayUrl,
-  saveModel,
-  saveQualityMode,
-  saveReasoningEffort,
-  saveRenderReview,
-  type AgentSettings,
-  type ReasoningEffort,
-} from '../core/agent-settings';
 import type { EditorCore } from '../core/editor-core';
 import { commitOpen } from '../core/live';
-import { EditorError, treeIds, type AnimationInfo, type Pt2, type TreeNode } from '../core/types';
-import { clipText, importMessage, MAX_SVG_BYTES, readClip, TOO_BIG } from '../io/clipboard';
-import { exportName, FileTooLarge, isAbort, openFile, saveFile, saveName, SOURCE_TYPES } from '../io/files';
-import { FIGMA_TOO_BIG, figmaImportMessage, MAX_FIGMA_BYTES } from '../io/figma';
-import { restoreView, viewBlock } from '../io/view';
-import { ArtboardBar, AssetsPanel } from '../panels/AssetsPanel';
+import { treeIds, type AnimationInfo, type TreeNode } from '../core/types';
 import { BottomPanel } from '../panels/BottomPanel';
 import { InspectorTabs } from '../panels/InspectorTabs';
 import { AgentSettingsDialog } from '../panels/AgentSettingsDialog';
 import { DesignPanel } from '../panels/DesignPanel';
 import { ComponentsPanel } from '../panels/ComponentsPanel';
 import { CodeHandoffPanel } from '../panels/CodeHandoffPanel';
-import { LayersPanel } from '../panels/LayersPanel';
 import { SmInspector } from '../panels/SmInspector';
 import { ViewModelPanel } from '../panels/ViewModelPanel';
 import { useStore, type Store } from '../store/store';
@@ -42,40 +22,23 @@ import type { Tool } from '../tools/tool';
 import { VertexTool } from '../tools/vertex';
 import { Viewport, type Actions } from '../viewport/Viewport';
 import { FpsMeter, PerfHud } from '../viewport/PerfHud';
-import { pause, poseOf, pruneAnimation, stepFrame, togglePlay } from './animate';
+import { pause, stepFrame, togglePlay } from './animate';
 import { useAgentDraft } from './agent-draft';
-import { editable } from './dom';
 import { makeEdit, structuralActions, type Edit } from './edit';
+import { readHandoff } from './read-handoff';
 import { layerActions } from './layer-actions';
-import { pruneMachine } from './machine';
+import { LeftSidebar } from './LeftSidebar';
 import { startPlayback } from './playback';
 import { usePreviewController } from './preview';
+import { useAgentSettings } from './use-agent-settings';
+import { useClipboard } from './use-clipboard';
+import { useFiles, useSavedRevision } from './use-files';
+import { usePalette } from './use-palette';
+import { usePoseSync } from './use-pose-sync';
 import { pruneSelection, topmost, watchEditing } from './selection';
 import { Toast } from './Toast';
-import { Toolbar, type FileActions } from './Toolbar';
+import { Toolbar } from './Toolbar';
 import { CommandPalette } from './CommandPalette';
-import { buildAlignBatch, buildEditorActions } from './commands';
-
-const WIDTH_STORAGE = 'vbie.ai.panel-width';
-const DEFAULT_AGENT_W = 420;
-const clampAgentWidth = (w: number) => Math.round(Math.min(680, Math.max(320, w)));
-function loadAgentWidth(): number {
-  try {
-    const raw = Number(localStorage.getItem(WIDTH_STORAGE));
-    return Number.isFinite(raw) && raw > 0 ? clampAgentWidth(raw) : DEFAULT_AGENT_W;
-  } catch { return DEFAULT_AGENT_W; }
-}
-function saveAgentWidth(w: number) {
-  try { localStorage.setItem(WIDTH_STORAGE, String(w)); } catch { /* ignore */ }
-}
-
-/** Selectable ids: the tree without its artboard (not transformable). */
-function selectable(core: EditorCore): Set<number> {
-  const tree = core.tree();
-  const ids = treeIds(tree);
-  if (tree) ids.delete(tree.id);
-  return ids;
-}
 
 /** The selected nodes and everything under them: the timeline shows their keyframe rows. */
 function selectedNodes(tree: TreeNode | null, selection: number[]): Set<number> {
@@ -128,30 +91,9 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
   const subscribe = useMemo(() => (l: () => void) => core.subscribe(l), [core]);
   const revision = useSyncExternalStore(subscribe, () => core.revision);
   const docRevision = useSyncExternalStore(subscribe, () => core.docRevision);
-  const [openedRevision] = useState(() => core.docRevision);
-  useEffect(() => {
-    if (ui.get().savedRevision === undefined) ui.set({ savedRevision: openedRevision });
-  }, [ui, openedRevision]);
-  const savedDocRevision = useStore(ui, (s) => s.savedRevision ?? openedRevision);
-  const setSavedDocRevision = useCallback((revision: number) => ui.set({ savedRevision: revision }), [ui]);
-  const dirty = docRevision !== savedDocRevision;
-  const openingRef = useRef(false);
-  useEffect(() => {
-    if (!dirty) return;
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    window.addEventListener('beforeunload', onBeforeUnload);
-    return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  }, [dirty]);
+  const saved = useSavedRevision(core, ui, docRevision);
   // Document structure queries only re-run on actual document edits (not 60fps pose ticks).
   const tree = useMemo(() => core.tree(), [core, docRevision]);
-  const artboards = useMemo(() => (typeof core.artboards === 'function' ? core.artboards() : []), [core, docRevision]);
-  const assets = useMemo(
-    () => (typeof core.assets === 'function' ? core.assets() : { swatches: [], fonts: [], images: [] }),
-    [core, docRevision],
-  );
   const anims = useMemo(() => core.animations(), [core, docRevision]);
   const machines = useMemo(() => core.stateMachines(), [core, docRevision]);
   const events = useMemo(() => core.events(), [core, docRevision]);
@@ -172,9 +114,6 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
   // A fresh clip source per document: pastes bind outside references only within the copied document.
   useEffect(() => core.setClipSource(crypto.randomUUID()), [core]); // the core's initial new document
   useEffect(() => watchEditing(ui), [ui]); // a tool switch or another selection leaves path edit mode
-  // The pose follows the UI (Call 8). Every core notification first prunes the UI against the document, in the
-  // same call stack: the core drops a pose whose animation went away (undo, open), and no later UI change may set
-  // it back. setPose is a no-op when equal, so the nested notifications settle.
   // Any press anywhere pauses first, in the capture phase: a field scrub latches its start value at the paused frame.
   useEffect(() => {
     const ac = new AbortController();
@@ -206,35 +145,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
   const { preview, exitPreview, restartPreview, togglePreview, liveInputs, activeStates, layerDebugStates, onForceState, onPreviewPointer } = usePreviewController(
     core, ui, prepareEdit, report, revision,
   );
-  useEffect(() => {
-    const sync = () => { if (!ui.get().preview) core.setPose(poseOf(ui.get())); };
-    let lastDocRev = core.docRevision;
-    const unsubUi = ui.subscribe(sync);
-    const unsubCore = core.subscribe(() => {
-      if (ui.get().preview && !core.playing) {
-        // A running agent edits the document under the preview: play the new version.
-        if (agentLocked()) restartPreview();
-        else exitPreview('Preview stopped');
-      }
-      if (core.docRevision !== lastDocRev) {
-        lastDocRev = core.docRevision;
-        pruneAnimation(ui, core.animations(), agentLocked());
-        pruneMachine(ui, core.stateMachines());
-      }
-      sync();
-    });
-    pruneAnimation(ui, core.animations());
-    pruneMachine(ui, core.stateMachines());
-    sync();
-    return () => {
-      unsubUi();
-      unsubCore();
-    };
-  }, [core, ui, exitPreview, restartPreview, agentLocked]);
-  // Once a draft or a preview ends, Animate needs an animation again.
-  useEffect(() => {
-    if (!agent.active && !preview) pruneAnimation(ui, core.animations());
-  }, [core, ui, agent.active, preview]);
+  usePoseSync(core, ui, { exitPreview, restartPreview, agentLocked, agentActive: agent.active, preview });
   const selected = useMemo(() => () => core.animations().find((a) => a.id === ui.get().animation), [core, ui]);
   useEffect(() => (playing ? startPlayback(ui, selected) : undefined), [ui, playing, selected]);
   const toastTimer = useRef(0);
@@ -244,135 +155,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
     ui.set({ toast: text });
     toastTimer.current = window.setTimeout(() => ui.set({ toast: '' }), 4000);
   }, [ui]);
-  /** Imports SVG text as one undo step, selects it and reports in a toast; a bad SVG's error goes to the toast too. */
-  const importText = useMemo(() => {
-    return (svg: string, name: string, at?: Pt2) => edit(() => {
-      if (svg.length > MAX_SVG_BYTES) return toast(TOO_BIG); // the core would refuse it after the copy
-      try {
-        const { id, report } = core.importSvg(svg, name, at);
-        ui.set({ selection: [id] });
-        toast(importMessage(report));
-      } catch (e) {
-        if (!(e instanceof EditorError)) throw e;
-        toast(e.message);
-      }
-    });
-  }, [core, ui, edit, toast]);
-  const importFigmaText = useMemo(() => {
-    return (json: string, name: string, at?: Pt2) => edit(() => {
-      if (json.length > MAX_FIGMA_BYTES) return toast(FIGMA_TOO_BIG);
-      try {
-        const { id, report } = core.importFigma(json, name, at);
-        ui.set({ selection: [id] });
-        toast(figmaImportMessage(report));
-      } catch (e) {
-        if (!(e instanceof EditorError)) throw e;
-        toast(e.message);
-      }
-    });
-  }, [core, ui, edit, toast]);
-  const files = useMemo<FileActions>(() => {
-    // A cancelled picker is silent; any other failure goes to the status line.
-    const guard = (f: () => Promise<void>) => () => edit(() => {
-      void f().catch((e: unknown) => isAbort(e) || ui.set({ status: e instanceof Error ? e.message : String(e) }));
-    });
-    const save = async (choose = false) => {
-      pruneSelection(ui, core);
-      const s = ui.get();
-      const name = saveName(s.fileName);
-      const json = core.saveJson(viewBlock(s));
-      const h = await saveFile(json, name, choose ? undefined : s.fileHandle, undefined, SOURCE_TYPES);
-      // As on open: ⌘S only rewrites a source file.
-      ui.set({ fileHandle: h?.name.endsWith('.vbie.json') ? h : undefined });
-      const saved = h?.name ?? name;
-      setSavedDocRevision(core.docRevision);
-      ui.set({ fileName: saved, status: `Saved ${saved}` });
-    };
-    return {
-      open: guard(async () => {
-        if (openingRef.current) return;
-        if (core.docRevision !== savedDocRevision && typeof window.confirm === 'function') {
-          let confirmed: boolean | undefined = true;
-          try {
-            confirmed = window.confirm('You have unsaved changes. Discard them and open another file?');
-          } catch {
-            confirmed = true;
-          }
-          if (confirmed === false) return;
-        }
-        openingRef.current = true;
-        try {
-          const f = await openFile();
-          if (!f) return;
-          cancelDraft(); // another draft may have started while the picker was open
-          try {
-            core.open(f.bytes);
-          } catch (e) {
-            if (e instanceof EditorError) return ui.set({ status: e.message }); // the document is untouched
-            throw e;
-          }
-          setSavedDocRevision(core.docRevision);
-          core.setClipSource(crypto.randomUUID());
-          ui.set({ fileHandle: f.name.endsWith('.vbie.json') ? f.handle : undefined }); // ⌘S never writes JSON into a .vbie
-          // Without a restored view the viewport zooms to fit (new core generation). The camera must be set
-          // synchronously right after core.open: setting it is what cancels the viewport's pending fit.
-          const view = restoreView(core.editorBlock(), selectable(core));
-          // Ids restart per document: an old key or animation id may name something else now.
-          ui.set({
-            fileName: f.name, status: '', selection: view?.selection ?? [], locked: view?.locked ?? [], hiddenOpacity: view?.hiddenOpacity ?? {}, editing: null, keys: [], animation: null,
-            machine: null, layer: null, graphSel: null, ...(view && { camera: view.camera }),
-          });
-          pruneAnimation(ui, core.animations()); // the first animation, or Design mode
-          pruneMachine(ui, core.stateMachines());
-        } finally {
-          openingRef.current = false;
-        }
-      }),
-      save: guard(() => save()),
-      saveAs: guard(() => save(true)),
-      importSvg: guard(async () => {
-        let f;
-        try {
-          f = await openFile(undefined, 'svg', MAX_SVG_BYTES); // checked before the file is read
-        } catch (e) {
-          if (e instanceof FileTooLarge) return toast(TOO_BIG);
-          throw e;
-        }
-        if (f) importText(new TextDecoder().decode(f.bytes), f.name.replace(/\.svg$/i, ''));
-      }),
-      importFigma: guard(async () => {
-        let f;
-        try {
-          f = await openFile(undefined, 'figma', MAX_FIGMA_BYTES);
-        } catch (e) {
-          if (e instanceof FileTooLarge) return toast(FIGMA_TOO_BIG);
-          throw e;
-        }
-        if (f) importFigmaText(new TextDecoder().decode(f.bytes), f.name.replace(/\.json$/i, ''));
-      }),
-      importArtwork: (kind) => guard(async () => {
-        const generation = core.generation;
-        const file = await openFile(undefined, 'raster', 4 * 1024 * 1024);
-        if (!file || core.generation !== generation) return;
-        edit(() => {
-          const name = file.name.replace(/\.(png|jpe?g)$/i, '');
-          const result = kind === 'trace'
-            ? core.referenceTool('trace_reference', { name }, file.bytes)
-            : core.referenceTool('import_reference_parts', { name, regions: [] }, file.bytes);
-          if (result.kind !== 'json') return;
-          const report = result.value as { id: number; parts?: Array<{ imageId: number }> };
-          ui.set({ selection: [report.id] });
-          toast(report.parts ? `Imported ${report.parts.length} rigged part(s)` : 'Imported editable paths');
-        });
-      })(),
-      export: guard(async () => {
-        const name = exportName(ui.get().fileName);
-        const bytes = core.exportBinary() as Uint8Array<ArrayBuffer>; // wasm-bindgen copies into a fresh ArrayBuffer
-        const h = await saveFile(bytes, name, undefined);
-        ui.set({ status: `Exported ${h?.name ?? name}` });
-      }),
-    };
-  }, [core, ui, edit, importText, importFigmaText, toast, cancelDraft, savedDocRevision, setSavedDocRevision]);
+  const { files, importText, drop } = useFiles(core, ui, { edit, toast, report, cancelDraft, saved });
   const actions = useMemo<Actions>(() => {
     // An open LiveEdit (a key drag, a field scrub) is committed first: undo inside its transaction would fail.
     const history = (step: () => boolean) => () => {
@@ -401,10 +184,10 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
    * Entering Animate on a document without animations creates "Animation 1" first, as one undo step (Call 8).
    * A rejected create (its message on the status line) leaves the mode as it was.
    */
-  const onMode = (next: Mode) => {
+  const onMode = useCallback((next: Mode) => {
     if (ui.get().preview) exitPreview(); // Design and Animate sit beside Preview: picking one leaves it
     pause(ui, () => core.animations());
-    if (next === 'animate' && core.animations().length === 0 && !agent.locked()) {
+    if (next === 'animate' && core.animations().length === 0 && !agentLocked()) {
       edit(() => {
         const [id] = core.apply([{ op: 'addAnimation', duration: 1 }]);
         ui.set({ animation: id });
@@ -412,80 +195,9 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
       if (core.animations().length === 0) return;
     }
     ui.set({ mode: next });
-  };
+  }, [core, ui, edit, exitPreview, agentLocked]);
 
-  // ⌘C/⌘V through the DOM clipboard events (Call 22); a focused field keeps the browser's own text copy/paste.
-  useEffect(() => {
-    const ac = new AbortController();
-    window.addEventListener('copy', (e) => {
-      // `edit` would discard an open draft, and the text copied then is the chat's.
-      if (ui.get().preview || agentLocked() || editable(e.target) || !e.clipboardData) return;
-      try {
-        edit(() => {
-          const s = ui.get();
-          const inTimeline = document.activeElement?.closest('.timeline') !== null;
-          if (inTimeline && s.mode === 'animate' && s.keys.length > 0) {
-            e.clipboardData?.setData('text/plain', clipText(core.copyKeyframes(s.keys)));
-            e.preventDefault();
-            return;
-          }
-          pruneSelection(ui, core); // an undo may have removed some
-          const ids = topmost(core.tree(), ui.get().selection);
-          if (ids.length === 0) return;
-          e.clipboardData?.setData('text/plain', clipText(core.copy(ids, s.mode === 'animate')));
-          e.preventDefault();
-        });
-      } catch (err) {
-        report(err);
-      }
-    }, { signal: ac.signal });
-    window.addEventListener('paste', (e) => {
-      if (ui.get().preview || editable(e.target) || !e.clipboardData) return;
-      const clip = readClip(e.clipboardData.getData('text/plain'));
-      if (!clip) return; // not ours: ignored
-      e.preventDefault();
-      try {
-        if (clip.kind === 'svg') return importText(clip.svg, 'SVG');
-        if (clip.kind === 'keyframes') {
-          edit(() => {
-            const s = ui.get();
-            if (s.mode !== 'animate' || s.animation === null || clip.keyframes.length === 0) return;
-            const created = core.apply([{
-              op: 'pasteKeyframes',
-              animationId: s.animation,
-              time: s.time,
-              keyframes: clip.keyframes,
-            }]);
-            if (created.length > 0) ui.set({ keys: created });
-          });
-          return;
-        }
-        edit(() => {
-          const board = core.artboard();
-          if (board) {
-            ui.set({
-              selection: core.apply([{
-                op: 'paste',
-                parentId: board.id,
-                objects: clip.objects,
-                source: clip.source,
-                ...(clip.keyframes && { preserveKeyframes: true, keyframes: clip.keyframes }),
-              }]),
-            });
-          }
-        });
-      } catch (err) {
-        report(err);
-      }
-    }, { signal: ac.signal });
-    return () => ac.abort();
-  }, [core, ui, edit, importText, report, agentLocked]);
-  const drop = (files: File[], at: Pt2) => {
-    for (const f of files) {
-      if (f.size > MAX_SVG_BYTES) toast(TOO_BIG); // checked before the file is read
-      else void f.text().then((svg) => importText(svg, f.name.replace(/\.svg$/i, ''), at)).catch(report);
-    }
-  };
+  useClipboard(core, ui, { edit, importText, report, agentLocked });
 
   const smCtx = useMemo(() => {
     if (mode !== 'animate' || tab !== 'stateMachine' || !graphSel) return null;
@@ -499,7 +211,6 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
     return ok ? { machine, layer, sel: graphSel } : null;
   }, [mode, tab, machines, machineId, layerId, graphSel]);
 
-  const locked = useStore(ui, (s) => s.locked ?? []);
   const layers = useMemo(() => layerActions(core, ui, edit), [core, ui, edit]);
   const referenceOverlay = useStore(ui, (s) => s.referenceOverlay ?? null);
   const selectedLabels = useMemo(() => {
@@ -521,34 +232,15 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
     });
   };
   const showBottom = mode === 'animate' || preview;
-  const [leftTab, setLeftTab] = useState<'layers' | 'assets'>('layers');
   const [inspectorTab, setInspectorTab] = useState(0);
-  const codeTabOpen = inspectorTab === 2;
-  const handoffSpec = useMemo(() => {
-    if (!codeTabOpen) return null;
-    const textRunSet = new Set<string>();
-    try {
-      for (const node of core.queryNodes({ typeName: 'Text' })) {
-        try {
-          for (const run of core.text(node.id).runs) {
-            if (run.name) textRunSet.add(run.name);
-          }
-        } catch { /* ignore unreadable text node */ }
-      }
-    } catch { /* ignore query errors */ }
-    const vms = typeof core.viewModels === 'function' ? core.viewModels() : { viewModels: [], bindings: [] };
-    return {
-      fileName,
-      artboardName: tree?.name ?? '',
-      machineId,
-      machines,
-      events,
-      textRuns: [...textRunSet].sort(),
-      viewModels: vms,
-    };
-  }, [codeTabOpen, core, docRevision, fileName, tree?.name, machineId, machines, events]);
-  const [agentWidth, setAgentWidth] = useState(loadAgentWidth);
-  const [agentSettings, setAgentSettings] = useState<AgentSettings>(loadAgentSettings);
+  const handoffSpec = useMemo(
+    () => (inspectorTab === 2 ? readHandoff(core, { fileName, artboardName: tree?.name ?? '', machineId, machines, events }) : null),
+    [inspectorTab, core, docRevision, fileName, tree?.name, machineId, machines, events],
+  );
+  const {
+    agentWidth, agentSettings, onModelChange, onApiKeyDraft, onSaveApiKey, onReasoningChange, onRenderReviewChange,
+    onQualityModeChange, onAutoApplyChange, onGatewayUrlChange, onResizeStart, onResizeReset, onResetSettings,
+  } = useAgentSettings();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [scopedPromptRequested, setScopedPromptRequested] = useState(false);
@@ -560,152 +252,16 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
     if (!viewOptions.showPerfHud) fpsMeter.reset();
   }, [viewOptions.showPerfHud, fpsMeter]);
 
-  const onModelChange = (model: AgentModel) => {
-    saveModel(model);
-    setAgentSettings((current) => ({ ...current, model }));
-  };
-  const onApiKeyDraft = (apiKey: string) => {
-    setAgentSettings((current) => ({ ...current, apiKey }));
-  };
-  const onSaveApiKey = (rawKey: string) => {
-    const apiKey = saveApiKey(rawKey);
-    setAgentSettings((current) => {
-      const nextModel = apiKey && current.model === 'mock' ? 'deepseek-flash' : current.model;
-      if (nextModel !== current.model) saveModel(nextModel);
-      return { ...current, apiKey, model: nextModel };
-    });
-    return apiKey;
-  };
-  const onReasoningChange = (reasoningEffort: ReasoningEffort) => {
-    saveReasoningEffort(reasoningEffort);
-    setAgentSettings((current) => ({ ...current, reasoningEffort }));
-  };
-  const onRenderReviewChange = (renderReview: boolean) => {
-    saveRenderReview(renderReview);
-    setAgentSettings((current) => ({ ...current, renderReview }));
-  };
-  const onQualityModeChange = (qualityMode: boolean) => {
-    saveQualityMode(qualityMode);
-    setAgentSettings((current) => ({ ...current, qualityMode }));
-  };
-  const onAutoApplyChange = (autoApply: boolean) => {
-    saveAutoApply(autoApply);
-    setAgentSettings((current) => ({ ...current, autoApply }));
-  };
-  const onGatewayUrlChange = (url: string) => {
-    const gatewayUrl = saveGatewayUrl(url);
-    setAgentSettings((current) => ({ ...current, gatewayUrl }));
-  };
-  const onResizeStart = (event: ReactPointerEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    const handle = event.currentTarget;
-    handle.setPointerCapture?.(event.pointerId);
-    const move = (e: globalThis.PointerEvent) => setAgentWidth(clampAgentWidth(window.innerWidth - e.clientX));
-    const stop = (e: globalThis.PointerEvent) => {
-      const next = clampAgentWidth(window.innerWidth - e.clientX);
-      setAgentWidth(next);
-      saveAgentWidth(next);
-      handle.releasePointerCapture?.(e.pointerId);
-      handle.removeEventListener('pointermove', move);
-      handle.removeEventListener('pointerup', stop);
-      handle.removeEventListener('pointercancel', stop);
-    };
-    handle.addEventListener('pointermove', move);
-    handle.addEventListener('pointerup', stop);
-    handle.addEventListener('pointercancel', stop);
-  };
-  const onResizeReset = () => { setAgentWidth(DEFAULT_AGENT_W); saveAgentWidth(DEFAULT_AGENT_W); };
-  const onResetSettings = () => {
-    setAgentSettings((current) => resetAgentPreferences(current.apiKey));
-    onResizeReset();
-  };
-  const paletteActions = useMemo(() => {
-    const dispatchKey = (code: string, key: string) => {
-      window.dispatchEvent(new KeyboardEvent('keydown', { key, code, shiftKey: true, bubbles: true }));
-    };
-    const effectDefaults: Record<'DropShadow' | 'OuterGlow' | 'LayerBlur', Record<string, number | string | boolean>> = {
-      DropShadow: { blurRadius: 8, offsetX: 0, offsetY: 4, spread: 0, effectTint: '#80000000', enabled: true },
-      OuterGlow: { blurRadius: 12, spread: 0, effectTint: '#FF00DFFF', enabled: true },
-      LayerBlur: { blurRadius: 6, enabled: true },
-    };
-    return buildEditorActions({
-      preview,
-      canUndo: core.canUndo,
-      canRedo: core.canRedo,
-      selection: live,
-      hasMachines: machines.length > 0,
-      viewOptions,
-      onTool: (nextTool) => ui.set({ tool: nextTool }),
-      onMode,
-      onPreview: togglePreview,
-      onUndo: () => actions.undo?.(),
-      onRedo: () => actions.redo?.(),
-      onOpen: () => files.open(),
-      onSave: () => files.save(),
-      onExport: () => files.export(),
-      onImportSvg: () => files.importSvg(),
-      onImportFigma: () => files.importFigma?.(),
-      onGroup: () => layers.onGroup(live),
-      onUngroup: () => layers.onUngroup(live),
-      onDuplicate: () => layers.onDuplicate(live),
-      onDelete: () => layers.onDelete(live),
-      onAlign: (op) => edit(() => {
-        const board = core.artboard();
-        const ref: [number, number, number, number] | null = board ? [0, 0, board.width, board.height] : null;
-        const cmds = buildAlignBatch(live, (id) => core.bounds([id])?.aabb ?? null, ref, op);
-        if (cmds.length > 0) core.apply(cmds);
-      }),
-      onToggleMask: () => {
-        if (live.length !== 1) return;
-        const id = live[0];
-        edit(() => {
-          const cur = core.props([id]).maskMode?.value;
-          if (cur && cur !== 'none') {
-            core.apply([{ op: 'unset', id, key: 'maskMode' }, { op: 'unset', id, key: 'invert' }]);
-          } else {
-            core.apply([{ op: 'set', id, key: 'maskMode', value: 'alpha' }]);
-          }
-        });
-      },
-      onBooleanOp: (kind) => edit(() => {
-        if (live.length < 2) return;
-        const created = core.apply([{ op: 'booleanOp', ids: live, kind }]);
-        if (created.length > 0) ui.set({ selection: created });
-      }),
-      onAddEffect: (type) => edit(() => {
-        if (live.length !== 1) return;
-        core.apply([{ op: 'create', object: { type, parentId: live[0], props: effectDefaults[type] } }]);
-      }),
-      onToggleView: (key) => {
-        const cur = ui.get().viewOptions ?? defaultViewOptions;
-        ui.set({ viewOptions: { ...cur, [key]: !cur[key] } });
-      },
-      onZoom: (preset) => {
-        if (preset === 'fit') dispatchKey('Digit1', '1');
-        else if (preset === 'selection') dispatchKey('Digit2', '2');
-        else dispatchKey('Digit0', '0');
-      },
-      onOpenAgent: () => setInspectorTab(1),
-      onAskAiToEditSelection: agent.active ? undefined : () => {
-        setScopedPromptRequested(true);
-        setInspectorTab(1);
-      },
-      onOpenSettings: () => setSettingsOpen(true),
-    });
-  }, [
-    preview,
-    agent.active,
-    revision,
-    core,
-    live,
-    machines.length,
-    viewOptions,
-    ui,
-    actions,
-    files,
-    edit,
-    layers,
-  ]);
+  const openAgent = useCallback(() => setInspectorTab(1), []);
+  const openSettings = useCallback(() => setSettingsOpen(true), []);
+  const askAi = useCallback(() => {
+    setScopedPromptRequested(true);
+    setInspectorTab(1);
+  }, []);
+  const paletteActions = usePalette(core, ui, {
+    edit, files, actions, layers, live, docRevision, preview, hasMachines: machines.length > 0, viewOptions,
+    onMode, onPreview: togglePreview, onOpenAgent: openAgent, onAskAiToEditSelection: agent.active ? undefined : askAi, onOpenSettings: openSettings,
+  });
 
   return (
     <div
@@ -723,7 +279,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
         canRedo={core.canRedo}
         onUndo={actions.undo}
         onRedo={actions.redo}
-        dirty={dirty}
+        dirty={saved.dirty}
         projectTabs={project?.tabs}
         onNewProject={project?.onNew}
         onCloseProject={project?.onClose}
@@ -737,67 +293,10 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
           }
         }}
       />
-      <div className="layers" inert={preview || agent.active || undefined}>
-        <div className="sidebar-tabs" role="tablist" aria-label="Sidebar panel">
-          <button type="button" role="tab" aria-selected={leftTab === 'layers'} onClick={() => setLeftTab('layers')}>Layers</button>
-          <button type="button" role="tab" aria-selected={leftTab === 'assets'} onClick={() => setLeftTab('assets')}>Assets</button>
-        </div>
-        {artboards.length > 0 && (
-          <ArtboardBar
-            artboards={artboards}
-            onSelectArtboard={(id) => {
-              edit(() => {
-                core.setActiveArtboard(id);
-                ui.set({ selection: [], editing: null, keys: [], graphSel: null });
-              });
-            }}
-            onAddArtboard={(width, height, name) => {
-              edit(() => {
-                const [id] = core.apply([{ op: 'addArtboard', ...(name ? { name } : {}), width, height }]);
-                if (id !== undefined) {
-                  core.setActiveArtboard(id);
-                  ui.set({ selection: [], editing: null, keys: [], graphSel: null });
-                }
-              });
-            }}
-          />
-        )}
-        {leftTab === 'layers' ? (
-          <LayersPanel
-            key={core.generation} // a new document starts fully expanded
-            tree={tree}
-            selection={selection}
-            locked={locked}
-            {...layers}
-          />
-        ) : (
-          <AssetsPanel
-            assets={assets}
-            hasSelection={live.length > 0}
-            onUpdateSwatch={(objectIds, nextColor) => {
-              edit(() => {
-                if (objectIds.length > 0) {
-                  core.apply(objectIds.map((id) => ({ op: 'set' as const, id, key: 'color', value: nextColor })));
-                }
-              });
-            }}
-            onApplySwatch={(color) => {
-              edit(() => {
-                const cmds: { op: 'set'; id: number; key: string; value: string }[] = [];
-                for (const id of live) {
-                  try {
-                    const shape = core.shape(id);
-                    const solid = shape.fills.find((f) => f.paint?.type === 'SolidColor')?.paint;
-                    if (solid) cmds.push({ op: 'set', id: solid.id, key: 'color', value: color });
-                  } catch { /* ignore non-shapes */ }
-                }
-                if (cmds.length > 0) core.apply(cmds);
-              });
-            }}
-            onDeleteAsset={(id) => edit(() => core.apply([{ op: 'delete', id }]))}
-          />
-        )}
-      </div>
+      <LeftSidebar
+        core={core} ui={ui} edit={edit} layers={layers} tree={tree} live={live} docRevision={docRevision}
+        inert={preview || agent.active}
+      />
       <div
         className={mode === 'animate' ? 'canvas animate' : 'canvas'}
         onPointerDownCapture={() => !ui.get().preview && ui.get().graphSel && ui.set({ graphSel: null })}
