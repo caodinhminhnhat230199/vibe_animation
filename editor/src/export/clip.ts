@@ -3,7 +3,7 @@ import { advance, type Clock } from '../app/playback';
 import { EditorCore } from '../core/editor-core';
 import { POINTER } from '../core/types';
 
-/** What plays: an index into `animations()` or `stateMachines()` of the artboard. */
+/** What plays: an index into `animations()` or `stateMachines()` of the artboard. An artboard without either stands still. */
 export interface ClipSource { kind: 'animation' | 'machine'; index: number }
 
 /** Plays a copy of a document frame by frame, apart from the one being edited. */
@@ -21,7 +21,7 @@ export class ClipPlayer {
       const machine = core.stateMachines()[source.index];
       if (!machine) throw new Error('This state machine is no longer in the document');
       core.playStart(machine.id);
-    } else if (!animation) throw new Error('This animation is no longer in the document');
+    } else if (!animation && core.animations().length > 0) throw new Error('This animation is no longer in the document');
   }
 
   /** `source` defaults to what a player starts: the first state machine, else the first animation. */
@@ -70,7 +70,7 @@ export class ClipPlayer {
   advance(dt: number): void {
     const animation = this.animation();
     if (animation) this.clock = advance(this.clock, dt, animation);
-    else this.core.playAdvance(dt);
+    else if (this.source.kind === 'machine') this.core.playAdvance(dt);
   }
 
   /** Presses and releases at a point of the artboard; only a state machine reacts. */

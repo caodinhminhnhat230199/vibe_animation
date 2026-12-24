@@ -166,4 +166,39 @@ describe('Workspace', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Cat/ }));
     await waitFor(() => expect(tabNames()).toEqual(['Spinner', 'Cat']));
   });
+
+  it('opens one tab for a double click, and none once the picker is closed', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    render(<Workspace first={await EditorCore.create(wasm)} />);
+    chooseMenu('File', 'New from template');
+    fireEvent.click(screen.getByRole('button', { name: /^Cat/ }));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await act(() => new Promise((r) => setTimeout(r, 200)));
+    expect(tabNames()).toEqual(['Untitled']);
+
+    chooseMenu('File', 'New from template');
+    fireEvent.click(screen.getByRole('button', { name: /^Cat/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Cat/ }));
+    await waitFor(() => expect(tabNames()).toEqual(['Cat']));
+    await act(() => new Promise((r) => setTimeout(r, 200)));
+    expect(tabNames()).toEqual(['Cat']);
+  });
+
+  it('keeps a tab whose second artboard has content', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    const source = await EditorCore.create(wasm);
+    source.apply([{ op: 'addArtboard', name: 'Two', width: 100, height: 100 }]);
+    const first = await EditorCore.create(wasm);
+    first.open(source.exportBinary());
+    source.free();
+    render(<Workspace first={first} />);
+    chooseMenu('File', 'New from template');
+    fireEvent.click(screen.getByRole('button', { name: /^Spinner/ }));
+    await waitFor(() => expect(tabNames()).toEqual(['Untitled', 'Spinner']));
+  });
 });

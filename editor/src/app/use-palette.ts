@@ -28,7 +28,7 @@ interface PaletteContext {
   onOpenAgent: () => void;
   onAskAiToEditSelection?: () => void;
   onOpenSettings: () => void;
-  onShare: () => void;
+  onShare?: () => void;
   onTemplates?: () => void;
 }
 

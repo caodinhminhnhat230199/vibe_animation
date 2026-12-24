@@ -126,7 +126,9 @@ export async function renderVideo(clip: ClipPlayer, options: VideoOptions): Prom
       await breathe();
     }
     signal?.throwIfAborted();
-    return await sink.finish();
+    const blob = await sink.finish();
+    signal?.throwIfAborted();
+    return blob;
   } finally {
     sink.close();
   }

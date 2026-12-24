@@ -3,6 +3,7 @@ export const EDITS: Record<string, string> = {
   create_shape: 'Create shape', set_property: 'Set property', add_keyframes: 'Add keyframes',
   set_interpolation: 'Set easing', create_state_machine: 'Create state machine', add_transition: 'Add transition',
   import_svg: 'Import SVG',
+  import_figma: 'Import Figma',
   clone_subtree: 'Clone subtree',
   layout_nodes: 'Layout nodes',
   animate_preset: 'Animate preset',

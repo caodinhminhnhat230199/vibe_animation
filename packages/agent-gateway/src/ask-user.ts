@@ -49,7 +49,7 @@ export const VARIANT_INSTRUCTIONS =
   + ' Stop after the last one: the user sees them side by side and picks. Close by saying in a few words what sets each apart.';
 
 export const ASK_USER_INSTRUCTIONS =
-  ' CONVERSATION: you are in a chat with the user; write in their language.'
+  ' CONVERSATION: you are in a chat with the user; write in their language, in plain text without Markdown.'
   + ' If a message only asks something or makes conversation, with nothing to draw or change, answer it in words and stop, with no plan and no edits.'
   + ' Some choices are the user\'s to make, because a different answer gives a different result: the art style of a new illustration, character or scene when neither the prompt nor the document sets one;'
   + ' the words or numbers to show; which of several layers is meant; whether to replace work that is already there; two readings of the request that lead to different drawings.'

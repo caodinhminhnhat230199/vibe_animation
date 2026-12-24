@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { EditorCore } from '../core/editor-core';
-import { clearChatHistory } from '../core/agent-history';
+import { clearChatHistory, loadChatHistory } from '../core/agent-history';
 import { displayName } from '../io/files';
 import type { Session, SessionStore } from '../io/session';
 import { savedView, viewBlock } from '../io/view';
@@ -164,10 +164,19 @@ export function Workspace({ first, initial, session }: { first: EditorCore; init
     setActiveId(id);
   };
   const [choosing, setChoosing] = useState(false);
+  /** Changes with every pick and when the picker closes; a template that loads for an older one is dropped. */
+  const picking = useRef(0);
+  const showTemplates = (open: boolean) => {
+    picking.current++;
+    setChoosing(open);
+  };
   /** Opens a template in a tab of its own; a blank tab that was never touched makes way for it. */
   const openTemplate = async (template: Template) => {
+    const pick = ++picking.current;
     const bytes = await loadTemplate(template.id);
     const core = await EditorCore.create();
+    if (pick !== picking.current) return core.free();
+    const untouched = core.exportBinary().join();
     try {
       core.open(bytes);
     } catch (e) {
@@ -176,14 +185,14 @@ export function Workspace({ first, initial, session }: { first: EditorCore; init
     }
     const id = nextId.current++;
     const current = projectsRef.current.find((p) => p.id === activeRef.current);
-    const blank = current && !isDirty(current) && !current.ui.get().fileHandle && (current.core.tree()?.children.length ?? 0) === 0;
-    if (blank) clearChatHistory(current.chatKey);
+    const blank = current && !isDirty(current) && !current.ui.get().fileHandle && loadChatHistory(current.chatKey).length === 0
+      && current.core.exportBinary().join() === untouched;
     setProjects((list) => [
       ...list.filter((p) => !blank || p !== current),
       { id, core, chatKey: newChatKey(), ui: createStore({ ...initialUi, fileName: template.title }) },
     ]);
     setActiveId(id);
-    setChoosing(false);
+    showTemplates(false);
   };
   const close = (id: number) => {
     const list = projectsRef.current;
@@ -237,10 +246,10 @@ export function Workspace({ first, initial, session }: { first: EditorCore; init
         core={active.core}
         ui={active.ui}
         project={{
-          tabs, chatKey: active.chatKey, onNew: () => void newProject(), onClose: () => close(active.id), onTemplates: () => setChoosing(true),
+          tabs, chatKey: active.chatKey, onNew: () => void newProject(), onClose: () => close(active.id), onTemplates: () => showTemplates(true),
         }}
       />
-      {choosing && <TemplateDialog onPick={openTemplate} onClose={() => setChoosing(false)} />}
+      {choosing && <TemplateDialog onPick={openTemplate} onClose={() => showTemplates(false)} />}
     </>
   );
 }

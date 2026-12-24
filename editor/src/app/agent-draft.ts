@@ -57,6 +57,7 @@ export interface Draft {
   variant?: number;
 }
 const MAX_LOG_ENTRIES = 512;
+const MAX_VARIANTS = 3;
 const IDLE: Draft = { runId: 0, phase: 'idle', outcome: 'idle', message: '', edits: [], log: [] };
 const REFERENCE_TOOLS = new Set(['trace_reference', 'import_reference_parts', 'rig_character', 'analyze_reference', 'import_reference_svg']);
 const MAX_REFERENCE_EDITS = 4;
@@ -278,10 +279,11 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
                 throw new Error('The draft closed before the tool ran.');
               }
               said = '';
+              const refuse = (reason: string): AgentToolResult => ({ kind: 'json', value: { error: { code: 'badVariant', message: reason } } });
+              if (edits.length === 0 && title !== undefined) return refuse('Draw the variant you started before starting another.');
               if (edits.length > 0) {
-                if (!core.validate().valid) {
-                  return { kind: 'json', value: { error: { code: 'invalidDraft', message: 'This variant does not validate. Fix it, then start the next one.' } } };
-                }
+                if (active.variants.length + 1 >= MAX_VARIANTS) return refuse(`There are already ${MAX_VARIANTS} variants. Finish this one and stop.`);
+                if (!core.validate().valid) return refuse('This variant does not validate. Fix it, then start the next one.');
                 keepVariant();
                 core.rollback();
                 core.begin();
@@ -423,9 +425,10 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
           });
           if (session.current !== active) return;
           if (active.variants.length > 0) {
-            if (edits.length > 0 && core.validate().valid) keepVariant();
+            const whole = edits.length > 0 && core.validate().valid;
+            if (whole) keepVariant();
             offer(active, { beforeImage, usage, checklist, reply: (outcome.reply ?? said).trim() || undefined,
-              ...(outcome.stepLimitReached && { message: 'Reached the step limit.' }) });
+              message: outcome.stepLimitReached ? 'Reached the step limit.' : whole ? '' : `“${title}” was not finished and is left out.` });
             return;
           }
           if (deepseek && !core.validate().valid) throw new Error('The agent produced an invalid draft.');
@@ -512,12 +515,22 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
     return { variant: index, edits: [...edits], image };
   }
 
+  /** Shows variant `index`. One whose edits no longer run is dropped, so the others stay on offer. */
   function present(active: Session, index: number, next: Draft) {
     try {
-      setDraft({ ...next, ...show(active, index) });
+      const shown = show(active, index);
+      const several = active.variants.length > 1;
+      setDraft({ ...next, ...shown, variants: several ? active.variants.map(({ title, image }) => ({ title, image })) : undefined });
     } catch (error) {
+      const [lost] = active.variants.splice(index, 1);
+      const reason = `“${lost!.title}” could not be drawn again (${message(error)}).`;
+      pushLog(active, { status: 'error', label: reason });
+      if (active.variants.length > 0) {
+        present(active, 0, { ...next, log: [...active.log], message: `${reason} Pick another variant.` });
+        return;
+      }
       discard();
-      setDraft({ ...IDLE, runId: active.runId, phase: 'error', outcome: 'error', message: message(error), log: [...active.log] });
+      setDraft({ ...IDLE, runId: active.runId, phase: 'error', outcome: 'error', message: reason, log: [...active.log] });
     }
   }
 
@@ -529,7 +542,6 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
     present(active, 0, {
       ...IDLE, runId: active.runId, phase: 'ready', outcome: 'ready', log: [...active.log], ...rest,
       message: [note, count > 1 ? `${count} variants are ready. Pick one to see it on the canvas, then accept it.` : 'One variant is ready to review.'].filter(Boolean).join(' '),
-      ...(count > 1 && { variants: active.variants.map(({ title, image }) => ({ title, image })) }),
     });
   }
 

@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { EDITS } from '../src/app/agent-tool-text';
 import { EditorCore } from '../src/core/editor-core';
 
 const wasmUrl = new URL('../src/wasm/vbie_editor_wasm_bg.wasm', import.meta.url);
@@ -24,6 +25,9 @@ describe.skipIf(!built && !process.env.CI)('agent tool bridge', () => {
       expect(names).toContain('layout_nodes');
       expect(names).toContain('render_state_machine');
       expect(names).toContain('animate_preset');
+      // A tool that edits but is missing from EDITS is not replayed when a variant is shown again.
+      const reads = /^(get|render|query|measure|validate|verify|analyze)_|^validate$|_report$/;
+      expect(names.filter((n) => !reads.test(n)).sort()).toEqual([...Object.keys(EDITS), 'apply_commands'].sort());
       core.begin();
       expect(core.callTool('create_shape', { parentId: 1, kind: 'rect', rect: [0, 0, 40, 40] }))
         .toEqual({ kind: 'json', value: { created: [2] } });

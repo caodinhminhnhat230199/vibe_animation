@@ -1468,5 +1468,36 @@ describe('AI draft in the editor', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
       expect(core.tree()!.children.map(({ name }) => name)).toEqual(['Rectangle 1']);
     });
+
+    it('holds three variants at most, and asks for a drawing before the next start', async () => {
+      const steps = variantSteps([shape('rect'), ['start_variant', { title: 'A' }], ['start_variant', { title: 'B' }], shape('rect'),
+        ['start_variant', { title: 'C' }], shape('ellipse'), ['start_variant', { title: 'D' }]]);
+      const { fetcher } = await send([...steps, { ...done, steps: 7 }], 7);
+      const variants = await screen.findByRole('group', { name: 'Variants' });
+      expect(within(variants).getAllByRole('button').map((b) => b.textContent)).toEqual(['Variant', 'A', 'C']);
+      expect(uploaded(fetcher, 5)).toMatchObject({ value: { error: { code: 'badVariant', message: expect.stringContaining('Draw the variant') } } });
+      expect(uploaded(fetcher, 9)).toMatchObject({ value: { error: { message: expect.stringContaining('already 3') } } });
+    });
+
+    it('drops a variant that cannot be drawn again and keeps the others', async () => {
+      const steps = variantSteps([['start_variant', { title: 'Flat' }], shape('rect'), ['start_variant', { title: 'Round' }], shape('ellipse')]);
+      const { core } = await send([...steps, { ...done, steps: 4 }], 4);
+      const variants = await screen.findByRole('group', { name: 'Variants' });
+      vi.spyOn(core, 'callTool').mockImplementationOnce(() => { throw new Error('unknown object 6'); });
+      fireEvent.click(within(variants).getByRole('button', { name: 'Round' }));
+      expect(screen.getByText('“Round” could not be drawn again (unknown object 6). Pick another variant.')).toBeDefined();
+      expect(core.tree()!.children.map(({ name }) => name)).toEqual(['Rectangle 1', 'Rectangle 2']);
+      expect(screen.queryByRole('group', { name: 'Variants' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
+      expect(core.canUndo).toBe(true);
+    });
+
+    it('offers neither Share nor templates while a draft is open', async () => {
+      await send([ask, result, ...edit, { ...done, steps: 2 }], 2);
+      await screen.findByRole('group', { name: 'Suggested answers' });
+      fireEvent.click(screen.getByRole('menuitem', { name: 'File' }));
+      expect(screen.queryByRole('menuitem', { name: /^Share/ })).toBeNull();
+      expect(screen.queryByRole('menuitem', { name: /^New from template/ })).toBeNull();
+    });
   });
 });

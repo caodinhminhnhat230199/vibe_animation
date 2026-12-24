@@ -2,6 +2,7 @@ import './agent-settings.css';
 import './template-dialog.css';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ClipPlayer } from '../export/clip';
+import { useDialog } from './use-dialog';
 import { loadTemplate, TEMPLATES, type Template } from '../templates';
 
 const WIDTH = 176;
@@ -88,30 +89,15 @@ export function TemplateDialog({ onPick, onClose }: { onPick: (template: Templat
   const id = useId();
   const [error, setError] = useState('');
   const close = useRef<HTMLButtonElement>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-  useEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    close.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      e.stopPropagation(); // the editor behind keeps its shortcuts to itself
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      onCloseRef.current();
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => {
-      window.removeEventListener('keydown', onKey, true);
-      opener?.focus();
-    };
-  }, []);
+  const dialog = useDialog(onClose);
+  useEffect(() => { close.current?.focus(); }, []);
   const pick = (template: Template) => {
     setError('');
     onPick(template).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   };
   return (
     <div className="ai-settings-backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="ai-settings-dialog template-dialog" role="dialog" aria-modal="true" aria-labelledby={`${id}-title`}>
+      <div ref={dialog} className="ai-settings-dialog template-dialog" role="dialog" aria-modal="true" aria-labelledby={`${id}-title`}>
         <div className="ai-settings-head">
           <div>
             <h2 id={`${id}-title`}>Start from a template</h2>

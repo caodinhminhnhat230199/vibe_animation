@@ -19,6 +19,7 @@ artboard, and the AI Agent made one drawing per request, so a different style me
 - **The link** is `view.html#t=…&a=…&m=…&d=…`. The document sits in the part after `#`, which browsers do not send to
   a server. A link holds at most 30,000 characters; a document with an embedded font is larger and is shared as a page.
   Unpacking stops at 64 MB.
+- A page or link finds its artboard and state machine by name, so a name that another one has first is refused.
 - A video or GIF of a state machine shows what plays without a viewer: no taps are recorded.
 
 ## Templates (`scripts/build-templates.mjs`, `editor/src/templates/`)
@@ -28,18 +29,22 @@ artboard, and the AI Agent made one drawing per request, so a different style me
 - They are ordinary documents. Layer names say what a part is, so people and the AI Agent can find it.
 - Text needs a font, and the bundled one is 10 times the size of a template. The files hold the placeholder `$roboto`,
   which the editor fills in when it opens one.
-- A template opens in its own tab. A blank tab that was never touched is replaced.
+- A template opens in its own tab. A blank tab that was never touched, chat included, is replaced.
 
 ## Variants (`start_variant`)
 
 - The agent asks how many variants to make, 1, 2 or 3, with `ask_user` (ADR-0019), when the request is for something new
   and does not say. A change to existing work is not asked about.
 - `start_variant {title}` is a gateway tool, offered when the editor sends `variants: true`. The editor sets the drawing
-  so far aside and rolls the draft back, so every variant starts from the same document. The gateway allows three.
+  so far aside and rolls the draft back, so every variant starts from the same document. The gateway and the editor
+  allow three.
 - **A variant is kept as its list of edits**, not as a document. Picking one rolls back and runs its edits again. Ids
   come out the same, because the core hands out the next free id. The accepted variant is one Undo step.
 - A variant that does not validate cannot be set aside: the agent gets the error and fixes it. If the run breaks later,
-  the finished variants are still offered.
+  the finished variants are still offered. A variant whose edits no longer run is dropped, and the others stay.
+- A tool that edits must be listed in `EDITS` (`editor/src/app/agent-tool-text.ts`), or its work is missing when a
+  variant is shown again. A test compares that list with the core's tools.
+- Share and the templates are not offered while a draft is open: both would end it.
 - Variants are never applied automatically, and Quality mode skips its review pass: that pass would only see the last one.
 
 ## Consequences

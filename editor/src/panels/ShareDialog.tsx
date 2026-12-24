@@ -6,6 +6,7 @@ import { ClipPlayer, type ClipSource } from '../export/clip';
 import { canEncodeMp4, renderVideo } from '../export/video';
 import { previewLink, webPage } from '../export/web-page';
 import { browserEnv, displayName, isAbort } from '../io/files';
+import { useDialog } from './use-dialog';
 
 type Format = 'mp4' | 'gif' | 'html' | 'link';
 const FORMATS: [Format, string][] = [['mp4', 'MP4 video'], ['gif', 'GIF'], ['html', 'Web page file'], ['link', 'Link']];
@@ -23,6 +24,15 @@ function naturalSeconds(animation: AnimationInfo | undefined): number {
   if (!animation) return 5;
   const pass = animation.duration / (Math.abs(animation.speed) || 1);
   return Math.round(pass * (animation.loop === 'pingPong' ? 2 : 1) * 100) / 100 || 1;
+}
+
+/** A player finds an artboard or state machine by name and takes the first match, so the name must lead to this one. */
+function ownName(list: readonly { name: string }[], index: number, what: string): string {
+  const name = list[index]?.name;
+  if (!name || list.findIndex((item) => item.name === name) !== index) {
+    throw new Error(`Give this ${what} a name that no other one has, then share it again.`);
+  }
+  return name;
 }
 
 const isLocal = () => ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
@@ -65,23 +75,8 @@ export function ShareDialog({ core, fileName, animation, onClose }: {
     running.current?.abort();
     onClose();
   };
-  const closeRef = useRef(close);
-  closeRef.current = close;
-  useEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      e.stopPropagation();
-      closeRef.current();
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => {
-      window.removeEventListener('keydown', onKey, true);
-      running.current?.abort();
-      opener?.focus();
-    };
-  }, []);
+  const dialog = useDialog(close);
+  useEffect(() => () => running.current?.abort(), []);
 
   const run = async () => {
     const abort = new AbortController();
@@ -105,8 +100,8 @@ export function ShareDialog({ core, fileName, animation, onClose }: {
         return;
       }
       const payload = {
-        bytes, title, artboard: board > 0 ? core.artboards()[board]?.name : undefined,
-        machine: kind === 'machine' ? machines[Number(index)]?.name : undefined,
+        bytes, title, artboard: board > 0 ? ownName(core.artboards(), board, 'artboard') : undefined,
+        machine: kind === 'machine' ? ownName(machines, Number(index), 'state machine') : undefined,
       };
       if (format === 'html') {
         const blob = await webPage(payload);
@@ -132,7 +127,7 @@ export function ShareDialog({ core, fileName, animation, onClose }: {
 
   return (
     <div className="ai-settings-backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget && !busy) close(); }}>
-      <div className="ai-settings-dialog share-dialog" role="dialog" aria-modal="true" aria-labelledby={`${id}-title`}>
+      <div ref={dialog} className="ai-settings-dialog share-dialog" role="dialog" aria-modal="true" aria-labelledby={`${id}-title`}>
         <div className="ai-settings-head">
           <h2 id={`${id}-title`}>Share animation</h2>
           <button type="button" className="ai-settings-close" aria-label="Close" onClick={close}>×</button>
@@ -210,8 +205,8 @@ export function ShareDialog({ core, fileName, animation, onClose }: {
           <span />
           <div className="ai-settings-actions">
             {busy
-              ? <button type="button" onClick={() => running.current?.abort()}>Cancel</button>
-              : <button type="button" className="ai-settings-primary" disabled={badSeconds} onClick={() => void run()}>
+              ? <button key="cancel" type="button" onClick={() => running.current?.abort()}>Cancel</button>
+              : <button key="export" type="button" className="ai-settings-primary" disabled={badSeconds} onClick={() => void run()}>
                 {format === 'link' ? 'Create link' : 'Export'}
               </button>}
           </div>

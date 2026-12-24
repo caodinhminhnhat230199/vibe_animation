@@ -173,16 +173,6 @@ export function ChatTurnCard({
             </ol>
           </details>
         ))}
-        {isLatest && active && turn.status === 'ready' && turn.variants && (
-          <div className="agent-variants" role="group" aria-label="Variants">
-            {turn.variants.map(({ title, preview }, index) => (
-              <button key={index} type="button" aria-pressed={turn.variant === index} onClick={() => onPick(index)}>
-                <img src={preview} alt="" />
-                <span>{title}</span>
-              </button>
-            ))}
-          </div>
-        )}
         {turn.preview && (
           <figure className="agent-preview-wrap">
             <img
@@ -211,6 +201,16 @@ export function ChatTurnCard({
         {turn.usage && (
           <div className="agent-usage" aria-label="Token usage telemetry">
             {formatUsageTelemetry(turn.model, turn.usage)}
+          </div>
+        )}
+        {isLatest && active && turn.status === 'ready' && turn.variants && (
+          <div className="agent-variants" role="group" aria-label="Variants">
+            {turn.variants.map(({ title, preview }, index) => (
+              <button key={index} type="button" aria-pressed={turn.variant === index} onClick={() => onPick(index)}>
+                <img src={preview} alt="" />
+                <span>{title}</span>
+              </button>
+            ))}
           </div>
         )}
         {isLatest && active && turn.status === 'ready' && (
