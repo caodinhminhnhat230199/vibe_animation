@@ -51,7 +51,10 @@ impl Editor {
         let view = self.preview.view(self.doc.document());
         let instance = Instance::new_on_artboard(file, self.preview.artboard_index(), Some(&name))
             .map_err(|e| match e {
-                RuntimeError::StateMachineNotFound(_) => EditError::NotStateMachine(state_machine),
+                // The runtime files a machine under the artboard its first state's animation keys, or the first one.
+                RuntimeError::StateMachineNotFound(_) => EditError::BadCommand(format!(
+                    "\"{name}\" cannot play on this artboard yet: its first state needs an animation with keys here"
+                )),
                 RuntimeError::NotSupported(m) => EditError::BadCommand(m.to_owned()),
                 RuntimeError::NoArtboard | RuntimeError::ArtboardNotFound(_) => {
                     EditError::NoArtboard

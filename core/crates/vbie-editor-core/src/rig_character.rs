@@ -6,7 +6,7 @@ use serde_json::json;
 use vbie_draw::Mat2D;
 use vbie_format::{Value, value_to_json};
 use vbie_raster::Pixmap;
-use vbie_schema::{prop_def, props, types};
+use vbie_schema::{prop_def, props};
 
 use crate::command::Command;
 use crate::compound::node;
@@ -236,12 +236,7 @@ impl Editor {
             return Err(bad("the document has reached its 8 MiB asset budget"));
         }
         let regions = resolve_regions(parts)?;
-        let artboard = self
-            .document()
-            .objects
-            .iter()
-            .find(|object| object.type_key == types::ARTBOARD)
-            .ok_or(EditError::NoArtboard)?;
+        let artboard = crate::query::active_artboard(&self.doc).ok_or(EditError::NoArtboard)?;
         let artboard_id = artboard.id();
         let prepared = prepare_raster_parts(bytes, Some(fit), artboard, &regions)?;
 

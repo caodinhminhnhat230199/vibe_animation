@@ -8,7 +8,7 @@ use serde_json::json;
 use vbie_draw::ImageMime;
 use vbie_format::{Value, value_to_json};
 use vbie_raster::{Pixmap, decode_image};
-use vbie_schema::{prop_def, props, types};
+use vbie_schema::{prop_def, props};
 
 pub(crate) const MAX_SOURCE_BYTES: usize = 4 * 1024 * 1024;
 const MAX_SOURCE_PIXELS: u32 = 4 * 1024 * 1024;
@@ -252,12 +252,7 @@ impl Editor {
         if budget == 0 {
             return Err(bad("the document has reached its 8 MiB asset budget"));
         }
-        let artboard = self
-            .document()
-            .objects
-            .iter()
-            .find(|object| object.type_key == types::ARTBOARD)
-            .ok_or(EditError::NoArtboard)?;
+        let artboard = crate::query::active_artboard(&self.doc).ok_or(EditError::NoArtboard)?;
         let artboard_id = artboard.id();
         let prepared = prepare_raster_parts(bytes, fit, artboard, regions)?;
         let root_id = self

@@ -2,6 +2,7 @@
 
 use serde_json::{Value as Json, json};
 use vbie_editor_core::{EditError, Editor, parse_commands, parse_query};
+use vbie_raster::Pixmap;
 
 fn apply(e: &mut Editor, cmds: Json) -> Result<Vec<u32>, EditError> {
     e.apply(&parse_commands(&cmds.to_string()).unwrap())
@@ -264,6 +265,58 @@ fn a_new_animation_and_machine_work_on_the_active_artboard() {
     e.play_stop();
     e.set_active_artboard(None).unwrap();
     assert_eq!(query(&mut e, json!({"query": "stateMachines"})), json!([]));
+}
+
+#[test]
+fn a_machine_without_keys_here_says_why_it_cannot_play() {
+    let (mut e, _) = on_second_board();
+    let machine = apply(&mut e, json!([{"op": "addStateMachine"}])).unwrap()[0];
+    let error = e.play_start(machine).unwrap_err();
+    assert_eq!(error.code(), "badCommand");
+    assert!(
+        error
+            .to_string()
+            .contains("needs an animation with keys here")
+    );
+}
+
+#[test]
+fn image_tools_draw_on_the_active_artboard() {
+    let (mut e, second) = on_second_board();
+    let mut pixels = Pixmap::new(40, 40).unwrap();
+    // A red square on a white background, which the tools strip.
+    for (i, pixel) in pixels
+        .data_mut()
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .enumerate()
+    {
+        let inside = (10..30).contains(&(i % 40)) && (10..30).contains(&(i / 40));
+        pixel.copy_from_slice(if inside {
+            &[200, 40, 40, 255]
+        } else {
+            &[255; 4]
+        });
+    }
+    let png = pixels.encode_png().unwrap();
+    let outline = json!([[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]);
+    let region = vbie_editor_core::RasterRegion {
+        name: "Part".into(),
+        outline: serde_json::from_value(outline.clone()).unwrap(),
+        pivot: None,
+        parent: None,
+    };
+    e.import_raster_parts(&png, "Cat", [0.0, 0.0], &[region])
+        .unwrap();
+    let args = json!({"name": "Hero", "at": [50, 50], "fit": "artboard", "parts": [{"name": "body", "outline": outline}]});
+    vbie_editor_core::tools::call_reference_tool(&mut e, "rig_character", &args, &png).unwrap();
+    let objects = &e.document().objects;
+    let on = |board: u32| {
+        let own = |o: &&vbie_format::Object| o.parent_id() == Some(board);
+        objects.iter().filter(own).count()
+    };
+    assert_eq!((on(1), on(second)), (0, 2));
 }
 
 #[test]

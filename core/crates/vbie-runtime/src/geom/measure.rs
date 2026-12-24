@@ -302,6 +302,10 @@ fn cubic_tangent(c: [Pt; 4], t: f32) -> [f32; 2] {
 pub(crate) fn sample_point_and_tangent(path: &Path, t: f32) -> Option<(Pt, [f32; 2])> {
     let mut scratch = PathScratch::default();
     measure_into(path, &mut scratch);
+    sample_measured(&scratch, t)
+}
+
+fn sample_measured(scratch: &PathScratch, t: f32) -> Option<(Pt, [f32; 2])> {
     let c = scratch.contours().first()?;
     if c.length <= 0.0 || !c.length.is_finite() {
         return None;
@@ -352,11 +356,12 @@ pub(crate) fn sample_point_and_tangent(path: &Path, t: f32) -> Option<(Pt, [f32;
 }
 
 /// `count + 1` points of `path` at the offsets `i / count` a Follow path constraint takes; empty when it has no length.
-// ponytail: measures the path once per point; measure once if an editor query ever shows up in a profile.
 pub fn sample_points(path: &Path, count: u16) -> Vec<[f32; 2]> {
+    let mut scratch = PathScratch::default();
+    measure_into(path, &mut scratch);
     (0..=count)
         .map(|i| f32::from(i) / f32::from(count.max(1)))
-        .map(|t| sample_point_and_tangent(path, t).map(|(point, _)| point))
+        .map(|t| sample_measured(&scratch, t).map(|(point, _)| point))
         .collect::<Option<_>>()
         .unwrap_or_default()
 }
