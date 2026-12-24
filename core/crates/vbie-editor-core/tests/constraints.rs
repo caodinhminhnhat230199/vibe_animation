@@ -93,6 +93,14 @@ fn add_query_animate_and_cascade_delete_all_six_constraints() {
     assert!((b2_tip[0].as_f64().unwrap() - 110.0).abs() < 1.0);
     assert!((b2_tip[1].as_f64().unwrap() - 90.0).abs() < 1.0);
 
+    let samples = query(&mut e, json!({"query": "pathSamples", "id": path_shape}));
+    assert_eq!(samples.as_array().unwrap().len(), 129);
+    assert_eq!(samples[0], json!([110.0, 50.0]));
+    assert_eq!(samples[64], json!([110.0, 90.0]));
+    assert_eq!(samples[128], json!([110.0, 130.0]));
+    let on_group = serde_json::from_value(json!({"query": "pathSamples", "id": g})).unwrap();
+    assert_eq!(e.query(&on_group).unwrap_err().code(), "notShape");
+
     // Animate FollowPath pathOffset via `keyed` + `set` and check posed rig at t=1.
     let anim = apply(&mut e, json!([{"op": "addAnimation", "duration": 1.0}]))[0];
     apply(

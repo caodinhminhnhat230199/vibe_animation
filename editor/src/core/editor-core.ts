@@ -185,6 +185,8 @@ export class EditorCore {
   inRect(rect: Rect): number[] { return this.posed({ query: 'inRect', rect }); }
   shape(id: number): ShapeInfo { return this.posed({ query: 'shape', id }); }
   path(id: number): PathInfo { return this.posed({ query: 'path', id }); }
+  /** A Shape's outline on the artboard at evenly spaced Follow path offsets, 0 to 1. */
+  pathSamples(id: number): Pt2[] { return this.posed({ query: 'pathSamples', id }); }
   snapTargets(exclude: number[]): Rect[] { return this.posed({ query: 'snapTargets', exclude }); }
   /** At the base pose, like the structural commands. */
   copy(ids: number[], preserveKeyframes = false): Clip {

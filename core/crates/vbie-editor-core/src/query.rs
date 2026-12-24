@@ -86,6 +86,14 @@ pub enum Query {
         #[serde(default)]
         time: f32,
     },
+    /// Artboard-space points along a Shape's outline, evenly spaced in the offset a Follow path constraint takes.
+    PathSamples {
+        id: u32,
+        #[serde(default)]
+        animation: Option<u32>,
+        #[serde(default)]
+        time: f32,
+    },
     /// A node's ordered v1.6 child effect stack.
     Effects {
         id: u32,
@@ -186,6 +194,9 @@ impl Query {
                 animation, time, ..
             }
             | Query::Path {
+                animation, time, ..
+            }
+            | Query::PathSamples {
                 animation, time, ..
             }
             | Query::Effects {
@@ -298,6 +309,11 @@ pub(crate) fn run(
             let nodes = inst.map(|i| i.nodes()).unwrap_or_default();
             let posed = inst.filter(|_| animation.is_some());
             crate::inspect::path(doc, &nodes, *id, posed)?
+        }
+        Query::PathSamples { id, .. } => {
+            let inst = preview.instance(d, pose).map(|i| &*i);
+            let nodes = inst.map(|i| i.nodes()).unwrap_or_default();
+            crate::inspect::path_samples(doc, &nodes, *id)?
         }
         Query::Effects { id, .. } => {
             let inst = preview.instance(d, pose).map(|i| &*i);

@@ -25,6 +25,7 @@ pub use component::{MAX_COMPONENT_DEPTH, MAX_COMPONENT_INSTANCES};
 pub use error::RuntimeError;
 pub use file::File;
 pub use fit::{Fit, Viewport, fit_matrix};
+pub use geom::sample_points;
 pub use instance::{Instance, NodeView};
 pub use state_machine::{
     Event, InputInfo, InputValue, LayerDebugState, MAX_EVENT_NAME, MAX_EVENT_PAYLOAD, MAX_EVENTS,

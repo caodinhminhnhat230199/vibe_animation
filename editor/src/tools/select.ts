@@ -15,18 +15,20 @@ import {
   type DirectDrag,
   type DirectGizmos,
 } from './direct-handles';
+import { constraintGizmos, dragConstraint, drawConstraintGizmos, pickConstraint, type ConstraintDrag, type ConstraintGizmo } from './constraint-handles';
 import { handlePoints, insideBox, pickHandle, resizeMatrix, rotateAbout, translate, type Box, type Handle } from './handles';
 import { computeSmartSpacing, SNAP_EPS, snapBox, snapPoint, type Guide, type SpacingLine } from './snap';
 import { DRAG, tolerance, type KeyIn, type PointerIn, type Tool } from './tool';
 
 type Core = Pick<EditorCore, 'hitTest' | 'inRect' | 'bounds' | 'path' | 'snapTargets' | 'apply' | 'begin' | 'commit' | 'rollback'> &
-  Partial<Pick<EditorCore, 'shape' | 'props' | 'rig'>>;
+  Partial<Pick<EditorCore, 'shape' | 'props' | 'rig' | 'pathSamples' | 'revision'>>;
 
 type Drag =
   | { kind: 'move'; ids: number[] }
   | { kind: 'resize'; ids: number[]; box: Box; handle: Handle }
   | { kind: 'rotate'; ids: number[]; box: Box; handle: Handle; center: Pt2; prevAngle: number; accum: number }
   | { kind: 'direct'; drag: DirectDrag }
+  | { kind: 'constraint'; drag: ConstraintDrag }
   | { kind: 'marquee'; base: number[]; before: number[] }; // before: the selection at pointer-down, restored by cancel
 
 interface Gesture {
@@ -43,7 +45,7 @@ const NUDGE = new Map<string, Pt2>([['ArrowLeft', [-1, 0]], ['ArrowRight', [1, 0
 const RESIZE_CURSOR: Record<Handle, string> = {
   nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize',
 };
-const cursorOf = (d: Drag) => (d.kind === 'move' ? 'move' : d.kind === 'resize' ? RESIZE_CURSOR[d.handle] : d.kind === 'rotate' ? 'grab' : d.kind === 'direct' ? 'pointer' : 'default');
+const cursorOf = (d: Drag) => (d.kind === 'move' ? 'move' : d.kind === 'resize' ? RESIZE_CURSOR[d.handle] : d.kind === 'rotate' ? 'grab' : d.kind === 'direct' || d.kind === 'constraint' ? 'pointer' : 'default');
 
 /** Figma's Move tool: select, marquee, and move/resize/rotate drags as one transaction (Call 13). */
 export class SelectTool implements Tool {
@@ -54,6 +56,7 @@ export class SelectTool implements Tool {
   #marquee: Rect | null = null;
   #guides: Guide[] = [];
   #spacing: SpacingLine[] = [];
+  #rigged: { revision: number; id: number; gizmos: ConstraintGizmo[] } | null = null;
 
   constructor(core: Core, ui: Store<UiState>) {
     this.#core = core;
@@ -125,8 +128,29 @@ export class SelectTool implements Tool {
     }
   }
 
+  /** Handles for the numbers of the selected node's constraints, read again when the document or the pose changes. */
+  #constraints(): ConstraintGizmo[] {
+    const { selection, playing, viewOptions } = this.#ui.get();
+    const id = selection[0];
+    const { rig: readRig, pathSamples, revision } = this.#core;
+    if (selection.length !== 1 || playing || viewOptions?.showConstraints === false || !readRig || !pathSamples
+      || this.#lockedSet().has(id)) return [];
+    if (revision !== undefined && this.#rigged?.revision === revision && this.#rigged.id === id) return this.#rigged.gizmos;
+    const rig = readRig.call(this.#core);
+    let gizmos: ConstraintGizmo[] = [];
+    if (rig.constraints.some((c) => c.parentId === id)) {
+      const bone = rig.bones.find((b) => b.id === id);
+      const rotation = bone ? Math.atan2(bone.tip[1] - bone.start[1], bone.tip[0] - bone.start[0]) : this.#core.bounds([id])?.obb.rotation ?? 0;
+      gizmos = constraintGizmos(rig.constraints, id, rotation, (shape) => pathSamples.call(this.#core, shape));
+    }
+    if (revision !== undefined) this.#rigged = { revision, id, gizmos };
+    return gizmos;
+  }
+
   /** What a press at artboard point `a` grabs on the selection box. */
   #grab(a: Pt2, zoom: number, alt = false): Drag | null {
+    const held = alt ? null : pickConstraint(this.#constraints(), a, zoom);
+    if (held) return { kind: 'constraint', drag: held };
     const box = this.#box();
     if (!box) return null;
     const ids = this.#ui.get().selection;
@@ -201,6 +225,10 @@ export class SelectTool implements Tool {
     const { camera } = this.#ui.get();
     let to = toArtboard(camera, [p.x, p.y]);
     if (d.kind === 'marquee') return this.#marqueeTo(g.from, to, p, camera, d.base);
+    if (d.kind === 'constraint') {
+      const { id, key } = d.drag.gizmo;
+      return this.#live.drag([{ op: 'set', id, key, value: dragConstraint(d.drag, to) }]);
+    }
     if (d.kind === 'direct') {
       const cmds = directDragCommands(d.drag, to);
       if (cmds.length > 0) this.#live.drag(cmds);
@@ -387,6 +415,7 @@ export class SelectTool implements Tool {
     if (box) drawSelection(ctx, box.map((c) => toScreen(camera, c)) as Box);
     const gizmos = this.#directGizmos();
     if (gizmos) drawDirectGizmos(ctx, gizmos, camera);
+    drawConstraintGizmos(ctx, this.#constraints(), camera);
     if (this.#marquee) drawMarquee(ctx, this.#marquee);
     drawGuides(ctx, this.#guides, camera);
     drawSpacingGuides(ctx, this.#spacing, camera);

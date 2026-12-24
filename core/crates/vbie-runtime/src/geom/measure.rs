@@ -351,6 +351,16 @@ pub(crate) fn sample_point_and_tangent(path: &Path, t: f32) -> Option<(Pt, [f32;
     }
 }
 
+/// `count + 1` points of `path` at the offsets `i / count` a Follow path constraint takes; empty when it has no length.
+// ponytail: measures the path once per point; measure once if an editor query ever shows up in a profile.
+pub fn sample_points(path: &Path, count: u16) -> Vec<[f32; 2]> {
+    (0..=count)
+        .map(|i| f32::from(i) / f32::from(count.max(1)))
+        .map(|t| sample_point_and_tangent(path, t).map(|(point, _)| point))
+        .collect::<Option<_>>()
+        .unwrap_or_default()
+}
+
 /// Splits `path` into contours into `scratch` (one per `M`), reusing buffers;
 /// zero-length and non-finite contours are dropped.
 pub(crate) fn measure_into(path: &Path, scratch: &mut PathScratch) {
@@ -603,6 +613,11 @@ mod tests {
         assert_eq!(p1, [100., 10.]);
         assert!((t0[0] - 1.0).abs() < 1e-5 && t0[1].abs() < 1e-5);
         assert!((t1[0] - 1.0).abs() < 1e-5 && t1[1].abs() < 1e-5);
+
+        assert_eq!(sample_points(&seg, 2), [[0., 10.], [50., 10.], [100., 10.]]);
+        assert!(sample_points(&Path::default(), 4).is_empty());
+        let ring = sample_points(&Path::rect(100., 50.), 6);
+        assert_eq!((ring.len(), ring[0]), (7, ring[6]));
 
         // Closed rectangle wraps t outside [0, 1) cleanly.
         let rect = Path::rect(100., 50.);

@@ -9,6 +9,7 @@ mod trim;
 
 pub(crate) use constraints::solve_constraints;
 pub(crate) use dash::dash_into;
+pub use measure::sample_points;
 pub(crate) use measure::{PathScratch, sample_point_and_tangent};
 pub(crate) use shapes::{PathVertex, ellipse, points_path, polygon, rect, star};
 pub(crate) use skin::{

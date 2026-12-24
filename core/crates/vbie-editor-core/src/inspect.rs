@@ -137,6 +137,34 @@ pub(crate) fn geometry_shapes(doc: &EditDocument) -> Json {
     )
 }
 
+/// Steps between the points of `path_samples`.
+const PATH_SAMPLES: u16 = 128;
+
+/// `[[x, y], …]`: the Shape's outline in artboard space at the offsets `i / PATH_SAMPLES`; empty when not posed or
+/// without a length.
+pub(crate) fn path_samples(
+    doc: &EditDocument,
+    nodes: &[NodeView],
+    id: u32,
+) -> Result<Json, EditError> {
+    shape_obj(doc, id)?;
+    let node = nodes.iter().find(|n| n.id == id);
+    let points = node
+        .and_then(|n| n.geometry.as_deref())
+        .map(|path| vbie_runtime::sample_points(path, PATH_SAMPLES))
+        .unwrap_or_default();
+    let Some(world) = node.map(|n| n.world.0) else {
+        return Ok(json!([]));
+    };
+    let place = |[x, y]: [f32; 2]| {
+        [
+            world[0] * x + world[2] * y + world[4],
+            world[1] * x + world[3] * y + world[5],
+        ]
+    };
+    Ok(points.into_iter().map(place).collect())
+}
+
 /// `PathInfo`: the Shape's world matrix (`null` when not posed) and its PointsPaths,
 /// vertices posed at `inst` when given.
 pub(crate) fn path(
