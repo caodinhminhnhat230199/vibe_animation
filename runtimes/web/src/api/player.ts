@@ -232,6 +232,8 @@ export class VbiePlayer {
       // Pointers map through the view of the last draw, so put the on-screen one back.
       this.dirty = true;
       this.render();
+      // Off screen no later frame would shrink the layers the snapshot made.
+      if (this.cssWidth === 0 || this.cssHeight === 0) this.replayer.releaseLayers();
     };
     draw(); // sends the image definitions
     await this.replayer.imagesReady();

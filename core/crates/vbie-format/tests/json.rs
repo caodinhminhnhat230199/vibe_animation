@@ -532,3 +532,23 @@ fn layer_effects_require_runtime_1_5_in_json_and_binary() {
         assert_eq!(report.unknown_properties, 0);
     }
 }
+
+#[test]
+fn a_keyed_property_counts_towards_min_runtime() {
+    let json = r#"{"format":"vbie","version":{"major":1,"minor":0},"minRuntime":{"major":1,"minor":0},"objects":[
+{"type":"Artboard","id":1,"name":"A","width":10,"height":10},
+{"type":"ViewModel","id":4,"name":"VM"},
+{"type":"ViewModelProperty","id":5,"parentId":4,"name":"n","vmKind":"number"},
+{"type":"PropertyBinding","id":6,"parentId":1,"vmPropertyId":5,"targetProperty":"n"},
+{"type":"Animation","id":2,"name":"Count","duration":1},
+{"type":"KeyedProperty","id":3,"parentId":2,"objectId":6,"property":"progress"}]}"#;
+    let doc = vbie_format::read_json(json.as_bytes());
+    let doc = doc.map(|d| d.0).unwrap();
+    assert_eq!(
+        doc.required_runtime(),
+        vbie_format::Version {
+            major: 1,
+            minor: 10
+        }
+    );
+}

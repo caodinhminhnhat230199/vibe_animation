@@ -1,7 +1,7 @@
 //! Format v1 document model, shared by the binary and JSON encodings.
 
 use serde::Deserialize;
-use vbie_schema::{DefaultValue, PropDef, prop_def, props, type_def};
+use vbie_schema::{DefaultValue, PropDef, prop_def, props, type_def, types};
 
 pub const MAX_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_OBJECTS: usize = 100_000;
@@ -78,6 +78,13 @@ impl Document {
                 if let Some(d) = prop_def(p.key) {
                     out = out.max(prop_since(d, &p.value, all));
                 }
+            }
+            // A keyed property is used although no object stores it.
+            if o.type_key == types::KEYED_PROPERTY
+                && let Ok(key) = u16::try_from(o.uint(props::PROPERTY))
+                && let Some(d) = prop_def(key).filter(|d| all || !d.skippable)
+            {
+                out = out.max(version(d.since));
             }
         }
         out

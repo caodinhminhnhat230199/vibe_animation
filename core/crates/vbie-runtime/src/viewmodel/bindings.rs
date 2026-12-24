@@ -65,11 +65,7 @@ impl ViewModelStore {
                         ViewModelKind::Color => format!("#{:08X}", s.color_val),
                         ViewModelKind::Trigger => continue,
                     };
-                    if text_state.run_text(*slot) != Some(txt.as_str())
-                        && text_state.set_run_by_slot(*slot, &txt)
-                    {
-                        text_changed = true;
-                    }
+                    text_changed |= text_state.set_run_by_slot(*slot, &txt);
                 }
                 BindingTarget::SmInput(name) => {
                     if let Some((ref mut run, defs)) = sm {
@@ -117,9 +113,7 @@ impl ViewModelStore {
                 }
                 BindingTarget::TextRunString(slot) => {
                     let text = b.text(s.number_val, progress);
-                    if text_state.run_text(*slot) != Some(text.as_str()) {
-                        text_state.set_run_by_slot(*slot, &text);
-                    }
+                    text_state.set_run_by_slot(*slot, &text);
                 }
                 _ => {}
             }
@@ -139,15 +133,17 @@ impl ViewModelStore {
             return;
         }
         for b in &board.bindings {
-            // A counted target holds part of the number; reading it back would shrink the source.
-            if b.dir == BindingDir::VmToTarget || b.progress.is_some() {
+            if b.dir == BindingDir::VmToTarget {
                 continue;
             }
             let Some(&si) = self.by_id.get(&b.vm_prop_id) else {
                 continue;
             };
             let s = &mut self.slots[si];
+            // A counted target holds part of the number; reading it back would shrink the source.
+            let counts = b.progress.is_some() && s.kind == ViewModelKind::Number;
             match &b.target {
+                BindingTarget::FloatSlot(_) if counts => {}
                 BindingTarget::FloatSlot(fi) => {
                     if let Some(&v) = floats.get(*fi)
                         && v.is_finite()

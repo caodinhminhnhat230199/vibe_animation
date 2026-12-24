@@ -589,6 +589,11 @@ export class Replayer {
     this.effectCache.clear();
   }
 
+  /** Frees the offscreen layers; the next frame that needs one makes it again. */
+  releaseLayers(): void {
+    this.pool.clear();
+  }
+
   /** Current pooled layer count (diagnostics/tests). */
   get pooledLayerCount(): number {
     return this.pool.layerCount;

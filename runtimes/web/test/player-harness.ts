@@ -18,6 +18,7 @@ export const h = {
   textValues: new Map<string, string>(),
   inputsJson: '[]',
   imagesReady: Promise.resolve(),
+  layerReleases: 0,
   drawSizes: [] as number[][],
   dom: new Map<string, (e: unknown) => void>(),
 };
@@ -111,6 +112,9 @@ export const replayMock = {
     }
     replay(_ctx: unknown, cmds: unknown[]) {
       h.replays.push(cmds);
+    }
+    releaseLayers() {
+      h.layerReleases++;
     }
     imagesReady() {
       return h.imagesReady;

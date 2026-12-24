@@ -132,3 +132,43 @@ fn a_bound_width_reshapes_the_path() {
     assert!(i.seek(None, 0.0));
     assert_eq!(bar_right_edge(&mut i), 40.0);
 }
+
+#[test]
+fn a_separator_is_cut_to_eight_bytes() {
+    let long = "·".repeat(1000);
+    assert_eq!(
+        text("1284", &format!(r#","groupSeparator":"{long}""#)),
+        "1····284"
+    );
+}
+
+#[test]
+fn progress_does_not_stop_a_colour_from_being_read_back() {
+    let extra = r##",
+{"type":"ViewModelProperty","id":22,"parentId":20,"name":"tint","vmKind":"color","colorDefault":"#FF000000"},
+{"type":"PropertyBinding","id":9,"parentId":8,"vmPropertyId":22,"targetProperty":"color","bindingDir":"targetToVm","progress":1},
+{"type":"Animation","id":30,"name":"Tint","duration":1},
+{"type":"KeyedProperty","id":31,"parentId":30,"objectId":8,"property":"color"},
+{"type":"KeyframeColor","id":32,"parentId":31,"time":0,"colorValue":"#FF000000"},
+{"type":"KeyframeColor","id":33,"parentId":31,"time":1,"colorValue":"#FFFF0000"}"##;
+    let mut i = Instance::new(file("1", "", extra), None, None).unwrap();
+    i.advance(1.0);
+    assert_eq!(i.vm_get_color("tint"), Some(0xFFFF_0000));
+}
+
+/// An animated `x` is read into `spent`, which a text shows one advance later: that advance has to
+/// say something changed, or the host never paints the last value.
+#[test]
+fn an_advance_that_only_moves_a_bound_value_reports_a_change() {
+    let extra = r#",
+{"type":"PropertyBinding","id":9,"parentId":5,"vmPropertyId":21,"targetProperty":"x","bindingDir":"targetToVm"},
+{"type":"Animation","id":30,"name":"Move","duration":1},
+{"type":"KeyedProperty","id":31,"parentId":30,"objectId":5,"property":"x"},
+{"type":"Keyframe","id":32,"parentId":31,"time":0,"value":0},
+{"type":"Keyframe","id":33,"parentId":31,"time":1,"value":100}"#;
+    let mut i = Instance::new(file("0", "", extra), None, None).unwrap();
+    assert!(i.advance(1.0));
+    assert!(i.advance(0.1));
+    assert_eq!(i.get_text("n"), Some("100"));
+    assert!(!i.advance(0.1));
+}

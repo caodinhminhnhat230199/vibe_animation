@@ -209,7 +209,7 @@ impl Instance {
     /// Advances the animation clock, or steps the state machine; returns true
     /// if the pose changed. A non-positive speed means no playback.
     pub fn advance(&mut self, dt: f32) -> bool {
-        self.sync_vm_to_targets(true);
+        let vm_changed = self.sync_vm_to_targets(true);
         let file = &self.file;
         let own_changed = if let Some(sm) = &mut self.sm {
             let board = &file.artboards[self.artboard];
@@ -260,11 +260,15 @@ impl Instance {
             }
             changed
         };
+        // A value read back last time reached another target now, with no pose change to show it.
+        if vm_changed && !own_changed {
+            self.sync_dynamic(false);
+        }
         if own_changed || self.sm.is_some() {
             self.pull_vm_from_targets();
         }
         let children_changed = self.advance_children(dt);
-        own_changed || children_changed
+        vm_changed || own_changed || children_changed
     }
 
     /// Returns and clears the queued events, oldest first (Call 7).

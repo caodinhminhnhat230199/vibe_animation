@@ -155,11 +155,15 @@ impl TextCache {
         self.slot_texts.get(*slot).and_then(Option::as_deref)
     }
 
+    /// Returns whether the run's text changed.
     pub fn set_run_by_slot(&mut self, cache_slot: usize, value: &str) -> bool {
         let bounded = truncate_utf8(value, MAX_TEXT_BYTES);
         let Some(entry) = self.slot_texts.get_mut(cache_slot) else {
             return false;
         };
+        if entry.as_deref() == Some(bounded) {
+            return false;
+        }
         *entry = Some(bounded.to_owned());
         if let Some((_, _, text_idx)) = self.runs.iter().find(|(_, s, _)| *s == cache_slot)
             && let Some(flag) = self.needs_layout.get_mut(*text_idx)

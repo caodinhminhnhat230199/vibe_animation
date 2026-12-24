@@ -13,6 +13,7 @@ use crate::model::viewmodel::{
     BindingDef, BindingTarget, ComponentInstanceDef, NumberFormat, OverrideDef, ViewModelDef,
     ViewModelPropDef,
 };
+use crate::text::truncate_utf8;
 
 pub(crate) fn view_models(
     objs: &[Object],
@@ -89,19 +90,30 @@ fn prop_key_for_name(name: &str) -> Option<u32> {
     }))
 }
 
+/// Longest separator kept, in bytes: it repeats every three digits, in every frame of a count.
+const MAX_SEPARATOR: usize = 8;
+
+fn separator(binding: &Object, key: u16) -> String {
+    truncate_utf8(binding.string(key), MAX_SEPARATOR).to_owned()
+}
+
+/// Ids of the bindings whose `progress` an animation keys. One scan of the file, for every artboard.
+pub(crate) fn counted_bindings(objs: &[Object]) -> HashSet<u32> {
+    objs.iter()
+        .filter(|o| o.type_key == types::KEYED_PROPERTY)
+        .filter(|o| o.uint(props::PROPERTY) == u32::from(props::PROGRESS))
+        .filter_map(|o| o.reference(props::OBJECT_ID))
+        .collect()
+}
+
 pub(crate) fn collect_bindings(
     objs: &[Object],
     children: &HashMap<u32, Vec<usize>>,
+    counted: &HashSet<u32>,
     board_id: u32,
     slots: &mut Slots,
     text_run_slots: &HashMap<u32, usize>,
 ) -> Vec<BindingDef> {
-    let counted: HashSet<u32> = objs
-        .iter()
-        .filter(|o| o.type_key == types::KEYED_PROPERTY)
-        .filter(|o| o.uint(props::PROPERTY) == u32::from(props::PROGRESS))
-        .filter_map(|o| o.reference(props::OBJECT_ID))
-        .collect();
     let mut out = Vec::new();
     let mut stack = vec![(board_id, 0usize)];
     while let Some((oid, depth)) = stack.pop() {
@@ -147,8 +159,8 @@ pub(crate) fn collect_bindings(
                             Some(Value::Uint(d)) => Some(*d as usize),
                             _ => None,
                         },
-                        group: child.string(props::GROUP_SEPARATOR).to_owned(),
-                        decimal: child.string(props::DECIMAL_SEPARATOR).to_owned(),
+                        group: separator(child, props::GROUP_SEPARATOR),
+                        decimal: separator(child, props::DECIMAL_SEPARATOR),
                     },
                 });
             } else {

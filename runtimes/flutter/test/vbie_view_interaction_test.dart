@@ -351,4 +351,32 @@ void main() {
     expect(lines, ['vbie: unknown text run "unknown_run"']);
     debugPrint = prevPrint;
   }, skip: skip);
+
+  testWidgets('a press right after toImage still maps through the on-screen view', (tester) async {
+    final controller = newController();
+    final o = await pumpButton(tester, controller);
+    await tester.runAsync(() async => (await controller.toImage(20, 20)).dispose());
+    // No frame in between: the core still holds the view of the last draw list.
+    final mouse = await mouseAt(tester, Offset.zero);
+    await mouse.moveTo(o + center);
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(controller.getBool('hover'), isTrue);
+  }, skip: skip);
+
+  testWidgets('toImage fails when another file loads meanwhile', (tester) async {
+    final controller = newController();
+    Widget view(VbieSource source) => Center(
+      child: SizedBox.square(
+        dimension: 200,
+        child: VbieView(source: source, controller: controller),
+      ),
+    );
+    final withImage = File('../../fixtures/images.vbie.json').readAsBytesSync();
+    await tester.pumpWidget(view(VbieSource.bytes(withImage)));
+    await tester.pump(); // loaded, and the image has not decoded: that takes real time
+    final image = expectLater(controller.toImage(20, 20), throwsStateError);
+    await tester.pumpWidget(view(buttonSource));
+    await tester.pump();
+    await tester.runAsync(() => image);
+  }, skip: skip);
 }

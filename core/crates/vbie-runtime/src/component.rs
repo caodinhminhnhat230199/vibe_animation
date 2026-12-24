@@ -233,7 +233,8 @@ impl Instance {
         }
     }
 
-    pub(crate) fn sync_vm_to_targets(&mut self, from_advance: bool) {
+    /// Returns whether a target changed.
+    pub(crate) fn sync_vm_to_targets(&mut self, from_advance: bool) -> bool {
         let board = &self.file.artboards[self.artboard];
         let sm_pair = self.sm.as_mut().map(|r| (r, &board.state_machines[..]));
         let (slots_changed, text_changed) = self.vm.push_bindings(
@@ -249,6 +250,7 @@ impl Instance {
             self.text_state
                 .sync(board, &self.file.fonts, &self.floats, false);
         }
+        slots_changed || text_changed
     }
 
     pub(crate) fn pull_vm_from_targets(&mut self) {

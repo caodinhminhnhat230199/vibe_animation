@@ -11,7 +11,7 @@ import { VbiePlayer } from '../src/api/player';
 
 const encoded = new Blob(['png']);
 beforeEach(() => {
-  Object.assign(h, { drawSizes: [], imagesReady: Promise.resolve() });
+  Object.assign(h, { drawSizes: [], layerReleases: 0, imagesReady: Promise.resolve() });
   Object.assign(size, { w: 100, h: 50 });
   vi.stubGlobal('window', { devicePixelRatio: 1 });
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
@@ -35,6 +35,7 @@ it('draws_at_the_asked_size_after_images_decode_and_restores_the_screen_view', a
   ready();
   expect(await blob).toBe(encoded);
   expect(h.drawSizes).toEqual([[1080, 1920], [100, 50], [1080, 1920], [100, 50]]);
+  expect(h.layerReleases).toBe(0);
   p.destroy();
 });
 
@@ -43,6 +44,7 @@ it('works_on_a_detached_canvas', async () => {
   const p = await make();
   expect(await p.toBlob(10, 20)).toBe(encoded);
   expect(h.drawSizes).toEqual([[10, 20], [10, 20]]);
+  expect(h.layerReleases).toBe(2);
   p.destroy();
 });
 

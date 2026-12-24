@@ -109,6 +109,7 @@ pub(crate) fn artboards(
         .zip(1..)
         .map(|(o, n)| (o.id(), n))
         .collect();
+    let counted = viewmodel::counted_bindings(objs);
     let mut boards: Vec<ArtboardDef> = objs
         .iter()
         .filter(|o| o.type_key == types::ARTBOARD)
@@ -161,6 +162,7 @@ pub(crate) fn artboards(
             let bindings = viewmodel::collect_bindings(
                 objs,
                 &children,
+                &counted,
                 o.id(),
                 &mut b.slots,
                 &b.text_run_slots,

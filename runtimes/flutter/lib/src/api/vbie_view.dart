@@ -123,19 +123,28 @@ class _VbieViewState extends State<VbieView> with SingleTickerProviderStateMixin
   void _repaint() => _frame.value++;
 
   Future<ui.Image> _snapshot(int width, int height) async {
-    final size = Size(width.toDouble(), height.toDouble());
-    ui.Picture record() {
-      final inst = _instance;
-      if (!mounted || inst == null) throw StateError('vbie: the VbieView is gone');
+    final inst = _instance;
+    ui.Picture paint(Size size) {
       final recorder = ui.PictureRecorder();
       ReplayPainter(
-        drawList: (s) => inst.drawList(s.width, s.height, widget.fit),
+        drawList: (s) => inst!.drawList(s.width, s.height, widget.fit),
         paths: _cache,
         images: _images,
         repaint: null,
       ).paint(Canvas(recorder, Offset.zero & size), size);
-      _repaint(); // pointers map through the view of the last draw: put the on-screen one back
       return recorder.endRecording();
+    }
+
+    ui.Picture record() {
+      if (!mounted || inst == null) throw StateError('vbie: the VbieView is gone');
+      if (!identical(inst, _instance)) throw StateError('vbie: the VbieView shows another file now');
+      final picture = paint(Size(width.toDouble(), height.toDouble()));
+      // Pointers map through the view of the last draw: put the on-screen one back at once.
+      if (context.findRenderObject() case RenderBox box when box.hasSize && !box.size.isEmpty) {
+        paint(box.size).dispose();
+      }
+      _repaint();
+      return picture;
     }
 
     record().dispose(); // sends the image definitions
