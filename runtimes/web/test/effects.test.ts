@@ -1,6 +1,7 @@
 import { createCanvas, Path2D as CanvasPath2D } from '@napi-rs/canvas';
 import { expect, it, vi } from 'vitest';
-import { debugDump, decode, type Command } from '../src/render/decode';
+import { debugDump, decode, type Command, type EffectStackItem } from '../src/render/decode';
+import { applyEffectStack, applyEffectStackGpu, gpuStack } from '../src/render/effects';
 import { Replayer, type Ctx2D } from '../src/render/replay';
 
 const wire = Uint8Array.of(0x13, 0, 0, 128, 63, 0, 2, 0, 0, 128, 64, 255, 223, 0, 255, 0x0d);
@@ -113,4 +114,49 @@ it('uses fast GPU filter effects when host.gpuEffects is enabled without CPU pix
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+const stackItem = (kind: number, more: Partial<EffectStackItem> = {}): EffectStackItem =>
+  ({ kind, sigma: 4, offsetX: 0, offsetY: 0, spread: 0, color: 0xc02060ff, ...more }) as EffectStackItem;
+
+it.each<[string, EffectStackItem[]]>([
+  ['blur', [stackItem(1)]],
+  ['glow', [stackItem(2)]],
+  ['drop shadow', [stackItem(3, { offsetX: 6, offsetY: -5 })]],
+  ['inner shadow', [stackItem(4, { offsetX: 3, offsetY: 4 })]],
+  ['inner shadow without blur', [stackItem(4, { sigma: 0, offsetX: 5 })]],
+  ['background blur', [stackItem(5)]],
+  ['several at once', [stackItem(4), stackItem(3, { offsetY: 5 }), stackItem(2)]],
+])('draws an effect stack on the GPU like the reference: %s', (_, effects) => {
+  const layer = () => createCanvas(80, 80).getContext('2d');
+  const scene = () => {
+    const [ctx, parent] = [layer(), layer()];
+    parent.fillStyle = '#ffcc00';
+    parent.fillRect(0, 0, 40, 80);
+    ctx.fillStyle = '#ff2828'; // on a clear layer the reference draws an inner shadow a little stronger
+    ctx.fillRect(24, 24, 32, 32);
+    return [ctx, parent] as unknown as [Ctx2D, Ctx2D];
+  };
+  const [cpu, cpuParent] = scene();
+  applyEffectStack(cpu, cpuParent, effects);
+  const [gpu, gpuParent] = scene();
+  gpu.getImageData = () => { throw new Error('read back'); };
+  expect(gpuStack(effects)).toBe(true);
+  applyEffectStackGpu(gpu, gpuParent, layer() as unknown as Ctx2D, layer() as unknown as Ctx2D, effects);
+  delete (gpu as Partial<Ctx2D>).getImageData;
+  const [a, b] = [cpu, gpu].map((ctx) => ctx.getImageData(0, 0, 80, 80).data);
+  let worst = 0;
+  for (let i = 0; i < a.length; i += 4) {
+    // Premultiplied: the color of a nearly clear pixel is not visible.
+    for (let c = 0; c < 4; c++) {
+      const value = (d: Uint8ClampedArray) => (c === 3 ? d[i + 3] : (d[i + c] * d[i + 3]) / 255);
+      worst = Math.max(worst, Math.abs(value(a) - value(b)));
+    }
+  }
+  expect(worst).toBeLessThanOrEqual(10); // a Gaussian against three box passes
+});
+
+it('leaves an effect with spread to the reference', () => {
+  expect(gpuStack([stackItem(4, { spread: 3 })])).toBe(false);
+  expect(gpuStack([stackItem(1, { spread: 3 })])).toBe(true);
 });

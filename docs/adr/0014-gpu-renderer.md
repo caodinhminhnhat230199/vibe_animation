@@ -17,6 +17,18 @@
 - `Replayer` tracks raw path bytes so identical repeated `definePath` commands keep their `pathVersion` rather than busting the cache, while genuine `updatePath` / `freePath` / decoded `defineImage` transitions bump versions and invalidate stale bitmaps.
 - Layers with `BackgroundBlur` (`kind === 5`), undecoded images, or inline path/image mutations bypass caching so backdrop reads always reflect dynamic layers underneath.
 
+#### Effect stacks on moving layers (2026-12-25)
+
+The cache helps only a layer that stands still. On a moving one, each stack ran its CPU blur over the whole canvas on every
+frame: a character with seven inner shadows played at 2.5 fps in the editor (2064 x 1652 pixels, Apple M2 Pro).
+
+- With `gpuEffects`, a stack is drawn with `ctx.filter` and compositing and reads no pixel back, as the Flutter runtime
+  does. The same file plays at 60 fps, the limit of the test display. A blur differs from the reference by up to 4%. An
+  inner shadow on a see-through layer is a little weaker than in the reference; on an opaque one it matches.
+- A stack with `spread` still runs on the CPU, because `ctx.filter` cannot widen a shape. So does every stack in a
+  browser without `ctx.filter`. That path now covers only the area the effects reach, with the same bytes as before:
+  12.5 fps for the same file.
+
 ### 2. Isolated `core/crates/vbie-gpu`
 - Added `vbie-gpu` to the Cargo workspace depending only on `vbie-draw`, `vbie-raster`, and `thiserror`. `scripts/check-layers.sh` verifies that no workspace runtime crate depends on `vbie-gpu`.
 - `compiler::compile` translates `vbie-draw` v1 commands into ordered `GpuPass` / `GpuBatch` / `GpuEffectPass` descriptors with vertex estimation and clip/blend metadata.

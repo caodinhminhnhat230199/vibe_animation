@@ -1,7 +1,7 @@
 import type { Command, Paint, Stop } from './decode';
 import { ImageMipmaps, imageSize, projectedPixelScale } from './image-mips';
 import { EffectCache, DEFAULT_EFFECT_CACHE_BYTES, scanEffectSubtree } from './effect_cache';
-import { applyEffect, applyEffectGpu, applyEffectStack } from './effects';
+import { applyEffect, applyEffectGpu, applyEffectStack, applyEffectStackGpu, gpuStack } from './effects';
 import { LayerPool } from './layer_pool';
 import { applyLuminance, compositeMasked, type Entry, findMaskEntry, prepareLayer } from './mask';
 
@@ -309,7 +309,12 @@ export class Replayer {
           depth--;
           target = e.parent!;
           if (e.effectStack && e.effectStack.length > 0) {
-            applyEffectStack(e.ctx, target, e.effectStack);
+            const { width, height } = e.ctx.canvas;
+            const gpu = this.host.gpuEffects && 'filter' in e.ctx && gpuStack(e.effectStack);
+            const s0 = gpu ? this.scratch(0, width, height) : null;
+            const s1 = gpu ? this.scratch(1, width, height) : null;
+            if (s0 && s1) applyEffectStackGpu(e.ctx, target, s0, s1, e.effectStack);
+            else applyEffectStack(e.ctx, target, e.effectStack);
           } else if (e.effect) {
             if (this.host.gpuEffects && 'filter' in e.ctx) {
               const s0 = this.scratch(0, e.ctx.canvas.width, e.ctx.canvas.height);
