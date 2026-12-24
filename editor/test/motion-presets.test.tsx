@@ -1,0 +1,91 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import { makeEdit } from '../src/app/edit';
+import { EditorCore } from '../src/core/editor-core';
+import { applyMotion, MOTIONS } from '../src/panels/motion-presets';
+import { MotionPanel } from '../src/panels/MotionPanel';
+import { createStore, type Store } from '../src/store/store';
+import { initialUi, type UiState } from '../src/store/ui';
+
+let core: EditorCore;
+let ui: Store<UiState>;
+beforeEach(async () => {
+  core = await EditorCore.create(readFileSync(join(import.meta.dirname, '../src/wasm/vbie_editor_wasm_bg.wasm')));
+  ui = createStore(initialUi);
+});
+afterEach(() => {
+  cleanup();
+  core.free();
+});
+
+const board = () => core.tree()!.id;
+const addRect = (x = 100) => core.apply([{ op: 'addShape', parentId: board(), kind: 'rect', rect: [x, 100, 80, 60] }])[0]!;
+const motion = (id: string) => MOTIONS.find((m) => m.id === id)!;
+const settings = { duration: null, strength: 1, stagger: 0 };
+
+it('makes an animation for the preset, selects it and undoes both in one step', () => {
+  const id = addRect();
+  const before = core.exportBinary().join();
+  applyMotion(core, ui, [id], motion('popIn'), settings);
+  const [anim] = core.animations();
+  expect(anim).toMatchObject({ name: 'Animation 1', duration: 1, loop: 'oneShot' });
+  expect(new Set(anim!.properties.map((p) => p.objectId))).toEqual(new Set([id]));
+  expect(ui.get()).toMatchObject({ mode: 'animate', tab: 'timeline', animation: anim!.id, time: 0, playing: true });
+  core.undo();
+  expect(core.exportBinary().join()).toBe(before);
+});
+
+it('starts at the playhead and lengthens an animation that is too short', () => {
+  const id = addRect();
+  const [anim] = core.apply([{ op: 'addAnimation', duration: 1 }]);
+  ui.set({ mode: 'animate', animation: anim!, time: 0.8 });
+  applyMotion(core, ui, [id], motion('shake'), { ...settings, duration: 0.5 });
+  const [after] = core.animations();
+  expect(after!.duration).toBeCloseTo(1.3, 5);
+  const times = after!.properties.flatMap((p) => p.keyframes.map((k) => k.time));
+  expect(Math.min(...times)).toBeCloseTo(0.8, 5);
+  expect(ui.get().time).toBe(0.8);
+});
+
+it('loops a new animation for a preset that repeats', () => {
+  applyMotion(core, ui, [addRect()], motion('breathe'), settings);
+  expect(core.animations()[0]).toMatchObject({ loop: 'loop', duration: 2.4 });
+});
+
+it('leaves the document alone when a preset does not fit the layer', () => {
+  const [rect] = core.apply([{ op: 'addShape', parentId: board(), kind: 'rect', rect: [0, 0, 10, 10] }]);
+  const before = core.exportBinary().join();
+  // A rectangle without a stroke has no line to draw on.
+  expect(() => applyMotion(core, ui, [rect!], motion('drawOn'), settings)).toThrow('Add a stroke');
+  expect(core.exportBinary().join()).toBe(before);
+  expect(core.animations()).toEqual([]);
+});
+
+it('runs every preset on a layer or a pair that fits it', () => {
+  const pen = (x: number, sides: number) => core.apply([{
+    op: 'addPath', parentId: board(), closed: true,
+    vertices: Array.from({ length: sides }, (_, i) => ({ x: x + 20 * Math.cos(i), y: 50 + 20 * Math.sin(i) })),
+  }])[0]!;
+  for (const m of MOTIONS) {
+    const ids = m.needs === 'paths' ? [pen(100, 3), pen(100, 5)] : m.needs === 'pair' ? [addRect(), addRect(200)] : [addRect()];
+    if (m.needs === 'stroke') core.apply([{ op: 'create', object: { type: 'Stroke', parentId: ids[0]!, children: [{ type: 'SolidColor', props: { color: '#FF000000' } }] } }]);
+    if (m.needs === 'pair') applyMotion(core, ui, [ids[0]!], motion('shake'), settings);
+    else ui.set({ animation: null });
+    const keys = () => core.animations().flatMap((a) => a.properties.flatMap((p) => p.keyframes)).length;
+    const before = keys();
+    applyMotion(core, ui, ids, m, settings);
+    expect(keys(), m.id).toBeGreaterThan(before);
+  }
+});
+
+it('applies a preset from the panel and says why one cannot run', () => {
+  const id = addRect();
+  render(<MotionPanel core={core} ui={ui} selection={[id]} revision={core.docRevision} edit={makeEdit(ui, () => {})} />);
+  expect(screen.getByRole('button', { name: 'Follow' })).toHaveProperty('disabled', true);
+  expect(screen.getByRole('button', { name: 'Follow' }).title).toContain('two layers');
+  fireEvent.click(screen.getByRole('button', { name: 'Fade in' }));
+  expect(core.animations()[0]!.properties[0]!.key).toBe('opacity');
+});

@@ -398,6 +398,14 @@ button.chevron.closed::before { content: '▸'; }
 
 /* Design tab sections (Components, ViewModels). */
 .section { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-top: 1px solid var(--border); }
+.motion-group { display: flex; flex-direction: column; gap: 4px; }
+.motion-group > span { color: var(--text-dim); font-size: 10px; }
+.motion-group > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.motion-group button { min-width: 0; height: 24px; padding: 0 4px; overflow: hidden; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-canvas); color: var(--text); font: inherit; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.motion-group button:hover:not(:disabled) { background: var(--bg-hover); }
+.motion-group button:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.motion-group button:disabled { opacity: 0.4; cursor: default; }
+.motion-settings { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; font-weight: 600; color: var(--text); }
 .section-head button, .comp-row button, .vm-block button { height: 24px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: none; color: var(--text-dim); font: inherit; cursor: pointer; }
 .section-head button:hover, .comp-row button:hover, .vm-block button:hover { background: var(--bg-hover); color: var(--text); }

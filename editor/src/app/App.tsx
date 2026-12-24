@@ -6,6 +6,7 @@ import { treeIds, type AnimationInfo, type TreeNode } from '../core/types';
 import { BottomPanel } from '../panels/BottomPanel';
 import { InspectorTabs } from '../panels/InspectorTabs';
 import { AgentSettingsDialog } from '../panels/AgentSettingsDialog';
+import { MotionPanel } from '../panels/MotionPanel';
 import { ShareDialog } from '../panels/ShareDialog';
 import { DesignPanel } from '../panels/DesignPanel';
 import { ComponentsPanel } from '../panels/ComponentsPanel';
@@ -363,6 +364,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
               <div inert={preview || undefined}>
                 <DesignPanel core={core} selection={live} revision={playing ? docRevision : revision} edit={edit} keys={keys} onError={report} onSelect={(next) => ui.set({ selection: next })} />
               </div>
+              {!preview && <MotionPanel core={core} ui={ui} selection={live} revision={docRevision} edit={edit} />}
               {!preview && <ComponentsPanel core={core} artboardId={tree?.id ?? null} selection={live} revision={docRevision} edit={edit} onSelect={(next) => ui.set({ selection: next })} />}
               <ViewModelPanel core={core} artboardId={tree?.id ?? null} selection={live} revision={playing ? docRevision : revision} edit={edit} preview={preview} />
             </>
