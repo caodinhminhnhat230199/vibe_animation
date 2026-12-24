@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Preset, kéo constraint, nhắn Agent giữa chừng, phong cách riêng và nhạc · vbie</title>
+  <style>
+    body { max-width: 46rem; margin: 3rem auto; padding: 0 1.25rem; font: 1rem/1.65 system-ui, sans-serif; color: #1a1a1a; }
+    h1, h2 { line-height: 1.2; }
+    figure { margin: 1rem 0; }
+    img { display: block; max-width: 100%; height: auto; }
+    figcaption { margin-top: .4rem; color: #555; font-size: .9rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Preset, kéo constraint, nhắn Agent giữa chừng, phong cách riêng và nhạc · 25/12/2026</h1>
+    <p>Bảy việc giúp người vẽ tay và người dùng Agent đỡ mất công. Format file không đổi. Thiết kế: ADR-0022.</p>
+
+    <h2>Cho người vẽ tay</h2>
+    <ul>
+      <li><strong>Bảng Motion.</strong> Chọn lớp, bấm Pop in, Shake, Particles… Một lần bấm là một bước Undo.</li>
+      <li><strong>Phím tắt và hướng dẫn.</strong> Bấm <code>?</code> để tìm phím tắt. Lần đầu mở có thẻ ba bước: vẽ, cho chuyển động, phát.</li>
+      <li><strong>Kéo constraint trên canvas.</strong> Khoảng cách, vị trí trên đường và góc có tay kéo hình thoi.</li>
+      <li><strong>Nhạc cho video.</strong> Chọn file âm thanh trong Share khi xuất MP4. Nhạc không lưu vào file vbie.</li>
+    </ul>
+    <figure>
+      <img src="img/2026-12-25-constraint-handle.png" alt="Hình chữ nhật nằm trên viền hình tròn, có tay kéo hình thoi ở tâm và ở đầu một nhánh" width="1000" height="632">
+      <figcaption>Kéo hình thoi ở tâm để trượt theo đường tròn, từ 0 đến 0,25 vòng. Hình thoi ở đầu nhánh chỉnh góc.</figcaption>
+    </figure>
+    <figure>
+      <img src="img/2026-12-25-share-sound.png" alt="Hộp Share animation với ô Sound để chọn file âm thanh" width="1000" height="632">
+      <figcaption>Ô Sound trong Share. Nhạc bắt đầu cùng hình và dừng khi hết video.</figcaption>
+    </figure>
+
+    <h2>Cho Agent</h2>
+    <ul>
+      <li><strong>Nhắn giữa chừng.</strong> Tin nhắn đến Agent ở lần gọi công cụ kế tiếp. Tin chưa kịp đọc trở lại ô soạn.</li>
+      <li><strong>Dừng mà không mất.</strong> Stop giữ phần đã vẽ để Accept hoặc Reject. Esc vẫn bỏ hết.</li>
+      <li><strong>My style.</strong> Màu, font, nhịp và ghi chú dùng cho mọi file, gửi kèm mỗi yêu cầu. Có nút tắt.</li>
+      <li><strong>Đúng artboard đang mở.</strong> Trước đây nhiều công cụ luôn vẽ vào artboard đầu tiên.</li>
+    </ul>
+
+    <h2>Đã đo</h2>
+    <ul>
+      <li>Tiếng nằm ở 0,500 s khi file gốc có tiếng ở 0,500 s. Bản đầu trễ 44 ms do bộ nén, đã sửa.</li>
+      <li>Kéo 1000 lớp mất 3,2 ms mỗi bước. Bảng Motion từng làm chậm tới 274 ms, đã sửa.</li>
+    </ul>
+
+    <h2>Còn mở</h2>
+    <ul>
+      <li>Nhắn giữa chừng và My style chưa thử với model thật, mới chạy với Agent giả lập trong test.</li>
+      <li>Nhạc mới đo trên Chrome ở macOS. Trình duyệt không nén được AAC sẽ báo lỗi trước khi xuất.</li>
+      <li>My style nằm trong trình duyệt. Xoá dữ liệu trình duyệt là mất.</li>
+    </ul>
+  </main>
+</body>
+</html>

@@ -38,7 +38,7 @@ as written. Watercolor and oil need a painted image, which no tool makes; the ag
 
 - The editor opts in with `askUser: true`. Older editors never see the tool. It is a gateway tool, not a core tool,
   because it does not touch the document.
-- It travels as an ordinary `tool_call` and result, so the draft stays open, Stop and Escape still discard it, and the
+- It travels as an ordinary `tool_call` and result, so the draft stays open, Escape still discards it (Stop keeps it, ADR-0022), and the
   same code serves DeepSeek and the agent apps, in both passes of Quality mode.
 - The gateway checks each question (500 characters, 4 options) and allows three per run. A refused question goes back to
   the model as an error and never reaches the user.

@@ -14,6 +14,16 @@ vbie is a cross-platform interactive animation system, in the spirit of Rive.
 
 Full roadmap with done criteria for every phase: `docs/ROADMAP.md`; open items: `docs/BACKLOG.md`. Architecture and the original roadmap: `docs/superpowers/specs/2026-11-30-vbie-architecture-design.html`.
 
+## Motions, constraint handles, steering, My style and sound (2026-12-25)
+
+- **By hand.** A Motion panel with ready-made motions, a shortcut sheet (`?`), a first-run guide, canvas handles for a
+  constraint's distance, path offset and angle, and a sound file for an exported MP4.
+- **AI Agent.** The user can write to it while it draws, Stop keeps the draft, My style goes with each request, and every
+  tool works on the open artboard.
+- Design: [ADR-0022](adr/0022-steering-style-motions-and-sound.md). Pictures and open points:
+  [results page](progress/2026-12-25-editor-agent-polish-results.html). The document format did not change.
+- Not tried yet: steering and My style with a real model, and sound outside Chrome on macOS.
+
 ## Agent gateway on Windows (2026-12-25)
 
 - The editor shows Windows users a PowerShell command that installs the agent gateway (`install/install.ps1`), and the
