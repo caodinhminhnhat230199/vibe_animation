@@ -102,7 +102,7 @@ describe('Workspace', () => {
     expect(reopened.props([id]).opacity!.value).toBe(0.5);
   });
 
-  it('keeps_a_hidden_layers_opacity_on_another_artboard_across_a_reload', async () => {
+  it('keeps_locks_and_hidden_opacity_on_another_artboard_across_a_reload', async () => {
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
     let stored: Session | null = null;
@@ -111,19 +111,28 @@ describe('Workspace', () => {
     const view = render(<Workspace first={first} session={session} />);
     let board = 0;
     let id = 0;
+    let gone = 0;
     act(() => {
       [board] = first.apply([{ op: 'addArtboard', width: 100, height: 100 }]) as [number];
       first.setActiveArtboard(board);
       [id] = first.apply([{ op: 'create', object: { type: 'Group', parentId: board, props: { opacity: 0.5 } } }]) as [number];
     });
     fireEvent.click(screen.getByRole('button', { name: 'Hide layer' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Lock layer' }));
+    // A deleted layer's lock must not come back: the next new layer takes its id.
+    act(() => { [gone] = first.apply([{ op: 'create', object: { type: 'Group', parentId: board } }]) as [number]; });
+    fireEvent.click(screen.getByRole('button', { name: 'Lock layer' }));
+    act(() => { first.apply([{ op: 'delete', id: gone }]); });
     act(() => { window.dispatchEvent(new Event('pagehide')); });
     await waitFor(() => expect(stored).not.toBeNull());
     view.unmount();
 
     const reopened = await EditorCore.create(wasm);
-    render(<Workspace first={reopened} initial={await restoreProjects(reopened, stored)} />);
+    const initial = await restoreProjects(reopened, stored);
+    expect(initial!.projects[0]!.ui.get().locked).toEqual([id]);
+    render(<Workspace first={reopened} initial={initial} />);
     act(() => reopened.setActiveArtboard(board));
+    expect(screen.getByRole('button', { name: 'Unlock layer' })).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Show layer' }));
     expect(reopened.props([id]).opacity!.value).toBe(0.5);
   });

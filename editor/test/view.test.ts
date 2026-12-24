@@ -24,8 +24,8 @@ describe('restoreView', () => {
 
   it('restore_keeps_only_usable_hidden_opacities', () => {
     const block = { version: 1, selection: [], view: { x: 0, y: 0, zoom: 1 }, hiddenOpacity: { 1: 0.4, 2: 0, 3: 'x', 4: 7, 99: 0.5, y: 0.5 } };
-    expect(restoreView(block, new Set([1, 2, 3, 4]))!.hiddenOpacity)
-      .toEqual({ 1: 0.4, 99: 0.5 }); // 99: `ids` holds only the open artboard's layers
+    expect(restoreView(block, new Set([1, 2, 3, 4]))!.hiddenOpacity).toEqual({ 1: 0.4 });
+    expect(restoreView(block, new Set([1]), (id) => id === 99)!.hiddenOpacity).toEqual({ 99: 0.5 }); // on another artboard
     expect(restoreView({ ...block, hiddenOpacity: null }, new Set([1]))).not.toHaveProperty('hiddenOpacity');
   });
 

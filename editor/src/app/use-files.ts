@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { EditorCore } from '../core/editor-core';
-import { EditorError, treeIds, type Pt2 } from '../core/types';
+import { EditorError, type Pt2 } from '../core/types';
 import { importMessage, MAX_SVG_BYTES, TOO_BIG } from '../io/clipboard';
 import { exportName, FileTooLarge, isAbort, openFile, saveFile, saveName, SOURCE_TYPES } from '../io/files';
 import { FIGMA_TOO_BIG, figmaImportMessage, MAX_FIGMA_BYTES } from '../io/figma';
 import { MAX_PSD_BYTES, PSD_TOO_BIG, psdImportMessage } from '../io/psd';
-import { restoreView, viewBlock } from '../io/view';
+import { savedView, viewBlock } from '../io/view';
 import { useStore, type Store } from '../store/store';
 import type { UiState } from '../store/ui';
 import { pruneAnimation } from './animate';
@@ -13,14 +13,6 @@ import type { Edit } from './edit';
 import { pruneMachine } from './machine';
 import { pruneSelection } from './selection';
 import type { FileActions } from './Toolbar';
-
-/** Selectable ids: the tree without its artboard (not transformable). */
-function selectable(core: EditorCore): Set<number> {
-  const tree = core.tree();
-  const ids = treeIds(tree);
-  if (tree) ids.delete(tree.id);
-  return ids;
-}
 
 export interface SavedRevision { revision: number; set: (revision: number) => void; dirty: boolean }
 
@@ -122,7 +114,7 @@ export function useFiles(core: EditorCore, ui: Store<UiState>, { edit, toast, re
           ui.set({ fileHandle: f.name.endsWith('.vbie.json') ? f.handle : undefined }); // ⌘S never writes JSON into a .vbie
           // Without a restored view the viewport zooms to fit (new core generation). The camera must be set
           // synchronously right after core.open: setting it is what cancels the viewport's pending fit.
-          const view = restoreView(core.editorBlock(), selectable(core));
+          const view = savedView(core);
           // Ids restart per document: an old key or animation id may name something else now.
           ui.set({
             fileName: f.name, status: '', selection: view?.selection ?? [], locked: view?.locked ?? [], hiddenOpacity: view?.hiddenOpacity ?? {}, editing: null, keys: [], animation: null,

@@ -84,7 +84,6 @@ Open V2 acceptance findings remain in the active [enhancement tracker](ENHANCEME
 ## 6. Editor UI
 - Later — **Brush weight painting and direct Bone length/rotation handles.** P4b has numeric vertex weights and drag-to-create Bone; painting and post-creation handles need their own interaction design and tests. (ADR-0008 P4b)
 - Later — **Visual canvas drag gizmos for constraints.** `ConstraintsSection` displays a dashed link + target marker on canvas and numeric/target edits in the inspector; dedicated drag handles for `distance`, `pathOffset`, and aim/rotation offset angles are deferred. (ADR-0008 P4c)
-- P2 — **Layer locks are lost on reload for every artboard but the first.** `restoreView` keeps only ids in the open artboard's tree.
 - Later — **SVG import skips some content**: masks, filters, patterns, images, text and clips that are not a single path. They are counted in the import report. (ADR-0006)
 - Later — **PSD import skips some content**: blend modes, clipping masks, folder masks, mask feather, layer effects, ZIP-compressed layers and PSB files. Bones start unparented at layer centers. (ADR-0006)
 - Later — **A pasted outside reference may bind to an id reused after a delete** in the same session. (ADR-0006)

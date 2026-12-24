@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { EditorCore } from '../core/editor-core';
 import { clearChatHistory } from '../core/agent-history';
-import { treeIds } from '../core/types';
 import { displayName } from '../io/files';
 import type { Session, SessionStore } from '../io/session';
-import { restoreView, viewBlock } from '../io/view';
+import { savedView, viewBlock } from '../io/view';
 import { createStore, useStore, type Store } from '../store/store';
 import { initialUi, type UiState } from '../store/ui';
 import { App } from './App';
@@ -30,10 +29,7 @@ export async function restoreProjects(first: EditorCore, session: Session | null
       if (core !== first) core.free();
       continue;
     }
-    const tree = core.tree();
-    const ids = treeIds(tree);
-    if (tree) ids.delete(tree.id);
-    const view = restoreView(core.editorBlock(), ids);
+    const view = savedView(core);
     if (index === session.active) active = projects.length;
     projects.push({ id: projects.length + 1, core, chatKey: stored.chatKey ?? (index === 0 ? '' : newChatKey()), ui: createStore({
       ...initialUi,
