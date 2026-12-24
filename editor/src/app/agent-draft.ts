@@ -27,6 +27,8 @@ export type DraftOutcome = 'idle' | 'running' | 'ready' | 'applied' | 'discarded
 export interface DraftQuestion { question: string; options: string[]; answer?: string | null }
 /** One of the drawings the user picks from: the edits that make it, to run again on the untouched document. */
 export interface DraftVariant { title: string; image: Uint8Array }
+/** What the user wrote while the agent worked; it reaches the agent with its next tool result. */
+export interface DraftNote { text: string; delivered: boolean }
 interface KeptVariant extends DraftVariant { edits: string[]; motion?: number; replay: (() => void)[] }
 interface Session {
   runId: number; abort: AbortController; generation: number; ready: boolean; timeline: TimelineState;
@@ -37,6 +39,8 @@ interface Session {
   replay: (() => void)[]; variants: KeptVariant[];
   /** Settles the question the agent is waiting on. */
   answer?: (text: string | null) => void;
+  /** The user pressed Stop: the run ends and what it drew stays on offer. */
+  stopped: boolean;
 }
 export interface DraftUsage {
   inputTokens: number;
@@ -61,6 +65,8 @@ const MAX_VARIANTS = 3;
 const IDLE: Draft = { runId: 0, phase: 'idle', outcome: 'idle', message: '', edits: [], log: [] };
 const REFERENCE_TOOLS = new Set(['trace_reference', 'import_reference_parts', 'rig_character', 'analyze_reference', 'import_reference_svg']);
 const MAX_REFERENCE_EDITS = 4;
+/** The gateway drops an older result of these once there is a newer one, so a note would be lost (`compaction.ts`). */
+const SUPERSEDED = new Set(['get_document_summary', 'query_nodes', 'get_state_machines', 'get_rig']);
 
 /** The bytes a reference tool reads: the SVG file itself for `import_reference_svg`, else the sharp raster copy. */
 function localReference(deepseek: DeepSeekRequest | undefined, index: unknown, tool: string): Uint8Array {
@@ -96,6 +102,8 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
   const session = useRef<Session | null>(null);
   const nextRunId = useRef(1);
   const [draft, setDraft] = useState(IDLE);
+  const [notes, setNotes] = useState<DraftNote[]>([]);
+  const pending = useRef<string[]>([]); // the notes the agent has not got yet
   const locked = useCallback(() => session.current !== null, []);
   const discard = useCallback(() => {
     const active = session.current;
@@ -173,8 +181,10 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
       const active: Session = {
         runId, abort: new AbortController(), generation: core.generation,
         ready: false, moved: false, timeline: { mode, animation, time, tab, keys },
-        startedAt: performance.now(), nextLogId: 1, log: [], edits: [], replay: [], variants: [],
+        startedAt: performance.now(), nextLogId: 1, log: [], edits: [], replay: [], variants: [], stopped: false,
       };
+      pending.current = [];
+      setNotes([]);
       session.current = active;
       const runDetail = deepseek?.local ? [MODEL_LABELS[deepseek.local], deepseek.model, deepseek.effort].filter(Boolean).join(' · ')
         : deepseek
@@ -210,6 +220,31 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
         count: 3, width: 128, height: 128 }) : image ?? core.renderFrame(128, 128));
       const keepVariant = () => {
         active.variants.push({ title: title ?? 'Variant', image: snapshot(), edits: [...edits], motion: motion?.id, replay: active.replay });
+      };
+      /** Hands the waiting notes to the agent as `userMessage` in a tool result that stays in its context. */
+      const withNotes = (name: string, result: AgentToolResult): AgentToolResult => {
+        if (pending.current.length === 0 || SUPERSEDED.has(name) || result.kind !== 'json'
+          || typeof result.value !== 'object' || result.value === null || Array.isArray(result.value)) return result;
+        const userMessage = pending.current.join('\n\n');
+        pending.current = [];
+        setNotes((old) => old.map(({ text }) => ({ text, delivered: true })));
+        pushLog(active, { status: 'info', label: 'The agent got your message' });
+        return { kind: 'json', value: { userMessage, ...result.value } };
+      };
+      /** Ends a stopped run with what it drew up for review. */
+      const keepStopped = () => {
+        const valid = core.validate().valid;
+        if (active.variants.length > 0) {
+          if (edits.length > 0 && valid) keepVariant();
+          offer(active, { beforeImage, usage, checklist, message: 'Stopped.' });
+          return;
+        }
+        const preview = snapshot();
+        active.ready = true;
+        setDraft({
+          runId, phase: 'ready', outcome: 'ready', edits: [...edits], log: [...active.log], image: preview, beforeImage, usage, checklist,
+          message: `Stopped. Accept to keep what is drawn so far, or reject it.${valid ? '' : ' Parts of it are unfinished and do not validate.'}`,
+        });
       };
       const fontReady = deepseek ? preloadDefaultFont() : null;
       const run = async () => {
@@ -274,8 +309,8 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
               active.answer = settle;
               show();
             }),
-            onVariant: (next) => {
-              if (session.current !== active || core.generation !== active.generation) {
+            onVariant: (next) => withNotes('start_variant', ((): AgentToolResult => {
+              if (session.current !== active || active.stopped || core.generation !== active.generation) {
                 throw new Error('The draft closed before the tool ran.');
               }
               said = '';
@@ -298,7 +333,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
               pushLog(active, { step: ++stepCount, status: 'info', label: `Variant ${active.variants.length + 1}: ${next}` });
               setDraft((old) => ({ ...old, message: `Drawing variant ${active.variants.length + 1}: ${next}`, image: undefined, edits: [], log: [...active.log] }));
               return { kind: 'json', value: { started: active.variants.length + 1 } };
-            },
+            })()),
             onStage: ({ stage, model, effort }) => {
               if (session.current !== active) return;
               said = '';
@@ -316,8 +351,8 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
               };
               setDraft((old) => ({ ...old, usage }));
             },
-            execute: (name, args) => {
-              if (session.current !== active || core.generation !== active.generation) {
+            execute: (name, args) => withNotes(name, ((): AgentToolResult => {
+              if (session.current !== active || active.stopped || core.generation !== active.generation) {
                 throw new Error('The draft closed before the tool ran.');
               }
               said = '';
@@ -421,7 +456,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
               }
               setDraft((old) => ({ ...old, image, edits: [...edits], log: [...active.log], streamText, usage }));
               return result;
-            },
+            })()),
           });
           if (session.current !== active) return;
           if (active.variants.length > 0) {
@@ -485,6 +520,10 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
           });
         } catch (error) {
           if (session.current !== active) return;
+          if (active.stopped) {
+            try { keepStopped(); } catch { cancel(); }
+            return;
+          }
           const err = message(error);
           pushLog(active, { status: 'error', label: 'Run failed', detail: err });
           if (active.variants.length > 0) { // finished work stays on offer
@@ -558,10 +597,33 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
     const picked = active.variants.length > 1 ? active.variants[draft.variant ?? 0] : undefined;
     commit(active, { ...IDLE, runId: active.runId, outcome: 'applied', message: picked ? `Variant accepted: ${picked.title}.` : 'Draft accepted.', image: picked?.image, edits: [...active.edits], log: [...active.log] });
   };
+  /** Stops the agent and keeps what it drew for review; with nothing drawn, or a finished draft, discards. */
+  const stop = () => {
+    const active = session.current;
+    if (!active || active.ready || (active.edits.length === 0 && active.variants.length === 0)) return cancel();
+    if (active.stopped) return;
+    active.stopped = true;
+    pushLog(active, { status: 'warn', label: 'Stopped' });
+    active.abort.abort();
+  };
+  /** Tells the working agent something more. */
+  const note = (text: string) => {
+    const active = session.current;
+    if (!active || active.ready || active.stopped || !text.trim()) return;
+    pending.current.push(text.trim());
+    setNotes((old) => [...old, { text: text.trim(), delivered: false }]);
+  };
+  /** The notes the run ended without reading, once. */
+  const takeUnread = useCallback(() => {
+    const unread = pending.current;
+    pending.current = [];
+    if (unread.length > 0) setNotes((old) => old.filter(({ delivered }) => delivered));
+    return unread;
+  }, []);
   /** Answers the question the agent is waiting on. */
   const answer = (text: string) => { if (text.trim()) session.current?.answer?.(text.trim()); };
   const asked = draft.questions?.at(-1);
-  return { draft, start, accept, pick, cancel, clear, locked, answer,
+  return { draft, notes, start, accept, pick, cancel, stop, note, takeUnread, clear, locked, answer,
     asking: draft.phase === 'running' && asked !== undefined && asked.answer === undefined,
     active: draft.phase === 'running' || draft.phase === 'ready' };
 }

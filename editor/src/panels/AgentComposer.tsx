@@ -65,7 +65,7 @@ export function AgentComposer({
   const hasSmallImage = references.some((ref) => ref.frames.some((frame) =>
     frame.time === undefined && frame.format !== 'svg'
     && frame.subjectSize !== undefined && Math.max(frame.subjectSize[0], frame.subjectSize[1]) < 512));
-  const sendLabel = asking ? 'Send answer' : autoApply && references.length > 0 ? 'Generate & apply' : 'Generate draft';
+  const sendLabel = asking ? 'Send answer' : active ? 'Send to the working agent' : autoApply && references.length > 0 ? 'Generate & apply' : 'Generate draft';
   return <form
     className="agent-prompt"
     onSubmit={(event) => { event.preventDefault(); onSubmit(); }}
@@ -142,9 +142,9 @@ export function AgentComposer({
         aria-label="Describe an edit"
         rows={2}
         maxLength={MAX_PROMPT_INPUT}
-        placeholder={asking ? 'Type your answer…' : awaitingReview ? 'Accept or reject the draft to continue' : active ? 'Working on the draft…' : 'Describe an animation or edit…'}
+        placeholder={asking ? 'Type your answer…' : awaitingReview ? 'Accept or reject the draft to continue' : active ? 'Add something while the agent works…' : 'Describe an animation or edit…'}
         value={prompt}
-        readOnly={(active && !asking) || enhance?.enhancing}
+        readOnly={awaitingReview || enhance?.enhancing}
         onChange={(event) => onPromptChange(event.target.value)}
         onKeyDown={(event: KeyboardEvent<HTMLTextAreaElement>) => {
           if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
@@ -209,11 +209,11 @@ export function AgentComposer({
           </button>
         )}
         {active
-          && <button type="button" className="agent-send stop" aria-label="Stop" title="Stop and discard the draft"
+          && <button type="button" className="agent-send stop" aria-label="Stop" title={awaitingReview ? 'Discard the draft' : 'Stop and review what is drawn so far (Esc discards it)'}
             onClick={onCancel}>
             <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="2" fill="currentColor" /></svg>
           </button>}
-        {(!active || asking)
+        {!awaitingReview
           && <button type="submit" className="agent-send" aria-label={sendLabel} title={`${sendLabel} (Enter)`}
             disabled={!canGenerate}>
             <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">

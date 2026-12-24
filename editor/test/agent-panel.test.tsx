@@ -1382,7 +1382,7 @@ describe('AI draft in the editor', () => {
       expect(screen.queryByRole('group', { name: 'Suggested answers' })).toBeNull();
     });
 
-    it('takes a typed answer with Enter, and locks the field again afterwards', async () => {
+    it('takes a typed answer with Enter', async () => {
       const { fetcher } = await send([ask, result, ...edit, { ...done, steps: 2 }], 2);
       await screen.findByRole('group', { name: 'Suggested answers' });
       expect(prompt().readOnly).toBe(false);
@@ -1391,9 +1391,65 @@ describe('AI draft in the editor', () => {
       fireEvent.change(prompt(), { target: { value: '  Màu nước nhẹ  ' } });
       fireEvent.keyDown(prompt(), { key: 'Enter' });
       expect(prompt().value).toBe('');
-      expect(prompt().readOnly).toBe(true);
       await screen.findByRole('button', { name: 'Accept' });
       expect(uploaded(fetcher, 3)).toEqual({ kind: 'json', value: { answer: 'Màu nước nhẹ' } });
+    });
+
+    /** A run whose events the test sends one at a time. */
+    async function live(uploads: number) {
+      let push!: (...events: object[]) => void;
+      const stream = new ReadableStream<Uint8Array>({ start(c) { push = (...events) => c.enqueue(encode(...events)); } });
+      const started = await begin(stream, undefined, {}, uploads);
+      await act(async () => push(plan));
+      return { ...started, push: (...events: object[]) => act(async () => push(...events)) };
+    }
+    const type = (text: string) => {
+      fireEvent.change(prompt(), { target: { value: text } });
+      fireEvent.keyDown(prompt(), { key: 'Enter' });
+    };
+
+    it('hands a message typed during the run to the agent with its next result', async () => {
+      const { fetcher, push } = await live(2);
+      await push(call, result);
+      await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+      type('Make it red');
+      expect(prompt().value).toBe('');
+      await push({ ...call, callId: editCall }, { ...result, callId: editCall }, { ...done, steps: 2 });
+      await screen.findByRole('button', { name: 'Accept' });
+      expect(uploaded(fetcher, 1)).not.toHaveProperty('value.userMessage');
+      expect(uploaded(fetcher, 2)).toHaveProperty('value.userMessage', 'Make it red');
+      expect(screen.getByRole('region', { name: 'Draft review' }).textContent).toContain('Make it red');
+      expect(prompt().value).toBe('');
+    });
+
+    it('gives a message back when the run ends before the agent reads it', async () => {
+      const { push } = await live(1);
+      await push(call, result);
+      type('Make it red');
+      await push(done);
+      await screen.findByRole('button', { name: 'Accept' });
+      expect(prompt().value).toBe('Make it red');
+      expect(screen.getByText(/finished before it read your message/)).toBeDefined();
+    });
+
+    it('keeps what is drawn when stopped, for the user to accept', async () => {
+      const { core, before, push } = await live(1);
+      await push(call, result);
+      await waitFor(() => expect(core.tree()?.children).toHaveLength(1));
+      fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Accept' }));
+      expect(core.tree()?.children).toHaveLength(1);
+      core.undo();
+      expect(core.saveJson(editorBlock)).toBe(before);
+    });
+
+    it('discards a stopped draft on Reject', async () => {
+      const { core, before, push } = await live(1);
+      await push(call, result);
+      await waitFor(() => expect(core.tree()?.children).toHaveLength(1));
+      fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Reject' }));
+      expect(core.saveJson(editorBlock)).toBe(before);
     });
 
     it('stops a run that waits for an answer', async () => {

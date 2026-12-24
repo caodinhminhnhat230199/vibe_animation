@@ -142,6 +142,7 @@ export function ChatTurnCard({
               </div>}
           </div>
         ))}
+        {turn.notes?.map((note, index) => <div key={index} className="agent-user-bubble agent-note">{note}</div>)}
         {turn.reply && <p className="agent-answer">{turn.reply}</p>}
         {live && !asking && turn.streamText && (
           <pre className="agent-stream" aria-label="Live reasoning stream">{turn.streamText}</pre>

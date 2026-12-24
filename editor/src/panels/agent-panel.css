@@ -120,7 +120,7 @@
 }
 .agent-question { display: grid; gap: 6px; }
 .agent-question p, .agent-answer { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.agent-question .agent-user-bubble { justify-self: end; }
+.agent-question .agent-user-bubble, .agent-note { justify-self: end; }
 .agent-no-answer { justify-self: end; color: var(--agent-faint); font-size: 11.5px; }
 .agent-options { display: grid; gap: 6px; }
 .agent-options button { text-align: left; white-space: normal; }

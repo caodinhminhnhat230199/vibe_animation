@@ -87,7 +87,7 @@ export function AgentPanel({
   const [notice, setNotice] = useState('');
   const [viewing, setViewing] = useState<AgentReference | null>(null);
   const media = useRef<AbortController | null>(null);
-  const { draft } = agent;
+  const { draft, notes, takeUnread } = agent;
   const { model, apiKey, autoApply, reasoningEffort, renderReview, qualityMode, gatewayUrl } = settings;
   const [localModels, setLocalModels] = useState(loadLocalModels);
   const [localAgents, setLocalAgents] = useState<LocalAgentState[] | null>();
@@ -133,6 +133,7 @@ export function AgentPanel({
         checklist: draft.checklist ?? old.checklist,
         questions: draft.questions ?? old.questions,
         reply: draft.reply ?? old.reply,
+        notes: notes.length > 0 ? notes.map(({ text }) => text) : old.notes,
         variants,
         variant: draft.variant,
       };
@@ -145,7 +146,15 @@ export function AgentPanel({
     if (draft.outcome === 'applied') {
       setAppliedStack((stack) => (stack.includes(turnId!) ? stack : [...stack, turnId!]));
     }
-  }, [draft, chatKey]);
+  }, [draft, notes, chatKey]);
+  // A message the run ended without reading goes back to the field.
+  useEffect(() => {
+    if (draft.phase === 'running') return;
+    const unread = takeUnread();
+    if (unread.length === 0) return;
+    setPrompt((current) => [...unread, current].filter((text) => text.trim()).join('\n\n'));
+    setNotice('The agent finished before it read your message. Send it again to continue.');
+  }, [draft.phase, takeUnread]);
   // Follow the latest message as it grows: new steps, preview, Accept/Reject.
   useEffect(() => {
     if (threadRef.current) {
@@ -240,6 +249,7 @@ export function AgentPanel({
   const local = isLocalModel(model);
   const keyReady = model === 'mock' || local || !!apiKey.trim();
   const canAnswer = agent.asking && !!prompt.trim() && !tooLong;
+  const canNote = draft.phase === 'running' && !agent.asking && !!prompt.trim() && !tooLong;
   const canGenerate = !!prompt.trim() && !tooLong && !preparing && !referenceMismatch && keyReady;
 
   const canResend = !preparing && keyReady;
@@ -260,7 +270,13 @@ export function AgentPanel({
       setPrompt('');
       return;
     }
+    if (canNote) {
+      agent.note(prompt);
+      setPrompt('');
+      return;
+    }
     if (!canGenerate || agent.active || enhancer.enhancing) return;
+    setNotice('');
     enhancer.sent();
     send(prompt.trim(), references);
     // Like a chat: the sent message and its attachments move into the thread.
@@ -442,10 +458,10 @@ export function AgentPanel({
         onDraggingChange={setDragging}
         onDrop={handleDrop}
         asking={agent.asking}
-        canGenerate={agent.asking ? canAnswer : canGenerate}
+        canGenerate={agent.asking ? canAnswer : agent.active ? canNote : canGenerate}
         notice={blocker}
         onSubmit={submitDraft}
-        onCancel={agent.cancel}
+        onCancel={agent.stop}
         settingsSummary={effortSummary}
         onOpenSettings={onOpenSettings}
         onNewChat={hasThread && !agent.active ? clearHistory : undefined}

@@ -20,6 +20,8 @@ export interface ChatTurn {
   usage?: DraftUsage;
   checklist?: DraftChecklist;
   questions?: DraftQuestion[];
+  /** What the user added while the agent worked. */
+  notes?: string[];
   /** The agent's closing words. */
   reply?: string;
   /** The variants on offer (`preview` is a data URL) and which one is on the canvas; not stored. */
@@ -99,6 +101,7 @@ export function loadChatHistory(chatKey = ''): ChatTurn[] {
         ...(turn.usage && typeof turn.usage.inputTokens === 'number' ? { usage: turn.usage } : {}),
         ...(isDraftChecklist(turn.checklist) ? { checklist: turn.checklist } : {}),
         ...(Array.isArray(turn.questions) && turn.questions.every(isQuestion) ? { questions: turn.questions } : {}),
+        ...(Array.isArray(turn.notes) && turn.notes.every((n) => typeof n === 'string') ? { notes: turn.notes } : {}),
         ...(typeof turn.reply === 'string' ? { reply: turn.reply } : {}),
         createdAt: typeof turn.createdAt === 'number' ? turn.createdAt : 0,
       });
@@ -123,6 +126,7 @@ export function saveChatHistory(turns: readonly ChatTurn[], chatKey = ''): void 
     ...(turn.usage ? { usage: turn.usage } : {}),
     ...(turn.checklist ? { checklist: turn.checklist } : {}),
     ...(turn.questions ? { questions: turn.questions } : {}),
+    ...(turn.notes ? { notes: turn.notes } : {}),
     ...(turn.reply ? { reply: turn.reply } : {}),
     createdAt: turn.createdAt,
   }));
@@ -148,6 +152,7 @@ function summarizeAssistantTurn(turn: ChatTurn): string {
   for (const { question, answer } of turn.questions ?? []) {
     if (answer) parts.push(`You asked: ${question.slice(0, 160)} They chose: ${answer.slice(0, 160)}`);
   }
+  for (const text of turn.notes ?? []) parts.push(`They added: ${text.slice(0, 160)}`);
   if (turn.edits.length > 0) parts.push(`Edits: ${turn.edits.slice(0, 6).join(', ')}`);
   if (turn.reply) parts.push(turn.reply);
   return parts.join(' | ').trim().slice(0, MAX_CONTEXT_CHARS);
