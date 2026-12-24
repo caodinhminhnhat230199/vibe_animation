@@ -20,7 +20,6 @@ interface PaletteContext {
   actions: Actions;
   layers: ReturnType<typeof layerActions>;
   live: number[];
-  docRevision: number;
   preview: boolean;
   hasMachines: boolean;
   viewOptions: ViewOptions;
@@ -33,18 +32,18 @@ interface PaletteContext {
 
 /** The command palette's entries for the current selection and document. */
 export function usePalette(core: EditorCore, ui: Store<UiState>, {
-  edit, files, actions, layers, live, docRevision, preview, hasMachines, viewOptions,
+  edit, files, actions, layers, live, preview, hasMachines, viewOptions,
   onMode, onPreview, onOpenAgent, onAskAiToEditSelection, onOpenSettings,
 }: PaletteContext): EditorAction[] {
-  // `docRevision` stands for `canUndo` and `canRedo`; a playhead tick does not rebuild the list.
+  const { canUndo, canRedo } = core; // a commit changes these without a new revision
   return useMemo(() => {
     const dispatchKey = (code: string, key: string) => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key, code, shiftKey: true, bubbles: true }));
     };
     return buildEditorActions({
       preview,
-      canUndo: core.canUndo,
-      canRedo: core.canRedo,
+      canUndo,
+      canRedo,
       selection: live,
       hasMachines,
       viewOptions,
@@ -103,7 +102,7 @@ export function usePalette(core: EditorCore, ui: Store<UiState>, {
       onOpenSettings,
     });
   }, [
-    core, ui, edit, files, actions, layers, live, docRevision, preview, hasMachines, viewOptions,
+    core, ui, edit, files, actions, layers, live, canUndo, canRedo, preview, hasMachines, viewOptions,
     onMode, onPreview, onOpenAgent, onAskAiToEditSelection, onOpenSettings,
   ]);
 }

@@ -21,7 +21,8 @@ export function viewBlock(s: UiState): EditorBlock {
 
 /**
  * The selection and camera of a saved editor block (Call 19), or null for anything but a version 1
- * block with a usable view. Selected ids the document does not have are dropped, duplicates once; the zoom is clamped.
+ * block with a usable view. `ids`: the open artboard's; a hidden layer's opacity is kept for the other artboards too.
+ * Selected ids the document does not have are dropped, duplicates once; the zoom is clamped.
  */
 export function restoreView(block: unknown, ids: Set<number>): RestoredView | null {
   if (typeof block !== 'object' || block === null) return null;
@@ -32,7 +33,7 @@ export function restoreView(block: unknown, ids: Set<number>): RestoredView | nu
   const kept = Array.isArray(selection) ? selection.filter((id): id is number => ids.has(id)) : [];
   const keptLocked = Array.isArray(locked) ? locked.filter((id): id is number => ids.has(id)) : [];
   const opacities = typeof hiddenOpacity === 'object' && hiddenOpacity !== null
-    ? Object.entries(hiddenOpacity).filter(([id, v]) => ids.has(Number(id)) && finite(v) && v > 0 && v <= 1)
+    ? Object.entries(hiddenOpacity).filter(([id, v]) => /^\d+$/.test(id) && finite(v) && v > 0 && v <= 1)
     : [];
   return {
     selection: [...new Set(kept)], camera: { x, y, zoom: clampZoom(zoom) }, locked: [...new Set(keptLocked)],

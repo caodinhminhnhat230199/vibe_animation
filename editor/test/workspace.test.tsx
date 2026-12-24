@@ -102,6 +102,32 @@ describe('Workspace', () => {
     expect(reopened.props([id]).opacity!.value).toBe(0.5);
   });
 
+  it('keeps_a_hidden_layers_opacity_on_another_artboard_across_a_reload', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
+    let stored: Session | null = null;
+    const session = { load: async () => stored, save: async (next: Session) => { stored = next; } };
+    const first = await EditorCore.create(wasm);
+    const view = render(<Workspace first={first} session={session} />);
+    let board = 0;
+    let id = 0;
+    act(() => {
+      [board] = first.apply([{ op: 'addArtboard', width: 100, height: 100 }]) as [number];
+      first.setActiveArtboard(board);
+      [id] = first.apply([{ op: 'create', object: { type: 'Group', parentId: board, props: { opacity: 0.5 } } }]) as [number];
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Hide layer' }));
+    act(() => { window.dispatchEvent(new Event('pagehide')); });
+    await waitFor(() => expect(stored).not.toBeNull());
+    view.unmount();
+
+    const reopened = await EditorCore.create(wasm);
+    render(<Workspace first={reopened} initial={await restoreProjects(reopened, stored)} />);
+    act(() => reopened.setActiveArtboard(board));
+    fireEvent.click(screen.getByRole('button', { name: 'Show layer' }));
+    expect(reopened.props([id]).opacity!.value).toBe(0.5);
+  });
+
   it('ignores a malformed or empty session and drops projects that no longer open', async () => {
     expect(parseSession(null)).toBeNull();
     expect(parseSession({ active: 0, projects: [] })).toBeNull();

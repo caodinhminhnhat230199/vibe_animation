@@ -259,7 +259,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
     setInspectorTab(1);
   }, []);
   const paletteActions = usePalette(core, ui, {
-    edit, files, actions, layers, live, docRevision, preview, hasMachines: machines.length > 0, viewOptions,
+    edit, files, actions, layers, live, preview, hasMachines: machines.length > 0, viewOptions,
     onMode, onPreview: togglePreview, onOpenAgent: openAgent, onAskAiToEditSelection: agent.active ? undefined : askAi, onOpenSettings: openSettings,
   });
 

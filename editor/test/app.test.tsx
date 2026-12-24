@@ -50,6 +50,21 @@ describe.skipIf(!built && !process.env.CI)('App', () => {
     expect(core.copy([2]).source).toBe(second);
   });
 
+  it('the_palette_offers_undo_right_after_a_drag_commits', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
+    HTMLElement.prototype.scrollIntoView ??= () => {}; // not in jsdom
+    const c = core = await EditorCore.create(readFileSync(wasmUrl));
+    render(<App core={c} ui={createStore(initialUi)} />);
+    act(() => {
+      c.begin();
+      c.apply([{ op: 'create', object: { type: 'Group', parentId: c.tree()!.id } }]);
+    });
+    act(() => c.commit()); // the undo step appears here, without a new revision
+    fireEvent.keyDown(window, { key: 'k', code: 'KeyK', metaKey: true });
+    expect(screen.getByRole('option', { name: /Undo/ }).getAttribute('aria-disabled')).toBe('false');
+  });
+
   it('dirty_indicator_guards_open_and_blocks_reentrant_open_clicks', async () => {
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));

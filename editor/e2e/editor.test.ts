@@ -122,7 +122,7 @@ describe('editor in Chrome', () => {
     expect(redo.x + redo.width).toBeLessThanOrEqual(design.x);
   });
 
-  it('dragging_one_of_1000_layers_keeps_up', async () => {
+  it('dragging_1000_imported_layers_keeps_up', async () => {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400">${Array.from({ length: 1000 }, (_, i) =>
       `<rect x="${(i % 40) * 10}" y="${Math.floor(i / 40) * 10}" width="8" height="8"/>`).join('')}</svg>`;
     await page.evaluate((text) => {
@@ -131,6 +131,7 @@ describe('editor in Chrome', () => {
       window.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
     }, svg);
     await expect.poll(() => layers().count()).toBeGreaterThan(1000);
+    const x = await field('X').inputValue();
     // The time from a pointer move to the end of React's work for it: the median of 30 moves.
     const median = await page.evaluate(async () => {
       const canvas = document.querySelector('canvas.viewport')!;
@@ -152,7 +153,7 @@ describe('editor in Chrome', () => {
       send('pointerup', 40, 0);
       return times.sort((a, b) => a - b)[15]!;
     });
-    expect(await button('Undo').isEnabled()).toBe(true);
+    await expect.poll(() => field('X').inputValue()).not.toBe(x); // the drag did move them
     console.log(`drag with 1000 layers: ${median.toFixed(1)} ms per move`);
     expect(median).toBeLessThan(40); // about 2 ms on a laptop; it was 100 ms when a panel queried every layer
   });
