@@ -123,6 +123,20 @@ describe('writeMp4', () => {
     expect(view.getUint32(find('mdhd') + 12) / view.getUint32(find('mdhd') + 8)).toBeCloseTo(2 / 30);
   });
 
+  it('adds a sound track that starts and stops with the picture', async () => {
+    const samples = [{ data: new Uint8Array([1, 2, 3]), key: true }, { data: new Uint8Array([4, 5]), key: false }];
+    const sound = { sampleRate: 48000, channels: 2, description: new Uint8Array([0x11, 0x90]), samples: [new Uint8Array([6, 7]), new Uint8Array([8])] };
+    const b = await bytesOf(writeMp4({ width: 64, height: 36, fps: 30, description: new Uint8Array([1, 100, 0, 31]), samples }, sound));
+    const view = new DataView(b.buffer);
+    const second = (type: string) => Buffer.from(b).lastIndexOf(type) + 8;
+    const dataAt = view.getUint32(second('stco') + 4);
+    expect([...b.subarray(dataAt)]).toEqual([6, 7, 8]);
+    expect([view.getUint32(second('mdhd') + 8), view.getUint32(second('mdhd') + 12)]).toEqual([48000, 2048]);
+    const movie = Buffer.from(b).indexOf('mvhd') + 8;
+    expect(view.getUint32(second('elst') + 4)).toBe(view.getUint32(movie + 12)); // both in the movie's ticks
+    expect(Buffer.from(b).lastIndexOf(Buffer.from([5, 2, 0x11, 0x90]))).toBeGreaterThan(0);
+  });
+
   it('refuses an empty clip', () => {
     expect(() => writeMp4({ width: 2, height: 2, fps: 30, description: new Uint8Array(), samples: [] })).toThrow('No video frames');
   });

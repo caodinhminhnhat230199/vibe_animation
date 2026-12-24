@@ -48,11 +48,13 @@ export function ShareDialog({ core, fileName, animation, onClose }: {
   const [chosen, setChosen] = useState('');
   const [sizes, setSizes] = useState({ mp4: 1080, gif: 480 });
   const [fps, setFps] = useState(60);
+  const [sound, setSound] = useState<File | null>(null);
   const [typedSeconds, setTypedSeconds] = useState<string | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const [notice, setNotice] = useState<{ text: string; bad?: boolean } | null>(null);
   const [link, setLink] = useState('');
   const running = useRef<AbortController | null>(null);
+  const soundInput = useRef<HTMLInputElement>(null);
 
   const video = format === 'mp4' || format === 'gif';
   // A player picks a state machine by name, or else plays the first animation.
@@ -91,7 +93,7 @@ export function ShareDialog({ core, fileName, animation, onClose }: {
       if (video) {
         const clip = await ClipPlayer.open(bytes, board, { kind, index: Number(index) });
         try {
-          const blob = await renderVideo(clip, { format, longSide: sizes[format], seconds, fps, signal: abort.signal, onProgress: setProgress });
+          const blob = await renderVideo(clip, { format, longSide: sizes[format], seconds, fps, sound: sound ?? undefined, signal: abort.signal, onProgress: setProgress });
           browserEnv.download(blob, `${title}.${format}`);
           setNotice({ text: `Downloaded ${title}.${format} (${(blob.size / 1e6).toFixed(1)} MB).` });
         } finally {
@@ -140,7 +142,7 @@ export function ShareDialog({ core, fileName, animation, onClose }: {
                 <input
                   type="radio" name={`${id}-format`} checked={format === value} autoFocus={format === value}
                   disabled={value === 'mp4' && !canEncodeMp4()}
-                  onChange={() => { setFormat(value); setNotice(null); setLink(''); setTypedSeconds(null); }}
+                  onChange={() => { setFormat(value); setSound(null); setNotice(null); setLink(''); setTypedSeconds(null); }}
                 />
                 <span>{label}</span>
               </label>
@@ -175,13 +177,28 @@ export function ShareDialog({ core, fileName, animation, onClose }: {
               </>
             )}
             {format === 'mp4' && (
-              <div className="ai-settings-field">
-                <label htmlFor={`${id}-fps`}>Frames a second</label>
-                <select id={`${id}-fps`} value={fps} disabled={busy} onChange={(e) => setFps(Number(e.target.value))}>
-                  <option value={60}>60</option>
-                  <option value={30}>30</option>
-                </select>
-              </div>
+              <>
+                <div className="ai-settings-field">
+                  <label htmlFor={`${id}-fps`}>Frames a second</label>
+                  <select id={`${id}-fps`} value={fps} disabled={busy} onChange={(e) => setFps(Number(e.target.value))}>
+                    <option value={60}>60</option>
+                    <option value={30}>30</option>
+                  </select>
+                </div>
+                <div className="ai-settings-field share-sound">
+                  <label htmlFor={`${id}-sound`}>Sound (optional, from the start; cut where the video ends)</label>
+                  <div className="ai-settings-input-row">
+                    <input ref={soundInput} id={`${id}-sound`} type="file" accept="audio/*" disabled={busy}
+                      onChange={(e) => { setSound(e.target.files?.[0] ?? null); setNotice(null); }} />
+                    {sound && (
+                      <button type="button" disabled={busy}
+                        onClick={() => { setSound(null); if (soundInput.current) soundInput.current.value = ''; }}>
+                        Remove sound
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </>
             )}
           </div>
           {link && (

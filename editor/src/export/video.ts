@@ -1,6 +1,7 @@
+import { encodeSound } from './audio';
 import type { ClipPlayer } from './clip';
 import { GifWriter } from './gif';
-import { writeMp4, type Sample } from './mp4';
+import { writeMp4, type AudioTrack, type Sample } from './mp4';
 
 /** GIF delays are whole hundredths of a second and browsers slow down anything under 2, so 25 fps is the safe rate. */
 export const GIF_FPS = 25;
@@ -12,6 +13,8 @@ export interface VideoOptions {
   seconds: number;
   /** MP4 only. */
   fps: number;
+  /** MP4 only: a sound file that plays from the start. */
+  sound?: Blob;
   signal?: AbortSignal;
   onProgress?: (done: number) => void;
 }
@@ -56,7 +59,7 @@ function gifSink(width: number, height: number): Sink {
   };
 }
 
-async function mp4Sink(width: number, height: number, fps: number): Promise<Sink> {
+async function mp4Sink(width: number, height: number, fps: number, audio?: AudioTrack): Promise<Sink> {
   if (!canEncodeMp4()) throw new Error('This browser cannot make MP4 videos. Export a GIF instead.');
   const config: VideoEncoderConfig = {
     codec: avcCodec(width, height, fps), width, height, framerate: fps,
@@ -99,7 +102,7 @@ async function mp4Sink(width: number, height: number, fps: number): Promise<Sink
       await encoder.flush();
       check();
       if (!description) throw new Error('The video encoder gave no stream description');
-      return writeMp4({ width, height, fps, description, samples });
+      return writeMp4({ width, height, fps, description, samples }, audio);
     },
     close() { if (encoder.state !== 'closed') encoder.close(); },
   };
@@ -114,9 +117,11 @@ export async function renderVideo(clip: ClipPlayer, options: VideoOptions): Prom
   Object.assign(canvas, { width, height });
   const ctx = canvas.getContext('2d', { willReadFrequently: format === 'gif' });
   if (!ctx) throw new Error('2d canvas context unavailable');
-  const sink = format === 'gif' ? gifSink(width, height) : await mp4Sink(width, height, fps);
+  const frames = Math.max(1, Math.round(seconds * fps));
+  // First, so a sound that cannot be used says so before the long part.
+  const audio = options.sound && format === 'mp4' ? await encodeSound(options.sound, frames / fps, signal) : undefined;
+  const sink = format === 'gif' ? gifSink(width, height) : await mp4Sink(width, height, fps, audio);
   try {
-    const frames = Math.max(1, Math.round(seconds * fps));
     for (let i = 0; i < frames; i++) {
       signal?.throwIfAborted();
       if (i > 0) clip.advance(1 / fps);

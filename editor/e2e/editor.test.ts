@@ -200,6 +200,26 @@ describe('editor in Chrome', () => {
     expect(Math.max(video[0]!, video[1]!)).toBe(1080);
     expect(video[2]).toBeCloseTo(1, 1);
 
+    // One loud moment at 0.5 s of an otherwise silent 3 s sound lands at 0.5 s of the 1 s video.
+    const wav = Buffer.alloc(44 + 3 * 48000 * 2);
+    wav.write('RIFF', 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16);
+    wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(48000, 24); wav.writeUInt32LE(96000, 28);
+    wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(wav.length - 44, 40);
+    for (let i = 0; i < 480; i++) wav.writeInt16LE(Math.round(Math.sin(i / 4) * 30000), 44 + (24000 + i) * 2);
+    await dialog.getByLabel(/^Sound/).setInputFiles({ name: 'beep.wav', mimeType: 'audio/wav', buffer: wav });
+    const heard = await page.evaluate(async ([data]) => {
+      const bytes = Uint8Array.from(atob(data!), (c) => c.charCodeAt(0));
+      const el = Object.assign(document.createElement('video'), { muted: true, preload: 'auto' });
+      el.src = URL.createObjectURL(new Blob([bytes], { type: 'video/mp4' }));
+      await new Promise((resolve, reject) => { el.onloadeddata = resolve; el.onerror = () => reject(new Error(el.error?.message)); });
+      const sound = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(bytes.buffer);
+      const at = sound.getChannelData(0).findIndex((v) => Math.abs(v) > 0.3);
+      return { video: el.duration, sound: sound.duration, at: at / 48000 };
+    }, inPage(await exportAs('MP4 video'), 'video/mp4'));
+    console.log(`sound in the video: ${JSON.stringify(heard)}`);
+    expect(heard.video).toBeCloseTo(1, 1);
+    expect(Math.abs(heard.at - 0.5)).toBeLessThan(0.02);
+
     const gif = await page.evaluate(async ([data, mime]) => {
       const el = new Image();
       el.src = `data:${mime};base64,${data}`;
