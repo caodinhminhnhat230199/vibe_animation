@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { makeEdit } from '../src/app/edit';
 import { EditorCore } from '../src/core/editor-core';
 import { applyMotion, MOTIONS } from '../src/panels/motion-presets';
@@ -53,6 +53,14 @@ it('starts at the playhead and lengthens an animation that is too short', () => 
 it('loops a new animation for a preset that repeats', () => {
   applyMotion(core, ui, [addRect()], motion('breathe'), settings('breathe'));
   expect(core.animations()[0]).toMatchObject({ loop: 'loop', duration: 2.4 });
+});
+
+it('does not read every shape of a big layer just to show the buttons, but still checks it on a press', () => {
+  const group = core.apply([{ op: 'create', object: { type: 'Group', parentId: board(), children: Array.from({ length: 200 }, () => ({ type: 'Shape' })) } }])[0]!;
+  const shape = vi.spyOn(core, 'shape');
+  render(<MotionPanel core={core} ui={ui} selection={[group]} revision={0} edit={makeEdit(ui, () => {})} />);
+  expect(shape).not.toHaveBeenCalled();
+  expect(() => applyMotion(core, ui, [group], motion('drawOn'), settings('drawOn'))).toThrow('Add a stroke');
 });
 
 it('leaves the document alone when a preset does not fit the layer', () => {

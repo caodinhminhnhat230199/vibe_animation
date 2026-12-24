@@ -69,7 +69,14 @@ const within = (root: TreeNode | null, id: number): TreeNode[] => {
   const node = root && all(root).find((n) => n.id === id);
   return node ? all(node) : [];
 };
-const shapesIn = (core: MotionCore, id: number) => within(core.tree(), id).filter((n) => n.type === 'Shape').map((n) => core.shape(n.id));
+const shapesIn = (core: MotionCore, id: number) => within(core.tree(), id).filter((n) => n.type === 'Shape');
+const strokesIn = (core: MotionCore, id: number) => shapesIn(core, id).flatMap((n) => core.shape(n.id).strokes);
+const NO_STROKE = 'Add a stroke to the layer first';
+/** Whether `id` holds a stroke. A big import counts as having one: the panel asks on every move of a drag. */
+const mayHaveStroke = (core: MotionCore, id: number) => {
+  const shapes = shapesIn(core, id);
+  return shapes.length > MAX_LAYERS || shapes.some((n) => core.shape(n.id).strokes.length > 0);
+};
 const pathOf = (core: MotionCore, id: number): number | null => {
   const node = within(core.tree(), id)[0];
   const geometry = node?.type === 'Shape' ? core.shape(id).geometry : [];
@@ -87,7 +94,7 @@ export function misfit(core: MotionCore, ui: Store<UiState>, ids: number[], moti
   if (ids.length > MAX_LAYERS) return `Select at most ${MAX_LAYERS} layers`;
   switch (motion.needs) {
     case 'any': return null;
-    case 'stroke': return ids.every((id) => shapesIn(core, id).some((s) => s.strokes.length > 0)) ? null : 'Add a stroke to the layer first';
+    case 'stroke': return ids.every((id) => mayHaveStroke(core, id)) ? null : NO_STROKE;
     case 'shape': return ids.length === 1 && within(core.tree(), ids[0]!)[0]?.type === 'Shape' ? null : 'Select one shape';
     case 'paths': return ids.length === 2 && ids.every((id) => pathOf(core, id) !== null) ? null : 'Select two layers drawn with the pen';
     case 'pair':
@@ -105,6 +112,8 @@ export function applyMotion(core: MotionCore, ui: Store<UiState>, selection: num
   const ids = topmost(core.tree(), selection);
   const reason = misfit(core, ui, ids, motion);
   if (reason) throw new EditorError('badQuery', reason);
+  const strokes = motion.needs === 'stroke' ? ids.map((id) => strokesIn(core, id)) : [];
+  if (strokes.some((own) => own.length === 0)) throw new EditorError('badQuery', NO_STROKE);
   const s = ui.get();
   const anim = target(core, ui);
   const { duration } = settings;
@@ -144,7 +153,7 @@ export function applyMotion(core: MotionCore, ui: Store<UiState>, selection: num
         break;
       default:
         if (motion.needs === 'stroke') {
-          const bare = ids.flatMap((id) => shapesIn(core, id)).flatMap((shape) => shape.strokes).filter((stroke) => !stroke.trim);
+          const bare = strokes.flat().filter((stroke) => !stroke.trim);
           if (bare.length > 0) core.apply(bare.map((stroke) => ({ op: 'create', object: { type: 'TrimPath', parentId: stroke.id } })));
         }
         core.callTool('animate_preset', { ...at, targets: ids, preset: motion.id, duration, stagger: settings.stagger, intensity });
