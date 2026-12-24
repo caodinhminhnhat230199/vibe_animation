@@ -30,6 +30,9 @@ export type VbieInput =
 const FIT = { contain: 0, cover: 1, fill: 2, layout: 3 } as const;
 const POINTER_EVENTS = ['pointerdown', 'pointerup', 'pointermove', 'pointerleave', 'pointercancel'] as const;
 
+/** Longest side `toBlob` accepts, in pixels. */
+export const MAX_SNAPSHOT_SIDE = 8192;
+
 /** Fastest playback rate a player accepts. */
 export const MAX_SPEED = 8;
 
@@ -212,6 +215,32 @@ export class VbiePlayer {
     );
   }
 
+  /**
+   * The current pose as a PNG of `width` × `height` pixels, once its images have decoded. The canvas may be
+   * detached: to share a card, create a player on `document.createElement('canvas')` with that artboard.
+   */
+  async toBlob(width: number, height: number): Promise<Blob> {
+    if (![width, height].every((v) => Number.isInteger(v) && v > 0 && v <= MAX_SNAPSHOT_SIDE))
+      throw new RangeError(`vbie: toBlob needs whole sides within 1..${MAX_SNAPSHOT_SIDE}`);
+    const canvas = document.createElement('canvas');
+    Object.assign(canvas, { width, height });
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('2d canvas context unavailable');
+    const draw = () => {
+      if (this.destroyed) throw new Error('vbie: the player is destroyed');
+      this.drawInto(ctx, width, height);
+      // Pointers map through the view of the last draw, so put the on-screen one back.
+      this.dirty = true;
+      this.render();
+    };
+    draw(); // sends the image definitions
+    await this.replayer.imagesReady();
+    draw();
+    return new Promise((resolve, reject) => {
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('vbie: could not encode the snapshot'))), 'image/png');
+    });
+  }
+
   /** Subscribes to state machine events, delivered once per frame after the draw. Returns unsubscribe. */
   on(type: 'event', listener: (e: VbieEvent) => void): () => void {
     if (type !== 'event' || this.destroyed) return () => {};
@@ -296,8 +325,12 @@ export class VbiePlayer {
     }
     if (!this.dirty) return;
     this.dirty = false;
-    this.ctx.setTransform(1, 0, 0, 1, 0, 0);
-    this.ctx.clearRect(0, 0, w, h);
+    this.drawInto(this.ctx, w, h);
+  }
+
+  private drawInto(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, w, h);
     let cmds: Command[];
     try {
       cmds = decode(drawListView(this.instance, w, h, FIT[this.fit]));
@@ -305,6 +338,6 @@ export class VbiePlayer {
       if (!(e instanceof DecodeError)) throw e;
       cmds = e.commands; // apply the commands before the malformed one
     }
-    this.replayer.replay(this.ctx, cmds);
+    this.replayer.replay(ctx, cmds);
   }
 }

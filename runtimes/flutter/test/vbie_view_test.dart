@@ -77,6 +77,37 @@ void main() {
     expect(ticking(tester), isTrue);
   }, skip: skip);
 
+  testWidgets('toImage draws the pose at the asked size, also off screen', (tester) async {
+    final controller = VbieController();
+    addTearDown(controller.dispose);
+    await expectLater(controller.toImage(10, 10), throwsStateError);
+    await expectLater(controller.toImage(0, 10), throwsRangeError);
+    await expectLater(controller.toImage(10, 8193), throwsRangeError);
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Offstage(
+          child: VbieView(
+            source: VbieSource.bytes(File('../../fixtures/year-recap.vbie.json').readAsBytesSync()),
+            controller: controller,
+            artboard: 'ShareCard',
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    controller.viewModel.setString('name', 'Lan');
+    await tester.runAsync(() async {
+      final image = await controller.toImage(90, 160);
+      expect((image.width, image.height), (90, 160));
+      final rgba = (await image.toByteData())!;
+      expect(rgba.getUint32(0), 0x3A2BD6FF, reason: 'the card background reaches the corner');
+      image.dispose();
+    });
+    await tester.pumpWidget(const SizedBox());
+    await expectLater(controller.toImage(10, 10), throwsStateError);
+  }, skip: skip);
+
   testWidgets('TickerMode(enabled: false) stops the animation', (tester) async {
     await tester.pumpWidget(
       TickerMode(

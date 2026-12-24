@@ -19,6 +19,7 @@ export function useVbie(): VbieHandle & { ref: RefObject<VbieHandle> } {
     getText: (name: string) => ref.current?.getText(name),
     key: (keyCode: string, down: boolean) => ref.current?.key(keyCode, down),
     viewModel: () => ref.current?.viewModel(),
+    toBlob: (width: number, height: number) => ref.current?.toBlob(width, height),
   }));
   return vbie;
 }

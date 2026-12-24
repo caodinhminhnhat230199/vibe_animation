@@ -48,6 +48,7 @@ export function fakePlayer() {
     getNumber: () => 0.5,
     inputs: () => [{ name: 'hover', type: 'bool', value: true }],
     setText: rec('setText'),
+    toBlob: async (width: number, height: number) => new Blob([`${width}x${height}`]),
     getText: (name: string) => (name === 'label' ? 'Hello' : undefined),
   };
 }

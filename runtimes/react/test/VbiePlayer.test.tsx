@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({ create: vi.fn() }));
 vi.mock('@vbie/web', () => ({ VbiePlayer: { create: h.create } }));
 
-import { VbiePlayer } from '../src/VbiePlayer';
+import { createRef } from 'react';
+import { VbiePlayer, type VbieHandle } from '../src/VbiePlayer';
 import { fakePlayer, type FakePlayer } from './fake-player';
 
 let players: FakePlayer[];
@@ -75,6 +76,14 @@ describe('VbiePlayer', () => {
     expect(h.create).toHaveBeenCalledTimes(1);
     expect(first).not.toHaveBeenCalled();
     expect(second).toHaveBeenCalledWith({ name: 'b', payload: 'x' });
+  });
+
+  it('to_blob_is_undefined_until_the_player_loads', async () => {
+    const ref = createRef<VbieHandle>();
+    render(<VbiePlayer src="a.json" ref={ref} />);
+    expect(ref.current!.toBlob(3, 4)).toBeUndefined();
+    await flush();
+    expect((await ref.current!.toBlob(3, 4))!.size).toBe(3);
   });
 
   it('canvas_props_pass_through', async () => {

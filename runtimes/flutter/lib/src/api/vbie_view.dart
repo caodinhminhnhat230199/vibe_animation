@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
@@ -65,7 +67,9 @@ class _VbieViewState extends State<VbieView> with SingleTickerProviderStateMixin
       old.controller?.removeListener(_syncTicker);
       old.controller?._detach(_instance);
       widget.controller?.addListener(_syncTicker);
-      if (_instance case final inst?) widget.controller?._attach(inst, _afterReset, _repaint);
+      if (_instance case final inst?) {
+        widget.controller?._attach(inst, _afterReset, _repaint, _snapshot);
+      }
       _syncTicker();
     }
     if (old.source != widget.source ||
@@ -96,12 +100,13 @@ class _VbieViewState extends State<VbieView> with SingleTickerProviderStateMixin
           inst,
           _afterReset,
           _repaint,
+          _snapshot,
         ); // replays the calls made before load
       });
     } catch (e, s) {
       // A failed reload keeps the old file on screen, so the controller drives it again.
       if (mounted && id == _loadId && _instance != null) {
-        widget.controller?._attach(_instance!, _afterReset, _repaint);
+        widget.controller?._attach(_instance!, _afterReset, _repaint, _snapshot);
       }
       FlutterError.reportError(
         FlutterErrorDetails(
@@ -116,6 +121,32 @@ class _VbieViewState extends State<VbieView> with SingleTickerProviderStateMixin
   }
 
   void _repaint() => _frame.value++;
+
+  Future<ui.Image> _snapshot(int width, int height) async {
+    final size = Size(width.toDouble(), height.toDouble());
+    ui.Picture record() {
+      final inst = _instance;
+      if (!mounted || inst == null) throw StateError('vbie: the VbieView is gone');
+      final recorder = ui.PictureRecorder();
+      ReplayPainter(
+        drawList: (s) => inst.drawList(s.width, s.height, widget.fit),
+        paths: _cache,
+        images: _images,
+        repaint: null,
+      ).paint(Canvas(recorder, Offset.zero & size), size);
+      _repaint(); // pointers map through the view of the last draw: put the on-screen one back
+      return recorder.endRecording();
+    }
+
+    record().dispose(); // sends the image definitions
+    await _images.ready;
+    final picture = record();
+    try {
+      return await picture.toImage(width, height);
+    } finally {
+      picture.dispose();
+    }
+  }
 
   void _afterReset() {
     _down = null;

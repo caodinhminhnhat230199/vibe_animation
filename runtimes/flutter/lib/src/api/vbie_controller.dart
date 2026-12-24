@@ -13,6 +13,7 @@ class VbieController extends ChangeNotifier {
   NativeInstance? _instance;
   VoidCallback? _onReset;
   VoidCallback? _onRepaint;
+  Future<ui.Image> Function(int width, int height)? _snapshot;
   // Insertion-ordered; re-setting a key keeps its place. Triggers and reset get unique keys.
   final _pending = <Object, void Function(NativeInstance)>{};
   final _warned = <String>{};
@@ -46,6 +47,21 @@ class VbieController extends ChangeNotifier {
       i.reset();
       _onReset?.call();
     });
+  }
+
+  /// Longest side [toImage] accepts, in pixels.
+  static const int maxSnapshotSide = 8192;
+
+  /// The current pose as an image of [width] × [height] pixels, once its images have decoded.
+  /// The view may be laid out off screen, e.g. in an `Offstage` for a share card.
+  /// Throws a [StateError] before the view has loaded and a [RangeError] for a bad size.
+  /// The caller disposes the image.
+  Future<ui.Image> toImage(int width, int height) async {
+    RangeError.checkValueInInterval(width, 1, maxSnapshotSide, 'width');
+    RangeError.checkValueInInterval(height, 1, maxSnapshotSide, 'height');
+    final snapshot = _snapshot;
+    if (snapshot == null) throw StateError('vbie: no loaded VbieView uses this controller');
+    return snapshot(width, height);
   }
 
   void setBool(String name, bool value) =>
@@ -134,10 +150,16 @@ class VbieController extends ChangeNotifier {
   }
 
   /// [onReset] runs after a [reset] reaches [inst] (the view repaints and drops pointer state).
-  void _attach(NativeInstance inst, VoidCallback onReset, [VoidCallback? onRepaint]) {
+  void _attach(
+    NativeInstance inst,
+    VoidCallback onReset,
+    VoidCallback onRepaint,
+    Future<ui.Image> Function(int width, int height) snapshot,
+  ) {
     _instance = inst;
+    _snapshot = snapshot;
     _onReset = onReset;
-    _onRepaint = onRepaint ?? onReset;
+    _onRepaint = onRepaint;
     final calls = List.of(_pending.values);
     _pending.clear();
     for (final call in calls) {
@@ -150,6 +172,7 @@ class VbieController extends ChangeNotifier {
     _instance = null;
     _onReset = null;
     _onRepaint = null;
+    _snapshot = null;
   }
 }
 

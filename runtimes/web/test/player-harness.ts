@@ -17,13 +17,16 @@ export const h = {
   number: undefined as number | undefined,
   textValues: new Map<string, string>(),
   inputsJson: '[]',
+  imagesReady: Promise.resolve(),
+  drawSizes: [] as number[][],
   dom: new Map<string, (e: unknown) => void>(),
 };
 
 export const wasmMock = {
   ensureWasm: async () => undefined,
   WasmFile: { load: () => ({ free: () => h.freed++ }) },
-  drawListView: () => {
+  drawListView: (_i: unknown, w: number, h2: number) => {
+    h.drawSizes.push([w, h2]);
     h.drawCalls++;
     h.calls.push(['draw']);
     return new Uint8Array();
@@ -108,6 +111,9 @@ export const replayMock = {
     }
     replay(_ctx: unknown, cmds: unknown[]) {
       h.replays.push(cmds);
+    }
+    imagesReady() {
+      return h.imagesReady;
     }
     clear() {
       h.cleared++;

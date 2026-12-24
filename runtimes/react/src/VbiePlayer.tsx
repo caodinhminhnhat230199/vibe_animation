@@ -18,6 +18,8 @@ export interface VbieHandle {
   getText(name: string): string | undefined;
   key(keyCode: string, down: boolean): void;
   viewModel(): VbieViewModelHandle | undefined;
+  /** The current pose as a PNG; undefined before the player has loaded. */
+  toBlob(width: number, height: number): Promise<Blob> | undefined;
 }
 
 export interface VbiePlayerProps extends Omit<CanvasHTMLAttributes<HTMLCanvasElement>, 'src'> {
@@ -92,6 +94,7 @@ export const VbiePlayer = forwardRef<VbieHandle, VbiePlayerProps>(function VbieP
       getText: (name) => player.current?.getText(name),
       key: (keyCode, down) => run((p) => p.key(keyCode, down)),
       viewModel: () => model,
+      toBlob: (width, height) => player.current?.toBlob(width, height),
     };
   }, []);
 

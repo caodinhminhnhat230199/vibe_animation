@@ -1,8 +1,10 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { VbiePlayer, type VbieEvent, type VbieHandle } from '@vbie/react';
 import { EventLog } from './EventLog';
 import { FpsMeter } from './FpsMeter';
 import { FIXTURES } from './fixtures';
+import { applyRecap, SAMPLE, share, shareCard } from './recap';
+import { RecapForm } from './RecapForm';
 
 const COUNTS = [1, 10, 50] as const;
 
@@ -33,6 +35,11 @@ export function App() {
   const [log, setLog] = useState<string[]>([]);
   const handles = useRef<(VbieHandle | null)[]>([]); // one per player; null once unmounted
   const url = FIXTURES.find((f) => f.name === name)?.url ?? '';
+  const [recap, setRecap] = useState(SAMPLE);
+  useEffect(() => {
+    // The view model queues these until the player has loaded.
+    if (isStory(name)) for (const handle of handles.current) if (handle?.viewModel()) applyRecap(handle.viewModel()!, recap);
+  }, [name, machine, count, recap]);
   const pick = (fixture: string) => {
     setName(fixture);
     setDraft(stateMachineFor(fixture));
@@ -42,7 +49,10 @@ export function App() {
     setDraft(draft.trim());
     setMachine(draft.trim());
   };
-  const onEvent = (e: VbieEvent) => setLog((l) => [logLine(e, new Date()), ...l].slice(0, 20));
+  const onEvent = (e: VbieEvent) => {
+    setLog((l) => [logLine(e, new Date()), ...l].slice(0, 20));
+    if (isStory(name) && e.name === 'share') shareCard(url, recap).then(share).catch(console.error);
+  };
   const players = Array.from({ length: count }, (_, i) => (
     <VbiePlayer
       key={`${name}-${machine}-${i}`}
@@ -95,6 +105,7 @@ export function App() {
           <button onClick={() => handles.current.forEach((h) => h?.fireTrigger('success'))}>Fire success</button>
         )}
       </p>
+      {isStory(name) && <RecapForm value={recap} onChange={setRecap} />}
       <div style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${isStory(name) ? 'min(360px, 100%), 360px' : '120px, 1fr'}))`, gap: 8 }}>
         {players}
       </div>

@@ -63,6 +63,9 @@ importers:
       '@vbie/react':
         specifier: workspace:*
         version: link:../../runtimes/react
+      '@vbie/web':
+        specifier: workspace:*
+        version: link:../../runtimes/web
       react:
         specifier: 18.3.1
         version: 18.3.1
