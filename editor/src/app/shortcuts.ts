@@ -1,7 +1,7 @@
 import type { KeyIn } from '../tools/tool';
 
 export type Action = 'undo' | 'redo' | 'zoomFit' | 'zoom100' | 'zoomSelection' | 'toolSelect' | 'toolHand' | 'toolRect' | 'toolEllipse' | 'toolPen' | 'toolText' | 'toolBone' | 'open' | 'save' | 'export'
-  | 'group' | 'ungroup' | 'duplicate' | 'delete' | 'importSvg' | 'play' | 'prevFrame' | 'nextFrame' | 'preview' | 'commandPalette';
+  | 'group' | 'ungroup' | 'duplicate' | 'delete' | 'importSvg' | 'play' | 'prevFrame' | 'nextFrame' | 'preview' | 'commandPalette' | 'shortcuts';
 
 // Letters by `key.toLowerCase()`, digits by `code` (layout independent under Shift).
 const PLAIN = new Map<string, Action>([
@@ -26,6 +26,7 @@ export const allowedInPreview = (a: Action): boolean => CAMERA.has(a) || a === '
 export function shortcut(k: KeyIn): Action | null {
   if (k.alt) return null;
   const key = k.key.toLowerCase();
+  if (key === '?' && !k.mod) return 'shortcuts'; // by character: layouts keep it on different keys
   if (k.mod) return (k.shift ? MOD_SHIFT : MOD).get(key) ?? null;
   // The letter first: Dvorak V sits on the Period key and stays Move.
   return (k.shift ? SHIFT.get(k.code) : PLAIN.get(key) ?? PLAIN_CODE.get(k.code)) ?? null;

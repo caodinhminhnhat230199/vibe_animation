@@ -133,6 +133,8 @@ export function Toolbar({
   onTemplates,
   onOpenPalette,
   onOpenAgent,
+  onShortcuts,
+  onGuide,
   onShare,
 }: {
   ui: Store<UiState>;
@@ -154,6 +156,8 @@ export function Toolbar({
   onTemplates?: () => void;
   onOpenPalette?: () => void;
   onOpenAgent?: () => void;
+  onShortcuts?: () => void;
+  onGuide?: () => void;
   /** Opens the dialog that makes a video, GIF, web page or link. */
   onShare?: () => void;
 }) {
@@ -208,6 +212,10 @@ export function Toolbar({
     ...(onOpenAgent || onOpenSettings ? [{ label: 'AI', items: [
       ...item('Open AI Agent', onOpenAgent, { disabled: preview }),
       ...item('AI Settings…', onOpenSettings),
+    ] }] : []),
+    ...(onShortcuts || onGuide ? [{ label: 'Help', items: [
+      ...item('Keyboard shortcuts…', onShortcuts, { shortcut: '?' }),
+      ...item('Getting started', onGuide, { disabled: preview }),
     ] }] : []),
   ];
 

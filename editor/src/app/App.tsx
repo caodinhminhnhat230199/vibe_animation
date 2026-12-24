@@ -8,6 +8,8 @@ import { InspectorTabs } from '../panels/InspectorTabs';
 import { AgentSettingsDialog } from '../panels/AgentSettingsDialog';
 import { MotionPanel } from '../panels/MotionPanel';
 import { ShareDialog } from '../panels/ShareDialog';
+import { ShortcutsDialog } from '../panels/ShortcutsDialog';
+import { GuideCard, reopenGuide } from '../panels/GuideCard';
 import { DesignPanel } from '../panels/DesignPanel';
 import { ComponentsPanel } from '../panels/ComponentsPanel';
 import { CodeHandoffPanel } from '../panels/CodeHandoffPanel';
@@ -180,6 +182,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
       ...structuralActions(core, ui, edit),
       ...playback,
       commandPalette: () => setPaletteOpen((v) => !v),
+      shortcuts: () => setShortcutsOpen(true),
       play: () => { if (!agent.locked()) playback.play?.(); },
     };
   }, [core, ui, files, edit, selected, report, cancelDraft, agent.locked]);
@@ -246,6 +249,8 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
   } = useAgentSettings();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [guide, setGuide] = useState(0); // a new key shows a closed guide again
   const [scopedPromptRequested, setScopedPromptRequested] = useState(false);
   const acknowledgeScopedPrompt = useCallback(() => setScopedPromptRequested(false), []);
   const viewOptions = useStore(ui, (s) => s.viewOptions ?? defaultViewOptions);
@@ -292,6 +297,8 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
         onTemplates={agent.active ? undefined : project?.onTemplates}
         onOpenPalette={() => setPaletteOpen(true)}
         onOpenAgent={() => setInspectorTab(1)}
+        onShortcuts={() => setShortcutsOpen(true)}
+        onGuide={() => { reopenGuide(); setGuide((n) => n + 1); }}
         onShare={agent.active ? undefined : openShare}
         onZoomPreset={(preset) => {
           if (preset === 'fit') {
@@ -322,6 +329,12 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
         <PerfHud core={core} docRevision={docRevision} visible={Boolean(viewOptions.showPerfHud)} frameSource={fpsMeter} />
         {project?.onTemplates && tree?.children.length === 0 && !preview && !agent.active && (
           <button type="button" className="canvas-start" onClick={project.onTemplates}>Start from a template</button>
+        )}
+        {!preview && (
+          <GuideCard
+            key={guide} drawn={(tree?.children.length ?? 0) > 0} animated={anims.some((a) => a.properties.length > 0)}
+            playing={playing} onShortcuts={() => setShortcutsOpen(true)}
+          />
         )}
         <Toast ui={ui} />
       </div>
@@ -385,6 +398,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
         onGatewayUrlChange={onGatewayUrlChange}
         onReset={onResetSettings}
       />
+      {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
       {sharing && <ShareDialog core={core} fileName={fileName} animation={animation} onClose={() => setSharing(false)} />}
       {showBottom && (
         <BottomPanel

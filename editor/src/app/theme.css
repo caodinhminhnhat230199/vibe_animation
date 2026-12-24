@@ -420,5 +420,25 @@ button.chevron.closed::before { content: '▸'; }
 .vm-prop-row > * { min-width: 0; }
 
 /* An empty artboard: the way in for someone who does not want to draw from nothing. */
+.guide-card { position: absolute; left: 12px; bottom: 12px; width: 232px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-panel); color: var(--text); }
+.guide-card header { display: flex; align-items: center; justify-content: space-between; }
+.guide-card header button { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--text-dim); font-size: 16px; cursor: pointer; }
+.guide-card ol { display: grid; gap: 8px; margin: 8px 0; padding-left: 18px; }
+.guide-card li > span { display: block; color: var(--text-dim); }
+.guide-card li[data-done] > strong { color: var(--text-dim); font-weight: 400; text-decoration: line-through; }
+.guide-more { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
+.guide-card button:hover { color: var(--text); }
+.guide-card button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ai-settings-dialog.shortcuts-dialog { width: min(760px, 100%); }
+.shortcuts-dialog input { box-sizing: border-box; width: 100%; height: 32px; padding: 0 10px; border: 1px solid var(--agent-line); border-radius: 6px; background: var(--agent-surface); color: inherit; font: inherit; }
+.shortcuts-groups { columns: 2; column-gap: 32px; }
+.shortcuts-groups section { break-inside: avoid; margin-bottom: 16px; }
+.shortcuts-groups h3 { margin: 0 0 4px; font-size: 13px; }
+.shortcuts-groups dl { margin: 0; }
+.shortcuts-groups dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 4px 0; }
+.shortcuts-groups dt { color: var(--agent-muted); }
+.shortcuts-groups dd { display: flex; flex: none; gap: 4px; margin: 0; }
+.shortcuts-groups kbd { padding: 1px 6px; border: 1px solid var(--agent-line); border-radius: 4px; background: var(--agent-raised); font: inherit; font-size: 11px; }
+@media (max-width: 640px) { .shortcuts-groups { columns: 1; } }
 .canvas-start { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 8px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-panel); color: var(--text); font: inherit; cursor: pointer; white-space: nowrap; }
 .canvas-start:hover { background: var(--bg-hover); }
