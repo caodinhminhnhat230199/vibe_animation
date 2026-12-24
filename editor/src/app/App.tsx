@@ -20,7 +20,7 @@ import { EditorError, treeIds, type AnimationInfo, type Pt2, type TreeNode } fro
 import { clipText, importMessage, MAX_SVG_BYTES, readClip, TOO_BIG } from '../io/clipboard';
 import { exportName, FileTooLarge, isAbort, openFile, saveFile, saveName, SOURCE_TYPES } from '../io/files';
 import { FIGMA_TOO_BIG, figmaImportMessage, MAX_FIGMA_BYTES } from '../io/figma';
-import { restoreView } from '../io/view';
+import { restoreView, viewBlock } from '../io/view';
 import { ArtboardBar, AssetsPanel } from '../panels/AssetsPanel';
 import { BottomPanel } from '../panels/BottomPanel';
 import { InspectorTabs } from '../panels/InspectorTabs';
@@ -46,6 +46,7 @@ import { pause, poseOf, pruneAnimation, stepFrame, togglePlay } from './animate'
 import { useAgentDraft } from './agent-draft';
 import { editable } from './dom';
 import { makeEdit, structuralActions, type Edit } from './edit';
+import { layerActions } from './layer-actions';
 import { pruneMachine } from './machine';
 import { startPlayback } from './playback';
 import { usePreviewController } from './preview';
@@ -279,13 +280,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
       pruneSelection(ui, core);
       const s = ui.get();
       const name = saveName(s.fileName);
-      const locked = s.locked ?? [];
-      const json = core.saveJson({
-        version: 1,
-        selection: s.selection,
-        view: s.camera,
-        ...(locked.length > 0 ? { locked } : {}),
-      });
+      const json = core.saveJson(viewBlock(s));
       const h = await saveFile(json, name, choose ? undefined : s.fileHandle, undefined, SOURCE_TYPES);
       // As on open: ⌘S only rewrites a source file.
       ui.set({ fileHandle: h?.name.endsWith('.vbie.json') ? h : undefined });
@@ -324,7 +319,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
           const view = restoreView(core.editorBlock(), selectable(core));
           // Ids restart per document: an old key or animation id may name something else now.
           ui.set({
-            fileName: f.name, status: '', selection: view?.selection ?? [], locked: view?.locked ?? [], editing: null, keys: [], animation: null,
+            fileName: f.name, status: '', selection: view?.selection ?? [], locked: view?.locked ?? [], hiddenOpacity: view?.hiddenOpacity ?? {}, editing: null, keys: [], animation: null,
             machine: null, layer: null, graphSel: null, ...(view && { camera: view.camera }),
           });
           pruneAnimation(ui, core.animations()); // the first animation, or Design mode
@@ -505,44 +500,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
   }, [mode, tab, machines, machineId, layerId, graphSel]);
 
   const locked = useStore(ui, (s) => s.locked ?? []);
-  const savedOpacity = useRef<Map<number, number>>(new Map());
-  const onToggleHidden = (id: number, hidden: boolean) => {
-    edit(() => {
-      if (hidden) {
-        const cur = core.props([id]).opacity?.value;
-        if (typeof cur === 'number' && cur > 0) savedOpacity.current.set(id, cur);
-        core.apply([{ op: 'set', id, key: 'opacity', value: 0 }]);
-      } else {
-        const restore = savedOpacity.current.get(id) ?? 1;
-        core.apply([{ op: 'set', id, key: 'opacity', value: restore }]);
-      }
-    });
-  };
-  const onToggleLock = (id: number, nextLocked: boolean) => {
-    const cur = ui.get().locked ?? [];
-    const next = nextLocked ? (cur.includes(id) ? cur : [...cur, id]) : cur.filter((x) => x !== id);
-    ui.set({ locked: next });
-  };
-  const onLayerDuplicate = (ids: number[]) => edit(() => {
-    const top = topmost(core.tree(), ids);
-    if (top.length > 0) ui.set({ selection: core.apply([{ op: 'duplicate', ids: top }]) });
-  });
-  const onLayerDelete = (ids: number[]) => edit(() => {
-    const top = topmost(core.tree(), ids);
-    if (top.length === 0) return;
-    core.apply(top.map((id) => ({ op: 'delete' as const, id })));
-    pruneSelection(ui, core);
-  });
-  const onLayerGroup = (ids: number[]) => edit(() => {
-    const top = topmost(core.tree(), ids);
-    if (top.length > 0) ui.set({ selection: core.apply([{ op: 'group', ids: top }]) });
-  });
-  const onLayerUngroup = (ids: number[]) => edit(() => {
-    const top = topmost(core.tree(), ids);
-    if (top.length === 0) return;
-    core.apply([{ op: 'ungroup', ids: top }]);
-    pruneSelection(ui, core);
-  });
+  const layers = useMemo(() => layerActions(core, ui, edit), [core, ui, edit]);
   const referenceOverlay = useStore(ui, (s) => s.referenceOverlay ?? null);
   const selectedLabels = useMemo(() => {
     if (!tree || selection.length === 0) return [];
@@ -687,10 +645,10 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
       onExport: () => files.export(),
       onImportSvg: () => files.importSvg(),
       onImportFigma: () => files.importFigma?.(),
-      onGroup: () => onLayerGroup(live),
-      onUngroup: () => onLayerUngroup(live),
-      onDuplicate: () => onLayerDuplicate(live),
-      onDelete: () => onLayerDelete(live),
+      onGroup: () => layers.onGroup(live),
+      onUngroup: () => layers.onUngroup(live),
+      onDuplicate: () => layers.onDuplicate(live),
+      onDelete: () => layers.onDelete(live),
       onAlign: (op) => edit(() => {
         const board = core.artboard();
         const ref: [number, number, number, number] | null = board ? [0, 0, board.width, board.height] : null;
@@ -746,6 +704,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
     actions,
     files,
     edit,
+    layers,
   ]);
 
   return (
@@ -809,18 +768,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
             tree={tree}
             selection={selection}
             locked={locked}
-            onSelect={(ids) => ui.set({ selection: ids.filter((id) => id !== tree?.id), graphSel: null })}
-            onRename={(id, value) => edit(() => core.apply([{ op: 'set', id, key: 'name', value }]))}
-            onPlace={(ids, target) => edit(() => core.apply([{ op: 'place', ids, ...target }]))}
-            onMask={(id, masked) => edit(() => core.apply(masked
-              ? [{ op: 'set', id, key: 'maskMode', value: 'alpha' }]
-              : [{ op: 'unset', id, key: 'maskMode' }, { op: 'unset', id, key: 'invert' }]))}
-            onToggleHidden={onToggleHidden}
-            onToggleLock={onToggleLock}
-            onDuplicate={onLayerDuplicate}
-            onDelete={onLayerDelete}
-            onGroup={onLayerGroup}
-            onUngroup={onLayerUngroup}
+            {...layers}
           />
         ) : (
           <AssetsPanel

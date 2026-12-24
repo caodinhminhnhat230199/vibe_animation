@@ -4,7 +4,7 @@ import { clearChatHistory } from '../core/agent-history';
 import { treeIds } from '../core/types';
 import { displayName } from '../io/files';
 import type { Session, SessionStore } from '../io/session';
-import { restoreView } from '../io/view';
+import { restoreView, viewBlock } from '../io/view';
 import { createStore, useStore, type Store } from '../store/store';
 import { initialUi, type UiState } from '../store/ui';
 import { App } from './App';
@@ -40,7 +40,7 @@ export async function restoreProjects(first: EditorCore, session: Session | null
       fileName: stored.fileName,
       // Unsaved work comes back unsaved: no revision of the new document matches -1.
       savedRevision: stored.dirty ? -1 : core.docRevision,
-      ...(view && { selection: view.selection, locked: view.locked, camera: view.camera }),
+      ...(view && { selection: view.selection, locked: view.locked, hiddenOpacity: view.hiddenOpacity ?? {}, camera: view.camera }),
     }) });
   }
   return projects.length > 0 ? { projects, active: projects[active]!.id } : null;
@@ -52,10 +52,9 @@ function snapshot(projects: Project[], activeId: number): Session | null {
       active: Math.max(0, projects.findIndex((p) => p.id === activeId)),
       projects: projects.map((p) => {
         const s = p.ui.get();
-        const locked = s.locked ?? [];
         return {
           fileName: s.fileName,
-          json: p.core.saveJson({ version: 1, selection: s.selection, view: s.camera, ...(locked.length > 0 ? { locked } : {}) }),
+          json: p.core.saveJson(viewBlock(s)),
           dirty: isDirty(p),
           chatKey: p.chatKey,
         };

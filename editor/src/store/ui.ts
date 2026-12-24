@@ -23,6 +23,8 @@ export interface UiState { tool: ToolName; selection: number[]; camera: Camera; 
   preview: boolean;
   log: PlayEvent[];
   locked?: number[];
+  /** The opacity each layer had when its eye button hid it (hiding sets it to 0); saved with the file. */
+  hiddenOpacity?: Record<number, number>;
   viewOptions?: ViewOptions;
   referenceOverlay?: ReferenceOverlay | null;
   workAreas?: Record<number, { start: number; end: number }>;

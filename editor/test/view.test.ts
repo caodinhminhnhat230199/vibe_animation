@@ -22,6 +22,12 @@ describe('restoreView', () => {
     expect(restoreView({ version: 1, selection: 'x', view: { x: 1, y: 2, zoom: 3 } }, new Set([1]))).toEqual({ selection: [], camera: { x: 1, y: 2, zoom: 3 }, locked: [] });
   });
 
+  it('restore_keeps_only_usable_hidden_opacities', () => {
+    const block = { version: 1, selection: [], view: { x: 0, y: 0, zoom: 1 }, hiddenOpacity: { 1: 0.4, 2: 0, 3: 'x', 4: 7, 99: 0.5 } };
+    expect(restoreView(block, new Set([1, 2, 3, 4]))!.hiddenOpacity).toEqual({ 1: 0.4 });
+    expect(restoreView({ ...block, hiddenOpacity: null }, new Set([1]))).not.toHaveProperty('hiddenOpacity');
+  });
+
   it('restore_clamps_the_zoom', () => {
     const at = (zoom: number) => restoreView({ version: 1, selection: [], view: { x: 0, y: 0, zoom } }, new Set())!.camera.zoom;
     expect(at(1e-9)).toBe(MIN_ZOOM);

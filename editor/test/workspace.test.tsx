@@ -81,6 +81,27 @@ describe('Workspace', () => {
     expect(reopened.tree()!.children.map((child) => child.name)).toEqual(['Kept']);
   });
 
+  it('shows_a_hidden_layer_at_its_old_opacity_after_a_reload', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
+    let stored: Session | null = null;
+    const session = { load: async () => stored, save: async (next: Session) => { stored = next; } };
+    const first = await EditorCore.create(wasm);
+    const view = render(<Workspace first={first} session={session} />);
+    let id = 0;
+    act(() => { [id] = first.apply([{ op: 'create', object: { type: 'Group', parentId: first.tree()!.id, props: { opacity: 0.5 } } }]) as [number]; });
+    fireEvent.click(screen.getByRole('button', { name: 'Hide layer' }));
+    expect(first.props([id]).opacity!.value).toBe(0);
+    act(() => { window.dispatchEvent(new Event('pagehide')); });
+    await waitFor(() => expect(stored).not.toBeNull());
+    view.unmount();
+
+    const reopened = await EditorCore.create(wasm);
+    render(<Workspace first={reopened} initial={await restoreProjects(reopened, stored)} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show layer' }));
+    expect(reopened.props([id]).opacity!.value).toBe(0.5);
+  });
+
   it('ignores a malformed or empty session and drops projects that no longer open', async () => {
     expect(parseSession(null)).toBeNull();
     expect(parseSession({ active: 0, projects: [] })).toBeNull();
