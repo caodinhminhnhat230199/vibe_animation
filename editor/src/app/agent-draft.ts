@@ -140,6 +140,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
     });
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.isComposing || !locked() || ui.get().preview) return;
+      if (document.querySelector('[aria-modal="true"]')) return; // it closes the dialog on top
       event.preventDefault();
       event.stopImmediatePropagation();
       // The repeat of a held Escape that just left Preview must not discard the draft.
@@ -220,6 +221,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
       let referenceAnalyses = 0;
       let checklist: DraftChecklist | undefined;
       let title: string | undefined; // of the variant on the canvas
+      let whole = { steps: 0, edits: 0 }; // how much of it was there when it last validated
       const snapshot = () => (motion ? core.renderStrip({ animation: motion.id, from: 0, to: motion.duration,
         count: 3, width: 128, height: 128 }) : image ?? core.renderFrame(128, 128));
       const keepVariant = () => {
@@ -244,17 +246,30 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
       };
       /** Ends a stopped run with what it drew up for review. */
       const keepStopped = () => {
-        const valid = core.validate().valid;
+        const cut = !core.validate().valid;
+        if (cut) {
+          // Accept refuses a document that does not validate, so go back to the last step that did.
+          core.rollback();
+          core.begin();
+          restoreTimeline(ui, active);
+          active.replay.length = whole.steps;
+          edits.length = whole.edits;
+          for (const step of active.replay) step();
+          image = undefined;
+          motion = core.animations().find(({ id }) => id === motion?.id);
+          if (motion && !ui.get().preview) ui.set({ mode: 'animate', animation: motion.id, time: 0, tab: 'timeline', keys: [] });
+        }
         if (active.variants.length > 0) {
-          if (edits.length > 0 && valid) keepVariant();
+          if (edits.length > 0) keepVariant();
           offer(active, { beforeImage, usage, checklist, message: 'Stopped.' });
           return;
         }
+        if (edits.length === 0) return cancel();
         const preview = snapshot();
         active.ready = true;
         setDraft({
           runId, phase: 'ready', outcome: 'ready', edits: [...edits], log: [...active.log], image: preview, beforeImage, usage, checklist,
-          message: `Stopped. Accept to keep what is drawn so far, or reject it.${valid ? '' : ' Parts of it are unfinished and do not validate.'}`,
+          message: `Stopped. Accept to keep what is drawn so far, or reject it.${cut ? ' The last steps were unfinished and are left out.' : ''}`,
         });
       };
       const fontReady = deepseek ? preloadDefaultFont() : null;
@@ -335,6 +350,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
                 active.moved = false;
                 edits.length = 0;
                 active.replay = [];
+                whole = { steps: 0, edits: 0 };
                 motion = image = rejected = undefined;
                 referenceEdits = 0;
               }
@@ -374,9 +390,8 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
                 if (deepseek && needsDefaultFont(name, args) && core.fonts().length === 0) {
                   try {
                     const font = myStyle.get().font ?? { name: 'Roboto Regular', bytes: defaultRobotoBase64() };
-                    const addFont = () => core.callTool('apply_commands', {
-                      commands: [{ op: 'addFont', ...font }],
-                    }, selection);
+                    // Not through a tool: its arguments stop at 1 MiB, and many fonts are larger.
+                    const addFont = () => core.apply([{ op: 'addFont', ...font }]);
                     addFont();
                     active.replay.push(addFont);
                   } catch {
@@ -437,6 +452,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
               if (applied.length) {
                 image = undefined;
                 edits.push(...applied);
+                if (core.validate().valid) whole = { steps: active.replay.length, edits: edits.length };
                 const animations = core.animations();
                 selectMotion(animations.find(({ id }) => id === motion?.id)
                   ?? animations.find(({ id }) => !existingAnimations.has(id)));

@@ -8,7 +8,7 @@ import { useDialog } from './use-dialog';
 
 /** Edits the user's style. `fileColors` reads the open file's colors; `checkFont` throws when the core refuses a font. */
 export function StyleDialog({ fileColors, checkFont, onClose }: {
-  fileColors: () => string[]; checkFont: (font: StyleFont) => void; onClose: () => void;
+  fileColors: () => string[]; checkFont: (font: StyleFont) => void | Promise<void>; onClose: () => void;
 }) {
   const id = useId();
   const dialog = useDialog(onClose);
@@ -23,7 +23,7 @@ export function StyleDialog({ fileColors, checkFont, onClose }: {
     try {
       if (file.size > MAX_FONT_BYTES) throw new Error('The font is over 16 MiB.');
       const next = { name: file.name.replace(/\.[^.]+$/, ''), bytes: bytesToBase64(new Uint8Array(await file.arrayBuffer())) };
-      checkFont(next);
+      await checkFont(next);
       saveStyle({ font: next });
       setError('');
     } catch (e) {

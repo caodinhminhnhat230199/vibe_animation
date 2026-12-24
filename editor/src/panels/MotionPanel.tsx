@@ -16,15 +16,16 @@ export function MotionPanel({ core, ui, selection, revision, edit }: {
   core: MotionCore; ui: Store<UiState>; selection: number[]; revision: number; edit: Edit;
 }) {
   const tempo = useStore(myStyle, (s) => s.tempo);
+  const animation = useStore(ui, (s) => s.animation);
   const { time, strength } = tempo ? TEMPOS[tempo] : { time: 1, strength: 1 };
   const [settings, setSettings] = useState<Record<'duration' | 'strength', number | null> & { stagger: number }>({ duration: null, strength: null, stagger: 0.08 });
   const settingsFor = (m: Motion): MotionSettings =>
     ({ ...settings, duration: settings.duration ?? m.duration * time, strength: settings.strength ?? strength });
   const reasons = useMemo(() => {
-    void revision; // the document may have gained a stroke or keys
+    void [revision, animation]; // the document may have gained a stroke or keys, or another animation is selected
     const ids = topmost(core.tree(), selection);
     return new Map(MOTIONS.map((m) => [m.id, misfit(core, ui, ids, m)]));
-  }, [core, ui, selection, revision]);
+  }, [core, ui, selection, revision, animation]);
   if (selection.length === 0) return null;
   const set = (key: keyof MotionSettings) => (value: number) => setSettings((s) => ({ ...s, [key]: value }));
   return (

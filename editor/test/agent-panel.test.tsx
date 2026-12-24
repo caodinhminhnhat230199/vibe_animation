@@ -3,10 +3,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { App } from '../src/app/App';
 import * as references from '../src/core/agent-reference';
 import { EditorCore } from '../src/core/editor-core';
+import { saveStyle } from '../src/core/my-style';
 import { createStore } from '../src/store/store';
 import { initialUi, type UiState } from '../src/store/ui';
 import { chooseMenu } from './menu';
@@ -469,7 +470,10 @@ describe('AI draft in the editor', () => {
     }
   });
 
-  it('embeds the default Roboto font automatically when DeepSeek runs addText without fontId', async () => {
+  it.each([['the default Roboto', 0], ['a style font over 1 MiB', 1_200_000]])('embeds %s when DeepSeek runs addText without fontId', async (_, size) => {
+    const roboto = readFileSync(join(import.meta.dirname, '../src/assets/Roboto-Regular.ttf'));
+    if (size > 0) saveStyle({ font: { name: 'Brand', bytes: Buffer.concat([roboto, Buffer.alloc(size)]).toString('base64') } });
+    onTestFinished(() => saveStyle({ font: null }));
     const { core, fetcher } = await begin();
     fireEvent.click(await screen.findByRole('button', { name: 'Reject' }));
     expect(core.fonts()).toEqual([]);
@@ -1464,6 +1468,7 @@ describe('AI draft in the editor', () => {
       await screen.findByRole('button', { name: 'Accept' });
       expect(prompt().value).toBe('Make it red');
       expect(screen.getByText(/finished before it read your message/)).toBeDefined();
+      expect(screen.getByRole('region', { name: 'Draft review' }).textContent).not.toContain('Make it red');
     });
 
     it('keeps what is drawn when stopped, for the user to accept', async () => {
@@ -1475,6 +1480,32 @@ describe('AI draft in the editor', () => {
       expect(core.tree()?.children).toHaveLength(1);
       core.undo();
       expect(core.saveJson(editorBlock)).toBe(before);
+    });
+
+    it('goes back to the last step that validates when stopped, so Accept works', async () => {
+      const { core, push } = await live(2);
+      const validate = core.validate.bind(core);
+      vi.spyOn(core, 'validate').mockImplementation(() => ({ ...validate(), valid: core.tree()!.children.length < 2 }));
+      await push(call, result);
+      await waitFor(() => expect(core.tree()?.children).toHaveLength(1));
+      await push({ ...call, callId: editCall }, { ...result, callId: editCall });
+      await waitFor(() => expect(core.tree()?.children).toHaveLength(2));
+      fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+      const accept = await screen.findByRole('button', { name: 'Accept' });
+      expect(screen.getByText(/last steps were unfinished/)).toBeDefined();
+      fireEvent.click(accept);
+      expect(core.tree()?.children).toHaveLength(1);
+    });
+
+    it('closes the shortcut sheet on Escape and leaves the draft alone', async () => {
+      const { core, push } = await live(1);
+      await push(call, result);
+      await waitFor(() => expect(core.tree()?.children).toHaveLength(1));
+      fireEvent.keyDown(document.body, { key: '?' });
+      fireEvent.keyDown(await screen.findByRole('dialog', { name: 'Keyboard shortcuts' }), { key: 'Escape' });
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(core.tree()?.children).toHaveLength(1);
+      expect(screen.getByRole('button', { name: 'Stop' })).toBeDefined();
     });
 
     it('discards a stopped draft on Reject', async () => {

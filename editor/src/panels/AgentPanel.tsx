@@ -154,9 +154,11 @@ export function AgentPanel({
     if (draft.phase === 'running') return;
     const unread = takeUnread();
     if (unread.length === 0) return;
+    const turnId = runTurnMap.current.get(draft.runId!);
+    setTurns((current) => current.map((turn) => (turn.id === turnId ? { ...turn, notes: turn.notes?.filter((text) => !unread.includes(text)) } : turn)));
     setPrompt((current) => [...unread, current].filter((text) => text.trim()).join('\n\n'));
     setNotice('The agent finished before it read your message. Send it again to continue.');
-  }, [draft.phase, takeUnread]);
+  }, [draft.phase, draft.runId, takeUnread]);
   // Follow the latest message as it grows: new steps, preview, Accept/Reject.
   useEffect(() => {
     if (threadRef.current) {

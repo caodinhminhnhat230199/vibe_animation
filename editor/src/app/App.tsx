@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { analyzeReferenceFrame } from '../core/reference-analysis';
-import type { EditorCore } from '../core/editor-core';
+import { EditorCore } from '../core/editor-core';
 import { commitOpen } from '../core/live';
 import { treeIds, type AnimationInfo, type TreeNode } from '../core/types';
 import { BottomPanel } from '../panels/BottomPanel';
@@ -409,9 +409,9 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
       {styling && (
         <StyleDialog
           fileColors={() => colorsOf(core.summary())}
-          checkFont={(font) => {
-            core.begin();
-            try { core.apply([{ op: 'addFont', ...font }]); } finally { core.rollback(); }
+          checkFont={async (font) => {
+            const probe = await EditorCore.create(); // not the open file, which would count as changed
+            try { probe.apply([{ op: 'addFont', ...font }]); } finally { probe.free(); }
           }}
           onClose={() => setStyling(false)}
         />
