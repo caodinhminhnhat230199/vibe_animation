@@ -1,4 +1,4 @@
-import { ASK_USER, ASK_USER_INSTRUCTIONS } from './ask-user.js';
+import { ASK_USER, ASK_USER_INSTRUCTIONS, START_VARIANT, VARIANT_INSTRUCTIONS } from './ask-user.js';
 import { compactTranscript } from './compaction.js';
 import { referenceInput, type ChatHistoryItem, type DeepSeekReasoningEffort, type ReferenceFrame } from './deepseek.js';
 import { DraftPlanning, type DraftChecklist } from './draft-checklist.js';
@@ -278,7 +278,8 @@ export class ProviderPlanner implements Planner {
   }
 
   private deepseekInstructions(): string {
-    const instructions = DEEPSEEK_INSTRUCTIONS + (this.canAsk() ? ASK_USER_INSTRUCTIONS : '') + this.reviewInstructions() + (this.planning?.instruction() ?? '')
+    const instructions = DEEPSEEK_INSTRUCTIONS + (this.canAsk() ? ASK_USER_INSTRUCTIONS : '')
+      + (this.tools.some(({ name }) => name === START_VARIANT) ? VARIANT_INSTRUCTIONS : '') + this.reviewInstructions() + (this.planning?.instruction() ?? '')
       + (this.retryInstruction ? ` ${this.retryInstruction}` : '');
     if (this.options.stepLimit === undefined) return instructions;
     const remaining = this.options.stepLimit - this.processed;
@@ -300,7 +301,7 @@ export class ProviderPlanner implements Planner {
     this.lastTool = pending.name;
     const failed = object(result) && result.kind === 'json' && object(result.value) && 'error' in result.value;
     if (!failed) {
-      if (EDIT_TOOL_NAMES.has(pending.name)) {
+      if (EDIT_TOOL_NAMES.has(pending.name) || pending.name === START_VARIANT) {
         this.hasEdited = true;
         this.validatedSinceEdit = false;
       } else if (RENDER_TOOLS.has(pending.name) && object(result) && result.kind === 'png') {

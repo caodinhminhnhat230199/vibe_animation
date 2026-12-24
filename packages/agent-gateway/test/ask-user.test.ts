@@ -146,4 +146,35 @@ describe('ask_user', () => {
       expect(events.at(-1)).toMatchObject({ type: 'done' });
     }
   });
+
+  it('starts up to three named variants for an editor that can hold them', async () => {
+    const start = (n: number, title: unknown = `Style ${n}`) => call('start_variant', { title }, `v${n}`);
+    const { events, requests } = await deepseek([
+      plan, start(0, ''), start(1), call('create_shape', {}, 's1'), start(2), call('create_shape', {}, 's2'), start(3), start(4),
+      call('validate', {}), call('review_draft', { results: ['met'] }),
+    ], { variants: true });
+    expect(names(events)).toEqual(['start_variant', 'create_shape', 'start_variant', 'create_shape', 'start_variant', 'validate']);
+    expect(requests[0]!.instructions).toContain('how many variants');
+    expect(JSON.stringify(requests[2]!.input)).toContain('title must be');
+    expect(JSON.stringify(requests[8]!.input)).toContain('already 3 variants');
+    const old = await deepseek([plan, start(1), call('create_shape', {}), call('validate', {}), call('review_draft', { results: ['met'] })]);
+    expect(names(old.events)).toEqual(['create_shape', 'validate']);
+    expect(old.requests[0]!.instructions).not.toContain('VARIANTS');
+  });
+
+  it('skips the quality review pass when there are variants to pick from', async () => {
+    let passes = 0;
+    const agent: CliAgent = { label: 'Claude', run: async (launch) => {
+      passes++;
+      expect(launch.instructions).toContain('VARIANTS');
+      for (const [name, args] of [['start_variant', { title: 'Ink' }], ['create_shape', {}]]) {
+        await fetch(launch.mcpUrl, { method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) });
+      }
+    } };
+    const events = await run({ cliAgent: () => agent, setup: new AgentSetup(async () => ({ code: 1, output: '' })) }, 'byok',
+      { provider: 'claude', askUser: true, variants: true, qualityMode: true, allowedTools: ['create_shape'] });
+    expect(passes).toBe(1);
+    expect(events.at(-1)).toMatchObject({ type: 'done', steps: 2 });
+  });
 });

@@ -8,6 +8,10 @@ export const ASK_USER = 'ask_user';
 export const MAX_QUESTIONS = 3;
 /** Longer than the editor waits for an answer (4.5 min), shorter than the 5 min after which Claude Code drops a tool call. */
 export const ASK_TIMEOUT_MS = 285_000;
+/** Clears the canvas for the next of the variants the user asked for; the editor keeps the finished ones (ADR-0021). */
+export const START_VARIANT = 'start_variant';
+export const MAX_VARIANTS = 3;
+const MAX_TITLE = 60;
 const MAX_QUESTION = 500;
 const MAX_OPTION = 120;
 const MAX_OPTIONS = 4;
@@ -24,6 +28,25 @@ export const ASK_USER_TOOL: ToolDefinition = {
     },
   },
 };
+
+export const START_VARIANT_TOOL: ToolDefinition = {
+  name: START_VARIANT,
+  description: 'Begin one of the 2 or 3 variants the user asked for. The editor keeps the variant drawn so far and puts the document back to how it was'
+    + ' before this run, so object ids of the earlier variant are gone. Call it before the first edit of every variant, the first one too.',
+  inputSchema: {
+    type: 'object', additionalProperties: false, required: ['title'],
+    properties: { title: { type: 'string', minLength: 1, maxLength: MAX_TITLE, description: 'What sets this variant apart, in the user\'s language, such as its style.' } },
+  },
+};
+
+export const VARIANT_INSTRUCTIONS =
+  ' VARIANTS: when the user asks for a new drawing, character, scene or animation, and neither the prompt nor the earlier chat says how many versions to make,'
+  + ' your first ask_user question is how many variants they want to choose from, with exactly the options "1", "2" and "3" (nothing added to them).'
+  + ' Do not ask it for a change to existing work, a small fix or a question.'
+  + ' With 1, go on as usual and never call start_variant.'
+  + ' With 2 or 3, do not ask for a style: give each variant a clearly different art style that suits the subject; if the user already fixed the style, vary composition, palette and motion instead.'
+  + ' Plan once for all of them. For each variant in turn call start_variant, draw and animate it completely, then run validate and fix what it reports. Give every variant the same care.'
+  + ' Stop after the last one: the user sees them side by side and picks. Close by saying in a few words what sets each apart.';
 
 export const ASK_USER_INSTRUCTIONS =
   ' CONVERSATION: you are in a chat with the user; write in their language.'
@@ -48,4 +71,10 @@ export function askRefusal(args: Record<string, unknown>, asked: number): string
     return `options must be up to ${MAX_OPTIONS} texts of 1 to ${MAX_OPTION} characters.`;
   }
   return null;
+}
+
+/** Why a variant is not started; `started` counts this run's earlier ones. */
+export function variantRefusal(args: Record<string, unknown>, started: number): string | null {
+  if (started >= MAX_VARIANTS) return `There are already ${MAX_VARIANTS} variants. Finish this one and stop.`;
+  return text(args.title, MAX_TITLE) ? null : `title must be 1 to ${MAX_TITLE} characters.`;
 }

@@ -1423,5 +1423,50 @@ describe('AI draft in the editor', () => {
       expect(JSON.parse(String(fetcher.mock.calls.at(-1)?.[1]?.body))).toMatchObject({ history: [
         { role: 'user', text: 'Draw a cat' }, { role: 'assistant', text: 'The loop lasts 2 s.' }] });
     });
+
+    const variantSteps = (list: [string, object][]) => list.flatMap(([name, args], index) => {
+      const id = `99141f71-0b7e-4c21-8cfd-9f0e8f8ce7${(index + 16).toString(16)}`;
+      return [{ ...call, callId: id, name, args }, { ...result, callId: id }];
+    });
+    const shape = (kind: string): [string, object] => ['create_shape', { parentId: 1, kind, rect: [40, 40, 60, 60] }];
+    const text: [string, object] = ['apply_commands', { commands: [{ op: 'addText', parentId: 1, rect: [20, 20, 160, 40], text: 'Hi' }] }];
+
+    it('keeps each variant apart, shows the one picked, and accepts it as one Undo step', async () => {
+      const steps = variantSteps([['start_variant', { title: 'Flat' }], shape('rect'), text,
+        ['start_variant', { title: 'Round' }], shape('ellipse'), shape('ellipse')]);
+      const { core, fetcher } = await send([...steps, { ...done, steps: 6, reply: 'Two looks.' }], 6);
+      const variants = await screen.findByRole('group', { name: 'Variants' });
+      const [flat, round] = within(variants).getAllByRole('button') as [HTMLElement, HTMLElement];
+      expect([flat.textContent, round.textContent]).toEqual(['Flat', 'Round']);
+      expect(JSON.parse(String(fetcher.mock.calls[2]?.[1]?.body))).toMatchObject({ askUser: true, variants: true });
+      expect(uploaded(fetcher, 6)).toEqual({ kind: 'json', value: { started: 2 } });
+      const layers = () => core.tree()!.children.map(({ name }) => name);
+      expect(flat.getAttribute('aria-pressed')).toBe('true');
+      const first = core.exportBinary();
+      expect(layers()).toHaveLength(3); // the box of the first draft, the rectangle, the text
+      fireEvent.click(round);
+      expect(round.getAttribute('aria-pressed')).toBe('true');
+      expect(layers().filter((name) => name.startsWith('Ellipse'))).toHaveLength(2);
+      const second = core.exportBinary();
+      fireEvent.click(flat);
+      expect(core.exportBinary()).toEqual(first);
+      fireEvent.click(round);
+      expect(core.exportBinary()).toEqual(second);
+      fireEvent.click(screen.getByRole('button', { name: 'Accept this variant' }));
+      expect(screen.getByText('Variant accepted: Round.')).toBeDefined();
+      expect(core.exportBinary()).toEqual(second);
+      expect(core.undo()).toBe(true);
+      expect(layers()).toEqual(['Rectangle 1']);
+    });
+
+    it('offers the finished variant when the run breaks during the next one', async () => {
+      const steps = variantSteps([['start_variant', { title: 'Flat' }], shape('rect'), ['start_variant', { title: 'Round' }], shape('ellipse')]);
+      const { core } = await send([...steps, { type: 'error', runId, code: 'plannerTimeout' }], 4);
+      expect(await screen.findByText('The planner took too long. Try again. One variant is ready to review.')).toBeDefined();
+      expect(screen.queryByRole('group', { name: 'Variants' })).toBeNull();
+      expect(core.tree()!.children.map(({ name }) => name)).toEqual(['Rectangle 1', 'Rectangle 2']);
+      fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+      expect(core.tree()!.children.map(({ name }) => name)).toEqual(['Rectangle 1']);
+    });
   });
 });

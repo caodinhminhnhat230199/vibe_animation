@@ -7,6 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { START_VARIANT } from './ask-user.js';
 import type { ChatHistoryItem, ReferenceFrame } from './deepseek.js';
 import { referenceImageData, referenceLabel } from './deepseek.js';
 import type { McpContent, McpHandler, McpTool, McpToolResult } from './mcp.js';
@@ -183,6 +184,7 @@ export class CliPlanner implements Planner {
   /** The browser's result (or the gateway's policy error) as MCP content. */
   private result(name: string, args: Record<string, unknown>, result: unknown): McpToolResult {
     const failed = object(result) && result.kind === 'json' && object(result.value) && 'error' in result.value;
+    if (name === START_VARIANT) this.images = 0; // every variant gets the full share of previews
     if (RENDER_TOOLS.has(name) && object(result) && result.kind === 'png' && typeof result.base64 === 'string') {
       const count = name === 'render_strip' ? Number(args.count)
         : name === 'render_state_machine' && Array.isArray(args.steps) ? args.steps.length : 0;

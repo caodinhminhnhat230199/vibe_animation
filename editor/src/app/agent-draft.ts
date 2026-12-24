@@ -25,11 +25,16 @@ type TimelineState = Pick<UiState, 'mode' | 'animation' | 'time' | 'tab' | 'keys
 export type DraftOutcome = 'idle' | 'running' | 'ready' | 'applied' | 'discarded' | 'answered' | 'error';
 /** A question the agent asked; `answer` is absent while it waits and null when the user never replied. */
 export interface DraftQuestion { question: string; options: string[]; answer?: string | null }
+/** One of the drawings the user picks from: the edits that make it, to run again on the untouched document. */
+export interface DraftVariant { title: string; image: Uint8Array }
+interface KeptVariant extends DraftVariant { edits: string[]; motion?: number; replay: (() => void)[] }
 interface Session {
   runId: number; abort: AbortController; generation: number; ready: boolean; timeline: TimelineState;
   /** The agent opened the timeline to show its motion. */
   moved: boolean;
   startedAt: number; nextLogId: number; log: DraftLogEntry[]; edits: string[];
+  /** The edits of the variant on the canvas, and the finished variants. */
+  replay: (() => void)[]; variants: KeptVariant[];
   /** Settles the question the agent is waiting on. */
   answer?: (text: string | null) => void;
 }
@@ -47,6 +52,9 @@ export interface Draft {
   questions?: DraftQuestion[];
   /** The agent's closing words. */
   reply?: string;
+  /** What the user picks from, when the agent made more than one; `variant` is the one on the canvas. */
+  variants?: DraftVariant[];
+  variant?: number;
 }
 const MAX_LOG_ENTRIES = 512;
 const IDLE: Draft = { runId: 0, phase: 'idle', outcome: 'idle', message: '', edits: [], log: [] };
@@ -164,7 +172,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
       const active: Session = {
         runId, abort: new AbortController(), generation: core.generation,
         ready: false, moved: false, timeline: { mode, animation, time, tab, keys },
-        startedAt: performance.now(), nextLogId: 1, log: [], edits: [],
+        startedAt: performance.now(), nextLogId: 1, log: [], edits: [], replay: [], variants: [],
       };
       session.current = active;
       const runDetail = deepseek?.local ? [MODEL_LABELS[deepseek.local], deepseek.model, deepseek.effort].filter(Boolean).join(' · ')
@@ -196,6 +204,12 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
       let referenceEdits = 0;
       let referenceAnalyses = 0;
       let checklist: DraftChecklist | undefined;
+      let title: string | undefined; // of the variant on the canvas
+      const snapshot = () => (motion ? core.renderStrip({ animation: motion.id, from: 0, to: motion.duration,
+        count: 3, width: 128, height: 128 }) : image ?? core.renderFrame(128, 128));
+      const keepVariant = () => {
+        active.variants.push({ title: title ?? 'Variant', image: snapshot(), edits: [...edits], motion: motion?.id, replay: active.replay });
+      };
       const fontReady = deepseek ? preloadDefaultFont() : null;
       const run = async () => {
         try {
@@ -259,6 +273,30 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
               active.answer = settle;
               show();
             }),
+            onVariant: (next) => {
+              if (session.current !== active || core.generation !== active.generation) {
+                throw new Error('The draft closed before the tool ran.');
+              }
+              said = '';
+              if (edits.length > 0) {
+                if (!core.validate().valid) {
+                  return { kind: 'json', value: { error: { code: 'invalidDraft', message: 'This variant does not validate. Fix it, then start the next one.' } } };
+                }
+                keepVariant();
+                core.rollback();
+                core.begin();
+                restoreTimeline(ui, active);
+                active.moved = false;
+                edits.length = 0;
+                active.replay = [];
+                motion = image = rejected = undefined;
+                referenceEdits = 0;
+              }
+              title = next;
+              pushLog(active, { step: ++stepCount, status: 'info', label: `Variant ${active.variants.length + 1}: ${next}` });
+              setDraft((old) => ({ ...old, message: `Drawing variant ${active.variants.length + 1}: ${next}`, image: undefined, edits: [], log: [...active.log] }));
+              return { kind: 'json', value: { started: active.variants.length + 1 } };
+            },
             onStage: ({ stage, model, effort }) => {
               if (session.current !== active) return;
               said = '';
@@ -289,9 +327,11 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
               try {
                 if (deepseek && needsDefaultFont(name, args) && core.fonts().length === 0) {
                   try {
-                    core.callTool('apply_commands', {
+                    const addFont = () => core.callTool('apply_commands', {
                       commands: [{ op: 'addFont', name: 'Roboto Regular', bytes: defaultRobotoBase64() }],
                     }, selection);
+                    addFont();
+                    active.replay.push(addFont);
                   } catch {
                     // Let addText proceed if default font loading failed.
                   }
@@ -307,6 +347,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
                   if (name === 'analyze_reference') referenceAnalyses++;
                   else referenceEdits++;
                   result = core.referenceTool(name, options, source);
+                  if (isEditTool) active.replay.push(() => core.referenceTool(name, options, source));
                 } else if (name === 'quality_report') {
                   const { referenceIndex, ...options } = args;
                   if (referenceIndex !== undefined) {
@@ -320,6 +361,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
                   }
                 } else {
                   result = core.callTool(name, args, selection);
+                  if (isEditTool) active.replay.push(() => core.callTool(name, args, selection));
                 }
               } catch (error) {
                 if (!deepseek || !(error instanceof EditorError)
@@ -380,6 +422,12 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
             },
           });
           if (session.current !== active) return;
+          if (active.variants.length > 0) {
+            if (edits.length > 0 && core.validate().valid) keepVariant();
+            offer(active, { beforeImage, usage, checklist, reply: (outcome.reply ?? said).trim() || undefined,
+              ...(outcome.stepLimitReached && { message: 'Reached the step limit.' }) });
+            return;
+          }
           if (deepseek && !core.validate().valid) throw new Error('The agent produced an invalid draft.');
           const reply = (outcome.reply ?? said).trim() || undefined;
           if (edits.length === 0 && deepseek && reply && !rejected) {
@@ -394,8 +442,7 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
             throw new Error(rejected ? `The agent could not complete the draft. ${rejected.reason}`
               : said ? `The agent did not propose any edits. ${said}` : 'The agent did not propose any edits.');
           }
-          const preview = motion ? core.renderStrip({ animation: motion.id, from: 0, to: motion.duration,
-            count: 3, width: 128, height: 128 }) : image ?? core.renderFrame(128, 128);
+          const preview = snapshot();
           const unchecked = checklist?.checks.some(({ status }) => status !== 'met');
           if (rejected || outcome.stepLimitReached || unchecked) {
             pushLog(active, {
@@ -437,6 +484,10 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
           if (session.current !== active) return;
           const err = message(error);
           pushLog(active, { status: 'error', label: 'Run failed', detail: err });
+          if (active.variants.length > 0) { // finished work stays on offer
+            offer(active, { beforeImage, usage, checklist, message: err });
+            return;
+          }
           const preservedEdits = [...edits];
           const preservedLog = [...active.log];
           discard();
@@ -448,16 +499,57 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
     });
   };
 
+  /** Puts variant `index` on the canvas by running its edits again on the document of before the run. */
+  function show(active: Session, index: number): Pick<Draft, 'variant' | 'edits' | 'image'> {
+    const { edits, image, motion, replay } = active.variants[index]!;
+    core.rollback();
+    core.begin();
+    restoreTimeline(ui, active);
+    for (const step of replay) step();
+    active.edits = edits;
+    active.moved = motion !== undefined;
+    if (motion !== undefined) ui.set({ animation: motion, time: 0, keys: [], ...(!ui.get().preview && { mode: 'animate', tab: 'timeline' }) });
+    return { variant: index, edits: [...edits], image };
+  }
+
+  function present(active: Session, index: number, next: Draft) {
+    try {
+      setDraft({ ...next, ...show(active, index) });
+    } catch (error) {
+      discard();
+      setDraft({ ...IDLE, runId: active.runId, phase: 'error', outcome: 'error', message: message(error), log: [...active.log] });
+    }
+  }
+
+  /** Ends the run with the finished variants on offer and the first on the canvas. */
+  function offer(active: Session, { message: note, ...rest }: Partial<Draft>) {
+    const count = active.variants.length;
+    pushLog(active, { status: note ? 'warn' : 'ok', label: count > 1 ? `${count} variants ready to compare` : 'Draft ready to review' });
+    active.ready = true;
+    present(active, 0, {
+      ...IDLE, runId: active.runId, phase: 'ready', outcome: 'ready', log: [...active.log], ...rest,
+      message: [note, count > 1 ? `${count} variants are ready. Pick one to see it on the canvas, then accept it.` : 'One variant is ready to review.'].filter(Boolean).join(' '),
+      ...(count > 1 && { variants: active.variants.map(({ title, image }) => ({ title, image })) }),
+    });
+  }
+
+  const pick = (index: number) => {
+    const active = session.current;
+    if (!active?.ready || ui.get().preview || !active.variants[index]) return;
+    present(active, index, draft);
+  };
+
   const accept = () => {
     const active = session.current;
     if (!active?.ready || ui.get().preview) return;
     pushLog(active, { status: 'ok', label: 'Draft accepted' });
-    commit(active, { ...IDLE, runId: active.runId, outcome: 'applied', message: 'Draft accepted.', edits: [...active.edits], log: [...active.log] });
+    const picked = active.variants.length > 1 ? active.variants[draft.variant ?? 0] : undefined;
+    commit(active, { ...IDLE, runId: active.runId, outcome: 'applied', message: picked ? `Variant accepted: ${picked.title}.` : 'Draft accepted.', image: picked?.image, edits: [...active.edits], log: [...active.log] });
   };
   /** Answers the question the agent is waiting on. */
   const answer = (text: string) => { if (text.trim()) session.current?.answer?.(text.trim()); };
   const asked = draft.questions?.at(-1);
-  return { draft, start, accept, cancel, clear, locked, answer,
+  return { draft, start, accept, pick, cancel, clear, locked, answer,
     asking: draft.phase === 'running' && asked !== undefined && asked.answer === undefined,
     active: draft.phase === 'running' || draft.phase === 'ready' };
 }

@@ -115,6 +115,7 @@ export function AgentPanel({
     if (!turnId) return;
     const preview = draft.image ? `data:image/png;base64,${pngBase64(draft.image)}` : undefined;
     const beforePreview = draft.beforeImage ? `data:image/png;base64,${pngBase64(draft.beforeImage)}` : undefined;
+    const variants = draft.variants?.map(({ title, image }) => ({ title, preview: `data:image/png;base64,${pngBase64(image)}` }));
     setTurns((current) => {
       const idx = current.findIndex((item) => item.id === turnId);
       if (idx < 0) return current;
@@ -132,6 +133,8 @@ export function AgentPanel({
         checklist: draft.checklist ?? old.checklist,
         questions: draft.questions ?? old.questions,
         reply: draft.reply ?? old.reply,
+        variants,
+        variant: draft.variant,
       };
       const updated = [...current.slice(0, idx), nextTurn, ...current.slice(idx + 1)];
       if (draft.outcome === 'applied' || draft.outcome === 'discarded' || draft.outcome === 'answered' || draft.outcome === 'error') {
@@ -378,6 +381,7 @@ export function AgentPanel({
             active={agent.active}
             onAccept={agent.accept}
             onCancel={agent.cancel}
+            onPick={agent.pick}
             onAnswer={(answer) => { agent.answer(answer); promptInput.current?.focus(); }}
             onRetry={agent.active ? undefined : () => retry(turn)}
             onViewAttachment={turnReferences.current.has(turn.id)

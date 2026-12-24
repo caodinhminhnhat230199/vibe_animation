@@ -8,7 +8,7 @@ import { CliPlanner, type CliAgent } from './cli-planner.js';
 import { selectStrongestModel, TwoPassCliPlanner, type StageEvent } from './cli-routing.js';
 import { body, HttpError, json, object } from './http.js';
 import { enhanceRoute } from './enhance.js';
-import { ASK_TIMEOUT_MS, ASK_USER, ASK_USER_INSTRUCTIONS, ASK_USER_TOOL, askRefusal } from './ask-user.js';
+import { ASK_TIMEOUT_MS, ASK_USER, ASK_USER_INSTRUCTIONS, ASK_USER_TOOL, askRefusal, START_VARIANT, START_VARIANT_TOOL, VARIANT_INSTRUCTIONS, variantRefusal } from './ask-user.js';
 import { localRoute } from './local-routes.js';
 import { deepseekPolicyError, imageAllowed } from './policy.js';
 import type { McpHandler } from './mcp.js';
@@ -48,6 +48,8 @@ interface Run {
   errorCode?: string; planSent?: boolean;
   /** The editor can show questions; `asked` counts them. */
   askUser: boolean; asked: number;
+  /** The editor can hold several variants of one draft. */
+  variants: boolean; started: number;
   /** When the provider last streamed anything for this run (ms). */
   activeAt?: number;
 }
@@ -133,18 +135,20 @@ async function execute(run: Run, planner: Planner, runs: Map<string, Run>, plann
         return;
       }
       const asks = run.askUser && proposal.name === ASK_USER;
-      if (asks) {
-        const refusal = askRefusal(proposal.args, run.asked);
+      const starts = run.variants && proposal.name === START_VARIANT;
+      if (asks || starts) {
+        const refusal = asks ? askRefusal(proposal.args, run.asked) : variantRefusal(proposal.args, run.started);
         if (refusal) {
           if (policyDenials++ >= MAX_POLICY_DENIALS) {
             event(run, { type: 'error', runId: run.id, code: 'toolDenied' });
             return;
           }
-          run.history.push({ ...proposal, result: { kind: 'json', value: { error: { code: 'badQuestion', message: refusal } } } });
+          run.history.push({ ...proposal, result: { kind: 'json', value: { error: { code: asks ? 'badQuestion' : 'badVariant', message: refusal } } } });
           continue;
         }
         policyDenials = 0;
-        run.asked++;
+        if (asks) run.asked++;
+        else run.started++;
       } else if (liveModel(run) && run.allowed.size > 0) {
         const policyError = deepseekPolicyError(run.allowed, proposal);
         if (policyError) {
@@ -178,6 +182,8 @@ async function execute(run: Run, planner: Planner, runs: Map<string, Run>, plann
         run.pending = { callId, resolve, reject, timer };
         event(run, { type: 'tool_call', runId: run.id, callId, name: proposal.name, args: proposal.args });
       });
+      // The editor keeps a broken variant open to be fixed, so that one was not started.
+      if (starts && object(result) && object(result.value) && 'error' in result.value) run.started--;
       run.history.push({ ...proposal, result });
       event(run, { type: 'tool_result', runId: run.id, callId, result: resultEvent(result) });
     }
@@ -314,8 +320,10 @@ export function createGateway(
           allowed, history: [], dispatchedSteps: 0, cancelled: false,
           resultBytes: 0, controller: new AbortController(), provider: providerName,
           startedAt: performance.now(), outcome: 'cancelled',
-          askUser: (deepseek || byok) && input.askUser === true, asked: 0 };
-        const tools = [...[...allowed].flatMap((name) => CORE_TOOLS.get(name) ?? []), ...(run.askUser ? [ASK_USER_TOOL] : [])];
+          askUser: (deepseek || byok) && input.askUser === true, asked: 0,
+          variants: (deepseek || byok) && input.askUser === true && input.variants === true, started: 0 };
+        const tools = [...[...allowed].flatMap((name) => CORE_TOOLS.get(name) ?? []), ...(run.askUser ? [ASK_USER_TOOL] : []),
+          ...(run.variants ? [START_VARIANT_TOOL] : [])];
         const emitDelta = (delta: { channel: 'reasoning' | 'assistant'; text: string }) => {
           run.activeAt = Date.now();
           if (run.cancelled || !run.planSent || !delta.text) return;
@@ -338,7 +346,7 @@ export function createGateway(
           const { port } = server.address() as AddressInfo;
           const cliTools = tools.map((tool) => ({ ...tool, inputSchema: deepseekToolSchema(tool) }));
           const shared = {
-            instructions: `${DEEPSEEK_INSTRUCTIONS}${DRAFT_REVIEW_INSTRUCTIONS}${run.askUser ? ASK_USER_INSTRUCTIONS : ''}`,
+            instructions: `${DEEPSEEK_INSTRUCTIONS}${DRAFT_REVIEW_INSTRUCTIONS}${run.askUser ? ASK_USER_INSTRUCTIONS : ''}${run.variants ? VARIANT_INSTRUCTIONS : ''}`,
             mcpUrl: (token: string) => `http://127.0.0.1:${port}/mcp/${token}`,
             model: cliSettings.model, effort: cliSettings.effort, references: cliSettings.references, history: cliSettings.history,
             onDelta: emitDelta, onUsage: emitUsage,

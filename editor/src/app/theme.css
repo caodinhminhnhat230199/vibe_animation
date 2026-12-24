@@ -412,4 +412,5 @@ button.chevron.closed::before { content: '▸'; }
 .vm-prop-row > * { min-width: 0; }
 
 /* An empty artboard: the way in for someone who does not want to draw from nothing. */
-.canvas-start { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 8px 14px; }
+.canvas-start { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 8px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-panel); color: var(--text); font: inherit; cursor: pointer; white-space: nowrap; }
+.canvas-start:hover { background: var(--bg-hover); }

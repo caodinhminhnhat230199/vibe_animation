@@ -12,6 +12,8 @@ const STEPS = 12;
 const DEEPSEEK_STEPS = 128;
 /** The gateway tool that puts a question to the user instead of touching the document. */
 const ASK_USER = 'ask_user';
+/** The gateway tool that sets the drawing so far aside as one variant and clears the canvas for the next. */
+const START_VARIANT = 'start_variant';
 /** How long a question waits for the user; the gateway and the agent apps wait a little longer. */
 export const ANSWER_TIMEOUT_MS = 4.5 * 60_000;
 const MAX_QUESTIONS = 3;
@@ -56,6 +58,8 @@ export interface AgentRequest {
   execute(name: string, args: Record<string, unknown>): AgentToolResult;
   /** Shows a live model's question and resolves with the user's answer, or null when none came. */
   onAsk?(question: string, options: string[]): Promise<string | null>;
+  /** Starts the next variant of the draft, or answers with an error the agent can act on. */
+  onVariant?(title: string): AgentToolResult;
   onPlan?(text: string): void;
   onChecklist?(checklist: DraftChecklist): void;
   onDelta?(channel: 'reasoning' | 'assistant', text: string): void;
@@ -70,6 +74,11 @@ function askedQuestion({ question, options = [] }: Record<string, unknown>): [st
   if (typeof question !== 'string' || !question.trim() || question.length > 500 || !Array.isArray(options)
     || options.length > 4 || !options.every((option) => typeof option === 'string' && option.length <= 120)) invalid();
   return [question, options as string[]];
+}
+
+function variantTitle({ title }: Record<string, unknown>): string {
+  if (typeof title !== 'string' || !title.trim() || title.length > 60) invalid();
+  return title.trim();
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -178,7 +187,7 @@ export function gatewayError(code: unknown, detail: unknown, fallback: string): 
   return said ? `${text} ${said}` : text;
 }
 
-export async function runAgent({ url, prompt, tools, signal: cancel, execute, onAsk, onPlan, onChecklist, onDelta, onUsage, onStage, deepseek, fetcher = fetch }: AgentRequest) {
+export async function runAgent({ url, prompt, tools, signal: cancel, execute, onAsk, onVariant, onPlan, onChecklist, onDelta, onUsage, onStage, deepseek, fetcher = fetch }: AgentRequest) {
   const gateway = new URL(url);
   if (deepseek && (gateway.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(gateway.hostname)
     || gateway.username || gateway.password)) throw new Error('Live models require a local AI gateway.');
@@ -195,6 +204,7 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
       provider, prompt, allowedTools: tools,
       ...(deepseek && !deepseek.local && onChecklist && { draftChecklist: true }),
       ...(deepseek && onAsk && { askUser: true }),
+      ...(deepseek && onAsk && onVariant && { variants: true }),
       ...(deepseek && {
         model: deepseek.model, ...(!deepseek.local && { apiKey: deepseek.apiKey }),
         ...(deepseek.local && deepseek.effort && { effort: deepseek.effort }),
@@ -282,15 +292,16 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
       continue;
     }
     const asks = Boolean(deepseek && onAsk) && event.name === ASK_USER;
+    const starts = Boolean(deepseek && onAsk && onVariant) && event.name === START_VARIANT;
     if (event.type !== 'tool_call' || pending !== null || seen.size === (deepseek ? DEEPSEEK_STEPS : STEPS)
       || typeof event.callId !== 'string' || !UUID.test(event.callId) || seen.has(event.callId)
-      || typeof event.name !== 'string' || !(asks || tools.includes(event.name)) || !record(event.args)) invalid();
+      || typeof event.name !== 'string' || !(asks || starts || tools.includes(event.name)) || !record(event.args)) invalid();
     checkRender(event.name, event.args);
     pending = event.callId;
     seen.add(pending);
     const result: AgentToolResult = asks
       ? { kind: 'json', value: { answer: await onAsk!(...askedQuestion(event.args)) } }
-      : execute(event.name, event.args);
+      : starts ? onVariant!(variantTitle(event.args)) : execute(event.name, event.args);
     signal.throwIfAborted();
     const payload = JSON.stringify({
       callId: pending, result: result.kind === 'png' ? { kind: 'png', base64: pngBase64(result.bytes) } : result,

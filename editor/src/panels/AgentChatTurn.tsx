@@ -38,6 +38,7 @@ export function ChatTurnCard({
   active,
   onAccept,
   onCancel,
+  onPick,
   onAnswer,
   onRetry,
   onRestore,
@@ -48,6 +49,8 @@ export function ChatTurnCard({
   active: boolean;
   onAccept: () => void;
   onCancel: () => void;
+  /** Puts one of the variants on the canvas. */
+  onPick: (index: number) => void;
   /** Answers the question the agent is waiting on. */
   onAnswer: (text: string) => void;
   /** Sends this prompt again; absent while a draft runs. */
@@ -170,6 +173,16 @@ export function ChatTurnCard({
             </ol>
           </details>
         ))}
+        {isLatest && active && turn.status === 'ready' && turn.variants && (
+          <div className="agent-variants" role="group" aria-label="Variants">
+            {turn.variants.map(({ title, preview }, index) => (
+              <button key={index} type="button" aria-pressed={turn.variant === index} onClick={() => onPick(index)}>
+                <img src={preview} alt="" />
+                <span>{title}</span>
+              </button>
+            ))}
+          </div>
+        )}
         {turn.preview && (
           <figure className="agent-preview-wrap">
             <img
@@ -202,7 +215,7 @@ export function ChatTurnCard({
         )}
         {isLatest && active && turn.status === 'ready' && (
           <div className="agent-actions">
-            <button type="button" className="agent-primary" onClick={onAccept}>Accept</button>
+            <button type="button" className="agent-primary" onClick={onAccept}>{turn.variants ? 'Accept this variant' : 'Accept'}</button>
             <button type="button" onClick={onCancel}>Reject</button>
           </div>
         )}

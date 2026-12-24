@@ -22,6 +22,9 @@ export interface ChatTurn {
   questions?: DraftQuestion[];
   /** The agent's closing words. */
   reply?: string;
+  /** The variants on offer (`preview` is a data URL) and which one is on the canvas; not stored. */
+  variants?: { title: string; preview: string }[];
+  variant?: number;
   createdAt: number;
 }
 

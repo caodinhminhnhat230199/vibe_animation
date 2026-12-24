@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ASK_USER } from './ask-user.js';
+import { ASK_USER, START_VARIANT } from './ask-user.js';
 import type { CliProvider } from './cli-agents.js';
 import { cliReferencePrompt, type CliAgent, type CliPlannerOptions } from './cli-planner.js';
 import { referenceImageData } from './deepseek.js';
@@ -106,6 +106,8 @@ export class TwoPassCliPlanner implements Planner {
   private buildSummary = '';
   /** A tool that may change the document ran. */
   private edited = false;
+  /** The build pass made variants; a review pass would only see the last one, and could not reopen the others. */
+  private variants = false;
   private readonly hasQualityTool: boolean;
 
   constructor(
@@ -168,6 +170,7 @@ export class TwoPassCliPlanner implements Planner {
       if (item) {
         this.dispatched = item;
         this.edited ||= !READ_TOOLS.has(item.call.name);
+        this.variants ||= item.call.name === START_VARIANT;
         return item.call;
       }
       if (this.qualityReportPending && !this.dispatched) {
@@ -226,6 +229,7 @@ export class TwoPassCliPlanner implements Planner {
         signal: this.controller.signal,
       });
       if (this.controller.signal.aborted) return;
+      if (this.variants) return;
       if (!this.edited && this.mcp.tools.some(({ name }) => name === ASK_USER)) return; // The pass only talked.
       handedOff = true;
       if (this.hasQualityTool) {
@@ -318,6 +322,7 @@ export class TwoPassCliPlanner implements Planner {
 
   private result(name: string, args: Record<string, unknown>, result: unknown): McpToolResult {
     const failed = object(result) && result.kind === 'json' && object(result.value) && 'error' in result.value;
+    if (name === START_VARIANT) this.images = 0; // every variant gets the full share of previews
     if (RENDER_TOOLS.has(name) && object(result) && result.kind === 'png' && typeof result.base64 === 'string') {
       if (this.images < MAX_IMAGES) {
         const image = previewPng(result.base64);
