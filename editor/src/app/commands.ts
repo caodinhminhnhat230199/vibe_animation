@@ -27,6 +27,7 @@ export interface CommandContext {
   onOpen: () => void;
   onSave: () => void;
   onExport: () => void;
+  onShare?: () => void;
   onImportSvg: () => void;
   onImportFigma?: () => void;
   onImportPsd?: () => void;
@@ -178,6 +179,9 @@ export function buildEditorActions(ctx: CommandContext): EditorAction[] {
     { id: 'file.open', label: 'Open File', category: 'File', shortcut: '⌘O', enabled: canEdit, run: ctx.onOpen },
     { id: 'file.save', label: 'Save File', category: 'File', shortcut: '⌘S', enabled: canEdit, run: ctx.onSave },
     { id: 'file.export', label: 'Export .vbie', category: 'File', shortcut: '⇧⌘E', enabled: canEdit, run: ctx.onExport },
+    ...(ctx.onShare
+      ? [{ id: 'file.share', label: 'Share as Video, GIF or Web Page', category: 'File', keywords: ['mp4', 'gif', 'html', 'link', 'preview', 'export'], enabled: canEdit, run: ctx.onShare }]
+      : []),
     { id: 'file.importSvg', label: 'Import SVG', category: 'File', shortcut: '⇧⌘K', enabled: canEdit, run: ctx.onImportSvg },
     ...(ctx.onImportFigma
       ? [{ id: 'file.importFigma', label: 'Import Figma JSON', category: 'File', keywords: ['figma', 'json', 'import'], enabled: canEdit, run: ctx.onImportFigma }]

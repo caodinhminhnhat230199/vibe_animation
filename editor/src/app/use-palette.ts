@@ -28,12 +28,13 @@ interface PaletteContext {
   onOpenAgent: () => void;
   onAskAiToEditSelection?: () => void;
   onOpenSettings: () => void;
+  onShare: () => void;
 }
 
 /** The command palette's entries for the current selection and document. */
 export function usePalette(core: EditorCore, ui: Store<UiState>, {
   edit, files, actions, layers, live, preview, hasMachines, viewOptions,
-  onMode, onPreview, onOpenAgent, onAskAiToEditSelection, onOpenSettings,
+  onMode, onPreview, onOpenAgent, onAskAiToEditSelection, onOpenSettings, onShare,
 }: PaletteContext): EditorAction[] {
   const { canUndo, canRedo } = core; // a commit changes these without a new revision
   return useMemo(() => {
@@ -55,6 +56,7 @@ export function usePalette(core: EditorCore, ui: Store<UiState>, {
       onOpen: () => files.open(),
       onSave: () => files.save(),
       onExport: () => files.export(),
+      onShare,
       onImportSvg: () => files.importSvg(),
       onImportFigma: () => files.importFigma?.(),
       onImportPsd: () => files.importPsd?.(),
@@ -104,6 +106,6 @@ export function usePalette(core: EditorCore, ui: Store<UiState>, {
     });
   }, [
     core, ui, edit, files, actions, layers, live, canUndo, canRedo, preview, hasMachines, viewOptions,
-    onMode, onPreview, onOpenAgent, onAskAiToEditSelection, onOpenSettings,
+    onMode, onPreview, onOpenAgent, onAskAiToEditSelection, onOpenSettings, onShare,
   ]);
 }

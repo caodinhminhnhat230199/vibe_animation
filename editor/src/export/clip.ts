@@ -1,0 +1,74 @@
+import { browserHost, decode, Replayer } from '@vbie/web/render';
+import { advance, type Clock } from '../app/playback';
+import { EditorCore } from '../core/editor-core';
+
+/** What plays: an index into `animations()` or `stateMachines()` of the artboard. */
+export interface ClipSource { kind: 'animation' | 'machine'; index: number }
+
+/** Plays a copy of a document frame by frame, apart from the one being edited. */
+export class ClipPlayer {
+  private replayer = new Replayer(browserHost);
+  private clock: Clock = { time: 0, dir: 1 };
+
+  private constructor(private core: EditorCore, private source: ClipSource, readonly width: number, readonly height: number) {
+    const animation = this.animation();
+    // A backward one-shot starts at its end, or nothing would move.
+    if (animation && animation.speed < 0) this.clock.time = animation.duration;
+    if (source.kind === 'machine') {
+      const machine = core.stateMachines()[source.index];
+      if (!machine) throw new Error('This state machine is no longer in the document');
+      core.playStart(machine.id);
+    } else if (!animation) throw new Error('This animation is no longer in the document');
+  }
+
+  static async open(bytes: Uint8Array, artboard: number, source: ClipSource): Promise<ClipPlayer> {
+    const core = await EditorCore.create();
+    try {
+      core.open(bytes);
+      const board = core.artboards()[artboard];
+      if (artboard > 0 && board) core.setActiveArtboard(board.id);
+      const size = core.artboard();
+      if (!size || !(size.width > 0 && size.height > 0)) throw new Error('The artboard has no size');
+      return new ClipPlayer(core, source, size.width, size.height);
+    } catch (e) {
+      core.free();
+      throw e;
+    }
+  }
+
+  private animation() {
+    return this.source.kind === 'animation' ? this.core.animations()[this.source.index] : undefined;
+  }
+
+  /** Paints the current frame over white, `width × height` pixels, once its images have decoded. */
+  async draw(ctx: CanvasRenderingContext2D, width: number, height: number): Promise<void> {
+    const animation = this.animation();
+    const cmds = decode(animation
+      ? this.core.drawListAt({ animation: animation.id, time: this.clock.time })
+      : this.core.drawList());
+    const paint = () => {
+      ctx.setTransform(width / this.width, 0, 0, height / this.height, 0, 0);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, this.width, this.height);
+      this.replayer.replay(ctx, cmds);
+    };
+    paint();
+    if (!cmds.some((c) => c.op === 'defineImage')) return;
+    await this.replayer.imagesReady();
+    // The images are held now: decoding their definitions again would start over.
+    const held = cmds.filter((c) => c.op !== 'defineImage');
+    cmds.splice(0, cmds.length, ...held);
+    paint();
+  }
+
+  advance(dt: number): void {
+    const animation = this.animation();
+    if (animation) this.clock = advance(this.clock, dt, animation);
+    else this.core.playAdvance(dt);
+  }
+
+  close(): void {
+    this.replayer.clear();
+    this.core.free();
+  }
+}

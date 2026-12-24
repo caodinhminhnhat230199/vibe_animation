@@ -132,6 +132,7 @@ export function Toolbar({
   onCloseProject,
   onOpenPalette,
   onOpenAgent,
+  onShare,
 }: {
   ui: Store<UiState>;
   files: FileActions;
@@ -151,6 +152,8 @@ export function Toolbar({
   onCloseProject?: () => void;
   onOpenPalette?: () => void;
   onOpenAgent?: () => void;
+  /** Opens the dialog that makes a video, GIF, web page or link. */
+  onShare?: () => void;
 }) {
   const tool = useStore(ui, (s) => s.tool);
   const fileName = useStore(ui, (s) => s.fileName);
@@ -174,6 +177,7 @@ export function Toolbar({
       { label: 'Save', shortcut: '⌘S', onSelect: files.save, disabled: preview },
       ...item('Save as…', files.saveAs, { disabled: preview }),
       { label: 'Export .vbie…', shortcut: '⇧⌘E', onSelect: files.export, disabled: preview },
+      ...item('Share as video, GIF or web page…', onShare, { disabled: preview }),
       ...(onCloseProject ? ['separator' as const, { label: 'Close project', onSelect: onCloseProject }] : []),
     ] },
     { label: 'Edit', items: [

@@ -6,6 +6,7 @@ import { treeIds, type AnimationInfo, type TreeNode } from '../core/types';
 import { BottomPanel } from '../panels/BottomPanel';
 import { InspectorTabs } from '../panels/InspectorTabs';
 import { AgentSettingsDialog } from '../panels/AgentSettingsDialog';
+import { ShareDialog } from '../panels/ShareDialog';
 import { DesignPanel } from '../panels/DesignPanel';
 import { ComponentsPanel } from '../panels/ComponentsPanel';
 import { CodeHandoffPanel } from '../panels/CodeHandoffPanel';
@@ -254,13 +255,15 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
 
   const openAgent = useCallback(() => setInspectorTab(1), []);
   const openSettings = useCallback(() => setSettingsOpen(true), []);
+  const [sharing, setSharing] = useState(false);
+  const openShare = useCallback(() => edit(() => setSharing(true)), [edit]);
   const askAi = useCallback(() => {
     setScopedPromptRequested(true);
     setInspectorTab(1);
   }, []);
   const paletteActions = usePalette(core, ui, {
     edit, files, actions, layers, live, preview, hasMachines: machines.length > 0, viewOptions,
-    onMode, onPreview: togglePreview, onOpenAgent: openAgent, onAskAiToEditSelection: agent.active ? undefined : askAi, onOpenSettings: openSettings,
+    onMode, onPreview: togglePreview, onOpenAgent: openAgent, onAskAiToEditSelection: agent.active ? undefined : askAi, onOpenSettings: openSettings, onShare: openShare,
   });
 
   return (
@@ -285,6 +288,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
         onCloseProject={project?.onClose}
         onOpenPalette={() => setPaletteOpen(true)}
         onOpenAgent={() => setInspectorTab(1)}
+        onShare={openShare}
         onZoomPreset={(preset) => {
           if (preset === 'fit') {
             window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', code: 'Digit1', shiftKey: true, bubbles: true }));
@@ -373,6 +377,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
         onGatewayUrlChange={onGatewayUrlChange}
         onReset={onResetSettings}
       />
+      {sharing && <ShareDialog core={core} fileName={fileName} animation={animation} onClose={() => setSharing(false)} />}
       {showBottom && (
         <BottomPanel
           core={core}

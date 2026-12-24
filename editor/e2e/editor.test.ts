@@ -174,4 +174,59 @@ describe('editor in Chrome', () => {
     console.log(`drag with 1000 layers: ${median.toFixed(1)} ms per move`);
     expect(median).toBeLessThan(40); // about 2 ms on a laptop; it was 100 ms when a panel queried every layer
   });
+
+  it('shares_a_video_a_gif_a_web_page_and_a_link', async () => {
+    page.setDefaultTimeout(5000); // name the step that hangs, not the whole test
+    await drawRect();
+    await button('Animate').click();
+    await page.getByRole('menuitem', { name: 'File' }).click();
+    await page.getByRole('menuitem', { name: /^Share as/ }).click();
+    const dialog = page.getByRole('dialog', { name: 'Share animation' });
+    const exportAs = async (format: string) => {
+      await dialog.getByRole('radio', { name: format }).check();
+      const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Export' }).click()]);
+      const path = join(outDir, download.suggestedFilename());
+      await download.saveAs(path);
+      return path;
+    };
+    const inPage = (path: string, mime: string) => [readFileSync(path).toString('base64'), mime];
+
+    const video = await page.evaluate(async ([data, mime]) => {
+      const el = Object.assign(document.createElement('video'), { muted: true, preload: 'auto' });
+      el.src = `data:${mime};base64,${data}`;
+      await new Promise((resolve, reject) => { el.onloadeddata = resolve; el.onerror = () => reject(new Error(el.error?.message)); });
+      return [el.videoWidth, el.videoHeight, el.duration];
+    }, inPage(await exportAs('MP4 video'), 'video/mp4'));
+    expect(Math.max(video[0]!, video[1]!)).toBe(1080);
+    expect(video[2]).toBeCloseTo(1, 1);
+
+    const gif = await page.evaluate(async ([data, mime]) => {
+      const el = new Image();
+      el.src = `data:${mime};base64,${data}`;
+      await el.decode();
+      return Math.max(el.naturalWidth, el.naturalHeight);
+    }, inPage(await exportAs('GIF'), 'image/gif'));
+    expect(gif).toBe(480);
+
+    // The shape is drawn: more than the empty, transparent page.
+    const drawn = (viewer: Page) => expect.poll(() => viewer.evaluate(() => {
+      const canvas = document.querySelector('canvas')!;
+      if (canvas.hidden || canvas.width === 0) return document.getElementById('message')!.textContent;
+      const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+      return new Set(new Uint32Array(data.buffer)).size > 1;
+    })).toBe(true);
+    const viewer = await page.context().newPage();
+    viewer.on('pageerror', (e) => errors.push(e.message));
+    await viewer.goto(`file://${await exportAs('Web page file')}`);
+    await drawn(viewer);
+
+    await dialog.getByRole('radio', { name: 'Link' }).check();
+    await dialog.getByRole('button', { name: 'Create link' }).click();
+    const link = await dialog.getByRole('textbox', { name: 'Link' }).inputValue();
+    await viewer.goto(link);
+    await drawn(viewer);
+    // Only the part after # changes; the page reloads itself.
+    await viewer.goto(`${link.slice(0, link.indexOf('d='))}d=broken`);
+    await expect.poll(() => viewer.locator('#message').textContent()).toContain('damaged');
+  });
 });
