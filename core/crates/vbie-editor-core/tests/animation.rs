@@ -161,7 +161,7 @@ fn animations_query_sorts_keys_by_time_ties_in_file_order() {
 }
 
 #[test]
-fn set_keyframe_stays_in_the_first_artboard() {
+fn set_keyframe_stays_in_the_active_artboard() {
     let mut e = open("bounce");
     let board = json!({"op": "create", "object": {"type": "Artboard", "props": {"width": 10, "height": 10},
         "children": [{"type": "Shape"}]}});
@@ -171,7 +171,7 @@ fn set_keyframe_stays_in_the_first_artboard() {
     assert_eq!(out.code(), "badCommand");
     assert_eq!(
         out.to_string(),
-        "bad command: object 15 is not in the first artboard"
+        "bad command: object 15 is not in the active artboard"
     );
     // An animation that keys the second artboard belongs to it.
     assert_eq!(
@@ -184,7 +184,7 @@ fn set_keyframe_stays_in_the_first_artboard() {
     let out = err(&mut e, x(16, 2));
     assert_eq!(
         out.to_string(),
-        "bad command: object 16 is not in the first artboard"
+        "bad command: object 16 is not in the active artboard"
     );
 }
 

@@ -90,7 +90,7 @@ fn pose_errors() {
     assert_eq!(err.code(), "notAnimation");
     assert_eq!(
         err.to_string(),
-        "object 2 is not an animation of the first artboard"
+        "object 2 is not an animation of the active artboard"
     );
 }
 

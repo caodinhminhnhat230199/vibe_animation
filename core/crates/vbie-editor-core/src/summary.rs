@@ -5,6 +5,7 @@
 //! (`vertexCount`) instead of listing them. Orphans are omitted.
 
 use crate::EditDocument;
+use crate::artboard::{board_of_animation, here, resolve_artboard};
 use crate::doc::float_or_default as float;
 use crate::keyframe::{Interpolation, interpolation_of, is_keyframe};
 use crate::query::{MAX_DEPTH, to_json, value_json};
@@ -25,10 +26,16 @@ pub(crate) fn summary(doc: &EditDocument) -> Json {
     }
     let kids_of = |id: u32| kids.get(&id).map_or(&[][..], Vec::as_slice);
     let of_type = |t: u16| objects.iter().filter(move |o| o.type_key == t);
-    let artboards: Vec<Json> = of_type(types::ARTBOARD)
+    let mut artboards: Vec<Json> = of_type(types::ARTBOARD)
         .map(|b| node(&kids, b, 0))
         .collect();
-    let animations = of_type(types::ANIMATION).map(|a| {
+    if artboards.len() > 1
+        && let Some((active, _)) = resolve_artboard(doc, doc.active())
+    {
+        artboards[active]["active"] = json!(true);
+    }
+    let shown = of_type(types::ANIMATION).filter(|a| here(doc, board_of_animation(doc, a.id())));
+    let animations = shown.map(|a| {
         let keyed = kids_of(a.id()).iter();
         let keyed = keyed.filter(|o| o.type_key == types::KEYED_PROPERTY);
         let keys: Vec<Json> = keyed.map(|kp| keys(doc, kp, kids_of(kp.id()))).collect();

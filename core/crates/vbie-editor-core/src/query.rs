@@ -129,7 +129,7 @@ pub enum Query {
     },
     /// The document as compact JSON for an LLM (P2c Call 14); see `summary.rs`.
     Summary,
-    /// Scene nodes on the first artboard for the agent, with optional text filters.
+    /// Scene nodes on the active artboard for the agent, with optional text filters.
     QueryNodes {
         #[serde(rename = "typeName", default)]
         type_name: Option<String>,
@@ -149,7 +149,7 @@ pub enum Query {
         #[serde(default)]
         time: f32,
     },
-    /// Every Bone and Skin on the first artboard, posed when animated.
+    /// Every Bone and Skin on the active artboard, posed when animated.
     Rig {
         #[serde(default)]
         animation: Option<u32>,
@@ -374,9 +374,9 @@ pub(crate) fn run(
     })
 }
 
-pub(crate) fn first_artboard(doc: &EditDocument) -> Option<&Object> {
-    let objects = &doc.document().objects;
-    objects.iter().find(|o| o.type_key == types::ARTBOARD)
+/// The artboard being edited, which new content, keys, rigs and listeners go to.
+pub(crate) fn active_artboard(doc: &EditDocument) -> Option<&Object> {
+    crate::artboard::resolve_artboard(doc, doc.active()).map(|(_, board)| board)
 }
 
 /// `[0, 0, width, height]`.

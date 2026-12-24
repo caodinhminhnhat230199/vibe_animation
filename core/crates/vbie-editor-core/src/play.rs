@@ -30,7 +30,7 @@ fn sm_name(o: &Object) -> &str {
 }
 
 impl Editor {
-    /// Starts (or replaces) a live state-machine preview on the first artboard.
+    /// Starts (or replaces) a live state-machine preview on the active artboard.
     pub fn play_start(&mut self, state_machine: u32) -> Result<(), EditError> {
         let sm = existing(&self.doc, state_machine)?;
         if sm.type_key != types::STATE_MACHINE {
@@ -49,15 +49,18 @@ impl Editor {
             return Err(EditError::NoArtboard);
         };
         let view = self.preview.view(self.doc.document());
-        let instance = Instance::new(file, None, Some(&name)).map_err(|e| match e {
-            RuntimeError::StateMachineNotFound(_) => EditError::NotStateMachine(state_machine),
-            RuntimeError::NotSupported(m) => EditError::BadCommand(m.to_owned()),
-            RuntimeError::NoArtboard | RuntimeError::ArtboardNotFound(_) => EditError::NoArtboard,
-            RuntimeError::Format(f) => EditError::Invalid(f),
-            RuntimeError::ComponentCycle | RuntimeError::ComponentBudget => {
-                EditError::BadCommand(e.to_string())
-            }
-        })?;
+        let instance = Instance::new_on_artboard(file, self.preview.artboard_index(), Some(&name))
+            .map_err(|e| match e {
+                RuntimeError::StateMachineNotFound(_) => EditError::NotStateMachine(state_machine),
+                RuntimeError::NotSupported(m) => EditError::BadCommand(m.to_owned()),
+                RuntimeError::NoArtboard | RuntimeError::ArtboardNotFound(_) => {
+                    EditError::NoArtboard
+                }
+                RuntimeError::Format(f) => EditError::Invalid(f),
+                RuntimeError::ComponentCycle | RuntimeError::ComponentBudget => {
+                    EditError::BadCommand(e.to_string())
+                }
+            })?;
         self.play = Some(Play { instance, view });
         Ok(())
     }

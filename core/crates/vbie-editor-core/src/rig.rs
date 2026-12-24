@@ -13,7 +13,7 @@ use crate::command::{Command, WeightIn};
 use crate::compound::{Expansion, flatten, next_name, node};
 use crate::doc::float_or_default as float;
 use crate::inspect::kids;
-use crate::query::first_artboard;
+use crate::query::active_artboard;
 use crate::resolve::existing;
 use crate::rig_query::bone_length;
 use crate::{EditDocument, EditError};
@@ -23,7 +23,7 @@ const MAX_WEIGHTS_PER_VERTEX: usize = 4;
 const DEFAULT_BONE_LENGTH: f32 = 50.0;
 const ZERO_DIST_EPS: f64 = 1e-6;
 
-pub(crate) fn in_first_artboard(doc: &EditDocument, id: u32, board_id: u32) -> bool {
+pub(crate) fn in_active_artboard(doc: &EditDocument, id: u32, board_id: u32) -> bool {
     id == board_id || doc.ancestors(id).any(|a| a.id() == board_id)
 }
 
@@ -32,16 +32,16 @@ fn check_bone_in_board(doc: &EditDocument, id: u32, board_id: u32) -> Result<&Ob
     if o.type_key != types::BONE {
         return Err(EditError::BadCommand(format!("object {id} is not a Bone")));
     }
-    if !in_first_artboard(doc, id, board_id) {
+    if !in_active_artboard(doc, id, board_id) {
         return Err(EditError::BadCommand(format!(
-            "bone {id} is not in the first artboard"
+            "bone {id} is not in the active artboard"
         )));
     }
     Ok(o)
 }
 
-fn first_board_id(doc: &EditDocument) -> Result<u32, EditError> {
-    first_artboard(doc)
+fn active_board_id(doc: &EditDocument) -> Result<u32, EditError> {
+    active_artboard(doc)
         .map(Object::id)
         .ok_or(EditError::NoArtboard)
 }
@@ -149,7 +149,7 @@ pub(crate) fn add_bone(
         Some(r) if !r.is_finite() => return Err(EditError::NonFinite { key: "rotation" }),
         Some(r) => r,
     };
-    let board_id = first_board_id(doc)?;
+    let board_id = active_board_id(doc)?;
     let parent = existing(doc, parent_id)?;
     if !matches!(
         parent.type_key,
@@ -160,9 +160,9 @@ pub(crate) fn add_bone(
             expected: "Artboard, Group or Bone",
         });
     }
-    if !in_first_artboard(doc, parent_id, board_id) {
+    if !in_active_artboard(doc, parent_id, board_id) {
         return Err(EditError::BadCommand(format!(
-            "parent {parent_id} is not in the first artboard"
+            "parent {parent_id} is not in the active artboard"
         )));
     }
     let bone_name = name
@@ -187,7 +187,7 @@ pub(crate) fn bind_skin(
     path_id: u32,
     bone_ids: &[u32],
 ) -> Result<Expansion, EditError> {
-    let board_id = first_board_id(doc)?;
+    let board_id = active_board_id(doc)?;
     let path_obj = existing(doc, path_id)?;
     let is_mesh = path_obj.type_key == types::MESH;
     if path_obj.type_key != types::POINTS_PATH && !is_mesh {
@@ -203,9 +203,9 @@ pub(crate) fn bind_skin(
             "target {path_id} has no ancestor Shape or Image"
         )));
     };
-    if !in_first_artboard(doc, shape_obj.id(), board_id) {
+    if !in_active_artboard(doc, shape_obj.id(), board_id) {
         return Err(EditError::BadCommand(format!(
-            "target {path_id} is not in the first artboard"
+            "target {path_id} is not in the active artboard"
         )));
     }
 
@@ -315,16 +315,16 @@ pub(crate) fn set_vertex_weights(
     vertex_id: u32,
     weights: &[WeightIn],
 ) -> Result<Expansion, EditError> {
-    let board_id = first_board_id(doc)?;
+    let board_id = active_board_id(doc)?;
     let v = existing(doc, vertex_id)?;
     if v.type_key != types::VERTEX && v.type_key != types::MESH_VERTEX {
         return Err(EditError::BadCommand(format!(
             "object {vertex_id} is not a Vertex or MeshVertex"
         )));
     }
-    if !in_first_artboard(doc, vertex_id, board_id) {
+    if !in_active_artboard(doc, vertex_id, board_id) {
         return Err(EditError::BadCommand(format!(
-            "vertex {vertex_id} is not in the first artboard"
+            "vertex {vertex_id} is not in the active artboard"
         )));
     }
     if weights.len() > MAX_WEIGHTS_PER_VERTEX {

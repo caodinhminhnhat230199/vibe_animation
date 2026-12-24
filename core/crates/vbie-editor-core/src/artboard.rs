@@ -81,6 +81,26 @@ pub(crate) fn resolve_artboard(
     boards.first().copied().map(|b| (0, b))
 }
 
+/// The artboard whose objects the animation keys, as the runtime files it: its first key that resolves decides.
+pub(crate) fn board_of_animation(doc: &EditDocument, id: u32) -> Option<u32> {
+    let objects = &doc.document().objects;
+    objects
+        .iter()
+        .filter(|o| o.type_key == types::KEYED_PROPERTY && o.parent_id() == Some(id))
+        .filter_map(|kp| kp.reference(props::OBJECT_ID))
+        .find_map(|target| {
+            let mut chain = doc.get(target).into_iter().chain(doc.ancestors(target));
+            chain
+                .find(|o| o.type_key == types::ARTBOARD)
+                .map(Object::id)
+        })
+}
+
+/// Whether something of `board` shows on the active artboard; what belongs to no artboard yet shows on each.
+pub(crate) fn here(doc: &EditDocument, board: Option<u32>) -> bool {
+    board.is_none() || board == crate::query::active_artboard(doc).map(Object::id)
+}
+
 /// `Query::Artboards`: every `Artboard` in file order with `active` flag.
 pub(crate) fn artboards_json(doc: &EditDocument, active_id: Option<u32>) -> Json {
     let resolved = resolve_artboard(doc, active_id).map(|(_, b)| b.id());

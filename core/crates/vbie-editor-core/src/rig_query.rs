@@ -12,8 +12,8 @@ use crate::EditDocument;
 use crate::constraints::is_constraint;
 use crate::doc::float_or_default as float;
 use crate::props::posed_json;
-use crate::query::{MAX_DEPTH, first_artboard, value_json};
-use crate::rig::{in_first_artboard, map_point};
+use crate::query::{MAX_DEPTH, active_artboard, value_json};
+use crate::rig::{in_active_artboard, map_point};
 
 fn bool_or_default(o: &Object, key: u16) -> bool {
     match o.get(key) {
@@ -138,7 +138,7 @@ fn collect_bones_dfs<'a>(
 }
 
 pub(crate) fn rig(doc: &EditDocument, nodes: &[NodeView], inst: Option<&Instance>) -> Json {
-    let Some(board_id) = first_artboard(doc).map(Object::id) else {
+    let Some(board_id) = active_artboard(doc).map(Object::id) else {
         return json!({ "bones": [], "skins": [], "constraints": [] });
     };
     let objects = &doc.document().objects;
@@ -181,7 +181,7 @@ pub(crate) fn rig(doc: &EditDocument, nodes: &[NodeView], inst: Option<&Instance
 
     let skins: Vec<Json> = objects
         .iter()
-        .filter(|o| o.type_key == types::SKIN && in_first_artboard(doc, o.id(), board_id))
+        .filter(|o| o.type_key == types::SKIN && in_active_artboard(doc, o.id(), board_id))
         .filter_map(|s| {
             let path_id = s.parent_id()?;
             let shape_id = doc
@@ -224,7 +224,7 @@ pub(crate) fn rig(doc: &EditDocument, nodes: &[NodeView], inst: Option<&Instance
 
     let constraints: Vec<Json> = objects
         .iter()
-        .filter(|o| is_constraint(o.type_key) && in_first_artboard(doc, o.id(), board_id))
+        .filter(|o| is_constraint(o.type_key) && in_active_artboard(doc, o.id(), board_id))
         .filter_map(|c| {
             let pid = c.parent_id()?;
             let tid = c.reference(props::CONSTRAINT_TARGET_ID)?;

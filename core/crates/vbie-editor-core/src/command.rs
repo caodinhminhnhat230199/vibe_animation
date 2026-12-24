@@ -35,7 +35,7 @@ pub enum Command {
     },
     /// Applies the affine `matrix` [a, b, c, d, e, f] to each object's world transform in
     /// artboard space (`W' = M·W`), by setting its local transform. An object not drawn
-    /// on the first artboard, or with a singular world matrix, is left unchanged.
+    /// on the active artboard, or with a singular world matrix, is left unchanged.
     // Expands to `set`s in transform.rs.
     Transform {
         ids: Vec<u32>,

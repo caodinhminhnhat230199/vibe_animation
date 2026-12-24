@@ -2,7 +2,7 @@
 
 use crate::measure::top_boxes;
 use crate::props::posed_json;
-use crate::query::{board_box, chain, first_artboard, value_json};
+use crate::query::{active_artboard, board_box, chain, value_json};
 use crate::resolve::existing;
 use crate::{EditDocument, EditError};
 use serde_json::{Map, Value as Json, json};
@@ -165,7 +165,7 @@ pub(crate) fn path(
     Ok(json!({"world": world, "paths": paths}))
 }
 
-/// `[[0, 0, w, h], [x, y, w, h]…]`: the first artboard, then the AABB of each top-level node
+/// `[[0, 0, w, h], [x, y, w, h]…]`: the active artboard, then the AABB of each top-level node
 /// (file order) that is not excluded and has no excluded descendant; `[]` without an artboard.
 pub(crate) fn snap_targets(
     doc: &EditDocument,
@@ -173,7 +173,7 @@ pub(crate) fn snap_targets(
     inst: Option<&Instance>,
     exclude: &[u32],
 ) -> Json {
-    let Some(board) = first_artboard(doc) else {
+    let Some(board) = active_artboard(doc) else {
         return json!([]);
     };
     let skip: HashSet<u32> = exclude

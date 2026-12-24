@@ -9,7 +9,7 @@ use crate::keyed::{self, KeyAt};
 use crate::preview::{
     DIRTY_ASSETS, DIRTY_DRAW, DIRTY_PROPS, DIRTY_TREE, Pose, Preview, is_slot_patchable_prop,
 };
-use crate::query::{Query, first_artboard, run};
+use crate::query::{Query, active_artboard, run};
 use crate::resolve::resolve;
 use crate::svg::{ImportReport, svg_commands};
 use crate::{Command, EditDocument, EditError, compound, transform};
@@ -390,7 +390,7 @@ impl Editor {
         Ok(())
     }
 
-    /// Imports `svg` as one Group named `name` on top of the first artboard, at `at`, as one
+    /// Imports `svg` as one Group named `name` on top of the active artboard, at `at`, as one
     /// undo step. Returns the Group id (Calls 13, 21). Not inside a transaction.
     pub fn import_svg(
         &mut self,
@@ -412,7 +412,9 @@ impl Editor {
         if svg.len() > MAX_BYTES {
             return Err(EditError::BadSvg("the file is over 16 MiB".into()));
         }
-        let board = first_artboard(&self.doc).ok_or(EditError::NoArtboard)?.id();
+        let board = active_artboard(&self.doc)
+            .ok_or(EditError::NoArtboard)?
+            .id();
         let id = self.doc.next_id();
         let (cmds, report) = svg_commands(svg, name, id, board, at)?;
         // A value the bake let through but a property refuses (e.g. a stroke width scaled
@@ -541,14 +543,14 @@ impl Editor {
                 )));
             }
         }
+        self.doc.set_active(id);
         self.preview.set_artboard(id);
         self.bump();
         Ok(())
     }
 
     pub fn active_artboard(&self) -> Option<u32> {
-        crate::artboard::resolve_artboard(&self.doc, self.preview.artboard_id())
-            .map(|(_, b)| b.id())
+        active_artboard(&self.doc).map(Object::id)
     }
 
     pub fn query(&mut self, q: &Query) -> Result<serde_json::Value, EditError> {
@@ -561,7 +563,7 @@ impl Editor {
         self.clip_source = source.to_owned();
     }
 
-    /// Draws the first artboard in artboard units at `time` of the Animation object
+    /// Draws the active artboard in artboard units at `time` of the Animation object
     /// `animation`, or at its base values for `None` (Call 1); returns
     /// `draw_list().len()` (0 without a drawable artboard). The first list after a
     /// document change stands alone; later ones carry only updates (Call 2).
@@ -571,7 +573,7 @@ impl Editor {
         Ok(self.out.as_bytes().len())
     }
 
-    /// A PNG of the first artboard at the pose, fitted (`Contain`) into `width` × `height`
+    /// A PNG of the active artboard at the pose, fitted (`Contain`) into `width` × `height`
     /// (Call 13). `time` is animation time, clamped to `[0, duration]`, not looped; it must
     /// be finite. Each side is in `1..=8192` and the area at most 4096 × 4096 pixels, else
     /// `render`. Drawn from a fresh instance, so the preview and the next `draw` are untouched.

@@ -4,7 +4,7 @@
 use crate::command::{InputKind, ListenerAction, NewObject, StateKind};
 use crate::compound::{Expansion, flatten, next_name, node};
 use crate::keyframe::{animation, create, finite};
-use crate::query::{first_artboard, is_node};
+use crate::query::{active_artboard, is_node};
 use crate::resolve::existing;
 use crate::{EditDocument, EditError};
 use serde_json::{Map, Value as Json, json};
@@ -285,10 +285,10 @@ pub(crate) fn add_listener(
 ) -> Result<Expansion, EditError> {
     state_machine(doc, sm_id)?;
     let target = existing(doc, target_id)?;
-    let board = first_artboard(doc).map(Object::id);
+    let board = active_artboard(doc).map(Object::id);
     if !is_node(target) || !doc.ancestors(target_id).any(|a| Some(a.id()) == board) {
         return Err(EditError::BadCommand(format!(
-            "object {target_id} is not a Shape, Group, Image or Text of the first artboard"
+            "object {target_id} is not a Shape, Group, Image or Text of the active artboard"
         )));
     }
     let children: Vec<NewObject> = actions

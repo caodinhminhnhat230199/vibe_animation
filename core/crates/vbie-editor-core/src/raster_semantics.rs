@@ -1,6 +1,6 @@
 //! Groups traced swatches into named parts and positions their local pivots.
 
-use crate::query::first_artboard;
+use crate::query::active_artboard;
 use crate::svg::svg_commands;
 use crate::{Command, EditError, Editor, ImportReport, NewObject};
 use serde::Deserialize;
@@ -139,7 +139,7 @@ pub(crate) fn apply(
     parts: &[TracePart],
 ) -> Result<(u32, ImportReport), EditError> {
     let id = editor.doc.next_id();
-    let board = first_artboard(&editor.doc)
+    let board = active_artboard(&editor.doc)
         .ok_or(EditError::NoArtboard)?
         .id();
     let (mut commands, report) = svg_commands(svg, name, id, board, at)?;

@@ -206,7 +206,7 @@ pub fn tool_definitions() -> Json {
         ),
         def(
             "import_svg",
-            "Import inline SVG as editable groups and paths on the first artboard; best for UI, geometric VFX, or vector art without an attached raster character reference. Returns the root ID and import report",
+            "Import inline SVG as editable groups and paths on the active artboard; best for UI, geometric VFX, or vector art without an attached raster character reference. Returns the root ID and import report",
             json!({"svg":{"type":"string","maxLength":super::MAX_TOOL_SVG_BYTES},
                 "name":{"type":"string"}, "at":{"type":"array","items":{"type":"number"},"minItems":2,"maxItems":2}}),
             &["svg", "name"],
@@ -236,7 +236,7 @@ pub fn tool_definitions() -> Json {
         ),
         def(
             "import_reference_parts",
-            "Primary tool for attached illustrated characters, mascots, or painted artwork: removes edge background and slices the still image into faithful transparent PNG layers on pivot bones. Always pass fit (\"artboard\" for the first artboard inset by 10%, or {\"width\":w,\"height\":h} in artboard units) so parts are resampled at up to 2x display resolution and the group stays at scale 1; never scale the imported group below 0.5. Supply named clockwise or counterclockwise polygon outlines and pivots in normalized image coordinates, putting a parent region before its children (or pass an empty regions array for automatic silhouette split). Each drawing pixel goes to exactly one part: a child's outline may run a few pixels wide (pixels near its edge are split at the color edge), and every parent keeps underpaint beneath its children. Child pivots within 12% of the child's size automatically snap to the parent contact centroid (reported per part as pivotSource: \"joint\" | \"model\", with pivotDistance in artboard units when fitted, pixels otherwise, when kept at the model pivot). Returns the root group ID, display width/height, and created bone/image IDs.",
+            "Primary tool for attached illustrated characters, mascots, or painted artwork: removes edge background and slices the still image into faithful transparent PNG layers on pivot bones. Always pass fit (\"artboard\" for the active artboard inset by 10%, or {\"width\":w,\"height\":h} in artboard units) so parts are resampled at up to 2x display resolution and the group stays at scale 1; never scale the imported group below 0.5. Supply named clockwise or counterclockwise polygon outlines and pivots in normalized image coordinates, putting a parent region before its children (or pass an empty regions array for automatic silhouette split). Each drawing pixel goes to exactly one part: a child's outline may run a few pixels wide (pixels near its edge are split at the color edge), and every parent keeps underpaint beneath its children. Child pivots within 12% of the child's size automatically snap to the parent contact centroid (reported per part as pivotSource: \"joint\" | \"model\", with pivotDistance in artboard units when fitted, pixels otherwise, when kept at the model pivot). Returns the root group ID, display width/height, and created bone/image IDs.",
             json!({"referenceIndex":reference,"name":{"type":"string"},"at":at,
             "fit":{"oneOf":[
                 {"type":"string","const":"artboard"},
@@ -285,7 +285,7 @@ pub fn tool_definitions() -> Json {
         ),
         def(
             "import_reference_svg",
-            "Import an attached SVG reference by zero-based index exactly, as editable vector groups and paths on the first artboard. Always prefer this over trace_reference, import_reference_parts or redrawing when the reference is an SVG file; then animate the imported groups. Returns the root group ID and import report",
+            "Import an attached SVG reference by zero-based index exactly, as editable vector groups and paths on the active artboard. Always prefer this over trace_reference, import_reference_parts or redrawing when the reference is an SVG file; then animate the imported groups. Returns the root group ID and import report",
             json!({"referenceIndex":reference,"name":{"type":"string"},"at":at}),
             &["referenceIndex", "name"],
         ),

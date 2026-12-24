@@ -44,7 +44,7 @@ pub enum EditError {
     NotTransformable(u32),
     #[error("object {0} is not a Shape")]
     NotShape(u32),
-    #[error("object {0} is not an animation of the first artboard")]
+    #[error("object {0} is not an animation of the active artboard")]
     NotAnimation(u32),
     #[error("{type_name} property {key:?} cannot be animated")]
     NotAnimatable {

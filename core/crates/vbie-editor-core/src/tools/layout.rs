@@ -11,7 +11,7 @@ use vbie_schema::{TextAlign, TextWrap, props, types};
 
 use crate::measure::{Box4, measure};
 use crate::preview::Pose;
-use crate::query::{board_box, first_artboard};
+use crate::query::{active_artboard, board_box};
 use crate::{Command, EditError, Editor};
 
 use super::{ToolResult, args};
@@ -271,7 +271,7 @@ pub(super) fn layout_nodes(editor: &mut Editor, value: &Json) -> Result<ToolResu
             "none of the supplied nodes have measurable visual bounds".into(),
         ));
     }
-    let board = first_artboard(&editor.doc)
+    let board = active_artboard(&editor.doc)
         .map(board_box)
         .unwrap_or([0.0, 0.0, 400.0, 400.0]);
     let mut overall: Option<Box4> = None;

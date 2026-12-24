@@ -7,9 +7,9 @@ use vbie_schema::{PropDef, TypeDef, props, types};
 use crate::command::{ConstraintKind, DistanceMode};
 use crate::compound::{Expansion, node};
 use crate::inspect::kids;
-use crate::query::first_artboard;
+use crate::query::active_artboard;
 use crate::resolve::existing;
-use crate::rig::in_first_artboard;
+use crate::rig::in_active_artboard;
 use crate::{EditDocument, EditError};
 
 const MAX_IK_CHAIN: u32 = 16;
@@ -74,9 +74,9 @@ fn check_target(
     chain_count: u32,
 ) -> Result<(), EditError> {
     let target = existing(doc, target_id)?;
-    if !is_node(target.type_key) || !in_first_artboard(doc, target_id, board_id) {
+    if !is_node(target.type_key) || !in_active_artboard(doc, target_id, board_id) {
         return Err(EditError::BadCommand(format!(
-            "target {target_id} must be a node in the first artboard"
+            "target {target_id} must be a node in the active artboard"
         )));
     }
     if target_id == parent_id {
@@ -129,13 +129,13 @@ pub(crate) fn add_constraint(
     kind: ConstraintKind,
     strength: Option<f32>,
 ) -> Result<Expansion, EditError> {
-    let board_id = first_artboard(doc)
+    let board_id = active_artboard(doc)
         .map(Object::id)
         .ok_or(EditError::NoArtboard)?;
     let parent = existing(doc, parent_id)?;
-    if !is_node(parent.type_key) || !in_first_artboard(doc, parent_id, board_id) {
+    if !is_node(parent.type_key) || !in_active_artboard(doc, parent_id, board_id) {
         return Err(EditError::BadCommand(format!(
-            "object {parent_id} is not a node in the first artboard"
+            "object {parent_id} is not a node in the active artboard"
         )));
     }
     if let Some(s) = strength {
@@ -287,7 +287,7 @@ fn validate_existing_target(
     target_override: Option<u32>,
     chain_override: Option<u32>,
 ) -> Result<(), EditError> {
-    let board_id = first_artboard(doc)
+    let board_id = active_artboard(doc)
         .map(Object::id)
         .ok_or(EditError::NoArtboard)?;
     let obj = existing(doc, id)?;

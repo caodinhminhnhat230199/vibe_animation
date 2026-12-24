@@ -160,7 +160,15 @@ impl Preview {
             .file
             .as_ref()
             .and_then(|f| f.animation_index(self.artboard_index, id));
-        let index = index.ok_or(EditError::NotAnimation(id))?;
+        let Some(index) = index else {
+            // Without a key an animation belongs to no artboard yet; the runtime files it under the first.
+            let keyless = doc.get(id).is_some_and(|o| o.type_key == types::ANIMATION)
+                && crate::artboard::board_of_animation(doc, id).is_none();
+            return match keyless {
+                true => Ok(Pose::BASE),
+                false => Err(EditError::NotAnimation(id)),
+            };
+        };
         Ok(Pose {
             animation: Some(index),
             time,
@@ -282,17 +290,13 @@ impl Preview {
             .and_then(|id| boards.iter().position(|b| b.id() == id))
             .unwrap_or(0);
         self.artboard_index = idx;
-        let name = boards.get(idx).and_then(|b| match b.get(props::NAME) {
-            Some(Value::String(s)) => Some(s.as_str()),
-            _ => None,
-        });
         let (width, height) = file.artboard_size(idx).unwrap_or_default();
         self.view = Viewport {
             width,
             height,
             fit: Fit::Contain,
         };
-        let mut inst = Instance::new(file.clone(), if idx == 0 { None } else { name }, None).ok();
+        let mut inst = Instance::new_on_artboard(file.clone(), idx, None).ok();
         if !force_assets
             && let Some(new_inst) = inst.as_mut()
             && let Some(previous) = self.instance.as_ref()

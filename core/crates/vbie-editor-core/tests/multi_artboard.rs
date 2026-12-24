@@ -142,3 +142,149 @@ fn assets_query_groups_swatches_and_updates_in_one_undo() {
     assert!(!txt_assets["fonts"].as_array().unwrap().is_empty());
     assert!(txt_assets["fonts"][0]["usageCount"].as_u64().unwrap() >= 1);
 }
+
+/// A document whose second artboard (id 2) is the active one.
+fn on_second_board() -> (Editor, u32) {
+    let mut e = Editor::new();
+    let second = apply(
+        &mut e,
+        json!([{"op": "addArtboard", "name": "Card", "width": 320, "height": 200}]),
+    )
+    .unwrap()[0];
+    e.set_active_artboard(Some(second)).unwrap();
+    (e, second)
+}
+
+fn tool(e: &mut Editor, name: &str, args: Json) -> Json {
+    match vbie_editor_core::tools::call_tool(e, name, &args, &[]).unwrap() {
+        vbie_editor_core::tools::ToolResult::Json(v) => v,
+        other => panic!("{name} gave {other:?}"),
+    }
+}
+
+#[test]
+fn agent_drawings_land_on_the_active_artboard() {
+    let (mut e, second) = on_second_board();
+    tool(
+        &mut e,
+        "import_svg",
+        json!({"name": "logo", "svg": "<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10'><rect width='10' height='10'/></svg>"}),
+    );
+    tool(
+        &mut e,
+        "draw_pixels",
+        json!({"name": "gem", "at": [50, 50], "pixelSize": 4, "palette": {"r": "#FF0000"},
+            "frames": [["rr", ".r"], ["r.", "rr"]]}),
+    );
+    tool(
+        &mut e,
+        "brush_stroke",
+        json!({"name": "line", "strokes": [{"points": [[0, 0], [40, 40]], "width": 4, "color": "#112233"}]}),
+    );
+    let tree = query(&mut e, json!({"query": "tree"}));
+    assert_eq!(tree["id"], second);
+    let names: Vec<&str> = tree["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["logo", "gem", "line"]);
+    // The flipbook's animation belongs to the second artboard, and only there.
+    let anims = query(&mut e, json!({"query": "animations"}));
+    assert_eq!(anims.as_array().unwrap().len(), 1);
+    let id = u32::try_from(anims[0]["id"].as_u64().unwrap()).unwrap();
+    assert!(e.draw(Some(id), 0.0).unwrap() > 0);
+    e.set_active_artboard(None).unwrap();
+    assert_eq!(query(&mut e, json!({"query": "animations"})), json!([]));
+    let tree = query(&mut e, json!({"query": "tree"}));
+    assert_eq!(
+        tree.get("children")
+            .map_or(0, |c| c.as_array().unwrap().len()),
+        0
+    );
+}
+
+#[test]
+fn a_new_animation_and_machine_work_on_the_active_artboard() {
+    let (mut e, second) = on_second_board();
+    let ids = apply(
+        &mut e,
+        json!([
+            {"op": "addShape", "parentId": second, "kind": "rect", "rect": [10, 10, 100, 60]},
+            {"op": "addAnimation", "duration": 1}
+        ]),
+    )
+    .unwrap();
+    let (shape, anim) = (ids[0], ids[1]);
+    // Keyless, so no artboard owns it yet: it can be posed, and `keyed` writes its first key.
+    assert!(e.draw(Some(anim), 0.0).unwrap() > 0);
+    apply(
+        &mut e,
+        json!([{"op": "keyed", "animationId": anim, "time": 0.0,
+            "commands": [{"op": "set", "id": shape, "key": "x", "value": 5}]}]),
+    )
+    .unwrap();
+    apply(
+        &mut e,
+        json!([{"op": "setKeyframe", "animationId": anim, "id": shape, "key": "x", "time": 1, "value": 105}]),
+    )
+    .unwrap();
+    let props = query(
+        &mut e,
+        json!({"query": "props", "ids": [shape], "animation": anim, "time": 1}),
+    );
+    assert_eq!(props["x"]["value"], 105.0);
+    // The other artboard neither lists it nor takes its keys.
+    e.set_active_artboard(None).unwrap();
+    assert_eq!(query(&mut e, json!({"query": "animations"})), json!([]));
+    let on_first = apply(
+        &mut e,
+        json!([{"op": "addShape", "parentId": 1, "kind": "rect", "rect": [0, 0, 10, 10]}]),
+    )
+    .unwrap()[0];
+    let mixed = apply(
+        &mut e,
+        json!([{"op": "setKeyframe", "animationId": anim, "id": on_first, "key": "x", "time": 0, "value": 1}]),
+    )
+    .unwrap_err();
+    assert_eq!(mixed.code(), "badCommand");
+
+    // A machine that plays it previews on its own artboard.
+    e.set_active_artboard(Some(second)).unwrap();
+    let hover = tool(
+        &mut e,
+        "build_interaction",
+        json!({"kind": "hover", "targetId": shape, "onAnimationId": anim, "offAnimationId": anim}),
+    );
+    let machines = query(&mut e, json!({"query": "stateMachines"}));
+    assert_eq!(machines.as_array().unwrap().len(), 1, "{hover}");
+    let machine = u32::try_from(machines[0]["id"].as_u64().unwrap()).unwrap();
+    e.play_start(machine).unwrap();
+    e.play_stop();
+    e.set_active_artboard(None).unwrap();
+    assert_eq!(query(&mut e, json!({"query": "stateMachines"})), json!([]));
+}
+
+#[test]
+fn bones_and_constraints_work_on_the_active_artboard() {
+    let (mut e, second) = on_second_board();
+    let bone = apply(
+        &mut e,
+        json!([{"op": "addBone", "parentId": second, "x": 10, "y": 10, "boneLength": 40}]),
+    )
+    .unwrap()[0];
+    let shape = apply(
+        &mut e,
+        json!([{"op": "addShape", "parentId": second, "kind": "ellipse", "rect": [90, 90, 10, 10]}]),
+    )
+    .unwrap()[0];
+    apply(
+        &mut e,
+        json!([{"op": "addConstraint", "parentId": bone, "kind": {"type": "ik"}, "targetId": shape}]),
+    )
+    .unwrap();
+    let rig = query(&mut e, json!({"query": "rig"}));
+    assert_eq!(rig["bones"].as_array().unwrap().len(), 1);
+    assert_eq!(rig["constraints"].as_array().unwrap().len(), 1);
+}

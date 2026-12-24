@@ -24,7 +24,7 @@ pub(crate) struct KeyAt {
 }
 
 /// Checks the animation as a pose does (`unknownId`, `notAnimation` for anything but an
-/// animation of the first artboard) and the time (`badCommand`, clamped within
+/// animation of the active artboard) and the time (`badCommand`, clamped within
 /// `KEY_EPSILON` of either end).
 pub(crate) fn key_at(
     doc: &EditDocument,

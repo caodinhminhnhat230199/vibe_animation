@@ -5,7 +5,7 @@
 use crate::command::{Command, Key, NewObject};
 use crate::compound::{Expansion, next_name};
 use crate::doc::float_or_default as float;
-use crate::query::{first_artboard, value_json};
+use crate::query::{active_artboard, value_json};
 use crate::resolve::{existing, prop_of};
 use crate::value::parse_value;
 use crate::{EditDocument, EditError};
@@ -166,14 +166,14 @@ pub(crate) fn check_time(duration: f32, time: f32) -> Result<f32, EditError> {
     }
 }
 
-/// `badCommand` unless `id` is under the first artboard: the runtime drops keys that
+/// `badCommand` unless `id` is under the active artboard: the runtime drops keys that
 /// resolve elsewhere, or moves the whole animation to that artboard.
-fn in_first_artboard(doc: &EditDocument, id: u32) -> Result<(), EditError> {
-    let board = first_artboard(doc).map(Object::id);
+fn in_active_artboard(doc: &EditDocument, id: u32) -> Result<(), EditError> {
+    let board = active_artboard(doc).map(Object::id);
     match doc.ancestors(id).any(|a| Some(a.id()) == board) {
         true => Ok(()),
         false => Err(EditError::BadCommand(format!(
-            "object {id} is not in the first artboard"
+            "object {id} is not in the active artboard"
         ))),
     }
 }
@@ -280,16 +280,16 @@ pub(crate) fn set_keyframe(
             key: def.name,
         });
     }
-    in_first_artboard(doc, id)?;
+    in_active_artboard(doc, id)?;
     // The runtime puts an animation on the artboard its keys resolve to.
     let targets = doc.children(Some(animation_id)).into_iter();
     let targets = targets.filter_map(|kp| doc.get(kp)?.reference(props::OBJECT_ID));
     if targets
         .filter(|&t| doc.get(t).is_some())
-        .any(|t| in_first_artboard(doc, t).is_err())
+        .any(|t| in_active_artboard(doc, t).is_err())
     {
         return Err(EditError::BadCommand(format!(
-            "object {animation_id} is not in the first artboard"
+            "object {animation_id} is not in the active artboard"
         )));
     }
     let time = check_time(duration, time)?;

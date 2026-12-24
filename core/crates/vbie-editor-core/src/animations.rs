@@ -1,7 +1,8 @@
-//! The `animations` query: every Animation in file order with its KeyedProperties and
+//! The `animations` query: the active artboard's Animations (and those without keys) in file order with its KeyedProperties and
 //! their keyframes, sorted by time (P2c Contracts `AnimationInfo`).
 
 use crate::EditDocument;
+use crate::artboard::{board_of_animation, here};
 use crate::doc::float_or_default as float;
 use crate::keyframe::{interpolation_of, is_event_key, is_keyframe};
 use crate::query::{is_node, value_json};
@@ -21,7 +22,7 @@ pub(crate) fn animations(doc: &EditDocument) -> Json {
     let kids_of = |id: u32| kids.get(&id).map_or(&[][..], Vec::as_slice);
     let list = objects
         .iter()
-        .filter(|o| o.type_key == types::ANIMATION)
+        .filter(|o| o.type_key == types::ANIMATION && here(doc, board_of_animation(doc, o.id())))
         .map(|a| {
             let keyed = kids_of(a.id()).iter();
             let keyed = keyed.filter(|o| o.type_key == types::KEYED_PROPERTY);

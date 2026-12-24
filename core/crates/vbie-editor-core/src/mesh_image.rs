@@ -17,7 +17,7 @@ use crate::mesh_geom::{MeshDensity, build_mesh_from_pixmap};
 use crate::mesh_weights::{MAX_MESH_BONES, compute_weights};
 use crate::preview::Pose;
 use crate::resolve::existing;
-use crate::rig::{in_first_artboard, map_point};
+use crate::rig::{in_active_artboard, map_point};
 use crate::rig_query::bone_length;
 use crate::{EditDocument, EditError, Editor};
 
@@ -236,16 +236,16 @@ impl Editor {
             )));
         }
 
-        let board_id = crate::query::first_artboard(&self.doc)
+        let board_id = crate::query::active_artboard(&self.doc)
             .map(vbie_format::Object::id)
             .ok_or(EditError::NoArtboard)?;
         let img_obj = existing(&self.doc, image_id)?;
         if img_obj.type_key != types::IMAGE {
             return Err(bad(format!("object {image_id} is not an Image")));
         }
-        if !in_first_artboard(&self.doc, image_id, board_id) {
+        if !in_active_artboard(&self.doc, image_id, board_id) {
             return Err(bad(format!(
-                "image {image_id} is not in the first artboard"
+                "image {image_id} is not in the active artboard"
             )));
         }
         let asset_id = img_obj
@@ -268,8 +268,8 @@ impl Editor {
                 if b.type_key != types::BONE {
                     return Err(bad(format!("object {bid} is not a Bone")));
                 }
-                if !in_first_artboard(&self.doc, bid, board_id) {
-                    return Err(bad(format!("bone {bid} is not in the first artboard")));
+                if !in_active_artboard(&self.doc, bid, board_id) {
+                    return Err(bad(format!("bone {bid} is not in the active artboard")));
                 }
                 Ok((bid, f64::from(bone_length(b, None))))
             })

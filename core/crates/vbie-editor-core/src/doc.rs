@@ -7,6 +7,8 @@ use vbie_schema::{DefaultValue, prop_def};
 pub struct EditDocument {
     doc: Document,
     index: HashMap<u32, usize>,
+    /// The artboard being edited (`Editor::set_active_artboard`); `None` or a deleted one means the first.
+    active: Option<u32>,
 }
 
 impl EditDocument {
@@ -17,11 +19,23 @@ impl EditDocument {
             .enumerate()
             .map(|(i, o)| (o.id(), i))
             .collect();
-        Self { doc, index }
+        Self {
+            doc,
+            index,
+            active: None,
+        }
     }
 
     pub fn document(&self) -> &Document {
         &self.doc
+    }
+
+    pub(crate) fn active(&self) -> Option<u32> {
+        self.active
+    }
+
+    pub(crate) fn set_active(&mut self, id: Option<u32>) {
+        self.active = id;
     }
 
     pub fn get(&self, id: u32) -> Option<&Object> {

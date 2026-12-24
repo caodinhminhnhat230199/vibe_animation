@@ -124,8 +124,10 @@ pub(crate) fn perf_report(
     }
     let pose = preview.pose(doc, animation, time)?;
     let file = preview.file(doc.document()).ok_or(EditError::NoArtboard)?;
-    let (width, height) = file.artboard_size(0).ok_or(EditError::NoArtboard)?;
-    let mut inst = Instance::new(file, None, None).map_err(|_| EditError::NoArtboard)?;
+    let board = preview.artboard_index();
+    let (width, height) = file.artboard_size(board).ok_or(EditError::NoArtboard)?;
+    let mut inst =
+        Instance::new_on_artboard(file, board, None).map_err(|_| EditError::NoArtboard)?;
     inst.seek(pose.animation, pose.time);
     let mut encoder = Encoder::new();
     inst.draw(

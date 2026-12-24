@@ -2,6 +2,7 @@
 //! layers, states, transitions, conditions and listeners) and root Events in file order.
 
 use crate::EditDocument;
+use crate::artboard::{board_of_animation, here};
 use crate::keyframe::interpolation_of;
 use crate::query::value_json;
 use serde_json::{Value as Json, json};
@@ -19,9 +20,33 @@ pub(crate) fn state_machines(doc: &EditDocument) -> Json {
     }
     let list = objects
         .iter()
-        .filter(|o| o.type_key == types::STATE_MACHINE)
+        .filter(|o| {
+            o.type_key == types::STATE_MACHINE && here(doc, board_of_machine(doc, o.id(), &kids))
+        })
         .map(|sm| machine_json(doc, sm, &kids));
     Json::Array(list.collect())
+}
+
+/// The artboard of the first animation the machine's states play (ADR-0007); `None` when they play none.
+fn board_of_machine(doc: &EditDocument, id: u32, kids: &HashMap<u32, Vec<&Object>>) -> Option<u32> {
+    let mut found: Option<(usize, u32)> = None;
+    let mut stack = vec![id];
+    while let Some(at) = stack.pop() {
+        for o in kids_of(kids, at) {
+            stack.push(o.id());
+            let Some(board) = o
+                .reference(props::ANIMATION_ID)
+                .and_then(|a| board_of_animation(doc, a))
+            else {
+                continue;
+            };
+            let at = doc.position(o.id()).unwrap_or(usize::MAX);
+            if found.is_none_or(|(first, _)| at < first) {
+                found = Some((at, board));
+            }
+        }
+    }
+    found.map(|(_, board)| board)
 }
 
 pub(crate) fn events(doc: &EditDocument) -> Json {

@@ -137,11 +137,11 @@ export class EditorCore {
     const r: { created: number[] } = JSON.parse(this.run(() => this.wasm.apply(JSON.stringify(batch))));
     return r.created;
   }
-  /** Imports SVG text as one Group on top of the first artboard (one undo step). */
+  /** Imports SVG text as one Group on top of the active artboard (one undo step). */
   importSvg(svg: string, name: string, at: Pt2 = [0, 0]): { id: number; report: ImportReport } {
     return JSON.parse(this.run(() => this.wasm.import_svg(svg, name, at[0], at[1])));
   }
-  /** Imports Figma REST/Plugin JSON as one Group on top of the first artboard (one undo step). */
+  /** Imports Figma REST/Plugin JSON as one Group on top of the active artboard (one undo step). */
   importFigma(json: string, name: string, at: Pt2 = [0, 0]): { id: number; report: FigmaImportReport } {
     return JSON.parse(this.run(() => this.wasm.import_figma(json, name, at[0], at[1])));
   }
@@ -380,7 +380,7 @@ export class EditorCore {
   /** The next `drawList` defines every path and image again (for a fresh Replayer). */
   invalidateDraw(): void { this.wasm.invalidate_draw(); }
 
-  /** A PNG of the first artboard at `pose` (default: the current one), fitted into width × height. */
+  /** A PNG of the active artboard at `pose` (default: the current one), fitted into width × height. */
   renderFrame(width: number, height: number, pose: Pose | null = this.#pose): Uint8Array {
     return this.run(() => this.wasm.render_frame(pose?.animation, pose?.time ?? 0, width, height));
   }
