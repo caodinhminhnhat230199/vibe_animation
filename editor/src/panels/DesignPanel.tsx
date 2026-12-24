@@ -18,7 +18,7 @@ import { LayoutSection } from './LayoutSection';
 import type { KeyContext } from './keys';
 import { diamond, Keyed, type Keying } from './KeyToggle';
 
-export type DesignCore = Pick<EditorCore, 'bounds' | 'props' | 'shape' | 'fonts' | 'text' | 'rig' | 'tree' | 'apply' | 'begin' | 'commit' | 'rollback'> & Partial<Pick<EditorCore, 'artboard' | 'effects' | 'layout'>>;
+export type DesignCore = Pick<EditorCore, 'bounds' | 'props' | 'shape' | 'fonts' | 'text' | 'rig' | 'tree' | 'geometryShapes' | 'apply' | 'begin' | 'commit' | 'rollback'> & Partial<Pick<EditorCore, 'artboard' | 'effects' | 'layout'>>;
 
 const BLEND_MODES = [
   'normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten',

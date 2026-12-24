@@ -33,7 +33,8 @@ export class EditorCore {
   #generation = 0;
   #pose: Pose | null = null;
   #playing = false;
-  #tree: TreeNode | null | undefined;
+  /** Results of queries that only a structural change (DIRTY_TREE) can alter, by query name. */
+  #structure = new Map<string, unknown>();
 
   private constructor(private readonly memory: WebAssembly.Memory) {
     this.wasm = new WasmEditor();
@@ -87,13 +88,12 @@ export class EditorCore {
     const r = this.wasm.revision();
     if (r === this.lastWasmRevision) return;
     this.lastWasmRevision = r;
-    if ((this.wasm.dirty_mask() & DIRTY_TREE) !== 0) this.#tree = undefined;
+    if ((this.wasm.dirty_mask() & DIRTY_TREE) !== 0) this.#structure.clear();
     this.wasm.clear_dirty_mask();
     this.#docRevision++;
     this.#playing = false;
-    // ponytail: one animations query per revision while posed; an id-only query if it ever shows in profiles.
     const p = this.#pose;
-    if (p && !(JSON.parse(this.wasm.query('{"query":"animations"}')) as { id: number }[]).some((a) => a.id === p.animation)) {
+    if (p && !this.animations().some((a) => a.id === p.animation)) {
       this.#pose = null; // before the bump: one notification
     }
     this.bump();
@@ -117,7 +117,7 @@ export class EditorCore {
     this.wasm = fresh;
     this.lastWasmRevision = fresh.revision();
     fresh.clear_dirty_mask();
-    this.#tree = undefined;
+    this.#structure.clear();
     this.#docRevision++;
     this.#generation++;
     this.#pose = null;
@@ -159,10 +159,18 @@ export class EditorCore {
     return JSON.parse(this.run(() => this.wasm.query(JSON.stringify(q)))) as T;
   }
 
-  tree(): TreeNode | null {
-    if (this.#tree === undefined) this.#tree = this.query<TreeNode | null>({ query: 'tree' });
-    return this.#tree;
+  /**
+   * A cached query. Transform, paint and effect edits patch values without DIRTY_TREE, so a drag reuses these
+   * results: callers must not mutate them, and a query that reports such values must not be cached here.
+   */
+  private structural<T>(name: string): T {
+    if (!this.#structure.has(name)) this.#structure.set(name, this.query<T>({ query: name }));
+    return this.#structure.get(name) as T;
   }
+
+  tree(): TreeNode | null { return this.structural('tree'); }
+  /** Ids of the Shapes that have geometry (the possible Follow path targets). */
+  geometryShapes(): number[] { return this.structural('geometryShapes'); }
   artboard(): ArtboardInfo | null { return this.query({ query: 'artboard' }); }
   /** A query at the pose, when one is set. */
   private posed<T>(q: object): T { return this.query({ ...q, ...this.#pose }); }
@@ -181,12 +189,12 @@ export class EditorCore {
   copyKeyframes(ids: number[]): KeyframeClip {
     return this.query({ query: 'copyKeyframes', ids });
   }
-  animations(): AnimationInfo[] { return this.query({ query: 'animations' }); }
-  stateMachines(): StateMachineInfo[] { return this.query({ query: 'stateMachines' }); }
+  animations(): AnimationInfo[] { return this.structural('animations'); }
+  stateMachines(): StateMachineInfo[] { return this.structural('stateMachines'); }
   components(): ComponentsInfo { return this.query({ query: 'components' }); }
   viewModels(): ViewModelsInfo { return this.query({ query: 'viewModels' }); }
   layout(id: number): LayoutInfo { return this.query({ query: 'layout', id }); }
-  events(): EventInfo[] { return this.query({ query: 'events' }); }
+  events(): EventInfo[] { return this.structural('events'); }
   fonts(): FontInfo[] { return this.query({ query: 'fonts' }); }
   text(id: number, pose?: Pose): TextInfo { return this.query({ query: 'text', id, ...(pose ?? this.#pose) }); }
   rig(pose?: Pose): RigInfo { return this.query({ query: 'rig', ...(pose ?? this.#pose) }); }
@@ -218,7 +226,7 @@ export class EditorCore {
   perfReport(pose: Pose | null = this.#pose): PerfReport {
     return this.query({ query: 'perfReport', ...pose });
   }
-  artboards(): ArtboardInfo[] { return this.query({ query: 'artboards' }); }
+  artboards(): ArtboardInfo[] { return this.structural('artboards'); }
   assets(): AssetsInfo { return this.query({ query: 'assets' }); }
   effects(id: number): NodeEffectInfo[] { return this.query({ query: 'effects', id, ...this.#pose }); }
   motionPath(animationId: number, nodeId: number, samples = 32): MotionPathInfo {

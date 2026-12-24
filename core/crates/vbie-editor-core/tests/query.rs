@@ -334,3 +334,23 @@ fn effects_query_returns_v1_6_stack_and_posed_blur_radius() {
     let s19 = q(&mut e, r#"{"query":"effects","id":19}"#);
     assert_eq!(s19[0]["type"], "BackgroundBlur");
 }
+
+#[test]
+fn geometry_shapes_lists_only_shapes_with_geometry() {
+    let mut e = Editor::new();
+    let ids = e
+        .apply(
+            &parse_commands(
+                r#"[{"op":"addShape","parentId":1,"kind":"rect","rect":[0,0,10,10]},
+                {"op":"create","object":{"type":"Shape","parentId":1}},
+                {"op":"create","object":{"type":"Group","parentId":1}},
+                {"op":"addShape","parentId":1,"kind":"ellipse","rect":[0,0,10,10]}]"#,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+    assert_eq!(
+        q(&mut e, r#"{"query":"geometryShapes"}"#),
+        json!([ids[0], ids[3]])
+    );
+}

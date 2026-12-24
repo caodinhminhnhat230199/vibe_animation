@@ -298,3 +298,57 @@ fn reusing_image_wire_ids_sends_changed_bytes() {
         |command| matches!(command, Command::DefineImage { id: 1, bytes, .. } if bytes.len() == 71)
     ));
 }
+
+#[test]
+fn rolling_back_a_drag_preview_stays_incremental() {
+    let bytes = include_bytes!("../../../../fixtures/kitchen-sink.vbie.json");
+    let mut e = Editor::open(bytes).unwrap();
+    e.draw(None, 0.0).unwrap();
+    let bounds = |e: &mut Editor| {
+        e.query(&Query::Bounds {
+            ids: vec![2],
+            animation: None,
+            time: 0.0,
+        })
+        .unwrap()
+    };
+    let start = bounds(&mut e);
+    e.clear_dirty_mask();
+
+    // What LiveEdit does on every pointer move: roll back, begin, apply, draw.
+    e.begin().unwrap();
+    for step in 1..=3 {
+        if step > 1 {
+            e.rollback().unwrap();
+            assert_eq!(e.dirty_mask(), DIRTY_PROPS | DIRTY_DRAW);
+            e.begin().unwrap();
+        }
+        let set = format!(r#"[{{"op":"set","id":2,"key":"x","value":{}}}]"#, step * 50);
+        e.apply(&parse_commands(&set).unwrap()).unwrap();
+        e.draw(None, 0.0).unwrap();
+        assert!(
+            !decode(e.draw_list())
+                .unwrap()
+                .iter()
+                .any(|c| matches!(c, Command::DefineImage { .. } | Command::DefinePath { .. })),
+            "move {step} resent assets or paths"
+        );
+    }
+    e.rollback().unwrap();
+    assert_eq!(bounds(&mut e), start);
+}
+
+#[test]
+fn rolling_back_a_created_image_asset_dirties_assets() {
+    let mut e = Editor::new();
+    e.clear_dirty_mask();
+    e.begin().unwrap();
+    let png = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAADklEQVR4nGP4z8DwHwQBEPgD/U6VwW8AAAAASUVORK5CYII=";
+    e.apply(&parse_commands(&format!(r#"[{{"op":"create","index":0,"object":{{"type":"ImageAsset","props":{{"mime":"png","bytes":"{png}"}}}}}}]"#)).unwrap()).unwrap();
+    e.clear_dirty_mask();
+    e.rollback().unwrap();
+    assert_eq!(
+        e.dirty_mask(),
+        DIRTY_TREE | DIRTY_PROPS | DIRTY_DRAW | DIRTY_ASSETS
+    );
+}

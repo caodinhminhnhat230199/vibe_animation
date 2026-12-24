@@ -34,6 +34,7 @@ function setup(
     text: () => { throw new Error('unexpected text query'); },
     rig: () => ({ bones: [], skins: [], constraints: [] }),
     tree: () => null,
+    geometryShapes: () => [],
     apply, begin: vi.fn(), commit: vi.fn(), rollback: vi.fn(),
   };
   const finish = vi.fn();

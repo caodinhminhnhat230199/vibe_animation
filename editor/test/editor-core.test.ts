@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { commandSchema, EditorCore } from '../src/core/editor-core';
+import { LiveEdit } from '../src/core/live';
 import { EditorError, POINTER } from '../src/core/types';
 
 const fixtures = new URL('../../fixtures/', import.meta.url);
@@ -60,6 +61,26 @@ describe.skipIf(!built && !process.env.CI)('EditorCore', () => {
     expect(core.tree()?.children[0]?.hidden).toBe(true);
     expect(core.undo()).toBe(true);
     expect(core.tree()?.children[0]?.hidden).toBeUndefined();
+  });
+
+  it('a_drag_reuses_the_structural_queries_and_a_structural_change_refreshes_them', () => {
+    core.open(button());
+    const read = () => [core.tree(), core.animations(), core.stateMachines(), core.artboards(), core.events(), core.geometryShapes()];
+    const id = core.tree()!.children[0]!.id;
+    const before = read();
+    const live = new LiveEdit(core);
+    for (const x of [10, 20, 30]) live.drag([{ op: 'transform', ids: [id], matrix: [1, 0, 0, 1, x, 0] }]);
+    live.commit();
+    read().forEach((value, i) => expect(value).toBe(before[i]));
+
+    const [animation] = core.apply([{ op: 'addAnimation', duration: 1 }]);
+    expect(core.animations().at(-1)!.id).toBe(animation);
+    const [shape] = core.apply([{ op: 'addShape', parentId: core.artboard()!.id, kind: 'rect', rect: [0, 0, 10, 10] }]);
+    expect(core.geometryShapes()).toContain(shape);
+    core.undo();
+    expect(core.geometryShapes()).not.toContain(shape);
+    core.open(bounce());
+    expect(core.geometryShapes()).toEqual([2]);
   });
 
   it('errors_carry_code_and_message', () => {

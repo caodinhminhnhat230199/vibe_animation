@@ -76,6 +76,8 @@ pub enum Query {
         #[serde(default)]
         time: f32,
     },
+    /// The ids of every Shape with at least one geometry child, in file order.
+    GeometryShapes,
     /// A Shape's world matrix and PointsPaths.
     Path {
         id: u32,
@@ -290,6 +292,7 @@ pub(crate) fn run(
             let posed = inst.filter(|_| animation.is_some());
             crate::inspect::shape(doc, &nodes, *id, posed)?
         }
+        Query::GeometryShapes => crate::inspect::geometry_shapes(doc),
         Query::Path { id, .. } => {
             let inst = preview.instance(d, pose).map(|i| &*i);
             let nodes = inst.map(|i| i.nodes()).unwrap_or_default();

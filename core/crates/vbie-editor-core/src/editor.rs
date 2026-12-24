@@ -644,8 +644,10 @@ impl Editor {
 
     fn revert(&mut self, records: Vec<Undo>) {
         if !records.is_empty() {
-            revert_step(&mut self.doc, records);
-            self.bump();
+            // A drag preview rolls back on every move: only what it touched is dirty.
+            let undone = revert_step(&mut self.doc, records);
+            let impact = classify_impact(&self.doc, &undone);
+            self.bump_impact(impact);
         }
     }
 

@@ -1,7 +1,7 @@
 import type { EditorCore } from '../core/editor-core';
 import type { BoneInfo, ConstraintInfo, ConstraintKind, TreeNode } from '../core/types';
 
-export type ConstraintsCore = Pick<EditorCore, 'tree' | 'shape' | 'apply' | 'begin' | 'commit' | 'rollback'>;
+export type ConstraintsCore = Pick<EditorCore, 'tree' | 'geometryShapes' | 'apply' | 'begin' | 'commit' | 'rollback'>;
 
 const NODE_TYPES = new Set(['Group', 'Bone', 'Shape', 'Image', 'Text']);
 
@@ -61,7 +61,8 @@ export function targetsForKind(
     return options.filter((o) => !blocked.has(o.id));
   }
   if (type === 'followPath') {
-    return options.filter((o) => o.type === 'Shape' && (core.shape(o.id)?.geometry.length ?? 0) > 0);
+    const withGeometry = new Set(core.geometryShapes());
+    return options.filter((o) => withGeometry.has(o.id));
   }
   return [...options];
 }

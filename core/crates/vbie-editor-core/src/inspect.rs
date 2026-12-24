@@ -120,6 +120,23 @@ pub(crate) fn shape(
     Ok(json!({"box": bx, "geometry": geometry, "fills": fills, "strokes": strokes}))
 }
 
+/// One scan of the document, where `shape` per node would scan it once per Shape.
+pub(crate) fn geometry_shapes(doc: &EditDocument) -> Json {
+    let objects = &doc.document().objects;
+    let holders: HashSet<u32> = objects
+        .iter()
+        .filter(|o| GEOMETRY.contains(&o.type_key))
+        .filter_map(Object::parent_id)
+        .collect();
+    let shapes = objects.iter().filter(|o| o.type_key == t::SHAPE);
+    json!(
+        shapes
+            .map(Object::id)
+            .filter(|id| holders.contains(id))
+            .collect::<Vec<_>>()
+    )
+}
+
 /// `PathInfo`: the Shape's world matrix (`null` when not posed) and its PointsPaths,
 /// vertices posed at `inst` when given.
 pub(crate) fn path(

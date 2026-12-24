@@ -26,6 +26,28 @@ describe.skipIf(!built && !process.env.CI)('ConstraintsSection inside DesignPane
     core.free();
   });
 
+  it('the_number_of_queries_does_not_grow_with_the_layer_count', () => {
+    const queries = (count: number) => {
+      const board = core.artboard()!.id;
+      const [first] = core.apply(Array.from({ length: count }, (_, i) => ({
+        op: 'addShape' as const, parentId: board, kind: 'rect' as const, rect: [i * 10, 0, 8, 8] as [number, number, number, number],
+      })));
+      const edit = makeEdit(createStore<UiState>(initialUi), () => {}, () => core.animations());
+      const panel = () => <DesignPanel core={core} selection={[first]} revision={core.revision} edit={edit} keys={null} />;
+      const view = render(panel());
+      core.apply([{ op: 'set', id: first, key: 'x', value: count }]);
+      const parse = vi.spyOn(JSON, 'parse'); // every core query decodes one JSON result
+      view.rerender(panel());
+      const calls = parse.mock.calls.length;
+      parse.mockRestore();
+      view.unmount();
+      return calls;
+    };
+    const small = queries(2);
+    expect(small).toBeGreaterThan(0);
+    expect(queries(60)).toBe(small);
+  });
+
   it('adds_edits_keys_and_deletes_ik_constraint_on_bone', () => {
     const board = core.artboard()!.id;
     const [b1] = core.apply([{ op: 'addBone', parentId: board, name: 'Upper', x: 50, y: 50, boneLength: 60 }]);
