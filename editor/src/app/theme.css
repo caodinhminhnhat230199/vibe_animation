@@ -105,7 +105,8 @@ body { background: var(--bg-panel); color: var(--text); font: var(--font); }
 .layers-search input:focus { border-color: var(--accent); outline: none; }
 .layers-search-clear { position: absolute; right: 12px; border: 0; background: none; color: var(--text-dim); font: inherit; cursor: pointer; padding: 0 4px; }
 .layer-tree { flex: 1; min-height: 0; overflow: auto; }
-.layer { display: flex; align-items: center; gap: 4px; padding: 4px 8px; user-select: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
+/* Rows scrolled out of view skip layout and paint; 26px is a row's height. */
+.layer { content-visibility: auto; contain-intrinsic-block-size: auto 26px; display: flex; align-items: center; gap: 4px; padding: 4px 8px; user-select: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
 .layer.is-hidden .layer-name, .layer.is-hidden .layer-icon { opacity: 0.45; }
 .layer-icon { flex: none; color: var(--text-dim); }
 .layer[aria-selected='true'] .layer-icon { color: var(--text); }

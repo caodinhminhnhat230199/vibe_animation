@@ -854,7 +854,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
               <div inert={preview || undefined}>
                 <DesignPanel core={core} selection={live} revision={playing ? docRevision : revision} edit={edit} keys={keys} onError={report} onSelect={(next) => ui.set({ selection: next })} />
               </div>
-              {!preview && <ComponentsPanel core={core} artboardId={tree?.id ?? null} selection={live} revision={revision} edit={edit} onSelect={(next) => ui.set({ selection: next })} />}
+              {!preview && <ComponentsPanel core={core} artboardId={tree?.id ?? null} selection={live} revision={docRevision} edit={edit} onSelect={(next) => ui.set({ selection: next })} />}
               <ViewModelPanel core={core} artboardId={tree?.id ?? null} selection={live} revision={playing ? docRevision : revision} edit={edit} preview={preview} />
             </>
           )}

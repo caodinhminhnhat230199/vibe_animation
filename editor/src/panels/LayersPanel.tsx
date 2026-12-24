@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from 'react';
 import type { TreeNode } from '../core/types';
+import { LayerRow, type RowHandlers } from './LayerRow';
 import { collectCollapsible, dropTarget, filterRows, lastRow, selectRange, zoneAt, type Zone } from './layers';
 
 export type PlaceTarget = { parentId: number; index?: number };
@@ -22,53 +23,12 @@ interface Props {
 
 type LayerMenu = { node: TreeNode; depth: number; left: number; top: number };
 
-const MASK_LABEL = { alpha: 'Alpha mask', luminance: 'Luminance mask' } as const;
-
-function LayerTypeIcon({ type }: { type: string }) {
-  const common = { width: 12, height: 12, viewBox: '0 0 12 12', fill: 'none', stroke: 'currentColor', strokeWidth: 1.25, 'aria-hidden': true as const, className: 'layer-icon' };
-  switch (type) {
-    case 'Artboard':
-      return <svg {...common}><rect x="2" y="2" width="8" height="8" rx="1" /><path d="M4 0.8V2M8 0.8V2M0.8 4H2M0.8 8H2" /></svg>;
-    case 'Group':
-      return <svg {...common}><path d="M1.5 3.5h3l1 1.2h5v4.8h-9z" /></svg>;
-    case 'Text':
-      return <svg {...common}><path d="M2.2 2.5h7.6M6 2.5v7M4.2 9.5h3.6" /></svg>;
-    case 'Bone':
-      return <svg {...common}><circle cx="3" cy="9" r="1.4" /><path d="M4 8l5.5-5.5L8 10z" /></svg>;
-    case 'Image':
-      return <svg {...common}><rect x="1.5" y="2" width="9" height="8" rx="1" /><circle cx="4.2" cy="4.8" r="0.9" fill="currentColor" stroke="none" /><path d="M2 8.8l2.5-2.5 1.8 1.6 1.7-1.9 2 2.8" /></svg>;
-    default: // Shape
-      return <svg {...common}><path d="M6 1.5l4.2 3.2-1.6 5.3H3.4L1.8 4.7z" /></svg>;
-  }
-}
-
-function EyeIcon({ hidden }: { hidden: boolean }) {
-  return (
-    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
-      <path d="M1.2 6c1.1-2.2 2.9-3.3 4.8-3.3S9.7 3.8 10.8 6c-1.1 2.2-2.9 3.3-4.8 3.3S2.3 8.2 1.2 6z" />
-      <circle cx="6" cy="6" r="1.5" />
-      {hidden && <path d="M2 10L10 2" />}
-    </svg>
-  );
-}
-
-function LockIcon({ locked }: { locked: boolean }) {
-  return (
-    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
-      <rect x="2.5" y="5.5" width="7" height="5" rx="1" />
-      {locked
-        ? <path d="M4 5.5V3.8a2 2 0 1 1 4 0v1.7" />
-        : <path d="M4 5.5V3.8a2 2 0 0 1 3.6-1.2" />}
-    </svg>
-  );
-}
-
 /**
  * Layer tree, top first. Click selects a row; shift-click selects a contiguous range;
  * mod-click toggles a row. Double-click renames. Search filters preserving ancestors.
  * Right-click opens a full layer context menu; rows drag to reorder or reparent.
  */
-export function LayersPanel({
+export const LayersPanel = memo(function LayersPanel({
   tree,
   selection,
   locked = [],
@@ -91,6 +51,7 @@ export function LayersPanel({
   const dragged = useRef<number[]>([]);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
+  const selected = useMemo(() => new Set(selection), [selection]);
   const lockedSet = useMemo(() => new Set(locked), [locked]);
   const visibleRows = useMemo(() => filterRows(tree, collapsed, filter), [tree, collapsed, filter]);
   const visibleIds = useMemo(() => visibleRows.map((r) => r.node.id), [visibleRows]);
@@ -140,11 +101,6 @@ export function LayersPanel({
     });
   };
 
-  const renameKey = (name: string, e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Escape') e.currentTarget.value = name;
-    if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur();
-  };
-
   const rename = (node: TreeNode, value: string) => {
     setRenaming(null);
     const name = value.trim();
@@ -181,6 +137,47 @@ export function LayersPanel({
     setMenu({ node, depth, left, top });
   };
 
+  const rowById = useMemo(() => new Map(visibleRows.map((r) => [r.node.id, r])), [visibleRows]);
+  const withRow = (id: number, f: (node: TreeNode, depth: number) => void) => {
+    const r = rowById.get(id);
+    if (r) f(r.node, r.depth);
+  };
+  // The rows get one stable object that calls the latest render's handlers.
+  const latest = useRef<RowHandlers>(null!);
+  latest.current = {
+    click,
+    toggle,
+    startRename: setRenaming,
+    rename: (id, value) => withRow(id, (node) => rename(node, value)),
+    contextMenu: (id, e) => withRow(id, (node, depth) => contextMenu(node, depth, e)),
+    dragStart: (id, e) => {
+      dragged.current = selection.includes(id) ? selection : [id];
+      e.dataTransfer.setData('text/plain', String(id));
+      e.dataTransfer.effectAllowed = 'move';
+    },
+    dragOver: (id, e) => withRow(id, (node, depth) => dragOver(node, depth === 0, e)),
+    drop: (id, e) => withRow(id, (node, depth) => dropOn(node, depth === 0, e)),
+    dragEnd: () => {
+      dragged.current = [];
+      setDrop(null);
+    },
+    lock: (id, value) => onToggleLock?.(id, value),
+    hide: (id, value) => onToggleHidden?.(id, value),
+  };
+  const on = useMemo<RowHandlers>(() => ({
+    click: (id, e) => latest.current.click(id, e),
+    toggle: (id, e) => latest.current.toggle(id, e),
+    startRename: (id) => latest.current.startRename(id),
+    rename: (id, value) => latest.current.rename(id, value),
+    contextMenu: (id, e) => latest.current.contextMenu(id, e),
+    dragStart: (id, e) => latest.current.dragStart(id, e),
+    dragOver: (id, e) => latest.current.dragOver(id, e),
+    drop: (id, e) => latest.current.drop(id, e),
+    dragEnd: () => latest.current.dragEnd(),
+    lock: (id, value) => latest.current.lock(id, value),
+    hide: (id, value) => latest.current.hide(id, value),
+  }), []);
+
   const menuIds = (node: TreeNode) => (selection.includes(node.id) ? selection : [node.id]);
 
   return (
@@ -215,107 +212,26 @@ export function LayersPanel({
         className="layer-tree"
         onDragLeave={(e) => e.currentTarget.contains(e.relatedTarget as Node | null) || setDrop(null)}
       >
-        {visibleRows.map(({ node, depth }) => {
-          const isHidden = Boolean(node.hidden);
-          const isLocked = lockedSet.has(node.id);
-          const cls = [
-            'layer',
-            drop?.id === node.id ? `drop-${drop.zone}` : '',
-            isHidden ? 'is-hidden' : '',
-            isLocked ? 'is-locked' : '',
-          ].filter(Boolean).join(' ');
-          return (
-            <div
-              key={node.id}
-              role="treeitem"
-              aria-selected={selection.includes(node.id)}
-              aria-expanded={node.children.length > 0 ? !collapsed.has(node.id) : undefined}
-              className={cls}
-              style={{ paddingLeft: 4 + depth * 12 }}
-              draggable={depth > 0 && renaming !== node.id && !isLocked}
-              onClick={(e) => click(node.id, e)}
-              onDoubleClick={() => setRenaming(node.id)}
-              onContextMenu={(e) => contextMenu(node, depth, e)}
-              onDragStart={(e) => {
-                dragged.current = selection.includes(node.id) ? selection : [node.id];
-                e.dataTransfer.setData('text/plain', String(node.id));
-                e.dataTransfer.effectAllowed = 'move';
-              }}
-              onDragOver={(e) => dragOver(node, depth === 0, e)}
-              onDrop={(e) => dropOn(node, depth === 0, e)}
-              onDragEnd={() => {
-                dragged.current = [];
-                setDrop(null);
-              }}
-            >
-              {node.children.length > 0
-                ? (
-                  <button
-                    type="button"
-                    className={collapsed.has(node.id) ? 'chevron closed' : 'chevron'}
-                    aria-label={collapsed.has(node.id) ? 'Expand' : 'Collapse'}
-                    onClick={(e) => toggle(node.id, e)}
-                    onDoubleClick={(e) => e.stopPropagation()}
-                  />
-                )
-                : <span className="chevron" />}
-              <LayerTypeIcon type={node.type} />
-              {renaming === node.id
-                ? (
-                  <input
-                    defaultValue={node.name}
-                    autoFocus
-                    onFocus={(e) => e.currentTarget.select()}
-                    onKeyDown={(e) => renameKey(node.name, e)}
-                    onBlur={(e) => rename(node, e.currentTarget.value)}
-                    onClick={(e) => e.stopPropagation()}
-                  />
-                )
-                : (
-                  <>
-                    <span className="layer-name">{node.name || node.type}</span>
-                    {node.mask && (
-                      <span
-                        className="layer-mask"
-                        aria-label={MASK_LABEL[node.mask]}
-                        title={MASK_LABEL[node.mask]}
-                      >
-                        {node.mask === 'luminance' ? 'L' : 'M'}
-                      </span>
-                    )}
-                    {depth > 0 && (
-                      <span className="layer-actions" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-                        {onToggleLock && (
-                          <button
-                            type="button"
-                            className={isLocked ? 'layer-act active' : 'layer-act'}
-                            aria-label={isLocked ? 'Unlock layer' : 'Lock layer'}
-                            aria-pressed={isLocked}
-                            title={isLocked ? 'Unlock layer' : 'Lock layer'}
-                            onClick={() => onToggleLock(node.id, !isLocked)}
-                          >
-                            <LockIcon locked={isLocked} />
-                          </button>
-                        )}
-                        {onToggleHidden && (
-                          <button
-                            type="button"
-                            className={isHidden ? 'layer-act active' : 'layer-act'}
-                            aria-label={isHidden ? 'Show layer' : 'Hide layer'}
-                            aria-pressed={isHidden}
-                            title={isHidden ? 'Show layer' : 'Hide layer'}
-                            onClick={() => onToggleHidden(node.id, !isHidden)}
-                          >
-                            <EyeIcon hidden={isHidden} />
-                          </button>
-                        )}
-                      </span>
-                    )}
-                  </>
-                )}
-            </div>
-          );
-        })}
+        {visibleRows.map(({ node, depth }) => (
+          <LayerRow
+            key={node.id}
+            id={node.id}
+            name={node.name}
+            type={node.type}
+            mask={node.mask}
+            depth={depth}
+            hasChildren={node.children.length > 0}
+            collapsed={collapsed.has(node.id)}
+            selected={selected.has(node.id)}
+            hidden={Boolean(node.hidden)}
+            locked={lockedSet.has(node.id)}
+            renaming={renaming === node.id}
+            drop={drop?.id === node.id ? drop.zone : null}
+            canLock={onToggleLock !== undefined}
+            canHide={onToggleHidden !== undefined}
+            on={on}
+          />
+        ))}
         {menu && (
           <div
             ref={menuRef}
@@ -433,4 +349,4 @@ export function LayersPanel({
       </div>
     </div>
   );
-}
+});
