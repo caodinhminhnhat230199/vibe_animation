@@ -115,6 +115,8 @@ jobs:
       - run: pnpm --filter @vbie/editor exec tsc --noEmit
       - run: pnpm --filter @vbie/editor lint
       - run: pnpm --filter @vbie/editor build
+      - name: Editor in the runner's Chrome
+        run: pnpm --filter @vbie/editor test:e2e
 
   flutter:
     runs-on: macos-latest

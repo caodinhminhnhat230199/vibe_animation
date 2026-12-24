@@ -1,4 +1,4 @@
-# vbie backlog — open items (state 2026-12-19)
+# vbie backlog — open items (state 2026-12-24)
 
 Everything that is known, open and not part of a current plan. It is compiled from the ADRs (0001–0009), the archived decision ledgers (`docs/process/ledgers/`) and `docs/HANDOFF.md`. The roadmap is in `docs/ROADMAP.md`.
 
@@ -32,10 +32,9 @@ Open V2 acceptance findings remain in the active [enhancement tracker](ENHANCEME
 - Later — **A singular world matrix gives an AABB with rotation 0.** Hit-test flattening uses a fixed 16 segments. (ADR-0006)
 - Later — **The decoder does not check that verb point demand matches `pointCount`.** (ledger P0 T1)
 - Later — **A state-machine instance marks every animated path dynamic** (per-frame cost). (ADR-0007)
-- Later — **Pole targets and cyclic-constraint validation warnings.** `IKConstraint` uses local bone angles + `invertDirection` without a dedicated pole target, and cyclic constraint graphs fall back deterministically to file order without emitting a warning in `vbie validate`. (ADR-0008 P4c)
+- Later — **No warning for cyclic constraints.** Cyclic constraint graphs fall back deterministically to file order without emitting a warning in `vbie validate`. (ADR-0008 P4c)
 
 ## 2. Format / draw list
-- Later — **Triangle/image mesh deformation and `0x13 VERTICES`.** P4b deforms PointsPath outlines through `UPDATE_PATH`; a triangle/image mesh needs a new draw-list replay contract across Rust, Web and Flutter. (ADR-0008 P4b)
 - P2 — **`check_types` indexes `objs[index[&target]]` and relies on an invariant.** Use `get()`. (ledger P1a T4)
 - P2 (unclear) — **A skipped object whose id collides with a live id kills the live object's holders.** (ledger P1a T4)
 - P2 (unclear) — **JSON loses the id of an unknown-type object with a duplicate known key**, so its children error instead of being dropped. Binary keeps the id. (ledger P1a)
@@ -85,17 +84,6 @@ Open V2 acceptance findings remain in the active [enhancement tracker](ENHANCEME
 ## 6. Editor UI
 - Later — **Brush weight painting and direct Bone length/rotation handles.** P4b has numeric vertex weights and drag-to-create Bone; painting and post-creation handles need their own interaction design and tests. (ADR-0008 P4b)
 - Later — **Visual canvas drag gizmos for constraints.** `ConstraintsSection` displays a dashed link + target marker on canvas and numeric/target edits in the inspector; dedicated drag handles for `distance`, `pathOffset`, and aim/rotation offset angles are deferred. (ADR-0008 P4c)
-- P1 — **No unsaved-changes check or open re-entrancy guard.** Opening a file silently replaces unsaved edits. (ledger P2a/P2b)
-- P2 — **No canvas handles for gradient start, end, center or radius.** (ADR-0006)
-- P2 — **Vertices cannot be converted between straight and cubic.** (ADR-0006)
-- P2 — **Snapping guide issues.**
-  - Under ⇧ proportional or square resize, a guide shows the line the edge left.
-  - The free-axis guide span is offset under ⇧ lock.
-  - There are no guide tests.
-  - Snapping uses exact-equality checks; add an epsilon.
-  (ledger P2b T8)
-- P2 — **DPR change is not tracked** by matchMedia in the browser (unit test only). (ledger P2a T9)
-- Later — **Only the first artboard is editable.** (ADR-0006)
 - Later — **SVG import skips some content**: masks, filters, patterns, images, text and clips that are not a single path. They are counted in the import report. (ADR-0006)
 - Later — **A pasted outside reference may bind to an id reused after a delete** in the same session. (ADR-0006)
 - Later — **`inRect` selects an edge-touching zero-area box.** (ledger P2b T3)
@@ -121,7 +109,6 @@ Open V2 acceptance findings remain in the active [enhancement tracker](ENHANCEME
   - Radial and multi-stop strokes are covered only by goldens.
   - Some tests assert only verbs.
   (ledger P1b)
-- Later — **The `ci.yml` comment says rust-toolchain is in `core/`**; it is at the repo root. (ledger P0)
 
 ## 9. Performance
 - P1 — **Real-device fps is unmeasured.**
@@ -134,8 +121,8 @@ Open V2 acceptance findings remain in the active [enhancement tracker](ENHANCEME
 - Later — **Layer collapse uses a one-command lookahead only.** (ADR-0004)
 
 ## 10. Manual checks still owed (no automated test)
-- P1 — **Real system clipboard** ⌘C/⌘V in the editor.
-- P1 — **Real File System Access pickers** for open, save and export.
+- P1 — **System clipboard** ⌘C/⌘V in Safari and Firefox, and between the editor and other apps. Chrome is covered in CI (`editor/e2e`).
+- P1 — **The native file dialogs** for open, save and export. Reading and writing through a file handle is covered (`editor/e2e`).
 - P1 — **macOS color panel focus mid-drag.** It could split one drag into two undo steps.
 - P1 — **Flutter Impeller rendering** (gradients and the rest).
 - P1 — **Real-device fps**, a side-by-side of web and Flutter, and Android 90/120 Hz applied.
@@ -172,4 +159,4 @@ Open V2 acceptance findings remain in the active [enhancement tracker](ENHANCEME
   - A listener error is isolated.
   - A lenient state-machine build disables invalid items.
   (ADR-0007)
-- **Editor:** one artboard; `keyed` cannot nest; history is capped at 200 steps; `render_frame` is capped at 4096²; copy does not copy keyframes; ungroup drops group opacity and clip. (ADR-0006)
+- **Editor:** `keyed` cannot nest; history is capped at 200 steps; `render_frame` is capped at 4096²; copy does not copy keyframes; ungroup drops group opacity and clip. (ADR-0006)

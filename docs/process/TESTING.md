@@ -16,6 +16,7 @@ What we test, where the tests live, and how to run one test quickly. CI and `scr
 | FFI ABI | C entry points accept hostile arguments | `core/crates/vbie-ffi/tests/abi.rs` |
 | Editor core | commands are exact one-step undo; queries are exact | `core/crates/vbie-editor-core/tests/*.rs` |
 | Editor UI | tools, panels and gestures | `editor/test/*.test.ts[x]` (Vitest; jsdom where `// @vitest-environment jsdom`) |
+| Editor in Chrome | mouse, clipboard, file handles, reload, layout, drag cost at 1000 layers | `editor/e2e/*.test.ts` (`playwright-core` with the installed Google Chrome) |
 | Runtime APIs | player, React and Flutter widget behaviour | `runtimes/{web,react}/test`, `runtimes/flutter/test`, `examples/flutter-gallery/test` |
 
 ## 2. Run one test
@@ -30,6 +31,7 @@ cargo test --workspace -q                                   # everything, quiet
 # Web / React / editor (repo root)
 pnpm --filter @vbie/editor exec vitest run test/select.test.ts
 pnpm --filter @vbie/editor exec vitest run -t drag_moves_as_one_transaction
+pnpm --filter @vbie/editor test:e2e                          # builds the editor, drives Chrome
 pnpm --filter @vbie/web exec vitest run test/scenario.test.ts
 pnpm --filter @vbie/react test
 
@@ -79,7 +81,7 @@ The floor is 90% lines, in aggregate and for each of those crates. Today the fig
 
 ## 6. Manual checks (UI and devices)
 
-Automated tests do not cover real browsers or devices. For UI work:
+`editor/e2e` covers a few core flows in Chrome. On a Mac its clipboard test is skipped, because it overwrites your clipboard; set `VBIE_E2E_CLIPBOARD=1` to run it. Everything else in a browser or on a device is checked by hand. For UI work:
 
 1. Run `pnpm --filter @vbie/editor dev`, or a gallery. Use a free port, and never kill a process you did not start.
 2. Drive the change in a real browser with whatever browser tool your agent has, or ask the owner. Check every exit path by hand: release outside the window, alt-tab mid-drag, Esc, undo after each gesture.
@@ -88,8 +90,8 @@ Automated tests do not cover real browsers or devices. For UI work:
 5. Flutter: run `fvm flutter run` in `examples/flutter-gallery` on a simulator. iOS needs `scripts/build-ios.sh` first.
 
 Still owed by hand (not automated anywhere):
-- the system clipboard;
-- the File System Access pickers;
+- the system clipboard outside Chrome;
+- the native file dialogs;
 - the macOS colour panel;
 - a DPR change;
 - real-device fps;

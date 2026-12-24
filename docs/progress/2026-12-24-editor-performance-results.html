@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hiệu năng và cấu trúc editor · vbie</title>
+  <style>
+    body { max-width: 46rem; margin: 3rem auto; padding: 0 1.25rem; font: 1rem/1.65 system-ui, sans-serif; color: #1a1a1a; }
+    h1, h2 { line-height: 1.2; }
+    table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+    th, td { padding: .4rem .6rem; border-bottom: 1px solid #ddd; text-align: right; }
+    th:first-child, td:first-child { text-align: left; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Hiệu năng và cấu trúc editor · 24/12/2026</h1>
+    <p>File 1000 lớp giờ kéo và phát mượt. Trước đây mỗi khung hình mất khoảng 100 ms.</p>
+
+    <h2>Số đo với 1000 lớp</h2>
+    <table>
+      <thead><tr><th>Phần JS mỗi khung (trung vị)</th><th>Trước</th><th>Sau</th></tr></thead>
+      <tbody>
+        <tr><td>Kéo shape ở Design</td><td>101 ms</td><td>1,8 ms</td></tr>
+        <tr><td>Phát animation</td><td>94 ms</td><td>2,0 ms</td></tr>
+        <tr><td>Kéo shape ở Animate</td><td>107 ms</td><td>11,2 ms</td></tr>
+      </tbody>
+    </table>
+    <p>Vẽ canvas mất thêm 1,4 ms (Design) và 2,7 ms (Animate). Ngưỡng cho 60 khung/giây là 16 ms.
+      Đo trên bản build production, máy Mac của chủ dự án, file giả lập toàn hình chữ nhật, đang chọn một shape.
+      File thật có nhiều hiệu ứng sẽ khác.</p>
+
+    <h2>Đã thay đổi</h2>
+    <ul>
+      <li>Mục Constraints hỏi core một lần cho cả tài liệu, thay vì một lần cho mỗi lớp.</li>
+      <li>Kéo shape không còn dựng lại toàn bộ bản xem trước ở mỗi lần di chuột.</li>
+      <li>Bảng Layers chỉ vẽ lại những dòng thay đổi.</li>
+      <li>Ẩn một lớp 40% rồi tải lại trang, hiện lại vẫn là 40%. Trước đây thành 100%.</li>
+      <li>Nút Redo không còn bị nút Design đè khi cửa sổ hẹp.</li>
+      <li><code>App.tsx</code> tách từ 950 dòng xuống dưới 400.</li>
+      <li>Sáu test chạy bản production trong Chrome thật: kéo và Undo, clipboard, lưu và mở file, tải lại trang,
+        toolbar hẹp, tốc độ kéo với 1000 lớp.</li>
+    </ul>
+
+    <h2>Còn mở</h2>
+    <ul>
+      <li>Bảng Layers vẫn tạo phần tử cho cả 1000 dòng; các dòng ngoài màn hình chỉ bỏ qua bước vẽ.
+        Cách này giữ được việc kéo thả và đổi tên một dòng đã cuộn khuất.</li>
+      <li>Test clipboard bị bỏ qua trên Mac để không ghi đè clipboard của người dùng, nên chưa chạy lần nào.
+        Nó sẽ chạy trên CI.</li>
+      <li>Hộp thoại chọn file của hệ điều hành và Safari vẫn phải kiểm tra bằng tay.</li>
+    </ul>
+  </main>
+</body>
+</html>

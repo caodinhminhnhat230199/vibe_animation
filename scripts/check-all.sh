@@ -53,6 +53,9 @@ pnpm --filter @vbie/web lint && pnpm --filter @vbie/react lint && pnpm --filter 
 pnpm --filter @vbie/editor build >/dev/null && pnpm --filter web-gallery build >/dev/null
 
 if [ $quick = 0 ]; then
+  step "Editor in Chrome (needs Google Chrome installed)"
+  pnpm --filter @vbie/editor test:e2e
+
   step "Flutter plugin and gallery"
   (cd core && cargo build -q -p vbie-ffi --release)
   lib="$PWD/core/target/release/libvbie_ffi.dylib"

@@ -17,7 +17,9 @@ src/
              keys (KeyToggle.tsx, model in keys.ts): the design panel's ◆ keyframe toggles in Animate mode
              state machine (StateMachinePanel.tsx, StateGraph.tsx, sm-graph.ts): machine/layer tabs, inputs (InputsPanel.tsx), events (EventsPanel.tsx), listeners (ListenersPanel.tsx), inspector + conditions (SmInspector.tsx, Conditions.tsx)
   io/        file open/save/export (File System Access pickers, else input/download), editor-block view restore, clipboard (node clips, SVG text) and import messages
-  app/       layout, theme.css, shortcuts, App.tsx, modes and playback (animate.ts, playback.ts), machine pruning (machine.ts), Preview controller (preview.ts)
+  app/       layout, theme.css, shortcuts, modes and playback (animate.ts, playback.ts), machine pruning (machine.ts), Preview controller (preview.ts)
+             App.tsx wires these together: files and saved state (use-files.ts), clipboard (use-clipboard.ts), pose sync (use-pose-sync.ts), layer commands (layer-actions.ts), palette (use-palette.ts), AI settings (use-agent-settings.ts), left column (LeftSidebar.tsx)
+../e2e/      the production build driven in Chrome
 ```
 
 ## Rules
@@ -27,6 +29,14 @@ src/
 - No state library, router or UI kit. Plain CSS with variables from `src/app/theme.css`.
 - The viewport only marks itself dirty in `subscribe` and redraws on `requestAnimationFrame`: a drag move fires two notifications (rollback, then apply), so never redraw synchronously inside a listener.
 - Pure modules are tested with Vitest; React Testing Library (jsdom) only where a component holds logic.
+
+## Performance rules
+
+- A panel must not query once per layer in a render. Add one core query that answers for the whole document (as `geometryShapes` does).
+- `EditorCore` caches the structural queries (`tree`, `geometryShapes`, `animations`, `stateMachines`, `events`, `artboards`) until the core reports `DIRTY_TREE` or the document is replaced. Treat their results as read-only. A query whose answer changes with a transform or paint edit must not join that cache.
+- Key memos on `docRevision` for document data. `revision` also changes on every playhead tick.
+- `LayerRow` is memoized: give it plain values and the panel's one stable handler object.
+- Hiding a layer sets its opacity to 0. The old value is in `ui.hiddenOpacity` and the saved editor block.
 
 ## Interaction rules
 
@@ -89,4 +99,5 @@ scripts/build-editor-wasm.sh
 pnpm --filter @vbie/editor dev|test|build
 pnpm --filter @vbie/editor exec tsc --noEmit
 pnpm --filter @vbie/editor lint
+pnpm --filter @vbie/editor test:e2e
 ```

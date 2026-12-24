@@ -58,6 +58,7 @@ pnpm -r test
 pnpm --filter @vbie/editor dev|test|build
 pnpm --filter @vbie/editor exec tsc --noEmit
 pnpm --filter @vbie/editor lint
+pnpm --filter @vbie/editor test:e2e    # production build in the installed Google Chrome
 pnpm --filter web-gallery dev          # gallery with the fixture dropdown
 pnpm --filter web-gallery build
 
