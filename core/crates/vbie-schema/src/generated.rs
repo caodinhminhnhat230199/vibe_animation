@@ -2,7 +2,7 @@
 use crate::{DefaultValue, EnumValue, Kind, PropDef, TypeDef};
 
 pub const FORMAT_MAJOR: u16 = 1;
-pub const FORMAT_MINOR: u16 = 9;
+pub const FORMAT_MINOR: u16 = 10;
 
 pub mod types {
     pub const ARTBOARD: u16 = 1;
@@ -246,6 +246,11 @@ pub mod props {
     pub const BINDING_DIR: u16 = 811;
     pub const TIME_SCALE: u16 = 812;
     pub const TIME_OFFSET: u16 = 813;
+    pub const PROGRESS: u16 = 814;
+    pub const DECIMALS: u16 = 815;
+    pub const GROUP_SEPARATOR: u16 = 816;
+    pub const DECIMAL_SEPARATOR: u16 = 817;
+    pub const FROM_VALUE: u16 = 818;
     pub const EFFECT_MODE: u16 = 900;
     pub const EFFECT_RADIUS: u16 = 901;
     pub const EFFECT_COLOR: u16 = 902;
@@ -2349,9 +2354,9 @@ pub static PROPS: &[PropDef] = &[
         targets: &[
             2, 600, 100, 4, 501, 502, 800, 700, 701, 101, 102, 103, 104, 106, 610, 611, 603, 604,
             605, 606, 607, 608, 609, 202, 201, 203, 204, 205, 108, 109, 110, 900, 901, 902, 903,
-            904,
+            904, 803,
         ],
-        targets_text: "Group or Bone or Shape or Image or Text or TextRun or ComponentInstance or LayoutContainer or LayoutSizing or Rect or Ellipse or Polygon or Star or Vertex or Mesh or MeshVertex or VertexWeight or IKConstraint or TransformConstraint or RotationConstraint or ScaleConstraint or DistanceConstraint or FollowPathConstraint or Stroke or SolidColor or LinearGradient or RadialGradient or GradientStop or TrimPath or Dash or DashSegment or DropShadow or InnerShadow or LayerBlur or OuterGlow or BackgroundBlur",
+        targets_text: "Group or Bone or Shape or Image or Text or TextRun or ComponentInstance or LayoutContainer or LayoutSizing or Rect or Ellipse or Polygon or Star or Vertex or Mesh or MeshVertex or VertexWeight or IKConstraint or TransformConstraint or RotationConstraint or ScaleConstraint or DistanceConstraint or FollowPathConstraint or Stroke or SolidColor or LinearGradient or RadialGradient or GradientStop or TrimPath or Dash or DashSegment or DropShadow or InnerShadow or LayerBlur or OuterGlow or BackgroundBlur or PropertyBinding",
         json_property_name: false,
         since: (1, 0),
         skippable: false,
@@ -4154,6 +4159,76 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 9),
+        skippable: false,
+    },
+    PropDef {
+        key: 814,
+        name: "progress",
+        kind: Kind::Float,
+        owners: &[803],
+        required: false,
+        default: DefaultValue::Float(1.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 10),
+        skippable: false,
+    },
+    PropDef {
+        key: 815,
+        name: "decimals",
+        kind: Kind::Uint,
+        owners: &[803],
+        required: false,
+        default: DefaultValue::Uint(0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 10),
+        skippable: false,
+    },
+    PropDef {
+        key: 816,
+        name: "groupSeparator",
+        kind: Kind::String,
+        owners: &[803],
+        required: false,
+        default: DefaultValue::String(""),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 10),
+        skippable: false,
+    },
+    PropDef {
+        key: 817,
+        name: "decimalSeparator",
+        kind: Kind::String,
+        owners: &[803],
+        required: false,
+        default: DefaultValue::String("."),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 10),
+        skippable: false,
+    },
+    PropDef {
+        key: 818,
+        name: "fromValue",
+        kind: Kind::Float,
+        owners: &[803],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 10),
         skippable: false,
     },
     PropDef {

@@ -2,7 +2,7 @@
 
 abstract final class FormatVersion {
   static const major = 1;
-  static const minor = 9;
+  static const minor = 10;
 }
 
 abstract final class TypeKey {
@@ -333,6 +333,11 @@ abstract final class PropertyKey {
   static const bindingDir = 811;
   static const timeScale = 812;
   static const timeOffset = 813;
+  static const progress = 814;
+  static const decimals = 815;
+  static const groupSeparator = 816;
+  static const decimalSeparator = 817;
+  static const fromValue = 818;
   static const effectMode = 900;
   static const effectRadius = 901;
   static const effectColor = 902;
@@ -500,6 +505,11 @@ abstract final class PropertyKeySince {
   static const bindingDir = '1.8';
   static const timeScale = '1.9';
   static const timeOffset = '1.9';
+  static const progress = '1.10';
+  static const decimals = '1.10';
+  static const groupSeparator = '1.10';
+  static const decimalSeparator = '1.10';
+  static const fromValue = '1.10';
   static const effectMode = '1.5';
   static const effectRadius = '1.5';
   static const effectColor = '1.5';

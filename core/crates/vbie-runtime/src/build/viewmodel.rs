@@ -1,7 +1,7 @@
 //! Builds ViewModel definitions, per-instance overrides, bindings, and
 //! ComponentInstance descriptors from validated document objects (format 1.8).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use vbie_format::{Object, Value};
 use vbie_schema::{BindingDir, ViewModelKind, props, types};
@@ -10,7 +10,8 @@ use super::scene::SceneBuilder;
 use super::slots::Slots;
 use crate::animation::Target;
 use crate::model::viewmodel::{
-    BindingDef, BindingTarget, ComponentInstanceDef, OverrideDef, ViewModelDef, ViewModelPropDef,
+    BindingDef, BindingTarget, ComponentInstanceDef, NumberFormat, OverrideDef, ViewModelDef,
+    ViewModelPropDef,
 };
 
 pub(crate) fn view_models(
@@ -92,9 +93,15 @@ pub(crate) fn collect_bindings(
     objs: &[Object],
     children: &HashMap<u32, Vec<usize>>,
     board_id: u32,
-    slots: &Slots,
+    slots: &mut Slots,
     text_run_slots: &HashMap<u32, usize>,
 ) -> Vec<BindingDef> {
+    let counted: HashSet<u32> = objs
+        .iter()
+        .filter(|o| o.type_key == types::KEYED_PROPERTY)
+        .filter(|o| o.uint(props::PROPERTY) == u32::from(props::PROGRESS))
+        .filter_map(|o| o.reference(props::OBJECT_ID))
+        .collect();
     let mut out = Vec::new();
     let mut stack = vec![(board_id, 0usize)];
     while let Some((oid, depth)) = stack.pop() {
@@ -128,10 +135,21 @@ pub(crate) fn collect_bindings(
                 } else {
                     continue;
                 };
+                let counts = child.get(props::PROGRESS).is_some() || counted.contains(&child.id());
                 out.push(BindingDef {
                     vm_prop_id,
                     dir,
                     target,
+                    from: child.float(props::FROM_VALUE),
+                    progress: counts.then(|| slots.float(child, props::PROGRESS)),
+                    format: NumberFormat {
+                        decimals: match child.get(props::DECIMALS) {
+                            Some(Value::Uint(d)) => Some(*d as usize),
+                            _ => None,
+                        },
+                        group: child.string(props::GROUP_SEPARATOR).to_owned(),
+                        decimal: child.string(props::DECIMAL_SEPARATOR).to_owned(),
+                    },
                 });
             } else {
                 stack.push((child.id(), depth + 1));

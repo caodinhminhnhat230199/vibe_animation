@@ -154,6 +154,7 @@ impl Instance {
             &floats,
             initial_worlds.as_deref(),
             board.has_constraints,
+            &board.bindings,
             posed.iter().flat_map(|a| &a.props),
         );
         let text_state = TextCache::new(
@@ -402,6 +403,9 @@ impl Instance {
         }
         self.floats.clone_from(&board.slots.floats);
         self.colors.clone_from(&board.slots.colors);
+        // The base values just replaced what the ViewModel had written.
+        self.sync_vm_to_targets(true);
+        let board = &self.file.artboards[self.artboard];
         self.fresh = true;
         self.player = animation.map(|a| {
             let d = &board.animations[a];
@@ -418,6 +422,7 @@ impl Instance {
                 &self.floats,
                 worlds.as_deref(),
                 board.has_constraints,
+                &board.bindings,
                 props,
             );
             self.text_state
@@ -427,7 +432,11 @@ impl Instance {
         self.apply_animation();
         if self.animation.is_none() {
             let board = &self.file.artboards[self.artboard];
-            if board.has_constraints || board.has_skins || board.has_layout {
+            if board.has_constraints
+                || board.has_skins
+                || board.has_layout
+                || !board.bindings.is_empty()
+            {
                 self.sync_dynamic(true);
             } else {
                 self.text_state
@@ -730,6 +739,8 @@ impl Instance {
 
     pub(crate) fn sync_dynamic(&mut self, force_text: bool) {
         let board = &self.file.artboards[self.artboard];
+        self.vm
+            .push_counts(board, &mut self.floats, &mut self.text_state);
         if board.has_layout {
             self.text_state
                 .sync(board, &self.file.fonts, &self.floats, force_text);

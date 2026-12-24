@@ -1,5 +1,5 @@
 {
-  "format": { "major": 1, "minor": 9 },
+  "format": { "major": 1, "minor": 10 },
   "groups": [
     { "name": "core", "range": [1, 99] },
     { "name": "shapes", "range": [100, 199] },
@@ -145,7 +145,7 @@
     { "key": 201, "name": "color", "kind": "color", "owners": ["SolidColor", "GradientStop", "TextRun"], "required": true },
     { "key": 300, "name": "duration", "kind": "float", "owners": ["Animation", "StateTransition"], "required": true },
     { "key": 301, "name": "loop", "kind": "enum", "enum": "LoopMode", "owners": ["Animation"], "default": "oneShot" },
-    { "key": 302, "name": "objectId", "kind": "id", "targets": ["Group", "Bone", "Shape", "Image", "Text", "TextRun", "ComponentInstance", "LayoutContainer", "LayoutSizing", "Rect", "Ellipse", "Polygon", "Star", "Vertex", "Mesh", "MeshVertex", "VertexWeight", "IKConstraint", "TransformConstraint", "RotationConstraint", "ScaleConstraint", "DistanceConstraint", "FollowPathConstraint", "Stroke", "SolidColor", "LinearGradient", "RadialGradient", "GradientStop", "TrimPath", "Dash", "DashSegment", "DropShadow", "InnerShadow", "LayerBlur", "OuterGlow", "BackgroundBlur"], "owners": ["KeyedProperty"], "required": true },
+    { "key": 302, "name": "objectId", "kind": "id", "targets": ["Group", "Bone", "Shape", "Image", "Text", "TextRun", "ComponentInstance", "LayoutContainer", "LayoutSizing", "Rect", "Ellipse", "Polygon", "Star", "Vertex", "Mesh", "MeshVertex", "VertexWeight", "IKConstraint", "TransformConstraint", "RotationConstraint", "ScaleConstraint", "DistanceConstraint", "FollowPathConstraint", "Stroke", "SolidColor", "LinearGradient", "RadialGradient", "GradientStop", "TrimPath", "Dash", "DashSegment", "DropShadow", "InnerShadow", "LayerBlur", "OuterGlow", "BackgroundBlur", "PropertyBinding"], "owners": ["KeyedProperty"], "required": true },
     { "key": 303, "name": "property", "kind": "uint", "jsonAs": "propertyName", "owners": ["KeyedProperty"], "required": true },
     { "key": 304, "name": "time", "kind": "float", "owners": ["Keyframe", "KeyframeColor", "EventKey"], "required": true },
     { "key": 305, "name": "value", "kind": "float", "owners": ["Keyframe", "NumberInput", "NumberCondition", "ListenerNumberChange", "BlendAnimation"], "required": true },
@@ -286,6 +286,11 @@
     { "key": 811, "name": "bindingDir", "kind": "enum", "enum": "BindingDir", "owners": ["PropertyBinding"], "default": "vmToTarget", "since": "1.8" },
     { "key": 812, "name": "timeScale", "kind": "float", "owners": ["ComponentInstance"], "default": 1, "since": "1.9" },
     { "key": 813, "name": "timeOffset", "kind": "float", "owners": ["ComponentInstance"], "default": 0, "since": "1.9" },
+    { "key": 814, "name": "progress", "kind": "float", "owners": ["PropertyBinding"], "default": 1, "since": "1.10" },
+    { "key": 815, "name": "decimals", "kind": "uint", "owners": ["PropertyBinding"], "default": 0, "since": "1.10" },
+    { "key": 816, "name": "groupSeparator", "kind": "string", "owners": ["PropertyBinding"], "default": "", "since": "1.10" },
+    { "key": 817, "name": "decimalSeparator", "kind": "string", "owners": ["PropertyBinding"], "default": ".", "since": "1.10" },
+    { "key": 818, "name": "fromValue", "kind": "float", "owners": ["PropertyBinding"], "default": 0, "since": "1.10" },
     { "key": 900, "name": "effectMode", "kind": "enum", "enum": "EffectMode", "owners": ["Group", "Bone", "Shape", "Image", "Text"], "default": "none", "since": "1.5" },
     { "key": 901, "name": "effectRadius", "kind": "float", "owners": ["Group", "Bone", "Shape", "Image", "Text"], "default": 4, "since": "1.5" },
     { "key": 902, "name": "effectColor", "kind": "color", "owners": ["Group", "Bone", "Shape", "Image", "Text"], "default": "#FF00DFFF", "since": "1.5" },

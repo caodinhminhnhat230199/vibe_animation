@@ -32,6 +32,65 @@ pub(crate) struct BindingDef {
     pub vm_prop_id: u32,
     pub dir: BindingDir,
     pub target: BindingTarget,
+    /// Format 1.10: float slot placing a number between `from` (0) and its value (1); `None` when
+    /// the file neither stores nor keys `progress`, so the value is written once per advance.
+    pub progress: Option<usize>,
+    pub from: f32,
+    pub format: NumberFormat,
+}
+
+/// How a number reads as text (format 1.10).
+#[derive(Clone, Debug)]
+pub(crate) struct NumberFormat {
+    pub decimals: Option<usize>,
+    pub group: String,
+    pub decimal: String,
+}
+
+/// Digits an `f32` cannot fill anyway.
+const MAX_DECIMALS: usize = 6;
+
+impl BindingDef {
+    /// The number the target shows while the count is at `progress`.
+    pub fn counted(&self, value: f32, progress: f32) -> f64 {
+        let (from, value) = (f64::from(self.from), f64::from(value));
+        // Exact at both ends, so a finished count shows the host's own number.
+        from * (1.0 - f64::from(progress)) + value * f64::from(progress)
+    }
+
+    /// The counted number as text. Without `decimals` the text keeps as many decimals as `value`
+    /// has, so a count towards a whole number stays whole.
+    pub fn text(&self, value: f32, progress: f32) -> String {
+        let format = &self.format;
+        let shortest = value.to_string();
+        let decimals = format.decimals.map_or_else(
+            || shortest.split_once('.').map_or(0, |(_, d)| d.len()),
+            |d| d.min(MAX_DECIMALS),
+        );
+        let text = if progress == 1.0 && format.decimals.is_none() {
+            shortest
+        } else {
+            format!("{:.decimals$}", self.counted(value, progress))
+        };
+        let digits = text.trim_start_matches('-');
+        let (whole, fraction) = digits.split_once('.').unwrap_or((digits, ""));
+        let mut out = String::with_capacity(text.len() + 8);
+        // `-0.4` rounds to `-0`; drop that sign.
+        if text.starts_with('-') && digits.bytes().any(|b| matches!(b, b'1'..=b'9')) {
+            out.push('-');
+        }
+        for (i, c) in whole.chars().enumerate() {
+            if i > 0 && (whole.len() - i).is_multiple_of(3) {
+                out.push_str(&format.group);
+            }
+            out.push(c);
+        }
+        if !fraction.is_empty() {
+            out.push_str(&format.decimal);
+            out.push_str(fraction);
+        }
+        out
+    }
 }
 
 #[derive(Clone, Debug)]

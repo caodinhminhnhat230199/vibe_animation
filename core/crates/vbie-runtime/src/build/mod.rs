@@ -158,8 +158,13 @@ pub(crate) fn artboards(
             let layout_container =
                 layout::container_under(o, board_children.iter().copied(), &mut b.slots);
             let has_layout = b.has_layout || layout_container.is_some();
-            let bindings =
-                viewmodel::collect_bindings(objs, &children, o.id(), &b.slots, &b.text_run_slots);
+            let bindings = viewmodel::collect_bindings(
+                objs,
+                &children,
+                o.id(),
+                &mut b.slots,
+                &b.text_run_slots,
+            );
             ArtboardDef {
                 id: o.id(),
                 name: o.string(props::NAME).to_owned(),

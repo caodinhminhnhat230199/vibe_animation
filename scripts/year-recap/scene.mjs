@@ -7,36 +7,23 @@ const W = 360, H = 640;
 
 export function buildScene(b, fontBytes) {
   const { add, group, rect, ellipse, path, clip } = b;
-  const art = add('Artboard', 0, { name: 'YearRecap', width: W, height: H });
+  // Sample values; the app sets its user's own (see examples/web-gallery/src/recap.ts for the mapping).
+  const viewModelId = b.viewModel('Recap', {
+    name: 'Minh', year: 2026, transactions: 1284, spentMillion: 41.6, savedMillion: 18.3, busiestDay: '11 tháng 11',
+    savingRank: 5, topCategory: ['cà phê', 'di chuyển', 'mua sắm'],
+    coffeeMillion: 14.2, rideMillion: 8.6, shoppingMillion: 5.1, coffeeSize: 1.2, rideSize: 0.93, shoppingSize: 0.72,
+    cups: 312, stackMeters: 37, stackFloors: 12, liters: 78, bottles: 4, coffeeDay: 'thứ Hai', nightPercent: 68,
+  });
+  const art = add('Artboard', 0, { name: 'YearRecap', width: W, height: H, viewModelId });
   const font = add('FontAsset', 0, { name: 'Roboto', bytes: fontBytes });
   const text = b.text(font);
   const title = (p, str, color, y = 92) => text(p, 184, y, 320, str, 36, color, { align: 'left', bold: true });
-
-  /** A digit that rolls up from 0 through `turns` full turns to `digit`. */
-  const roller = (parent, x, y, size, color, digit, turns) => {
-    const g = group(parent, { x, y });
-    clip(g, rect(g, 0, 0, size * 0.7, size * 1.1));
-    const n = turns * 10 + digit;
-    const strip = group(g);
-    text(strip, 0, (n * size * 1.2) / 2, size, Array.from({ length: n + 1 }, (_, i) => i % 10).join('\n'), size, color, { bold: true });
-    return { strip, end: -n * size * 1.2 };
-  };
-  const number = (parent, x, y, size, color, str) => {
-    const rollers = [];
-    let at = x;
-    for (const ch of str) {
-      if (ch === '.') text(parent, at + size * 0.12, y, size, '.', size, color, { bold: true });
-      else rollers.push(roller(parent, at + size * 0.29, y, size, color, Number(ch), 1 + (rollers.length % 3)));
-      at += size * (ch === '.' ? 0.25 : 0.58);
-    }
-    return rollers;
-  };
 
   rect(art, W / 2, H / 2, W, H, { fill: C.red });
 
   // --- Page 1: the year's receipt ---
   const p1 = group(art);
-  const p1Title = title(p1, 'Năm 2026\ncủa Minh', C.white);
+  const p1Title = title(p1, ['Năm ', { bind: 'year' }, '\ncủa ', { bind: 'name' }], C.white);
   const paperClip = group(p1);
   const mouth = rect(paperClip, W / 2, 504, W, 600);
   const paperMask = group(paperClip);
@@ -45,9 +32,11 @@ export function buildScene(b, fontBytes) {
   const zig = Array.from({ length: 17 }, (_, i) => [126 - (i * 252) / 16, i % 2 ? 330 : 320]);
   path(paper, [[-126, 0], [126, 0], ...zig], { fill: C.white });
   text(paper, 0, 40, 216, 'Hoá đơn cả năm', 20, C.ink, { align: 'left', bold: true });
-  const counter = number(paper, -108, 92, 52, C.ink, '1.284');
+  const million = (prop, props) => [{ bind: prop, decimals: 1, decimalSeparator: ',', ...props }, ' triệu'];
+  const counter = [];
+  text(paper, 0, 92, 216, [{ bind: 'transactions', groupSeparator: '.', progress: 0 }], 52, C.ink, { align: 'left', bold: true, counts: counter });
   text(paper, 0, 134, 216, 'giao dịch', 16, C.ink, { align: 'left' });
-  const lines = [['Đã chi', '41,6 triệu'], ['Đã tiết kiệm', '18,3 triệu'], ['Ngày bận nhất', '11 tháng 11']].map(([l, r], i) => {
+  const lines = [['Đã chi', million('spentMillion')], ['Đã tiết kiệm', million('savedMillion')], ['Ngày bận nhất', [{ bind: 'busiestDay' }]]].map(([l, r], i) => {
     const g = group(paper, { y: 176 + i * 28 });
     text(g, 0, 0, 216, l, 16, C.ink, { align: 'left' });
     text(g, 0, 0, 216, r, 16, C.ink, { align: 'right', bold: true });
@@ -59,7 +48,7 @@ export function buildScene(b, fontBytes) {
   }, -108);
   const stamp = group(paper, { x: 66, y: 308, rotation: -14, opacity: 0, scaleX: 2.4, scaleY: 2.4 });
   ellipse(stamp, 0, 0, 116, 116, { fill: C.mint, stroke: C.ink, thickness: 4 });
-  text(stamp, 0, -10, 110, 'Top 5%', 26, C.ink, { bold: true });
+  text(stamp, 0, -10, 110, ['Top ', { bind: 'savingRank' }, '%'], 26, C.ink, { bold: true });
   text(stamp, 0, 18, 110, 'tiết kiệm giỏi', 14, C.ink);
   const printer = group(p1, { x: 180, y: 204 });
   rect(printer, 0, -8, 312, 76, { fill: C.ink, radius: 20 });
@@ -73,42 +62,46 @@ export function buildScene(b, fontBytes) {
   const p2 = group(art, { opacity: 0 });
   const ask = title(p2, 'Bạn chi nhiều\nnhất vào đâu?', C.ink);
   const hintAsk = text(p2, 180, 592, 320, 'Chạm một món để đoán', 18, C.ink);
-  const token = (x, y, color, label, amount, art2) => {
-    const g = group(p2, { x, y, scaleX: 0, scaleY: 0 });
+  // `sizes` grow each bubble from the neutral 1 it has while guessing to its share of the money.
+  const token = (x, y, color, label, prop, art2) => {
+    const pop = group(p2, { x, y, scaleX: 0, scaleY: 0 });
+    const g = group(pop);
+    const sizes = ['scaleX', 'scaleY'].map((s) => b.bind(g, `${prop}Size`, s, { fromValue: 1, progress: 0 }));
     ellipse(g, 0, 0, 150, 150, { fill: color });
     art2(group(g, { y: -26 }));
     const ink = color === C.red ? C.ink : C.white;
     text(g, 0, 26, 140, label, 17, ink, { bold: true });
-    const amt = text(g, 0, 48, 120, amount, 16, ink, { opacity: 0 });
-    return { g, amt };
+    const amt = text(g, 0, 48, 120, million(`${prop}Million`), 16, ink, { opacity: 0 });
+    return { g: pop, sizes, amt };
   };
-  const coffee = token(108, 236, C.coffee, 'Cà phê', '14,2 triệu', (g) => {
+  const coffee = token(104, 262, C.coffee, 'Cà phê', 'coffee', (g) => {
     path(g, [[-22, -28], [22, -28], [16, 28], [-16, 28]], { fill: '#FFB97845' });
     path(g, [[-18, 10], [18, 10], [16, 28], [-16, 28]], { fill: '#FFFFF1D6' });
     path(g, [[-22, -28], [22, -28], [16, 28], [-16, 28]], { stroke: C.white, thickness: 4 });
     path(g, [[4, -16], [14, -44]], { stroke: C.red, thickness: 5, closed: false });
   });
-  const ride = token(262, 340, C.indigo, 'Di chuyển', '8,6 triệu', (g) => {
+  const ride = token(262, 370, C.indigo, 'Di chuyển', 'ride', (g) => {
     path(g, [[-22, -4], [-13, -24], [13, -24], [22, -4]], { fill: C.lilac, stroke: C.white, thickness: 5 });
     rect(g, 0, 6, 72, 22, { fill: C.white, radius: 9 });
     for (const x of [-20, 20]) ellipse(g, x, 18, 18, 18, { fill: C.ink, stroke: C.white, thickness: 3 });
   });
-  const bag = token(110, 462, C.red, 'Mua sắm', '5,1 triệu', (g) => {
+  const bag = token(104, 466, C.red, 'Mua sắm', 'shopping', (g) => {
     path(g, [[-10, -12], [-10, -26], [10, -26], [10, -12]], { stroke: C.white, thickness: 5, closed: false });
     path(g, [[-24, -14], [24, -14], [28, 26], [-28, 26]], { fill: C.white });
   });
-  const right = title(p2, 'Chuẩn luôn,\nlà cà phê!', C.ink);
-  const wrong = title(p2, 'Chưa đúng,\nlà cà phê cơ!', C.ink);
+  const right = title(p2, ['Chuẩn luôn,\nlà ', { bind: 'topCategory' }, '!'], C.ink);
+  const wrong = title(p2, ['Chưa đúng,\nlà ', { bind: 'topCategory' }, ' cơ!'], C.ink);
   for (const g of [right, wrong]) b.objects[g - 1].opacity = 0;
 
   const cupTitle = group(p2, { opacity: 0 });
-  const cups = number(cupTitle, 24, 84, 64, C.ink, '312');
-  text(cupTitle, 246, 94, 180, 'cốc cà phê', 24, C.ink, { align: 'left', bold: true });
+  const cups = [];
+  text(cupTitle, 184, 84, 320, [{ bind: 'cups', groupSeparator: '.', progress: 0, size: 64 }, { text: ' cốc cà phê', size: 24, thin: true }], 64, C.ink,
+    { align: 'left', bold: true, counts: cups });
   const facts = [
     'Chạm vào cốc để uống',
-    'Xếp chồng lên nhau cao 37 mét,\nbằng toà nhà 12 tầng.',
-    'Tổng cộng 78 lít,\nhơn bốn bình nước lớn.',
-    'Uống nhiều nhất vào thứ Hai.\nKhông ai bất ngờ.',
+    ['Xếp chồng lên nhau cao ', { bind: 'stackMeters' }, ' mét,\nbằng toà nhà ', { bind: 'stackFloors' }, ' tầng.'],
+    ['Tổng cộng ', { bind: 'liters' }, ' lít,\nkhoảng ', { bind: 'bottles' }, ' bình nước lớn.'],
+    ['Uống nhiều nhất vào ', { bind: 'coffeeDay' }, '.\nKhông ai bất ngờ.'],
   ].map((t) => text(p2, 184, 156, 320, t, 18, C.ink, { align: 'left', opacity: 0 }));
   const cup = group(p2, { x: 180, y: 860 });
   const straw = path(cup, [[20, 100], [78, -186]], { stroke: C.red, thickness: 12, closed: false });
@@ -135,6 +128,29 @@ export function buildScene(b, fontBytes) {
     return g;
   });
   const hintPick = text(p3, 180, 592, 320, 'Chạm một lá để lật', 18, C.white);
+  const drawOwl = (parent, y) => {
+    const owl = group(parent, { y });
+    const fur = '#FF7A5CF0';
+    path(owl, [[-52, -30], [-56, -84], [-16, -58], [16, -58], [56, -84], [52, -30]], { fill: fur });
+    ellipse(owl, 0, 10, 124, 150, { fill: fur });
+    ellipse(owl, 0, 40, 76, 82, { fill: C.lilac });
+    const wings = [-1, 1].map((s) => {
+      const g = group(owl, { x: s * 54, y: -14, rotation: s * -8 });
+      ellipse(g, s * 4, 36, 34, 88, { fill: '#FF5A40C4' });
+      return g;
+    });
+    const lids = [], pupils = [];
+    for (const x of [-26, 26]) {
+      const eye = group(owl, { x, y: -24 });
+      const ball = ellipse(eye, 0, 0, 46, 46, { fill: C.yellow });
+      pupils.push(ellipse(eye, 0, 0, 20, 20, { fill: C.ink }));
+      const lidClip = group(eye);
+      clip(lidClip, ball);
+      lids.push(rect(lidClip, 0, 0, 52, 52, { fill: '#FF5A40C4' }));
+    }
+    path(owl, [[-8, -8], [8, -8], [0, 8]], { fill: C.red });
+    return { owl, wings, lids, pupils };
+  };
   const front = group(p3, { x: 180, y: 330, scaleX: 0.001, opacity: 0 });
   rect(front, 0, 0, 280, 392, { fill: C.white, radius: 24 });
   const night = group(front);
@@ -148,33 +164,14 @@ export function buildScene(b, fontBytes) {
     add('SolidColor', add('Fill', s), { color: C.white });
     return s;
   });
-  const owl = group(sky, { y: -28 });
-  const fur = '#FF7A5CF0';
-  path(owl, [[-52, -30], [-56, -84], [-16, -58], [16, -58], [56, -84], [52, -30]], { fill: fur });
-  ellipse(owl, 0, 10, 124, 150, { fill: fur });
-  ellipse(owl, 0, 40, 76, 82, { fill: C.lilac });
-  const wings = [-1, 1].map((s) => {
-    const g = group(owl, { x: s * 54, y: -14, rotation: s * -8 });
-    ellipse(g, s * 4, 36, 34, 88, { fill: '#FF5A40C4' });
-    return g;
-  });
-  const lids = [], pupils = [];
-  for (const x of [-26, 26]) {
-    const eye = group(owl, { x, y: -24 });
-    const ball = ellipse(eye, 0, 0, 46, 46, { fill: C.yellow });
-    pupils.push(ellipse(eye, 0, 0, 20, 20, { fill: C.ink }));
-    const lidClip = group(eye);
-    clip(lidClip, ball);
-    lids.push(rect(lidClip, 0, 0, 52, 52, { fill: '#FF5A40C4' }));
-  }
-  path(owl, [[-8, -8], [8, -8], [0, 8]], { fill: C.red });
+  const { owl, wings, lids, pupils } = drawOwl(sky, -28);
   rect(sky, 0, 60, 256, 12, { fill: C.coffee });
   text(front, 0, 102, 248, 'Cú đêm', 34, C.ink, { bold: true });
-  text(front, 0, 150, 248, '68% giao dịch của bạn\ndiễn ra sau 22 giờ', 17, C.ink);
+  text(front, 0, 150, 248, [{ bind: 'nightPercent' }, '% giao dịch của bạn\ndiễn ra sau 22 giờ'], 17, C.ink);
   const hintOwl = text(p3, 180, 592, 320, 'Chạm để đánh thức cú', 18, C.white, { opacity: 0 });
   const meet = title(p3, 'Lá của bạn đây', C.white, 72);
   const hoot = title(p3, 'Ngủ đi, mai\nmua tiếp!', C.white, 78);
-  const bye = title(p3, 'Hẹn gặp bạn\ncuối năm 2027', C.white, 88);
+  const bye = title(p3, 'Hẹn gặp bạn\ncuối năm sau', C.white, 88);
   for (const g of [meet, hoot, bye]) b.objects[g - 1].opacity = 0;
   const confetti = Array.from({ length: 36 }, (_, i) => rect(p3, 180, 660, 10, i % 2 ? 16 : 10,
     { fill: [C.red, C.yellow, C.mint, C.lilac][i % 4], radius: i % 3 ? 2 : 5 }));
@@ -199,8 +196,29 @@ export function buildScene(b, fontBytes) {
     return [k, text(ctaPress, 0, 0, 300, t, 19, dark ? C.ink : C.white, { bold: true, opacity: 0 })];
   }));
 
+  // --- The card the app exports as an image; its own artboard, so no buttons or progress bar are on it ---
+  const share = add('Artboard', 0, { name: 'ShareCard', width: W, height: H, viewModelId });
+  rect(share, W / 2, H / 2, W, H, { fill: C.indigo });
+  text(share, 180, 72, 320, ['Năm ', { bind: 'year' }, ' của ', { bind: 'name' }], 26, C.white, { bold: true });
+  rect(share, 180, 246, 312, 272, { fill: C.ink, radius: 24 });
+  [[52, 146, 14], [92, 184, 9], [306, 150, 16], [284, 206, 9], [60, 250, 11]].forEach(([x, y, size]) => {
+    const s = add('Shape', share, { x, y });
+    add('Star', s, { width: size, height: size, points: 4, innerRadius: 0.35 });
+    add('SolidColor', add('Fill', s), { color: C.white });
+  });
+  const perch = drawOwl(group(share, { x: 180, y: 250, scaleX: 1.2, scaleY: 1.2 }), 0);
+  for (const lid of perch.lids) b.objects[lid - 1].y = -50;
+  rect(share, 180, 356, 312, 14, { fill: C.coffee });
+  text(share, 180, 418, 320, 'Cú đêm', 40, C.yellow, { bold: true });
+  [['giao dịch', [{ bind: 'transactions', groupSeparator: '.' }]], ['cốc cà phê', [{ bind: 'cups', groupSeparator: '.' }]],
+    ['đã tiết kiệm', million('savedMillion')], ['chi sau 22 giờ', [{ bind: 'nightPercent' }, '%']]].forEach(([label, value], i) => {
+    const x = i % 2 ? 262 : 98, y = 482 + Math.floor(i / 2) * 72;
+    text(share, x, y, 156, value, 26, C.white, { bold: true });
+    text(share, x, y + 26, 156, label, 15, C.lilac);
+  });
+
   return {
-    p1, p1Title, mouth, paper, counter, lines, stamp, printer, led, wipe2, p2, ask, hintAsk, coffee, ride, bag, right, wrong,
+    art, p1, p1Title, mouth, paper, counter, lines, stamp, printer, led, wipe2, p2, ask, hintAsk, coffee, ride, bag, right, wrong,
     cupTitle, cups, facts, cup, straw, liquid, surface, ice, wipe3, p3, pick, cards, hintPick, front, moon, stars, owl,
     wings, lids, pupils, hintOwl, meet, hoot, bye, confetti, wipe1, bars, cta, ctaPress, ctaColor, labels,
   };

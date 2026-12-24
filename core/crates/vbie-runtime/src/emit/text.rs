@@ -6,6 +6,7 @@ use super::{Frame, fold_alpha};
 use crate::animation::{KeyedProperty, Target};
 use crate::model::artboard::ArtboardDef;
 use crate::model::scene::{NodeKind, TextDef};
+use crate::model::viewmodel::BindingTarget;
 use crate::text::{FontData, MAX_TEXT_BYTES, RunSpec, TextLayoutSpec, layout_text, truncate_utf8};
 
 /// Per-instance cache of dynamic text glyph outline and overflow clip paths.
@@ -34,6 +35,13 @@ fn compute_dynamic<'a>(
     let mut keyed = vec![false; float_count];
     for p in props {
         if let Target::Float(i) = p.target
+            && let Some(slot) = keyed.get_mut(i)
+        {
+            *slot = true;
+        }
+    }
+    for b in &board.bindings {
+        if let BindingTarget::FloatSlot(i) = b.target
             && let Some(slot) = keyed.get_mut(i)
         {
             *slot = true;

@@ -5,6 +5,7 @@ use vbie_draw::{Encoder, Mat2D, Path};
 use crate::animation::{KeyedProperty, Target};
 use crate::geom::PathScratch;
 use crate::model::path::{PathDef, generate_into};
+use crate::model::viewmodel::{BindingDef, BindingTarget};
 
 /// Generated path points one artboard may hold per pose, base and effect paths
 /// counted in id order. A path that would take the total past it is generated
@@ -36,11 +37,17 @@ impl PathCache {
         floats: &[f32],
         worlds: Option<&[Mat2D]>,
         has_constraints: bool,
+        bindings: &[BindingDef],
         props: impl IntoIterator<Item = &'a KeyedProperty>,
     ) -> PathCache {
         let mut keyed = vec![false; floats.len()];
         for p in props {
             if let Target::Float(i) = p.target {
+                keyed[i] = true;
+            }
+        }
+        for b in bindings {
+            if let BindingTarget::FloatSlot(i) = b.target {
                 keyed[i] = true;
             }
         }

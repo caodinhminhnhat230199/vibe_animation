@@ -10,7 +10,7 @@ export function buildStory(b, n) {
   };
   const show = (s, t) => { s.set(n.cta, { opacity: 0, y: 610 }); s.to(n.cta, { opacity: 1, y: 588 }, t, 0.35, 'back'); };
   const hide = (s) => s.to(n.cta, { opacity: 0 }, 0, 0.12);
-  const roll = (s, rollers, t, d) => rollers.forEach((r, i) => s.to(r.strip, { y: r.end }, t + i * 0.12, d, 'inOut'));
+  const count = (s, bindings, t, d, e = 'out') => bindings.forEach((id) => s.to(id, { progress: 1 }, t, d, e));
   const progress = (s, i, v) => s.to(n.bars[i].g, { scaleX: v }, 0, 0.5);
   const fade = (s, id, v, t = 0, d = 0.2) => s.to(id, { opacity: v }, t, d);
   const wipe = (s, w) => s.to(w, { scaleX: 14, scaleY: 14 }, 0, 0.6, 'inOut');
@@ -33,7 +33,7 @@ export function buildStory(b, n) {
       s.to(n.printer, { y: 207 }, 0.1 + i * 0.45, 0.08, 'linear');
       s.to(n.printer, { y: 204 }, 0.18 + i * 0.45, 0.2);
     });
-    roll(s, n.counter, 1.1, 1.2);
+    count(s, n.counter, 1.1, 1.4);
     label(s, 'tear', 0);
     s.set(n.cta, { opacity: 0 });
     s.to(n.cta, { opacity: 1 }, 2.4, 0.3);
@@ -71,17 +71,18 @@ export function buildStory(b, n) {
     fade(s, n.hintAsk, 0);
     fade(s, n.ask, 0, 0, 0.12);
     fade(s, answer, 1, 0.45, 0.2);
-    if (picked === n.coffee) s.to(picked.g, { rotation: 360 }, 0, 0.7, 'back');
+    if (answer === n.right) s.to(picked.g, { rotation: 360 }, 0, 0.7, 'back');
     else [-12, 12, -8, 8, 0].forEach((r, i) => s.to(picked.g, { rotation: r }, i * 0.09, 0.09, 'linear'));
-    // Areas follow the amounts: 14.2, 8.6 and 5.1 million.
-    s.to(n.coffee.g, { x: 126, y: 262, scaleX: 1.36, scaleY: 1.36 }, 0.55, 0.6, 'back');
-    s.to(n.ride.g, { x: 268, y: 410, scaleX: 1.06, scaleY: 1.06 }, 0.65, 0.6, 'back');
-    s.to(n.bag.g, { x: 112, y: 460, scaleX: 0.815, scaleY: 0.815 }, 0.75, 0.55, 'back');
+    tokens.forEach((t, i) => count(s, t.sizes, 0.55 + i * 0.1, 0.6, 'back'));
     tokens.forEach((t) => fade(s, t.amt, 1, 1.1, 0.25));
     label(s, 'toCup', 0);
     s.to(n.cta, { opacity: 1 }, 1.5, 0.3);
   });
-  const guesses = [guess('2 Coffee', n.coffee, n.right), guess('2 Ride', n.ride, n.wrong), guess('2 Shopping', n.bag, n.wrong)];
+  // Which pick is right depends on the user's data, so every pick has both outcomes.
+  const names = ['Coffee', 'Ride', 'Shopping'];
+  const rights = tokens.map((t, i) => guess(`2 ${names[i]} right`, t, n.right));
+  const wrongs = tokens.map((t, i) => guess(`2 ${names[i]} wrong`, t, n.wrong));
+  const guesses = [...rights, ...wrongs];
   const cup = step('2 Cup', 1.9, guesses, (s) => {
     progress(s, 1, 0.45);
     hide(s);
@@ -92,7 +93,7 @@ export function buildStory(b, n) {
     s.to(n.bag.g, { x: -120 }, 0, 0.35, 'in');
     s.to(n.cup, { y: 420 }, 0.3, 0.7, 'back');
     fade(s, n.cupTitle, 1, 0.3, 0.2);
-    roll(s, n.cups, 0.4, 1.1);
+    count(s, n.cups, 0.4, 1.4);
     fade(s, n.facts[0], 1, 1.4, 0.25);
   });
   const sip = (i, from) => step(`2 Sip ${i}`, 1.2, [from], (s) => {
@@ -204,15 +205,22 @@ export function buildStory(b, n) {
     for (const s of on) add('StateEvent', s.state, { eventId, when: 'enter' });
   };
   // A tap counts once most of the step has played; it then finishes the step at once.
-  const go = (from, to, ...inputs) => {
-    for (const inputId of inputs)
-      add('TriggerCondition', add('StateTransition', from.state, { targetId: to.state, duration: 0, exitTime: 0.7 }), { inputId });
-  };
+  const go = (from, to, ...inputs) => inputs.map((inputId) => {
+    const t = add('StateTransition', from.state, { targetId: to.state, duration: 0, exitTime: 0.7 });
+    add('TriggerCondition', t, { inputId });
+    return t;
+  });
+  const top = add('NumberInput', sm, { name: 'top', value: 0 });
+  b.bind(n.art, 'topCategory', 'input:top');
   add('StateTransition', entry, { targetId: intro.state, duration: 0 });
   go(intro, print, next, paper);
   go(print, tear, next, paper);
   go(tear, ask, next);
-  guesses.forEach((g, i) => { go(ask, g, picks[i]); go(g, cup, next, picks[0]); });
+  picks.forEach((pick, i) => {
+    add('NumberCondition', go(ask, rights[i], pick)[0], { inputId: top, op: 'equal', value: i });
+    go(ask, wrongs[i], pick);
+  });
+  guesses.forEach((g) => go(g, cup, next, picks[0]));
   go(cup, sip1, drink);
   go(sip1, sip2, drink);
   go(sip2, sip3, drink);
@@ -224,7 +232,10 @@ export function buildStory(b, n) {
   event('page', '1', intro);
   event('page', '2', ask);
   event('page', '3', deal);
-  guesses.forEach((g, i) => event('guess', ['coffee', 'ride', 'shopping'][i], g));
+  picks.forEach((_, i) => {
+    event('guess', `${names[i].toLowerCase()}:right`, rights[i]);
+    event('guess', `${names[i].toLowerCase()}:wrong`, wrongs[i]);
+  });
   event('share', 'night-owl', share);
 
   // Ambient loop: only slots no step touches.

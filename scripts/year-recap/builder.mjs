@@ -55,13 +55,38 @@ export function createBuilder() {
   };
   const clip = (parent, source) => add('ClipPath', parent, { sourceId: source });
 
-  /** Text whose box is centred on (x, y). `bold` stacks offset copies: the bundled font has one weight. */
-  const text = (font) => (parent, x, y, width, str, fontSize, color, { align = 'center', bold = false, name, ...props } = {}) => {
+  // --- Data ---
+  const vm = new Map(); // property name -> id
+  const viewModel = (name, props) => {
+    const id = add('ViewModel', 0, { name });
+    for (const [prop, v] of Object.entries(props)) {
+      const kind = typeof v === 'number' ? { vmKind: 'number', numberValue: v }
+        : Array.isArray(v) ? { vmKind: 'enumKind', enumValues: v.join(','), numberValue: 0 }
+        : { vmKind: 'string', stringValue: v };
+      vm.set(prop, add('ViewModelProperty', id, { name: prop, ...kind }));
+    }
+    return id;
+  };
+  /** Binds `target` of `parent` to a view model property; the id animates `progress`, from `fromValue` to the value. */
+  const bind = (parent, prop, target, props = {}) => {
+    if (!vm.has(prop)) throw new Error(`no view model property ${prop}`);
+    return add('PropertyBinding', parent, { vmPropertyId: vm.get(prop), targetProperty: target, ...props });
+  };
+
+  /**
+   * Text whose box is centred on (x, y). `bold` stacks offset copies: the bundled font has one weight.
+   * `str` is a string, or runs: strings and `{ bind, size, thin, ...binding props }`, whose binding ids go to `counts`.
+   */
+  const text = (font) => (parent, x, y, width, str, fontSize, color, { align = 'center', bold = false, counts = [], lines, ...props } = {}) => {
     const g = group(parent, { x, y, ...props });
-    const height = str.split('\n').length * fontSize * 1.2;
+    const runs = [str].flat().map((r) => (typeof r === 'string' ? { text: r } : r));
+    const height = (lines ?? runs.map((r) => r.text ?? '').join('').split('\n').length) * fontSize * 1.2;
     for (const dx of bold ? [-0.02, 0, 0.02] : [0]) {
       const t = add('Text', g, { x: dx * fontSize, width, height, align, lineHeight: 1.2 });
-      add('TextRun', t, { ...(name && { name }), text: str, fontId: font, fontSize, color });
+      for (const { text = '', size = fontSize, thin = false, bind: prop, ...props } of runs) {
+        const run = add('TextRun', t, { ...(prop && { name: prop }), text, fontId: font, fontSize: size, color: thin && dx ? '#00000000' : color });
+        if (prop) counts.push(bind(run, prop, 'text', props));
+      }
     }
     return g;
   };
@@ -140,5 +165,5 @@ export function createBuilder() {
     for (const s of steps) s.animationId = writeAnimation(s.name, s.duration, s.slots);
   };
 
-  return { objects, add, group, rect, ellipse, path, clip, text, step, finish, writeAnimation };
+  return { objects, add, group, rect, ellipse, path, clip, text, viewModel, bind, step, finish, writeAnimation };
 }
