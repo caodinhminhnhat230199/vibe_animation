@@ -35,7 +35,8 @@ Full roadmap with done criteria for every phase: `docs/ROADMAP.md`; open items: 
 ## Sharing, templates, personal numbers and variants (2026-12-25)
 
 - **Share.** The editor writes MP4, GIF, a one-file web page and a link, all in the browser. Design:
-  [ADR-0021](adr/0021-sharing-templates-and-variants.md).
+  [ADR-0021](adr/0021-sharing-templates-and-variants.md). A video or GIF plays every state of a state machine, or all
+  animations one after another, unless the user picks one.
 - **Templates.** 19 documents to start from (`node scripts/build-templates.mjs`).
 - **Personal numbers.** Format 1.10 counts text and float properties up to a ViewModel value, and every runtime exports
   the current pose as a PNG. Design: [ADR-0020](adr/0020-counted-numbers-and-snapshots.md).

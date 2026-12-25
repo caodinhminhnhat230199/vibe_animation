@@ -1,10 +1,15 @@
 import { browserHost, decode, Replayer, type Command } from '@vbie/web/render';
 import { advance, type Clock } from '../app/playback';
 import { EditorCore } from '../core/editor-core';
-import { POINTER } from '../core/types';
+import { POINTER, type AnimationInfo } from '../core/types';
+import { StateTour, turnSeconds } from './tour';
+import { breathe } from './video';
 
-/** What plays: an index into `animations()` or `stateMachines()` of the artboard. An artboard without either stands still. */
-export interface ClipSource { kind: 'animation' | 'machine'; index: number }
+/**
+ * What plays. `animation` and `machine`: an index into `animations()` or `stateMachines()` of the artboard; an artboard
+ * without either stands still. `states`: a state machine led through all its states. `animations`: every animation, in order.
+ */
+export interface ClipSource { kind: 'animation' | 'machine' | 'states' | 'animations'; index: number }
 
 /** Plays a copy of a document frame by frame, apart from the one being edited. */
 export class ClipPlayer {
@@ -13,15 +18,17 @@ export class ClipPlayer {
   /** Draw lists only define what changed, so one that was never painted leaves its definitions here. */
   private unpainted: Command[] = [];
 
+  /** The animation that plays, and how long it has. */
+  private index: number;
+  private played = 0;
+  private tour?: StateTour;
+
   private constructor(private core: EditorCore, private source: ClipSource, readonly width: number, readonly height: number) {
+    this.index = source.kind === 'animations' ? 0 : source.index;
     const animation = this.animation();
-    // A backward one-shot starts at its end, or nothing would move.
-    if (animation && animation.speed < 0) this.clock.time = animation.duration;
-    if (source.kind === 'machine') {
-      const machine = core.stateMachines()[source.index];
-      if (!machine) throw new Error('This state machine is no longer in the document');
-      core.playStart(machine.id);
-    } else if (!animation && core.animations().length > 0) throw new Error('This animation is no longer in the document');
+    this.rewind(animation);
+    if (this.isMachine) this.startMachine();
+    else if (!animation && core.animations().length > 0) throw new Error('This animation is no longer in the document');
   }
 
   /** `source` defaults to what a player starts: the first state machine, else the first animation. */
@@ -41,8 +48,45 @@ export class ClipPlayer {
     }
   }
 
-  private animation() {
-    return this.source.kind === 'animation' ? this.core.animations()[this.source.index] : undefined;
+  private get isMachine() { return this.source.kind === 'machine' || this.source.kind === 'states'; }
+
+  private animation(): AnimationInfo | undefined {
+    return this.isMachine ? undefined : this.core.animations()[this.index];
+  }
+
+  /** A backward one-shot starts at its end, or nothing would move. */
+  private rewind(animation: AnimationInfo | undefined): void {
+    this.clock = { time: animation && animation.speed < 0 ? animation.duration : 0, dir: 1 };
+  }
+
+  private startMachine(): void {
+    const machine = this.core.stateMachines()[this.source.index];
+    if (!machine) throw new Error('This state machine is no longer in the document');
+    if (this.source.kind === 'states') this.tour = new StateTour(this.core, machine);
+    else this.core.playStart(machine.id);
+  }
+
+  /** The name of the animation that plays. */
+  get playing(): string | undefined { return this.animation()?.name; }
+
+  /**
+   * How long the tour of the states takes at `fps`, at most `limit` seconds, and the states it does not show in full.
+   * Runs it once unseen and starts again; the same steps then give the same tour.
+   */
+  async measure(fps: number, limit: number, signal?: AbortSignal): Promise<{ seconds: number; missed: string[] }> {
+    const { tour } = this;
+    if (!tour) throw new Error('Only a tour of the states has a length to measure');
+    let pause = performance.now() + 12;
+    for (let i = 0; i < Math.round(limit * fps) && !tour.done; i++) {
+      tour.advance(1 / fps);
+      if (performance.now() < pause) continue;
+      await breathe();
+      signal?.throwIfAborted();
+      pause = performance.now() + 12;
+    }
+    if (tour.end === 0) throw new Error('No state of this state machine can play. Connect one to Entry, or choose an animation.');
+    this.startMachine();
+    return { seconds: Math.min(limit, tour.end), missed: tour.missed(limit) };
   }
 
   /** Paints the current frame over white, `width × height` pixels, once its images have decoded. */
@@ -68,14 +112,25 @@ export class ClipPlayer {
   }
 
   advance(dt: number): void {
-    const animation = this.animation();
-    if (animation) this.clock = advance(this.clock, dt, animation);
-    else if (this.source.kind === 'machine') this.core.playAdvance(dt);
+    if (this.tour) return this.tour.advance(dt);
+    if (this.isMachine) return void this.core.playAdvance(dt);
+    let animation = this.animation();
+    if (!animation) return;
+    this.played += dt;
+    // A hair early rather than a frame late: the steps do not add up exactly.
+    const over = this.played - turnSeconds(animation);
+    if (this.source.kind === 'animations' && over > -1e-6 && this.index + 1 < this.core.animations().length) {
+      this.index++;
+      animation = this.animation()!;
+      this.rewind(animation);
+      this.played = dt = Math.max(0, over);
+    }
+    this.clock = advance(this.clock, dt, animation);
   }
 
   /** Presses and releases at a point of the artboard; only a state machine reacts. */
   tap(x: number, y: number): void {
-    if (this.source.kind !== 'machine') return;
+    if (!this.isMachine) return;
     // Hit tests read the shapes of the last draw.
     this.unpainted.push(...decode(this.core.drawList()).filter((c) => ['definePath', 'updatePath', 'freePath', 'defineImage'].includes(c.op)));
     for (const kind of [POINTER.move, POINTER.down, POINTER.up]) this.core.playPointer(kind, x, y);

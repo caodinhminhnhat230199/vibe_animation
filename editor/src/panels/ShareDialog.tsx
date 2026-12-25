@@ -1,9 +1,9 @@
 import './agent-settings.css';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { EditorCore } from '../core/editor-core';
-import type { AnimationInfo } from '../core/types';
 import { ClipPlayer, type ClipSource } from '../export/clip';
-import { canEncodeMp4, renderVideo } from '../export/video';
+import { hasStates, passSeconds, turnSeconds } from '../export/tour';
+import { canEncodeMp4, GIF_FPS, renderVideo } from '../export/video';
 import { previewLink, webPage } from '../export/web-page';
 import { browserEnv, displayName, isAbort } from '../io/files';
 import { useDialog } from './use-dialog';
@@ -19,13 +19,6 @@ const HELP: Record<Format, string> = {
 const SIZES = { mp4: [720, 1080, 1920], gif: [320, 480, 720] };
 const MAX_SECONDS = { mp4: 60, gif: 20 };
 
-/** One full pass of an animation; a state machine has no length of its own. */
-function naturalSeconds(animation: AnimationInfo | undefined): number {
-  if (!animation) return 5;
-  const pass = animation.duration / (Math.abs(animation.speed) || 1);
-  return Math.round(pass * (animation.loop === 'pingPong' ? 2 : 1) * 100) / 100 || 1;
-}
-
 /** A player finds an artboard or state machine by name and takes the first match, so the name must lead to this one. */
 function ownName(list: readonly { name: string }[], index: number, what: string): string {
   const name = list[index]?.name;
@@ -38,9 +31,7 @@ function ownName(list: readonly { name: string }[], index: number, what: string)
 const isLocal = () => ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 
 /** Makes a video, a GIF, a web page file or a link of the open artboard. Mounted only while open. */
-export function ShareDialog({ core, fileName, animation, onClose }: {
-  core: EditorCore; fileName: string; /** The animation selected in the timeline. */ animation: number | null; onClose: () => void;
-}) {
+export function ShareDialog({ core, fileName, onClose }: { core: EditorCore; fileName: string; onClose: () => void }) {
   const id = useId();
   const animations = core.animations();
   const machines = core.stateMachines();
@@ -57,20 +48,27 @@ export function ShareDialog({ core, fileName, animation, onClose }: {
   const soundInput = useRef<HTMLInputElement>(null);
 
   const video = format === 'mp4' || format === 'gif';
-  // A player picks a state machine by name, or else plays the first animation.
-  const plays: [string, string][] = [
-    ...(video ? animations : animations.slice(0, 1)).map((a, i): [string, string] => [`animation:${i}`, a.name]),
+  const single = animations.map((a, i): [string, string] => [`animation:${i}`, a.name]);
+  // The first one is what a new export plays: in a video nobody can tap, so it shows everything there is. A page or a
+  // link picks a state machine by name, or else plays the first animation.
+  const plays: [string, string][] = video ? [
+    ...machines.flatMap((m, i): [string, string][] => (hasStates(m) ? [[`states:${i}`, `${m.name} (every state)`]] : [])),
+    ...(animations.length > 1 ? [['animations:0', 'All animations, one after another'] as [string, string]] : []),
+    ...single,
+    ...machines.map((m, i): [string, string] => [`machine:${i}`, `${m.name} (as it starts, no taps)`]),
+  ] : [
     ...machines.map((m, i): [string, string] => [`machine:${i}`, `${m.name} (state machine)`]),
+    ...single.slice(0, 1),
   ];
-  const selected = animations.findIndex((a) => a.id === animation);
-  const preferred = video && animations.length > 0 ? `animation:${Math.max(0, selected)}`
-    : machines.length > 0 ? 'machine:0' : 'animation:0';
-  const source = plays.some(([key]) => key === chosen) ? chosen : preferred;
+  const source = plays.some(([key]) => key === chosen) ? chosen : plays[0]?.[0] ?? 'animation:0';
   const [kind, index] = source.split(':') as [ClipSource['kind'], string];
   const limit = video ? MAX_SECONDS[format] : 0;
-  const natural = Math.min(limit, naturalSeconds(kind === 'animation' ? animations[Number(index)] : undefined));
+  const whole = kind === 'animations' ? Math.round(animations.reduce((sum, a) => sum + turnSeconds(a), 0) * 100) / 100
+    : passSeconds(kind === 'animation' ? animations[Number(index)] : undefined);
+  const natural = Math.min(limit, whole);
   const seconds = typedSeconds === null ? natural : Number(typedSeconds);
-  const badSeconds = video && !(seconds >= 0.1 && seconds <= limit);
+  const tour = video && kind === 'states'; // its length is known once it has run
+  const badSeconds = video && !tour && !(seconds >= 0.1 && seconds <= limit);
   const busy = progress !== null;
 
   const close = () => {
@@ -93,9 +91,11 @@ export function ShareDialog({ core, fileName, animation, onClose }: {
       if (video) {
         const clip = await ClipPlayer.open(bytes, board, { kind, index: Number(index) });
         try {
-          const blob = await renderVideo(clip, { format, longSide: sizes[format], seconds, fps, sound: sound ?? undefined, signal: abort.signal, onProgress: setProgress });
+          const measured = tour ? await clip.measure(format === 'gif' ? GIF_FPS : fps, limit, abort.signal) : undefined;
+          const blob = await renderVideo(clip, { format, longSide: sizes[format], seconds: measured?.seconds ?? seconds, fps, sound: sound ?? undefined, signal: abort.signal, onProgress: setProgress });
           browserEnv.download(blob, `${title}.${format}`);
-          setNotice({ text: `Downloaded ${title}.${format} (${(blob.size / 1e6).toFixed(1)} MB).` });
+          const missed = measured?.missed.length ? ` Not shown in full, out of reach or past ${limit} s: ${measured.missed.join(', ')}.` : '';
+          setNotice({ text: `Downloaded ${title}.${format} (${(blob.size / 1e6).toFixed(1)} MB).${missed}` });
         } finally {
           clip.close();
         }
@@ -169,11 +169,11 @@ export function ShareDialog({ core, fileName, animation, onClose }: {
                     {SIZES[format].map((v) => <option key={v} value={v}>{v} px</option>)}
                   </select>
                 </div>
-                <div className="ai-settings-field">
+                {!tour && <div className="ai-settings-field">
                   <label htmlFor={`${id}-seconds`}>Seconds (up to {limit})</label>
                   <input id={`${id}-seconds`} type="number" min={0.1} max={limit} step="any" disabled={busy}
                     aria-invalid={badSeconds} value={typedSeconds ?? natural} onChange={(e) => setTypedSeconds(e.target.value)} />
-                </div>
+                </div>}
               </>
             )}
             {format === 'mp4' && (
@@ -201,6 +201,10 @@ export function ShareDialog({ core, fileName, animation, onClose }: {
               </>
             )}
           </div>
+          {tour && <p className="ai-settings-help">Sets the inputs by itself so every state plays once, up to {limit} seconds.</p>}
+          {video && !tour && whole > limit && (
+            <p className="ai-settings-banner">All of it takes {whole} seconds. This format stops at {limit}.</p>
+          )}
           {link && (
             <div className="ai-settings-field">
               <label htmlFor={`${id}-link`}>Link</label>

@@ -20,7 +20,16 @@ artboard, and the AI Agent made one drawing per request, so a different style me
   a server. A link holds at most 30,000 characters; a document with an embedded font is larger and is shared as a page.
   Unpacking stops at 64 MB.
 - A page or link finds its artboard and state machine by name, so a name that another one has first is refused.
-- A video or GIF of a state machine shows what plays without a viewer: no taps are recorded.
+- **A video or GIF shows everything by default**, because nobody can tap it. No taps are recorded.
+  - *Every state* (`export/tour.ts`): the editor sets the inputs that a transition waits for, and the core plays the
+    transition. It never forces a state: a forced state whose inputs disagree leaves again at once, and the fades would be
+    missing. It also sets inputs that hold back rival transitions, or the layer would jump between two states. A branch
+    without a way back starts the machine again.
+  - The tour runs once unseen to find its length, then again for the recording. The same steps give the same tour.
+  - A state that is out of reach, or past the limit of the format (MP4 60 s, GIF 20 s), is named in the dialog. An input
+    that is bound to data keeps the value of the data, so states behind other values are out of reach. So are states that
+    a condition on Entry picks: the core leaves Entry before any input can be set.
+  - *All animations* plays each one for one pass. A one-shot then stays on its last pose for 0.4 s.
 
 ## Templates (`scripts/build-templates.mjs`, `editor/src/templates/`)
 

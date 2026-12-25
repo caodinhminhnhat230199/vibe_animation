@@ -250,6 +250,41 @@ describe('editor in Chrome', () => {
     await expect.poll(() => viewer.locator('#message').textContent()).toContain('damaged');
   });
 
+  it('shares_every_state_of_a_button_that_nobody_taps', async () => {
+    page.setDefaultTimeout(5000);
+    await button('Start from a template').click();
+    await page.getByRole('button', { name: /^Like button/ }).click();
+    await expect.poll(() => page.getByRole('tab', { name: 'Like button' }).count()).toBe(1);
+    await page.getByRole('menuitem', { name: 'File' }).click();
+    await page.getByRole('menuitem', { name: /^Share as/ }).click();
+    const dialog = page.getByRole('dialog', { name: 'Share animation' });
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 30_000 }), dialog.getByRole('button', { name: 'Export' }).click(),
+    ]);
+    const path = join(outDir, download.suggestedFilename());
+    await download.saveAs(path);
+    expect(await dialog.getByRole('status').textContent()).toMatch(/MB\)\.$/);
+    const { duration, middles } = await page.evaluate(async (data) => {
+      const el = Object.assign(document.createElement('video'), { muted: true, preload: 'auto' });
+      el.src = `data:video/mp4;base64,${data}`;
+      await new Promise((resolve, reject) => { el.onloadeddata = resolve; el.onerror = () => reject(new Error(el.error?.message)); });
+      const canvas = Object.assign(document.createElement('canvas'), { width: el.videoWidth, height: el.videoHeight });
+      const ctx = canvas.getContext('2d')!;
+      const found: number[][] = [];
+      for (const at of [1, 2.4, 3.2]) { // at rest, liked, unliked
+        el.currentTime = at;
+        await new Promise((resolve) => { el.onseeked = resolve; });
+        ctx.drawImage(el, 0, 0);
+        found.push([...ctx.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data]);
+      }
+      return { duration: el.duration, middles: found };
+    }, readFileSync(path).toString('base64'));
+    expect(duration).toBeCloseTo(3.33, 1);
+    const apart = (a: number[], b: number[]) => Math.max(...a.map((v, i) => Math.abs(v - b[i]!)));
+    expect(apart(middles[0]!, middles[1]!)).toBeGreaterThan(40);
+    expect(apart(middles[0]!, middles[2]!)).toBeLessThan(10);
+  });
+
   it('starts_from_a_template_that_the_picker_draws', async () => {
     await button('Start from a template').click();
     const card = page.getByRole('button', { name: /^Cat/ });

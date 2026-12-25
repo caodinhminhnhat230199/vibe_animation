@@ -39,7 +39,7 @@ export function avcCodec(width: number, height: number, fps: number): string {
 }
 
 /** Lets the page paint and take clicks; unlike a timer it is not slowed in a background tab. */
-const breathe = () => new Promise<void>((resolve) => {
+export const breathe = () => new Promise<void>((resolve) => {
   const { port1, port2 } = new MessageChannel();
   port1.onmessage = () => {
     port1.close();

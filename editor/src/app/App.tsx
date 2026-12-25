@@ -417,7 +417,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
         />
       )}
       {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
-      {sharing && <ShareDialog core={core} fileName={fileName} animation={animation} onClose={() => setSharing(false)} />}
+      {sharing && <ShareDialog core={core} fileName={fileName} onClose={() => setSharing(false)} />}
       {showBottom && (
         <BottomPanel
           core={core}
