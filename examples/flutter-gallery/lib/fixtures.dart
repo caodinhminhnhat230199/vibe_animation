@@ -13,3 +13,11 @@ Future<List<String>> fixtureAssets(AssetBundle bundle) async {
 
 /// File name of a fixture [asset], e.g. `button.vbie`.
 String fixtureName(String asset) => asset.split('/').last;
+
+/// The state machine to play for [asset]; null plays the first animation.
+String? stateMachineFor(String asset) => switch (fixtureName(asset)) {
+  'button.vbie' => 'Button',
+  'lock-toggle.vbie' => 'Lock',
+  'year-recap.vbie' => 'Story',
+  _ => null,
+};

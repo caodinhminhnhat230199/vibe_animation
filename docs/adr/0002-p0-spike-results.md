@@ -40,6 +40,8 @@ Run each target with 1, 10 and 50 views, let it settle ~10 s, and record the val
 
 **iPhone / Android (Flutter, profile mode, never debug):**
 
+The Flutter gallery no longer has the fps overlay and the 10 and 50 view grids (removed on 2026-12-25). Check out commit `218587d` to take these measurements.
+
 ```sh
 scripts/build-ios.sh                      # iPhone
 ANDROID_NDK_HOME=/path/to/ndk scripts/build-android.sh   # Android

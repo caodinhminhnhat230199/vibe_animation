@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'benchmark_grid.dart';
 import 'gallery_page.dart';
 
 Future<void> main() async {
@@ -18,9 +17,5 @@ Future<void> main() async {
       debugPrint('setHighRefresh failed: $e');
     }
   }
-  const benchmark = int.fromEnvironment('VBIE_BENCHMARK');
-  runApp(MaterialApp(
-    debugShowCheckedModeBanner: false,
-    home: benchmark == 10 || benchmark == 50 ? const BenchmarkGrid(count: benchmark) : const GalleryPage(),
-  ));
+  runApp(const MaterialApp(debugShowCheckedModeBanner: false, home: GalleryPage()));
 }
