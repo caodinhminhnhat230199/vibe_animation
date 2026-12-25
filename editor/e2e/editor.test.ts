@@ -237,8 +237,17 @@ describe('editor in Chrome', () => {
     })).toBe(true);
     const viewer = await page.context().newPage();
     viewer.on('pageerror', (e) => errors.push(e.message));
-    await viewer.goto(`file://${await exportAs('Web page file')}`);
+    const file = `file://${await exportAs('Web page file')}`;
+    await viewer.goto(file);
     await drawn(viewer);
+    await expect.poll(() => viewer.locator('#still').count()).toBe(0);
+    // Chat apps and phones preview the file without running its script.
+    const preview = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
+    await preview.goto(file);
+    expect(await preview.getByText('This preview only shows a picture').isVisible()).toBe(true);
+    expect(await preview.locator('#still img').evaluate((el: HTMLImageElement) => Math.max(el.naturalWidth, el.naturalHeight))).toBe(720);
+    if (process.env.VBIE_SHOT) await preview.screenshot({ path: process.env.VBIE_SHOT });
+    await preview.context().close();
 
     await dialog.getByRole('radio', { name: 'Link' }).check();
     await dialog.getByRole('button', { name: 'Create link' }).click();

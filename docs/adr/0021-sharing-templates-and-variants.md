@@ -15,7 +15,8 @@ artboard, and the AI Agent made one drawing per request, so a different style me
 - **The edited document is not touched.** `ClipPlayer` opens a second `EditorCore` on the exported bytes. A draw list
   that is never painted still carries definitions, so `ClipPlayer` keeps them for the next painted frame.
 - **The web page** is one HTML file with the viewer, the WASM and the document inside. It opens from disk, offline, and
-  reacts to taps.
+  reacts to taps. File previews in chat apps, mail and phones run no scripts and used to show a blank page, so the file
+  also holds a still picture and says to open it in a browser.
 - **The link** is `view.html#t=…&a=…&m=…&d=…`. The document sits in the part after `#`, which browsers do not send to
   a server. A link holds at most 30,000 characters; a document with an embedded font is larger and is shared as a page.
   Unpacking stops at 64 MB.

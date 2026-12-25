@@ -42,7 +42,8 @@ Full roadmap with done criteria for every phase: `docs/ROADMAP.md`; open items: 
   the current pose as a PNG. Design: [ADR-0020](adr/0020-counted-numbers-and-snapshots.md).
 - **Variants.** The AI Agent asks whether to make 1, 2 or 3 variants of something new; the user picks one in the chat.
 - Pictures and open points: [results page](progress/2026-12-25-share-templates-variants-results.html).
-- Variants were verified live with Claude Sonnet 5.6 only. Links reach other people only once the editor is hosted.
+- Variants were verified live with Claude Sonnet 5.6 only. Links reach other people only once the editor is hosted; the Share
+  dialog says so on a local editor.
 - Line coverage is 94.10% aggregate, 93.34% in `vbie-editor-core`, 93.05% in `vbie-runtime`.
 
 ## Agent drawing styles and chat (2026-12-24)

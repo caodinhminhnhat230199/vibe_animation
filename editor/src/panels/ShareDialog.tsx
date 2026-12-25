@@ -13,7 +13,7 @@ const FORMATS: [Format, string][] = [['mp4', 'MP4 video'], ['gif', 'GIF'], ['htm
 const HELP: Record<Format, string> = {
   mp4: 'Plays everywhere: chats, slides, social apps. Nobody can tap it.',
   gif: 'Loops by itself in chats and documents. Up to 256 colours a frame.',
-  html: 'One file anyone can open in a browser, offline too. Taps and hovers work.',
+  html: 'Plays in a browser on a computer, offline too. Taps and hovers work. Chat previews and many phones only show a picture: send a video or GIF there.',
   link: 'Opens this animation in a browser. The document travels inside the link; nothing is uploaded.',
 };
 const SIZES = { mp4: [720, 1080, 1920], gif: [320, 480, 720] };
@@ -106,7 +106,14 @@ export function ShareDialog({ core, fileName, onClose }: { core: EditorCore; fil
         machine: kind === 'machine' ? ownName(machines, Number(index), 'state machine') : undefined,
       };
       if (format === 'html') {
-        const blob = await webPage(payload);
+        const clip = await ClipPlayer.open(bytes, board, { kind, index: Number(index) });
+        let still: string;
+        try {
+          still = await clip.still(720);
+        } finally {
+          clip.close();
+        }
+        const blob = await webPage(payload, still);
         abort.signal.throwIfAborted();
         browserEnv.download(blob, `${title}.html`);
         setNotice({ text: `Downloaded ${title}.html (${(blob.size / 1e6).toFixed(1)} MB).` });
@@ -205,6 +212,11 @@ export function ShareDialog({ core, fileName, onClose }: { core: EditorCore; fil
           {video && !tour && whole > limit && (
             <p className="ai-settings-banner">All of it takes {whole} seconds. This format stops at {limit}.</p>
           )}
+          {format === 'link' && isLocal() && (
+            <p className="ai-settings-banner">
+              This editor runs on your computer, so its links open only on this computer. Send other people a video, a GIF or a web page file.
+            </p>
+          )}
           {link && (
             <div className="ai-settings-field">
               <label htmlFor={`${id}-link`}>Link</label>
@@ -212,11 +224,6 @@ export function ShareDialog({ core, fileName, onClose }: { core: EditorCore; fil
                 <input id={`${id}-link`} type="text" readOnly value={link} onFocus={(e) => e.currentTarget.select()} />
                 <button type="button" onClick={() => void copy()}>Copy link</button>
               </div>
-              {isLocal() && (
-                <p className="ai-settings-banner">
-                  This editor runs on your computer, so the link opens only here. Send a web page file to other people.
-                </p>
-              )}
             </div>
           )}
           {busy && video && <progress aria-label="Export progress" max={1} value={progress} />}

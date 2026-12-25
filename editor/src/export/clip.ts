@@ -2,7 +2,7 @@ import { browserHost, decode, Replayer, type Command } from '@vbie/web/render';
 import { advance, type Clock } from '../app/playback';
 import { EditorCore } from '../core/editor-core';
 import { POINTER, type AnimationInfo } from '../core/types';
-import { StateTour, turnSeconds } from './tour';
+import { passSeconds, StateTour, turnSeconds } from './tour';
 import { breathe } from './video';
 
 /**
@@ -126,6 +126,19 @@ export class ClipPlayer {
       this.played = dt = Math.max(0, over);
     }
     this.clock = advance(this.clock, dt, animation);
+  }
+
+  /** A picture of a moment well into what plays, as a PNG data URL: the first frame is often still empty. */
+  async still(longSide: number): Promise<string> {
+    const animation = this.animation();
+    this.advance(animation ? passSeconds(animation) / 2 : 1);
+    const scale = longSide / Math.max(this.width, this.height);
+    const canvas = document.createElement('canvas');
+    Object.assign(canvas, { width: Math.max(1, Math.round(this.width * scale)), height: Math.max(1, Math.round(this.height * scale)) });
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('2d canvas context unavailable');
+    await this.draw(ctx, canvas.width, canvas.height);
+    return canvas.toDataURL('image/png');
   }
 
   /** Presses and releases at a point of the artboard; only a state machine reacts. */
