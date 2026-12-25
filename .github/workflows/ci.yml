@@ -28,8 +28,6 @@ jobs:
           test -z "$(git status --porcelain -- crates/vbie-schema/src/generated.rs ../runtimes/web/src/generated ../runtimes/flutter/lib/src/generated)"
       - name: Gateway tool catalog is up to date
         run: ../scripts/export-agent-tools.sh --check
-      - name: Flutter gallery assets are up to date
-        run: ../scripts/build-gallery-assets.sh --check
       - name: Fixtures validate
         run: for f in ../fixtures/*.vbie.json ../fixtures/*.vbie; do cargo run -q -p vbie-cli -- validate "$f" || exit 1; done
       - run: cargo llvm-cov --package vbie-schema --package vbie-draw --package vbie-format --package vbie-runtime --package vbie-raster --package vbie-editor-core --fail-under-lines 90

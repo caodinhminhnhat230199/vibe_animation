@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_gallery/detail_page.dart';
 import 'package:flutter_gallery/fixtures.dart';
 import 'package:flutter_gallery/gallery_page.dart';
@@ -18,37 +19,39 @@ void main() {
   testWidgets('lists the files by name and plays none of them', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: GalleryPage()));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(ListTile, 'animation.vbie'), findsOneWidget);
-    expect(find.textContaining('.json'), findsNothing);
+    for (final asset in await fixtureAssets(rootBundle)) {
+      await tester.scrollUntilVisible(find.widgetWithText(ListTile, fixtureName(asset)), 100);
+    }
     expect(find.byType(VbieView), findsNothing);
-    await tester.scrollUntilVisible(find.text('year-recap.vbie'), 300);
   });
 
   testWidgets('tapping a file opens its detail page, back returns to the list', (tester) async {
+    final asset = (await fixtureAssets(rootBundle)).first;
     await tester.pumpWidget(const MaterialApp(home: GalleryPage()));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('button.vbie'));
+    await tester.tap(find.text(fixtureName(asset)));
     await _settle(tester);
 
-    expect(tester.widget<DetailPage>(find.byType(DetailPage)).asset, 'assets/animations/button.vbie');
-    expect(find.widgetWithText(AppBar, 'button.vbie'), findsOneWidget);
-    final view = tester.widget<VbieView>(find.byType(VbieView));
-    expect(view.source, const VbieSource.asset('assets/animations/button.vbie'));
-    expect(view.stateMachine, 'Button');
-    expect(tester.takeException(), isNull); // the native core loaded the file
+    expect(find.widgetWithText(AppBar, fixtureName(asset)), findsOneWidget);
+    expect(tester.widget<VbieView>(find.byType(VbieView)).source, VbieSource.asset(asset));
     expect(find.descendant(of: find.byType(DetailPage), matching: find.byType(Text)), findsOneWidget);
 
     await tester.pageBack();
     await _settle(tester);
     expect(find.byType(DetailPage), findsNothing);
-    expect(find.text('button.vbie'), findsOneWidget);
+    expect(find.text(fixtureName(asset)), findsOneWidget);
   }, skip: _noNative);
 
-  testWidgets('a file without a state machine plays its first animation', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: DetailPage(asset: 'assets/animations/bounce.vbie')));
-    await _settle(tester);
-    expect(tester.widget<VbieView>(find.byType(VbieView)).stateMachine, isNull);
-    expect(tester.takeException(), isNull);
+  // A file the core cannot load, or a wrong name in stateMachineFor, reports an exception.
+  testWidgets('every bundled file plays', (tester) async {
+    for (final asset in await fixtureAssets(rootBundle)) {
+      await tester.pumpWidget(MaterialApp(key: ValueKey(asset), home: DetailPage(asset: asset)));
+      await _settle(tester);
+      expect(tester.takeException(), isNull, reason: asset);
+      final view = find.byType(VbieView);
+      expect(tester.widget<VbieView>(view).stateMachine, stateMachineFor(asset));
+      expect(find.descendant(of: view, matching: find.byType(CustomPaint)), findsOneWidget);
+    }
   }, skip: _noNative);
 }
 

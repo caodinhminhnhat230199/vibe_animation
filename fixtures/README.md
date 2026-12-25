@@ -4,7 +4,7 @@ Sample animation files and the goldens every runtime is tested against. Never ed
 
 ## Fixtures and artboards
 
-The web gallery (`examples/web-gallery`) lists every `*.vbie` and `*.vbie.json` file in this directory in a dropdown; adding a fixture here adds it. The Flutter gallery (`examples/flutter-gallery`) bundles only binary `.vbie` files: after adding or changing a fixture, run `scripts/build-gallery-assets.sh` and commit `examples/flutter-gallery/assets/animations/`.
+The web gallery (`examples/web-gallery`) lists every `*.vbie` and `*.vbie.json` file in this directory in a dropdown; adding a fixture here adds it. The Flutter gallery (`examples/flutter-gallery`) does not use this directory; it lists its own `assets/animations/*.vbie`.
 
 | file | artboard(s) | size |
 |---|---|---|

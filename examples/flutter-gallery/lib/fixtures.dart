@@ -1,7 +1,6 @@
 import 'package:flutter/services.dart';
 
-/// Every bundled animation (`assets/animations/*.vbie`), sorted. `scripts/build-gallery-assets.sh`
-/// writes them from `fixtures/`.
+/// Every bundled animation (`assets/animations/*.vbie`), sorted.
 Future<List<String>> fixtureAssets(AssetBundle bundle) async {
   final manifest = await AssetManifest.loadFromAssetBundle(bundle);
   return manifest
@@ -11,13 +10,15 @@ Future<List<String>> fixtureAssets(AssetBundle bundle) async {
     ..sort();
 }
 
-/// File name of a fixture [asset], e.g. `button.vbie`.
+/// File name of [asset], e.g. `button.vbie`.
 String fixtureName(String asset) => asset.split('/').last;
 
-/// The state machine to play for [asset]; null plays the first animation.
+/// The state machine to play for [asset]; null plays the first animation. Add a line for each new
+/// file that has one.
 String? stateMachineFor(String asset) => switch (fixtureName(asset)) {
-  'button.vbie' => 'Button',
+  'gato_input_password.vbie' => 'LoginCharacter',
   'lock-toggle.vbie' => 'Lock',
+  'nay_nay.vbie' => 'Mascot',
   'year-recap.vbie' => 'Story',
   _ => null,
 };

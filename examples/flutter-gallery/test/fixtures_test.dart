@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -8,27 +7,20 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('lists every fixture as a .vbie file', () async {
+  test('lists every .vbie file in assets/animations', () async {
     final expected = [
-      for (final f in Directory('../../fixtures').listSync().whereType<File>())
-        if (f.path.endsWith('.vbie.json'))
-          'assets/animations/${f.uri.pathSegments.last.replaceFirst('.vbie.json', '.vbie')}',
+      for (final f in Directory('assets/animations').listSync().whereType<File>())
+        if (f.path.endsWith('.vbie')) f.path,
     ]..sort();
-    expect(expected, hasLength(24));
-    // Missing one? Run scripts/build-gallery-assets.sh.
+    expect(expected, isNotEmpty);
     expect(await fixtureAssets(rootBundle), expected);
   });
 
-  test('stateMachineFor names the state machine each file has', () {
-    for (final f in Directory('../../fixtures').listSync().whereType<File>()) {
-      if (!f.path.endsWith('.vbie.json')) continue;
-      final objects = (jsonDecode(f.readAsStringSync()) as Map)['objects'] as List;
-      final machines = [
-        for (final o in objects)
-          if ((o as Map)['type'] == 'StateMachine') o['name'],
-      ];
-      final name = f.uri.pathSegments.last.replaceFirst('.vbie.json', '.vbie');
-      expect(stateMachineFor('assets/animations/$name'), machines.firstOrNull, reason: name);
-    }
+  test('stateMachineFor picks by file name', () {
+    expect(stateMachineFor('assets/animations/gato_input_password.vbie'), 'LoginCharacter');
+    expect(stateMachineFor('assets/animations/lock-toggle.vbie'), 'Lock');
+    expect(stateMachineFor('assets/animations/nay_nay.vbie'), 'Mascot');
+    expect(stateMachineFor('assets/animations/year-recap.vbie'), 'Story');
+    expect(stateMachineFor('assets/animations/loading-success.vbie'), isNull);
   });
 }
