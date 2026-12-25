@@ -17,6 +17,9 @@ scripts/export-agent-tools.sh --check
 step "Fixtures validate"
 (cd core && for f in ../fixtures/*.vbie.json ../fixtures/*.vbie; do cargo run -q -p vbie-cli -- validate "$f" >/dev/null || exit 1; done)
 
+step "Flutter gallery assets are up to date"
+scripts/build-gallery-assets.sh --check
+
 step "Layer dependencies"
 scripts/check-layers.sh
 

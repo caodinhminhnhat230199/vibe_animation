@@ -12,15 +12,16 @@ final _noNative = Platform.environment['VBIE_FFI_LIB'] == null;
 
 void main() {
   test('fixtureName drops the folder', () {
-    expect(fixtureName('assets/fixtures/button.vbie.json'), 'button.vbie.json');
+    expect(fixtureName('assets/animations/button.vbie'), 'button.vbie');
   });
 
   testWidgets('lists the files by name and plays none of them', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: GalleryPage()));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(ListTile, 'animation.vbie.json'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'animation.vbie'), findsOneWidget);
+    expect(find.textContaining('.json'), findsNothing);
     expect(find.byType(VbieView), findsNothing);
-    await tester.scrollUntilVisible(find.text('year-recap.vbie.json'), 300);
+    await tester.scrollUntilVisible(find.text('year-recap.vbie'), 300);
   });
 
   testWidgets('tapping a file opens its detail page, back returns to the list', (tester) async {
@@ -29,10 +30,10 @@ void main() {
     await tester.tap(find.text('button.vbie'));
     await _settle(tester);
 
-    expect(tester.widget<DetailPage>(find.byType(DetailPage)).asset, 'assets/fixtures/button.vbie');
+    expect(tester.widget<DetailPage>(find.byType(DetailPage)).asset, 'assets/animations/button.vbie');
     expect(find.widgetWithText(AppBar, 'button.vbie'), findsOneWidget);
     final view = tester.widget<VbieView>(find.byType(VbieView));
-    expect(view.source, const VbieSource.asset('assets/fixtures/button.vbie'));
+    expect(view.source, const VbieSource.asset('assets/animations/button.vbie'));
     expect(view.stateMachine, 'Button');
     expect(view.controller!.getBool('hover'), isFalse); // loaded for real
     expect(find.text('Fire success'), findsOneWidget);
@@ -44,7 +45,7 @@ void main() {
   }, skip: _noNative);
 
   testWidgets('a file without a state machine plays its first animation', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: DetailPage(asset: 'assets/fixtures/bounce.vbie')));
+    await tester.pumpWidget(const MaterialApp(home: DetailPage(asset: 'assets/animations/bounce.vbie')));
     await _settle(tester);
     expect(tester.widget<VbieView>(find.byType(VbieView)).stateMachine, isNull);
     expect(find.text('Fire success'), findsNothing);

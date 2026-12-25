@@ -5,10 +5,9 @@ import 'package:vbie_flutter/vbie_flutter.dart';
 
 void main() {
   test('stateMachineFor names the button machine only', () {
-    expect(stateMachineFor('assets/fixtures/button.vbie'), 'Button');
-    expect(stateMachineFor('assets/fixtures/button.vbie.json'), 'Button');
-    expect(stateMachineFor('assets/fixtures/year-recap.vbie.json'), 'Story');
-    expect(stateMachineFor('assets/fixtures/bounce.vbie.json'), isNull);
+    expect(stateMachineFor('assets/animations/button.vbie'), 'Button');
+    expect(stateMachineFor('assets/animations/year-recap.vbie'), 'Story');
+    expect(stateMachineFor('assets/animations/bounce.vbie'), isNull);
   });
 
   test('appendEvent keeps the newest 20, newest first', () {

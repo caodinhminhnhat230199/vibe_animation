@@ -47,7 +47,7 @@ cd examples/flutter-gallery
 fvm flutter run --profile -d <device-id>
 ```
 
-For the 10 and 50 view grids, add `--dart-define=VBIE_BENCHMARK=10` (or `50`) and optionally `--dart-define=VBIE_BENCHMARK_FIXTURE=kitchen-sink.vbie.json` (default `bounce.vbie.json`). The grid discards a 2 s warm-up, samples 10 s of frame timings while the app stays in the foreground (backgrounding restarts the sample), shows the result on screen and prints one `VBIE_BENCHMARK players=<n> fixture=<file> …` line to the `flutter run` log.
+For the 10 and 50 view grids, add `--dart-define=VBIE_BENCHMARK=10` (or `50`) and optionally `--dart-define=VBIE_BENCHMARK_FIXTURE=kitchen-sink.vbie` (default `bounce.vbie`). The grid discards a 2 s warm-up, samples 10 s of frame timings while the app stays in the foreground (backgrounding restarts the sample), shows the result on screen and prints one `VBIE_BENCHMARK players=<n> fixture=<file> …` line to the `flutter run` log.
 
 Read from the on-screen overlay and the Flutter performance overlay: average fps, **build p90** (UI thread) and **raster p90**. Note the device model, OS version and refresh rate. On Android also confirm the display actually runs at 90/120 Hz (see Problems).
 

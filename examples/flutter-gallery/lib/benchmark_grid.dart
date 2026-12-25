@@ -11,8 +11,8 @@ class BenchmarkGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const fixture = String.fromEnvironment('VBIE_BENCHMARK_FIXTURE', defaultValue: 'bounce.vbie.json');
-    const asset = 'assets/fixtures/$fixture';
+    const fixture = String.fromEnvironment('VBIE_BENCHMARK_FIXTURE', defaultValue: 'bounce.vbie');
+    const asset = 'assets/animations/$fixture';
     final columns = count == 50 ? 10 : 5;
     final machine = stateMachineFor(asset);
     return Scaffold(
