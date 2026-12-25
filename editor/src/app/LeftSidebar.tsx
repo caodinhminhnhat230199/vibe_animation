@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { EditorCore } from '../core/editor-core';
-import type { TreeNode } from '../core/types';
+import { treeIds, type TreeNode } from '../core/types';
 import { ArtboardBar, AssetsPanel } from '../panels/AssetsPanel';
 import { LayersPanel } from '../panels/LayersPanel';
 import { useStore, type Store } from '../store/store';
@@ -43,6 +43,15 @@ export function LeftSidebar({ core, ui, edit, layers, tree, live, docRevision, i
                 core.setActiveArtboard(id);
                 ui.set({ selection: [], editing: null, keys: [], graphSel: null });
               }
+            });
+          }}
+          onDeleteArtboard={(id) => {
+            edit(() => {
+              const gone = treeIds(core.tree()); // the bar deletes the open artboard
+              core.apply([{ op: 'deleteArtboard', id }]); // the core falls back to the first artboard
+              // New layers may take the deleted ids, so no lock stays behind.
+              const kept = (ui.get().locked ?? []).filter((layer) => !gone.has(layer));
+              ui.set({ selection: [], editing: null, keys: [], graphSel: null, locked: kept });
             });
           }}
         />

@@ -15,9 +15,8 @@ pub(crate) enum Resolved {
         object: Object,
         index: Option<usize>,
     },
-    Delete {
-        id: u32,
-    },
+    /// One cascade from all of `ids`.
+    Delete { ids: Vec<u32> },
     /// `Set` = `Some`, `Unset` = `None`.
     Put {
         id: u32,
@@ -72,8 +71,11 @@ pub(crate) fn resolve(doc: &EditDocument, cmd: &Command) -> Result<Resolved, Edi
         }
         Command::Delete { id } => {
             existing(doc, *id)?;
-            Ok(Resolved::Delete { id: *id })
+            Ok(Resolved::Delete { ids: vec![*id] })
         }
+        Command::DeleteArtboard { id } => Ok(Resolved::Delete {
+            ids: crate::artboard::with_owned(doc, *id)?,
+        }),
         Command::Set { id, key, value } => {
             let (td, def) = target(doc, *id, key)?;
             check_writable(td, def)?;

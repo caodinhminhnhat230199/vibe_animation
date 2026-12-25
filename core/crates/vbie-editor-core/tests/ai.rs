@@ -337,6 +337,7 @@ fn command_schema_covers_every_command() {
         "addCondition",
         "addEventKey",
         "addArtboard",
+        "deleteArtboard",
         "booleanOp",
         "keyed",
     ];

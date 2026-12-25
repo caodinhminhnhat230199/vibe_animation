@@ -71,6 +71,7 @@ export type Command =
   | { op: 'duplicate'; ids: number[]; preserveKeyframes?: boolean }
   | { op: 'booleanOp'; ids: number[]; kind: BooleanKind }
   | { op: 'addArtboard'; name?: string; width: number; height: number }
+  | { op: 'deleteArtboard'; id: number }
   /** `source`: the clip's; outside references bind only when it is the core's clip source. */
   | {
       op: 'paste';

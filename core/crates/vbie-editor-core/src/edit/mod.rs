@@ -60,7 +60,7 @@ pub(crate) fn apply(doc: &mut EditDocument, r: Resolved, created: &mut Vec<u32>)
             doc.insert(at, object);
             vec![Undo::Remove { at }]
         }
-        Resolved::Delete { id } => delete(doc, id),
+        Resolved::Delete { ids } => delete(doc, ids),
         Resolved::Put { id, key, value } => vec![put(doc, id, key, value)],
         Resolved::Move { id, parent, index } => {
             let Some(from) = doc.position(id) else {
@@ -200,12 +200,12 @@ fn put(doc: &mut EditDocument, id: u32, key: u16, value: Option<Value>) -> Undo 
     }
 }
 
-/// Deletes `id`, its descendants, every object that requires a deleted one (Call 7) and
+/// Deletes `ids`, their descendants, every object that requires a deleted one (Call 7) and
 /// the interpolators only deleted objects used.
-fn delete(doc: &mut EditDocument, id: u32) -> Vec<Undo> {
+fn delete(doc: &mut EditDocument, ids: Vec<u32>) -> Vec<Undo> {
     let objects = &doc.document().objects;
     let mut gone = vec![false; objects.len()];
-    let mut deleted = HashSet::from([id]);
+    let mut deleted: HashSet<u32> = ids.into_iter().collect();
     // ponytail: passes until stable, O(n * chain length); file order usually settles it in one
     let mut changed = true;
     while changed {

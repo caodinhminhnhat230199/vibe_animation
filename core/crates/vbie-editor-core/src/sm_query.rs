@@ -2,7 +2,7 @@
 //! layers, states, transitions, conditions and listeners) and root Events in file order.
 
 use crate::EditDocument;
-use crate::artboard::{board_of_animation, here};
+use crate::artboard::{animation_boards, here};
 use crate::keyframe::interpolation_of;
 use crate::query::value_json;
 use serde_json::{Value as Json, json};
@@ -12,23 +12,36 @@ use vbie_schema::{props, types};
 
 pub(crate) fn state_machines(doc: &EditDocument) -> Json {
     let objects = &doc.document().objects;
-    let mut kids: HashMap<u32, Vec<&Object>> = HashMap::new();
-    for o in objects {
-        if let Some(p) = o.parent_id() {
-            kids.entry(p).or_default().push(o);
-        }
-    }
+    let kids = kids_by_parent(doc);
+    let boards = animation_boards(doc);
     let list = objects
         .iter()
         .filter(|o| {
-            o.type_key == types::STATE_MACHINE && here(doc, board_of_machine(doc, o.id(), &kids))
+            o.type_key == types::STATE_MACHINE
+                && here(doc, board_of_machine(doc, o.id(), &kids, &boards))
         })
         .map(|sm| machine_json(doc, sm, &kids));
     Json::Array(list.collect())
 }
 
+/// Every object with a parent, by parent id, in file order.
+pub(crate) fn kids_by_parent(doc: &EditDocument) -> HashMap<u32, Vec<&Object>> {
+    let mut kids: HashMap<u32, Vec<&Object>> = HashMap::new();
+    for o in &doc.document().objects {
+        if let Some(p) = o.parent_id() {
+            kids.entry(p).or_default().push(o);
+        }
+    }
+    kids
+}
+
 /// The artboard of the first animation the machine's states play (ADR-0007); `None` when they play none.
-fn board_of_machine(doc: &EditDocument, id: u32, kids: &HashMap<u32, Vec<&Object>>) -> Option<u32> {
+pub(crate) fn board_of_machine(
+    doc: &EditDocument,
+    id: u32,
+    kids: &HashMap<u32, Vec<&Object>>,
+    boards: &HashMap<u32, u32>,
+) -> Option<u32> {
     let mut found: Option<(usize, u32)> = None;
     let mut stack = vec![id];
     while let Some(at) = stack.pop() {
@@ -36,7 +49,7 @@ fn board_of_machine(doc: &EditDocument, id: u32, kids: &HashMap<u32, Vec<&Object
             stack.push(o.id());
             let Some(board) = o
                 .reference(props::ANIMATION_ID)
-                .and_then(|a| board_of_animation(doc, a))
+                .and_then(|a| boards.get(&a).copied())
             else {
                 continue;
             };

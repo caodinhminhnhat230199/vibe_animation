@@ -46,9 +46,11 @@ impl EditDocument {
         self.index.get(&id).copied()
     }
 
-    /// Max id + 1; 1 when empty.
+    /// Max id + 1; 1 when empty. A deleted active artboard keeps its id, which undo makes active again: a new
+    /// artboard must not take it over.
     pub fn next_id(&self) -> u32 {
-        self.index.keys().max().map_or(1, |m| m.saturating_add(1))
+        let ids = self.index.keys().chain(&self.active);
+        ids.max().map_or(1, |m| m.saturating_add(1))
     }
 
     /// Children of `parent` in file order; `None` lists the parentless objects.

@@ -3,6 +3,8 @@
 use crate::command::{Command, Key, NewObject};
 use crate::compound::Expansion;
 use crate::doc::float_or_default as float;
+use crate::resolve::existing;
+use crate::sm_query::{board_of_machine, kids_by_parent};
 use crate::{EditDocument, EditError};
 use serde_json::{Map, Value as Json, json};
 use std::collections::{BTreeMap, HashMap};
@@ -61,6 +63,49 @@ pub(crate) fn add_artboard(
     })
 }
 
+/// What `Command::DeleteArtboard` deletes: the artboard and the machines and animations that belong to it.
+/// Left behind, those would belong to no artboard and show on every one.
+pub(crate) fn with_owned(doc: &EditDocument, id: u32) -> Result<Vec<u32>, EditError> {
+    let objects = &doc.document().objects;
+    if existing(doc, id)?.type_key != types::ARTBOARD {
+        return Err(EditError::BadCommand(format!(
+            "object {id} is not an Artboard"
+        )));
+    }
+    let of_type = |key: u16| {
+        let own = objects.iter().filter(move |o| o.type_key == key);
+        own.map(Object::id)
+    };
+    if of_type(types::ARTBOARD).count() < 2 {
+        return Err(EditError::BadCommand(
+            "the last artboard cannot be deleted".into(),
+        ));
+    }
+    let boards = animation_boards(doc);
+    let kids = kids_by_parent(doc);
+    let machines = of_type(types::STATE_MACHINE)
+        .filter(|&sm| board_of_machine(doc, sm, &kids, &boards) == Some(id));
+    let animations = of_type(types::ANIMATION).filter(|a| boards.get(a) == Some(&id));
+    Ok(machines.chain(animations).chain([id]).collect())
+}
+
+/// `board_of_animation` for every animation with one, in a single pass.
+pub(crate) fn animation_boards(doc: &EditDocument) -> HashMap<u32, u32> {
+    let mut boards = HashMap::new();
+    for kp in &doc.document().objects {
+        if kp.type_key == types::KEYED_PROPERTY
+            && let Some(animation) = kp.parent_id()
+            && !boards.contains_key(&animation)
+            && let Some(board) = kp
+                .reference(props::OBJECT_ID)
+                .and_then(|t| board_of(doc, t))
+        {
+            boards.insert(animation, board);
+        }
+    }
+    boards
+}
+
 /// Resolves the active artboard object (by `active_id` when present and valid, else first artboard)
 /// along with its 0-based index among all artboards.
 pub(crate) fn resolve_artboard(
@@ -88,12 +133,15 @@ pub(crate) fn board_of_animation(doc: &EditDocument, id: u32) -> Option<u32> {
         .iter()
         .filter(|o| o.type_key == types::KEYED_PROPERTY && o.parent_id() == Some(id))
         .filter_map(|kp| kp.reference(props::OBJECT_ID))
-        .find_map(|target| {
-            let mut chain = doc.get(target).into_iter().chain(doc.ancestors(target));
-            chain
-                .find(|o| o.type_key == types::ARTBOARD)
-                .map(Object::id)
-        })
+        .find_map(|target| board_of(doc, target))
+}
+
+/// The artboard that `id` is or sits on.
+fn board_of(doc: &EditDocument, id: u32) -> Option<u32> {
+    let mut chain = doc.get(id).into_iter().chain(doc.ancestors(id));
+    chain
+        .find(|o| o.type_key == types::ARTBOARD)
+        .map(Object::id)
 }
 
 /// Whether something of `board` shows on the active artboard; what belongs to no artboard yet shows on each.

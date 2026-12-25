@@ -138,6 +138,32 @@ describe('Workspace', () => {
     expect(reopened.props([id]).opacity!.value).toBe(0.5);
   });
 
+  it('deletes the open artboard, shows the first one and brings it back on undo', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
+    const core = await EditorCore.create(wasm);
+    render(<Workspace first={core} />);
+    const first = core.tree()!.id;
+    let board = 0;
+    act(() => {
+      [board] = core.apply([{ op: 'addArtboard', name: 'Two', width: 100, height: 100 }]) as [number];
+      core.setActiveArtboard(board);
+      core.apply([{ op: 'create', object: { type: 'Group', parentId: board } }]);
+    });
+    const picker = () => screen.getByRole<HTMLSelectElement>('combobox', { name: 'Active artboard' });
+    expect(picker().value).toBe(String(board));
+    fireEvent.click(screen.getByRole('button', { name: 'Lock layer' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete artboard' }));
+    expect(core.artboards().map((a) => a.id)).toEqual([first]);
+    expect(picker().value).toBe(String(first));
+    expect(core.tree()!.children).toEqual([]);
+    act(() => { core.undo(); });
+    expect(picker().value).toBe(String(board));
+    expect(core.tree()!.children).toHaveLength(1);
+    // The lock went with the artboard: a new layer that takes the id is not locked.
+    expect(screen.getByRole('button', { name: 'Lock layer' })).toBeDefined();
+  });
+
   it('ignores a malformed or empty session and drops projects that no longer open', async () => {
     expect(parseSession(null)).toBeNull();
     expect(parseSession({ active: 0, projects: [] })).toBeNull();

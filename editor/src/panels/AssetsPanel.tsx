@@ -25,10 +25,12 @@ export function ArtboardBar({
   artboards,
   onSelectArtboard,
   onAddArtboard,
+  onDeleteArtboard,
 }: {
   artboards: ArtboardInfo[];
   onSelectArtboard(id: number): void;
   onAddArtboard(width: number, height: number, name?: string): void;
+  onDeleteArtboard(id: number): void;
 }) {
   const active = artboards.find((a) => a.active) ?? artboards[0];
   return (
@@ -69,6 +71,18 @@ export function ArtboardBar({
           ))}
         </select>
       </span>
+      <button
+        type="button"
+        className="artboard-delete"
+        aria-label="Delete artboard"
+        title={artboards.length > 1 ? 'Delete artboard' : 'The last artboard cannot be deleted'}
+        disabled={artboards.length < 2}
+        onClick={() => active && onDeleteArtboard(active.id)}
+      >
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+          <path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.5 8.5h6l.5-8.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
     </div>
   );
 }

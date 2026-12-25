@@ -339,6 +339,11 @@ pub enum Command {
         width: f32,
         height: f32,
     },
+    /// Deletes the Artboard with its layers, animations and state machines, and the component
+    /// instances that show it. The last artboard cannot be deleted.
+    DeleteArtboard {
+        id: u32,
+    },
     /// Combines two or more Shapes with a 2D boolean operation into one PointsPath Shape.
     BooleanOp {
         ids: Vec<u32>,

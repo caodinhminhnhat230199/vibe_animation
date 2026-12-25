@@ -341,3 +341,101 @@ fn bones_and_constraints_work_on_the_active_artboard() {
     assert_eq!(rig["bones"].as_array().unwrap().len(), 1);
     assert_eq!(rig["constraints"].as_array().unwrap().len(), 1);
 }
+
+#[test]
+fn deleting_an_artboard_takes_its_animations_and_machines_in_one_undo() {
+    let (mut e, second) = on_second_board();
+    let ids = apply(
+        &mut e,
+        json!([
+            {"op": "addShape", "parentId": second, "kind": "rect", "rect": [10, 10, 100, 60]},
+            {"op": "addShape", "parentId": 1, "kind": "rect", "rect": [0, 0, 10, 10]},
+            {"op": "addAnimation", "name": "Gone", "duration": 1},
+            {"op": "addAnimation", "name": "Keyless", "duration": 1}
+        ]),
+    )
+    .unwrap();
+    let (shape, kept_shape, gone, keyless) = (ids[0], ids[1], ids[2], ids[3]);
+    apply(
+        &mut e,
+        json!([{"op": "setKeyframe", "animationId": gone, "id": shape, "key": "x", "time": 0, "value": 5}]),
+    )
+    .unwrap();
+    tool(
+        &mut e,
+        "build_interaction",
+        json!({"kind": "hover", "targetId": shape, "onAnimationId": gone, "offAnimationId": gone}),
+    );
+    let before = e.document().clone();
+
+    apply(&mut e, json!([{"op": "deleteArtboard", "id": second}])).unwrap();
+
+    // The first artboard is active again, and nothing of the deleted one shows on it.
+    assert_eq!(e.active_artboard(), Some(1));
+    let boards = query(&mut e, json!({"query": "artboards"}));
+    assert_eq!(boards.as_array().unwrap().len(), 1);
+    assert_eq!(boards[0]["active"], true);
+    let tree = query(&mut e, json!({"query": "tree"}));
+    assert_eq!(tree["children"][0]["id"], kept_shape);
+    let anims = query(&mut e, json!({"query": "animations"}));
+    assert_eq!(anims.as_array().unwrap().len(), 1);
+    assert_eq!(anims[0]["id"], keyless);
+    assert_eq!(query(&mut e, json!({"query": "stateMachines"})), json!([]));
+    assert!(e.draw(None, 0.0).unwrap() > 0);
+    // A new artboard does not become the active one by taking the deleted one's id.
+    apply(
+        &mut e,
+        json!([{"op": "addArtboard", "width": 50, "height": 50}]),
+    )
+    .unwrap();
+    assert_eq!(e.active_artboard(), Some(1));
+    assert!(e.undo().unwrap());
+
+    assert!(e.undo().unwrap());
+    assert_eq!(e.document(), &before);
+    assert_eq!(e.active_artboard(), Some(second));
+}
+
+#[test]
+fn the_last_artboard_and_other_objects_are_not_deleted_as_artboards() {
+    let mut e = Editor::new();
+    let shape = apply(
+        &mut e,
+        json!([{"op": "addShape", "parentId": 1, "kind": "rect", "rect": [0, 0, 10, 10]}]),
+    )
+    .unwrap()[0];
+    let before = e.document().clone();
+    for (id, code) in [(1, "badCommand"), (shape, "badCommand"), (999, "unknownId")] {
+        let error = apply(&mut e, json!([{"op": "deleteArtboard", "id": id}])).unwrap_err();
+        assert_eq!(error.code(), code, "{id}");
+    }
+    assert_eq!(e.document(), &before);
+}
+
+/// One cascade for everything: a delete per animation took O(animations * objects).
+#[test]
+fn deleting_an_artboard_with_many_animations_stays_fast() {
+    let mut objects = vec![
+        json!({"type": "Artboard", "id": 1, "width": 100, "height": 100}),
+        json!({"type": "Artboard", "id": 2, "width": 100, "height": 100}),
+        json!({"type": "Shape", "id": 3, "parentId": 2}),
+    ];
+    for i in 0..20_000 {
+        let id = 4 + i * 3;
+        objects.push(json!({"type": "Animation", "id": id, "duration": 1}));
+        objects.push(json!({"type": "KeyedProperty", "id": id + 1, "parentId": id, "objectId": 3, "property": "x"}));
+        objects.push(
+            json!({"type": "Keyframe", "id": id + 2, "parentId": id + 1, "time": 0, "value": 1}),
+        );
+    }
+    let file = json!({"format": "vbie", "version": {"major": 1, "minor": 0}, "minRuntime": {"major": 1, "minor": 0}, "objects": objects});
+    let mut e = Editor::open(file.to_string().as_bytes()).unwrap();
+    let start = std::time::Instant::now();
+    apply(&mut e, json!([{"op": "deleteArtboard", "id": 2}])).unwrap();
+    assert_eq!(e.document().objects.len(), 1);
+    assert!(e.undo().unwrap());
+    assert_eq!(e.document().objects.len(), 60_003);
+    let took = start.elapsed();
+    println!("delete and undo: {took:?}");
+    assert!(took.as_secs() < 10, "{took:?}");
+}
