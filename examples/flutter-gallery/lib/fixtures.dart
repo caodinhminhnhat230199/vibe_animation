@@ -10,3 +10,6 @@ Future<List<String>> fixtureAssets(AssetBundle bundle) async {
       .toList()
     ..sort();
 }
+
+/// File name of a fixture [asset], e.g. `button.vbie.json`.
+String fixtureName(String asset) => asset.split('/').last;

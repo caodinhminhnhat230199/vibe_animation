@@ -165,7 +165,7 @@ jobs:
         working-directory: examples/flutter-gallery
         run: |
           flutter pub get
-          flutter test
+          VBIE_FFI_LIB=$GITHUB_WORKSPACE/core/target/release/libvbie_ffi.dylib flutter test
           dart analyze --fatal-infos
       - run: scripts/build-ios.sh
       - run: flutter config --enable-swift-package-manager
