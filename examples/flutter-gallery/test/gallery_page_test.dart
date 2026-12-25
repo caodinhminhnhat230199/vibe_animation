@@ -26,7 +26,8 @@ void main() {
   });
 
   testWidgets('tapping a file opens its detail page, back returns to the list', (tester) async {
-    final asset = (await fixtureAssets(rootBundle)).first;
+    // gato has its own page, see gato_login_page_test.dart.
+    final asset = (await fixtureAssets(rootBundle)).firstWhere((a) => !a.contains('gato'));
     await tester.pumpWidget(const MaterialApp(home: GalleryPage()));
     await tester.pumpAndSettle();
     await tester.tap(find.text(fixtureName(asset)));

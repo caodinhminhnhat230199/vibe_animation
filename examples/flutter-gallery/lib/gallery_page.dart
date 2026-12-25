@@ -3,8 +3,9 @@ import 'package:flutter/services.dart';
 
 import 'detail_page.dart';
 import 'fixtures.dart';
+import 'gato_login_page.dart';
 
-/// Lists every bundled animation file; a tap opens its [DetailPage].
+/// Lists every bundled animation file; a tap opens its [DetailPage], or the login demo for gato.
 class GalleryPage extends StatefulWidget {
   const GalleryPage({super.key});
 
@@ -31,10 +32,15 @@ class _GalleryPageState extends State<GalleryPage> {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(
               context,
-            ).push(MaterialPageRoute<void>(builder: (_) => DetailPage(asset: assets[i]))),
+            ).push(MaterialPageRoute<void>(builder: (_) => _pageFor(assets[i]))),
           ),
         );
       },
     ),
   );
 }
+
+Widget _pageFor(String asset) => switch (fixtureName(asset)) {
+  'gato_input_password.vbie' => GatoLoginPage(asset: asset),
+  _ => DetailPage(asset: asset),
+};
