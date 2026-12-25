@@ -152,11 +152,11 @@ async function execute(run: Run, planner: Planner, runs: Map<string, Run>, plann
       } else if (liveModel(run) && run.allowed.size > 0) {
         const policyError = deepseekPolicyError(run.allowed, proposal);
         if (policyError) {
-          if (policyDenials >= MAX_POLICY_DENIALS) {
+          // An oversized render is harmless, and one model turn can hold several: the step limit bounds those.
+          if (policyError.code !== 'imageBudget' && policyDenials++ >= MAX_POLICY_DENIALS) {
             event(run, { type: 'error', runId: run.id, code: policyError.code });
             return;
           }
-          policyDenials++;
           run.history.push({ ...proposal, result: { kind: 'json', value: { error: policyError } } });
           continue;
         }

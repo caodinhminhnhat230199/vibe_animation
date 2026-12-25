@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Server } from 'node:http';
 import { createGateway } from '../src/gateway.js';
 import type { CliAgent, CliLaunch } from '../src/cli-planner.js';
+import { deepseekPolicyError, imageAllowed } from '../src/policy.js';
 import { AgentSetup, type Runner } from '../src/setup.js';
 
 const servers: Server[] = [];
@@ -81,6 +82,61 @@ describe('local agent CLI runs', () => {
     expect(launches[0]!.instructions).toContain('Mandatory workflow before stopping');
     // The endpoint is gone with the run.
     expect((await rpc(launches[0]!.mcpUrl, { jsonrpc: '2.0', id: 4, method: 'tools/list' })).status).toBe(404);
+  });
+
+  it('keeps the run going when the agent asks for oversized previews, and names a size that fits', async () => {
+    const errors: string[] = [];
+    let fitted: unknown;
+    const agent: CliAgent = { label: 'Claude', run: async (launch) => {
+      const strip = async (width: number, height: number) => await (await rpc(launch.mcpUrl, { jsonrpc: '2.0', id: 1, method: 'tools/call',
+        params: { name: 'render_strip', arguments: { count: 8, width, height } } })).json() as { result: { isError?: boolean; content: Array<{ text: string }> } };
+      // One model turn can hold many calls, so all of them may be sent before the agent reads the first error.
+      for (let call = 0; call < 6; call++) {
+        const { result } = await strip(800, 600);
+        expect(result.isError).toBe(true);
+        errors.push(result.content[0]!.text);
+      }
+      const [, width, height] = /width (\d+), height (\d+)/.exec(errors[0]!)!;
+      fitted = (await strip(Number(width), Number(height))).result.isError;
+    } };
+    const url = await listen({ cliAgent: () => agent });
+    const response = await fetch(`${url}/v1/agent/byok`, { method: 'POST', headers: { 'content-type': 'application/json', Origin: origin },
+      body: JSON.stringify({ provider: 'claude', prompt: 'Fix the ears', allowedTools: ['render_strip'] }) });
+    const seen: Array<Record<string, unknown>> = [];
+    let buffered = '';
+    for await (const chunk of response.body!.pipeThrough(new TextDecoderStream())) {
+      buffered += chunk;
+      let end: number;
+      while ((end = buffered.indexOf('\n')) >= 0) {
+        const event = JSON.parse(buffered.slice(0, end)) as Record<string, unknown>;
+        buffered = buffered.slice(end + 1);
+        seen.push(event);
+        if (event.type === 'tool_call') {
+          await fetch(`${url}/v1/agent/runs/${String(event.runId)}/results`, { method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ callId: event.callId, result: { kind: 'json', value: { ok: true } } }) });
+        }
+      }
+    }
+    expect(seen.at(-1)).toMatchObject({ type: 'done', steps: 1 });
+    expect(seen.filter(({ type }) => type === 'tool_call')).toEqual([
+      expect.objectContaining({ name: 'render_strip', args: { count: 8, width: 417, height: 313 } }),
+    ]);
+    expect(errors).toHaveLength(6);
+    expect(fitted).toBeUndefined();
+  });
+
+  it('suggests a render size that the budget accepts, whatever was asked', () => {
+    for (const count of [1, 2, 8, 16]) {
+      for (const [width, height] of [[1025, 1024], [8192, 8192], [8192, 129], [1, 9000], [100_000, 1], [600, 1300]] as const) {
+        const args = { count, width, height };
+        const error = deepseekPolicyError(new Set(['render_strip']), { name: 'render_strip', args });
+        if (imageAllowed('render_strip', args)) { expect(error).toBeNull(); continue; }
+        const [, fitWidth, fitHeight] = /width (\d+), height (\d+)/.exec(error!.message)!;
+        expect(imageAllowed('render_strip', { count, width: Number(fitWidth), height: Number(fitHeight) })).toBe(true);
+      }
+    }
+    expect(deepseekPolicyError(new Set(['render_strip']), { name: 'render_strip', args: { count: 17, width: 10, height: 10 } })!.message)
+      .toBe('Renders need a whole-number width and height of at least 1, and 1 to 16 frames.');
   });
 
   it('reports a CLI failure with its words, and refuses a key or a bad model for a CLI run', async () => {

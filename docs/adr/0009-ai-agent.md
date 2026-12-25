@@ -54,7 +54,7 @@ for manual review.
 
 Update (2026-12-20): 9Router is removed from the gateway and the editor. The live providers are now DeepSeek with the user's own key and the local agent CLIs (Claude Code, Codex, Antigravity), beside the offline `mock` planner; see [ADR-0018](0018-local-agent-clis.md).
 
-The gateway caps starts at 60 per minute per process, active runs and concurrent result uploads at eight each, and proposals at 12 per run. Each result request is capped at 8 MiB, with a 32 MiB cumulative result budget per run. Render proposals have a pixel budget, including strip dividers. The HTTP transport checks browser origins and bounds planner and result waits. Deployment, authentication and provider choice are separate owner decisions.
+The gateway caps starts at 60 per minute per process, active runs and concurrent result uploads at eight each, and proposals at 12 per run. Each result request is capped at 8 MiB, with a 32 MiB cumulative result budget per run. Render proposals have a pixel budget, including strip dividers. A live model that goes over it gets the largest size that fits and the run goes on (2026-12-25); those refusals count only against the step limit. The HTTP transport checks browser origins and bounds planner and result waits. Deployment, authentication and provider choice are separate owner decisions.
 
 ### Give MCP a bounded native editor session
 

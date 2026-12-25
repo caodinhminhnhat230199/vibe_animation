@@ -71,6 +71,7 @@ async function refusal(response: Response): Promise<string | undefined> {
 export const DRAFT_REVIEW_INSTRUCTIONS =
   ' Before final validation, review the draft in a separate tool turn with an available render tool (render_frame or render_strip).' +
   ' Use render_frame at 320x320 for composition/detail checks and render_strip (3-4 frames at 180x180) to verify visible motion.' +
+  ' All frames of one render together may hold at most 1048576 pixels (frames x width x height), so 8 frames fit at 360x360.' +
   ' Compare silhouette, facial details, proportions, colors, clean transparency, alignment, and smooth motion directly against the prompt and attached references.' +
   ' Fix visible differences and render again before validating. Also check perf_report when available.';
 export const DEEPSEEK_INSTRUCTIONS =
