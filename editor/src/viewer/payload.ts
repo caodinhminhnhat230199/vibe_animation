@@ -1,4 +1,4 @@
-/** A document to show on its own: in a web page file or in the part of a link after `#`. */
+/** A document to show on its own: in the part of a link after `#`. */
 export interface Payload { bytes: Uint8Array; title: string; artboard?: string; machine?: string }
 
 /** A payload that unpacks to more than this is refused: a link can come from anyone. */

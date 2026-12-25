@@ -160,7 +160,7 @@ export function Toolbar({
   onShortcuts?: () => void;
   onStyle?: () => void;
   onGuide?: () => void;
-  /** Opens the dialog that makes a video, GIF, web page or link. */
+  /** Opens the dialog that makes a video, GIF or link. */
   onShare?: () => void;
 }) {
   const tool = useStore(ui, (s) => s.tool);

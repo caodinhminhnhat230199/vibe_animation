@@ -14,13 +14,13 @@ artboard, and the AI Agent made one drawing per request, so a different style me
   our own. No dependency, no upload, no server.
 - **The edited document is not touched.** `ClipPlayer` opens a second `EditorCore` on the exported bytes. A draw list
   that is never painted still carries definitions, so `ClipPlayer` keeps them for the next painted frame.
-- **The web page** is one HTML file with the viewer, the WASM and the document inside. It opens from disk, offline, and
-  reacts to taps. File previews in chat apps, mail and phones run no scripts and used to show a blank page, so the file
-  also holds a still picture and says to open it in a browser.
+- **No web page file.** A one-file HTML export existed at first. The owner removed it: chat apps and phones only preview
+  such a file, without running its script, so the people it was sent to could not play it.
 - **The link** is `view.html#t=…&a=…&m=…&d=…`. The document sits in the part after `#`, which browsers do not send to
-  a server. A link holds at most 30,000 characters; a document with an embedded font is larger and is shared as a page.
+  a server. A link holds at most 30,000 characters; a document with an embedded font is larger, so the
+  dialog asks for a video or a GIF instead.
   Unpacking stops at 64 MB.
-- A page or link finds its artboard and state machine by name, so a name that another one has first is refused.
+- A link finds its artboard and state machine by name, so a name that another one has first is refused.
 - **A video or GIF shows everything by default**, because nobody can tap it. No taps are recorded.
   - *Every state* (`export/tour.ts`): the editor sets the inputs that a transition waits for, and the core plays the
     transition. It never forces a state: a forced state whose inputs disagree leaves again at once, and the fades would be

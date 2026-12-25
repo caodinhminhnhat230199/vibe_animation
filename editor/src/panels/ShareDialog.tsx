@@ -4,16 +4,15 @@ import type { EditorCore } from '../core/editor-core';
 import { ClipPlayer, type ClipSource } from '../export/clip';
 import { hasStates, passSeconds, turnSeconds } from '../export/tour';
 import { canEncodeMp4, GIF_FPS, renderVideo } from '../export/video';
-import { previewLink, webPage } from '../export/web-page';
+import { previewLink } from '../export/link';
 import { browserEnv, displayName, isAbort } from '../io/files';
 import { useDialog } from './use-dialog';
 
-type Format = 'mp4' | 'gif' | 'html' | 'link';
-const FORMATS: [Format, string][] = [['mp4', 'MP4 video'], ['gif', 'GIF'], ['html', 'Web page file'], ['link', 'Link']];
+type Format = 'mp4' | 'gif' | 'link';
+const FORMATS: [Format, string][] = [['mp4', 'MP4 video'], ['gif', 'GIF'], ['link', 'Link']];
 const HELP: Record<Format, string> = {
   mp4: 'Plays everywhere: chats, slides, social apps. Nobody can tap it.',
   gif: 'Loops by itself in chats and documents. Up to 256 colours a frame.',
-  html: 'Plays in a browser on a computer, offline too. Taps and hovers work. Chat previews and many phones only show a picture: send a video or GIF there.',
   link: 'Opens this animation in a browser. The document travels inside the link; nothing is uploaded.',
 };
 const SIZES = { mp4: [720, 1080, 1920], gif: [320, 480, 720] };
@@ -30,7 +29,7 @@ function ownName(list: readonly { name: string }[], index: number, what: string)
 
 const isLocal = () => ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 
-/** Makes a video, a GIF, a web page file or a link of the open artboard. Mounted only while open. */
+/** Makes a video, a GIF or a link of the open artboard. Mounted only while open. */
 export function ShareDialog({ core, fileName, onClose }: { core: EditorCore; fileName: string; onClose: () => void }) {
   const id = useId();
   const animations = core.animations();
@@ -49,8 +48,8 @@ export function ShareDialog({ core, fileName, onClose }: { core: EditorCore; fil
 
   const video = format === 'mp4' || format === 'gif';
   const single = animations.map((a, i): [string, string] => [`animation:${i}`, a.name]);
-  // The first one is what a new export plays: in a video nobody can tap, so it shows everything there is. A page or a
-  // link picks a state machine by name, or else plays the first animation.
+  // The first one is what a new export plays: in a video nobody can tap, so it shows everything there is. A link
+  // picks a state machine by name, or else plays the first animation.
   const plays: [string, string][] = video ? [
     ...machines.flatMap((m, i): [string, string][] => (hasStates(m) ? [[`states:${i}`, `${m.name} (every state)`]] : [])),
     ...(animations.length > 1 ? [['animations:0', 'All animations, one after another'] as [string, string]] : []),
@@ -105,23 +104,9 @@ export function ShareDialog({ core, fileName, onClose }: { core: EditorCore; fil
         bytes, title, artboard: board > 0 ? ownName(core.artboards(), board, 'artboard') : undefined,
         machine: kind === 'machine' ? ownName(machines, Number(index), 'state machine') : undefined,
       };
-      if (format === 'html') {
-        const clip = await ClipPlayer.open(bytes, board, { kind, index: Number(index) });
-        let still: string;
-        try {
-          still = await clip.still(720);
-        } finally {
-          clip.close();
-        }
-        const blob = await webPage(payload, still);
-        abort.signal.throwIfAborted();
-        browserEnv.download(blob, `${title}.html`);
-        setNotice({ text: `Downloaded ${title}.html (${(blob.size / 1e6).toFixed(1)} MB).` });
-      } else {
-        const url = await previewLink(payload, location.href);
-        abort.signal.throwIfAborted();
-        setLink(url);
-      }
+      const url = await previewLink(payload, location.href);
+      abort.signal.throwIfAborted();
+      setLink(url);
     } catch (e) {
       if (!isAbort(e)) setNotice({ text: e instanceof Error ? e.message : String(e), bad: true });
     } finally {
@@ -214,7 +199,7 @@ export function ShareDialog({ core, fileName, onClose }: { core: EditorCore; fil
           )}
           {format === 'link' && isLocal() && (
             <p className="ai-settings-banner">
-              This editor runs on your computer, so its links open only on this computer. Send other people a video, a GIF or a web page file.
+              This editor runs on your computer, so its links open only on this computer. Send other people a video or a GIF.
             </p>
           )}
           {link && (

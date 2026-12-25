@@ -46,7 +46,7 @@ it('refuses a link to an artboard whose name another one has first', async () =>
   await waitFor(() => expect(screen.getByText('Give this artboard a name that no other one has, then share it again.')).toBeDefined());
 });
 
-it('offers everything there is first in a video, and what a player can start in a page', () => {
+it('offers everything there is first in a video, and what a player can start in a link', () => {
   for (const name of ['Hello', 'Bye']) core.apply([{ op: 'addAnimation', name, duration: 2 }]);
   const { unmount } = open();
   fireEvent.click(screen.getByRole('radio', { name: 'GIF' }));
@@ -68,7 +68,7 @@ it('offers everything there is first in a video, and what a player can start in 
   fireEvent.click(screen.getByRole('radio', { name: 'GIF' }));
   expect(plays()).toBe('Mood (every state)');
   expect(screen.queryByLabelText(/^Seconds/)).toBeNull();
-  fireEvent.click(screen.getByRole('radio', { name: 'Web page file' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Link' }));
   expect(options()).toEqual(['Mood (state machine)', 'Hello']);
 });
 

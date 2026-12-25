@@ -185,7 +185,7 @@ export function buildEditorActions(ctx: CommandContext): EditorAction[] {
     { id: 'file.save', label: 'Save File', category: 'File', shortcut: '⌘S', enabled: canEdit, run: ctx.onSave },
     { id: 'file.export', label: 'Export .vbie', category: 'File', shortcut: '⇧⌘E', enabled: canEdit, run: ctx.onExport },
     ...(ctx.onShare
-      ? [{ id: 'file.share', label: 'Share as Video, GIF or Web Page', category: 'File', keywords: ['mp4', 'gif', 'html', 'link', 'preview', 'export'], enabled: canEdit, run: ctx.onShare }]
+      ? [{ id: 'file.share', label: 'Share as Video, GIF or Link', category: 'File', keywords: ['mp4', 'gif', 'link', 'preview', 'export'], enabled: canEdit, run: ctx.onShare }]
       : []),
     { id: 'file.importSvg', label: 'Import SVG', category: 'File', shortcut: '⇧⌘K', enabled: canEdit, run: ctx.onImportSvg },
     ...(ctx.onImportFigma
