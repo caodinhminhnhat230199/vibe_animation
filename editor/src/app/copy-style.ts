@@ -11,17 +11,27 @@ interface Style { paints?: NewObject[]; effects: NewObject[] }
 
 let copied: Style | null = null; // shared by all project tabs
 
-/** `o` without the ids of the copied layer. */
-const fresh = ({ type, props, children }: NewObject): NewObject =>
-  ({ type, ...(props && { props }), ...(children && { children: children.map(fresh) }) });
+/** `o` without the ids of the copied layer. `shown`: the solid colors at the playhead, by object id. */
+const fresh = ({ id, type, props, children }: NewObject, shown: Map<number, string>): NewObject => {
+  const color = id === undefined ? undefined : shown.get(id);
+  return {
+    type,
+    ...(props && { props: { ...props, ...(color && { color }) } }),
+    ...(children && { children: children.map((c) => fresh(c, shown)) }),
+  };
+};
 
 type Core = Pick<EditorCore, 'tree' | 'copy' | 'props' | 'shape' | 'text' | 'effects' | 'apply'>;
 
 function readStyle(core: Core, id: number): Style {
   const [layer] = core.copy([id]).objects;
   const parts = layer.children ?? [];
-  const effects = parts.filter((o) => (EFFECTS as ReadonlySet<unknown>).has(o.type)).map(fresh);
-  if (layer.type === 'Shape') return { paints: parts.filter((o) => o.type === 'Fill' || o.type === 'Stroke').map(fresh), effects };
+  const effects = parts.filter((o) => (EFFECTS as ReadonlySet<unknown>).has(o.type)).map((o) => fresh(o, new Map()));
+  if (layer.type === 'Shape') {
+    const { fills, strokes } = core.shape(id);
+    const shown = new Map([...fills, ...strokes].flatMap(({ paint }) => (paint?.type === 'SolidColor' ? [[paint.id, paint.color] as const] : [])));
+    return { paints: parts.filter((o) => o.type === 'Fill' || o.type === 'Stroke').map((o) => fresh(o, shown)), effects };
+  }
   const color = layer.type === 'Text' ? core.text(id).runs[0]?.color : undefined;
   return { effects, ...(color && { paints: [{ type: 'Fill', children: [{ type: 'SolidColor', props: { color } }] }] }) };
 }
@@ -46,13 +56,15 @@ function styleCommands(core: Core, id: number, type: string, { paints, effects }
 /** Copies the look of the first selected layer and gives it to every selected layer in one undo step. */
 export function styleActions(core: Core, ui: Store<UiState>, edit: Edit) {
   const selected = () => {
-    const ids = treeIds(core.tree());
-    return ui.get().selection.filter((id) => ids.has(id));
+    const tree = core.tree();
+    const ids = treeIds(tree);
+    return ui.get().selection.filter((id) => ids.has(id) && id !== tree?.id); // the artboard has no style
   };
   return {
     copyStyle: () => {
       const [id] = selected();
-      if (id === undefined || ui.get().preview) return;
+      if (ui.get().preview) return;
+      if (id === undefined) return ui.set({ status: 'Select a layer to copy its style' });
       copied = readStyle(core, id);
       ui.set({ status: 'Style copied' });
     },

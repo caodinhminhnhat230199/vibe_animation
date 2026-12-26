@@ -124,7 +124,8 @@ pub enum Command {
         #[serde(default)]
         strength: Option<f32>,
     },
-    /// Moves the nodes under `parentId`, keeping where they appear on the artboard.
+    /// Moves the nodes under `parentId`, keeping where they appear on the artboard. `index` counts only the layers
+    /// that stay under the parent, bottom first; effects and layouts do not count.
     // P2b Call 7; place.rs.
     Place {
         ids: Vec<u32>,

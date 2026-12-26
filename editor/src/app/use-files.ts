@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { EditorCore } from '../core/editor-core';
+import { editing } from '../core/live';
 import { EditorError, type Pt2 } from '../core/types';
 import { importMessage, MAX_SVG_BYTES, TOO_BIG } from '../io/clipboard';
 import { exportName, FileTooLarge, isAbort, openFile, saveFile, saveName, SOURCE_TYPES } from '../io/files';
@@ -39,8 +40,8 @@ export function useSavedRevision(core: EditorCore, ui: Store<UiState>, docRevisi
 }
 
 /** Open, save, export and every import (menu, drop, paste). `importText` and the menu imports are one undo step each. */
-export function useFiles(core: EditorCore, ui: Store<UiState>, { edit, toast, report, cancelDraft, saved }: {
-  edit: Edit; toast: (text: string) => void; report: (e: unknown) => void; cancelDraft: () => void; saved: SavedRevision;
+export function useFiles(core: EditorCore, ui: Store<UiState>, { edit, toast, report, cancelDraft, agentLocked, saved }: {
+  edit: Edit; toast: (text: string) => void; report: (e: unknown) => void; cancelDraft: () => void; agentLocked: () => boolean; saved: SavedRevision;
 }) {
   const openingRef = useRef(false);
   /** Imports SVG text as one undo step, selects it and reports in a toast; a bad SVG's error goes to the toast too. */
@@ -70,6 +71,17 @@ export function useFiles(core: EditorCore, ui: Store<UiState>, { edit, toast, re
       }
     });
   }, [core, ui, edit, toast]);
+  /**
+   * Waits after a slow read: `edit` would cut a drag in two, end a pen path, discard an agent draft or be refused in
+   * Preview. False when another document was opened meanwhile.
+   */
+  const settled = useMemo(() => async (generation: number) => {
+    if (ui.get().preview || agentLocked()) toast('The import waits until you leave Preview or close the draft');
+    while (core.generation === generation && (ui.get().preview || ui.get().pressed || editing() || agentLocked())) {
+      await new Promise((done) => setTimeout(done, 50));
+    }
+    return core.generation === generation;
+  }, [core, ui, agentLocked, toast]);
   /** Places pictures (a menu pick, a drop, a paste), one undo step each. */
   const importImages = useMemo(() => async (pictures: File[], at?: Pt2) => {
     const generation = core.generation;
@@ -85,7 +97,7 @@ export function useFiles(core: EditorCore, ui: Store<UiState>, { edit, toast, re
         toast(e instanceof Error ? e.message : String(e));
         continue;
       }
-      if (core.generation !== generation) return; // another document was opened meanwhile
+      if (!await settled(generation)) return;
       edit(() => {
         try {
           ui.set({ selection: [core.importImage(bytes, f.name.replace(/\.(png|jpe?g)$/i, ''), at)] });
@@ -95,7 +107,7 @@ export function useFiles(core: EditorCore, ui: Store<UiState>, { edit, toast, re
         }
       });
     }
-  }, [core, ui, edit, toast]);
+  }, [core, ui, edit, toast, settled]);
   const files = useMemo<FileActions>(() => {
     // A cancelled picker is silent; any other failure goes to the status line.
     const guard = (f: () => Promise<void>) => () => edit(() => {
@@ -234,7 +246,12 @@ export function useFiles(core: EditorCore, ui: Store<UiState>, { edit, toast, re
     void importImages(files.filter(isImage), at).catch(report);
     for (const f of files.filter((x) => !isImage(x))) {
       if (f.size > MAX_SVG_BYTES) toast(TOO_BIG); // checked before the file is read
-      else void f.text().then((svg) => importText(svg, f.name.replace(/\.svg$/i, ''), at)).catch(report);
+      else {
+        const generation = core.generation;
+        void f.text().then(async (svg) => {
+          if (await settled(generation)) importText(svg, f.name.replace(/\.svg$/i, ''), at);
+        }).catch(report);
+      }
     }
   };
   return { files, importText, importImages, drop };

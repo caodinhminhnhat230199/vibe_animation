@@ -58,6 +58,7 @@ describe('shortcut', () => {
       [k('H', 'KeyH', { shift: true }), 'flipHorizontal'],
       [k('V', 'KeyV', { shift: true }), 'flipVertical'],
       [k(']', 'BracketRight'), 'bringToFront'],
+      [k('+', 'BracketRight', { mod: true }), null], // German: the browser's zoom
       [k('[', 'BracketLeft'), 'sendToBack'],
       [k(']', 'BracketRight', { mod: true }), 'bringForward'],
       [k('[', 'BracketLeft', { mod: true }), 'sendBackward'],

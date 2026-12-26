@@ -202,7 +202,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
         width: view.w, height: view.h, dpr: view.dpr, camera, artboard, cmds, replayer,
         onionSkins: ghosts,
         referenceImage,
-        overlay: previewRef.current
+        overlay: previewRef.current || uiState.tool === 'eyedropper' // it samples this canvas: only artwork may show
           ? undefined
           : (c) => {
               if (viewOpts?.pixelGrid) drawPixelGrid(c, view.w, view.h, camera);
@@ -241,6 +241,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
     const endDrag = (f: (t: Tool) => void) => {
       const t = active;
       active = null;
+      if (t) ui.set({ pressed: false });
       try {
         if (t) f(t);
       } finally {
@@ -286,6 +287,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
       last = pointer(e);
       active = routed();
       if (!active) return;
+      ui.set({ pressed: true });
       activePointer = e.pointerId;
       canvas.setPointerCapture(e.pointerId);
       const t = active;
@@ -464,6 +466,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
     });
     setCursor();
     return () => {
+      if (active) ui.set({ pressed: false });
       cancelAnimationFrame(raf);
       ac.abort();
       observer.disconnect();

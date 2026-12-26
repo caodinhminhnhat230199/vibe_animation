@@ -13,6 +13,9 @@ export function commitOpen(keep?: LiveEdit): void {
   for (const live of [...opened]) if (live !== keep) live.commit();
 }
 
+/** Whether a gesture or a pen path is in progress. */
+export const editing = (): boolean => opened.size > 0;
+
 /**
  * One live gesture (a panel scrub or color drag, a tool drag) as one undo step. Previews re-apply `build()` from the
  * start state inside one transaction (the builder runs after the rollback, so it reads start bounds); commit closes

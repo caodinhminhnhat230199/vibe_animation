@@ -34,7 +34,7 @@ export function shortcut(k: KeyIn): Action | null {
   if (k.alt) return (k.mod && !k.shift && MOD_ALT.get(k.code)) || null;
   const key = k.key.toLowerCase();
   if (key === '?' && !k.mod) return 'shortcuts'; // by character: layouts keep it on different keys
-  if (k.mod) return (k.shift ? MOD_SHIFT.get(key) : MOD.get(key) ?? MOD_CODE.get(k.code)) ?? null;
+  if (k.mod) return (k.shift ? MOD_SHIFT.get(key) : MOD.get(key) ?? ('+-='.includes(key) ? null : MOD_CODE.get(k.code))) ?? null; // ⌘+ stays the browser's zoom where + sits on a bracket key
   // The letter first: Dvorak V sits on the Period key and stays Move.
   return (k.shift ? SHIFT_KEY.get(key) ?? SHIFT.get(k.code) : PLAIN.get(key) ?? PLAIN_CODE.get(k.code)) ?? null;
 }

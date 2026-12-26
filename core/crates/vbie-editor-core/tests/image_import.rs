@@ -92,3 +92,10 @@ fn a_document_holds_eight_mebibytes_of_pictures() {
     let error = editor.import_image(&heavy, "3", None).unwrap_err();
     assert!(error.to_string().contains("8 MiB"), "{error}");
 }
+
+#[test]
+fn a_side_over_the_runtime_limit_is_refused() {
+    let mut editor = Editor::new();
+    assert!(editor.import_image(&png(4096, 1), "Edge", None).is_ok());
+    assert!(editor.import_image(&png(4097, 1), "Long", None).is_err());
+}

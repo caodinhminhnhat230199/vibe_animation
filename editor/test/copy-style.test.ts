@@ -74,6 +74,21 @@ describe('copy and paste style', () => {
     expect(core.effects(8)).toEqual([]);
   });
 
+  it('copies_the_color_shown_at_the_playhead', async () => {
+    const { core, ui, act, paint } = await setup();
+    const color = core.shape(9).fills[0].paint!.id;
+    const [animation] = core.apply([{ op: 'addAnimation', name: 'A', duration: 1 }]);
+    core.setPose({ animation, time: 0 });
+    core.apply([{ op: 'setKeyframe', animationId: animation, id: color, key: 'color', time: 0, value: '#FF0000FF' }]);
+    expect(core.shape(9).fills[0].paint).toMatchObject({ color: '#FF0000FF' });
+    paint(9, [13]);
+    core.setPose(null);
+    expect(core.shape(13).fills[0].paint).toMatchObject({ color: '#FF0000FF' });
+    ui.set({ selection: [1] }); // the artboard
+    act.copyStyle();
+    expect(ui.get().status).toBe('Select a layer to copy its style');
+  });
+
   it('pastes_nothing_before_a_copy_and_on_an_empty_selection', async () => {
     const { core, ui, act } = await setup();
     act.copyStyle();

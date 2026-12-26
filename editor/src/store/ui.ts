@@ -26,6 +26,8 @@ export interface UiState { tool: ToolName; selection: number[]; camera: Camera; 
   /** The opacity each layer had when its eye button hid it (hiding sets it to 0); saved with the file. */
   hiddenOpacity?: Record<number, number>;
   viewOptions?: ViewOptions;
+  /** A press on the canvas is in progress. */
+  pressed?: boolean;
   referenceOverlay?: ReferenceOverlay | null;
   workAreas?: Record<number, { start: number; end: number }>;
   dopeSheet?: boolean;

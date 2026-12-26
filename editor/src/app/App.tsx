@@ -169,7 +169,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
     ui.set({ toast: text });
     toastTimer.current = window.setTimeout(() => ui.set({ toast: '' }), 4000);
   }, [ui]);
-  const { files, importText, importImages, drop } = useFiles(core, ui, { edit, toast, report, cancelDraft, saved });
+  const { files, importText, importImages, drop } = useFiles(core, ui, { edit, toast, report, cancelDraft, agentLocked, saved });
   const actions = useMemo<Actions>(() => {
     // An open LiveEdit (a key drag, a field scrub) is committed first: undo inside its transaction would fail.
     const history = (step: () => boolean) => () => {

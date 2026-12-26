@@ -30,21 +30,25 @@ function jpegSize(header: DataView): [number, number] | null {
 }
 
 export async function checkImageDimensions(file: File): Promise<[number, number]> {
-  const header = new DataView(await file.slice(0, MAX_HEADER_BYTES).arrayBuffer());
+  return imageDimensions(new DataView(await file.slice(0, MAX_HEADER_BYTES).arrayBuffer()), file.type);
+}
+
+/** The width and height that a PNG or JPEG header declares, read before anything is decoded. Throws over `maxPixels`. */
+export function imageDimensions(header: DataView, type: string, maxPixels = MAX_IMAGE_PIXELS): [number, number] {
   let size: [number, number] | null = null;
   if (header.byteLength >= 24) {
-    if (file.type === 'image/png' && header.getUint32(0) === PNG_SIGNATURE
+    if (type === 'image/png' && header.getUint32(0) === PNG_SIGNATURE
       && header.getUint32(4) === PNG_SIGNATURE_END && header.getUint32(8) === 13 && header.getUint32(12) === PNG_IHDR) {
       size = [header.getUint32(16), header.getUint32(20)];
-    } else if (file.type === 'image/jpeg') {
+    } else if (type === 'image/jpeg') {
       size = jpegSize(header);
     }
   }
   if (!size || size[0] < 1 || size[1] < 1) throw new Error('Could not read the JPEG or PNG dimensions.');
   const [width, height] = size;
-  if (width > MAX_IMAGE_SIDE || height > MAX_IMAGE_SIDE || width * height > MAX_IMAGE_PIXELS) {
+  if (width > MAX_IMAGE_SIDE || height > MAX_IMAGE_SIDE || width * height > maxPixels) {
     const megapixels = (width * height / 1_000_000).toFixed(1);
-    throw new Error(`The image is ${width}×${height} (${megapixels} MP). Choose an image up to 128 megapixels and 32,768 pixels per side.`);
+    throw new Error(`The image is ${width}×${height} (${megapixels} MP). Choose an image up to ${maxPixels / 1_000_000} megapixels and 32,768 pixels per side.`);
   }
   return size;
 }

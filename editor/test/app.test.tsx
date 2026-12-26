@@ -227,6 +227,26 @@ describe.skipIf(!built && !process.env.CI)('App clipboard and SVG import', () =>
     await waitFor(() => expect(names()).toHaveLength(3));
     c.undo(); // one step each
     expect(names()).toHaveLength(2);
+
+    // A picture that is ready in the middle of a drag waits for its end: the drag stays one layer.
+    const canvas = view.container.querySelector('canvas')!;
+    canvas.setPointerCapture = vi.fn();
+    const pointer = (type: string, at: number, buttons: number) => {
+      const e = new MouseEvent(type, { bubbles: true, button: 0, buttons, clientX: at, clientY: at });
+      Object.defineProperties(e, { isPrimary: { value: true }, pointerId: { value: 1 } });
+      act(() => void canvas.dispatchEvent(e));
+    };
+    const again = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(again, 'clipboardData', { value: { getData: () => '', files: [file] } });
+    act(() => ui.set({ tool: 'rect', selection: [] }));
+    window.dispatchEvent(again);
+    pointer('pointerdown', 10, 1);
+    pointer('pointermove', 40, 1);
+    await new Promise((done) => setTimeout(done, 120));
+    expect(names()).toHaveLength(3);
+    pointer('pointermove', 60, 1);
+    pointer('pointerup', 60, 0);
+    await waitFor(() => expect(names()).toEqual(['Image logo', 'Image photo', 'Shape Rectangle 1', 'Image photo']));
   });
 });
 
