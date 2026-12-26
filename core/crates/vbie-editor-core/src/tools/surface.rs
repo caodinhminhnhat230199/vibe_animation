@@ -78,7 +78,7 @@ const fn opacity() -> f32 {
     0.55
 }
 
-fn bad(message: &str) -> EditError {
+pub(super) fn bad(message: &str) -> EditError {
     EditError::BadQuery(message.into())
 }
 

@@ -10,7 +10,7 @@ use crate::{Command, EditDocument, EditError, Editor, Interpolation, Key};
 
 use super::motion_char::{self, CharArgs, CharPreset};
 use super::motion_fx::{self, FxPreset, FxTarget};
-use super::{ToolResult, args};
+use super::{ToolResult, args, atomic};
 
 const MAX_TARGETS: usize = 32;
 
@@ -167,6 +167,23 @@ pub(super) fn call(
         })));
     }
 
+    atomic(editor, |editor| {
+        if matches!(
+            input.preset,
+            MotionPreset::BorderSweep | MotionPreset::Fx(FxPreset::DrawOn)
+        ) {
+            motion_fx::add_missing_trims(editor, &input.targets)?;
+        }
+        add_preset(editor, &input, intensity)
+    })
+}
+
+/// The keys of a preset that is not a character's, on checked arguments.
+fn add_preset(
+    editor: &mut Editor,
+    input: &AnimatePresetArg,
+    intensity: f32,
+) -> Result<ToolResult, EditError> {
     let mut key_cmds: Vec<Command> = Vec::new();
     let mut easing_plan: Vec<(u32, &'static str, f32, Interpolation)> = Vec::new();
 
@@ -456,7 +473,7 @@ pub(super) fn call(
                 find_trim_paths(&editor.doc, target, &mut trims);
                 if trims.is_empty() {
                     return Err(EditError::BadCommand(format!(
-                        "borderSweep target {target} has no TrimPath child"
+                        "borderSweep target {target} has no Stroke to sweep"
                     )));
                 }
                 for trim_id in trims {
@@ -486,39 +503,19 @@ pub(super) fn call(
     }
 
     let created_count = key_cmds.len();
-    // Apply keyframes and their easing in one atomic batch (single undo step).
-    let mut all_cmds = key_cmds;
-    let needs_tx = !editor.in_transaction();
-    if needs_tx {
-        editor.begin()?;
+    editor.apply(&key_cmds)?;
+    let mut interp_cmds = Vec::new();
+    for (obj_id, prop_name, time, interp) in easing_plan {
+        if let Some(kf_id) = find_keyframe(&editor.doc, input.animation_id, obj_id, prop_name, time)
+        {
+            interp_cmds.push(Command::SetInterpolation {
+                ids: vec![kf_id],
+                interpolation: interp,
+            });
+        }
     }
-    let result = (|| -> Result<(), EditError> {
-        editor.apply(&all_cmds)?;
-        all_cmds.clear();
-        let mut interp_cmds = Vec::new();
-        for (obj_id, prop_name, time, interp) in easing_plan {
-            if let Some(kf_id) =
-                find_keyframe(&editor.doc, input.animation_id, obj_id, prop_name, time)
-            {
-                interp_cmds.push(Command::SetInterpolation {
-                    ids: vec![kf_id],
-                    interpolation: interp,
-                });
-            }
-        }
-        if !interp_cmds.is_empty() {
-            editor.apply(&interp_cmds)?;
-        }
-        Ok(())
-    })();
-    match (needs_tx, result) {
-        (true, Ok(())) => editor.commit()?,
-        (true, Err(e)) => {
-            let _ = editor.rollback();
-            return Err(e);
-        }
-        (false, Ok(())) => {}
-        (false, Err(e)) => return Err(e),
+    if !interp_cmds.is_empty() {
+        editor.apply(&interp_cmds)?;
     }
 
     Ok(ToolResult::Json(json!({

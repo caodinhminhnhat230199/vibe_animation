@@ -137,12 +137,7 @@ pub(crate) fn copy_with_keyframes(
     to_artboard: bool,
     preserve_keyframes: bool,
 ) -> Result<(Vec<NewObject>, Vec<CopiedTrack>), EditError> {
-    let mut kids: HashMap<u32, Vec<&Object>> = HashMap::new();
-    for o in &doc.document().objects {
-        if let Some(p) = o.parent_id() {
-            kids.entry(p).or_default().push(o);
-        }
-    }
+    let kids = by_parent(doc);
     let mut ids = roots(doc, ids)?;
     ids.sort_by_key(|&id| doc.position(id)); // file order keeps the z-order on paste
     let mut out = Vec::new();
@@ -175,6 +170,23 @@ pub(crate) fn copy(
     to_artboard: bool,
 ) -> Result<Vec<NewObject>, EditError> {
     copy_with_keyframes(doc, nodes, ids, to_artboard, false).map(|(objects, _)| objects)
+}
+
+/// The objects of `doc` under each parent, in document order.
+fn by_parent(doc: &EditDocument) -> HashMap<u32, Vec<&Object>> {
+    let mut kids: HashMap<u32, Vec<&Object>> = HashMap::new();
+    for o in &doc.document().objects {
+        if let Some(p) = o.parent_id() {
+            kids.entry(p).or_default().push(o);
+        }
+    }
+    kids
+}
+
+/// `id` with everything below it.
+pub(crate) fn subtree(doc: &EditDocument, id: u32) -> Option<NewObject> {
+    let kids = by_parent(doc);
+    doc.get(id).map(|o| tree(o, &kids, 0))
 }
 
 /// Deeper objects are dropped, as the runtime never draws them.

@@ -6,7 +6,7 @@ use serde_json::json;
 use vbie_schema::{props, types};
 
 use crate::doc::float_or_default;
-use crate::{Command, EditDocument, EditError, Interpolation, Key};
+use crate::{Command, EditDocument, EditError, Editor, Interpolation, Key};
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -241,6 +241,32 @@ pub(super) fn keys(
     Ok(commands(animation_id, target.id, target, tracks))
 }
 
+/// Gives every Stroke under `targets` that has no TrimPath one, so its line can be drawn.
+pub(super) fn add_missing_trims(editor: &mut Editor, targets: &[u32]) -> Result<(), EditError> {
+    fn find(doc: &EditDocument, id: u32, out: &mut Vec<serde_json::Value>) {
+        if doc.get(id).is_some_and(|o| o.type_key == types::STROKE) {
+            let mut trims = Vec::new();
+            super::motion::find_trim_paths(doc, id, &mut trims);
+            if trims.is_empty() {
+                out.push(json!({"op": "create", "object": {"type": "TrimPath", "parentId": id}}));
+            }
+            return;
+        }
+        for child in doc.children(Some(id)) {
+            find(doc, child, out);
+        }
+    }
+    let mut commands = Vec::new();
+    for &id in targets {
+        if editor.doc.get(id).is_none() {
+            return Err(EditError::UnknownId(id));
+        }
+        find(&editor.doc, id, &mut commands);
+    }
+    super::apply_all(editor, commands)?;
+    Ok(())
+}
+
 /// Draws each TrimPath under the target on (`end` 0 to 1), then retracts it (`start` 0 to 1).
 fn draw_on(
     doc: &EditDocument,
@@ -251,7 +277,7 @@ fn draw_on(
     super::motion::find_trim_paths(doc, target.id, &mut trims);
     if trims.is_empty() {
         return Err(EditError::BadCommand(format!(
-            "drawOn target {} has no TrimPath child",
+            "drawOn target {} has no Stroke to draw",
             target.id
         )));
     }

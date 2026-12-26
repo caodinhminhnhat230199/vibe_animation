@@ -40,11 +40,11 @@ export const DEFAULT_DRAFT_REVIEWS = 6;
 export const MAX_DRAFT_REVIEWS = 12;
 const RENDER_TOOLS = new Set(['render_frame', 'render_strip', 'render_state_machine', 'verify_motion']);
 
-const EDIT_TOOL_NAMES = new Set([
+export const EDIT_TOOL_NAMES: ReadonlySet<string> = new Set([
   'create_shape', 'set_property', 'add_keyframes', 'set_interpolation',
   'create_state_machine', 'add_transition', 'apply_commands', 'import_svg',
   'clone_subtree', 'layout_nodes', 'animate_preset', 'build_interaction', 'morph_path', 'repeat_node', 'particle_burst', 'follow_through', 'motion_blur', 'sheen', 'trace_reference', 'import_reference_parts', 'rig_character', 'import_figma', 'mesh_image_part',
-  'draw_pixels', 'brush_stroke',
+  'draw_pixels', 'brush_stroke', 'place_icon', 'draw_line', 'arrange_nodes', 'copy_style', 'import_reference_svg', 'apply_saved_motion',
 ]);
 
 function deepseekMaxOutputTokens(effort?: DeepSeekReasoningEffort, retry = 0): number {

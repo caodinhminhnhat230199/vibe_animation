@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::{Map, Value as Json, json};
 use vbie_format::Value;
-use vbie_schema::{props, type_def};
+use vbie_schema::{Kind, prop_by_name, prop_def, props, type_def};
 
 use crate::{Command, EditDocument, EditError, Editor};
 
@@ -131,6 +131,11 @@ fn resolve_ref_value(val: &mut Json, refs: &HashMap<String, u32>) -> Result<(), 
     Ok(())
 }
 
+/// Only a property that points at an object takes a ref: a text may start with a "$", as a price does.
+fn holds_id(key: &str) -> bool {
+    prop_by_name(key).is_some_and(|p| p.kind == Kind::Id)
+}
+
 fn resolve_new_object(
     obj: &mut Json,
     refs: &mut HashMap<String, u32>,
@@ -179,7 +184,7 @@ fn resolve_new_object(
         resolve_ref_value(parent, refs)?;
     }
     if let Some(props_map) = map.get_mut("props").and_then(Json::as_object_mut) {
-        for value in props_map.values_mut() {
+        for (_, value) in props_map.iter_mut().filter(|(key, _)| holds_id(key)) {
             resolve_ref_value(value, refs)?;
         }
     }
@@ -234,6 +239,16 @@ fn resolve_command_json(
         if let Some(val) = map.get_mut(*field) {
             resolve_ref_value(val, refs)?;
         }
+    }
+    let holds = map.get("key").is_some_and(|key| match key {
+        Json::String(name) => holds_id(name),
+        key => key
+            .as_u64()
+            .and_then(|key| prop_def(u16::try_from(key).ok()?))
+            .is_some_and(|p| p.kind == Kind::Id),
+    });
+    if holds && let Some(val) = map.get_mut("value") {
+        resolve_ref_value(val, refs)?;
     }
     for field in ID_ARRAY_FIELDS {
         if let Some(arr) = map.get_mut(*field).and_then(Json::as_array_mut) {

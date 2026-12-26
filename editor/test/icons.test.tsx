@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { makeEdit } from '../src/app/edit';
 import { EditorCore } from '../src/core/editor-core';
-import { findIcons, ICONS, iconSvg } from '../src/panels/icon-library';
+import { findIcons, ICONS } from '../src/panels/icon-library';
 import { IconDialog } from '../src/panels/IconDialog';
 import { createStore } from '../src/store/store';
 import { initialUi, type UiState } from '../src/store/ui';
@@ -21,8 +21,8 @@ afterEach(() => {
 it('imports_every_icon_whole_and_inside_its_box', () => {
   expect(new Set(ICONS.map((i) => i.name)).size).toBe(ICONS.length);
   for (const icon of ICONS) {
-    const { id, report } = core.importSvg(iconSvg(icon, 240, '#112233'), icon.name, [0, 0]);
-    expect(report.skipped, icon.name).toEqual({});
+    const made = core.callTool('place_icon', { name: icon.name, at: [120, 120], size: 240, color: '#112233' });
+    const { id } = (made as { value: { id: number } }).value;
     const [x, y, w, h] = core.bounds([id])!.aabb;
     expect(Math.min(x, y), icon.name).toBeGreaterThanOrEqual(-0.01);
     expect(Math.max(x + w, y + h), icon.name).toBeLessThanOrEqual(240.01);

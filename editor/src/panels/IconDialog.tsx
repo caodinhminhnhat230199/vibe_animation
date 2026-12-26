@@ -6,7 +6,7 @@ import type { EditorCore } from '../core/editor-core';
 import { myStyle } from '../core/my-style';
 import { useStore, type Store } from '../store/store';
 import type { UiState } from '../store/ui';
-import { findIcons, iconSvg, type Icon } from './icon-library';
+import { findIcons, type Icon } from './icon-library';
 import { useDialog } from './use-dialog';
 
 /** Ready-made icons and shapes; one press places one in the middle of the artboard as editable paths. */
@@ -21,10 +21,11 @@ export function IconDialog({ core, ui, edit, onClose }: { core: EditorCore; ui: 
   const insert = (icon: Icon) => edit(() => {
     const board = core.artboard();
     if (!board) return;
-    const size = Math.max(1, Math.round(Math.min(board.width, board.height) / 4));
+    const size = Math.min(10_000, Math.max(1, Math.round(Math.min(board.width, board.height) / 4)));
     try {
-      const made = core.importSvg(iconSvg(icon, size, color), icon.name, [(board.width - size) / 2, (board.height - size) / 2]);
-      ui.set({ selection: [made.id], tool: 'select' });
+      const made = core.callTool('place_icon', { name: icon.name, at: [board.width / 2, board.height / 2], size, color });
+      if (made.kind !== 'json') return;
+      ui.set({ selection: [(made.value as { id: number }).id], tool: 'select' });
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));

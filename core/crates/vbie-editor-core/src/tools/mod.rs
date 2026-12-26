@@ -1,7 +1,9 @@
 //! Shared agent tool execution. Each operation delegates to the validated Editor API.
 
+mod arrange;
 mod brush;
 mod clone;
+mod draw;
 mod edit;
 mod flipbook;
 mod follow;
@@ -68,6 +70,31 @@ pub(super) fn keyframe_exists(
                 })
         })
     })
+}
+
+/// Runs `edit` as one undo step; inside an open transaction it joins that one.
+fn atomic<T>(
+    editor: &mut Editor,
+    edit: impl FnOnce(&mut Editor) -> Result<T, EditError>,
+) -> Result<T, EditError> {
+    if editor.in_transaction() {
+        return edit(editor);
+    }
+    editor.begin()?;
+    match edit(editor) {
+        Ok(out) => editor.commit().map(|()| out),
+        Err(e) => {
+            let _ = editor.rollback();
+            Err(e)
+        }
+    }
+}
+
+/// Applies `commands` as one batch: all of them or none, also inside an open transaction. Returns the created ids.
+fn apply_all(editor: &mut Editor, commands: Vec<Json>) -> Result<Vec<u32>, EditError> {
+    let commands: Vec<crate::Command> = serde_json::from_value(Json::Array(commands))
+        .map_err(|e| EditError::BadCommand(e.to_string()))?;
+    editor.apply(&commands)
 }
 
 pub use reference::{call_reference_tool, is_reference_tool};
@@ -319,6 +346,10 @@ pub fn call_tool(
         "mesh_image_part" => mesh::call(editor, value),
         "draw_pixels" => pixels::call(editor, value),
         "brush_stroke" => brush::call(editor, value),
+        "place_icon" => draw::place_icon(editor, value),
+        "draw_line" => draw::draw_line(editor, value),
+        "arrange_nodes" => arrange::arrange_nodes(editor, value),
+        "copy_style" => arrange::copy_style(editor, value),
         _ => Err(EditError::BadQuery(format!("unknown tool {name}"))),
     }
 }

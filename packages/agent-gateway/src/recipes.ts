@@ -95,5 +95,14 @@ export const ART_STYLES = [
   + ' One brush_stroke call per part that moves by itself, then set its pivot and key the group. boil {"frames":3,"fps":8} on living things makes the line shimmer; animate the rest on twos (hold keys 1/12 s apart) or with small slow moves. Example:'
   + ' brush_stroke {"name":"leaf","brush":"ink","wobble":0.4,"seed":1,"strokes":[{"name":"blade","points":[[150,220],[190,150],[250,140],[230,200]],"closed":true,"width":6,"color":"#2B2118","fill":"#8DB37A"},'
   + '{"name":"vein","points":[[158,214],[195,178],[240,150,0.4]],"width":3,"color":"#2B2118"}],"boil":{"frames":3,"fps":8}}.',
+  'READY-MADE PARTS: a common symbol (heart, bell, check, play, home) is one place_icon call; straight lines, connectors and pointers are draw_line, with arrow "end" or "both".'
+  + ' A mirrored twin (the other wing, ear or arm) is clone_subtree, then arrange_nodes {"ids":[clone],"action":"flipHorizontal","axis":x of the middle of the body}, before any keys; arrange_nodes also brings a layer to the front or back.'
+  + ' When several layers should look alike, style one and copy_style it to the others before animating them.',
+  'TEXT ON A PATH: words that follow a curve (badge, stamp, logo ring, wavy caption) are one Text whose textPathId is a Shape with an Ellipse or PointsPath, never one Text per letter.'
+  + ' Give the Shape a Stroke to show the line or no paint to hide it; a circle starts at its top and runs clockwise. Key textPathOffset (0 to 1 is once around) to make the words travel.'
+  + ' Files with it need runtime 1.11. Example: apply_commands {"commands":['
+  + '{"op":"create","ref":"$ring","object":{"type":"Shape","parentId":1,"props":{"name":"ring","x":200,"y":200},"children":[{"type":"Ellipse","props":{"width":200,"height":200}}]}},'
+  + '{"op":"addText","ref":"$words","parentId":1,"rect":[100,100,200,40],"text":"FRESH EVERY DAY","fontSize":24},'
+  + '{"op":"set","id":"$words","key":"textPathId","value":"$ring"}]}.',
   'Watercolor and oil painting need a painted image, which no tool makes: say so, and offer hand-drawn with dry brush instead.',
 ].join(' ');

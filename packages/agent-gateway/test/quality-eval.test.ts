@@ -149,7 +149,7 @@ describe('Q16 quality evaluation suite', () => {
       fakeAgent,
     );
     expect(result.steps).toBe(1);
-    expect(observed).toEqual({ init: 200, tools: 43, badToken: 404, badMethod: 405, callOk: true });
+    expect(observed).toEqual({ init: 200, tools: 47, badToken: 404, badMethod: 405, callOk: true });
   });
 
   it('flags regressions >10%, null/non-finite transitions, escapes markdown, and shows errors', () => {

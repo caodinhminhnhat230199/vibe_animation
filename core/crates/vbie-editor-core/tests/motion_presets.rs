@@ -161,7 +161,7 @@ fn draw_on_keys_every_trim_path_and_requires_one() {
         json!({"animationId": anim, "targets": [ids[0]], "preset": "drawOn", "duration": 1}),
     )
     .unwrap_err();
-    assert!(err.contains("has no TrimPath child"), "{err}");
+    assert!(err.contains("has no Stroke to draw"), "{err}");
     assert_eq!(editor.save_json(), before);
     call(
         &mut editor,

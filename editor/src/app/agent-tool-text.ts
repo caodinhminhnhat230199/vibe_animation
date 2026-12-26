@@ -21,6 +21,11 @@ export const EDITS: Record<string, string> = {
   mesh_image_part: 'Mesh image part',
   draw_pixels: 'Draw pixel art',
   brush_stroke: 'Draw brush strokes',
+  place_icon: 'Place icon',
+  draw_line: 'Draw line',
+  arrange_nodes: 'Arrange layers',
+  copy_style: 'Copy style',
+  apply_saved_motion: 'Apply saved motion',
 };
 
 /** What a batch of edit commands does, by the start of the command's name; the first match counts. */

@@ -197,7 +197,7 @@ fn file_tools_only_use_the_paths_granted_at_launch() {
         .iter()
         .map(|tool| tool["name"].as_str().unwrap())
         .collect();
-    assert_eq!(names.len(), 39);
+    assert_eq!(names.len(), 43);
     assert!(names.contains(&"quality_report"));
     assert_eq!(
         &names[18..],
@@ -221,6 +221,10 @@ fn file_tools_only_use_the_paths_granted_at_launch() {
             "mesh_image_part",
             "draw_pixels",
             "brush_stroke",
+            "place_icon",
+            "draw_line",
+            "arrange_nodes",
+            "copy_style",
             "open_document",
             "save_document"
         ]

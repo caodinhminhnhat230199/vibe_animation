@@ -343,3 +343,31 @@ fn art_style_examples_draw_as_written() {
         assert_eq!(quality["stillness"]["passed"], true, "{tool}: {quality}");
     }
 }
+
+#[test]
+fn the_text_on_a_path_example_runs_as_written_and_a_circle_starts_at_its_top() {
+    let recipes =
+        include_str!("../../../../packages/agent-gateway/src/recipes.ts").replace("'\n  + '", "");
+    let at = recipes.find("TEXT ON A PATH").unwrap();
+    let call = "apply_commands ";
+    let start = at + recipes[at..].find(&format!("{call}{{")).unwrap() + call.len();
+    let args: Value = serde_json::Deserializer::from_str(&recipes[start..])
+        .into_iter()
+        .next()
+        .unwrap()
+        .unwrap();
+    // It embeds a font, as the editor does before the first addText.
+    let mut editor = Editor::open(include_bytes!("../../../../fixtures/text.vbie.json")).unwrap();
+    let ToolResult::Json(out) = call_tool(&mut editor, "apply_commands", &args, &[]).unwrap()
+    else {
+        panic!("expected JSON")
+    };
+    let mut ask = |q: Value| editor.query(&serde_json::from_value(q).unwrap()).unwrap();
+    let text = ask(json!({"query": "text", "id": out["refs"]["$words"]}));
+    assert_eq!(text["textPathId"], out["refs"]["$ring"]);
+    let samples = ask(json!({"query": "pathSamples", "id": out["refs"]["$ring"]}));
+    let point = |i: usize| [0, 1].map(|k| samples[i][k].as_f64().unwrap());
+    let quarter = point((samples.as_array().unwrap().len() - 1) / 4);
+    assert!((point(0)[0] - 200.0).abs() < 1.0 && (point(0)[1] - 100.0).abs() < 1.0);
+    assert!(quarter[0] > 290.0, "clockwise: {quarter:?}");
+}

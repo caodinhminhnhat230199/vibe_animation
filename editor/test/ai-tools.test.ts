@@ -12,7 +12,7 @@ describe.skipIf(!built && !process.env.CI)('agent tool bridge', () => {
     const core = await make();
     try {
       const names = core.toolDefinitions().map((d) => d.name);
-      expect(names).toHaveLength(42);
+      expect(names).toHaveLength(46);
       expect(names).toContain('quality_report');
       expect(names).toContain('mesh_image_part');
       expect(names).toContain('rig_character');
@@ -27,7 +27,7 @@ describe.skipIf(!built && !process.env.CI)('agent tool bridge', () => {
       expect(names).toContain('animate_preset');
       // A tool that edits but is missing from EDITS is not replayed when a variant is shown again.
       const reads = /^(get|render|query|measure|validate|verify|analyze)_|^validate$|_report$/;
-      expect(names.filter((n) => !reads.test(n)).sort()).toEqual([...Object.keys(EDITS), 'apply_commands'].sort());
+      expect(names.filter((n) => !reads.test(n)).sort()).toEqual([...Object.keys(EDITS), 'apply_commands'].filter((n) => n !== 'apply_saved_motion').sort());
       core.begin();
       expect(core.callTool('create_shape', { parentId: 1, kind: 'rect', rect: [0, 0, 40, 40] }))
         .toEqual({ kind: 'json', value: { created: [2] } });

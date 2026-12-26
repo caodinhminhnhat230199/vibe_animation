@@ -80,7 +80,7 @@ fn rect_json(id: Option<u32>, b: Box4) -> Json {
     }
 }
 
-fn union_box(acc: Option<Box4>, b: Box4) -> Box4 {
+pub(super) fn union_box(acc: Option<Box4>, b: Box4) -> Box4 {
     acc.map_or(b, |a| {
         [
             a[0].min(b[0]),
@@ -197,7 +197,7 @@ pub(super) fn measure_text(editor: &Editor, value: &Json) -> Result<ToolResult, 
     })))
 }
 
-fn measure_boxes(
+pub(super) fn measure_boxes(
     editor: &mut Editor,
     ids: &[u32],
     animation: Option<u32>,

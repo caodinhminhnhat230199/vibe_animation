@@ -389,7 +389,7 @@ pub fn tool_definitions() -> Json {
         ),
         def(
             "animate_preset",
-            "Apply an expressive, eased (cubic/spring) motion preset to 1..=32 target nodes with optional stagger delay in one atomic undo step. Entrances: fadeIn, popIn, slideUp, overshoot (drops in with overshoot). Emphasis: pulseGlow, hoverLift, pressSquish, squashStretch, anticipation (wind-up then release), shake (small horizontal jitter), twinkle (scale/opacity sparkle; put it in a looping animation). Effects: radialBurst (targets fly out from center to their current positions, spinning 90 degrees), suckIn (targets shrink into center), shockwave (target grows while fading out), drawOn (TrimPath end 0..1 then start 0..1), borderSweep (TrimPath offset 0..1). Loops: wiggle (seeded x/y/rotation jitter, 6 px and 0.06 rad at intensity 1, first key equals last) and flicker (seeded opacity between 40% and 100% of the base); put them in a looping animation, one target each or several for different motion. Character rig presets (intensity 0..1, seamless loops): breathe (chest/body 2.4 s), blink (eyes 120 ms, seeded 3-4 s), idleSway (root +/-2 deg, 3 s), tailWag (chain with ~60 ms spring lag), earFlick (snap + overshoot), hop (anticipation/apex/land squash), nod (head dip + lift), wave (arm chain with spring overlap). Set originX/originY first for squash, stretch and anticipation.",
+            "Apply an expressive, eased (cubic/spring) motion preset to 1..=32 target nodes with optional stagger delay in one atomic undo step. Entrances: fadeIn, popIn, slideUp, overshoot (drops in with overshoot). Emphasis: pulseGlow, hoverLift, pressSquish, squashStretch, anticipation (wind-up then release), shake (small horizontal jitter), twinkle (scale/opacity sparkle; put it in a looping animation). Effects: radialBurst (targets fly out from center to their current positions, spinning 90 degrees), suckIn (targets shrink into center), shockwave (target grows while fading out), drawOn (every stroke of the target draws on, then retracts), borderSweep (a stroke's trim offset 0..1); both add a missing TrimPath. Loops: wiggle (seeded x/y/rotation jitter, 6 px and 0.06 rad at intensity 1, first key equals last) and flicker (seeded opacity between 40% and 100% of the base); put them in a looping animation, one target each or several for different motion. Character rig presets (intensity 0..1, seamless loops): breathe (chest/body 2.4 s), blink (eyes 120 ms, seeded 3-4 s), idleSway (root +/-2 deg, 3 s), tailWag (chain with ~60 ms spring lag), earFlick (snap + overshoot), hop (anticipation/apex/land squash), nod (head dip + lift), wave (arm chain with spring overlap). Set originX/originY first for squash, stretch and anticipation.",
             json!({
                 "animationId": id,
                 "targets": {"type": "array", "items": id, "minItems": 1, "maxItems": 32},
@@ -436,7 +436,7 @@ pub fn tool_definitions() -> Json {
         ),
         def(
             "repeat_node",
-            "Repeat a node count times in total (2..=33, the source included) in one undo step: layout ring (radius, center defaulting to the source position, rotate to face outward), grid (columns, spacing [dx,dy]) or line (spacing). With animationId, every copy gets the source node's own keys in that animation, x/y offset to its place, rotation turned with it, and times shifted by delay x its index, so one motion ripples through the copies; keep the last shifted key within the animation duration.",
+            "Repeat a node count times in total (2..=33, the source included) in one undo step: layout ring (radius, center defaulting to the middle of the source, where the ring then stands, rotate to face outward), grid (columns, spacing [dx,dy]) or line (spacing). With animationId, every copy gets the source node's own keys in that animation, x/y offset to its place, rotation turned with it, and times shifted by delay x its index, so one motion ripples through the copies; keep the last shifted key within the animation duration.",
             json!({
                 "sourceId": id, "count": {"type": "integer", "minimum": 2, "maximum": 33},
                 "layout": {"enum": ["ring", "grid", "line"]},
@@ -560,6 +560,46 @@ pub fn tool_definitions() -> Json {
                 }}
             }),
             &["name", "strokes"],
+        ),
+        def(
+            "place_icon",
+            "Place one of vbie's ready-made icons as editable paths in one undo step. at is the middle of the icon in artboard units; size is the square it is drawn in, and the icon itself is smaller (a phone is narrow, a minus flat), so use get_visual_bounds to line things up with it. Prefer it over drawing a common symbol yourself. Returns {id} of a Group with its pivot in the middle, which moves, scales and animates as one; most are strokes, so drawOn works on them, but solid ones are fills.",
+            json!({
+                "name": {"enum": super::draw::icon_names()}, "at": at,
+                "size": {"type": "number", "minimum": 1, "maximum": 10000},
+                "color": {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$"}
+            }),
+            &["name", "at", "size"],
+        ),
+        def(
+            "draw_line",
+            "Draw a straight line or an arrow in one undo step: a Shape with a round stroke whose head grows with thickness. Coordinates are in the parent's space; parentId defaults to the active artboard. Returns {id}; drawOn animates it.",
+            json!({
+                "from": at, "to": at, "arrow": {"enum": ["none", "end", "both"]},
+                "thickness": {"type": "number", "exclusiveMinimum": 0, "maximum": 1000},
+                "color": {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$"},
+                "name": {"type": "string", "minLength": 1, "maxLength": 256}, "parentId": id
+            }),
+            &["from", "to"],
+        ),
+        def(
+            "arrange_nodes",
+            "Flip layers about the middle of their common box, or change their stacking order among their siblings, in one undo step. axis moves the mirror (artboard x for flipHorizontal, y for flipVertical): to get the other wing, ear or arm, clone_subtree the finished one and flip the clone with axis at the middle of the body. Flip before animating; layers with place or scale keys return a warning.",
+            json!({
+                "ids": {"type": "array", "items": id, "minItems": 1, "maxItems": 256},
+                "action": {"enum": ["flipHorizontal", "flipVertical", "bringToFront", "sendToBack", "bringForward", "sendBackward"]},
+                "axis": {"type": "number"}
+            }),
+            &["ids", "action"],
+        ),
+        def(
+            "copy_style",
+            "Give layers the look of another layer in one undo step: its fills, strokes and effects replace theirs, so do it before animating: keys on the replaced ones (color, thickness, drawOn, blur) are deleted. A Text gives and takes only its color and effects; a Group or Image only effects.",
+            json!({
+                "sourceId": id,
+                "targetIds": {"type": "array", "items": id, "minItems": 1, "maxItems": 256}
+            }),
+            &["sourceId", "targetIds"],
         ),
     ])
 }
