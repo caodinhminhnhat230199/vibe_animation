@@ -16,6 +16,8 @@ export function ToolIcon({ name }: { name: ToolName }) {
       return <svg {...S}><path d="M3 13L13 3M7 3h6v6" /></svg>;
     case 'pen':
       return <svg {...S}><path d="M9.5 2.5l4 4-6.5 6.5-4.5 1 1-4.5z" /><path d="M8 4l4 4" /></svg>;
+    case 'brush':
+      return <svg {...S}><path d="M13.5 2.5c-3 1-5.500 3.500-6.500 6l1.500 1.500c2.500-1 4.500-4.500 5-7.500zM6.500 9c-2 0-2.500 1.500-2.500 2.500S3 13 2.500 13c3 1 5.500 0 5.500-2.500" /></svg>;
     case 'text':
       return <svg {...S}><path d="M3 3.5h10M8 3.5v9M5.5 12.5h5" /></svg>;
     case 'bone':

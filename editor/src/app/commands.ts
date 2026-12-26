@@ -155,6 +155,7 @@ export function buildEditorActions(ctx: CommandContext): EditorAction[] {
     ['line', 'Line', 'L'],
     ['arrow', 'Arrow', '⇧L'],
     ['pen', 'Pen', 'P'],
+    ['brush', 'Brush', '⇧P'],
     ['text', 'Text', 'T'],
     ['eyedropper', 'Pick a Color', 'I'],
     ['bone', 'Bone', 'B'],

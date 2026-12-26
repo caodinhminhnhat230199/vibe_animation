@@ -451,3 +451,8 @@ button.chevron.closed::before { content: '▸'; }
 @media (max-width: 640px) { .shortcuts-groups { columns: 1; } }
 .canvas-start { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 8px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-panel); color: var(--text); font: inherit; cursor: pointer; white-space: nowrap; }
 .canvas-start:hover { background: var(--bg-hover); }
+
+.tool-options { position: absolute; top: 10px; left: 50%; display: flex; align-items: center; gap: 10px; max-width: calc(100% - 24px); padding: 6px 10px; overflow-x: auto; transform: translateX(-50%); border: 1px solid var(--border); border-radius: 8px; background: var(--bg-panel); white-space: nowrap; }
+.tool-options .field { width: 104px; flex: none; }
+.tool-options label { display: inline-flex; align-items: center; gap: 4px; }
+.tool-options input[type='color'] { width: 28px; height: 22px; flex: none; padding: 1px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-canvas); cursor: pointer; }

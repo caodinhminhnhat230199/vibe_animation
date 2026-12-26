@@ -1,13 +1,17 @@
 import type { PlayEvent } from '../core/types';
 
 export interface Camera { x: number; y: number; zoom: number }
-export type ToolName = 'select' | 'hand' | 'rect' | 'ellipse' | 'polygon' | 'star' | 'line' | 'arrow' | 'pen' | 'text' | 'bone' | 'eyedropper';
+export type ToolName = 'select' | 'hand' | 'rect' | 'ellipse' | 'polygon' | 'star' | 'line' | 'arrow' | 'pen' | 'brush' | 'text' | 'bone' | 'eyedropper';
 export type Mode = 'design' | 'animate';
 export type BottomTab = 'timeline' | 'stateMachine';
 export type GraphSel = { kind: 'state' | 'transition'; id: number } | null;
 export interface ReferenceOverlay { url: string; name: string; opacity: number; visible: boolean }
 export interface ViewOptions { rulers: boolean; pixelGrid: boolean; showBones: boolean; showConstraints: boolean; onionSkin?: boolean; showPerfHud?: boolean }
 export const defaultViewOptions: ViewOptions = { rulers: false, pixelGrid: false, showBones: true, showConstraints: true, onionSkin: false, showPerfHud: false };
+export const BRUSH_KINDS = [['ink', 'Ink'], ['marker', 'Marker'], ['pencil', 'Pencil'], ['dry', 'Dry brush']] as const;
+/** `width` in artboard units, `wobble` 0..1, `fill` paints the inside of closed strokes, `boil` makes the line shimmer. */
+export interface BrushSettings { kind: (typeof BRUSH_KINDS)[number][0]; color: string; width: number; wobble: number; fill: string | null; boil: boolean }
+export const defaultBrush: BrushSettings = { kind: 'ink', color: '#1a1a1a', width: 6, wobble: 0.2, fill: null, boil: false };
 export interface UiState { tool: ToolName; selection: number[]; camera: Camera; fileName: string; status: string;
   editing: number | null; // the Shape in path edit mode
   toast: string; // '' = none
@@ -26,6 +30,7 @@ export interface UiState { tool: ToolName; selection: number[]; camera: Camera; 
   /** The opacity each layer had when its eye button hid it (hiding sets it to 0); saved with the file. */
   hiddenOpacity?: Record<number, number>;
   viewOptions?: ViewOptions;
+  brush?: BrushSettings;
   /** A press on the canvas is in progress. */
   pressed?: boolean;
   referenceOverlay?: ReferenceOverlay | null;

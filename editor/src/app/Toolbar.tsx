@@ -14,6 +14,7 @@ const SHAPES = [button('select', 'Move', 'V'), button('rect', 'Rectangle', 'R'),
 const LINE = button('line', 'Line', 'L');
 const ARROW = button('arrow', 'Arrow', '⇧L');
 const PEN = button('pen', 'Pen', 'P');
+const BRUSH = button('brush', 'Brush', '⇧P');
 const TEXT = button('text', 'Text', 'T');
 const BONE = button('bone', 'Bone', 'B');
 const EYEDROPPER = button('eyedropper', 'Pick a color', 'I');
@@ -267,6 +268,7 @@ export function Toolbar({
           <ToolButton ui={ui} tool={tool} b={LINE} />
           <ToolButton ui={ui} tool={tool} b={ARROW} />
           <ToolButton ui={ui} tool={tool} b={PEN} />
+          <ToolButton ui={ui} tool={tool} b={BRUSH} />
           <ToolButton ui={ui} tool={tool} b={TEXT} />
           <ToolButton ui={ui} tool={tool} b={BONE} />
           <ToolButton ui={ui} tool={tool} b={EYEDROPPER} />

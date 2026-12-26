@@ -7,6 +7,7 @@ import { BottomPanel } from '../panels/BottomPanel';
 import { InspectorTabs } from '../panels/InspectorTabs';
 import { AgentSettingsDialog } from '../panels/AgentSettingsDialog';
 import { MotionPanel } from '../panels/MotionPanel';
+import { BrushOptions } from '../panels/BrushOptions';
 import { ShareDialog } from '../panels/ShareDialog';
 import { StyleDialog } from '../panels/StyleDialog';
 import { STYLE_COLORS } from '../panels/ColorField';
@@ -22,6 +23,7 @@ import { useStore, type Store } from '../store/store';
 import { defaultViewOptions, type Mode, type ToolName, type UiState } from '../store/ui';
 import { SelectTool } from '../tools/select';
 import { BoneTool } from '../tools/bone';
+import { BrushTool } from '../tools/brush';
 import { canvasColor, EyedropperTool } from '../tools/eyedropper';
 import { PenTool } from '../tools/pen';
 import { ShapeTool } from '../tools/shape';
@@ -144,6 +146,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
     line: new ShapeTool(core, ui, 'line'),
     arrow: new ShapeTool(core, ui, 'arrow'),
     pen: new PenTool(core, ui),
+    brush: new BrushTool(core, ui),
     text: new TextTool(core, ui),
     bone: new BoneTool(core, ui),
     eyedropper: new EyedropperTool(core, ui, (at) => canvasColor(document.querySelector<HTMLCanvasElement>('canvas.viewport'), at)),
@@ -190,6 +193,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
       toolRect: () => ui.set({ tool: 'rect' }), toolEllipse: () => ui.set({ tool: 'ellipse' }),
       toolLine: () => ui.set({ tool: 'line' }), toolArrow: () => ui.set({ tool: 'arrow' }),
       toolPen: () => ui.set({ tool: 'pen' }), toolText: () => ui.set({ tool: 'text' }), toolBone: () => ui.set({ tool: 'bone' }),
+      toolBrush: () => ui.set({ tool: 'brush' }),
       toolEyedropper: () => ui.set({ tool: 'eyedropper' }),
       ...structuralActions(core, ui, edit),
       ...arrange,
@@ -347,6 +351,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
           preview={preview ? onPreviewPointer : undefined}
           onFrame={viewOptions.showPerfHud ? recordFrame : undefined}
         />
+        {!agent.active && <BrushOptions ui={ui} />}
         <PerfHud core={core} docRevision={docRevision} visible={Boolean(viewOptions.showPerfHud)} frameSource={fpsMeter} />
         {project?.onTemplates && tree?.children.length === 0 && !preview && !agent.active && (
           <button type="button" className="canvas-start" onClick={project.onTemplates}>Start from a template</button>

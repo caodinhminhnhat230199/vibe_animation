@@ -231,7 +231,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
 
     const pointer = (e: PointerEvent | MouseEvent): PointerIn => {
       const r = canvas.getBoundingClientRect();
-      return { x: e.clientX - r.left, y: e.clientY - r.top, shift: e.shiftKey, alt: e.altKey, mod: e.metaKey || e.ctrlKey, down: (e.buttons & 1) !== 0 };
+      return { x: e.clientX - r.left, y: e.clientY - r.top, shift: e.shiftKey, alt: e.altKey, mod: e.metaKey || e.ctrlKey, down: (e.buttons & 1) !== 0, ...('pointerType' in e && e.pointerType === 'pen' && { pressure: e.pressure }) };
     };
     // Overlay changes (hover, marquee) need a frame; the hand only moves the camera, which the store reports.
     const after = (t: Tool | null) => {
