@@ -86,6 +86,8 @@ Open V2 acceptance findings remain in the active [enhancement tracker](ENHANCEME
 - Later — **SVG import skips some content**: masks, filters, patterns, images, text and clips that are not a single path. They are counted in the import report. (ADR-0006)
 - Later — **PSD import skips some content**: blend modes, clipping masks, folder masks, mask feather, layer effects, ZIP-compressed layers and PSB files. Bones start unparented at layer centers. (ADR-0006)
 - Later — **A pasted outside reference may bind to an id reused after a delete** in the same session. (ADR-0006)
+- Later — **Pasting a style drops color keyframes** of the paints it replaces. (ADR-0006, basic drawing tools)
+- Later — **An arrow head stretches when the layer is resized**: it is a path, not a stroke property. (ADR-0006, basic drawing tools)
 - Later — **`inRect` selects an edge-touching zero-area box.** (ledger P2b T3)
 - Later — **Small duplicates:** the typed-draft latch, the Rust `NewObject` builders and tree `find`. (ledger P2b)
 
@@ -126,6 +128,7 @@ Open V2 acceptance findings remain in the active [enhancement tracker](ENHANCEME
 - P1 — **macOS color panel focus mid-drag.** It could split one drag into two undo steps.
 - P1 — **Flutter Impeller rendering** (gradients and the rest).
 - P1 — **Real-device fps**, a side-by-side of web and Flutter, and Android 90/120 Hz applied.
+- P2 — **Basic drawing tools in Safari and Firefox**: ⌥⌘C/⌥⌘V, ⌘[ and ⌘], the color shown on the cursor, a pasted screenshot. Chrome is covered (`editor/e2e`).
 - P2 — **DPR change** when moving to another display.
 - P2 — **50-player browser check** in a visible window.
 

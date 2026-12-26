@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Công cụ vẽ cơ bản · vbie</title>
+  <style>
+    body { max-width: 46rem; margin: 3rem auto; padding: 0 1.25rem; font: 1rem/1.65 system-ui, sans-serif; color: #1a1a1a; }
+    h1, h2 { line-height: 1.2; }
+    figure { margin: 1rem 0; }
+    img { display: block; max-width: 100%; height: auto; }
+    figcaption { margin-top: .4rem; color: #555; font-size: .9rem; }
+    td, th { padding: .3rem .8rem .3rem 0; text-align: left; vertical-align: top; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Công cụ vẽ cơ bản · 26/12/2026</h1>
+    <p>Sáu nhóm công cụ cho người vẽ tay, không cần AI. Format file không đổi.</p>
+    <table>
+      <tr><th>Công cụ</th><th>Cách dùng</th></tr>
+      <tr><td>Chèn ảnh PNG, JPG</td><td>Insert, Import image; kéo thả vào canvas; hoặc dán ảnh chụp màn hình</td></tr>
+      <tr><td>Đường thẳng, mũi tên</td><td><code>L</code>, <code>⇧L</code>; giữ <code>⇧</code> để đi theo góc 45°</td></tr>
+      <tr><td>Lật ngang, lật dọc</td><td><code>⇧H</code>, <code>⇧V</code>, hoặc hai nút cạnh hàng căn lề</td></tr>
+      <tr><td>Chọn tất cả</td><td><code>⌘A</code>; bỏ qua lớp khóa và lớp ẩn</td></tr>
+      <tr><td>Thứ tự lớp</td><td><code>]</code> lên trên cùng, <code>[</code> xuống dưới cùng, thêm <code>⌘</code> để đi một nấc</td></tr>
+      <tr><td>Copy, dán style</td><td><code>⌥⌘C</code>, <code>⌥⌘V</code>: màu, viền, hiệu ứng</td></tr>
+      <tr><td>Hút màu</td><td><code>I</code>, bấm vào điểm có màu cần lấy; con trỏ hiện màu đó</td></tr>
+    </table>
+    <figure>
+      <img src="img/2026-12-26-basic-drawing-tools.png" alt="Editor có mũi tên và hình chữ nhật đã nhận viền của mũi tên, menu Arrange trên thanh menu" width="1280" height="800">
+      <figcaption>Hình chữ nhật vừa nhận style của mũi tên. Menu Arrange chứa thứ tự lớp và lật.</figcaption>
+    </figure>
+
+    <h2>Cần biết</h2>
+    <ul>
+      <li>Ảnh trên 4 megapixel, 4 MiB hoặc dài quá 4096 px tự thu nhỏ. Ảnh trên 64 megapixel bị từ chối. Ảnh JPG được ghi lại nên không còn thông tin vị trí chụp.</li>
+      <li>Mỗi file chứa tối đa 8 MiB ảnh và font.</li>
+      <li>Dán style thay hẳn màu và viền cũ, nên chuyển động màu của lớp nhận cũng mất.</li>
+      <li>Ảnh xử lý xong lúc đang kéo, vẽ, xem Preview hoặc có bản nháp của Agent sẽ chờ xong mới chèn.</li>
+      <li>Đã sửa một lỗi có từ trước: kéo đổi thứ tự lớp trong group có hiệu ứng có thể không ăn.</li>
+    </ul>
+
+    <h2>Còn mở</h2>
+    <ul>
+      <li>Mới chạy trong Chrome. Safari và Firefox chưa thử; Safari có thể không hiện màu ở con trỏ.</li>
+    </ul>
+  </main>
+</body>
+</html>

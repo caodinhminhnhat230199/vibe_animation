@@ -1,4 +1,4 @@
-# Handoff — vbie (state at 2026-12-25)
+# Handoff — vbie (state at 2026-12-26)
 
 ## What vbie is
 
@@ -13,6 +13,14 @@ vbie is a cross-platform interactive animation system, in the spirit of Rive.
   - The repo is on GitHub: `origin` = https://github.com/caodinhminhnhat230199/vibe_animation (public). Commit locally; push only when the owner asks. Commits use the personal noreply identity set in the repo's local git config, never a company email.
 
 Full roadmap with done criteria for every phase: `docs/ROADMAP.md`; open items: `docs/BACKLOG.md`. Architecture and the original roadmap: `docs/superpowers/specs/2026-11-30-vbie-architecture-design.html`.
+
+## Basic drawing tools (2026-12-26)
+
+- **By hand, no AI.** Place PNG and JPEG pictures (menu, drop, paste), line and arrow tools, flip, select all, stacking
+  order, copy and paste style, and a color picker on the canvas. The document format did not change.
+- Design: the last section of [ADR-0006](adr/0006-editor.md). Pictures and open points:
+  [results page](progress/2026-12-26-basic-drawing-tools-results.html).
+- Tried in Chrome only.
 
 ## Motions, constraint handles, steering, My style and sound (2026-12-25)
 

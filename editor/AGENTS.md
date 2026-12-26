@@ -9,16 +9,16 @@ src/
   core/      bridge to vbie-editor-wasm (EditorCore: commands, begin/commit, queries, draw, play_*) and LiveEdit (live.ts)
   store/     UI store (useSyncExternalStore: tool, selection, camera, machine/layer/graphSel, preview, log) - no document data
   viewport/  camera math, Canvas2D replay of the core draw list (@vbie/web Replayer), overlay drawing, Preview pointer forwarding
-  tools/     one pointer state machine per tool (Select, Hand, Shape, Pen, Vertex, Text, Bone)
+  tools/     one pointer state machine per tool (Select, Hand, Shape with Line and Arrow, Pen, Vertex, Text, Bone, Eyedropper)
   panels/    layers tree (top first, click/shift/mod select, Shape right-click mask toggle + M/L badge) and design fields (X, Y, W, H, rotation, opacity, blend, mask + invert, corner radius, fills, strokes, gradients, trim, dash, TextSection for Text layout/runs/font import; type or scrub, one LiveEdit undo step)
              bottom panel (BottomPanel.tsx): Timeline | State Machine tabs in Animate mode (or Preview)
              timeline (Animate mode: animation tabs, play, Duration/Loop/Speed, ruler, playhead, Events row and keyframe rows in TimelineRows.tsx; model in timeline-model.ts)
              graph editor (GraphEditor.tsx, model in graph.ts): interpolation of selected timeline segments (reused for StateTransition mix curves)
              keys (KeyToggle.tsx, model in keys.ts): the design panel's ◆ keyframe toggles in Animate mode
              state machine (StateMachinePanel.tsx, StateGraph.tsx, sm-graph.ts): machine/layer tabs, inputs (InputsPanel.tsx), events (EventsPanel.tsx), listeners (ListenersPanel.tsx), inspector + conditions (SmInspector.tsx, Conditions.tsx)
-  io/        file open/save/export (File System Access pickers, else input/download), editor-block view restore, clipboard (node clips, SVG text) and import messages
+  io/        file open/save/export (File System Access pickers, else input/download), editor-block view restore, clipboard (node clips, SVG text), pictures scaled down for the core (image.ts) and import messages
   app/       layout, theme.css, shortcuts, modes and playback (animate.ts, playback.ts), machine pruning (machine.ts), Preview controller (preview.ts)
-             App.tsx wires these together: files and saved state (use-files.ts), clipboard (use-clipboard.ts), pose sync (use-pose-sync.ts), layer commands (layer-actions.ts), palette (use-palette.ts), AI settings (use-agent-settings.ts), left column (LeftSidebar.tsx)
+             App.tsx wires these together: files and saved state (use-files.ts), clipboard (use-clipboard.ts), pose sync (use-pose-sync.ts), layer commands (layer-actions.ts), select all, order and flip (arrange.ts), copy and paste style (copy-style.ts), palette (use-palette.ts), AI settings (use-agent-settings.ts), left column (LeftSidebar.tsx)
   export/    sharing without a server: MP4 (WebCodecs), GIF, link; ClipPlayer plays exported bytes in a second EditorCore; StateTour leads a state machine through every state
   viewer/    the page a shared link opens (view.html), bundled into the editor by vite.config.ts
   templates/ generated documents to start from; edit scripts/templates/*.mjs, then node scripts/build-templates.mjs
