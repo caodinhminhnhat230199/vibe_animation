@@ -197,8 +197,7 @@ struct StripArgs {
     animation: Option<u32>,
     #[serde(default)]
     from: f32,
-    #[serde(default)]
-    to: f32,
+    to: Option<f32>,
     count: u32,
     width: u32,
     height: u32,
@@ -306,11 +305,16 @@ pub fn call_tool(
         }
         "render_strip" => {
             let input: StripArgs = args(value)?;
+            let end = input
+                .animation
+                .and_then(|id| editor.doc.get(id))
+                .filter(|o| o.type_key == vbie_schema::types::ANIMATION)
+                .map(|o| crate::doc::float_or_default(o, vbie_schema::props::DURATION));
             editor
                 .render_strip(
                     input.animation,
                     input.from,
-                    input.to,
+                    input.to.or(end).unwrap_or(input.from),
                     input.count,
                     input.width,
                     input.height,

@@ -301,6 +301,22 @@ fn a_clone_flipped_about_the_body_becomes_the_other_wing() {
     assert!(close(bounds(&mut editor, &twin)[0], 280.0));
     assert!(close(bounds(&mut editor, &json!(wing))[0], 100.0));
 
+    // As the recipe says: the twin of a wing with a pivot turns about the mirrored pivot with the opposite sign.
+    let hinged = json!({"commands": [{"op": "set", "id": wing, "key": "rotation", "value": 0.4}, {"op": "set", "id": wing, "key": "originX", "value": 10}]});
+    call(&mut editor, "apply_commands", hinged).unwrap();
+    let rest = json!({"commands": [{"op": "set", "id": wing, "key": "rotation", "value": 0}]});
+    call(&mut editor, "apply_commands", rest).unwrap();
+    let args = json!({"sourceId": wing, "count": 1});
+    call(&mut editor, "clone_subtree", args).unwrap();
+    let hinge = *order(&mut editor).last().unwrap();
+    let args = json!({"ids": [hinge], "action": "flipHorizontal", "axis": 200});
+    call(&mut editor, "arrange_nodes", args).unwrap();
+    let turn = json!({"commands": [{"op": "set", "id": wing, "key": "rotation", "value": 0.5}, {"op": "set", "id": hinge, "key": "rotation", "value": -0.5}]});
+    call(&mut editor, "apply_commands", turn).unwrap();
+    let [x, y, w, h] = bounds(&mut editor, &json!(wing));
+    let [tx, ty, tw, th] = bounds(&mut editor, &json!(hinge));
+    assert!(close(tx, 400.0 - x - w) && close(ty, y) && close(tw, w) && close(th, h));
+
     // Keys on the layer itself keep the old side in playback: the agent is told.
     let anim = animation(&mut editor);
     let pop = json!({"animationId": anim, "targets": [twin], "preset": "popIn", "duration": 1});
@@ -347,4 +363,28 @@ fn style_reaches_256_layers_inside_an_open_draft_or_none_of_them() {
     let args = json!({"sourceId": ids[0], "targetIds": targets});
     assert!(call(&mut editor, "copy_style", args).is_err());
     assert_eq!(editor.save_json(), before);
+}
+
+#[test]
+fn a_strip_covers_the_whole_animation_unless_told_otherwise() {
+    let mut editor = Editor::new();
+    let shape = rect(&mut editor, 0.0);
+    let anim = animation(&mut editor);
+    let slide = json!({"commands": [
+        {"op": "setKeyframe", "animationId": anim, "id": shape, "key": "x", "time": 0, "value": 20},
+        {"op": "setKeyframe", "animationId": anim, "id": shape, "key": "x", "time": 1, "value": 300}]});
+    call(&mut editor, "apply_commands", slide).unwrap();
+    let mut strip = |extra: Value| {
+        let mut args = json!({"animation": anim, "count": 3, "width": 40, "height": 40});
+        args.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        match call_tool(&mut editor, "render_strip", &args, &[]).unwrap() {
+            ToolResult::Png(png) => png,
+            ToolResult::Json(_) => panic!("expected PNG"),
+        }
+    };
+    let whole = strip(json!({"from": 0, "to": 1}));
+    assert_eq!(strip(json!({})), whole);
+    assert_ne!(strip(json!({"to": 0})), whole);
 }

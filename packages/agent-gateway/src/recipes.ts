@@ -96,7 +96,8 @@ export const ART_STYLES = [
   + ' brush_stroke {"name":"leaf","brush":"ink","wobble":0.4,"seed":1,"strokes":[{"name":"blade","points":[[150,220],[190,150],[250,140],[230,200]],"closed":true,"width":6,"color":"#2B2118","fill":"#8DB37A"},'
   + '{"name":"vein","points":[[158,214],[195,178],[240,150,0.4]],"width":3,"color":"#2B2118"}],"boil":{"frames":3,"fps":8}}.',
   'READY-MADE PARTS: a common symbol (heart, bell, check, play, home) is one place_icon call; straight lines, connectors and pointers are draw_line, with arrow "end" or "both".'
-  + ' A mirrored twin (the other wing, ear or arm) is clone_subtree, then arrange_nodes {"ids":[clone],"action":"flipHorizontal","axis":x of the middle of the body}, before any keys; arrange_nodes also brings a layer to the front or back.'
+  + ' A mirrored twin (the other wing, ear or arm): first set the pivot of the finished one, then clone_subtree, then arrange_nodes {"ids":[clone],"action":"flipHorizontal","axis":x of the middle of the body}, before any keys.'
+  + ' The clone already has the mirrored pivot, so do not set it again; key its rotation with the opposite sign. It lies on top of its siblings: use sendToBack if the original is behind the body; arrange_nodes also brings a layer to the front or back.'
   + ' When several layers should look alike, style one and copy_style it to the others before animating them.',
   'TEXT ON A PATH: words that follow a curve (badge, stamp, logo ring, wavy caption) are one Text whose textPathId is a Shape with an Ellipse or PointsPath, never one Text per letter.'
   + ' Give the Shape a Stroke to show the line or no paint to hide it; a circle starts at its top and runs clockwise. Key textPathOffset (0 to 1 is once around) to make the words travel.'

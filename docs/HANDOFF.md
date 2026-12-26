@@ -19,7 +19,8 @@ Full roadmap with done criteria for every phase: `docs/ROADMAP.md`; open items: 
 - **New shared tools** for the AI Agent and `vbie mcp`: `place_icon`, `draw_line`, `arrange_nodes`, `copy_style`. The agent
   also applies the user's saved motions (`apply_saved_motion`) and is taught text on a path.
 - Design: the last section of [ADR-0019](adr/0019-agent-drawing-styles-and-questions.md).
-- Covered by tests with scripted runs; not yet tried with a real model.
+- Tried live with Claude Sonnet 5.6: a badge (icon, arrow, saved motion, text on a path) and a bird (mirrored wing). It did not
+  call `copy_style` by itself. The other models are covered only by scripted runs.
 
 ## Advanced drawing and motion tools (2026-12-26)
 

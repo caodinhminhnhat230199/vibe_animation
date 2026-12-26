@@ -116,7 +116,7 @@ pub fn tool_definitions() -> Json {
         ),
         def(
             "render_strip",
-            "Render evenly spaced PNG frames side by side",
+            "Render evenly spaced PNG frames side by side, by default over the whole animation",
             json!({
                 "animation":id, "from":{"type":"number"}, "to":{"type":"number"},
                 "count":{"type":"integer","minimum":1,"maximum":16},
@@ -584,7 +584,7 @@ pub fn tool_definitions() -> Json {
         ),
         def(
             "arrange_nodes",
-            "Flip layers about the middle of their common box, or change their stacking order among their siblings, in one undo step. axis moves the mirror (artboard x for flipHorizontal, y for flipVertical): to get the other wing, ear or arm, clone_subtree the finished one and flip the clone with axis at the middle of the body. Flip before animating; layers with place or scale keys return a warning.",
+            "Flip layers about the middle of their common box, or change their stacking order among their siblings, in one undo step. axis moves the mirror (artboard x for flipHorizontal, y for flipVertical): to get the other wing, ear or arm, set the pivot of the finished one, clone_subtree it and flip the clone with axis at the middle of the body; the clone keeps the pivot, mirrored. Flip before animating; layers with place or scale keys return a warning.",
             json!({
                 "ids": {"type": "array", "items": id, "minItems": 1, "maxItems": 256},
                 "action": {"enum": ["flipHorizontal", "flipVertical", "bringToFront", "sendToBack", "bringForward", "sendBackward"]},
