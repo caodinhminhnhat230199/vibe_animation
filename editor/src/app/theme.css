@@ -285,6 +285,7 @@ button.chevron.closed::before { content: '▸'; }
 .sm-insp button { background: none; border: 0; border-radius: 2px; color: var(--text-dim); font: inherit; padding: 2px 6px; cursor: pointer; align-self: flex-start; }
 .sm-insp button:hover:not(:disabled) { background: var(--bg-hover); color: var(--text); }
 .sm-insp button:disabled { opacity: 0.4; cursor: default; }
+.text-hint { margin: 0; color: var(--text-dim); font-size: 11px; }
 .text-layout { display: flex; flex-direction: column; gap: 6px; }
 .text-layout > .field > span, .text-layout > .keyed > .field > span { flex: 0 0 92px; }
 .text-run { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--border); }

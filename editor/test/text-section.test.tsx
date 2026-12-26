@@ -37,6 +37,34 @@ describe.skipIf(!built && !process.env.CI)('TextSection inside DesignPanel', () 
     return ui.get().selection[0];
   };
 
+  it('puts_text_on_the_path_of_a_shape_and_back', () => {
+    const textId = makeTextNode();
+    const [ring] = core.apply([{ op: 'addShape', parentId: core.artboard()!.id, kind: 'ellipse', rect: [200, 200, 100, 100] }]);
+    core.apply([{ op: 'set', id: ring, key: 'name', value: 'Ring' }]);
+    const panel = () => {
+      const ui = createStore<UiState>({ ...initialUi, selection: [textId] });
+      return <DesignPanel core={core} selection={[textId]} revision={core.revision} edit={makeEdit(ui, () => {}, () => core.animations())} keys={null} onError={vi.fn()} />;
+    };
+    const view = render(panel());
+    const before = core.bounds([textId])!.aabb;
+    expect(screen.queryByRole('textbox', { name: 'Path offset' })).toBeNull();
+    const select = () => screen.getByRole<HTMLSelectElement>('combobox', { name: 'On path' });
+    expect([...select().options].map((o) => o.text)).toEqual(['None', 'Ring']);
+    fireEvent.change(select(), { target: { value: String(ring) } });
+    view.rerender(panel());
+    const start = core.bounds([textId])!.aabb;
+    expect(start[0]).toBeGreaterThan(150);
+    const offset = screen.getByRole('textbox', { name: 'Path offset' });
+    fireEvent.change(offset, { target: { value: '0.5' } });
+    fireEvent.keyDown(offset, { key: 'Enter' });
+    expect(core.text(textId)).toMatchObject({ textPathId: ring, textPathOffset: 0.5 });
+    expect(core.bounds([textId])!.aabb).not.toEqual(start);
+    view.rerender(panel());
+    fireEvent.change(select(), { target: { value: '0' } });
+    expect(core.text(textId)!.textPathId).toBeNull();
+    expect(core.bounds([textId])!.aabb).toEqual(before);
+  });
+
   it('edits_layout_runs_imports_font_and_keys_in_animate_mode', async () => {
     const textId = makeTextNode();
     const ui = createStore<UiState>({ ...initialUi, selection: [textId] });

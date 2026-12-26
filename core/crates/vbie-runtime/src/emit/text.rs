@@ -1,13 +1,17 @@
 //! Dynamic glyph outline path cache and draw-list emission for `Text` nodes.
 
-use vbie_draw::{Encoder, FillRule, Path};
+use vbie_draw::{Encoder, FillRule, Mat2D, Path};
 
 use super::{Frame, fold_alpha};
 use crate::animation::{KeyedProperty, Target};
+use crate::geom::{invert_mat2d_f64, map_point, mat2d_to_f64, mul_mat2d_f64};
 use crate::model::artboard::ArtboardDef;
 use crate::model::scene::{NodeKind, TextDef};
 use crate::model::viewmodel::BindingTarget;
-use crate::text::{FontData, MAX_TEXT_BYTES, RunSpec, TextLayoutSpec, layout_text, truncate_utf8};
+use crate::text::{
+    FontData, MAX_TEXT_BYTES, RunSpec, TextLayoutOutput, TextLayoutSpec, layout_text,
+    layout_text_on_path, truncate_utf8,
+};
 
 /// Per-instance cache of dynamic text glyph outline and overflow clip paths.
 pub(crate) struct TextCache {
@@ -17,6 +21,8 @@ pub(crate) struct TextCache {
     ids: Vec<u32>,
     box_sizes: Vec<[f32; 2]>,
     content_sizes: Vec<[f32; 2]>,
+    /// What selects, hits and clips each `Text`: its box, or the bounds of its glyphs on a path.
+    areas: Vec<Path>,
     /// True for `Text` nodes whose layout floats are keyed by the active animation(s).
     dynamic: Vec<bool>,
     /// Marked dirty by `set_text` / `reset` / animation switches so the next `sync` updates them.
@@ -60,6 +66,26 @@ fn compute_dynamic<'a>(
     dynamic
 }
 
+/// The box around every point of `paths`; empty without an area.
+fn bounds(paths: &[Path]) -> Path {
+    let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
+    for p in paths.iter().flat_map(|p| &p.points) {
+        for i in 0..2 {
+            lo[i] = lo[i].min(p[i]);
+            hi[i] = hi[i].max(p[i]);
+        }
+    }
+    let (w, h) = (hi[0] - lo[0], hi[1] - lo[1]);
+    if !(w > 0.0 && h > 0.0 && w.is_finite() && h.is_finite()) {
+        return Path::default();
+    }
+    let mut area = Path::rect(w, h);
+    for p in &mut area.points {
+        *p = [p[0] + lo[0] + w / 2.0, p[1] + lo[1] + h / 2.0];
+    }
+    area
+}
+
 impl TextCache {
     pub fn new<'a>(
         board: &ArtboardDef,
@@ -88,6 +114,7 @@ impl TextCache {
             ids: (0..n).map(|i| base + i as u32).collect(),
             box_sizes: vec![[0.0; 2]; board.text_nodes],
             content_sizes: vec![[0.0; 2]; board.text_nodes],
+            areas: vec![Path::default(); board.text_nodes],
             dynamic: compute_dynamic(board, floats.len(), props),
             needs_layout: vec![false; board.text_nodes],
             slot_texts,
@@ -121,6 +148,10 @@ impl TextCache {
             .get(text_idx)
             .copied()
             .unwrap_or([0.0, 0.0])
+    }
+
+    pub fn area(&self, text_idx: usize) -> &Path {
+        &self.areas[text_idx]
     }
 
     pub fn slot_path(&self, slot: usize) -> &Path {
@@ -219,28 +250,7 @@ impl TextCache {
             }
             self.needs_layout[t.text_idx] = false;
             let (w, h) = (floats[t.width], floats[t.height]);
-            let specs: Vec<RunSpec<'_>> = t
-                .runs
-                .iter()
-                .map(|r| RunSpec {
-                    text: self
-                        .slot_texts
-                        .get(r.cache_slot)
-                        .and_then(Option::as_deref)
-                        .unwrap_or(""),
-                    font: r.font.and_then(|fi| fonts.get(fi)?.as_ref()),
-                    font_size: floats[r.font_size],
-                })
-                .collect();
-            let out = layout_text(&TextLayoutSpec {
-                width: w,
-                height: h,
-                align: t.align,
-                wrap: t.wrap,
-                line_height: floats[t.line_height],
-                letter_spacing: floats[t.letter_spacing],
-                runs: &specs,
-            });
+            let out = self.lay_out(t, fonts, floats, None);
             let bw = if w.is_finite() && w > 0.0 {
                 w
             } else {
@@ -257,22 +267,88 @@ impl TextCache {
             if let Some(c) = self.content_sizes.get_mut(t.text_idx) {
                 *c = [out.content_width, out.content_height];
             }
-            if let Some((slot, _)) = t.clip_path {
-                let clip = if bw.is_finite() && bh.is_finite() && bw > 0.0 && bh > 0.0 {
+            if t.guide.is_none() {
+                let area = if bw.is_finite() && bh.is_finite() && bw > 0.0 && bh > 0.0 {
                     Path::rect(bw, bh)
                 } else {
                     Path::default()
                 };
-                if clip != self.paths[slot] {
-                    self.paths[slot] = clip;
-                    self.dirty[slot] = true;
-                }
+                self.store(t, area, out.run_paths);
             }
-            for (r, p) in t.runs.iter().zip(out.run_paths) {
-                if p != self.paths[r.cache_slot] {
-                    self.paths[r.cache_slot] = p;
-                    self.dirty[r.cache_slot] = true;
+        }
+    }
+
+    /// Lays out the texts that follow a shape, once this pose's paths and worlds are known.
+    // ponytail: every pose lays them out again; compare the guide first if long texts need it.
+    pub fn sync_on_paths(
+        &mut self,
+        board: &ArtboardDef,
+        fonts: &[Option<FontData>],
+        floats: &[f32],
+        paths: &[Path],
+        worlds: &[Mat2D],
+    ) {
+        for (i, node) in board.nodes.iter().enumerate() {
+            let NodeKind::Text(t) = &node.kind else {
+                continue;
+            };
+            let Some((shape, path)) = t.guide else {
+                continue;
+            };
+            let mut guide = paths[path].clone();
+            match invert_mat2d_f64(mat2d_to_f64(worlds[i])) {
+                Some(inv) => {
+                    let m = mul_mat2d_f64(inv, mat2d_to_f64(worlds[shape]));
+                    for p in &mut guide.points {
+                        *p = map_point(m, p[0], p[1]).into();
+                    }
                 }
+                None => guide = Path::default(),
+            }
+            let out = self.lay_out(t, fonts, floats, Some((&guide, floats[t.guide_offset])));
+            self.store(t, bounds(&out.run_paths), out.run_paths);
+        }
+    }
+
+    fn lay_out(
+        &self,
+        t: &TextDef,
+        fonts: &[Option<FontData>],
+        floats: &[f32],
+        guide: Option<(&Path, f32)>,
+    ) -> TextLayoutOutput {
+        let runs: Vec<RunSpec<'_>> = t
+            .runs
+            .iter()
+            .map(|r| RunSpec {
+                text: self.run_text(r.cache_slot).unwrap_or(""),
+                font: r.font.and_then(|fi| fonts.get(fi)?.as_ref()),
+                font_size: floats[r.font_size],
+            })
+            .collect();
+        let spec = TextLayoutSpec {
+            width: floats[t.width],
+            height: floats[t.height],
+            align: t.align,
+            wrap: t.wrap,
+            line_height: floats[t.line_height],
+            letter_spacing: floats[t.letter_spacing],
+            runs: &runs,
+        };
+        match guide {
+            Some((path, offset)) => layout_text_on_path(&spec, path, offset),
+            None => layout_text(&spec),
+        }
+    }
+
+    fn store(&mut self, t: &TextDef, area: Path, run_paths: Vec<Path>) {
+        let clip = t.clip_path.map(|(slot, _)| (slot, area.clone()));
+        self.areas[t.text_idx] = area;
+        let runs = t.runs.iter().map(|r| r.cache_slot).zip(run_paths);
+        for (slot, path) in clip.into_iter().chain(runs) {
+            if path != self.paths[slot] {
+                self.paths[slot] = path;
+                self.dirty[slot] = true;
             }
         }
     }

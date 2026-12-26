@@ -30,6 +30,7 @@ const FIXTURES: &[&str] = &[
     "button",
     "masks",
     "text",
+    "text-path",
     "rig-skin",
     "rig-ik",
     "mesh-rig",

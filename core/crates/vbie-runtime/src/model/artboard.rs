@@ -66,6 +66,8 @@ pub(crate) struct ArtboardDef {
     pub paths: Vec<PathDef>,
     /// True when at least one `PointsPath` in this artboard binds a `Skin`.
     pub has_skins: bool,
+    /// Some `Text` follows a shape's path.
+    pub has_text_guides: bool,
     /// Constraints in deterministic evaluation order.
     pub constraints: Vec<ConstraintDef>,
     /// True when at least one valid constraint exists in this artboard.

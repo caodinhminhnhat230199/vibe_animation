@@ -140,6 +140,7 @@ pub(crate) fn artboards(
             let constraints = b.resolve_constraints();
             let has_constraints = !constraints.is_empty();
             text::finalize_text_path_ids(&mut b.nodes, b.paths.len());
+            let has_text_guides = text::resolve_text_guides(&mut b.nodes, &b.node_ids);
             let mut images: Vec<u32> = b
                 .nodes
                 .iter()
@@ -183,6 +184,7 @@ pub(crate) fn artboards(
                 has_skins,
                 constraints,
                 has_constraints,
+                has_text_guides,
                 layout_container,
                 has_layout,
                 text_nodes: b.text_nodes,

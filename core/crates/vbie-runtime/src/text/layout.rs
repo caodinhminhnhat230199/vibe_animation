@@ -1,6 +1,7 @@
 use vbie_draw::Path;
 use vbie_schema::{TextAlign, TextWrap};
 
+use super::on_path::Guide;
 use super::outline::append_glyph_outline;
 use super::{
     FontData, MAX_GLYPHS_PER_TEXT, MAX_OUTLINE_VERBS, MAX_TEXT_BYTES, RunSpec, TextLayoutOutput,
@@ -254,6 +255,12 @@ fn wrap_paragraph(
 
 /// Shapes, wraps, aligns, and extracts Y-down glyph outline paths for each run in `spec`.
 pub fn layout_text(spec: &TextLayoutSpec<'_>) -> TextLayoutOutput {
+    layout(spec, None)
+}
+
+/// [`layout_text`], or the same runs along `guide`: no wrapping, and each further line one line
+/// height off the path.
+pub(super) fn layout(spec: &TextLayoutSpec<'_>, guide: Option<&Guide>) -> TextLayoutOutput {
     let runs = &spec.runs[..spec.runs.len().min(super::MAX_TEXT_RUNS)];
     let mut run_paths = vec![Path::default(); runs.len()];
     if runs.is_empty() {
@@ -261,7 +268,10 @@ pub fn layout_text(spec: &TextLayoutSpec<'_>) -> TextLayoutOutput {
     }
     let line_height = clamp_line_height(spec.line_height);
     let letter_spacing = clamp_letter_spacing(spec.letter_spacing);
-    let wrap_limit = (spec.wrap == TextWrap::Wrap && spec.width.is_finite() && spec.width > 0.0)
+    let wrap_limit = (guide.is_none()
+        && spec.wrap == TextWrap::Wrap
+        && spec.width.is_finite()
+        && spec.width > 0.0)
         .then_some(spec.width);
 
     let rb_faces: Vec<Option<rustybuzz::Face<'_>>> = runs
@@ -320,6 +330,47 @@ pub fn layout_text(spec: &TextLayoutSpec<'_>) -> TextLayoutOutput {
             TextAlign::Center => left + (box_w - line.width) / 2.0,
             TextAlign::Right => left + (box_w - line.width),
         };
+        if let Some(guide) = guide {
+            let first = lines.first().map_or(0.0, |l| l.ascent);
+            x = guide.start(spec.align, line.width);
+            let start = x;
+            // A cluster (a letter and its marks) turns as one.
+            for cluster in line
+                .glyphs
+                .chunk_by(|a, b| a.cluster == b.cluster && a.run_idx == b.run_idx)
+            {
+                let advance: f32 = cluster.iter().map(|g| g.x_advance).sum();
+                let mut pen = -advance / 2.0;
+                let place = guide.place(start, x + advance / 2.0);
+                x += advance;
+                for g in cluster {
+                    if remaining_glyphs == 0 || remaining_verbs == 0 {
+                        break 'lines;
+                    }
+                    remaining_glyphs -= 1;
+                    let (ox, oy) = (pen + g.x_offset, baseline_y - top - first - g.y_offset);
+                    pen += g.x_advance;
+                    if let (Some(place), Some(Some((face, scale)))) =
+                        (&place, parsed_faces.get(g.run_idx))
+                    {
+                        let out = &mut run_paths[g.run_idx];
+                        let from = (out.verbs.len(), out.points.len());
+                        append_glyph_outline(
+                            face,
+                            g.glyph_id,
+                            ox,
+                            oy,
+                            *scale,
+                            out,
+                            &mut remaining_verbs,
+                        );
+                        place.turn(out, from);
+                    }
+                }
+            }
+            y += line.height;
+            continue;
+        }
         for g in &line.glyphs {
             if remaining_glyphs == 0 || remaining_verbs == 0 {
                 break 'lines;

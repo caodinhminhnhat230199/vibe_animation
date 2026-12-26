@@ -2,7 +2,7 @@
 
 abstract final class FormatVersion {
   static const major = 1;
-  static const minor = 10;
+  static const minor = 11;
 }
 
 abstract final class TypeKey {
@@ -274,6 +274,8 @@ abstract final class PropertyKey {
   static const text = 505;
   static const fontId = 506;
   static const fontSize = 507;
+  static const textPathId = 508;
+  static const textPathOffset = 509;
   static const boneLength = 600;
   static const bindXX = 601;
   static const bindXY = 602;
@@ -446,6 +448,8 @@ abstract final class PropertyKeySince {
   static const text = '1.2';
   static const fontId = '1.2';
   static const fontSize = '1.2';
+  static const textPathId = '1.11';
+  static const textPathOffset = '1.11';
   static const boneLength = '1.3';
   static const bindXX = '1.3';
   static const bindXY = '1.3';

@@ -10,11 +10,11 @@ mod trim;
 pub(crate) use constraints::solve_constraints;
 pub(crate) use dash::dash_into;
 pub use measure::sample_points;
-pub(crate) use measure::{PathScratch, sample_point_and_tangent};
+pub(crate) use measure::{PathScratch, measure_into, sample_measured, sample_point_and_tangent};
 pub(crate) use shapes::{PathVertex, ellipse, points_path, polygon, rect, star};
 pub(crate) use skin::{
     MAX_BONES_PER_SKIN, MAX_WEIGHTS_PER_VERTEX, compute_skin_xforms, deform_point, deform_vertex,
-    invert_mat2d_f64, mul_mat2d_f64,
+    invert_mat2d_f64, map_point, mat2d_to_f64, mul_mat2d_f64,
 };
 pub(crate) use trim::trim_into;
 

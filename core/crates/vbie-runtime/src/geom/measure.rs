@@ -305,7 +305,7 @@ pub(crate) fn sample_point_and_tangent(path: &Path, t: f32) -> Option<(Pt, [f32;
     sample_measured(&scratch, t)
 }
 
-fn sample_measured(scratch: &PathScratch, t: f32) -> Option<(Pt, [f32; 2])> {
+pub(crate) fn sample_measured(scratch: &PathScratch, t: f32) -> Option<(Pt, [f32; 2])> {
     let c = scratch.contours().first()?;
     if c.length <= 0.0 || !c.length.is_finite() {
         return None;

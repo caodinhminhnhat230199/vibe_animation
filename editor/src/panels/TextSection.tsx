@@ -7,9 +7,10 @@ import type { Command, FontInfo, JsonValue, TextInfo, TextRunInfo } from '../cor
 import { ColorField } from './ColorField';
 import { diamond, Keyed, type Keying } from './KeyToggle';
 import { NumberField } from './NumberField';
+import { pathOptions } from './constraints';
 import { liveChange, Select } from './PaintSection';
 
-export type TextCore = Pick<EditorCore, 'fonts' | 'apply' | 'begin' | 'commit' | 'rollback'>;
+export type TextCore = Pick<EditorCore, 'fonts' | 'tree' | 'geometryShapes' | 'apply' | 'begin' | 'commit' | 'rollback'>;
 
 export const MAX_FONT_BYTES = 16 * 1024 * 1024;
 const ALIGNS: [string, string][] = [['left', 'Left'], ['center', 'Center'], ['right', 'Right']];
@@ -269,6 +270,25 @@ export function TextSection({ live, edit, core, info, keying: k = null, onError 
             onChange={(v, phase) => change(() => set(info.id, 'letterSpacing', v), phase)}
           />
         </Keyed>
+        <label className="field">
+          <span>On path</span>
+          <Select
+            label="On path" value={String(info.textPathId ?? 0)}
+            options={[['0', 'None'], ...pathOptions(core, info.id).map((o): [string, string] => [String(o.id), o.label])]}
+            pick={(v) => commit(v === '0' ? [{ op: 'unset', id: info.id, key: 'textPathId' }] : set(info.id, 'textPathId', Number(v)))}
+          />
+        </label>
+        {info.textPathId !== null && (
+          <>
+            <Keyed toggle={diamond(k, [info.id], 'textPathOffset', 'Path offset')}>
+              <NumberField
+                label="Path offset" value={info.textPathOffset} step={0.05} onCancel={cancel}
+                onChange={(v, phase) => change(() => set(info.id, 'textPathOffset', v), phase)}
+              />
+            </Keyed>
+            <p className="text-hint">Move or reshape the shape to move the text. Offset 1 is once along the path.</p>
+          </>
+        )}
       </div>
       {fontError && <div className="text-error" role="alert">{fontError}</div>}
       {info.runs.map((r, i) => (

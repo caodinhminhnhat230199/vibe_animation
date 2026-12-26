@@ -104,6 +104,11 @@ pub(crate) struct TextDef {
     pub blend: BlendMode,
     /// `(cache_slot, path_id)` when `overflow == TextOverflow::Clip`.
     pub clip_path: Option<(usize, u32)>,
+    /// `textPathId` of the file (format 1.11), resolved to `guide` once the tree is built.
+    pub guide_id: Option<u32>,
+    /// `(node, path)` of the shape the text follows.
+    pub guide: Option<(usize, usize)>,
+    pub guide_offset: usize,
     pub runs: Vec<TextRunDef>,
 }
 

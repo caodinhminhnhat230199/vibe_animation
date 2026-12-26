@@ -196,7 +196,7 @@ impl Instance {
         inst.sync_vm_to_targets(false);
         if inst.animation.is_some() {
             inst.apply_animation();
-        } else if board.has_constraints || board.has_layout {
+        } else if board.has_constraints || board.has_layout || board.has_text_guides {
             inst.sync_dynamic(false);
         }
         if inst.sm.is_some() {
@@ -357,6 +357,11 @@ impl Instance {
         b.has_constraints || b.has_skins
     }
 
+    /// Whether some text of the active artboard follows a shape's path.
+    pub fn has_text_guides(&self) -> bool {
+        self.file.artboards[self.artboard].has_text_guides
+    }
+
     /// Whether the active artboard uses auto layout.
     pub fn has_layout(&self) -> bool {
         self.file.artboards[self.artboard].has_layout
@@ -439,6 +444,7 @@ impl Instance {
             if board.has_constraints
                 || board.has_skins
                 || board.has_layout
+                || board.has_text_guides
                 || !board.bindings.is_empty()
             {
                 self.sync_dynamic(true);
@@ -479,7 +485,7 @@ impl Instance {
         board: &ArtboardDef,
         floats: &[f32],
         paths: &'a PathCache,
-        text_state: &TextCache,
+        text_state: &'a TextCache,
         solved_worlds: Option<&[Mat2D]>,
     ) -> Vec<NodeView<'a>> {
         let owned_worlds;
@@ -527,9 +533,9 @@ impl Instance {
                     fill = Some(FillRule::NonZero);
                 }
                 NodeKind::Text(t) => {
-                    let [w, h] = text_state.box_size(t.text_idx);
-                    if w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0 {
-                        geometry = Some(Cow::Owned(Path::rect(w, h)));
+                    let area = text_state.area(t.text_idx);
+                    if !area.verbs.is_empty() {
+                        geometry = Some(Cow::Borrowed(area));
                         fill = Some(FillRule::NonZero);
                     }
                 }
@@ -618,10 +624,10 @@ impl Instance {
         if !self.text_state.set_text(run_name, value) {
             return false;
         }
-        if self.file.artboards[self.artboard].has_layout {
+        let board = &self.file.artboards[self.artboard];
+        if board.has_layout || board.has_text_guides {
             self.sync_dynamic(false);
         } else {
-            let board = &self.file.artboards[self.artboard];
             self.text_state
                 .sync(board, &self.file.fonts, &self.floats, false);
         }
@@ -799,6 +805,22 @@ impl Instance {
         if !board.has_layout {
             self.text_state
                 .sync(board, &self.file.fonts, &self.floats, force_text);
+        }
+        if board.has_text_guides {
+            let solved;
+            let worlds = if board.has_constraints {
+                &self.worlds
+            } else {
+                solved = world_transforms(board, &self.floats);
+                &solved
+            };
+            self.text_state.sync_on_paths(
+                board,
+                &self.file.fonts,
+                &self.floats,
+                self.paths.paths(),
+                worlds,
+            );
         }
     }
 }

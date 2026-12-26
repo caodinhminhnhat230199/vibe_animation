@@ -315,3 +315,49 @@ fn text_transform_set_size_group_keyed_listener_and_delete_undo() {
         run_id
     );
 }
+
+#[test]
+fn text_follows_a_shape_until_the_shape_is_deleted() {
+    let mut e = Editor::new();
+    let font = apply(
+        &mut e,
+        json!([{"op": "create", "object": {"type": "FontAsset", "props": {"name": "Roboto", "bytes": roboto_b64()}}}]),
+    )[0];
+    let made = apply(
+        &mut e,
+        json!([
+            {"op": "addText", "parentId": 1, "rect": [0, 0, 200, 60], "text": "Around", "fontId": font},
+            {"op": "addShape", "parentId": 1, "kind": "ellipse", "rect": [200, 100, 100, 100]},
+        ]),
+    );
+    let (text, shape) = (made[0], made[1]);
+    apply(
+        &mut e,
+        json!([{"op": "set", "id": text, "key": "textPathId", "value": shape}]),
+    );
+    let info = query(&mut e, json!({"query": "text", "id": text}));
+    assert_eq!(info["textPathId"], shape);
+    assert_eq!(info["textPathOffset"].as_f64(), Some(0.0));
+    let left = |e: &mut Editor| {
+        let b = query(e, json!({"query": "bounds", "ids": [text]}));
+        b["aabb"][0].as_f64().unwrap()
+    };
+    let on_ring = left(&mut e);
+    assert!(on_ring > 150.0, "{on_ring}");
+    // Live moves of the shape carry the text along.
+    apply(
+        &mut e,
+        json!([{"op": "transform", "ids": [shape], "matrix": [1, 0, 0, 1, 40, 0]}]),
+    );
+    assert!((left(&mut e) - on_ring - 40.0).abs() < 0.01);
+    // A copy follows the same shape.
+    let copy = apply(&mut e, json!([{"op": "duplicate", "ids": [text]}]))[0];
+    assert_eq!(
+        query(&mut e, json!({"query": "text", "id": copy}))["textPathId"],
+        shape
+    );
+    // Without its shape the text stands straight in its own box again.
+    apply(&mut e, json!([{"op": "delete", "id": shape}]));
+    assert!(query(&mut e, json!({"query": "text", "id": text}))["textPathId"].is_null());
+    assert!(left(&mut e) < 1.0);
+}

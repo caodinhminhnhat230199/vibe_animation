@@ -50,7 +50,7 @@ pub(crate) fn invert_mat2d_f64(m: [f64; 6]) -> Option<[f64; 6]> {
     inv.iter().all(|v| v.is_finite()).then_some(inv)
 }
 
-fn map_point(m: [f64; 6], x: f32, y: f32) -> (f32, f32) {
+pub(crate) fn map_point(m: [f64; 6], x: f32, y: f32) -> (f32, f32) {
     let (fx, fy) = (f64::from(x), f64::from(y));
     (
         (m[0] * fx + m[2] * fy + m[4]) as f32,

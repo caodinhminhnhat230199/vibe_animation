@@ -37,7 +37,13 @@ export function ikChainIds(nodeId: number, bones: readonly BoneInfo[], chainCoun
   return blocked;
 }
 
-export function buildTargetOptions(core: ConstraintsCore, nodeId: number): TargetOption[] {
+/** The Shapes with a path that `nodeId` can follow. */
+export function pathOptions(core: Pick<EditorCore, 'tree' | 'geometryShapes'>, nodeId: number): TargetOption[] {
+  const withGeometry = new Set(core.geometryShapes());
+  return buildTargetOptions(core, nodeId).filter((o) => withGeometry.has(o.id));
+}
+
+export function buildTargetOptions(core: Pick<EditorCore, 'tree'>, nodeId: number): TargetOption[] {
   const nodes = collectNodes(core.tree(), nodeId);
   const counts = new Map<string, number>();
   for (const n of nodes) counts.set(n.name, (counts.get(n.name) ?? 0) + 1);

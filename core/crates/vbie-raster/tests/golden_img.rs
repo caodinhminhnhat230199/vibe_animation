@@ -36,6 +36,7 @@ const SIZES: &[(&str, u32, u32)] = &[
     ("rig-skin", 360, 240),
     ("shapes", 320, 320),
     ("text", 360, 240),
+    ("text-path", 360, 240),
 ];
 const STEMS: [&str; 4] = ["t0000", "t0250", "t0500", "t1000"];
 

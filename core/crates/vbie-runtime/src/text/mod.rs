@@ -1,9 +1,11 @@
 //! Pure-Rust text shaping, wrapping, alignment, and glyph-to-path outline conversion.
 
 mod layout;
+mod on_path;
 mod outline;
 
 pub use layout::layout_text;
+pub use on_path::layout_text_on_path;
 
 use vbie_draw::Path;
 use vbie_schema::{TextAlign, TextWrap};

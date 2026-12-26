@@ -166,6 +166,8 @@ pub(crate) fn text(
         "lineHeight": posed_json(o, props::LINE_HEIGHT, inst),
         "letterSpacing": posed_json(o, props::LETTER_SPACING, inst),
         "blendMode": value_json(o, props::BLEND_MODE),
+        "textPathId": o.reference(props::TEXT_PATH_ID),
+        "textPathOffset": posed_json(o, props::TEXT_PATH_OFFSET, inst),
         "runs": runs,
     }))
 }

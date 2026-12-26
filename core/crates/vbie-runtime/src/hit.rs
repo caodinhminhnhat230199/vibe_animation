@@ -445,8 +445,8 @@ fn walk_hit<'a>(
             }
         }
         NodeKind::Text(t) => {
-            let [w, h] = text_state.box_size(t.text_idx);
-            if w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0 {
+            let area = text_state.area(t.text_idx);
+            if !area.verbs.is_empty() {
                 if let Some((slot, _)) = t.clip_path {
                     let clip_path = text_state.slot_path(slot);
                     if clip_path.verbs.is_empty() {
@@ -462,7 +462,7 @@ fn walk_hit<'a>(
                 out.push(HitEntry {
                     id: n.id,
                     world,
-                    geom: Cow::Owned(Path::rect(w, h)),
+                    geom: Cow::Borrowed(area),
                     fill: Some(FillRule::NonZero),
                     stroke: 0.0,
                     clips: clips.clone(),

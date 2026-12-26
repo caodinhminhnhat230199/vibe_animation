@@ -171,6 +171,8 @@ export interface TextInfo {
   id: number; name: string; width: number; height: number;
   align: TextAlign; wrap: TextWrap; overflow: TextOverflow;
   lineHeight: number; letterSpacing: number; blendMode: string;
+  /** The Shape whose path the text follows, moved along it by `textPathOffset` of its length. */
+  textPathId: number | null; textPathOffset: number;
   runs: TextRunInfo[];
 }
 export interface BoneInfo {

@@ -30,6 +30,7 @@ The web gallery (`examples/web-gallery`) lists every `*.vbie` and `*.vbie.json` 
 | `rig-skin.vbie.json` | `Main` | 360 × 240 |
 | `shapes.vbie.json` | `Shapes` | 320 × 320 |
 | `text.vbie.json` | `Main` | 360 × 240 |
+| `text-path.vbie.json` | `Main` | 360 × 240 |
 | `year-recap.vbie.json` | `YearRecap` (state machine `Story`) | 360 × 640 |
 
 `year-recap.vbie.json` is a demo story, not part of the golden sets. It is written by `node scripts/build-year-recap.mjs` from `scripts/year-recap/`.

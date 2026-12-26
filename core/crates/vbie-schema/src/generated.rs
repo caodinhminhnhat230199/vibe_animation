@@ -2,7 +2,7 @@
 use crate::{DefaultValue, EnumValue, Kind, PropDef, TypeDef};
 
 pub const FORMAT_MAJOR: u16 = 1;
-pub const FORMAT_MINOR: u16 = 10;
+pub const FORMAT_MINOR: u16 = 11;
 
 pub mod types {
     pub const ARTBOARD: u16 = 1;
@@ -187,6 +187,8 @@ pub mod props {
     pub const TEXT: u16 = 505;
     pub const FONT_ID: u16 = 506;
     pub const FONT_SIZE: u16 = 507;
+    pub const TEXT_PATH_ID: u16 = 508;
+    pub const TEXT_PATH_OFFSET: u16 = 509;
     pub const BONE_LENGTH: u16 = 600;
     pub const BIND_XX: u16 = 601;
     pub const BIND_XY: u16 = 602;
@@ -3149,6 +3151,34 @@ pub static PROPS: &[PropDef] = &[
         targets_text: "",
         json_property_name: false,
         since: (1, 2),
+        skippable: false,
+    },
+    PropDef {
+        key: 508,
+        name: "textPathId",
+        kind: Kind::Id,
+        owners: &[501],
+        required: false,
+        default: DefaultValue::None,
+        enum_values: &[],
+        targets: &[100],
+        targets_text: "Shape",
+        json_property_name: false,
+        since: (1, 11),
+        skippable: false,
+    },
+    PropDef {
+        key: 509,
+        name: "textPathOffset",
+        kind: Kind::Float,
+        owners: &[501],
+        required: false,
+        default: DefaultValue::Float(0.0),
+        enum_values: &[],
+        targets: &[],
+        targets_text: "",
+        json_property_name: false,
+        since: (1, 11),
         skippable: false,
     },
     PropDef {
