@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import type { EditorCore } from '../core/editor-core';
 import type { Store } from '../store/store';
-import { defaultViewOptions, type Mode, type UiState, type ViewOptions } from '../store/ui';
+import { defaultViewOptions, type InsertDialog, type Mode, type UiState, type ViewOptions } from '../store/ui';
 import type { Actions } from '../viewport/Viewport';
 import { buildAlignBatch, buildEditorActions, type EditorAction } from './commands';
 import type { Edit } from './edit';
@@ -31,12 +31,13 @@ interface PaletteContext {
   onStyle?: () => void;
   onShare?: () => void;
   onTemplates?: () => void;
+  onInsert?: (dialog: InsertDialog) => void;
 }
 
 /** The command palette's entries for the current selection and document. */
 export function usePalette(core: EditorCore, ui: Store<UiState>, {
   edit, files, actions, layers, live, preview, hasMachines, viewOptions,
-  onMode, onPreview, onOpenAgent, onAskAiToEditSelection, onOpenSettings, onShare, onTemplates, onStyle,
+  onMode, onPreview, onOpenAgent, onAskAiToEditSelection, onOpenSettings, onShare, onTemplates, onStyle, onInsert,
 }: PaletteContext): EditorAction[] {
   const { canUndo, canRedo } = core; // a commit changes these without a new revision
   return useMemo(() => {
@@ -109,9 +110,10 @@ export function usePalette(core: EditorCore, ui: Store<UiState>, {
       onAskAiToEditSelection,
       onOpenSettings,
       onStyle,
+      onInsert,
     });
   }, [
     core, ui, edit, files, actions, layers, live, canUndo, canRedo, preview, hasMachines, viewOptions,
-    onMode, onPreview, onOpenAgent, onAskAiToEditSelection, onOpenSettings, onShare, onTemplates, onStyle,
+    onMode, onPreview, onOpenAgent, onAskAiToEditSelection, onOpenSettings, onShare, onTemplates, onStyle, onInsert,
   ]);
 }

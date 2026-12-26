@@ -2,9 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { displayName } from '../io/files';
 import type { Store } from '../store/store';
 import { useStore } from '../store/store';
-import { defaultViewOptions, type Mode, type ToolName, type UiState, type ViewOptions } from '../store/ui';
+import { defaultViewOptions, type InsertDialog, type Mode, type ToolName, type UiState, type ViewOptions } from '../store/ui';
 import { RedoIcon, ToolIcon, UndoIcon, ViewIcon } from './icons';
-import { ARRANGE } from './commands';
+import { ARRANGE, INSERT } from './commands';
 import { MenuBar, type Menu } from './MenuBar';
 import type { Actions } from '../viewport/Viewport';
 
@@ -146,6 +146,7 @@ export function Toolbar({
   onStyle,
   onGuide,
   onShare,
+  onInsert,
 }: {
   ui: Store<UiState>;
   files: FileActions;
@@ -174,6 +175,7 @@ export function Toolbar({
   onGuide?: () => void;
   /** Opens the dialog that makes a video, GIF or link. */
   onShare?: () => void;
+  onInsert?: (dialog: InsertDialog) => void;
 }) {
   const tool = useStore(ui, (s) => s.tool);
   const fileName = useStore(ui, (s) => s.fileName);
@@ -221,6 +223,7 @@ export function Toolbar({
       })),
     ] },
     { label: 'Insert', items: [
+      ...(onInsert ? [...INSERT.map(({ dialog, label }) => ({ label, onSelect: () => onInsert(dialog), disabled: preview })), 'separator' as const] : []),
       ...item('Import image…', files.importImage, { disabled: preview }),
       { label: 'Import SVG…', shortcut: '⇧⌘K', onSelect: files.importSvg, disabled: preview },
       ...item('Import Figma JSON…', files.importFigma, { disabled: preview }),

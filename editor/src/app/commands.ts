@@ -1,7 +1,12 @@
 import type { BooleanKind, Command, Rect } from '../core/types';
 import { alignCommands, type AlignOp } from '../panels/align';
-import type { Mode, ToolName, ViewOptions } from '../store/ui';
+import type { InsertDialog, Mode, ToolName, ViewOptions } from '../store/ui';
 import type { Action } from './shortcuts';
+
+/** The dialogs of the Insert menu, also in the palette. */
+export const INSERT: { dialog: InsertDialog; label: string; keywords: string[] }[] = [
+  { dialog: 'pixels', label: 'Pixel art…', keywords: ['sprite', 'grid', '8-bit'] },
+];
 
 /** The Arrange menu, also in the palette: each acts on the selection. */
 export const ARRANGE: { action: Action; label: string; shortcut: string }[] = [
@@ -60,6 +65,7 @@ export interface CommandContext {
   onAskAiToEditSelection?: () => void;
   onOpenSettings: () => void;
   onStyle?: () => void;
+  onInsert?: (dialog: InsertDialog) => void;
 }
 
 function scoreText(q: string, text: string): number {
@@ -209,6 +215,9 @@ export function buildEditorActions(ctx: CommandContext): EditorAction[] {
     ...(ctx.onImportImage
       ? [{ id: 'file.importImage', label: 'Import Image', category: 'File', keywords: ['png', 'jpg', 'photo', 'picture'], enabled: canEdit, run: ctx.onImportImage }]
       : []),
+    ...(ctx.onInsert ? INSERT.map(({ dialog, label, keywords }) => ({
+      id: `insert.${dialog}`, label, category: 'Insert', keywords, enabled: canEdit, run: () => ctx.onInsert?.(dialog),
+    })) : []),
     ...(ctx.onImportFigma
       ? [{ id: 'file.importFigma', label: 'Import Figma JSON', category: 'File', keywords: ['figma', 'json', 'import'], enabled: canEdit, run: ctx.onImportFigma }]
       : []),

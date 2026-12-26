@@ -12,6 +12,8 @@ export const BRUSH_KINDS = [['ink', 'Ink'], ['marker', 'Marker'], ['pencil', 'Pe
 /** `width` in artboard units, `wobble` 0..1, `fill` paints the inside of closed strokes, `boil` makes the line shimmer. */
 export interface BrushSettings { kind: (typeof BRUSH_KINDS)[number][0]; color: string; width: number; wobble: number; fill: string | null; boil: boolean }
 export const defaultBrush: BrushSettings = { kind: 'ink', color: '#1a1a1a', width: 6, wobble: 0.2, fill: null, boil: false };
+/** A dialog that makes something to place on the artboard. */
+export type InsertDialog = 'pixels';
 export interface UiState { tool: ToolName; selection: number[]; camera: Camera; fileName: string; status: string;
   editing: number | null; // the Shape in path edit mode
   toast: string; // '' = none
@@ -31,6 +33,7 @@ export interface UiState { tool: ToolName; selection: number[]; camera: Camera; 
   hiddenOpacity?: Record<number, number>;
   viewOptions?: ViewOptions;
   brush?: BrushSettings;
+  dialog?: InsertDialog | null;
   /** A press on the canvas is in progress. */
   pressed?: boolean;
   referenceOverlay?: ReferenceOverlay | null;

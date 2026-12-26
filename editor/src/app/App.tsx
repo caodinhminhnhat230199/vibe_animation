@@ -4,6 +4,7 @@ import { EditorCore } from '../core/editor-core';
 import { commitOpen } from '../core/live';
 import { treeIds, type AnimationInfo, type TreeNode } from '../core/types';
 import { BottomPanel } from '../panels/BottomPanel';
+import { InsertDialogs } from '../panels/InsertDialogs';
 import { InspectorTabs } from '../panels/InspectorTabs';
 import { AgentSettingsDialog } from '../panels/AgentSettingsDialog';
 import { MotionPanel } from '../panels/MotionPanel';
@@ -20,7 +21,7 @@ import { CodeHandoffPanel } from '../panels/CodeHandoffPanel';
 import { SmInspector } from '../panels/SmInspector';
 import { ViewModelPanel } from '../panels/ViewModelPanel';
 import { useStore, type Store } from '../store/store';
-import { defaultViewOptions, type Mode, type ToolName, type UiState } from '../store/ui';
+import { defaultViewOptions, type InsertDialog, type Mode, type ToolName, type UiState } from '../store/ui';
 import { SelectTool } from '../tools/select';
 import { BoneTool } from '../tools/bone';
 import { BrushTool } from '../tools/brush';
@@ -286,6 +287,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
   const openShare = useCallback(() => edit(() => setSharing(true)), [edit]);
   const [styling, setStyling] = useState(false);
   const openStyle = useCallback(() => edit(() => setStyling(true)), [edit]);
+  const openDialog = useCallback((dialog: InsertDialog) => edit(() => ui.set({ dialog })), [edit, ui]);
   const styleColors = useStore(myStyle, (s) => s.colors);
   const askAi = useCallback(() => {
     setScopedPromptRequested(true);
@@ -293,7 +295,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
   }, []);
   const paletteActions = usePalette(core, ui, {
     edit, files, actions, layers, live, preview, hasMachines: machines.length > 0, viewOptions,
-    onMode, onPreview: togglePreview, onOpenAgent: openAgent, onAskAiToEditSelection: agent.active ? undefined : askAi, onOpenSettings: openSettings, onShare: agent.active ? undefined : openShare, onTemplates: agent.active ? undefined : project?.onTemplates, onStyle: agent.active ? undefined : openStyle,
+    onMode, onPreview: togglePreview, onOpenAgent: openAgent, onAskAiToEditSelection: agent.active ? undefined : askAi, onOpenSettings: openSettings, onShare: agent.active ? undefined : openShare, onTemplates: agent.active ? undefined : project?.onTemplates, onStyle: agent.active ? undefined : openStyle, onInsert: agent.active ? undefined : openDialog,
   });
 
   return (
@@ -325,6 +327,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
         onStyle={agent.active ? undefined : openStyle}
         onGuide={() => { reopenGuide(); setGuide((n) => n + 1); }}
         onShare={agent.active ? undefined : openShare}
+        onInsert={agent.active ? undefined : openDialog}
         onZoomPreset={(preset) => {
           if (preset === 'fit') {
             window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', code: 'Digit1', shiftKey: true, bubbles: true }));
@@ -436,6 +439,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
         />
       )}
       {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
+      <InsertDialogs core={core} ui={ui} edit={edit} />
       {sharing && <ShareDialog core={core} fileName={fileName} onClose={() => setSharing(false)} />}
       {showBottom && (
         <BottomPanel
