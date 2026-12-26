@@ -91,3 +91,12 @@ export function alignCommands(
     matrix: [1, 0, 0, 1, dx, dy],
   }));
 }
+
+export type FlipAxis = 'x' | 'y';
+
+/** Mirrors `ids` left to right (`x`) or top to bottom (`y`) about the center of their box. */
+export function flipCommands(bounds: { aabb: Rect } | null, ids: number[], axis: FlipAxis): Command[] {
+  if (!bounds) return [];
+  const [x, y, w, h] = bounds.aabb;
+  return [{ op: 'transform', ids, matrix: axis === 'x' ? [-1, 0, 0, 1, 2 * x + w, 0] : [1, 0, 0, -1, 0, 2 * y + h] }];
+}

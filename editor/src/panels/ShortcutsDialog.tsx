@@ -25,8 +25,17 @@ export const SHORTCUTS: { title: string; rows: Row[] }[] = [
     { label: 'Delete', keys: ['⌫'], action: 'delete' },
     { label: 'Group', keys: ['⌘G'], action: 'group' },
     { label: 'Ungroup', keys: ['⇧⌘G'], action: 'ungroup' },
+    { label: 'Select all', keys: ['⌘A'], action: 'selectAll' },
     { label: 'Nudge by 1 or 10', keys: ['Arrows', '⇧ Arrows'] },
     { label: 'Clear the selection', keys: ['Esc'] },
+  ] },
+  { title: 'Arrange', rows: [
+    { label: 'Bring to front', keys: [']'], action: 'bringToFront' },
+    { label: 'Bring forward', keys: ['⌘]'], action: 'bringForward' },
+    { label: 'Send backward', keys: ['⌘['], action: 'sendBackward' },
+    { label: 'Send to back', keys: ['['], action: 'sendToBack' },
+    { label: 'Flip horizontal', keys: ['⇧H'], action: 'flipHorizontal' },
+    { label: 'Flip vertical', keys: ['⇧V'], action: 'flipVertical' },
   ] },
   { title: 'With the mouse', rows: [
     { label: 'Add to the selection', keys: ['⇧ click'] },

@@ -133,7 +133,7 @@ button.chevron.closed::before { content: '▸'; }
 .layer.drop-below { box-shadow: inset 0 -2px 0 var(--accent); }
 .layer.drop-into { outline: 2px solid var(--accent); outline-offset: -2px; }
 .design-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px; }
-.align-bar { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.align-bar { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(10, 1fr); gap: 2px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
 .align-bar button { display: inline-flex; align-items: center; justify-content: center; height: 24px; padding: 0; border: 0; border-radius: 3px; background: none; color: var(--text-dim); cursor: pointer; }
 .align-bar button:hover:not(:disabled) { background: var(--bg-hover); color: var(--text); }
 .align-bar button:disabled { opacity: 0.35; cursor: default; }

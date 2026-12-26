@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import type { AlignOp } from './align';
+import type { AlignOp, FlipAxis } from './align';
 
 const S = { width: 13, height: 13, viewBox: '0 0 14 14', fill: 'none', stroke: 'currentColor', strokeWidth: 1.3, 'aria-hidden': true as const };
 
@@ -14,7 +14,12 @@ const BUTTONS: { op: AlignOp; label: string; minCount: number; icon: ReactElemen
   { op: 'distributeV', label: 'Distribute vertical', minCount: 3, icon: <svg {...S}><path d="M2 2h10M2 12h10" /><rect x="3.5" y="5.5" width="7" height="3" fill="currentColor" stroke="none" /></svg> },
 ];
 
-export function AlignBar({ count, onAlign }: { count: number; onAlign(op: AlignOp): void }) {
+const FLIPS: { axis: FlipAxis; label: string; icon: ReactElement }[] = [
+  { axis: 'x', label: 'Flip horizontal', icon: <svg {...S}><path d="M7 1.5v11" strokeDasharray="1.5 1.5" /><path d="M5 3.5v7H1.5z" fill="currentColor" stroke="none" /><path d="M9 3.5v7h3.5z" /></svg> },
+  { axis: 'y', label: 'Flip vertical', icon: <svg {...S}><path d="M1.5 7h11" strokeDasharray="1.5 1.5" /><path d="M3.5 5h7V1.5z" fill="currentColor" stroke="none" /><path d="M3.5 9h7v3.5z" /></svg> },
+];
+
+export function AlignBar({ count, onAlign, onFlip }: { count: number; onAlign(op: AlignOp): void; onFlip?(axis: FlipAxis): void }) {
   return (
     <div className="align-bar" role="toolbar" aria-label="Align and distribute">
       {BUTTONS.map(({ op, label, minCount, icon }) => (
@@ -28,6 +33,9 @@ export function AlignBar({ count, onAlign }: { count: number; onAlign(op: AlignO
         >
           {icon}
         </button>
+      ))}
+      {onFlip && FLIPS.map(({ axis, label, icon }) => (
+        <button key={axis} type="button" aria-label={label} title={label} disabled={count < 1} onClick={() => onFlip(axis)}>{icon}</button>
       ))}
     </div>
   );

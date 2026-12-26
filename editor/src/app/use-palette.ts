@@ -67,6 +67,7 @@ export function usePalette(core: EditorCore, ui: Store<UiState>, {
       onUngroup: () => layers.onUngroup(live),
       onDuplicate: () => layers.onDuplicate(live),
       onDelete: () => layers.onDelete(live),
+      onAction: (action) => actions[action]?.(),
       onAlign: (op) => edit(() => {
         const board = core.artboard();
         const ref: [number, number, number, number] | null = board ? [0, 0, board.width, board.height] : null;

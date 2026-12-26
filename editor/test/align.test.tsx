@@ -25,6 +25,14 @@ describe('align and distribute', () => {
     expect(right).toEqual([{ op: 'transform', ids: [2], matrix: [1, 0, 0, 1, 50, 0] }]);
   });
 
+  it('flip_buttons_report_their_axis', () => {
+    const onFlip = vi.fn();
+    render(<AlignBar count={1} onAlign={() => {}} onFlip={onFlip} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Flip horizontal' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Flip vertical' }));
+    expect(onFlip.mock.calls).toEqual([['x'], ['y']]);
+  });
+
   it('distributes_three_or_more_nodes_evenly', () => {
     const boxes = [
       { id: 2, aabb: [0, 0, 20, 20] as [number, number, number, number] },

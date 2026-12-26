@@ -3,7 +3,7 @@ import type { Edit } from '../app/edit';
 import type { EditorCore } from '../core/editor-core';
 import type { BooleanKind, Bounds, Command, JsonValue, Matrix, PropInfo, ShapeInfo } from '../core/types';
 import { AlignBar } from './AlignBar';
-import { alignCommands, type AlignOp } from './align';
+import { alignCommands, flipCommands, type AlignOp } from './align';
 import { designFields, positionMatrix } from './design';
 import { LiveEdit, type Phase } from '../core/live';
 import { rotateAbout } from '../tools/handles';
@@ -126,7 +126,7 @@ export function DesignPanel({ core, selection, revision, edit, keys = null, onEr
 
   return (
     <div className="design-fields">
-      {fields && <AlignBar count={ids.length} onAlign={onAlign} />}
+      {fields && <AlignBar count={ids.length} onAlign={onAlign} onFlip={(axis) => edit(() => void core.apply(flipCommands(core.bounds(ids), ids, axis)))} />}
       {canBoolean && (
         <div className="boolean-bar" role="toolbar" aria-label="Path boolean operations">
           {([

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Toolbar } from '../src/app/Toolbar';
 import { createStore } from '../src/store/store';
 import { initialUi } from '../src/store/ui';
+import { chooseMenu } from './menu';
 
 const files = { open() {}, save() {}, export() {}, importSvg() {} };
 
@@ -127,6 +128,22 @@ describe('Toolbar', () => {
     // Rerender clean clears dirty dot.
     view.rerender(<Toolbar ui={ui} files={files} onMode={() => {}} dirty={false} />);
     expect(screen.getByText('Untitled')).toBeTruthy();
+  });
+
+  it('arrange_menu_runs_the_shortcut_actions_on_a_selection', () => {
+    const ui = createStore(initialUi);
+    const actions = { selectAll: vi.fn(), bringToFront: vi.fn(), flipHorizontal: vi.fn() };
+    const view = render(<Toolbar ui={ui} files={files} onMode={() => {}} actions={actions} />);
+    chooseMenu('Edit', 'Select all');
+    expect(actions.selectAll).toHaveBeenCalledTimes(1);
+    chooseMenu('Arrange', 'Bring to front'); // disabled without a selection
+    expect(actions.bringToFront).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByRole('menu', { name: 'Arrange' }), { key: 'Escape' });
+    view.rerender(<Toolbar ui={ui} files={files} onMode={() => {}} actions={actions} hasSelection />);
+    chooseMenu('Arrange', 'Bring to front');
+    chooseMenu('Arrange', 'Flip horizontal');
+    expect(actions.bringToFront).toHaveBeenCalledTimes(1);
+    expect(actions.flipHorizontal).toHaveBeenCalledTimes(1);
   });
 
   it('groups_file_edit_view_and_insert_commands_into_application_menus', () => {

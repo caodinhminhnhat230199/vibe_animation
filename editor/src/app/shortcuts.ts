@@ -1,7 +1,8 @@
 import type { KeyIn } from '../tools/tool';
 
 export type Action = 'undo' | 'redo' | 'zoomFit' | 'zoom100' | 'zoomSelection' | 'toolSelect' | 'toolHand' | 'toolRect' | 'toolEllipse' | 'toolPen' | 'toolText' | 'toolBone' | 'open' | 'save' | 'export'
-  | 'group' | 'ungroup' | 'duplicate' | 'delete' | 'importSvg' | 'play' | 'prevFrame' | 'nextFrame' | 'preview' | 'commandPalette' | 'shortcuts';
+  | 'group' | 'ungroup' | 'duplicate' | 'delete' | 'importSvg' | 'play' | 'prevFrame' | 'nextFrame' | 'preview' | 'commandPalette' | 'shortcuts'
+  | 'selectAll' | 'bringToFront' | 'bringForward' | 'sendBackward' | 'sendToBack' | 'flipHorizontal' | 'flipVertical';
 
 // Letters by `key.toLowerCase()`, digits by `code` (layout independent under Shift).
 const PLAIN = new Map<string, Action>([
@@ -9,9 +10,13 @@ const PLAIN = new Map<string, Action>([
   ['backspace', 'delete'], ['delete', 'delete'], ['enter', 'play'], ['k', 'play'],
 ]);
 // ←/→ are not here: on the canvas the tool nudges with them; they step frames only while the timeline has focus.
-const PLAIN_CODE = new Map<string, Action>([['Comma', 'prevFrame'], ['Period', 'nextFrame']]);
+const PLAIN_CODE = new Map<string, Action>([
+  ['Comma', 'prevFrame'], ['Period', 'nextFrame'], ['BracketRight', 'bringToFront'], ['BracketLeft', 'sendToBack'],
+]);
 const SHIFT = new Map<string, Action>([['Digit1', 'zoomFit'], ['Digit0', 'zoom100'], ['Digit2', 'zoomSelection'], ['Space', 'preview']]);
-const MOD = new Map<string, Action>([['z', 'undo'], ['o', 'open'], ['s', 'save'], ['g', 'group'], ['d', 'duplicate'], ['k', 'commandPalette']]);
+const SHIFT_KEY = new Map<string, Action>([['h', 'flipHorizontal'], ['v', 'flipVertical']]);
+const MOD = new Map<string, Action>([['z', 'undo'], ['o', 'open'], ['s', 'save'], ['g', 'group'], ['d', 'duplicate'], ['k', 'commandPalette'], ['a', 'selectAll']]);
+const MOD_CODE = new Map<string, Action>([['BracketRight', 'bringForward'], ['BracketLeft', 'sendBackward']]);
 const MOD_SHIFT = new Map<string, Action>([['z', 'redo'], ['e', 'export'], ['g', 'ungroup'], ['k', 'importSvg']]);
 
 const CAMERA: ReadonlySet<Action> = new Set(['zoomFit', 'zoom100', 'zoomSelection']);
@@ -27,9 +32,9 @@ export function shortcut(k: KeyIn): Action | null {
   if (k.alt) return null;
   const key = k.key.toLowerCase();
   if (key === '?' && !k.mod) return 'shortcuts'; // by character: layouts keep it on different keys
-  if (k.mod) return (k.shift ? MOD_SHIFT : MOD).get(key) ?? null;
+  if (k.mod) return (k.shift ? MOD_SHIFT.get(key) : MOD.get(key) ?? MOD_CODE.get(k.code)) ?? null;
   // The letter first: Dvorak V sits on the Period key and stays Move.
-  return (k.shift ? SHIFT.get(k.code) : PLAIN.get(key) ?? PLAIN_CODE.get(k.code)) ?? null;
+  return (k.shift ? SHIFT_KEY.get(key) ?? SHIFT.get(k.code) : PLAIN.get(key) ?? PLAIN_CODE.get(k.code)) ?? null;
 }
 
 const MODIFIERS: ReadonlySet<string> = new Set(['Shift', 'Meta', 'Control', 'Alt']);

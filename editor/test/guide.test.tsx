@@ -11,7 +11,7 @@ afterEach(cleanup);
 /** The key press a sheet entry such as “⇧⌘Z” stands for. */
 const press = (keys: string) => {
   const key = keys.replace(/[⇧⌘]/g, '');
-  const code = /^\d$/.test(key) ? `Digit${key}` : { ',': 'Comma', '.': 'Period' }[key] ?? key;
+  const code = /^\d$/.test(key) ? `Digit${key}` : { ',': 'Comma', '.': 'Period', ']': 'BracketRight', '[': 'BracketLeft' }[key] ?? key;
   const named = { '⌫': 'Backspace', '↵': 'Enter' }[key] ?? key;
   return { key: named, code, shift: keys.includes('⇧'), alt: false, mod: keys.includes('⌘') };
 };
@@ -23,6 +23,7 @@ it('lists every shortcut with the keys that run it', () => {
     undo: true, redo: true, zoomFit: true, zoom100: true, zoomSelection: true, toolSelect: true, toolHand: true, toolRect: true,
     toolEllipse: true, toolPen: true, toolText: true, toolBone: true, open: true, save: true, export: true, group: true, ungroup: true,
     duplicate: true, delete: true, importSvg: true, play: true, prevFrame: true, nextFrame: true, preview: true, commandPalette: true, shortcuts: true,
+    selectAll: true, bringToFront: true, bringForward: true, sendBackward: true, sendToBack: true, flipHorizontal: true, flipVertical: true,
   };
   expect(new Set(rows.map((r) => r.action))).toEqual(new Set(Object.keys(all)));
 });

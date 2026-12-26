@@ -4,7 +4,9 @@ import type { Store } from '../store/store';
 import { useStore } from '../store/store';
 import { defaultViewOptions, type Mode, type ToolName, type UiState, type ViewOptions } from '../store/ui';
 import { RedoIcon, ToolIcon, UndoIcon, ViewIcon } from './icons';
+import { ARRANGE } from './commands';
 import { MenuBar, type Menu } from './MenuBar';
+import type { Actions } from '../viewport/Viewport';
 
 type Button = { name: ToolName; label: string; key: string };
 const button = (name: ToolName, label: string, key: string): Button => ({ name, label, key });
@@ -117,6 +119,8 @@ function ViewMenu({ ui }: { ui: Store<UiState> }) {
 export function Toolbar({
   ui,
   files,
+  actions,
+  hasSelection = false,
   onMode,
   hasMachines = false,
   onPreview,
@@ -140,6 +144,9 @@ export function Toolbar({
 }: {
   ui: Store<UiState>;
   files: FileActions;
+  /** The shortcut actions, for the entries of the Edit and Arrange menus. */
+  actions?: Actions;
+  hasSelection?: boolean;
   onMode: (mode: Mode) => void;
   hasMachines?: boolean;
   onPreview?: () => void;
@@ -192,9 +199,12 @@ export function Toolbar({
     { label: 'Edit', items: [
       { label: 'Undo', shortcut: '⌘Z', onSelect: () => onUndo?.(), disabled: !canUndo || !onUndo },
       { label: 'Redo', shortcut: '⇧⌘Z', onSelect: () => onRedo?.(), disabled: !canRedo || !onRedo },
+      ...item('Select all', actions?.selectAll, { shortcut: '⌘A', disabled: preview }),
       ...(onOpenPalette ? ['separator' as const, { label: 'Command palette…', shortcut: '⌘K', onSelect: onOpenPalette }] : []),
       ...item('My style…', onStyle, { disabled: preview }),
     ] },
+    ...(actions ? [{ label: 'Arrange', items: ARRANGE.flatMap(({ action, label, shortcut }) =>
+      item(label, actions[action], { shortcut, disabled: preview || !hasSelection })) }] : []),
     { label: 'View', items: [
       { label: 'Zoom to fit', shortcut: '⇧1', onSelect: () => zoomTo('fit') },
       ...[0.5, 1, 2, 4].map((z) => ({ label: `Zoom ${z * 100}%`, onSelect: () => zoomTo(z) })),

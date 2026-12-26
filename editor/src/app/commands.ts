@@ -1,6 +1,17 @@
 import type { BooleanKind, Command, Rect } from '../core/types';
 import { alignCommands, type AlignOp } from '../panels/align';
 import type { Mode, ToolName, ViewOptions } from '../store/ui';
+import type { Action } from './shortcuts';
+
+/** The Arrange menu, also in the palette: each acts on the selection. */
+export const ARRANGE: { action: Action; label: string; shortcut: string }[] = [
+  { action: 'bringToFront', label: 'Bring to front', shortcut: ']' },
+  { action: 'bringForward', label: 'Bring forward', shortcut: '⌘]' },
+  { action: 'sendBackward', label: 'Send backward', shortcut: '⌘[' },
+  { action: 'sendToBack', label: 'Send to back', shortcut: '[' },
+  { action: 'flipHorizontal', label: 'Flip horizontal', shortcut: '⇧H' },
+  { action: 'flipVertical', label: 'Flip vertical', shortcut: '⇧V' },
+];
 
 export interface EditorAction {
   id: string;
@@ -36,6 +47,8 @@ export interface CommandContext {
   onUngroup: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
+  /** Runs the shortcut action of an entry that has no callback of its own. */
+  onAction: (action: Action) => void;
   onAlign: (op: AlignOp) => void;
   onToggleMask: () => void;
   onBooleanOp: (kind: BooleanKind) => void;
@@ -198,6 +211,11 @@ export function buildEditorActions(ctx: CommandContext): EditorAction[] {
     { id: 'struct.ungroup', label: 'Ungroup Selection', category: 'Structure', shortcut: '⇧⌘G', enabled: canEdit && hasSel, run: ctx.onUngroup },
     { id: 'struct.duplicate', label: 'Duplicate Selection', category: 'Structure', shortcut: '⌘D', enabled: canEdit && hasSel, run: ctx.onDuplicate },
     { id: 'struct.delete', label: 'Delete Selection', category: 'Structure', shortcut: '⌫', enabled: canEdit && hasSel, run: ctx.onDelete },
+    { id: 'edit.selectAll', label: 'Select All', category: 'Edit', shortcut: '⌘A', enabled: canEdit, run: () => ctx.onAction('selectAll') },
+    ...ARRANGE.map(({ action, label, shortcut }) => ({
+      id: `arrange.${action}`, label, category: 'Arrange', shortcut, keywords: ['order', 'layer', 'mirror'],
+      enabled: canEdit && hasSel, run: () => ctx.onAction(action),
+    })),
     ...alignments.map(([op, label]) => ({
       id: `align.${op}`,
       label,

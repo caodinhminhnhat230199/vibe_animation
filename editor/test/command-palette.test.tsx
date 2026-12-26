@@ -47,6 +47,7 @@ function makeCtx(overrides: Partial<CommandContext> = {}): CommandContext {
     onUngroup: vi.fn(),
     onDuplicate: vi.fn(),
     onDelete: vi.fn(),
+    onAction: vi.fn(),
     onAlign: vi.fn(),
     onToggleMask: vi.fn(),
     onBooleanOp: vi.fn(),

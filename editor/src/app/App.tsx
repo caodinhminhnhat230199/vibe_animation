@@ -31,6 +31,7 @@ import { Viewport, type Actions } from '../viewport/Viewport';
 import { FpsMeter, PerfHud } from '../viewport/PerfHud';
 import { pause, stepFrame, togglePlay } from './animate';
 import { useAgentDraft } from './agent-draft';
+import { arrangeActions } from './arrange';
 import { makeEdit, structuralActions, type Edit } from './edit';
 import { readHandoff } from './read-handoff';
 import { layerActions } from './layer-actions';
@@ -178,11 +179,14 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
       pruneSelection(ui, core);
     };
     const playback = playbackActions(ui, selected);
+    const arrange = arrangeActions(core, ui, edit);
     return {
       undo: history(() => core.undo()), redo: history(() => core.redo()), ...files,
       toolRect: () => ui.set({ tool: 'rect' }), toolEllipse: () => ui.set({ tool: 'ellipse' }),
       toolPen: () => ui.set({ tool: 'pen' }), toolText: () => ui.set({ tool: 'text' }), toolBone: () => ui.set({ tool: 'bone' }),
       ...structuralActions(core, ui, edit),
+      ...arrange,
+      selectAll: () => { if (!agent.locked()) arrange.selectAll(); },
       ...playback,
       commandPalette: () => setPaletteOpen((v) => !v),
       shortcuts: () => setShortcutsOpen(true),
@@ -288,6 +292,8 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
       <Toolbar
         ui={ui}
         files={files}
+        actions={actions}
+        hasSelection={live.length > 0}
         onMode={onMode}
         hasMachines={machines.length > 0}
         onPreview={togglePreview}
