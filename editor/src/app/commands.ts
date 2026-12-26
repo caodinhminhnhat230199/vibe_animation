@@ -165,6 +165,7 @@ export function buildEditorActions(ctx: CommandContext): EditorAction[] {
     ['text', 'Text', 'T'],
     ['eyedropper', 'Pick a Color', 'I'],
     ['bone', 'Bone', 'B'],
+    ['weights', 'Paint weights', '⇧B'],
     ['hand', 'Hand', 'H'],
   ];
 

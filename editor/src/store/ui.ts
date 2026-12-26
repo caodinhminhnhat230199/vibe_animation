@@ -1,7 +1,7 @@
 import type { PlayEvent } from '../core/types';
 
 export interface Camera { x: number; y: number; zoom: number }
-export type ToolName = 'select' | 'hand' | 'rect' | 'ellipse' | 'polygon' | 'star' | 'line' | 'arrow' | 'pen' | 'brush' | 'text' | 'bone' | 'eyedropper';
+export type ToolName = 'select' | 'hand' | 'rect' | 'ellipse' | 'polygon' | 'star' | 'line' | 'arrow' | 'pen' | 'brush' | 'text' | 'bone' | 'weights' | 'eyedropper';
 export type Mode = 'design' | 'animate';
 export type BottomTab = 'timeline' | 'stateMachine';
 export type GraphSel = { kind: 'state' | 'transition'; id: number } | null;
@@ -12,6 +12,9 @@ export const BRUSH_KINDS = [['ink', 'Ink'], ['marker', 'Marker'], ['pencil', 'Pe
 /** `width` in artboard units, `wobble` 0..1, `fill` paints the inside of closed strokes, `boil` makes the line shimmer. */
 export interface BrushSettings { kind: (typeof BRUSH_KINDS)[number][0]; color: string; width: number; wobble: number; fill: string | null; boil: boolean }
 export const defaultBrush: BrushSettings = { kind: 'ink', color: '#1a1a1a', width: 6, wobble: 0.2, fill: null, boil: false };
+/** The weight brush: `boneId` null = the first bone of the skin, `radius` in artboard units, `strength` 0..1. */
+export interface WeightSettings { boneId: number | null; radius: number; strength: number; mode: 'add' | 'subtract' | 'smooth' }
+export const defaultWeights: WeightSettings = { boneId: null, radius: 40, strength: 0.4, mode: 'add' };
 /** A dialog that makes something to place on the artboard. */
 export type InsertDialog = 'pixels';
 export interface UiState { tool: ToolName; selection: number[]; camera: Camera; fileName: string; status: string;
@@ -33,6 +36,7 @@ export interface UiState { tool: ToolName; selection: number[]; camera: Camera; 
   hiddenOpacity?: Record<number, number>;
   viewOptions?: ViewOptions;
   brush?: BrushSettings;
+  weights?: WeightSettings;
   dialog?: InsertDialog | null;
   /** A press on the canvas is in progress. */
   pressed?: boolean;

@@ -18,6 +18,7 @@ export const SHORTCUTS: { title: string; rows: Row[] }[] = [
     { label: 'Brush', keys: ['⇧P'], action: 'toolBrush' },
     { label: 'Pick a color', keys: ['I'], action: 'toolEyedropper' },
     { label: 'Bone', keys: ['B'], action: 'toolBone' },
+    { label: 'Paint weights', keys: ['⇧B'], action: 'toolWeights' },
     { label: 'Hand', keys: ['H'], action: 'toolHand' },
     { label: 'Hand while held', keys: ['Space'] },
   ] },

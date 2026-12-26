@@ -1,6 +1,6 @@
 import type { KeyIn } from '../tools/tool';
 
-export type Action = 'undo' | 'redo' | 'zoomFit' | 'zoom100' | 'zoomSelection' | 'toolSelect' | 'toolHand' | 'toolRect' | 'toolEllipse' | 'toolLine' | 'toolArrow' | 'toolPen' | 'toolBrush' | 'toolText' | 'toolEyedropper' | 'toolBone' | 'open' | 'save' | 'export'
+export type Action = 'undo' | 'redo' | 'zoomFit' | 'zoom100' | 'zoomSelection' | 'toolSelect' | 'toolHand' | 'toolRect' | 'toolEllipse' | 'toolLine' | 'toolArrow' | 'toolPen' | 'toolBrush' | 'toolText' | 'toolEyedropper' | 'toolBone' | 'toolWeights' | 'open' | 'save' | 'export'
   | 'group' | 'ungroup' | 'duplicate' | 'delete' | 'importSvg' | 'play' | 'prevFrame' | 'nextFrame' | 'preview' | 'commandPalette' | 'shortcuts'
   | 'selectAll' | 'bringToFront' | 'bringForward' | 'sendBackward' | 'sendToBack' | 'flipHorizontal' | 'flipVertical' | 'copyStyle' | 'pasteStyle';
 
@@ -14,7 +14,7 @@ const PLAIN_CODE = new Map<string, Action>([
   ['Comma', 'prevFrame'], ['Period', 'nextFrame'], ['BracketRight', 'bringToFront'], ['BracketLeft', 'sendToBack'],
 ]);
 const SHIFT = new Map<string, Action>([['Digit1', 'zoomFit'], ['Digit0', 'zoom100'], ['Digit2', 'zoomSelection'], ['Space', 'preview']]);
-const SHIFT_KEY = new Map<string, Action>([['l', 'toolArrow'], ['p', 'toolBrush'], ['h', 'flipHorizontal'], ['v', 'flipVertical']]);
+const SHIFT_KEY = new Map<string, Action>([['l', 'toolArrow'], ['p', 'toolBrush'], ['b', 'toolWeights'], ['h', 'flipHorizontal'], ['v', 'flipVertical']]);
 const MOD = new Map<string, Action>([['z', 'undo'], ['o', 'open'], ['s', 'save'], ['g', 'group'], ['d', 'duplicate'], ['k', 'commandPalette'], ['a', 'selectAll']]);
 const MOD_CODE = new Map<string, Action>([['BracketRight', 'bringForward'], ['BracketLeft', 'sendBackward']]);
 const MOD_SHIFT = new Map<string, Action>([['z', 'redo'], ['e', 'export'], ['g', 'ungroup'], ['k', 'importSvg']]);

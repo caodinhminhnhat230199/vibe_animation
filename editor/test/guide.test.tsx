@@ -21,7 +21,7 @@ it('lists every shortcut with the keys that run it', () => {
   for (const r of rows) for (const keys of r.keys) expect(shortcut(press(keys)), `${r.label} ${keys}`).toBe(r.action);
   const all: Record<Action, true> = {
     undo: true, redo: true, zoomFit: true, zoom100: true, zoomSelection: true, toolSelect: true, toolHand: true, toolRect: true,
-    toolEllipse: true, toolLine: true, toolArrow: true, toolPen: true, toolText: true, toolBrush: true, toolEyedropper: true, toolBone: true, open: true, save: true, export: true, group: true, ungroup: true,
+    toolEllipse: true, toolLine: true, toolArrow: true, toolPen: true, toolText: true, toolBrush: true, toolEyedropper: true, toolBone: true, toolWeights: true, open: true, save: true, export: true, group: true, ungroup: true,
     duplicate: true, delete: true, importSvg: true, play: true, prevFrame: true, nextFrame: true, preview: true, commandPalette: true, shortcuts: true,
     selectAll: true, bringToFront: true, bringForward: true, sendBackward: true, sendToBack: true, flipHorizontal: true, flipVertical: true, copyStyle: true, pasteStyle: true,
   };

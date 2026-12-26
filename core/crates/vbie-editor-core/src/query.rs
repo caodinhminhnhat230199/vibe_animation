@@ -94,6 +94,14 @@ pub enum Query {
         #[serde(default)]
         time: f32,
     },
+    /// Artboard-space positions of a Skin's vertices, in the order of the `rig` query.
+    SkinPoints {
+        id: u32,
+        #[serde(default)]
+        animation: Option<u32>,
+        #[serde(default)]
+        time: f32,
+    },
     /// A node's ordered v1.6 child effect stack.
     Effects {
         id: u32,
@@ -197,6 +205,9 @@ impl Query {
                 animation, time, ..
             }
             | Query::PathSamples {
+                animation, time, ..
+            }
+            | Query::SkinPoints {
                 animation, time, ..
             }
             | Query::Effects {
@@ -314,6 +325,12 @@ pub(crate) fn run(
             let inst = preview.instance(d, pose).map(|i| &*i);
             let nodes = inst.map(|i| i.nodes()).unwrap_or_default();
             crate::inspect::path_samples(doc, &nodes, *id)?
+        }
+        Query::SkinPoints { id, .. } => {
+            let inst = preview.instance(d, pose).map(|i| &*i);
+            let nodes = inst.map(|i| i.nodes()).unwrap_or_default();
+            let posed = inst.filter(|_| animation.is_some());
+            crate::skin_points::skin_points(doc, &nodes, *id, posed)?
         }
         Query::Effects { id, .. } => {
             let inst = preview.instance(d, pose).map(|i| &*i);

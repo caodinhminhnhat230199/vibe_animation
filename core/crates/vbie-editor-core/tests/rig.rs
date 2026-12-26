@@ -607,3 +607,55 @@ fn rig_commands_validate_all_error_paths() {
         json!({"bones": [], "skins": [], "constraints": []})
     );
 }
+
+#[test]
+fn skin_points_follow_the_bones_and_reject_other_objects() {
+    let mut e = Editor::new();
+    let bone = apply(
+        &mut e,
+        json!([{"op": "addBone", "parentId": 1, "x": 50, "y": 100, "boneLength": 60}]),
+    )[0];
+    let shape = apply(
+        &mut e,
+        json!([{"op": "addPath", "parentId": 1, "closed": false,
+            "vertices": [{"x": 50, "y": 100}, {"x": 110, "y": 100}, {"x": 80, "y": 120}]}]),
+    )[0];
+    let info = query(&mut e, json!({"query": "path", "id": shape}));
+    let path = info["paths"][0]["id"].clone();
+    let skin = apply(
+        &mut e,
+        json!([{"op": "bindSkin", "pathId": path, "boneIds": [bone]}]),
+    )[0];
+    // The last vertex has no weight: it stays with the shape.
+    let last = info["paths"][0]["vertices"][2]["id"].clone();
+    apply(
+        &mut e,
+        json!([{"op": "setVertexWeights", "vertexId": last, "weights": []}]),
+    );
+    let near = |got: Value, want: [[f64; 2]; 3]| {
+        for (g, w) in got.as_array().unwrap().iter().zip(want) {
+            for i in 0..2 {
+                assert!(
+                    (g[i].as_f64().unwrap() - w[i]).abs() < 1e-3,
+                    "{got} {want:?}"
+                );
+            }
+        }
+        assert_eq!(got.as_array().unwrap().len(), 3);
+    };
+    let points = json!({"query": "skinPoints", "id": skin});
+    near(
+        query(&mut e, points.clone()),
+        [[50.0, 100.0], [110.0, 100.0], [80.0, 120.0]],
+    );
+    apply(
+        &mut e,
+        json!([{"op": "set", "id": bone, "key": "rotation", "value": FRAC_PI_2}]),
+    );
+    near(
+        query(&mut e, points),
+        [[50.0, 100.0], [50.0, 160.0], [80.0, 120.0]],
+    );
+    let q: Query = serde_json::from_value(json!({"query": "skinPoints", "id": shape})).unwrap();
+    assert!(matches!(e.query(&q), Err(EditError::BadQuery(_))));
+}

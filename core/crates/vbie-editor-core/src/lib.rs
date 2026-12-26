@@ -53,6 +53,7 @@ mod rig_character;
 mod rig_query;
 mod schema;
 mod size;
+mod skin_points;
 mod sm_edit;
 mod sm_link;
 mod sm_query;

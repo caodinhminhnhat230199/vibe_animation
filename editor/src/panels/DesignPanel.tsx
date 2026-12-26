@@ -13,6 +13,7 @@ import { LayerEffect } from './LayerEffect';
 import { ConstraintsSection } from './ConstraintsSection';
 import { liveChange, PaintSection } from './PaintSection';
 import { RigSection } from './RigSection';
+import { selectedSkins } from '../tools/weights';
 import { TextSection } from './TextSection';
 import { LayoutSection } from './LayoutSection';
 import type { KeyContext } from './keys';
@@ -41,8 +42,8 @@ const num = (p: PropInfo | undefined) => (typeof p?.value === 'number' ? p.value
  * read the document at call time: a scrub rebuilds from the start state after each rollback. In Animate mode (`keys`)
  * animatable fields get a ◆ toggle (Call 12); W/H do not, as they map to geometry size or scale.
  */
-export function DesignPanel({ core, selection, revision, edit, keys = null, onError, onSelect }: {
-  core: DesignCore; selection: number[]; revision: number; edit: Edit; keys?: KeyContext | null; onError?: (e: unknown) => void; onSelect?: (ids: number[]) => void;
+export function DesignPanel({ core, selection, revision, edit, keys = null, onError, onSelect, onPaintWeights }: {
+  core: DesignCore; selection: number[]; revision: number; edit: Edit; keys?: KeyContext | null; onError?: (e: unknown) => void; onSelect?: (ids: number[]) => void; onPaintWeights?: () => void;
 }) {
   const live = useMemo(() => new LiveEdit(core), [core]);
   // A live edit keeps its targets: finishing a pen session on the first preview selects the new path.
@@ -60,16 +61,17 @@ export function DesignPanel({ core, selection, revision, edit, keys = null, onEr
     const text = isText ? core.text(ids[0]) : null;
     const pointsPaths = shape?.geometry.filter((g) => g.type === 'PointsPath').map((g) => g.id) ?? [];
     const rig = isSingleNode || pointsPaths.length > 0 ? core.rig() : null;
+    const skinned = rig !== null && selectedSkins(core, ids, rig).length > 0;
     const bone = isBone && rig ? rig.bones.find((b) => b.id === ids[0]) ?? null : null;
     const radius = radiusTarget(shape);
     const radiusValue = radius === null ? null : num(core.props([radius]).cornerRadius);
     const effectStack = isSingleNode && core.effects ? core.effects(ids[0]) : [];
     const layoutInfo = isSingleNode && core.layout ? core.layout(ids[0]) : null;
-    return { fields: designFields(core.bounds(ids)), props, radius, radiusValue, shape, text, rig, bone, isBone, isSingleNode, pointsPaths, effectStack, layoutInfo };
+    return { fields: designFields(core.bounds(ids)), props, radius, radiusValue, shape, text, rig, bone, skinned, isBone, isSingleNode, pointsPaths, effectStack, layoutInfo };
   }, [core, ids, revision]); // revision: re-query on every document change
   if (!view) return null;
 
-  const { fields, props, radius, radiusValue, shape, text, rig, bone, isBone, isSingleNode, pointsPaths, effectStack, layoutInfo } = view;
+  const { fields, props, radius, radiusValue, shape, text, rig, bone, skinned, isBone, isSingleNode, pointsPaths, effectStack, layoutInfo } = view;
   const opacity = num(props.opacity);
   const set = (targets: number[], key: string, value: JsonValue): Command[] => targets.map((id) => ({ op: 'set', id, key, value }));
   const panelChange = liveChange(edit, live);
@@ -236,6 +238,9 @@ export function DesignPanel({ core, selection, revision, edit, keys = null, onEr
       {shape && <EffectsSection live={live} edit={edit} info={shape} keying={k} />}
       <LayerEffect props={props} ids={ids} live={live} edit={edit} keying={k} stack={effectStack} />
       {rig && <RigSection live={live} edit={edit} core={core} rig={rig} bone={bone} pointsPaths={pointsPaths} keying={k} />}
+      {skinned && onPaintWeights && (
+        <section className="paint rig-section"><header><span>Bone weights</span><button type="button" title="Paint which bone moves which part (⇧B)" onClick={onPaintWeights}>Paint weights</button></header></section>
+      )}
       {isSingleNode && rig && (
         <ConstraintsSection live={live} edit={edit} core={core} nodeId={ids[0]} isBone={isBone} rig={rig} keying={k} onError={onError} />
       )}

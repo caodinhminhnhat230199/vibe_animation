@@ -10,6 +10,7 @@ import { AgentSettingsDialog } from '../panels/AgentSettingsDialog';
 import { MotionPanel } from '../panels/MotionPanel';
 import { RepeatPanel } from '../panels/RepeatPanel';
 import { BrushOptions } from '../panels/BrushOptions';
+import { WeightOptions } from '../panels/WeightOptions';
 import { ShareDialog } from '../panels/ShareDialog';
 import { StyleDialog } from '../panels/StyleDialog';
 import { STYLE_COLORS } from '../panels/ColorField';
@@ -26,6 +27,7 @@ import { defaultViewOptions, type InsertDialog, type Mode, type ToolName, type U
 import { SelectTool } from '../tools/select';
 import { BoneTool } from '../tools/bone';
 import { BrushTool } from '../tools/brush';
+import { WeightTool } from '../tools/weights';
 import { canvasColor, EyedropperTool } from '../tools/eyedropper';
 import { PenTool } from '../tools/pen';
 import { ShapeTool } from '../tools/shape';
@@ -151,6 +153,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
     brush: new BrushTool(core, ui),
     text: new TextTool(core, ui),
     bone: new BoneTool(core, ui),
+    weights: new WeightTool(core, ui),
     eyedropper: new EyedropperTool(core, ui, (at) => canvasColor(document.querySelector<HTMLCanvasElement>('canvas.viewport'), at)),
   }), [core, ui]);
   const vertex = useMemo(() => new VertexTool(core, ui), [core, ui]);
@@ -195,6 +198,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
       toolRect: () => ui.set({ tool: 'rect' }), toolEllipse: () => ui.set({ tool: 'ellipse' }),
       toolLine: () => ui.set({ tool: 'line' }), toolArrow: () => ui.set({ tool: 'arrow' }),
       toolPen: () => ui.set({ tool: 'pen' }), toolText: () => ui.set({ tool: 'text' }), toolBone: () => ui.set({ tool: 'bone' }),
+      toolWeights: () => ui.set({ tool: 'weights' }),
       toolBrush: () => ui.set({ tool: 'brush' }),
       toolEyedropper: () => ui.set({ tool: 'eyedropper' }),
       ...structuralActions(core, ui, edit),
@@ -356,6 +360,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
           onFrame={viewOptions.showPerfHud ? recordFrame : undefined}
         />
         {!agent.active && <BrushOptions ui={ui} />}
+        {!agent.active && <WeightOptions core={core} ui={ui} />}
         <PerfHud core={core} docRevision={docRevision} visible={Boolean(viewOptions.showPerfHud)} frameSource={fpsMeter} />
         {project?.onTemplates && tree?.children.length === 0 && !preview && !agent.active && (
           <button type="button" className="canvas-start" onClick={project.onTemplates}>Start from a template</button>
@@ -405,7 +410,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
           : (
             <>
               <div inert={preview || undefined}>
-                <DesignPanel core={core} selection={live} revision={playing ? docRevision : revision} edit={edit} keys={keys} onError={report} onSelect={(next) => ui.set({ selection: next })} />
+                <DesignPanel core={core} selection={live} revision={playing ? docRevision : revision} edit={edit} keys={keys} onError={report} onSelect={(next) => ui.set({ selection: next })} onPaintWeights={() => edit(() => ui.set({ tool: 'weights' }))} />
               </div>
               {!preview && <MotionPanel core={core} ui={ui} selection={live} revision={docRevision} edit={edit} />}
               {!preview && <RepeatPanel core={core} ui={ui} selection={live} revision={docRevision} edit={edit} />}
