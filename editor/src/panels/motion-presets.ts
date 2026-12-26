@@ -1,7 +1,7 @@
 import { topmost } from '../app/selection';
 import type { EditorCore } from '../core/editor-core';
 import { captureMotion, motionCommands, myMotions, saveMotions, type MyMotion } from '../core/my-motions';
-import { EditorError, type AnimationInfo, type TreeNode } from '../core/types';
+import { EditorError, type AnimationInfo, type Command, type TreeNode } from '../core/types';
 import type { Store } from '../store/store';
 import type { UiState } from '../store/ui';
 
@@ -19,6 +19,7 @@ export interface MotionSettings { duration: number; strength: number; stagger: n
 export type MotionCore = Pick<EditorCore, 'tree' | 'shape' | 'animations' | 'apply' | 'begin' | 'commit' | 'rollback' | 'callTool' | 'effects' | 'baseProps'>;
 
 const MAX_LAYERS = 32;
+const MAX_AGENT_KEYS = 2000;
 
 const list = (group: string, items: (Omit<Motion, 'group' | 'needs'> & { needs?: Needs })[]): Motion[] =>
   items.map((m) => ({ needs: 'any', ...m, group }));
@@ -198,6 +199,40 @@ export function applyMyMotion(core: MotionCore, ui: Store<UiState>, selection: n
       return motionCommands(motion, id, { animationId, startTime: startTime + i * settings.stagger }, (key) => Number(base[key]?.value ?? 0), duration / motion.duration, settings.strength);
     }));
   });
+}
+
+/** The agent's `apply_saved_motion`: one of `motions` by name on layers, in one undo step. Its arguments come from a model. */
+export function applySavedMotion(core: MotionCore, motions: MyMotion[], args: Record<string, unknown>): { animationId: number; duration: number } {
+  const bad = (text: string) => new EditorError('badQuery', text);
+  const number = (key: string, fallback: number, min: number, max: number) => {
+    const v = args[key] ?? fallback;
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max) throw bad(`${key} must be a number from ${min} to ${max}`);
+    return v;
+  };
+  const motion = motions.find((m) => m.name === args.name);
+  if (!motion) throw bad(`No saved motion has that name; use one of ${motions.map((m) => JSON.stringify(m.name)).join(', ')}`);
+  const given: unknown[] = Array.isArray(args.ids) ? args.ids : [];
+  if (given.length === 0 || given.length > MAX_LAYERS || !given.every((id): id is number => Number.isInteger(id))) throw bad(`ids must be 1 to ${MAX_LAYERS} layer ids`);
+  const ids = topmost(core.tree(), given); // a layer inside another one moves with it
+  if (ids.length === 0) throw bad('None of these ids is a layer of the open artboard');
+  // The page waits for every key, and the gateway for the page.
+  const keys = ids.length * motion.tracks.reduce((n, t) => n + t.keys.length, 0);
+  if (keys > MAX_AGENT_KEYS) throw bad(`This motion would add ${keys} keys, over ${MAX_AGENT_KEYS}; give fewer layers at a time`);
+  const animation = core.animations().find((a) => a.id === args.animationId);
+  if (!animation) throw bad('animationId is not an animation; add one first');
+  const duration = number('duration', motion.duration, 0.01, 600);
+  const startTime = number('startTime', 0, 0, 600);
+  const stagger = number('stagger', 0, 0, 10);
+  const strength = number('strength', 1, 0.1, 3);
+  const end = startTime + duration + stagger * (ids.length - 1);
+  core.apply([
+    ...(end > animation.duration ? [{ op: 'set', id: animation.id, key: 'duration', value: end } satisfies Command] : []),
+    ...ids.flatMap((id, i) => {
+      const base = core.baseProps([id]);
+      return motionCommands(motion, id, { animationId: animation.id, startTime: startTime + i * stagger }, (key) => Number(base[key]?.value ?? 0), duration / motion.duration, strength);
+    }),
+  ]);
+  return { animationId: animation.id, duration: Math.max(end, animation.duration) };
 }
 
 /** Runs `add` in the selected animation, or a new one, made long enough for `span` seconds from the playhead; one undo step. */

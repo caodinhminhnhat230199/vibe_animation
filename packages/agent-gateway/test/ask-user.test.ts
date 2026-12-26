@@ -2,7 +2,11 @@ import type { Server } from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
 import { askRefusal } from '../src/ask-user.js';
 import type { CliAgent } from '../src/cli-planner.js';
+import { CORE_TOOL_DEFINITIONS } from '../src/core-tools.generated.js';
+import { READ_TOOLS } from '../src/draft-checklist.js';
 import { createGateway } from '../src/gateway.js';
+import { EDIT_TOOL_NAMES } from '../src/providers.js';
+import { savedMotions } from '../src/saved-motion.js';
 import { AgentSetup } from '../src/setup.js';
 
 const origin = process.env.VBIE_AI_ORIGIN ?? 'http://localhost:5173';
@@ -177,4 +181,47 @@ describe('ask_user', () => {
     expect(passes).toBe(1);
     expect(events.at(-1)).toMatchObject({ type: 'done', steps: 2 });
   });
+});
+
+describe('apply_saved_motion', () => {
+  const saved = [{ name: 'Jump', duration: 0.5, loops: false }, { name: 'Jump', duration: 9, loops: false }, { name: 'Float', duration: 2, loops: true }];
+  const args = { name: 'Jump', ids: [2], animationId: 3 };
+
+  it('offers the motions the user saved by name and leaves their arguments to the editor', async () => {
+    const { events, requests } = await deepseek([
+      plan, call('apply_saved_motion', args), call('validate', {}), call('review_draft', { results: ['met'] }), { output: [] },
+    ], { savedMotions: saved });
+    expect(names(events)).toEqual(['apply_saved_motion', 'validate']);
+    expect(events.find(({ name }) => name === 'apply_saved_motion')).toMatchObject({ args });
+    const tool = requests[0]!.tools.find(({ name }) => name === 'apply_saved_motion') as unknown as { description: string; parameters: { properties: { name: unknown } } };
+    expect(tool.description).toContain('"Jump" (0.5 s), "Float" (2 s, loops)');
+    expect(tool.parameters.properties.name).toEqual({ enum: ['Jump', 'Float'] });
+  });
+
+  it('is not there without saved motions, nor in a run that asked for none', async () => {
+    const { events, requests } = await deepseek([call('apply_saved_motion', args), plan, call('create_shape', {}), call('validate', {}), call('review_draft', { results: ['met'] })]);
+    expect(names(events)).toEqual(['create_shape', 'validate']);
+    expect(requests[0]!.tools.map(({ name }) => name)).not.toContain('apply_saved_motion');
+  });
+
+  it('reaches an agent app too', async () => {
+    const agent: CliAgent = { label: 'Claude', run: async (launch) => {
+      await fetch(launch.mcpUrl, { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'apply_saved_motion', arguments: args } }) });
+    } };
+    const events = await run({ cliAgent: () => agent }, 'byok', { provider: 'claude', savedMotions: saved, allowedTools: ['create_shape'] });
+    expect(names(events)).toEqual(['apply_saved_motion']);
+  });
+
+  it('refuses a list that is not one', () => {
+    const one = saved[0]!;
+    expect(savedMotions(undefined)).toEqual([]);
+    for (const bad of ['x', [null], [{ ...one, name: ' ' }], [{ ...one, name: 'x'.repeat(41) }], [{ ...one, duration: 0 }], [{ ...one, loops: 1 }], Array(31).fill(one)]) {
+      expect(savedMotions(bad)).toBeNull();
+    }
+  });
+});
+
+it('knows of every shared tool whether it changes the document', () => {
+  for (const { name } of CORE_TOOL_DEFINITIONS) expect([name, EDIT_TOOL_NAMES.has(name)]).toEqual([name, !READ_TOOLS.has(name)]);
 });

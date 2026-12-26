@@ -14,6 +14,8 @@ const DEEPSEEK_STEPS = 128;
 const ASK_USER = 'ask_user';
 /** The gateway tool that sets the drawing so far aside as one variant and clears the canvas for the next. */
 const START_VARIANT = 'start_variant';
+/** Runs a movement the user saved in this browser; offered when there is one. */
+export const APPLY_SAVED_MOTION = 'apply_saved_motion';
 /** How long a question waits for the user; the gateway and the agent apps wait a little longer. */
 export const ANSWER_TIMEOUT_MS = 4.5 * 60_000;
 const MAX_QUESTIONS = 3;
@@ -58,6 +60,8 @@ export interface AgentRequest {
   execute(name: string, args: Record<string, unknown>): AgentToolResult;
   /** Shows a live model's question and resolves with the user's answer, or null when none came. */
   onAsk?(question: string, options: string[]): Promise<string | null>;
+  /** The user's saved motions; `execute` runs `apply_saved_motion` with one of their names. */
+  savedMotions?: { name: string; duration: number; loops: boolean }[];
   /** Starts the next variant of the draft, or answers with an error the agent can act on. */
   onVariant?(title: string): AgentToolResult;
   onPlan?(text: string): void;
@@ -187,7 +191,7 @@ export function gatewayError(code: unknown, detail: unknown, fallback: string): 
   return said ? `${text} ${said}` : text;
 }
 
-export async function runAgent({ url, prompt, tools, signal: cancel, execute, onAsk, onVariant, onPlan, onChecklist, onDelta, onUsage, onStage, deepseek, fetcher = fetch }: AgentRequest) {
+export async function runAgent({ url, prompt, tools, signal: cancel, execute, onAsk, onVariant, savedMotions = [], onPlan, onChecklist, onDelta, onUsage, onStage, deepseek, fetcher = fetch }: AgentRequest) {
   const gateway = new URL(url);
   if (deepseek && (gateway.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(gateway.hostname)
     || gateway.username || gateway.password)) throw new Error('Live models require a local AI gateway.');
@@ -205,6 +209,7 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
       ...(deepseek && !deepseek.local && onChecklist && { draftChecklist: true }),
       ...(deepseek && onAsk && { askUser: true }),
       ...(deepseek && onAsk && onVariant && { variants: true }),
+      ...(deepseek && savedMotions.length > 0 && { savedMotions }),
       ...(deepseek && {
         model: deepseek.model, ...(!deepseek.local && { apiKey: deepseek.apiKey }),
         ...(deepseek.local && deepseek.effort && { effort: deepseek.effort }),
@@ -293,9 +298,10 @@ export async function runAgent({ url, prompt, tools, signal: cancel, execute, on
     }
     const asks = Boolean(deepseek && onAsk) && event.name === ASK_USER;
     const starts = Boolean(deepseek && onAsk && onVariant) && event.name === START_VARIANT;
+    const saved = Boolean(deepseek && savedMotions.length > 0) && event.name === APPLY_SAVED_MOTION;
     if (event.type !== 'tool_call' || pending !== null || seen.size === (deepseek ? DEEPSEEK_STEPS : STEPS)
       || typeof event.callId !== 'string' || !UUID.test(event.callId) || seen.has(event.callId)
-      || typeof event.name !== 'string' || !(asks || starts || tools.includes(event.name)) || !record(event.args)) invalid();
+      || typeof event.name !== 'string' || !(asks || starts || saved || tools.includes(event.name)) || !record(event.args)) invalid();
     checkRender(event.name, event.args);
     pending = event.callId;
     seen.add(pending);

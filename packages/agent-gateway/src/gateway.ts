@@ -16,6 +16,7 @@ import { BuiltInPlanner, type Exchange, type Planner } from './planner.js';
 import {
   DEEPSEEK_INSTRUCTIONS, deepseekToolSchema, DRAFT_REVIEW_INSTRUCTIONS, ProviderError, ProviderPlanner, type ToolDefinition,
 } from './providers.js';
+import { APPLY_SAVED_MOTION, savedMotions, savedMotionTool, type SavedMotion } from './saved-motion.js';
 import { AgentSetup, CLI_PROVIDERS } from './setup.js';
 import type { DraftChecklist } from './draft-checklist.js';
 import { CORE_TOOL_DEFINITIONS } from './core-tools.generated.js';
@@ -50,6 +51,8 @@ interface Run {
   askUser: boolean; asked: number;
   /** The editor can hold several variants of one draft. */
   variants: boolean; started: number;
+  /** The movements the user saved in the editor, which it can apply. */
+  savedMotions: SavedMotion[];
   /** When the provider last streamed anything for this run (ms). */
   activeAt?: number;
 }
@@ -149,6 +152,8 @@ async function execute(run: Run, planner: Planner, runs: Map<string, Run>, plann
         policyDenials = 0;
         if (asks) run.asked++;
         else run.started++;
+      } else if (run.savedMotions.length > 0 && proposal.name === APPLY_SAVED_MOTION) {
+        policyDenials = 0; // The editor checks the arguments.
       } else if (liveModel(run) && run.allowed.size > 0) {
         const policyError = deepseekPolicyError(run.allowed, proposal);
         if (policyError) {
@@ -316,14 +321,17 @@ export function createGateway(
         const byokSettings = byok && !cliSettings ? parseByokOptions(input) : null;
         if (byok && !byokSettings && !cliSettings) throw new HttpError(400, 'badByokSettings');
         const providerName = cliSettings?.provider ?? byokSettings?.provider ?? String(input.provider);
+        const motions = deepseek || byok ? savedMotions(input.savedMotions) : [];
+        if (!motions) throw new HttpError(400, 'badSavedMotions');
         const run: Run = { id: randomUUID(), response, prompt: input.prompt,
           allowed, history: [], dispatchedSteps: 0, cancelled: false,
           resultBytes: 0, controller: new AbortController(), provider: providerName,
           startedAt: performance.now(), outcome: 'cancelled',
           askUser: (deepseek || byok) && input.askUser === true, asked: 0,
-          variants: (deepseek || byok) && input.askUser === true && input.variants === true, started: 0 };
+          variants: (deepseek || byok) && input.askUser === true && input.variants === true, started: 0, savedMotions: motions };
         const tools = [...[...allowed].flatMap((name) => CORE_TOOLS.get(name) ?? []), ...(run.askUser ? [ASK_USER_TOOL] : []),
-          ...(run.variants ? [START_VARIANT_TOOL] : [])];
+          ...(run.variants ? [START_VARIANT_TOOL] : []),
+          ...(motions.length > 0 ? [savedMotionTool(motions)] : [])];
         const emitDelta = (delta: { channel: 'reasoning' | 'assistant'; text: string }) => {
           run.activeAt = Date.now();
           if (run.cancelled || !run.planSent || !delta.text) return;

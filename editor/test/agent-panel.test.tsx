@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { App } from '../src/app/App';
 import * as references from '../src/core/agent-reference';
 import { EditorCore } from '../src/core/editor-core';
+import { saveMotions } from '../src/core/my-motions';
 import { saveStyle } from '../src/core/my-style';
 import { createStore } from '../src/store/store';
 import { initialUi, type UiState } from '../src/store/ui';
@@ -1578,6 +1579,31 @@ describe('AI draft in the editor', () => {
       expect(core.exportBinary()).toEqual(second);
       expect(core.undo()).toBe(true);
       expect(layers()).toEqual(['Rectangle 1']);
+    });
+
+    it('lets the agent use a saved motion, the new drawing tools, and draws both again for a picked variant', async () => {
+      const linear = { type: 'linear' as const };
+      saveMotions([{ id: 'm', name: 'Jump', duration: 0.5, loops: false,
+        tracks: [{ key: 'y', mode: 'add', keys: [{ time: 0, value: 0, interpolation: linear }, { time: 0.5, value: -30, interpolation: linear }] }] }]);
+      onTestFinished(() => saveMotions([]));
+      const { core, fetcher } = await send([...variantSteps([['start_variant', { title: 'Icon' }],
+        ['place_icon', { name: 'Heart', at: [200, 200], size: 80 }],
+        ['apply_commands', { commands: [{ op: 'addAnimation', duration: 0.2, name: 'hop' }] }],
+        ['apply_saved_motion', { name: 'Jump', ids: [2], animationId: 0 }],
+        ['apply_saved_motion', { name: 'Jump', ids: [2], animationId: 18 }],
+        ['draw_line', { from: [0, 0], to: [90, 0], arrow: 'end' }],
+        ['start_variant', { title: 'Round' }], shape('ellipse')]), { ...done, steps: 8 }], 8);
+      const variants = await screen.findByRole('group', { name: 'Variants' });
+      const [icon, round] = within(variants).getAllByRole('button') as [HTMLElement, HTMLElement];
+      expect(JSON.parse(String(fetcher.mock.calls[2]?.[1]?.body))).toMatchObject({ savedMotions: [{ name: 'Jump', duration: 0.5, loops: false }] });
+      // No animation has id 0: the agent reads why and can correct itself.
+      expect(uploaded(fetcher, 6)).toMatchObject({ value: { error: { message: expect.stringContaining('animationId') } } });
+      expect(core.animations()[0]).toMatchObject({ duration: 0.5, properties: [{ objectId: 2, key: 'y' }] });
+      const first = core.exportBinary();
+      fireEvent.click(round);
+      fireEvent.click(icon);
+      expect(core.exportBinary()).toEqual(first);
+      expect(core.tree()!.children.map(({ name }) => name)).toEqual(['Rectangle 1', 'Heart', 'Arrow']);
     });
 
     it('offers the finished variant when the run breaks during the next one', async () => {

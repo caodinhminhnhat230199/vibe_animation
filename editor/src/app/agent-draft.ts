@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ANSWER_TIMEOUT_MS, runAgent, type DeepSeekRequest } from '../core/agent-client';
+import { ANSWER_TIMEOUT_MS, APPLY_SAVED_MOTION, runAgent, type DeepSeekRequest } from '../core/agent-client';
 import { base64Bytes } from '../core/agent-reference';
 import { analyzeReferenceFrame } from '../core/reference-analysis';
 import { defaultRobotoBase64, preloadDefaultFont } from '../core/default-font';
+import { myMotions } from '../core/my-motions';
 import { myStyle } from '../core/my-style';
 import { DEFAULT_GATEWAY_URL, MODEL_LABELS } from '../core/agent-settings';
 import type { DraftChecklist } from '../core/draft-checklist';
@@ -10,6 +11,7 @@ import type { EditorCore } from '../core/editor-core';
 import { EditorError, type AgentToolResult } from '../core/types';
 import type { Store } from '../store/store';
 import type { UiState } from '../store/ui';
+import { applySavedMotion } from '../panels/motion-presets';
 import type { Edit } from './edit';
 import { changes, EDITS, errorHint, needsDefaultFont, stepLabel } from './agent-tool-text';
 
@@ -293,7 +295,9 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
           } : undefined;
           const hasStill = preparedDeepseek?.references.some(({ time }) => time === undefined);
           const hasSvg = preparedDeepseek?.references.some(({ vector }) => vector !== undefined);
+          const motions = myMotions.get().list.filter(({ name }) => name.trim()); // as they were when the run began, also for a replay
           const outcome = await runAgent({
+            savedMotions: motions.map(({ name, duration, loops }) => ({ name, duration, loops })),
             url: gatewayUrl || DEFAULT_GATEWAY_URL,
             prompt: prompt.trim(), deepseek: preparedDeepseek, signal: active.abort.signal,
             tools: core.toolDefinitions().map(({ name }) => name)
@@ -421,6 +425,9 @@ export function useAgentDraft(core: EditorCore, ui: Store<UiState>, edit: Edit) 
                       ? core.referenceTool(name, options, still.source ?? base64Bytes(still.image))
                       : core.callTool(name, options, selection);
                   }
+                } else if (name === APPLY_SAVED_MOTION) {
+                  result = { kind: 'json', value: applySavedMotion(core, motions, args) };
+                  active.replay.push(() => applySavedMotion(core, motions, args));
                 } else {
                   result = core.callTool(name, args, selection);
                   if (isEditTool) active.replay.push(() => core.callTool(name, args, selection));
