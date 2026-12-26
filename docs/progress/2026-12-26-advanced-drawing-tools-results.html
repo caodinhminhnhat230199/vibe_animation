@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Công cụ vẽ nâng cao · vbie</title>
+  <style>
+    body { max-width: 46rem; margin: 3rem auto; padding: 0 1.25rem; font: 1rem/1.65 system-ui, sans-serif; color: #1a1a1a; }
+    h1, h2 { line-height: 1.2; }
+    figure { margin: 1rem 0; }
+    img { display: block; max-width: 100%; height: auto; }
+    figcaption { margin-top: .4rem; color: #555; font-size: .9rem; }
+    td, th { padding: .3rem .8rem .3rem 0; text-align: left; vertical-align: top; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Công cụ vẽ nâng cao · 26/12/2026</h1>
+    <p>Mười công cụ cho người vẽ tay, không cần AI. Chỉ chữ chạy theo đường cong làm đổi format (1.11).</p>
+    <table>
+      <tr><th>Công cụ</th><th>Cách dùng</th></tr>
+      <tr><td>Bút vẽ tay</td><td><code>⇧P</code>; 4 kiểu nét, có thể làm nét rung</td></tr>
+      <tr><td>Vẽ pixel</td><td>Menu Insert, Pixel art; tối đa 16 khung hình; vẽ được bằng phím mũi tên và Space</td></tr>
+      <tr><td>Nhân bản theo mẫu</td><td>Chọn một lớp, mở mục Repeat: vòng tròn, lưới hoặc hàng</td></tr>
+      <tr><td>Motion blur</td><td>Mục Motion, cho lớp đang có chuyển động vị trí</td></tr>
+      <tr><td>Dựng xương từ ảnh</td><td>Menu Insert, Rig a picture; khoanh từng bộ phận, thân trước</td></tr>
+      <tr><td>Icon và hình có sẵn</td><td>Menu Insert, Icons and shapes; 52 hình tự vẽ</td></tr>
+      <tr><td>Đường chuyển động</td><td>Chế độ Animate, chọn lớp, kéo các điểm trên đường</td></tr>
+      <tr><td>Chuyển động của tôi</td><td>Mục Motion; lưu chuyển động của một lớp để dùng cho lớp khác</td></tr>
+      <tr><td>Cọ trọng số xương</td><td><code>⇧B</code>, chọn lớp đã gắn xương, chọn xương rồi tô; giữ <code>⌥</code> để bớt</td></tr>
+      <tr><td>Chữ theo đường cong</td><td>Chọn chữ, mục On path, chọn hình; Path offset để trượt chữ</td></tr>
+    </table>
+    <figure>
+      <img src="img/2026-12-26-advanced-drawing-tools.png" alt="Editor có trái tim xếp thành vòng tròn, một nét bút và chữ chạy quanh hình tròn" width="1280" height="800">
+      <figcaption>Icon trái tim nhân bản thành vòng tròn, một nét bút vẽ tay và chữ chạy quanh hình tròn.</figcaption>
+    </figure>
+
+    <h2>Cần biết</h2>
+    <ul>
+      <li>File có chữ theo đường cong cần runtime 1.11: app phải cập nhật vbie trước khi mở. File khác không bị ảnh hưởng.</li>
+      <li>Chữ theo đường cong đi theo hình, nên muốn dời chữ thì dời hình.</li>
+      <li>Chuyển động đã lưu nằm trong browser đang dùng, gồm vị trí, góc xoay, kích thước và độ mờ của chính lớp đó.</li>
+      <li>Repeat từ chối lớp đang di chuyển trong một animation không được mở; gom lớp vào group trước là được.</li>
+      <li>Motion blur không ghi đè hiệu ứng nhòe người dùng tự làm.</li>
+      <li>Hình mới luôn nằm trên artboard. Trước đây vẽ khi đang chọn một group bị báo lỗi.</li>
+      <li>Bộ phận tự uốn cong ở giữa khi hình dài, hoặc khi tên tiếng Anh là tay, chân, đuôi hay tóc.</li>
+    </ul>
+
+    <h2>Còn mở</h2>
+    <ul>
+      <li>Mới chạy trong Chrome. Safari, Firefox và bảng vẽ có lực nhấn chưa thử.</li>
+      <li>Khoanh bộ phận trong Rig a picture cần chuột hoặc bút, chưa làm được bằng phím.</li>
+    </ul>
+  </main>
+</body>
+</html>

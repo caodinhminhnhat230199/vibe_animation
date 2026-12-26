@@ -105,3 +105,17 @@ The editor gained what people coming from Figma look for first. The format and t
 - **Pictures** (`Editor::import_image`) become one `ImageAsset` and one `Image`, at their own size or scaled down to the artboard. The core takes a PNG or JPEG up to 4 MiB, 4 megapixels and 4096 px a side. The browser scales a larger one down first (files up to 64 MiB and 64 megapixels, read from the header before decoding), and writes every JPEG again: that applies the EXIF rotation, which not every runtime reads, and drops metadata such as the place it was taken.
 - **A slow import waits.** Decoding a photo takes about a second. A picture or SVG that is ready while the user drags, draws a pen path, previews or has an agent draft open is placed afterwards, because `edit()` would cut that work short.
 - **Color picker** samples the canvas, so it sees blended colors as shown, and gives an opaque color to the first solid fill (or stroke, without a fill) of each selected Shape and to Text. The cursor shows the color, because a swatch on the canvas would be sampled too; the pixel grid, bones and rulers are hidden while the tool is active for the same reason.
+
+## Advanced drawing and motion tools (2026-12-26)
+
+The core already had most of these as shared agent tools. The editor now gives them a hand interface through `core.callTool` and `core.referenceTool`, which run locally in WASM, so they work without a gateway. Only text on a path changes the format ([ADR-0023](0023-text-on-a-path.md)).
+
+- **Brush** (`tools/brush.ts`) simplifies the pointer path and calls the `brush_stroke` tool. A stroke with almost no length becomes a dot.
+- **Repeat** (`panels/RepeatPanel.tsx`) calls `repeat_node`. The copies are placed by moving the layer, so it refuses a layer whose position or turn is keyed in an animation the call does not copy; grouping the layer first solves that.
+- **Motion blur** is a baked, keyed `LayerBlur`. A second press replaces only a blur made in the same session. `LayerBlur` has no name, so after a reload the editor cannot tell its own blur from the user's and asks the user to delete it.
+- **Pixel art and Rig a picture** are dialogs that keep their unfinished work until the page is closed. Escape first ends the loop or joint in progress.
+- **Weight painting** (`tools/weights.ts`) works on the vertices where they are drawn. Weights always add up to one, so a vertex with one bone cannot lose weight; the status line says to paint another bone.
+- **Motion path** (`tools/motion-path.ts`) keys at the time of the dragged point, not at the playhead. Inside the selection box a key under the layer's own place is not grabbed: that press moves the layer.
+- **My motions** (`core/my-motions.ts`) stores a layer's own position, turn, size and opacity keys in the browser, relative to the layer, never in the document.
+- **Icons** (`panels/icon-library.ts`) are drawn for vbie, so no third-party license applies.
+- **New shapes go on the artboard.** Drawing into a selected Group never worked with the real core (it threw), so the branch is gone.

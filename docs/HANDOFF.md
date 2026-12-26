@@ -14,11 +14,21 @@ vbie is a cross-platform interactive animation system, in the spirit of Rive.
 
 Full roadmap with done criteria for every phase: `docs/ROADMAP.md`; open items: `docs/BACKLOG.md`. Architecture and the original roadmap: `docs/superpowers/specs/2026-11-30-vbie-architecture-design.html`.
 
+## Advanced drawing and motion tools (2026-12-26)
+
+- **By hand, no AI.** Brush, pixel art, repeat, motion blur, rig a picture, weight painting, motion path handles, saved
+  motions, an icon library, and text along the path of a shape.
+- **Format 1.11** adds `textPathId` and `textPathOffset` to Text ([ADR-0023](adr/0023-text-on-a-path.md)). A file that uses
+  them needs a runtime with 1.11; other files stay as they were.
+- Design: the last section of [ADR-0006](adr/0006-editor.md). Pictures and open points:
+  [results page](progress/2026-12-26-advanced-drawing-tools-results.html).
+- Tried in Chrome only.
+
 ## Basic drawing tools (2026-12-26)
 
 - **By hand, no AI.** Place PNG and JPEG pictures (menu, drop, paste), line and arrow tools, flip, select all, stacking
   order, copy and paste style, and a color picker on the canvas. The document format did not change.
-- Design: the last section of [ADR-0006](adr/0006-editor.md). Pictures and open points:
+- Design: the "Basic drawing tools" section of [ADR-0006](adr/0006-editor.md). Pictures and open points:
   [results page](progress/2026-12-26-basic-drawing-tools-results.html).
 - Tried in Chrome only.
 

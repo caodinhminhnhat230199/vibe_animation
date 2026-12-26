@@ -82,7 +82,9 @@ Open V2 acceptance findings remain in the active [enhancement tracker](ENHANCEME
 - Later — **cbindgen logs `Skip EMPTY`, and CI builds cbindgen from source.** (ADR-0007, ledger P0)
 
 ## 6. Editor UI
-- Later — **Brush weight painting and direct Bone length/rotation handles.** P4b has numeric vertex weights and drag-to-create Bone; painting and post-creation handles need their own interaction design and tests. (ADR-0008 P4b)
+- Later — **Direct Bone length/rotation handles** after a Bone is made. Weight painting is done. (ADR-0008 P4b)
+- Later — **Outlining parts in Rig a picture needs a pointer.** The pixel grid works from the keyboard. (ADR-0006, advanced tools)
+- Later — **Motion blur forgets which blurs it made** after a reload, because `LayerBlur` has no name. (ADR-0006, advanced tools)
 - Later — **SVG import skips some content**: masks, filters, patterns, images, text and clips that are not a single path. They are counted in the import report. (ADR-0006)
 - Later — **PSD import skips some content**: blend modes, clipping masks, folder masks, mask feather, layer effects, ZIP-compressed layers and PSB files. Bones start unparented at layer centers. (ADR-0006)
 - Later — **A pasted outside reference may bind to an id reused after a delete** in the same session. (ADR-0006)
@@ -129,6 +131,7 @@ Open V2 acceptance findings remain in the active [enhancement tracker](ENHANCEME
 - P1 — **Flutter Impeller rendering** (gradients and the rest).
 - P1 — **Real-device fps**, a side-by-side of web and Flutter, and Android 90/120 Hz applied.
 - P2 — **Basic drawing tools in Safari and Firefox**: ⌥⌘C/⌥⌘V, ⌘[ and ⌘], the color shown on the cursor, a pasted screenshot. Chrome is covered (`editor/e2e`).
+- P2 — **Advanced drawing tools in Safari and Firefox**, and brush pressure with a real pen tablet.
 - P2 — **DPR change** when moving to another display.
 - P2 — **50-player browser check** in a visible window.
 
