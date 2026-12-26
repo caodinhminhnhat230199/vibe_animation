@@ -5,6 +5,7 @@ import type { Action } from './shortcuts';
 
 /** The dialogs of the Insert menu, also in the palette. */
 export const INSERT: { dialog: InsertDialog; label: string; keywords: string[] }[] = [
+  { dialog: 'icons', label: 'Icons and shapes…', keywords: ['library', 'symbol', 'heart', 'arrow', 'star'] },
   { dialog: 'pixels', label: 'Pixel art…', keywords: ['sprite', 'grid', '8-bit'] },
   { dialog: 'rig', label: 'Rig a picture…', keywords: ['character', 'bones', 'puppet', 'cut out', 'parts'] },
 ];
