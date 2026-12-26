@@ -6,6 +6,7 @@ import { useStore, type Store } from '../store/store';
 import type { UiState } from '../store/ui';
 import { fmt } from './design';
 import { applyMotion, misfit, MOTIONS, type Motion, type MotionCore, type MotionSettings } from './motion-presets';
+import { MyMotions } from './MyMotions';
 import { NumberField } from './NumberField';
 
 const GROUPS = [...new Set(MOTIONS.map((m) => m.group))];
@@ -50,6 +51,7 @@ export function MotionPanel({ core, ui, selection, revision, edit }: {
           </div>
         </div>
       ))}
+      <MyMotions core={core} ui={ui} selection={selection} edit={edit} settings={{ ...settings, strength: settings.strength ?? 1 }} />
       <div className="motion-settings">
         <NumberField label="Time" ariaLabel="Motion time" value={settings.duration} min={0.05} max={60} step={0.05} suffix="s" onCancel={none} onChange={set('duration')} />
         <NumberField label="Strength" ariaLabel="Motion strength" value={settings.strength ?? strength} min={0.1} max={3} step={0.05} onCancel={none} onChange={set('strength')} />

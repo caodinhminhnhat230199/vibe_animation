@@ -1,5 +1,6 @@
 import { topmost } from '../app/selection';
 import type { EditorCore } from '../core/editor-core';
+import { captureMotion, motionCommands, myMotions, saveMotions, type MyMotion } from '../core/my-motions';
 import { EditorError, type AnimationInfo, type TreeNode } from '../core/types';
 import type { Store } from '../store/store';
 import type { UiState } from '../store/ui';
@@ -15,7 +16,7 @@ export interface Motion {
   hint?: string;
 }
 export interface MotionSettings { duration: number; strength: number; stagger: number }
-export type MotionCore = Pick<EditorCore, 'tree' | 'shape' | 'animations' | 'apply' | 'begin' | 'commit' | 'rollback' | 'callTool' | 'effects'>;
+export type MotionCore = Pick<EditorCore, 'tree' | 'shape' | 'animations' | 'apply' | 'begin' | 'commit' | 'rollback' | 'callTool' | 'effects' | 'baseProps'>;
 
 const MAX_LAYERS = 32;
 
@@ -119,24 +120,13 @@ export function applyMotion(core: MotionCore, ui: Store<UiState>, selection: num
   if (reason) throw new EditorError('badQuery', reason);
   const strokes = motion.needs === 'stroke' ? ids.map((id) => strokesIn(core, id)) : [];
   if (strokes.some((own) => own.length === 0)) throw new EditorError('badQuery', NO_STROKE);
-  const s = ui.get();
   const anim = target(core, ui);
   const { duration } = settings;
   // A motion blur covers the motion that is there; it needs no time of its own.
   const span = motion.needs === 'moving' ? 0 : duration + settings.stagger * (motion.needs === 'any' || motion.needs === 'stroke' ? ids.length - 1 : 0);
-  // As when playing: the end of a finished one-shot means its start.
-  const startTime = anim && s.mode === 'animate' && s.time < anim.duration ? s.time : 0;
   const intensity = Math.min(settings.strength, motion.max ?? Infinity);
-  let animationId: number;
-  core.begin();
-  try {
-    if (anim) {
-      animationId = anim.id;
-      if (startTime + span > anim.duration) core.apply([{ op: 'set', id: anim.id, key: 'duration', value: startTime + span }]);
-    } else {
-      animationId = core.apply([{ op: 'addAnimation', duration: motion.loops ? span : Math.max(1, span), ...(motion.loops && { loop: 'loop' }) }])[0]!;
-    }
-    const at = { animationId, startTime };
+  atPlayhead(core, ui, span, motion.loops === true, (at) => {
+    const { animationId } = at;
     switch (motion.id) {
       case 'sheen':
         core.callTool('sheen', { ...at, id: ids[0], duration });
@@ -173,6 +163,46 @@ export function applyMotion(core: MotionCore, ui: Store<UiState>, selection: num
         }
         core.callTool('animate_preset', { ...at, targets: ids, preset: motion.id, duration, stagger: settings.stagger, intensity });
     }
+  });
+}
+
+/** Saves the selected layer's own movement in the selected animation under `name`. */
+export function saveMotion(core: MotionCore, ui: Store<UiState>, id: number, name: string): void {
+  const base = core.baseProps([id]);
+  const motion = captureMotion(target(core, ui), id, (key) => Number(base[key]?.value ?? 0), name);
+  if (!motion) throw new EditorError('badQuery', 'Animate the layer first, then save its motion');
+  saveMotions([motion, ...myMotions.get().list]);
+}
+
+/** Adds a saved motion to the selected layers at the playhead, as `applyMotion` does. `duration` null keeps its own time. */
+export function applyMyMotion(core: MotionCore, ui: Store<UiState>, selection: number[], motion: MyMotion, settings: { duration: number | null; strength: number; stagger: number }): void {
+  const ids = topmost(core.tree(), selection).slice(0, MAX_LAYERS);
+  if (ids.length === 0) throw new EditorError('badQuery', 'Select a layer first');
+  const duration = settings.duration ?? motion.duration;
+  atPlayhead(core, ui, duration + settings.stagger * (ids.length - 1), motion.loops, ({ animationId, startTime }) => {
+    core.apply(ids.flatMap((id, i) => {
+      const base = core.baseProps([id]);
+      return motionCommands(motion, id, { animationId, startTime: startTime + i * settings.stagger }, (key) => Number(base[key]?.value ?? 0), duration / motion.duration, settings.strength);
+    }));
+  });
+}
+
+/** Runs `add` in the selected animation, or a new one, made long enough for `span` seconds from the playhead; one undo step. */
+function atPlayhead(core: MotionCore, ui: Store<UiState>, span: number, loops: boolean, add: (at: { animationId: number; startTime: number }) => void): void {
+  const s = ui.get();
+  const anim = target(core, ui);
+  // As when playing: the end of a finished one-shot means its start.
+  const startTime = anim && s.mode === 'animate' && s.time < anim.duration ? s.time : 0;
+  let animationId: number;
+  core.begin();
+  try {
+    if (anim) {
+      animationId = anim.id;
+      if (startTime + span > anim.duration) core.apply([{ op: 'set', id: anim.id, key: 'duration', value: startTime + span }]);
+    } else {
+      animationId = core.apply([{ op: 'addAnimation', duration: loops ? span : Math.max(1, span), ...(loops && { loop: 'loop' }) }])[0]!;
+    }
+    add({ animationId, startTime });
     core.commit();
   } catch (e) {
     core.rollback();

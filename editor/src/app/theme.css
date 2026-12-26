@@ -466,3 +466,6 @@ button.chevron.closed::before { content: '▸'; }
 .repeat-panel button[aria-pressed='true'] { border-color: var(--accent); }
 .repeat-turn { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
 .repeat-run { width: 100%; margin-top: 8px; }
+.motion-save { display: flex; grid-column: 1 / -1; gap: 4px; }
+.motion-save input { flex: 1; min-width: 0; height: 24px; box-sizing: border-box; padding: 0 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-canvas); color: var(--text); font: inherit; font-size: 11px; }
+.motion-group button[aria-pressed='true'] { border-color: var(--accent); }

@@ -17,11 +17,12 @@ import {
 } from './direct-handles';
 import { constraintGizmos, dragConstraint, drawConstraintGizmos, pickConstraint, type ConstraintDrag, type ConstraintGizmo } from './constraint-handles';
 import { handlePoints, insideBox, pickHandle, resizeMatrix, rotateAbout, translate, type Box, type Handle } from './handles';
+import { MotionPathHandles, type MotionPathCore, type PathGrab } from './motion-path';
 import { computeSmartSpacing, SNAP_EPS, snapBox, snapPoint, type Guide, type SpacingLine } from './snap';
 import { DRAG, tolerance, type KeyIn, type PointerIn, type Tool } from './tool';
 
 type Core = Pick<EditorCore, 'hitTest' | 'inRect' | 'bounds' | 'path' | 'snapTargets' | 'apply' | 'begin' | 'commit' | 'rollback'> &
-  Partial<Pick<EditorCore, 'shape' | 'props' | 'rig' | 'pathSamples' | 'revision'>>;
+  Partial<Pick<EditorCore, 'shape' | 'props' | 'rig' | 'pathSamples' | 'revision'>> & MotionPathCore;
 
 type Drag =
   | { kind: 'move'; ids: number[] }
@@ -29,6 +30,7 @@ type Drag =
   | { kind: 'rotate'; ids: number[]; box: Box; handle: Handle; center: Pt2; prevAngle: number; accum: number }
   | { kind: 'direct'; drag: DirectDrag }
   | { kind: 'constraint'; drag: ConstraintDrag }
+  | { kind: 'motionKey'; grab: PathGrab }
   | { kind: 'marquee'; base: number[]; before: number[] }; // before: the selection at pointer-down, restored by cancel
 
 interface Gesture {
@@ -45,13 +47,14 @@ const NUDGE = new Map<string, Pt2>([['ArrowLeft', [-1, 0]], ['ArrowRight', [1, 0
 const RESIZE_CURSOR: Record<Handle, string> = {
   nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize',
 };
-const cursorOf = (d: Drag) => (d.kind === 'move' ? 'move' : d.kind === 'resize' ? RESIZE_CURSOR[d.handle] : d.kind === 'rotate' ? 'grab' : d.kind === 'direct' || d.kind === 'constraint' ? 'pointer' : 'default');
+const cursorOf = (d: Drag) => (d.kind === 'move' ? 'move' : d.kind === 'resize' ? RESIZE_CURSOR[d.handle] : d.kind === 'rotate' ? 'grab' : d.kind === 'marquee' ? 'default' : 'pointer');
 
 /** Figma's Move tool: select, marquee, and move/resize/rotate drags as one transaction (Call 13). */
 export class SelectTool implements Tool {
   readonly #core: Core;
   readonly #ui: Store<UiState>;
   readonly #live: LiveEdit;
+  readonly #motion: MotionPathHandles;
   #g: Gesture | null = null;
   #marquee: Rect | null = null;
   #guides: Guide[] = [];
@@ -62,6 +65,7 @@ export class SelectTool implements Tool {
     this.#core = core;
     this.#ui = ui;
     this.#live = new LiveEdit(core);
+    this.#motion = new MotionPathHandles(core, ui);
   }
 
   /** Screen rect of the marquee being dragged. */
@@ -152,6 +156,9 @@ export class SelectTool implements Tool {
     const held = alt ? null : pickConstraint(this.#constraints(), a, zoom);
     if (held) return { kind: 'constraint', drag: held };
     const box = this.#box();
+    // Inside the box a press moves the layer, so only the keys themselves can be grabbed there.
+    const key = alt ? null : this.#motion.pick(a, zoom, !box || !insideBox(box, a));
+    if (key) return { kind: 'motionKey', grab: key };
     if (!box) return null;
     const ids = this.#ui.get().selection;
     const locked = this.#lockedSet();
@@ -225,6 +232,7 @@ export class SelectTool implements Tool {
     const { camera } = this.#ui.get();
     let to = toArtboard(camera, [p.x, p.y]);
     if (d.kind === 'marquee') return this.#marqueeTo(g.from, to, p, camera, d.base);
+    if (d.kind === 'motionKey') return this.#motion.drag(d.grab, [to[0] - g.from[0], to[1] - g.from[1]]);
     if (d.kind === 'constraint') {
       const { id, key } = d.drag.gizmo;
       return this.#live.drag([{ op: 'set', id, key, value: dragConstraint(d.drag, to) }]);
@@ -343,7 +351,9 @@ export class SelectTool implements Tool {
   up(): void {
     const g = this.#end();
     this.#live.commit();
+    this.#motion.commit();
     if (!g || g.started) return;
+    if (g.drag.kind === 'motionKey') return this.#ui.set({ time: g.drag.grab.time }); // a click goes to the key
     const { camera, selection } = this.#ui.get();
     if (g.toggle !== undefined) this.#ui.set({ selection: selection.filter((id) => id !== g.toggle) });
     if (!g.narrow) return;
@@ -374,6 +384,7 @@ export class SelectTool implements Tool {
   cancel(): void {
     const g = this.#end();
     this.#live.cancel();
+    this.#motion.cancel();
     if (g?.drag.kind === 'marquee') this.#ui.set({ selection: g.drag.before });
   }
 

@@ -133,8 +133,14 @@ export class EditorCore {
    */
   apply(cmds: Command[]): number[] {
     const p = this.#pose;
-    const batch: Command[] = p && cmds.length > 0 ? [{ op: 'keyed', animationId: p.animation, time: p.time, commands: cmds }] : cmds;
-    const r: { created: number[] } = JSON.parse(this.run(() => this.wasm.apply(JSON.stringify(batch))));
+    return p && cmds.length > 0 ? this.applyAt(p, cmds) : this.applyRaw(cmds);
+  }
+  /** `apply` in Animate mode, but keying at `pose` instead of the playhead. */
+  applyAt(pose: Pose, cmds: Command[]): number[] {
+    return this.applyRaw([{ op: 'keyed', animationId: pose.animation, time: pose.time, commands: cmds }]);
+  }
+  private applyRaw(cmds: Command[]): number[] {
+    const r: { created: number[] } = JSON.parse(this.run(() => this.wasm.apply(JSON.stringify(cmds))));
     return r.created;
   }
   /** Imports SVG text as one Group on top of the active artboard (one undo step). */
@@ -184,6 +190,8 @@ export class EditorCore {
   private posed<T>(q: object): T { return this.query({ ...q, ...this.#pose }); }
 
   props(ids: number[]): Record<string, PropInfo> { return this.posed({ query: 'props', ids }); }
+  /** The values without the animation. */
+  baseProps(ids: number[]): Record<string, PropInfo> { return this.query({ query: 'props', ids }); }
   bounds(ids: number[]): Bounds | null { return this.posed({ query: 'bounds', ids }); }
   hitTest(x: number, y: number, tolerance: number): number[] | null { return this.posed({ query: 'hitTest', x, y, tolerance }); }
   inRect(rect: Rect): number[] { return this.posed({ query: 'inRect', rect }); }
