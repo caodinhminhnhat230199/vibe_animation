@@ -117,5 +117,5 @@ The core already had most of these as shared agent tools. The editor now gives t
 - **Weight painting** (`tools/weights.ts`) works on the vertices where they are drawn. Weights always add up to one, so a vertex with one bone cannot lose weight; the status line says to paint another bone.
 - **Motion path** (`tools/motion-path.ts`) keys at the time of the dragged point, not at the playhead. Inside the selection box a key under the layer's own place is not grabbed: that press moves the layer.
 - **My motions** (`core/my-motions.ts`) stores a layer's own position, turn, size and opacity keys in the browser, relative to the layer, never in the document.
-- **Icons** (`panels/icon-library.ts`) are drawn for vbie, so no third-party license applies.
+- **Icons** (`spec/icons.json`) are drawn for vbie, so no third-party license applies. The agent's `place_icon` reads the same file.
 - **New shapes go on the artboard.** Drawing into a selected Group never worked with the real core (it threw), so the branch is gone.

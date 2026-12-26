@@ -68,3 +68,23 @@ The chat used to list every edit command of a draft ("Set", "Set", "Create"), wh
   time so far. Each step then takes those words into the step history, above the tool calls they belong to.
 - The agent is told to say in one short sentence, in the user's language, what it draws or fixes next.
 - Tool calls read in plain words (`app/agent-tool-text.ts`): "Draw · Animate" instead of `apply_commands (28 ops: …)`.
+
+## The hand tools, for the agent too (2026-12-26)
+
+Everything a person can add from the editor's own tools, the agent can now add as well.
+
+- **Shared tools** (`tools/draw.rs`, `tools/arrange.rs`), so `vbie mcp` has them too: `place_icon` (names in
+  `spec/icons.json`, which the Icons dialog also reads), `draw_line` (lines and arrows), `arrange_nodes` (flip and
+  stacking order) and `copy_style`. Each is one undo step.
+  `arrange_nodes` flips about a given `axis`, which makes a clone the other wing or arm in one call. Its result warns when
+  a flipped layer has place or scale keys, because those still win in playback. An icon's pivot is its middle.
+- **`drawOn` and `borderSweep`** add the TrimPath a stroke lacks, as the Motion panel did on its own before.
+- **`apply_saved_motion`** is a gateway tool like `ask_user`. My motions live in the browser, so the editor sends their
+  names, lengths and whether they loop (`savedMotions`), the model picks one, and the editor applies it to the draft.
+  Without saved motions the tool is not offered.
+  One call adds at most 2000 keys, because the page and the gateway both wait for it.
+- **Text on a path** needed only a recipe. Its example showed that `apply_commands` did not resolve a `$ref` given as the
+  value of `set`; it now does for properties that hold an object id, and only for those, so a text such as "$9.99"
+  stays a text.
+- **Not tools:** the eyedropper (`analyze_reference` reads colors), dragging a motion path (keyframes), painting weights
+  (`setVertexWeights`) and picture import (the reference tools) already have an equivalent.

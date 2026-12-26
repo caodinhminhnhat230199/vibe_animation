@@ -14,6 +14,13 @@ vbie is a cross-platform interactive animation system, in the spirit of Rive.
 
 Full roadmap with done criteria for every phase: `docs/ROADMAP.md`; open items: `docs/BACKLOG.md`. Architecture and the original roadmap: `docs/superpowers/specs/2026-11-30-vbie-architecture-design.html`.
 
+## The agent has the hand tools (2026-12-26)
+
+- **New shared tools** for the AI Agent and `vbie mcp`: `place_icon`, `draw_line`, `arrange_nodes`, `copy_style`. The agent
+  also applies the user's saved motions (`apply_saved_motion`) and is taught text on a path.
+- Design: the last section of [ADR-0019](adr/0019-agent-drawing-styles-and-questions.md).
+- Covered by tests with scripted runs; not yet tried with a real model.
+
 ## Advanced drawing and motion tools (2026-12-26)
 
 - **By hand, no AI.** Brush, pixel art, repeat, motion blur, rig a picture, weight painting, motion path handles, saved
