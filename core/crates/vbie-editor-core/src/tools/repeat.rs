@@ -2,12 +2,17 @@
 //! animation, gives every copy the source's keys on that node shifted by its place in the row and
 //! offset to its position, so one motion ripples through the copies. One undo step.
 
+use std::collections::HashSet;
+
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
+use vbie_runtime::Instance;
 use vbie_schema::{prop_def, props, types};
 
 use crate::doc::float_or_default as float;
 use crate::keyframe::{interpolation_of, is_keyframe};
+use crate::measure::measure;
+use crate::preview::Pose;
 use crate::{EditError, Editor};
 
 use super::{ToolResult, args, clone, refs};
@@ -30,7 +35,7 @@ struct RepeatArgs {
     /// Ring radius.
     #[serde(default = "radius")]
     radius: f32,
-    /// Ring center; defaults to the source's position (the source moves onto the ring).
+    /// Ring center; defaults to the middle of the source (the source moves onto the ring).
     center: Option<[f32; 2]>,
     /// Ring: turn each copy to face outward.
     #[serde(default)]
@@ -56,11 +61,44 @@ const fn spacing() -> [f32; 2] {
     [40.0, 40.0]
 }
 
-/// Position and added rotation of copy `i` of `n`.
-fn place(input: &RepeatArgs, origin: [f32; 2], i: usize) -> ([f32; 2], f32) {
+/// From the node's origin to the middle of its box, in its parent's space. An imported or grouped
+/// layer has its origin at a corner or elsewhere, and a ring turns the copies about it.
+fn middle(editor: &mut Editor, id: u32) -> [f32; 2] {
+    let inst = editor
+        .preview
+        .instance(editor.doc.document(), Pose::BASE)
+        .map(|i| &*i);
+    let nodes = inst.map(Instance::nodes).unwrap_or_default();
+    let Some(m) = measure(&editor.doc, &nodes, inst, &HashSet::from([id]), Some(id)) else {
+        return [0.0; 2];
+    };
+    let world = |id| nodes.iter().find(|n| n.id == id).map(|n| n.world.0);
+    let Some([.., ox, oy]) = world(id) else {
+        return [0.0; 2];
+    };
+    let [x0, y0, x1, y1] = m.local;
+    let [x, y] = m.at((x0 + x1) / 2.0, (y0 + y1) / 2.0);
+    let (dx, dy) = (x - ox, y - oy);
+    let parent = editor.doc.get(id).and_then(|o| o.parent_id());
+    let [a, b, c, d, ..] = parent
+        .and_then(world)
+        .unwrap_or([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
+    let det = a * d - b * c;
+    let out = [(d * dx - c * dy) / det, (a * dy - b * dx) / det];
+    if out.iter().all(|v| v.is_finite()) {
+        out
+    } else {
+        [0.0; 2]
+    }
+}
+
+/// Position and added rotation of copy `i` of `n`; `mid` is [`middle`] of the source.
+fn place(input: &RepeatArgs, origin: [f32; 2], mid: [f32; 2], i: usize) -> ([f32; 2], f32) {
     match input.layout {
         Layout::Ring => {
-            let [cx, cy] = input.center.unwrap_or(origin);
+            let [cx, cy] = input
+                .center
+                .unwrap_or([origin[0] + mid[0], origin[1] + mid[1]]);
             let angle =
                 i as f32 * std::f32::consts::TAU / input.count as f32 - std::f32::consts::FRAC_PI_2;
             let turn = if input.rotate {
@@ -68,10 +106,11 @@ fn place(input: &RepeatArgs, origin: [f32; 2], i: usize) -> ([f32; 2], f32) {
             } else {
                 0.0
             };
+            let (sin, cos) = turn.sin_cos();
             (
                 [
-                    cx + input.radius * angle.cos(),
-                    cy + input.radius * angle.sin(),
+                    cx + input.radius * angle.cos() - (cos * mid[0] - sin * mid[1]),
+                    cy + input.radius * angle.sin() - (sin * mid[0] + cos * mid[1]),
                 ],
                 turn,
             )
@@ -118,7 +157,13 @@ pub(super) fn call(editor: &mut Editor, value: &Json) -> Result<ToolResult, Edit
         .ok_or(EditError::UnknownId(input.source_id))?;
     let origin = [float(source, props::X), float(source, props::Y)];
     let base_rotation = float(source, props::ROTATION);
-    let places: Vec<_> = (0..input.count).map(|i| place(&input, origin, i)).collect();
+    let mid = match input.layout {
+        Layout::Ring => middle(editor, input.source_id),
+        Layout::Grid | Layout::Line => [0.0; 2],
+    };
+    let places: Vec<_> = (0..input.count)
+        .map(|i| place(&input, origin, mid, i))
+        .collect();
     // The source's own keys in the animation: (property, time, value, easing).
     let keys = match input.animation_id {
         Some(anim) => source_keys(editor, anim, input.source_id)?,

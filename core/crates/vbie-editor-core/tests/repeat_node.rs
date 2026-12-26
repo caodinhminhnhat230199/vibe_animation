@@ -93,3 +93,38 @@ fn ring_of_dots_with_a_rippling_pulse() {
         .is_err()
     );
 }
+
+fn center(editor: &mut Editor, ids: &Value) -> [f64; 2] {
+    let q = serde_json::from_value(json!({"query": "bounds", "ids": ids})).unwrap();
+    let b = editor.query(&q).unwrap();
+    let v = |i: usize| b["aabb"][i].as_f64().unwrap();
+    [v(0) + v(2) / 2.0, v(1) + v(3) / 2.0]
+}
+
+#[test]
+fn a_ring_surrounds_the_middle_of_a_layer_whose_origin_is_at_its_corner() {
+    let mut editor = Editor::new();
+    let board = editor.active_artboard().unwrap();
+    let out = call(&mut editor, "apply_commands", json!({"commands": [
+        {"op": "create", "ref": "$outer", "object": {"type": "Group", "parentId": board, "props": {"x": 200, "y": 200, "scaleX": 2, "scaleY": 2}}},
+        {"op": "create", "ref": "$icon", "object": {"type": "Group", "parentId": "$outer", "props": {"rotation": 0.5},
+            "children": [{"type": "Shape", "props": {"x": 30, "y": 10}, "children": [
+                {"type": "Ellipse", "props": {"width": 10, "height": 10}},
+                {"type": "Fill", "children": [{"type": "SolidColor", "props": {"color": "#FF000000"}}]}]}]}}
+    ]})).unwrap();
+    let icon = out["refs"]["$icon"].as_u64().unwrap() as u32;
+    let before = center(&mut editor, &json!([icon]));
+    let made = call(
+        &mut editor,
+        "repeat_node",
+        json!({"sourceId": icon, "count": 8, "layout": "ring", "radius": 20, "rotate": true}),
+    )
+    .unwrap();
+    let ring = center(&mut editor, &made["ids"]);
+    for id in made["ids"].as_array().unwrap() {
+        let c = center(&mut editor, &json!([id]));
+        let r = (c[0] - before[0]).hypot(c[1] - before[1]);
+        assert!((r - 40.0).abs() < 0.1, "{c:?} is {r} from {before:?}");
+    }
+    assert!((ring[0] - before[0]).abs() < 0.1 && (ring[1] - before[1]).abs() < 0.1);
+}
