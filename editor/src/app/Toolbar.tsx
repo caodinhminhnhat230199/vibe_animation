@@ -200,6 +200,8 @@ export function Toolbar({
       { label: 'Undo', shortcut: '⌘Z', onSelect: () => onUndo?.(), disabled: !canUndo || !onUndo },
       { label: 'Redo', shortcut: '⇧⌘Z', onSelect: () => onRedo?.(), disabled: !canRedo || !onRedo },
       ...item('Select all', actions?.selectAll, { shortcut: '⌘A', disabled: preview }),
+      ...item('Copy style', actions?.copyStyle, { shortcut: '⌥⌘C', disabled: preview || !hasSelection }),
+      ...item('Paste style', actions?.pasteStyle, { shortcut: '⌥⌘V', disabled: preview || !hasSelection }),
       ...(onOpenPalette ? ['separator' as const, { label: 'Command palette…', shortcut: '⌘K', onSelect: onOpenPalette }] : []),
       ...item('My style…', onStyle, { disabled: preview }),
     ] },

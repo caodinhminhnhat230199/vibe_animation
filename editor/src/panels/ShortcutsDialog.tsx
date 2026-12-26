@@ -22,6 +22,8 @@ export const SHORTCUTS: { title: string; rows: Row[] }[] = [
     { label: 'Redo', keys: ['⇧⌘Z'], action: 'redo' },
     { label: 'Duplicate', keys: ['⌘D'], action: 'duplicate' },
     { label: 'Copy, cut, paste', keys: ['⌘C', '⌘X', '⌘V'] },
+    { label: 'Copy style', keys: ['⌥⌘C'], action: 'copyStyle' },
+    { label: 'Paste style', keys: ['⌥⌘V'], action: 'pasteStyle' },
     { label: 'Delete', keys: ['⌫'], action: 'delete' },
     { label: 'Group', keys: ['⌘G'], action: 'group' },
     { label: 'Ungroup', keys: ['⇧⌘G'], action: 'ungroup' },

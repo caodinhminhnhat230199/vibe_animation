@@ -48,6 +48,9 @@ describe('shortcut', () => {
       [k('ArrowRight', 'ArrowRight'), null],
       [k(' ', 'Space', { shift: true }), 'preview'],
       [k(' ', 'Space'), null],
+      [k('ç', 'KeyC', { mod: true, alt: true }), 'copyStyle'],
+      [k('√', 'KeyV', { mod: true, alt: true }), 'pasteStyle'],
+      [k('z', 'KeyZ', { mod: true, alt: true }), null],
       [k('a', 'KeyA', { mod: true }), 'selectAll'],
       [k('H', 'KeyH', { shift: true }), 'flipHorizontal'],
       [k('V', 'KeyV', { shift: true }), 'flipVertical'],
@@ -61,7 +64,7 @@ describe('shortcut', () => {
 
   it('only_camera_actions_run_while_dragging', () => {
     const all: Action[] = ['undo', 'redo', 'zoomFit', 'zoom100', 'zoomSelection', 'toolSelect', 'toolHand', 'toolRect', 'toolEllipse', 'toolPen', 'toolText', 'toolBone', 'open', 'save', 'export', 'group', 'ungroup', 'duplicate', 'delete', 'importSvg', 'play', 'prevFrame', 'nextFrame', 'preview', 'commandPalette',
-      'selectAll', 'bringToFront', 'bringForward', 'sendBackward', 'sendToBack', 'flipHorizontal', 'flipVertical'];
+      'selectAll', 'bringToFront', 'bringForward', 'sendBackward', 'sendToBack', 'flipHorizontal', 'flipVertical', 'copyStyle', 'pasteStyle'];
     expect(all.filter(allowedWhileDragging)).toEqual(['zoomFit', 'zoom100', 'zoomSelection']);
   });
 

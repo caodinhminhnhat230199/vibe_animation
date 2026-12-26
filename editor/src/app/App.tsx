@@ -32,6 +32,7 @@ import { FpsMeter, PerfHud } from '../viewport/PerfHud';
 import { pause, stepFrame, togglePlay } from './animate';
 import { useAgentDraft } from './agent-draft';
 import { arrangeActions } from './arrange';
+import { styleActions } from './copy-style';
 import { makeEdit, structuralActions, type Edit } from './edit';
 import { readHandoff } from './read-handoff';
 import { layerActions } from './layer-actions';
@@ -186,6 +187,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
       toolPen: () => ui.set({ tool: 'pen' }), toolText: () => ui.set({ tool: 'text' }), toolBone: () => ui.set({ tool: 'bone' }),
       ...structuralActions(core, ui, edit),
       ...arrange,
+      ...styleActions(core, ui, edit),
       selectAll: () => { if (!agent.locked()) arrange.selectAll(); },
       ...playback,
       commandPalette: () => setPaletteOpen((v) => !v),

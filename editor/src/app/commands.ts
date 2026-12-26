@@ -212,6 +212,8 @@ export function buildEditorActions(ctx: CommandContext): EditorAction[] {
     { id: 'struct.duplicate', label: 'Duplicate Selection', category: 'Structure', shortcut: '⌘D', enabled: canEdit && hasSel, run: ctx.onDuplicate },
     { id: 'struct.delete', label: 'Delete Selection', category: 'Structure', shortcut: '⌫', enabled: canEdit && hasSel, run: ctx.onDelete },
     { id: 'edit.selectAll', label: 'Select All', category: 'Edit', shortcut: '⌘A', enabled: canEdit, run: () => ctx.onAction('selectAll') },
+    { id: 'edit.copyStyle', label: 'Copy Style', category: 'Edit', shortcut: '⌥⌘C', keywords: ['fill', 'stroke', 'effects'], enabled: canEdit && hasSel, run: () => ctx.onAction('copyStyle') },
+    { id: 'edit.pasteStyle', label: 'Paste Style', category: 'Edit', shortcut: '⌥⌘V', keywords: ['fill', 'stroke', 'effects'], enabled: canEdit && hasSel, run: () => ctx.onAction('pasteStyle') },
     ...ARRANGE.map(({ action, label, shortcut }) => ({
       id: `arrange.${action}`, label, category: 'Arrange', shortcut, keywords: ['order', 'layer', 'mirror'],
       enabled: canEdit && hasSel, run: () => ctx.onAction(action),

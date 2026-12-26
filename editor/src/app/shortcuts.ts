@@ -2,7 +2,7 @@ import type { KeyIn } from '../tools/tool';
 
 export type Action = 'undo' | 'redo' | 'zoomFit' | 'zoom100' | 'zoomSelection' | 'toolSelect' | 'toolHand' | 'toolRect' | 'toolEllipse' | 'toolPen' | 'toolText' | 'toolBone' | 'open' | 'save' | 'export'
   | 'group' | 'ungroup' | 'duplicate' | 'delete' | 'importSvg' | 'play' | 'prevFrame' | 'nextFrame' | 'preview' | 'commandPalette' | 'shortcuts'
-  | 'selectAll' | 'bringToFront' | 'bringForward' | 'sendBackward' | 'sendToBack' | 'flipHorizontal' | 'flipVertical';
+  | 'selectAll' | 'bringToFront' | 'bringForward' | 'sendBackward' | 'sendToBack' | 'flipHorizontal' | 'flipVertical' | 'copyStyle' | 'pasteStyle';
 
 // Letters by `key.toLowerCase()`, digits by `code` (layout independent under Shift).
 const PLAIN = new Map<string, Action>([
@@ -18,6 +18,8 @@ const SHIFT_KEY = new Map<string, Action>([['h', 'flipHorizontal'], ['v', 'flipV
 const MOD = new Map<string, Action>([['z', 'undo'], ['o', 'open'], ['s', 'save'], ['g', 'group'], ['d', 'duplicate'], ['k', 'commandPalette'], ['a', 'selectAll']]);
 const MOD_CODE = new Map<string, Action>([['BracketRight', 'bringForward'], ['BracketLeft', 'sendBackward']]);
 const MOD_SHIFT = new Map<string, Action>([['z', 'redo'], ['e', 'export'], ['g', 'ungroup'], ['k', 'importSvg']]);
+// By code: on a Mac ⌥ changes the character.
+const MOD_ALT = new Map<string, Action>([['KeyC', 'copyStyle'], ['KeyV', 'pasteStyle']]);
 
 const CAMERA: ReadonlySet<Action> = new Set(['zoomFit', 'zoom100', 'zoomSelection']);
 
@@ -29,7 +31,7 @@ export const allowedInPreview = (a: Action): boolean => CAMERA.has(a) || a === '
 
 /** Figma's shortcut for a key press, or null. */
 export function shortcut(k: KeyIn): Action | null {
-  if (k.alt) return null;
+  if (k.alt) return (k.mod && !k.shift && MOD_ALT.get(k.code)) || null;
   const key = k.key.toLowerCase();
   if (key === '?' && !k.mod) return 'shortcuts'; // by character: layouts keep it on different keys
   if (k.mod) return (k.shift ? MOD_SHIFT.get(key) : MOD.get(key) ?? MOD_CODE.get(k.code)) ?? null;
