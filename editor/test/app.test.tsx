@@ -160,6 +160,10 @@ describe.skipIf(!built && !process.env.CI)('App clipboard and SVG import', () =>
     expect(clip('copy', '', input).prevented).toBe(false);
     expect(core.revision).toBe(r);
     input.remove();
+    const dialog = document.body.appendChild(document.createElement('div'));
+    dialog.setAttribute('aria-modal', 'true');
+    expect([clip('paste', copied.text).prevented, clip('copy').prevented]).toEqual([false, false]); // a dialog is open
+    dialog.remove();
 
     const rev = core.revision;
     expect(() => clip('paste', '{"vbie":"nodes","version":1,"objects":[{"type":"Bogus"}]}')).not.toThrow();

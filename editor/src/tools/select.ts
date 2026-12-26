@@ -157,7 +157,7 @@ export class SelectTool implements Tool {
     if (held) return { kind: 'constraint', drag: held };
     const box = this.#box();
     // Inside the box a press moves the layer, so only the keys themselves can be grabbed there.
-    const key = alt ? null : this.#motion.pick(a, zoom, !box || !insideBox(box, a));
+    const key = alt ? null : this.#motion.pick(a, zoom, box !== null && insideBox(box, a));
     if (key) return { kind: 'motionKey', grab: key };
     if (!box) return null;
     const ids = this.#ui.get().selection;

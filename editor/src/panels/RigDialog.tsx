@@ -11,39 +11,53 @@ import type { UiState } from '../store/ui';
 import { MAX_PARTS, outlineOf, PART_NAMES, removePart, rigArgs, type Part } from './rig-parts';
 import { useDialog } from './use-dialog';
 
-interface Picture { bytes: Uint8Array; url: string; size: Pt2 }
+interface Picture { bytes: Uint8Array; type: string; size: Pt2 }
+let kept: { picture: Picture; parts: Part[] } | null = null; // unfinished work, so closing the dialog does not lose it
 const COLORS = ['#ff6b6b', '#4dabf7', '#51cf66', '#fcc419', '#cc5de8', '#ff922b', '#22b8cf', '#f06595'];
 const path = (points: readonly Pt2[]) => points.map((p) => p.join()).join(' ');
 
 /** Cuts a picture into parts the user outlines and joins them with bones, as one undo step. */
 export function RigDialog({ core, ui, edit, onClose }: { core: EditorCore; ui: Store<UiState>; edit: Edit; onClose: () => void }) {
   const id = useId();
-  const dialog = useDialog(onClose);
-  const [picture, setPicture] = useState<Picture | null>(null);
-  const [parts, setParts] = useState<Part[]>([]);
+  const dialog = useDialog(() => {
+    if (drawing.length === 0 && joining === null) return onClose();
+    setDrawing([]);
+    setJoining(null);
+  });
+  const [picture, setPicture] = useState<Picture | null>(() => kept?.picture ?? null);
+  const [parts, setParts] = useState<Part[]>(() => kept?.parts ?? []);
   const [drawing, setDrawing] = useState<Pt2[]>([]);
   const [joining, setJoining] = useState<number | null>(null); // the part whose joint the next press sets
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const nextKey = useRef(0);
-  const url = picture?.url;
-  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+  const nextKey = useRef(Math.max(-1, ...parts.map((p) => p.key)) + 1);
+  const loads = useRef(0); // only the last file chosen counts
+  const [url, setUrl] = useState('');
+  useEffect(() => { kept = picture && { picture, parts }; }, [picture, parts]);
+  useEffect(() => {
+    if (!picture) return;
+    const made = URL.createObjectURL(new Blob([picture.bytes as BlobPart], { type: picture.type }));
+    setUrl(made);
+    return () => URL.revokeObjectURL(made);
+  }, [picture]);
 
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
   const open = async (file: File | undefined) => {
     if (!file) return;
+    const load = ++loads.current;
     setError('');
     try {
       if (!isImage(file)) throw new Error('Choose a PNG or JPEG picture.');
       if (file.size > MAX_IMAGE_FILE_BYTES) throw new Error(IMAGE_TOO_BIG);
       const bytes = await imageBytes(file);
+      if (load !== loads.current) return;
       const type = bytes[0] === 0x89 ? 'image/png' : 'image/jpeg';
       const size = imageDimensions(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), type);
-      setPicture({ bytes, size, url: URL.createObjectURL(new Blob([bytes as BlobPart], { type })) });
+      setPicture({ bytes, size, type });
       setParts([]);
       setJoining(null);
     } catch (e) {
-      fail(e);
+      if (load === loads.current) fail(e);
     }
   };
   const change = (key: number, next: Partial<Part>) => setParts((list) => list.map((p) => (p.key === key ? { ...p, ...next } : p)));
@@ -93,6 +107,7 @@ export function RigDialog({ core, ui, edit, onClose }: { core: EditorCore; ui: S
         if (out.kind !== 'json') return;
         const made = out.value as { id: number; warning?: string };
         ui.set({ selection: [made.id], tool: 'select', status: made.warning ?? '' });
+        kept = null;
         onClose();
       } catch (e) {
         fail(e);
@@ -118,9 +133,9 @@ export function RigDialog({ core, ui, edit, onClose }: { core: EditorCore; ui: S
           </label>
           {picture && (
             <div className="rig-main">
-              <svg className="rig-picture" viewBox={`0 0 ${picture.size.join(' ')}`} role="img" aria-label="Picture to outline" data-joining={joining !== null || undefined}
+              <svg className="rig-picture" viewBox={`0 0 ${picture.size.join(' ')}`} role="application" aria-label="Picture to outline" data-joining={joining !== null || undefined}
                 onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => setDrawing([])}>
-                <image href={picture.url} width={picture.size[0]} height={picture.size[1]} />
+                <image href={url || undefined} width={picture.size[0]} height={picture.size[1]} />
                 {parts.map((p, i) => (
                   <g key={p.key} stroke={COLORS[i % COLORS.length]} strokeWidth={line}>
                     <polygon points={path(p.outline)} fill={COLORS[i % COLORS.length]} fillOpacity={0.25} />

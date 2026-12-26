@@ -60,3 +60,14 @@ it('paints_where_the_vertex_is_drawn_and_selects_a_pressed_layer_first', () => {
   tool.up();
   expect(share(1, bones[0]!)).toBeGreaterThan(0.4);
 });
+
+it('says_why_a_single_bone_cannot_lose_its_weight_and_leaves_no_undo_step', () => {
+  const vertex = core.rig().skins[0]!.vertices[0]!.id;
+  core.apply([{ op: 'setVertexWeights', vertexId: vertex, weights: [{ boneId: bones[0]!, weight: 1 }] }]);
+  ui.set({ selection: [shape], status: '', weights: { ...defaultWeights, boneId: bones[0]!, mode: 'subtract', strength: 0.5, radius: 10 } });
+  const before = core.docRevision;
+  tool.down(p(50, 90));
+  tool.up();
+  expect(ui.get().status).toContain('second bone');
+  expect(core.docRevision).toBe(before);
+});

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Edit } from '../app/edit';
 import type { EditorCore } from '../core/editor-core';
+import { EditorError } from '../core/types';
 import type { Store } from '../store/store';
 import type { UiState } from '../store/ui';
 import { NumberField } from './NumberField';
@@ -29,6 +30,9 @@ function keyed(core: RepeatCore, ui: Store<UiState>, id: number) {
 export function repeatLayer(core: RepeatCore, ui: Store<UiState>, id: number, s: RepeatSettings): void {
   const [, , w, h] = core.bounds([id])?.aabb ?? [0, 0, 0, 0];
   const motion = keyed(core, ui, id);
+  // The copies are placed by moving the layer; keys in an animation this does not copy would move it back.
+  const other = core.animations().find((a) => a.id !== motion?.animation.id && a.properties.some((p) => p.objectId === id && ['x', 'y', 'rotation'].includes(p.key)));
+  if (other) throw new EditorError('badQuery', `This layer moves in “${other.name}”. Group it first, or open that animation in Animate mode, then repeat it.`);
   core.begin();
   try {
     const end = motion ? motion.last + s.delay * (s.count - 1) : 0;

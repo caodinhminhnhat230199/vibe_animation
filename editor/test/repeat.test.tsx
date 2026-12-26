@@ -50,3 +50,15 @@ it('shows_only_for_one_layer_and_runs_from_the_button', () => {
   fireEvent.click(screen.getByText('Repeat 8×'));
   expect(core.tree()!.children).toHaveLength(8);
 });
+
+it('refuses_a_layer_that_moves_in_an_animation_it_does_not_copy', () => {
+  const id = rect();
+  const [animation] = core.apply([{ op: 'addAnimation', duration: 1 }]);
+  core.apply([0, 1].map((time) => ({ op: 'setKeyframe' as const, animationId: animation!, id, key: 'x', time, value: 100 * time })));
+  const before = core.exportBinary().join();
+  expect(() => repeatLayer(core, ui, id, defaultRepeat)).toThrow('Group it first');
+  expect(core.exportBinary().join()).toBe(before);
+  ui.set({ mode: 'animate', animation: animation! });
+  repeatLayer(core, ui, id, defaultRepeat);
+  expect(core.tree()!.children).toHaveLength(8);
+});

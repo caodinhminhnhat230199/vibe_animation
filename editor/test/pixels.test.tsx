@@ -54,7 +54,7 @@ describe('PixelDialog', () => {
     const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
     press('Place on the artboard');
     expect(screen.getByRole('alert').textContent).toBe('Draw something first.');
-    const canvas = screen.getByLabelText('Drawing');
+    const canvas = screen.getByLabelText(/^Drawing/);
     const at = (type: 'pointerDown' | 'pointerMove' | 'pointerUp', x: number, y: number) =>
       fireEvent(canvas, Object.assign(new MouseEvent(type.toLowerCase(), { bubbles: true, button: 0, buttons: type === 'pointerUp' ? 0 : 1, clientX: x, clientY: y }), { pointerId: 1 }));
     at('pointerDown', 10, 10);
@@ -73,5 +73,26 @@ describe('PixelDialog', () => {
     c.undo();
     expect(c.tree()!.children).toEqual([]);
     expect(c.animations()).toEqual([]);
+  });
+
+  it('draws_with_the_keyboard_and_survives_undoing_a_new_color', async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    const c = (core = await EditorCore.create(wasm));
+    const ui = createStore<UiState>({ ...initialUi });
+    render(<PixelDialog core={c} ui={ui} edit={makeEdit(ui, () => undefined)} onClose={() => undefined} />);
+    const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+    press('Clear');
+    press('Add color');
+    press('Undo');
+    const colors = screen.getAllByRole('button', { name: /^Color / });
+    expect(colors.at(-1)!.getAttribute('aria-pressed')).toBe('true');
+    const canvas = screen.getByLabelText(/^Drawing/);
+    canvas.focus();
+    for (const key of [' ', 'ArrowRight', 'ArrowDown', ' ']) fireEvent.keyDown(canvas, { key });
+    expect(canvas.getAttribute('aria-label')).toContain('column 2, row 2');
+    press('Place on the artboard');
+    const [x, y, w, h] = c.bounds([c.tree()!.children[0].id])!.aabb;
+    expect(w).toBeCloseTo(h);
+    expect([x, y].every(Number.isFinite)).toBe(true);
   });
 });

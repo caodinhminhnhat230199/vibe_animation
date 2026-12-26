@@ -14,7 +14,7 @@ const MAX_UNDO = 100;
 
 let kept: Sprite | null = null; // the last drawing, so closing the dialog does not lose it
 
-function draw(canvas: HTMLCanvasElement | null, { side, palette }: Sprite, frame: Frame, under?: Frame): void {
+function draw(canvas: HTMLCanvasElement | null, { side, palette }: Sprite, frame: Frame, under?: Frame, cursor: number | null = null): void {
   const ctx = canvas?.getContext('2d');
   if (!canvas || !ctx) return;
   const size = canvas.width / side;
@@ -28,6 +28,10 @@ function draw(canvas: HTMLCanvasElement | null, { side, palette }: Sprite, frame
     });
   }
   ctx.globalAlpha = 1;
+  if (cursor === null) return;
+  ctx.strokeStyle = '#0d99ff';
+  ctx.lineWidth = 3;
+  ctx.strokeRect((cursor % side) * size, Math.floor(cursor / side) * size, size, size);
 }
 
 function Thumb({ sprite, frame, label }: { sprite: Sprite; frame: Frame; label?: string }) {
@@ -39,23 +43,25 @@ function Thumb({ sprite, frame, label }: { sprite: Sprite; frame: Frame; label?:
 /** Draws pixel art or a short sprite animation on a grid and places it on the artboard as one undo step. */
 export function PixelDialog({ core, ui, edit, onClose }: { core: EditorCore; ui: Store<UiState>; edit: Edit; onClose: () => void }) {
   const id = useId();
-  const dialog = useDialog(onClose);
+  const dialog = useDialog(onClose, (e) => onKey(e));
   const [sprite, setSprite] = useState<Sprite>(() => kept ?? newSprite());
   const [past, setPast] = useState<Sprite[]>([]);
   const [at, setAt] = useState(0);
   const [tool, setTool] = useState<PixelTool>('pencil');
-  const [color, setColor] = useState(0);
+  const [picked, setColor] = useState(0);
+  const [cursor, setCursor] = useState<number | null>(null); // the cell the arrow keys are on, while the grid has focus
   const [mirror, setMirror] = useState(false);
   const [tick, setTick] = useState(0);
   const [error, setError] = useState('');
   const canvas = useRef<HTMLCanvasElement>(null);
   const last = useRef<number | null>(null); // the cell of the drag's last event
+  const color = Math.min(picked, sprite.palette.length - 1); // an undo may have taken the color away
   const current = Math.min(at, sprite.frames.length - 1);
   const frame = sprite.frames[current];
   const moving = sprite.frames.length > 1;
 
   useEffect(() => { kept = sprite; }, [sprite]);
-  useEffect(() => draw(canvas.current, sprite, frame, sprite.frames[current - 1]), [sprite, frame, current]);
+  useEffect(() => draw(canvas.current, sprite, frame, sprite.frames[current - 1], cursor), [sprite, frame, current, cursor]);
   useEffect(() => {
     if (!moving) return;
     const timer = window.setInterval(() => setTick((t) => t + 1), 1000 / sprite.fps);
@@ -83,6 +89,7 @@ export function PixelDialog({ core, ui, edit, onClose }: { core: EditorCore; ui:
   const down = (e: PointerEvent<HTMLCanvasElement>) => {
     if (e.button !== 0) return;
     const cell = cellAt(e);
+    setCursor(null);
     remember();
     if (tool === 'fill') return setFrame(fill(frame, sprite.side, cell, value));
     e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -96,6 +103,22 @@ export function PixelDialog({ core, ui, edit, onClose }: { core: EditorCore; ui:
     if (cell === last.current) return;
     setFrame(paint(frame, sprite.side, lineCells(sprite.side, last.current, cell), value, mirror));
     last.current = cell;
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (document.activeElement !== canvas.current) return;
+    const { side } = sprite;
+    const from = Math.min(cursor ?? 0, side * side - 1);
+    const [x, y] = [from % side, Math.floor(from / side)];
+    const step: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    if (step[e.key]) {
+      const on = (v: number) => Math.min(side - 1, Math.max(0, v));
+      setCursor(cursor === null ? from : on(y + step[e.key][1]) * side + on(x + step[e.key][0]));
+    } else if (e.key === ' ' || e.key === 'Enter') {
+      remember();
+      setCursor(from);
+      setFrame(tool === 'fill' ? fill(frame, side, from, value) : paint(frame, side, [from], value, mirror));
+    } else return;
+    e.preventDefault();
   };
   const insert = () => {
     const board = core.artboard();
@@ -137,7 +160,9 @@ export function PixelDialog({ core, ui, edit, onClose }: { core: EditorCore; ui:
             }}>{SIDES.map((n) => <option key={n} value={n}>{n} × {n}</option>)}</select></label>
           </div>
           <div className="pixel-main">
-            <canvas ref={canvas} className="pixel-canvas" width={VIEW} height={VIEW} aria-label="Drawing" style={{ '--cell': `${100 / sprite.side}%` } as object}
+            <canvas ref={canvas} className="pixel-canvas" width={VIEW} height={VIEW} tabIndex={0} role="application"
+              aria-label={`Drawing${cursor === null ? '' : `, column ${(cursor % sprite.side) + 1}, row ${Math.floor(cursor / sprite.side) + 1}`}. Arrow keys move, Space draws.`}
+              onBlur={() => setCursor(null)} style={{ '--cell': `${100 / sprite.side}%` } as object}
               onPointerDown={down} onPointerMove={move} onPointerUp={() => { last.current = null; }} onPointerCancel={() => { last.current = null; }} />
             <div className="pixel-palette" role="group" aria-label="Colors">
               {sprite.palette.map((c, i) => (

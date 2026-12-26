@@ -6,7 +6,6 @@ import type { Camera, UiState } from '../store/ui';
 import { toArtboard } from '../viewport/camera';
 import { drawGuides } from '../viewport/overlay';
 import { snapPoint, type Guide } from './snap';
-import { resolveCreationTarget, type CreationTarget } from './target';
 import { DRAG, tolerance, type KeyIn, type PointerIn, type Tool } from './tool';
 
 type Core = Pick<EditorCore, 'apply' | 'begin' | 'commit' | 'rollback' | 'artboard' | 'snapTargets'> &
@@ -17,7 +16,6 @@ export type DrawKind = ShapeKind | 'line' | 'arrow';
 
 interface Gesture {
   parentId: number;
-  toLocal: CreationTarget['toLocal'];
   screen: Pt2; // pointer-down, screen
   from: Pt2; // pointer-down, artboard
   targets: Rect[]; // snap targets, read at pointer-down
@@ -93,10 +91,9 @@ export class ShapeTool implements Tool {
     if (this.#g) this.cancel(); // a gesture that never saw its pointer-up
     const board = this.#core.artboard();
     if (!board) return;
-    const target = resolveCreationTarget(this.#core, this.#ui.get().selection, board.id);
     const targets = this.#core.snapTargets([]);
     const from = this.#snap(toArtboard(this.#ui.get().camera, [p.x, p.y]), targets, p);
-    this.#g = { parentId: target.parentId, toLocal: target.toLocal, screen: [p.x, p.y], from, targets, started: false, created: null };
+    this.#g = { parentId: board.id, screen: [p.x, p.y], from, targets, started: false, created: null };
   }
 
   /** The point snapped to the targets or the pixel grid (Call 14), unless ⌘/Ctrl is held; sets the guides. */
@@ -122,7 +119,7 @@ export class ShapeTool implements Tool {
       const axis = Math.abs(to[0] - g.from[0]) >= Math.abs(to[1] - g.from[1]) ? 'x' : 'y';
       this.#guides = this.#guides.filter((gd) => gd.axis === axis);
     }
-    const [a, b] = [g.toLocal(g.from), g.toLocal(to)];
+    const [a, b] = [g.from, to];
     if (![...a, ...b].every(Number.isFinite)) return; // keep the last valid shape
     g.created = null; // rolled back with the transaction
     const add = this.#command(g.parentId, a, b, p);
@@ -151,7 +148,7 @@ export class ShapeTool implements Tool {
     if (!g) return;
     if (this.#live.open) this.#live.commit();
     else if (!g.started) {
-      const [x, y] = g.toLocal(g.from);
+      const [x, y] = g.from;
       const add = this.#command(g.parentId, [x, y], [x + 100, this.#isLine ? y : y + 100], { shift: false, alt: false });
       g.created = add && (this.#core.apply([add])[0] ?? null);
     }

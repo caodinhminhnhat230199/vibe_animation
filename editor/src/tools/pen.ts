@@ -5,7 +5,6 @@ import type { Store } from '../store/store';
 import type { Camera, UiState } from '../store/ui';
 import { toArtboard, toScreen } from '../viewport/camera';
 import { drawPen } from '../viewport/overlay';
-import { resolveCreationTarget, type CreationTarget } from './target';
 import { DRAG, type KeyIn, type PointerIn, type Tool } from './tool';
 
 type Core = Pick<EditorCore, 'apply' | 'begin' | 'commit' | 'rollback' | 'artboard'> &
@@ -15,7 +14,6 @@ const CLOSE = 6; // screen px around the first vertex
 
 interface Session {
   parentId: number;
-  toLocal: CreationTarget['toLocal'];
   vertices: VertexIn[]; // parent local space
   created: number | null; // the Shape of the last apply
 }
@@ -71,10 +69,9 @@ export class PenTool implements Tool {
     if (!this.#s) {
       const board = this.#core.artboard();
       if (!board) return;
-      const target = resolveCreationTarget(this.#core, this.#ui.get().selection, board.id);
-      this.#s = { parentId: target.parentId, toLocal: target.toLocal, vertices: [], created: null };
+      this.#s = { parentId: board.id, vertices: [], created: null };
     }
-    const [x, y] = this.#s.toLocal(toArtboard(this.#ui.get().camera, [p.x, p.y]));
+    const [x, y] = toArtboard(this.#ui.get().camera, [p.x, p.y]);
     this.#s.vertices.push({ x, y });
     this.#drag = { screen: [p.x, p.y], moved: false };
     this.#preview();
@@ -87,7 +84,7 @@ export class PenTool implements Tool {
     if (!d || !v || !this.#s) return;
     if (!d.moved && Math.hypot(p.x - d.screen[0], p.y - d.screen[1]) < DRAG) return;
     d.moved = true;
-    const [ax, ay] = this.#s.toLocal(toArtboard(this.#ui.get().camera, [p.x, p.y]));
+    const [ax, ay] = toArtboard(this.#ui.get().camera, [p.x, p.y]);
     const [dx, dy] = [ax - v.x, ay - v.y];
     this.#s?.vertices.splice(-1, 1, { x: v.x, y: v.y, inX: -dx, inY: -dy, outX: dx, outY: dy });
     this.#preview();

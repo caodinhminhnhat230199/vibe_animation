@@ -92,7 +92,12 @@ export class WeightTool implements Tool {
       drag.painted.add(c.vertexId);
       drag.vertices.set(c.vertexId, { ...drag.vertices.get(c.vertexId)!, weights: c.weights as SkinWeightInfo[] });
     }
-    if (cmds.length === 0) return;
+    if (cmds.length === 0) {
+      if (mode !== 'smooth' && (mode === 'subtract') !== alt && [...drag.vertices.values()].some((v) => Math.hypot(v.pos[0] - center[0], v.pos[1] - center[1]) < radius)) {
+        this.#ui.set({ status: 'Nothing to take away here: a point needs a second bone to hand its weight to. Paint that bone instead.' });
+      }
+      return;
+    }
     this.#live.drag([...drag.painted].map((id): Command => ({ op: 'setVertexWeights', vertexId: id, weights: [...drag.vertices.get(id)!.weights] })));
   }
 

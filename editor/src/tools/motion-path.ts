@@ -11,6 +11,15 @@ export interface PathGrab { animation: number; id: number; time: number; missing
 
 const PICK_PX = 6;
 
+/** Where a path is at `time`, between its two nearest dots. */
+function placeAt(dots: { time: number; x: number; y: number }[], time: number): Pt2 {
+  dots.sort((a, b) => a.time - b.time);
+  const next = dots.find((p) => p.time >= time) ?? dots[dots.length - 1];
+  const last = dots.filter((p) => p.time <= time).at(-1) ?? dots[0];
+  const f = next.time > last.time ? (time - last.time) / (next.time - last.time) : 0;
+  return [last.x + (next.x - last.x) * f, last.y + (next.y - last.y) * f];
+}
+
 /** Drags the keys of the motion path the viewport shows for the selected layer in Animate mode. */
 export class MotionPathHandles {
   readonly #core: MotionPathCore;
@@ -41,18 +50,24 @@ export class MotionPathHandles {
     return this.#cache.path;
   }
 
-  /** What a press at artboard point `a` grabs: a key, or with `between` also a dot of the path between two keys. */
-  pick(a: Pt2, zoom: number, between: boolean): PathGrab | null {
+  /**
+   * What a press at artboard point `a` grabs: a key, or outside the selection box also a dot of the path between two
+   * keys. Inside the box a key under the layer's own place is left out: that press moves the layer at the playhead.
+   */
+  pick(a: Pt2, zoom: number, inside: boolean): PathGrab | null {
     const path = this.#path();
     if (!path || path.keyframes.length === 0) return null;
+    const now = this.#ui.get().time;
     const near = (dots: readonly { time: number; x: number; y: number }[]) => {
-      const d = (p: { x: number; y: number }) => Math.hypot(p.x - a[0], p.y - a[1]);
-      const best = dots.reduce((m, p) => (d(p) < d(m) ? p : m), dots[0]);
-      return best && d(best) <= PICK_PX / zoom ? best : null;
+      const reach = dots.filter((p) => Math.hypot(p.x - a[0], p.y - a[1]) <= PICK_PX / zoom);
+      const d = (p: { time: number; x: number; y: number }) => Math.hypot(p.x - a[0], p.y - a[1]) + Math.abs(p.time - now) * 1e-6; // a tie: the nearest in time
+      return reach.length > 0 ? reach.reduce((m, p) => (d(p) < d(m) ? p : m)) : null;
     };
     const { keyframes: keys } = path;
     const moving = path.samples.filter((s) => s.time > keys[0].time && s.time < keys[keys.length - 1].time);
-    const hit = near(keys) ?? (between ? near(moving) : null);
+    const here = inside ? placeAt([...path.samples, ...keys], now) : null;
+    const free = here ? keys.filter((k) => Math.hypot(k.x - here[0], k.y - here[1]) > PICK_PX / zoom) : keys;
+    const hit = near(free) ?? (inside ? null : near(moving));
     if (!hit) return null;
     // An axis without any key: one key alone would move the whole path along it.
     const times = keys.map((k) => k.time);

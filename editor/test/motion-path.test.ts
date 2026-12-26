@@ -59,9 +59,21 @@ it('leaves_the_path_alone_while_playing_or_locked_and_escape_puts_it_back', () =
   core.setPose({ animation, time: 0 });
   ui.set({ locked: [id] });
   drag([300, y], [320, y]);
-  ui.set({ locked: [], selection: [id] });
+  ui.set({ locked: [], playing: true });
+  drag([300, y], [320, y]);
+  ui.set({ playing: false, selection: [id] });
   tool.down(p(300, y));
   tool.move(p(340, y));
   tool.key({ key: 'Escape', code: 'Escape', shift: false, alt: false, mod: false });
   expect(places()).toEqual([[0, 100, y], [1, 300, y]]);
+});
+
+it('moves_the_layer_at_the_playhead_when_a_key_of_another_time_lies_under_its_center', () => {
+  const y = Math.round(core.motionPath(animation, id, 2).samples[0].y);
+  keyX([[0, 100], [0.5, 300], [1, 100]]);
+  core.setPose({ animation, time: 1 });
+  ui.set({ time: 1 });
+  drag([100, y], [140, y]);
+  expect(places().filter(([, x]) => x !== 300)).toEqual([[0, 100, y], [1, 140, y]]);
+  expect(ui.get().time).toBe(1);
 });

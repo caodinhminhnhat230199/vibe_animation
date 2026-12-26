@@ -43,6 +43,13 @@ describe('BrushTool', () => {
     expect(core.tree()!.children).toHaveLength(1);
   });
 
+  it('a_shake_that_ends_where_it_began_leaves_a_dot', async () => {
+    const { core, ui, draw } = await setup();
+    draw([[50, 50], [50.4, 50], [50, 50]]);
+    expect(core.tree()!.children).toHaveLength(1);
+    expect(ui.get().status).toBe(initialUi.status);
+  });
+
   it('a_click_leaves_a_dot_and_escape_drops_the_stroke', async () => {
     const { core, tool, draw } = await setup({ kind: 'marker' });
     draw([[50, 50]]);

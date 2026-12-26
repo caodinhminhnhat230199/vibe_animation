@@ -113,3 +113,17 @@ it('blurs a moving layer by its speed and replaces the blur on a second press', 
   expect(Math.max(...blur[0]!.keyframes.map((k) => Number(k.value)))).toBeCloseTo(8, 1); // 200 px/s × 0.02 × 2
   expect(core.animations()[0]!.duration).toBe(1);
 });
+
+it('keeps a blur the user animated by hand', () => {
+  const id = addRect();
+  const [animation] = core.apply([{ op: 'addAnimation', duration: 1 }]);
+  const [blur] = core.apply([{ op: 'create', object: { type: 'LayerBlur', parentId: id } }]);
+  core.apply([0, 1].flatMap((time) => [
+    { op: 'setKeyframe' as const, animationId: animation!, id, key: 'x', time, value: 200 * time },
+    { op: 'setKeyframe' as const, animationId: animation!, id: blur!, key: 'blurRadius', time, value: 5 * time },
+  ]));
+  ui.set({ mode: 'animate', animation: animation! });
+  const before = core.exportBinary().join();
+  expect(() => applyMotion(core, ui, [id], motion('motionBlur'), settings('motionBlur'))).toThrow('already has an animated blur');
+  expect(core.exportBinary().join()).toBe(before);
+});

@@ -7,7 +7,6 @@ import { LABEL_W, PAD } from '../src/panels/timeline-model';
 import { createStore } from '../src/store/store';
 import { initialUi, type UiState } from '../src/store/ui';
 import { SelectTool } from '../src/tools/select';
-import { ShapeTool } from '../src/tools/shape';
 import type { AnimationInfo, Command } from '../src/core/types';
 
 const linear = { type: 'linear' } as const;
@@ -161,33 +160,6 @@ describe('T-23 Dope Sheet, Alt-Stretch, Work Area, Clipboard, Continuous Rotatio
     const lastCmds = apply.mock.calls.at(-1)?.[0] as Command[];
     expect(lastCmds.length).toBeGreaterThanOrEqual(2);
     expect(lastCmds.every((c) => c.op === 'transform')).toBe(true);
-  });
-
-  it('places ShapeTool creations into a uniquely selected posed Group', () => {
-    const apply = vi.fn(() => [99]);
-    const core = {
-      artboard: () => ({ id: 1, name: 'Artboard', width: 400, height: 400 }),
-      tree: () => ({
-        id: 1,
-        type: 'Artboard',
-        name: 'Artboard',
-        children: [{ id: 5, type: 'Group', name: 'PosedGroup', children: [] }],
-      }),
-      path: () => ({ world: [1, 0, 0, 1, 100, 50] as [number, number, number, number, number, number], paths: [] }),
-      snapTargets: () => [],
-      apply,
-      begin: vi.fn(),
-      commit: vi.fn(),
-      rollback: vi.fn(),
-    };
-    const ui = createStore<UiState>({ ...initialUi, tool: 'rect', selection: [5] });
-    const tool = new ShapeTool(core, ui, 'rect');
-    tool.down({ x: 130, y: 80, shift: false, alt: false, mod: false, down: true });
-    tool.up();
-
-    expect(apply).toHaveBeenCalledWith([
-      { op: 'addShape', parentId: 5, kind: 'rect', rect: [30, 30, 100, 100] },
-    ]);
   });
 
   it('roundtrips keyframe clipboard payloads', () => {

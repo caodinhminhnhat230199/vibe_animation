@@ -8,6 +8,9 @@ import { editable } from './dom';
 import type { Edit } from './edit';
 import { pruneSelection, topmost } from './selection';
 
+/** A dialog is open: the document behind it takes no copy or paste. */
+const behindDialog = () => document.querySelector('[aria-modal="true"]') !== null;
+
 export function useClipboard(core: EditorCore, ui: Store<UiState>, { edit, importText, importImages, report, agentLocked }: {
   edit: Edit; importText: (svg: string, name: string) => void; importImages: (files: File[]) => Promise<void>; report: (e: unknown) => void; agentLocked: () => boolean;
 }): void {
@@ -16,7 +19,7 @@ export function useClipboard(core: EditorCore, ui: Store<UiState>, { edit, impor
     const ac = new AbortController();
     window.addEventListener('copy', (e) => {
       // `edit` would discard an open draft, and the text copied then is the chat's.
-      if (ui.get().preview || agentLocked() || editable(e.target) || !e.clipboardData) return;
+      if (ui.get().preview || agentLocked() || behindDialog() || editable(e.target) || !e.clipboardData) return;
       try {
         edit(() => {
           const s = ui.get();
@@ -37,7 +40,7 @@ export function useClipboard(core: EditorCore, ui: Store<UiState>, { edit, impor
       }
     }, { signal: ac.signal });
     window.addEventListener('paste', (e) => {
-      if (ui.get().preview || editable(e.target) || !e.clipboardData) return;
+      if (ui.get().preview || behindDialog() || editable(e.target) || !e.clipboardData) return;
       const clip = readClip(e.clipboardData.getData('text/plain'));
       if (!clip) {
         const pictures = [...(e.clipboardData.files ?? [])].filter(isImage); // a screenshot or a copied picture

@@ -74,6 +74,8 @@ export function applyWeightBrush(
     }
 
     const next = normalizeWeights([...map.entries()].map(([boneId, weight]) => ({ boneId, weight })));
+    const before = new Map(normalizeWeights([...v.weights]).map((w) => [w.boneId, w.weight]));
+    if (next.length === before.size && next.every((w) => Math.abs(w.weight - (before.get(w.boneId) ?? -1)) < 1e-6)) continue;
     cmds.push({ op: 'setVertexWeights', vertexId: v.id, weights: next });
   }
   return cmds;

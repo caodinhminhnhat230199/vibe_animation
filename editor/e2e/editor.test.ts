@@ -135,6 +135,25 @@ describe('editor in Chrome', () => {
     await expect.poll(() => layers().count()).toBe(0);
   });
 
+  it('draws_by_hand_places_an_icon_and_runs_text_along_a_shape', async () => {
+    await page.keyboard.press('Shift+P');
+    await drag([-120, 90], [60, 120]);
+    await expect.poll(() => page.getByRole('treeitem', { name: 'Brush' }).count()).toBe(1);
+    await page.getByRole('menuitem', { name: 'Insert', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Icons and shapes…' }).click();
+    await page.getByRole('button', { name: 'Heart', exact: true }).click();
+    await expect.poll(() => page.getByRole('treeitem', { name: 'Heart' }).count()).toBe(1);
+    // The icon, a Group, is still selected: a new shape goes on the artboard, not into it.
+    await page.keyboard.press('o');
+    await drag([20, -110], [120, -10]);
+    await page.keyboard.press('t');
+    await drag([-100, -80], [-20, -50]);
+    const path = page.getByRole('combobox', { name: 'On path' });
+    await path.selectOption('Ellipse 1');
+    await expect.poll(() => field('X').inputValue()).not.toBe('');
+    expect(await page.getByRole('textbox', { name: 'Path offset' }).inputValue()).toBe('0');
+  });
+
   it('imports_psd_layers_from_the_insert_menu', async () => {
     const psd = readFileSync(join(root, '../core/crates/vbie-editor-core/tests/psd/character.psd')).toString('base64');
     await page.evaluate(async (base64) => {

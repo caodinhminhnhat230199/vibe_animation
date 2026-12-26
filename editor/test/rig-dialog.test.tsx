@@ -58,7 +58,7 @@ describe('RigDialog', () => {
     const onClose = vi.fn();
     render(<RigDialog core={c} ui={ui} edit={makeEdit(ui, () => undefined)} onClose={onClose} />);
     fireEvent.change(screen.getByLabelText('Picture'), { target: { files: [new File([source.bytes as BlobPart], 'hero.png', { type: 'image/png' })] } });
-    const picture = await screen.findByLabelText('Picture to outline');
+    let picture = await screen.findByLabelText('Picture to outline');
     const { width: w, height: h } = c.artboard()!;
     const k = Math.min(200 / w, 200 / h); // the frame is fitted into the picture
     const [ox, oy] = [(200 - w * k) / 2, (200 - h * k) / 2];
@@ -72,6 +72,16 @@ describe('RigDialog', () => {
     loop([[95, 95], [205, 95], [205, 305], [95, 305]]);
     loop([[200, 115], [355, 115], [355, 155], [200, 155]]);
     fireEvent.change(screen.getByLabelText('Name of part 2'), { target: { value: 'Right arm' } });
+    fireEvent.click(screen.getAllByText('Set joint')[1]);
+    fireEvent.keyDown(window, { key: 'Escape' }); // first ends the joint, then closes; the work is kept
+    expect(screen.getAllByText('Set joint')).toHaveLength(2);
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledOnce();
+    onClose.mockClear();
+    cleanup();
+    render(<RigDialog core={c} ui={ui} edit={makeEdit(ui, () => undefined)} onClose={onClose} />);
+    picture = await screen.findByLabelText('Picture to outline');
     fireEvent.click(screen.getAllByText('Set joint')[1]);
     at('pointerdown', [202, 135]);
     expect(screen.getByText('Move joint')).toBeTruthy();

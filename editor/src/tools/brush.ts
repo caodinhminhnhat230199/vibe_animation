@@ -84,7 +84,8 @@ export class BrushTool implements Tool {
     const closed = drawn.length >= 8 && Math.hypot(last[0] - first[0], last[1] - first[1]) * zoom < CLOSE;
     let points = drawn.length > 1 ? simplify(drawn, 0.75 / zoom, MAX_POINTS) : drawn;
     if (closed && points.length > 3) points = points.slice(0, -1); // the core joins the ends itself
-    if (points.length < 2) points = [first, [first[0] + width / 4, first[1], first[2]]]; // a click: a dot
+    const length = points.slice(1).reduce((sum, [x, y], i) => sum + Math.hypot(x - points[i][0], y - points[i][1]), 0);
+    if (length * zoom < 1) points = [first, [first[0] + width / 4, first[1], first[2]]]; // a click: a dot
     const isClosed = closed && points.length >= 3;
     const animation = this.#core.animations().find((a) => a.id === this.#ui.get().animation)?.id;
     try {

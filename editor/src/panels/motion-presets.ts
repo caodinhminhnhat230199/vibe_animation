@@ -109,6 +109,14 @@ export function misfit(core: MotionCore, ui: Store<UiState>, ids: number[], moti
   }
 }
 
+/** The blurs Motion blur made in this session, which a second press may replace; any other is the user's own. */
+const made = new WeakMap<object, Set<number>>();
+function madeBlurs(core: MotionCore): Set<number> {
+  let ids = made.get(core);
+  if (!ids) made.set(core, (ids = new Set()));
+  return ids;
+}
+
 /**
  * Adds `motion` to the selected animation at the playhead, as one undo step, and plays it. Without an animation it
  * makes one; an animation that ends too early is lengthened. Throws an EditorError, with the document as it was, when
@@ -139,9 +147,14 @@ export function applyMotion(core: MotionCore, ui: Store<UiState>, selection: num
       case 'motionBlur': {
         const blurs = new Set(anim?.properties.filter((p) => p.key === 'blurRadius').map((p) => p.objectId));
         for (const id of ids) {
-          const old = core.effects(id).filter((fx) => fx.type === 'LayerBlur' && blurs.has(fx.id)); // from an earlier press
+          const old = core.effects(id).filter((fx) => fx.type === 'LayerBlur' && blurs.has(fx.id));
+          if (old.some((fx) => !madeBlurs(core).has(fx.id))) {
+            throw new EditorError('badQuery', 'This layer already has an animated blur. Delete it in the effect stack first.');
+          }
           if (old.length > 0) core.apply(old.map((fx) => ({ op: 'delete', id: fx.id })));
+          const before = new Set(core.effects(id).map((fx) => fx.id));
           core.callTool('motion_blur', { animationId, id, strength: 0.02 * settings.strength, fps: Math.min(30, 590 / (anim?.duration ?? 1)) });
+          for (const fx of core.effects(id)) if (fx.type === 'LayerBlur' && !before.has(fx.id)) madeBlurs(core).add(fx.id);
         }
         break;
       }
