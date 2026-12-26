@@ -8,6 +8,7 @@ import { InsertDialogs } from '../panels/InsertDialogs';
 import { InspectorTabs } from '../panels/InspectorTabs';
 import { AgentSettingsDialog } from '../panels/AgentSettingsDialog';
 import { MotionPanel } from '../panels/MotionPanel';
+import { RepeatPanel } from '../panels/RepeatPanel';
 import { BrushOptions } from '../panels/BrushOptions';
 import { ShareDialog } from '../panels/ShareDialog';
 import { StyleDialog } from '../panels/StyleDialog';
@@ -407,6 +408,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
                 <DesignPanel core={core} selection={live} revision={playing ? docRevision : revision} edit={edit} keys={keys} onError={report} onSelect={(next) => ui.set({ selection: next })} />
               </div>
               {!preview && <MotionPanel core={core} ui={ui} selection={live} revision={docRevision} edit={edit} />}
+              {!preview && <RepeatPanel core={core} ui={ui} selection={live} revision={docRevision} edit={edit} />}
               {!preview && <ComponentsPanel core={core} artboardId={tree?.id ?? null} selection={live} revision={docRevision} edit={edit} onSelect={(next) => ui.set({ selection: next })} />}
               <ViewModelPanel core={core} artboardId={tree?.id ?? null} selection={live} revision={playing ? docRevision : revision} edit={edit} preview={preview} />
             </>

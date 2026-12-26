@@ -4,8 +4,8 @@ import { EditorError, type AnimationInfo, type TreeNode } from '../core/types';
 import type { Store } from '../store/store';
 import type { UiState } from '../store/ui';
 
-/** What a motion needs selected: any layers, layers with a stroke, one shape, a leader and a follower, or two drawn paths. */
-type Needs = 'any' | 'stroke' | 'shape' | 'pair' | 'paths';
+/** What a motion needs selected: any layers, layers with a stroke, layers whose position is animated, one shape, a leader and a follower, or two drawn paths. */
+type Needs = 'any' | 'stroke' | 'moving' | 'shape' | 'pair' | 'paths';
 export interface Motion {
   id: string; label: string; group: string; needs: Needs; duration: number;
   /** It ends where it began, so a new animation for it loops. */
@@ -15,7 +15,7 @@ export interface Motion {
   hint?: string;
 }
 export interface MotionSettings { duration: number; strength: number; stagger: number }
-export type MotionCore = Pick<EditorCore, 'tree' | 'shape' | 'animations' | 'apply' | 'begin' | 'commit' | 'rollback' | 'callTool'>;
+export type MotionCore = Pick<EditorCore, 'tree' | 'shape' | 'animations' | 'apply' | 'begin' | 'commit' | 'rollback' | 'callTool' | 'effects'>;
 
 const MAX_LAYERS = 32;
 
@@ -56,6 +56,7 @@ export const MOTIONS: Motion[] = [
   ]),
   ...list('Effects', [
     { id: 'particleBurst', label: 'Particles', duration: 0.8, needs: 'shape', hint: 'Copies of the shape fly out and shrink' },
+    { id: 'motionBlur', label: 'Motion blur', duration: 1, needs: 'moving', hint: 'Blurs the layer by how fast it moves; press again after changing the motion' },
     { id: 'followThrough', label: 'Follow', duration: 1, needs: 'pair', hint: 'The second layer trails the first one’s motion like a spring' },
     { id: 'morphPath', label: 'Morph', duration: 0.6, needs: 'paths', hint: 'The first path takes the outline of the second' },
   ]),
@@ -85,6 +86,9 @@ const pathOf = (core: MotionCore, id: number): number | null => {
 const drivenKey = (anim: AnimationInfo | undefined, driver: number) =>
   FOLLOWED.find((key) => anim?.properties.some((p) => p.objectId === driver && p.key === key && p.keyframes.length > 1));
 
+const moves = (anim: AnimationInfo | undefined, id: number) =>
+  anim?.properties.some((p) => p.objectId === id && (p.key === 'x' || p.key === 'y') && p.keyframes.length > 1) ?? false;
+
 /** The animation a motion goes into: the selected one, or none yet. */
 const target = (core: MotionCore, ui: Store<UiState>) => core.animations().find((a) => a.id === ui.get().animation);
 
@@ -95,6 +99,7 @@ export function misfit(core: MotionCore, ui: Store<UiState>, ids: number[], moti
   switch (motion.needs) {
     case 'any': return null;
     case 'stroke': return ids.every((id) => mayHaveStroke(core, id)) ? null : NO_STROKE;
+    case 'moving': return ids.every((id) => moves(target(core, ui), id)) ? null : 'Animate the position first, then add this';
     case 'shape': return ids.length === 1 && within(core.tree(), ids[0]!)[0]?.type === 'Shape' ? null : 'Select one shape';
     case 'paths': return ids.length === 2 && ids.every((id) => pathOf(core, id) !== null) ? null : 'Select two layers drawn with the pen';
     case 'pair':
@@ -117,7 +122,8 @@ export function applyMotion(core: MotionCore, ui: Store<UiState>, selection: num
   const s = ui.get();
   const anim = target(core, ui);
   const { duration } = settings;
-  const span = duration + settings.stagger * (motion.needs === 'any' || motion.needs === 'stroke' ? ids.length - 1 : 0);
+  // A motion blur covers the motion that is there; it needs no time of its own.
+  const span = motion.needs === 'moving' ? 0 : duration + settings.stagger * (motion.needs === 'any' || motion.needs === 'stroke' ? ids.length - 1 : 0);
   // As when playing: the end of a finished one-shot means its start.
   const startTime = anim && s.mode === 'animate' && s.time < anim.duration ? s.time : 0;
   const intensity = Math.min(settings.strength, motion.max ?? Infinity);
@@ -140,6 +146,15 @@ export function applyMotion(core: MotionCore, ui: Store<UiState>, selection: num
           ...at, sourceId: ids[0], count: 12, lifetime: duration, speed: [80 * settings.strength, 160 * settings.strength], gravity: 120,
         });
         break;
+      case 'motionBlur': {
+        const blurs = new Set(anim?.properties.filter((p) => p.key === 'blurRadius').map((p) => p.objectId));
+        for (const id of ids) {
+          const old = core.effects(id).filter((fx) => fx.type === 'LayerBlur' && blurs.has(fx.id)); // from an earlier press
+          if (old.length > 0) core.apply(old.map((fx) => ({ op: 'delete', id: fx.id })));
+          core.callTool('motion_blur', { animationId, id, strength: 0.02 * settings.strength, fps: Math.min(30, 590 / (anim?.duration ?? 1)) });
+        }
+        break;
+      }
       case 'followThrough': {
         const [driverId, followerId] = ids as [number, number];
         core.callTool('follow_through', {

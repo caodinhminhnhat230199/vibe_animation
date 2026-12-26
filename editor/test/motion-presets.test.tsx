@@ -80,7 +80,7 @@ it('runs every preset on a layer or a pair that fits it', () => {
   for (const m of MOTIONS) {
     const ids = m.needs === 'paths' ? [pen(100, 3), pen(100, 5)] : m.needs === 'pair' ? [addRect(), addRect(200)] : [addRect()];
     if (m.needs === 'stroke') core.apply([{ op: 'create', object: { type: 'Stroke', parentId: ids[0]!, children: [{ type: 'SolidColor', props: { color: '#FF000000' } }] } }]);
-    if (m.needs === 'pair') applyMotion(core, ui, [ids[0]!], motion('shake'), settings('shake'));
+    if (m.needs === 'pair' || m.needs === 'moving') applyMotion(core, ui, [ids[0]!], motion('shake'), settings('shake'));
     else ui.set({ animation: null });
     const keys = () => core.animations().flatMap((a) => a.properties.flatMap((p) => p.keyframes)).length;
     const before = keys();
@@ -96,4 +96,20 @@ it('applies a preset from the panel and says why one cannot run', () => {
   expect(screen.getByRole('button', { name: 'Follow' }).title).toContain('two layers');
   fireEvent.click(screen.getByRole('button', { name: 'Fade in' }));
   expect(core.animations()[0]!.properties[0]!.key).toBe('opacity');
+});
+
+it('blurs a moving layer by its speed and replaces the blur on a second press', () => {
+  const [id, still] = [addRect(), addRect(250)];
+  expect(() => applyMotion(core, ui, [id], motion('motionBlur'), settings('motionBlur'))).toThrow('Animate the position first');
+  const [animation] = core.apply([{ op: 'addAnimation', duration: 1 }]);
+  core.apply([0, 1].map((time) => ({ op: 'setKeyframe' as const, animationId: animation!, id, key: 'x', time, value: 100 + 200 * time })));
+  ui.set({ mode: 'animate', animation: animation! });
+  expect(() => applyMotion(core, ui, [id, still], motion('motionBlur'), settings('motionBlur'))).toThrow('Animate the position first');
+  applyMotion(core, ui, [id], motion('motionBlur'), settings('motionBlur'));
+  applyMotion(core, ui, [id], motion('motionBlur'), { ...settings('motionBlur'), strength: 2 });
+  expect(core.effects(id)).toHaveLength(1);
+  const blur = core.animations()[0]!.properties.filter((p) => p.key === 'blurRadius');
+  expect(blur).toHaveLength(1);
+  expect(Math.max(...blur[0]!.keyframes.map((k) => Number(k.value)))).toBeCloseTo(8, 1); // 200 px/s × 0.02 × 2
+  expect(core.animations()[0]!.duration).toBe(1);
 });

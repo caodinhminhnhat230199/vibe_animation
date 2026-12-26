@@ -456,3 +456,13 @@ button.chevron.closed::before { content: '▸'; }
 .tool-options .field { width: 104px; flex: none; }
 .tool-options label { display: inline-flex; align-items: center; gap: 4px; }
 .tool-options input[type='color'] { width: 28px; height: 22px; flex: none; padding: 1px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-canvas); cursor: pointer; }
+.repeat-panel summary { cursor: pointer; font-weight: 600; }
+.repeat-panel[open] { display: flex; flex-direction: column; gap: 8px; }
+.repeat-panel .motion-settings { margin-top: 8px; }
+.repeat-layouts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 8px; }
+.repeat-panel button { height: 24px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-canvas); color: var(--text); font: inherit; font-size: 11px; cursor: pointer; }
+.repeat-panel button:hover { background: var(--bg-hover); }
+.repeat-panel button:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.repeat-panel button[aria-pressed='true'] { border-color: var(--accent); }
+.repeat-turn { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+.repeat-run { width: 100%; margin-top: 8px; }
