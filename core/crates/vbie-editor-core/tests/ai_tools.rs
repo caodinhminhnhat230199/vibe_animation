@@ -73,7 +73,11 @@ fn read_and_check_tools_share_core_queries() {
             "import_figma",
             "mesh_image_part",
             "draw_pixels",
-            "brush_stroke"
+            "brush_stroke",
+            "place_icon",
+            "draw_line",
+            "arrange_nodes",
+            "copy_style",
         ]
     );
     assert!(
