@@ -1,12 +1,12 @@
 import type { KeyIn } from '../tools/tool';
 
-export type Action = 'undo' | 'redo' | 'zoomFit' | 'zoom100' | 'zoomSelection' | 'toolSelect' | 'toolHand' | 'toolRect' | 'toolEllipse' | 'toolPen' | 'toolText' | 'toolBone' | 'open' | 'save' | 'export'
+export type Action = 'undo' | 'redo' | 'zoomFit' | 'zoom100' | 'zoomSelection' | 'toolSelect' | 'toolHand' | 'toolRect' | 'toolEllipse' | 'toolLine' | 'toolArrow' | 'toolPen' | 'toolText' | 'toolBone' | 'open' | 'save' | 'export'
   | 'group' | 'ungroup' | 'duplicate' | 'delete' | 'importSvg' | 'play' | 'prevFrame' | 'nextFrame' | 'preview' | 'commandPalette' | 'shortcuts'
   | 'selectAll' | 'bringToFront' | 'bringForward' | 'sendBackward' | 'sendToBack' | 'flipHorizontal' | 'flipVertical' | 'copyStyle' | 'pasteStyle';
 
 // Letters by `key.toLowerCase()`, digits by `code` (layout independent under Shift).
 const PLAIN = new Map<string, Action>([
-  ['v', 'toolSelect'], ['h', 'toolHand'], ['r', 'toolRect'], ['o', 'toolEllipse'], ['p', 'toolPen'], ['t', 'toolText'], ['b', 'toolBone'],
+  ['v', 'toolSelect'], ['h', 'toolHand'], ['r', 'toolRect'], ['o', 'toolEllipse'], ['l', 'toolLine'], ['p', 'toolPen'], ['t', 'toolText'], ['b', 'toolBone'],
   ['backspace', 'delete'], ['delete', 'delete'], ['enter', 'play'], ['k', 'play'],
 ]);
 // ←/→ are not here: on the canvas the tool nudges with them; they step frames only while the timeline has focus.
@@ -14,7 +14,7 @@ const PLAIN_CODE = new Map<string, Action>([
   ['Comma', 'prevFrame'], ['Period', 'nextFrame'], ['BracketRight', 'bringToFront'], ['BracketLeft', 'sendToBack'],
 ]);
 const SHIFT = new Map<string, Action>([['Digit1', 'zoomFit'], ['Digit0', 'zoom100'], ['Digit2', 'zoomSelection'], ['Space', 'preview']]);
-const SHIFT_KEY = new Map<string, Action>([['h', 'flipHorizontal'], ['v', 'flipVertical']]);
+const SHIFT_KEY = new Map<string, Action>([['l', 'toolArrow'], ['h', 'flipHorizontal'], ['v', 'flipVertical']]);
 const MOD = new Map<string, Action>([['z', 'undo'], ['o', 'open'], ['s', 'save'], ['g', 'group'], ['d', 'duplicate'], ['k', 'commandPalette'], ['a', 'selectAll']]);
 const MOD_CODE = new Map<string, Action>([['BracketRight', 'bringForward'], ['BracketLeft', 'sendBackward']]);
 const MOD_SHIFT = new Map<string, Action>([['z', 'redo'], ['e', 'export'], ['g', 'ungroup'], ['k', 'importSvg']]);

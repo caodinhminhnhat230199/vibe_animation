@@ -140,6 +140,8 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
     ellipse: new ShapeTool(core, ui, 'ellipse'),
     polygon: new ShapeTool(core, ui, 'polygon'),
     star: new ShapeTool(core, ui, 'star'),
+    line: new ShapeTool(core, ui, 'line'),
+    arrow: new ShapeTool(core, ui, 'arrow'),
     pen: new PenTool(core, ui),
     text: new TextTool(core, ui),
     bone: new BoneTool(core, ui),
@@ -184,6 +186,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
     return {
       undo: history(() => core.undo()), redo: history(() => core.redo()), ...files,
       toolRect: () => ui.set({ tool: 'rect' }), toolEllipse: () => ui.set({ tool: 'ellipse' }),
+      toolLine: () => ui.set({ tool: 'line' }), toolArrow: () => ui.set({ tool: 'arrow' }),
       toolPen: () => ui.set({ tool: 'pen' }), toolText: () => ui.set({ tool: 'text' }), toolBone: () => ui.set({ tool: 'bone' }),
       ...structuralActions(core, ui, edit),
       ...arrange,

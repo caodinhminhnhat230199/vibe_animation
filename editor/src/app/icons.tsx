@@ -10,6 +10,10 @@ export function ToolIcon({ name }: { name: ToolName }) {
       return <svg {...S}><rect x="2.5" y="3.5" width="11" height="9" rx="1" /></svg>;
     case 'ellipse':
       return <svg {...S}><ellipse cx="8" cy="8" rx="5.5" ry="5" /></svg>;
+    case 'line':
+      return <svg {...S}><path d="M3 13L13 3" /></svg>;
+    case 'arrow':
+      return <svg {...S}><path d="M3 13L13 3M7 3h6v6" /></svg>;
     case 'pen':
       return <svg {...S}><path d="M9.5 2.5l4 4-6.5 6.5-4.5 1 1-4.5z" /><path d="M8 4l4 4" /></svg>;
     case 'text':

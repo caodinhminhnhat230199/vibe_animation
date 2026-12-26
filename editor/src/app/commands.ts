@@ -151,6 +151,8 @@ export function buildEditorActions(ctx: CommandContext): EditorAction[] {
     ['ellipse', 'Ellipse', 'O'],
     ['polygon', 'Polygon'],
     ['star', 'Star'],
+    ['line', 'Line', 'L'],
+    ['arrow', 'Arrow', '⇧L'],
     ['pen', 'Pen', 'P'],
     ['text', 'Text', 'T'],
     ['bone', 'Bone', 'B'],

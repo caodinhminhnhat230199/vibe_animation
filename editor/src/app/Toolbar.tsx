@@ -11,6 +11,8 @@ import type { Actions } from '../viewport/Viewport';
 type Button = { name: ToolName; label: string; key: string };
 const button = (name: ToolName, label: string, key: string): Button => ({ name, label, key });
 const SHAPES = [button('select', 'Move', 'V'), button('rect', 'Rectangle', 'R'), button('ellipse', 'Ellipse', 'O')];
+const LINE = button('line', 'Line', 'L');
+const ARROW = button('arrow', 'Arrow', '⇧L');
 const PEN = button('pen', 'Pen', 'P');
 const TEXT = button('text', 'Text', 'T');
 const BONE = button('bone', 'Bone', 'B');
@@ -259,6 +261,8 @@ export function Toolbar({
             <option value="polygon">⬠ Polygon</option>
             <option value="star">☆ Star</option>
           </select>
+          <ToolButton ui={ui} tool={tool} b={LINE} />
+          <ToolButton ui={ui} tool={tool} b={ARROW} />
           <ToolButton ui={ui} tool={tool} b={PEN} />
           <ToolButton ui={ui} tool={tool} b={TEXT} />
           <ToolButton ui={ui} tool={tool} b={BONE} />

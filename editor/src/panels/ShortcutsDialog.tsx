@@ -11,6 +11,8 @@ export const SHORTCUTS: { title: string; rows: Row[] }[] = [
     { label: 'Move', keys: ['V'], action: 'toolSelect' },
     { label: 'Rectangle', keys: ['R'], action: 'toolRect' },
     { label: 'Ellipse', keys: ['O'], action: 'toolEllipse' },
+    { label: 'Line', keys: ['L'], action: 'toolLine' },
+    { label: 'Arrow', keys: ['⇧L'], action: 'toolArrow' },
     { label: 'Pen', keys: ['P'], action: 'toolPen' },
     { label: 'Text', keys: ['T'], action: 'toolText' },
     { label: 'Bone', keys: ['B'], action: 'toolBone' },
@@ -42,7 +44,7 @@ export const SHORTCUTS: { title: string; rows: Row[] }[] = [
   { title: 'With the mouse', rows: [
     { label: 'Add to the selection', keys: ['⇧ click'] },
     { label: 'Select the layer inside a group', keys: ['⌘ click'] },
-    { label: 'Keep proportions, or one axis while moving', keys: ['⇧ drag'] },
+    { label: 'Keep proportions, 45° lines, or one axis while moving', keys: ['⇧ drag'] },
     { label: 'Draw or resize from the center', keys: ['⌥ drag'] },
     { label: 'Move without snapping', keys: ['⌘ drag'] },
     { label: 'Edit the points of a path', keys: ['Double-click'] },

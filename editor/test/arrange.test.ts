@@ -6,6 +6,7 @@ import { makeEdit } from '../src/app/edit';
 import { EditorCore } from '../src/core/editor-core';
 import { createStore } from '../src/store/store';
 import { initialUi, type UiState } from '../src/store/ui';
+import { lineObject } from '../src/tools/shape';
 
 const groups = new Uint8Array(readFileSync(join(import.meta.dirname, '../../fixtures/groups.vbie.json')));
 const wasm = readFileSync(join(import.meta.dirname, '../src/wasm/vbie_editor_wasm_bg.wasm'));
@@ -101,4 +102,15 @@ describe('arrange actions', () => {
     for (const run of [act.bringToFront, act.sendToBack, act.bringForward, act.sendBackward, act.flipHorizontal, act.flipVertical]) run();
     expect(core.canUndo).toBe(false);
   });
+});
+
+it('the_core_accepts_a_drawn_line_and_arrow', async () => {
+  const c = await EditorCore.create(wasm);
+  const ids = c.apply([
+    { op: 'create', object: lineObject(1, [10, 10], [110, 10], false) }, { op: 'create', object: lineObject(1, [0, 0], [50, 50], true) },
+  ]);
+  expect(ids).toHaveLength(2);
+  expect(c.path(ids[1]).paths.map((p) => p.vertices.length)).toEqual([2, 3]);
+  expect(c.tree()!.children.map((n) => n.name)).toEqual(['Line', 'Arrow']);
+  c.free();
 });

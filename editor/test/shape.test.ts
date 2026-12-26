@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { Command, Rect } from '../src/core/types';
 import { createStore } from '../src/store/store';
 import { initialUi, type UiState } from '../src/store/ui';
-import { dragRect, ShapeTool } from '../src/tools/shape';
+import { dragRect, lineObject, ShapeTool, type DrawKind } from '../src/tools/shape';
 
 const p = (x: number, y: number) => ({ x, y, shift: false, alt: false, mod: false, down: true });
 
 /** Records begin/apply/commit/rollback in order; apply creates id 7 in artboard 1. */
-function setup(board = true, targets: Rect[] = []) {
+function setup(board = true, targets: Rect[] = [], kind: DrawKind = 'rect') {
   const calls: unknown[][] = [];
   const core = {
     artboard: () => (board ? { id: 1, name: 'A', width: 400, height: 300 } : null),
@@ -18,7 +18,7 @@ function setup(board = true, targets: Rect[] = []) {
     snapTargets: () => targets,
   };
   const ui = createStore<UiState>({ ...initialUi, tool: 'rect', camera: { x: 0, y: 0, zoom: 2 } });
-  return { calls, ui, tool: new ShapeTool(core, ui, 'rect') };
+  return { calls, ui, tool: new ShapeTool(core, ui, kind) };
 }
 
 const add = (rect: Rect) => ['apply', [{ op: 'addShape', parentId: 1, kind: 'rect', rect }]];
@@ -122,6 +122,67 @@ describe('ShapeTool', () => {
     t.tool.up();
     expect(t.calls).toEqual([['begin'], add([10, 10, 20, 10]), ['rollback']]);
     expect(t.ui.get().tool).toBe('rect');
+    expect(t.ui.get().selection).toEqual([]);
+  });
+});
+
+describe('line and arrow', () => {
+  const line = (from: [number, number], to: [number, number], arrow = false) =>
+    ['apply', [{ op: 'create', object: lineObject(1, from, to, arrow) }]];
+
+  it('stores_the_points_around_the_middle', () => {
+    expect(lineObject(1, [10, 20], [50, 20], false)).toEqual({
+      type: 'Shape', parentId: 1, props: { name: 'Line', x: 30, y: 20 },
+      children: [
+        { type: 'PointsPath', children: [{ type: 'Vertex', props: { x: -20, y: 0 } }, { type: 'Vertex', props: { x: 20, y: 0 } }] },
+        { type: 'Stroke', props: { thickness: 2, cap: 'round', join: 'round' }, children: [{ type: 'SolidColor', props: { color: '#FF000000' } }] },
+      ],
+    });
+  });
+
+  it('the_arrow_head_points_along_the_line_and_shrinks_with_a_short_one', () => {
+    const head = (to: [number, number]) => (lineObject(1, [0, 0], to, true).children![1].children ?? []).map((v) => [v.props!.x, v.props!.y] as [number, number]);
+    const [left, tip, right] = head([100, 0]);
+    expect(tip).toEqual([50, 0]);
+    expect(left[0]).toBeCloseTo(right[0]);
+    expect(left[0]).toBeLessThan(50);
+    expect(left[1]).toBeCloseTo(-right[1]);
+    const short = head([10, 0]);
+    expect(5 - short[0][0]).toBeLessThan(5); // less than half the line
+  });
+
+  it('a_drag_draws_and_a_click_drops_a_100_line', () => {
+    const t = setup(true, [], 'line');
+    t.tool.down(p(20, 20));
+    t.tool.move(p(220, 120));
+    t.tool.up();
+    expect(t.calls).toEqual([['begin'], line([10, 10], [110, 60]), ['commit']]);
+    expect(t.ui.get()).toMatchObject({ selection: [7], tool: 'select' });
+    const c = setup(true, [], 'arrow');
+    c.tool.down(p(20, 20));
+    c.tool.up();
+    expect(c.calls).toEqual([line([10, 10], [110, 10], true)]);
+  });
+
+  it('shift_keeps_45_degree_steps_and_alt_draws_from_the_center', () => {
+    const t = setup(true, [], 'line');
+    t.tool.down(p(20, 20));
+    t.tool.move({ ...p(220, 40), shift: true }); // 10 over 100: flat
+    expect(t.calls.at(-1)).toEqual(line([10, 10], [110, 10]));
+    t.tool.move({ ...p(220, 200), shift: true }); // 90 over 100: diagonal
+    const [, [cmd]] = t.calls.at(-1) as [string, [{ object: ReturnType<typeof lineObject> }]];
+    expect(cmd.object.props).toMatchObject({ x: 57.5, y: 57.5 });
+    t.tool.move({ ...p(60, 20), alt: true });
+    expect(t.calls.at(-1)).toEqual(line([-10, 10], [30, 10]));
+  });
+
+  it('a_drag_back_to_the_start_creates_nothing', () => {
+    const t = setup(true, [], 'line');
+    t.tool.down(p(20, 20));
+    t.tool.move(p(220, 120));
+    t.tool.move(p(20, 20));
+    t.tool.up();
+    expect(t.calls.at(-1)).toEqual(['rollback']);
     expect(t.ui.get().selection).toEqual([]);
   });
 });
