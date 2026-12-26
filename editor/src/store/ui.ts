@@ -16,7 +16,7 @@ export const defaultBrush: BrushSettings = { kind: 'ink', color: '#1a1a1a', widt
 export interface WeightSettings { boneId: number | null; radius: number; strength: number; mode: 'add' | 'subtract' | 'smooth' }
 export const defaultWeights: WeightSettings = { boneId: null, radius: 40, strength: 0.4, mode: 'add' };
 /** A dialog that makes something to place on the artboard. */
-export type InsertDialog = 'pixels';
+export type InsertDialog = 'pixels' | 'rig';
 export interface UiState { tool: ToolName; selection: number[]; camera: Camera; fileName: string; status: string;
   editing: number | null; // the Shape in path edit mode
   toast: string; // '' = none

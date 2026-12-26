@@ -3,6 +3,7 @@ import type { EditorCore } from '../core/editor-core';
 import { useStore, type Store } from '../store/store';
 import type { UiState } from '../store/ui';
 import { PixelDialog } from './PixelDialog';
+import { RigDialog } from './RigDialog';
 
 /** The open dialog of the Insert menu. */
 export function InsertDialogs(props: { core: EditorCore; ui: Store<UiState>; edit: Edit }) {
@@ -10,5 +11,6 @@ export function InsertDialogs(props: { core: EditorCore; ui: Store<UiState>; edi
   const dialog = useStore(ui, (s) => s.dialog ?? null);
   const onClose = () => ui.set({ dialog: null });
   if (dialog === 'pixels') return <PixelDialog {...props} onClose={onClose} />;
+  if (dialog === 'rig') return <RigDialog {...props} onClose={onClose} />;
   return null;
 }
