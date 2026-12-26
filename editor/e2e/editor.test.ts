@@ -83,6 +83,58 @@ describe('editor in Chrome', () => {
     expect(await button('Undo').isEnabled()).toBe(false);
   });
 
+  it('drops_a_large_photo_and_picks_its_color_for_a_shape', async () => {
+    await drawRect();
+    await page.evaluate(async () => {
+      const photo = new OffscreenCanvas(3000, 2000); // six megapixels: more than the core takes
+      const ctx = photo.getContext('2d')!;
+      ctx.fillStyle = '#ff0000';
+      ctx.fillRect(0, 0, 3000, 2000);
+      const file = new File([await photo.convertToBlob({ type: 'image/jpeg' })], 'photo.jpg', { type: 'image/jpeg' });
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(file);
+      const canvas = document.querySelector('canvas.viewport')!;
+      const box = canvas.getBoundingClientRect();
+      canvas.dispatchEvent(new DragEvent('drop', {
+        bubbles: true, cancelable: true, dataTransfer, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2,
+      }));
+    });
+    await expect.poll(() => layers().count(), { timeout: 10_000 }).toBe(2); // decoding takes about a second
+    const [w, h] = [Number(await field('W').inputValue()), Number(await field('H').inputValue())];
+    expect(w / h).toBeCloseTo(1.5, 1);
+    await page.keyboard.press('['); // behind the rectangle
+    await expect.poll(() => layers().allTextContents()).toEqual([expect.stringContaining('Rectangle'), expect.stringContaining('photo')]);
+    await layers().first().click();
+    await page.keyboard.press('i');
+    const box = (await page.locator('canvas.viewport').boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2 + 40, box.y + box.height / 2 + 40);
+    await expect.poll(() => page.locator('canvas.viewport').evaluate((c) => (c as HTMLElement).style.cursor)).toMatch(/F[DEF]0[0-3]0[0-3]/);
+    await page.mouse.click(box.x + box.width / 2 + 40, box.y + box.height / 2 + 40);
+    await expect.poll(() => page.getByRole('textbox', { name: 'Hex' }).first().inputValue()).toMatch(/^F[DEF]0[0-3]0[0-3]$/);
+  });
+
+  it('draws_an_arrow_flips_it_and_copies_its_style', async () => {
+    await page.keyboard.press('Shift+L');
+    await drag([-60, -40], [60, 20]);
+    await expect.poll(() => layers().count()).toBe(1);
+    const x = await field('X').inputValue();
+    await page.keyboard.press('Shift+H');
+    await page.keyboard.press('Shift+H');
+    expect(await field('X').inputValue()).toBe(x);
+    await page.keyboard.press(`Alt+${mod}+c`);
+    await page.getByText('Style copied').waitFor();
+    await page.keyboard.press('r');
+    await drag([-60, 60], [0, 90]);
+    await expect.poll(() => layers().count()).toBe(2);
+    expect(await page.getByRole('group', { name: 'Stroke 1' }).count()).toBe(0);
+    await page.keyboard.press(`Alt+${mod}+v`);
+    await expect.poll(() => page.getByRole('group', { name: 'Stroke 1' }).count()).toBe(1);
+    if (process.env.VBIE_E2E_SHOT) await page.screenshot({ path: process.env.VBIE_E2E_SHOT });
+    await page.keyboard.press(`${mod}+a`);
+    await page.keyboard.press('Delete');
+    await expect.poll(() => layers().count()).toBe(0);
+  });
+
   it('imports_psd_layers_from_the_insert_menu', async () => {
     const psd = readFileSync(join(root, '../core/crates/vbie-editor-core/tests/psd/character.psd')).toString('base64');
     await page.evaluate(async (base64) => {

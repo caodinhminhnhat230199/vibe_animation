@@ -22,6 +22,7 @@ import { useStore, type Store } from '../store/store';
 import { defaultViewOptions, type Mode, type ToolName, type UiState } from '../store/ui';
 import { SelectTool } from '../tools/select';
 import { BoneTool } from '../tools/bone';
+import { canvasColor, EyedropperTool } from '../tools/eyedropper';
 import { PenTool } from '../tools/pen';
 import { ShapeTool } from '../tools/shape';
 import { TextTool } from '../tools/text';
@@ -145,6 +146,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
     pen: new PenTool(core, ui),
     text: new TextTool(core, ui),
     bone: new BoneTool(core, ui),
+    eyedropper: new EyedropperTool(core, ui, (at) => canvasColor(document.querySelector<HTMLCanvasElement>('canvas.viewport'), at)),
   }), [core, ui]);
   const vertex = useMemo(() => new VertexTool(core, ui), [core, ui]);
   // Every UI document change outside the canvas tools goes through `edit` (it closes a pen session first).
@@ -188,6 +190,7 @@ export function App({ core, ui, project }: { core: EditorCore; ui: Store<UiState
       toolRect: () => ui.set({ tool: 'rect' }), toolEllipse: () => ui.set({ tool: 'ellipse' }),
       toolLine: () => ui.set({ tool: 'line' }), toolArrow: () => ui.set({ tool: 'arrow' }),
       toolPen: () => ui.set({ tool: 'pen' }), toolText: () => ui.set({ tool: 'text' }), toolBone: () => ui.set({ tool: 'bone' }),
+      toolEyedropper: () => ui.set({ tool: 'eyedropper' }),
       ...structuralActions(core, ui, edit),
       ...arrange,
       ...styleActions(core, ui, edit),

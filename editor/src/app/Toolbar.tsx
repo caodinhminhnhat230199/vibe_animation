@@ -16,6 +16,7 @@ const ARROW = button('arrow', 'Arrow', '⇧L');
 const PEN = button('pen', 'Pen', 'P');
 const TEXT = button('text', 'Text', 'T');
 const BONE = button('bone', 'Bone', 'B');
+const EYEDROPPER = button('eyedropper', 'Pick a color', 'I');
 const HAND = button('hand', 'Hand', 'H');
 
 function ToolButton({ ui, tool, b }: { ui: Store<UiState>; tool: ToolName; b: Button }) {
@@ -268,6 +269,7 @@ export function Toolbar({
           <ToolButton ui={ui} tool={tool} b={PEN} />
           <ToolButton ui={ui} tool={tool} b={TEXT} />
           <ToolButton ui={ui} tool={tool} b={BONE} />
+          <ToolButton ui={ui} tool={tool} b={EYEDROPPER} />
           <ToolButton ui={ui} tool={tool} b={HAND} />
           {(onUndo || onRedo) && (
             <div className="tb-sep" role="group" aria-label="History">

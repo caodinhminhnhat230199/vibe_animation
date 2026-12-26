@@ -20,6 +20,8 @@ export function ToolIcon({ name }: { name: ToolName }) {
       return <svg {...S}><path d="M3 3.5h10M8 3.5v9M5.5 12.5h5" /></svg>;
     case 'bone':
       return <svg {...S}><circle cx="4" cy="12" r="1.8" /><path d="M5.4 10.6L13 3l-2.4 9z" /></svg>;
+    case 'eyedropper':
+      return <svg {...S}><path d="M9.5 4.5l2-2 2 2-2 2zM10.5 5.5l-6 6-2 .8.8-2 6-6M8 3l5 5" /></svg>;
     case 'hand':
       return <svg {...S}><path d="M6 8V3.5a1 1 0 0 1 2 0V7m0-2.5a1 1 0 0 1 2 0V7.5m0-1.5a1 1 0 0 1 2 0V10a4 4 0 0 1-4 4H7a3.5 3.5 0 0 1-3.2-2.1L2.5 8.8a1 1 0 0 1 1.7-1L6 9.5" /></svg>;
     default:
