@@ -83,7 +83,8 @@ fn chain_ids(doc: &EditDocument, start: Option<u32>) -> Vec<u32> {
 }
 
 /// Moves the normalized `ids`, in file order, contiguously right before the `index`-th
-/// child of `parent` that is not placed (on top without one), then sets `L' = Pn⁻¹·Po·L`
+/// layer of `parent` that is not placed (on top without one; effects, layouts and clips
+/// among its children do not count), then sets `L' = Pn⁻¹·Po·L`
 /// at base pose and compensates transform keyframes on animated moved nodes.
 pub(crate) fn expand_with_preview(
     doc: &EditDocument,
@@ -99,7 +100,10 @@ pub(crate) fn expand_with_preview(
     // `siblings` tracks the children of `parent` as each move applies.
     let initial = doc.children(Some(parent));
     let mut siblings = initial.clone();
-    let mut rest = siblings.iter().filter(|c| !placed.contains(c));
+    let layer = |c: u32| doc.get(c).is_some_and(crate::query::is_node);
+    let mut rest = siblings
+        .iter()
+        .filter(|&&c| !placed.contains(&c) && layer(c));
     let anchor = index.and_then(|i| rest.nth(i).copied());
     let (mut cmds, mut sets) = (Vec::new(), Vec::new());
     let mut moved_roots: Vec<u32> = Vec::new();

@@ -57,14 +57,15 @@ pub(crate) fn ungroup(doc: &EditDocument, ids: &[u32]) -> Result<Expansion, Edit
         // A missing id (e.g. removed by an earlier ungroup of the same command) is ignored.
         if let Some(o) = doc.get(*id).filter(|o| o.type_key == types::GROUP) {
             if let Some(parent) = o.parent_id() {
-                let nodes = doc
-                    .children(Some(*id))
-                    .into_iter()
-                    .filter(|&c| doc.get(c).is_some_and(crate::query::is_node));
+                let layers = |parent| {
+                    doc.children(Some(parent))
+                        .into_iter()
+                        .filter(|&c| doc.get(c).is_some_and(crate::query::is_node))
+                };
                 cmds.push(Command::Place {
-                    ids: nodes.collect(),
+                    ids: layers(*id).collect(),
                     parent_id: parent,
-                    index: doc.children(Some(parent)).iter().position(|c| c == id),
+                    index: layers(parent).position(|c| c == *id),
                 });
             }
             cmds.push(Command::Delete { id: *id });

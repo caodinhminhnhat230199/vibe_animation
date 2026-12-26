@@ -322,6 +322,23 @@ fn place_in_place_makes_no_step() {
     assert!(!e.can_undo());
 }
 
+/// The layers panel counts layers only: an effect or a layout stored among them is no slot.
+#[test]
+fn place_index_counts_layers_not_effects() {
+    let mut e = open("groups");
+    let effect = r#"[{"op":"create","object":{"type":"DropShadow","parentId":8},"index":0}]"#;
+    let shadow = run(&mut e, effect).unwrap()[0];
+    assert_eq!(children(&e, 8), [shadow, 9, 13]);
+    let up = r#"[{"op":"place","ids":[9],"parentId":8,"index":1}]"#;
+    run(&mut e, up).unwrap();
+    assert_eq!(children(&e, 8), [shadow, 13, 9]);
+    // Ungrouping keeps the slot of the group, whatever its parent stores before it.
+    let nested = run(&mut e, r#"[{"op":"group","ids":[13]}]"#).unwrap()[0];
+    assert_eq!(children(&e, 8), [shadow, nested, 9]);
+    run(&mut e, &format!(r#"[{{"op":"ungroup","ids":[{nested}]}}]"#)).unwrap();
+    assert_eq!(children(&e, 8), [shadow, 13, 9]);
+}
+
 #[test]
 fn place_mid_batch_sees_earlier_commands() {
     let mut e = open("groups");
