@@ -55,7 +55,8 @@ pub(crate) fn expand(
     let own = |id| nodes.iter().any(|n| n.id == id && n.world == m.frame);
     let parametric = |id: u32| -> Option<(u32, &vbie_format::Object)> {
         let obj = doc.get(id)?;
-        if obj.type_key == types::TEXT {
+        // Text on a path has no box: its scale sizes the letters.
+        if obj.type_key == types::TEXT && obj.reference(props::TEXT_PATH_ID).is_none() {
             return Some((id, obj));
         }
         if obj.type_key == types::SHAPE {

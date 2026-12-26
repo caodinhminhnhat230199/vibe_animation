@@ -350,6 +350,20 @@ fn text_follows_a_shape_until_the_shape_is_deleted() {
         json!([{"op": "transform", "ids": [shape], "matrix": [1, 0, 0, 1, 40, 0]}]),
     );
     assert!((left(&mut e) - on_ring - 40.0).abs() < 0.01);
+    // Text on a path has no box of its own: a new size scales its letters.
+    let width = |e: &mut Editor| {
+        let b = query(e, json!({"query": "bounds", "ids": [text]}));
+        b["aabb"][2].as_f64().unwrap()
+    };
+    let wide = width(&mut e);
+    apply(
+        &mut e,
+        json!([{"op": "setSize", "ids": [text], "width": wide * 1.5}]),
+    );
+    let props = query(&mut e, json!({"query": "props", "ids": [text]}));
+    assert_eq!(props["width"]["value"].as_f64(), Some(200.0), "{props}");
+    assert!(width(&mut e) > wide * 1.05);
+    assert!(e.undo().unwrap());
     // A copy follows the same shape.
     let copy = apply(&mut e, json!([{"op": "duplicate", "ids": [text]}]))[0];
     assert_eq!(

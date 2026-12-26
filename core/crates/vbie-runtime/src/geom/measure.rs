@@ -320,8 +320,9 @@ pub(crate) fn sample_measured(scratch: &PathScratch, t: f32) -> Option<(Pt, [f32
     let d = (f64::from(u) * f64::from(c.length)) as f32;
     let piece = c
         .pieces
+        .get(c.pieces.partition_point(|p| p.start + p.len < d)..)?
         .iter()
-        .find(|p| p.len > 0.0 && d <= p.start + p.len)
+        .find(|p| p.len > 0.0)
         .or_else(|| c.pieces.iter().rfind(|p| p.len > 0.0))?;
     let local_d = (d - piece.start).clamp(0.0, piece.len);
     match &piece.seg {

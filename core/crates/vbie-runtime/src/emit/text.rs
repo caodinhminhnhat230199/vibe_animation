@@ -8,6 +8,7 @@ use crate::geom::{invert_mat2d_f64, map_point, mat2d_to_f64, mul_mat2d_f64};
 use crate::model::artboard::ArtboardDef;
 use crate::model::scene::{NodeKind, TextDef};
 use crate::model::viewmodel::BindingTarget;
+use crate::path_cache::MAX_POINTS_PER_ARTBOARD;
 use crate::text::{
     FontData, MAX_TEXT_BYTES, RunSpec, TextLayoutOutput, TextLayoutSpec, layout_text,
     layout_text_on_path, truncate_utf8,
@@ -23,6 +24,9 @@ pub(crate) struct TextCache {
     content_sizes: Vec<[f32; 2]>,
     /// What selects, hits and clips each `Text`: its box, or the bounds of its glyphs on a path.
     areas: Vec<Path>,
+    /// The guide, in the text's own space, and the offset each text on a path was last laid out
+    /// with; `None` when its letters changed since.
+    guides: Vec<Option<(Path, f32)>>,
     /// True for `Text` nodes whose layout floats are keyed by the active animation(s).
     dynamic: Vec<bool>,
     /// Marked dirty by `set_text` / `reset` / animation switches so the next `sync` updates them.
@@ -64,6 +68,15 @@ fn compute_dynamic<'a>(
         }
     }
     dynamic
+}
+
+/// Whether two guides differ by no more than rounding, as when text and shape move together.
+fn same_place(a: &Path, b: &Path) -> bool {
+    a.verbs == b.verbs
+        && a.points.len() == b.points.len()
+        && (a.points.iter().flatten())
+            .zip(b.points.iter().flatten())
+            .all(|(a, b)| (a - b).abs() <= 1e-3)
 }
 
 /// The box around every point of `paths`; empty without an area.
@@ -115,6 +128,7 @@ impl TextCache {
             box_sizes: vec![[0.0; 2]; board.text_nodes],
             content_sizes: vec![[0.0; 2]; board.text_nodes],
             areas: vec![Path::default(); board.text_nodes],
+            guides: vec![None; board.text_nodes],
             dynamic: compute_dynamic(board, floats.len(), props),
             needs_layout: vec![false; board.text_nodes],
             slot_texts,
@@ -267,7 +281,9 @@ impl TextCache {
             if let Some(c) = self.content_sizes.get_mut(t.text_idx) {
                 *c = [out.content_width, out.content_height];
             }
-            if t.guide.is_none() {
+            if t.guide.is_some() {
+                self.guides[t.text_idx] = None;
+            } else {
                 let area = if bw.is_finite() && bh.is_finite() && bw > 0.0 && bh > 0.0 {
                     Path::rect(bw, bh)
                 } else {
@@ -279,7 +295,6 @@ impl TextCache {
     }
 
     /// Lays out the texts that follow a shape, once this pose's paths and worlds are known.
-    // ponytail: every pose lays them out again; compare the guide first if long texts need it.
     pub fn sync_on_paths(
         &mut self,
         board: &ArtboardDef,
@@ -288,6 +303,7 @@ impl TextCache {
         paths: &[Path],
         worlds: &[Mat2D],
     ) {
+        let mut points = 0;
         for (i, node) in board.nodes.iter().enumerate() {
             let NodeKind::Text(t) = &node.kind else {
                 continue;
@@ -295,7 +311,12 @@ impl TextCache {
             let Some((shape, path)) = t.guide else {
                 continue;
             };
-            let mut guide = paths[path].clone();
+            points += paths[path].points.len();
+            let mut guide = if points <= MAX_POINTS_PER_ARTBOARD {
+                paths[path].clone()
+            } else {
+                Path::default() // straight
+            };
             match invert_mat2d_f64(mat2d_to_f64(worlds[i])) {
                 Some(inv) => {
                     let m = mul_mat2d_f64(inv, mat2d_to_f64(worlds[shape]));
@@ -305,8 +326,14 @@ impl TextCache {
                 }
                 None => guide = Path::default(),
             }
-            let out = self.lay_out(t, fonts, floats, Some((&guide, floats[t.guide_offset])));
+            let offset = floats[t.guide_offset];
+            if matches!(&self.guides[t.text_idx], Some((g, o)) if *o == offset && same_place(g, &guide))
+            {
+                continue;
+            }
+            let out = self.lay_out(t, fonts, floats, Some((&guide, offset)));
             self.store(t, bounds(&out.run_paths), out.run_paths);
+            self.guides[t.text_idx] = Some((guide, offset));
         }
     }
 

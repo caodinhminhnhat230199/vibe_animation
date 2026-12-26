@@ -34,6 +34,11 @@
     "maxBeyondPermille": 36,
     "reason": "Anti-aliased edge coverage only: Skia (@napi-rs/canvas, Flutter) and tiny-skia quantize subpixel AA edge coverage differently across dense 14-28pt glyph cubic outlines and Vietnamese diacritics; no solid glyph interior differs. Worst frame ~31.7 permille (2737/86400 px); dropping fills fails."
   },
+  "text-path": {
+    "maxChannelDiff": 8,
+    "maxBeyondPermille": 13,
+    "reason": "Anti-aliased edge coverage of turned 18-24pt glyphs, as in `text`: Skia (@napi-rs/canvas, Flutter) and tiny-skia quantize it differently. Worst frame t0250: 11.83 permille on Web. Dropping the shortest text run gives 15.66 permille and fails."
+  },
   "rig-skin": {
     "maxChannelDiff": 8,
     "maxBeyondPermille": 7,

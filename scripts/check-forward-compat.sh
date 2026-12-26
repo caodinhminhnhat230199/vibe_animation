@@ -34,9 +34,9 @@ for f in "$root/fixtures/button.vbie" "$root/fixtures/button.vbie.json"; do
 done
 echo "ok: button plays its first animation on $rev"
 
-# The pre-P3 1.0 CLI must reject masks (1.1), text (1.2), rig (1.3/1.4), layer effects (1.5), multi-effects (1.6), mesh (1.7), and components-vm/auto-layout (1.8).
+# The pre-P3 1.0 CLI must reject masks (1.1), text (1.2), rig (1.3/1.4), layer effects (1.5), multi-effects (1.6), mesh (1.7), components-vm/auto-layout (1.8), and text-path (1.11).
 if [ -z "${OLD_CLI:-}" ]; then
-  for req in "$root/fixtures/masks.vbie.json" "$root/fixtures/text.vbie.json" "$root/fixtures/rig-skin.vbie.json" "$root/fixtures/rig-ik.vbie.json" "$root/fixtures/layer-effects.vbie.json" "$root/fixtures/multi-effects.vbie.json" "$root/fixtures/mesh-rig.vbie.json" "$root/fixtures/components-vm.vbie.json" "$root/fixtures/auto-layout.vbie.json"; do
+  for req in "$root/fixtures/masks.vbie.json" "$root/fixtures/text.vbie.json" "$root/fixtures/rig-skin.vbie.json" "$root/fixtures/rig-ik.vbie.json" "$root/fixtures/layer-effects.vbie.json" "$root/fixtures/multi-effects.vbie.json" "$root/fixtures/mesh-rig.vbie.json" "$root/fixtures/components-vm.vbie.json" "$root/fixtures/auto-layout.vbie.json" "$root/fixtures/text-path.vbie.json"; do
     if err=$("$old" validate "$req" 2>&1); then
       echo "error: expected pre-P3 1.0 CLI to reject $(basename "$req")" >&2
       exit 1

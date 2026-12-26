@@ -28,7 +28,9 @@ outline paths, so the platform renderers do not need to know about it: the chang
 - Selection, pointer hits and `overflow: clip` use the bounds of the glyphs instead of the text box.
 - A missing shape, a path without length, or a text scaled to zero leaves the text straight, as in older files.
 
-**Cost.** A text on a path is laid out again on every pose that changes. It is sent only when its outline changed.
+**Cost.** A text on a path is laid out again only when its letters, its offset or the guide in the text's own space
+changed by more than 0.001 units, so text and guide that move together cost and send nothing. The guides of one artboard
+may hold 2,000,000 points together; texts past that stand straight.
 The existing glyph and outline limits apply.
 
 **Compatibility.** Files that store or key either property report minRuntime 1.11, so older runtimes refuse them
@@ -36,7 +38,8 @@ instead of drawing the text in the wrong place. Other files and all earlier gold
 unsupported version in tests moved from 1.11 to 1.12.
 
 **Golden ruling:** the new fixture `text-path` (a turning ring and a moving wave) adds its own draw-list and image
-goldens. No earlier golden changed.
+goldens. No earlier golden changed. Its image tolerance is 13 permille;
+losing the shortest text run still fails it.
 
 ## Alternatives
 

@@ -77,8 +77,8 @@ const compareGolden = (dir: string, t: string, keep?: (c: Command) => boolean) =
   compare(new URL(`golden/${dir}/${t}.bin`, fixtures), new URL(`${dir}/${t}.png`, goldenImg), dir, keep);
 
 describe('conformance', () => {
-  it('has_96_cases_and_valid_override_keys', () => {
-    expect(cases).toHaveLength(96);
+  it('has_100_cases_and_valid_override_keys', () => {
+    expect(cases).toHaveLength(100);
     const dirs = new Set(cases.map(([d]) => d));
     for (const k of Object.keys(overrides())) expect(dirs.has(k), k).toBe(true);
   });
@@ -111,6 +111,12 @@ describe('conformance', () => {
 
   it('a_missing_text_fill_fails_the_text_tolerance', async () => {
     expect((await compareGolden('text', 't0000', (c) => c.op !== 'fill')).ok).toBe(false);
+  });
+
+  it('a_missing_run_fails_the_text_path_tolerance', async () => {
+    // Fill 2 is the word "Along", the run with the fewest pixels.
+    let fills = 0;
+    expect((await compareGolden('text-path', 't0000', (c) => c.op !== 'fill' || fills++ !== 2)).ok).toBe(false);
   });
 
   it('a_missing_skinned_fill_fails_the_rig_skin_tolerance', async () => {

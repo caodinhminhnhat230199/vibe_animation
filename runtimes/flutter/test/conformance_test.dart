@@ -68,8 +68,8 @@ void main() {
         ),
   ]..sort((a, b) => '${a.$1}${a.$2}'.compareTo('${b.$1}${b.$2}'));
 
-  test('has 96 cases and valid override keys', () {
-    expect(cases, hasLength(96));
+  test('has 100 cases and valid override keys', () {
+    expect(cases, hasLength(100));
     final dirs = {for (final c in cases) c.$1};
     for (final k in overrides().keys) {
       expect(dirs.contains(k), isTrue, reason: k);
@@ -132,6 +132,11 @@ void main() {
 
   test('a missing fill fails the text tolerance', () async {
     final (_, ok) = await compareGolden('text', 't0000', withoutFillSolids);
+    expect(ok, isFalse);
+  });
+
+  test('missing fills fail the text-path tolerance', () async {
+    final (_, ok) = await compareGolden('text-path', 't0000', withoutFillSolids);
     expect(ok, isFalse);
   });
 

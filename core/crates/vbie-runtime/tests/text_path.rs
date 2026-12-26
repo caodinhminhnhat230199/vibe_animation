@@ -79,14 +79,18 @@ fn close(a: f32, b: f32) -> bool {
 fn text_stands_on_the_guide_wherever_the_text_itself_is() {
     let [x0, _, _, y1] = glyphs(&open(&doc("HHH", |_| ()))).unwrap();
     assert!(close(x0, 50.0) && close(y1, 100.0), "{x0} {y1}");
-    // Moving, turning and scaling the text changes nothing but the size of its letters.
-    let moved = doc("HHH", |d| {
+    // Moving the text changes nothing: its letters still start on the guide.
+    let moved = glyphs(&open(&doc("HHH", |d| d["objects"][6]["x"] = json!(150)))).unwrap();
+    assert!(close(moved[0], x0) && close(moved[3], y1), "{moved:?}");
+    // Turning it neither, seen as the box of a box turned by 0.7: the start stays near the guide.
+    let turned = glyphs(&open(&doc("HHH", |d| {
         d["objects"][6]["rotation"] = json!(0.7);
-        d["objects"][6]["x"] = json!(150);
-    });
-    let inst = open(&moved);
-    let node = inst.nodes().into_iter().find(|n| n.id == 7).unwrap();
-    assert!(node.geometry.is_some());
+    })))
+    .unwrap();
+    assert!(
+        (turned[0] - x0).abs() < 25.0 && (turned[3] - y1).abs() < 25.0,
+        "{turned:?}"
+    );
     // Moving the guide moves the text.
     let guide = doc("HHH", |d| d["objects"][2]["y"] = json!(150));
     assert!(close(glyphs(&open(&guide)).unwrap()[3], 150.0));
@@ -193,4 +197,116 @@ fn new_text_and_a_still_pose_keep_the_guide() {
             .iter()
             .any(|c| matches!(c, Command::UpdatePath { .. }))
     );
+}
+
+/// Adds an animation of one second that keys `property` of object `id` from `from` to `to`.
+fn animate(d: &mut Value, id: u32, property: &str, from: f32, to: f32) {
+    let objects = d["objects"].as_array_mut().unwrap();
+    let base = 100 + objects.len();
+    objects.extend([
+        json!({"type": "Animation", "id": base, "duration": 1, "loop": "loop"}),
+        json!({"type": "KeyedProperty", "id": base + 1, "parentId": base, "objectId": id, "property": property}),
+        json!({"type": "Keyframe", "id": base + 2, "parentId": base + 1, "time": 0, "value": from}),
+        json!({"type": "Keyframe", "id": base + 3, "parentId": base + 1, "time": 1, "value": to}),
+    ]);
+}
+
+fn updates(inst: &mut Instance) -> usize {
+    (commands(inst).iter())
+        .filter(|c| matches!(c, Command::UpdatePath { .. }))
+        .count()
+}
+
+#[test]
+fn text_and_guide_that_move_together_send_no_outlines() {
+    let d = doc("HHH", |d| {
+        let objects = d["objects"].as_array_mut().unwrap();
+        objects.insert(2, json!({"type": "Group", "id": 9, "parentId": 1}));
+        objects[3]["parentId"] = json!(9);
+        objects[7]["parentId"] = json!(9);
+        animate(d, 9, "rotation", 0.0, 2.0);
+    });
+    let mut inst = open(&d);
+    commands(&mut inst);
+    for step in 1..20 {
+        assert!(inst.seek(Some(0), step as f32 / 20.0));
+        assert_eq!(updates(&mut inst), 0, "step {step}");
+    }
+    // The guide alone moving does send them.
+    let mut inst = open(&doc("HHH", |d| animate(d, 3, "y", 100.0, 150.0)));
+    commands(&mut inst);
+    assert!(inst.seek(Some(0), 0.5));
+    assert!(updates(&mut inst) > 0);
+    assert!(close(glyphs(&inst).unwrap()[3], 125.0));
+    // Reset puts the guide, the words and the text back.
+    let before = glyphs(&open(&doc("HHH", |_| ()))).unwrap();
+    assert!(inst.set_text("run", "H"));
+    inst.reset();
+    let after = glyphs(&inst).unwrap();
+    assert!(
+        (0..4).all(|i| close(after[i], before[i])),
+        "{after:?} {before:?}"
+    );
+}
+
+#[test]
+fn text_follows_a_guide_that_a_constraint_or_a_component_places() {
+    let d = doc("HHH", |d| {
+        let objects = d["objects"].as_array_mut().unwrap();
+        objects.push(json!({"type": "Group", "id": 20, "parentId": 1, "x": 90, "y": 160}));
+        objects.push(
+            json!({"type": "TransformConstraint", "id": 21, "parentId": 3,
+            "constraintTargetId": 20, "copyX": true, "copyY": true}),
+        );
+    });
+    let [x0, _, _, y1] = glyphs(&open(&d)).unwrap();
+    assert!(close(x0, 90.0) && close(y1, 160.0), "{x0} {y1}");
+
+    // The same artboard inside another one draws the same outlines.
+    let mut nested = doc("HHH", |_| ());
+    let own = commands(&mut open(&nested));
+    let objects = nested["objects"].as_array_mut().unwrap();
+    objects.insert(
+        0,
+        json!({"type": "Artboard", "id": 30, "width": 200, "height": 200}),
+    );
+    objects.push(json!({"type": "ComponentInstance", "id": 31, "parentId": 30, "artboardId": 1}));
+    let inside = commands(&mut open(&nested));
+    let outlines = |list: &[Command]| -> Vec<Path> {
+        (list.iter())
+            .filter_map(|c| match c {
+                Command::DefinePath { path, .. } if path.verbs.len() > 5 => Some(path.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+    assert!(!outlines(&own).is_empty());
+    assert_eq!(outlines(&inside), outlines(&own));
+}
+
+#[test]
+fn many_letters_on_a_huge_guide_cost_one_layout_not_one_per_pose() {
+    const POINTS: usize = 60_000;
+    let time = |letters: usize| {
+        let d = doc(&"H".repeat(letters), |d| {
+            d["objects"][6]["textPathOffset"] = json!(0.5);
+            animate(d, 7, "opacity", 0.0, 1.0);
+            let objects = d["objects"].as_array_mut().unwrap();
+            objects.retain(|o| ![5, 6].contains(&o["id"].as_u64().unwrap()));
+            objects.extend((0..POINTS).map(
+                |i| json!({"type": "Vertex", "id": 1_000 + i, "parentId": 4, "x": i, "y": i % 2}),
+            ));
+        });
+        let mut inst = open(&d);
+        assert!(inst.seek(Some(0), 0.0));
+        let start = std::time::Instant::now();
+        for step in 1..15 {
+            assert!(inst.seek(Some(0), step as f32 / 15.0));
+        }
+        start.elapsed().as_secs_f32()
+    };
+    // Each pose laid the letters out again, and each letter searched the guide from its start.
+    let (one, many) = (time(1), time(2_000));
+    println!("{many} s against {one} s");
+    assert!(many < 2.0 * one + 0.5, "{many} s against {one} s");
 }
