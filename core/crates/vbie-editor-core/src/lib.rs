@@ -15,6 +15,7 @@ mod error;
 mod figma_import;
 mod figma_vector;
 mod history;
+mod image_import;
 mod inspect;
 mod inspect_ai;
 mod io;

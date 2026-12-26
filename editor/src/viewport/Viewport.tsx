@@ -7,6 +7,7 @@ import { pruneSelection } from '../app/selection';
 import { allowedInPreview, allowedWhileDragging, keepsPlaying, shortcut, type Action } from '../app/shortcuts';
 import type { EditorCore } from '../core/editor-core';
 import type { ArtboardInfo, BoneInfo, ConstraintInfo, MotionPathInfo, PointerKind, Pt2 } from '../core/types';
+import { isImage } from '../io/image';
 import type { Store } from '../store/store';
 import type { UiState } from '../store/ui';
 import { HandTool } from '../tools/hand';
@@ -38,7 +39,7 @@ const inspectorButton = (target: EventTarget | null) =>
  */
 export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, preview, draftLocked, onFrame }: {
   core: EditorCore; ui: Store<UiState>; tool: Tool | null; actions?: Actions;
-  onDropFiles?: (files: File[], at: Pt2) => void; // the dropped SVG files; `at`: the drop point in artboard units
+  onDropFiles?: (files: File[], at: Pt2) => void; // the dropped SVG, PNG and JPEG files; `at`: the drop point in artboard units
   preview?: (kind: PointerKind, p: Pt2) => void;
   draftLocked?: () => boolean;
   onFrame?: (nowMs: number, commands: readonly Command[]) => void;
@@ -341,7 +342,7 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
         after(t);
       }
     });
-    // Files dragged anywhere: accept the drop, else the browser navigates to the file. On the canvas the SVG files
+    // Files dragged anywhere: accept the drop, else the browser navigates to the file. On the canvas the pictures
     // are handed over at the artboard point.
     const files = (e: DragEvent) => e.dataTransfer?.types.includes('Files') ?? false;
     const swallow = (e: DragEvent) => void (files(e) && e.preventDefault());
@@ -350,8 +351,8 @@ export function Viewport({ core, ui, tool, actions: appActions, onDropFiles, pre
     on(canvas, 'drop', (e) => {
       if (!files(e) || previewRef.current) return;
       const p = pointer(e);
-      const svgs = [...(e.dataTransfer?.files ?? [])].filter((f) => /\.svg$/i.test(f.name) || f.type === 'image/svg+xml');
-      if (svgs.length > 0) dropRef.current?.(svgs, toArtboard(ui.get().camera, [p.x, p.y]));
+      const known = [...(e.dataTransfer?.files ?? [])].filter((f) => /\.svg$/i.test(f.name) || f.type === 'image/svg+xml' || isImage(f));
+      if (known.length > 0) dropRef.current?.(known, toArtboard(ui.get().camera, [p.x, p.y]));
     });
     // A clipboard event mid-drag would run inside the drag's open transaction: stop it before App's listeners.
     for (const type of ['copy', 'paste']) {

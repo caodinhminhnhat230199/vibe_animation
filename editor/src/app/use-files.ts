@@ -4,6 +4,7 @@ import { EditorError, type Pt2 } from '../core/types';
 import { importMessage, MAX_SVG_BYTES, TOO_BIG } from '../io/clipboard';
 import { exportName, FileTooLarge, isAbort, openFile, saveFile, saveName, SOURCE_TYPES } from '../io/files';
 import { FIGMA_TOO_BIG, figmaImportMessage, MAX_FIGMA_BYTES } from '../io/figma';
+import { IMAGE_TOO_BIG, imageBytes, isImage, MAX_IMAGE_FILE_BYTES } from '../io/image';
 import { MAX_PSD_BYTES, PSD_TOO_BIG, psdImportMessage } from '../io/psd';
 import { savedView, viewBlock } from '../io/view';
 import { useStore, type Store } from '../store/store';
@@ -68,6 +69,32 @@ export function useFiles(core: EditorCore, ui: Store<UiState>, { edit, toast, re
         toast(e.message);
       }
     });
+  }, [core, ui, edit, toast]);
+  /** Places pictures (a menu pick, a drop, a paste), one undo step each. */
+  const importImages = useMemo(() => async (pictures: File[], at?: Pt2) => {
+    const generation = core.generation;
+    for (const f of pictures) {
+      if (f.size > MAX_IMAGE_FILE_BYTES) {
+        toast(IMAGE_TOO_BIG); // checked before the file is read
+        continue;
+      }
+      let bytes: Uint8Array;
+      try {
+        bytes = await imageBytes(f);
+      } catch (e) {
+        toast(e instanceof Error ? e.message : String(e));
+        continue;
+      }
+      if (core.generation !== generation) return; // another document was opened meanwhile
+      edit(() => {
+        try {
+          ui.set({ selection: [core.importImage(bytes, f.name.replace(/\.(png|jpe?g)$/i, ''), at)] });
+        } catch (e) {
+          if (!(e instanceof EditorError)) throw e;
+          toast(e.message);
+        }
+      });
+    }
   }, [core, ui, edit, toast]);
   const files = useMemo<FileActions>(() => {
     // A cancelled picker is silent; any other failure goes to the status line.
@@ -148,6 +175,16 @@ export function useFiles(core: EditorCore, ui: Store<UiState>, { edit, toast, re
         }
         if (f) importFigmaText(new TextDecoder().decode(f.bytes), f.name.replace(/\.json$/i, ''));
       }),
+      importImage: guard(async () => {
+        let f;
+        try {
+          f = await openFile(undefined, 'raster', MAX_IMAGE_FILE_BYTES);
+        } catch (e) {
+          if (e instanceof FileTooLarge) return toast(IMAGE_TOO_BIG);
+          throw e;
+        }
+        if (f) await importImages([new File([f.bytes as Uint8Array<ArrayBuffer>], f.name)]);
+      }),
       importPsd: guard(async () => {
         const generation = core.generation;
         let f: Awaited<ReturnType<typeof openFile>>;
@@ -192,12 +229,13 @@ export function useFiles(core: EditorCore, ui: Store<UiState>, { edit, toast, re
         ui.set({ status: `Exported ${h?.name ?? name}` });
       }),
     };
-  }, [core, ui, edit, importText, importFigmaText, toast, cancelDraft, saved]);
+  }, [core, ui, edit, importText, importFigmaText, importImages, toast, cancelDraft, saved]);
   const drop = (files: File[], at: Pt2) => {
-    for (const f of files) {
+    void importImages(files.filter(isImage), at).catch(report);
+    for (const f of files.filter((x) => !isImage(x))) {
       if (f.size > MAX_SVG_BYTES) toast(TOO_BIG); // checked before the file is read
       else void f.text().then((svg) => importText(svg, f.name.replace(/\.svg$/i, ''), at)).catch(report);
     }
   };
-  return { files, importText, drop };
+  return { files, importText, importImages, drop };
 }

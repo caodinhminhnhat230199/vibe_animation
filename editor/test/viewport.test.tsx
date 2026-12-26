@@ -107,7 +107,7 @@ describe('Viewport', () => {
     }
   });
 
-  it('drops_svg_files_at_the_artboard_point', () => {
+  it('drops_svg_and_picture_files_at_the_artboard_point', () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as CanvasRenderingContext2D);
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
@@ -119,16 +119,17 @@ describe('Viewport', () => {
     const svg = new File(['<svg/>'], 'a.svg');
     const typed = new File(['<svg/>'], 'logo', { type: 'image/svg+xml' });
     const png = new File([''], 'b.png', { type: 'image/png' });
+    const pdf = new File([''], 'c.pdf', { type: 'application/pdf' });
     const drop = (target: EventTarget, files: File[]) => {
       const e = new MouseEvent('drop', { bubbles: true, cancelable: true, clientX: 110, clientY: 220 }); // jsdom rect: 0, 0
       Object.defineProperty(e, 'dataTransfer', { value: { types: ['Files'], files } });
       target.dispatchEvent(e);
       return e.defaultPrevented;
     };
-    expect(drop(canvas, [svg, png, typed])).toBe(true);
-    expect(onDropFiles).toHaveBeenCalledWith([svg, typed], [50, 100]);
-    expect(drop(canvas, [png])).toBe(true);
-    expect(onDropFiles).toHaveBeenCalledOnce(); // no SVG: nothing handed over
+    expect(drop(canvas, [svg, png, pdf, typed])).toBe(true);
+    expect(onDropFiles).toHaveBeenCalledWith([svg, png, typed], [50, 100]);
+    expect(drop(canvas, [pdf])).toBe(true);
+    expect(onDropFiles).toHaveBeenCalledOnce(); // no picture: nothing handed over
     expect(drop(document.body, [svg])).toBe(true); // outside the canvas: the browser must not open the file
     expect(onDropFiles).toHaveBeenCalledOnce();
   });

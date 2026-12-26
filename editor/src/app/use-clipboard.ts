@@ -1,14 +1,15 @@
 import { useEffect } from 'react';
 import type { EditorCore } from '../core/editor-core';
 import { clipText, readClip } from '../io/clipboard';
+import { isImage } from '../io/image';
 import type { Store } from '../store/store';
 import type { UiState } from '../store/ui';
 import { editable } from './dom';
 import type { Edit } from './edit';
 import { pruneSelection, topmost } from './selection';
 
-export function useClipboard(core: EditorCore, ui: Store<UiState>, { edit, importText, report, agentLocked }: {
-  edit: Edit; importText: (svg: string, name: string) => void; report: (e: unknown) => void; agentLocked: () => boolean;
+export function useClipboard(core: EditorCore, ui: Store<UiState>, { edit, importText, importImages, report, agentLocked }: {
+  edit: Edit; importText: (svg: string, name: string) => void; importImages: (files: File[]) => Promise<void>; report: (e: unknown) => void; agentLocked: () => boolean;
 }): void {
   // ⌘C/⌘V through the DOM clipboard events (Call 22); a focused field keeps the browser's own text copy/paste.
   useEffect(() => {
@@ -38,7 +39,13 @@ export function useClipboard(core: EditorCore, ui: Store<UiState>, { edit, impor
     window.addEventListener('paste', (e) => {
       if (ui.get().preview || editable(e.target) || !e.clipboardData) return;
       const clip = readClip(e.clipboardData.getData('text/plain'));
-      if (!clip) return; // not ours: ignored
+      if (!clip) {
+        const pictures = [...(e.clipboardData.files ?? [])].filter(isImage); // a screenshot or a copied picture
+        if (pictures.length === 0) return; // not ours: ignored
+        e.preventDefault();
+        void importImages(pictures).catch(report);
+        return;
+      }
       e.preventDefault();
       try {
         if (clip.kind === 'svg') return importText(clip.svg, 'SVG');
@@ -75,5 +82,5 @@ export function useClipboard(core: EditorCore, ui: Store<UiState>, { edit, impor
       }
     }, { signal: ac.signal });
     return () => ac.abort();
-  }, [core, ui, edit, importText, report, agentLocked]);
+  }, [core, ui, edit, importText, importImages, report, agentLocked]);
 }

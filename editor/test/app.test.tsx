@@ -196,6 +196,38 @@ describe.skipIf(!built && !process.env.CI)('App clipboard and SVG import', () =>
     expect(big.text).not.toHaveBeenCalled();
     expect(core.revision).toBe(rev);
   });
+
+  it('places_pictures_from_the_picker_a_drop_and_a_paste', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 1, height: 1, close() {} })); // not in jsdom
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as CanvasRenderingContext2D);
+    const c = core = await EditorCore.create(readFileSync(wasmUrl));
+    const ui = createStore(initialUi);
+    const view = render(<App core={c} ui={ui} />);
+    const names = () => c.tree()!.children.map((n: TreeNode) => `${n.type} ${n.name}`);
+    const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (x) => x.charCodeAt(0));
+
+    picked.next = () => ({ name: 'logo.png', bytes: png });
+    chooseMenu('Insert', 'Import image…');
+    await waitFor(() => expect(names()).toEqual(['Image logo']));
+    expect(ui.get().selection).toEqual([c.tree()!.children[0].id]);
+
+    const file = Object.assign(new File([png], 'photo.png', { type: 'image/png' }), { arrayBuffer: async () => png.buffer });
+    const drop = new MouseEvent('drop', { bubbles: true, cancelable: true, clientX: 30, clientY: 40 });
+    Object.defineProperty(drop, 'dataTransfer', { value: { types: ['Files'], files: [file] } });
+    view.container.querySelector('canvas')!.dispatchEvent(drop);
+    await waitFor(() => expect(names()).toEqual(['Image logo', 'Image photo']));
+    expect([c.props(ui.get().selection).x.value, c.props(ui.get().selection).y.value]).toEqual([30, 40]);
+
+    const paste = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, 'clipboardData', { value: { getData: () => '', files: [file] } });
+    window.dispatchEvent(paste);
+    expect(paste.defaultPrevented).toBe(true);
+    await waitFor(() => expect(names()).toHaveLength(3));
+    c.undo(); // one step each
+    expect(names()).toHaveLength(2);
+  });
 });
 
 describe.skipIf(!built && !process.env.CI)('App modes', () => {

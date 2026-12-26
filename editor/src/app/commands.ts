@@ -42,6 +42,7 @@ export interface CommandContext {
   onTemplates?: () => void;
   onImportSvg: () => void;
   onImportFigma?: () => void;
+  onImportImage?: () => void;
   onImportPsd?: () => void;
   onGroup: () => void;
   onUngroup: () => void;
@@ -203,6 +204,9 @@ export function buildEditorActions(ctx: CommandContext): EditorAction[] {
       ? [{ id: 'file.share', label: 'Share as Video, GIF or Link', category: 'File', keywords: ['mp4', 'gif', 'link', 'preview', 'export'], enabled: canEdit, run: ctx.onShare }]
       : []),
     { id: 'file.importSvg', label: 'Import SVG', category: 'File', shortcut: '⇧⌘K', enabled: canEdit, run: ctx.onImportSvg },
+    ...(ctx.onImportImage
+      ? [{ id: 'file.importImage', label: 'Import Image', category: 'File', keywords: ['png', 'jpg', 'photo', 'picture'], enabled: canEdit, run: ctx.onImportImage }]
+      : []),
     ...(ctx.onImportFigma
       ? [{ id: 'file.importFigma', label: 'Import Figma JSON', category: 'File', keywords: ['figma', 'json', 'import'], enabled: canEdit, run: ctx.onImportFigma }]
       : []),

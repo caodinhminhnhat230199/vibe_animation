@@ -149,6 +149,10 @@ export class EditorCore {
   importPsd(bytes: Uint8Array, name: string): { id: number; report: PsdImportReport } {
     return JSON.parse(this.run(() => this.wasm.import_psd(bytes, name)));
   }
+  /** Places a PNG or JPEG as an Image layer, centered on `at` or on the artboard (one undo step). */
+  importImage(bytes: Uint8Array, name: string, at?: Pt2): number {
+    return this.run(() => this.wasm.import_image(bytes, name, at?.[0], at?.[1]));
+  }
   referenceTool(name: string, args: Record<string, unknown>, source: Uint8Array): AgentToolResult {
     const value: unknown = JSON.parse(this.run(() => this.wasm.reference_tool(name, JSON.stringify(args), source)));
     return { kind: 'json', value };

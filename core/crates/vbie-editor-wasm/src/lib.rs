@@ -305,6 +305,19 @@ impl WasmEditor {
         self.import_psd_json(bytes, name).map_err(js)
     }
 
+    /// Places a PNG or JPEG on the artboard, centered on (`x`, `y`) or in the middle; returns the Image id.
+    pub fn import_image(
+        &mut self,
+        bytes: &[u8],
+        name: &str,
+        x: Option<f32>,
+        y: Option<f32>,
+    ) -> Result<u32, JsError> {
+        self.0
+            .import_image(bytes, name, x.zip(y).map(|(x, y)| [x, y]))
+            .map_err(js)
+    }
+
     /// `{"id":2,"report":{"width":…,"height":…,"paths":…,"skipped":{…}}}`; one undo step.
     pub fn import_svg(&mut self, svg: &str, name: &str, x: f32, y: f32) -> Result<String, JsError> {
         self.import_svg_json(svg, name, x, y).map_err(js)
